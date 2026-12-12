@@ -32,7 +32,10 @@ import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -59,17 +62,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Privilege, method and route contract for the {@link ViewChartSpace2Action} gate.
+ * Privilege, method and route contract for the {@link ViewChartSpaceAction} gate.
  *
  * <p>The mapping assertion also guards that the {@code encounter/chartspace} view stays
  * behind {@code /WEB-INF/} so it cannot be reached as a public JSP.</p>
  *
  * @since 2026-10-08
  */
-@DisplayName("ViewChartSpace2Action gate tests")
+@DisplayName("ViewChartSpaceAction gate tests")
 @Tag("integration")
 @Tag("chartspace")
-class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
+class ViewChartSpaceActionIntegrationTest extends CarlosWebTestBase {
 
     /**
      * Resolved against Maven's {@code basedir} (set by Surefire) so the test does not depend on
@@ -78,6 +81,36 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
      */
     static final String ENCOUNTER_CONFIG = java.nio.file.Path.of(System.getProperty("basedir", "."),
             "src", "main", "webapp", "WEB-INF", "classes", "struts-encounter.xml").toString();
+
+    private final AnnotationConfigApplicationContext beans = new AnnotationConfigApplicationContext();
+
+    @AfterEach
+    void closeBeans() {
+        beans.close();
+    }
+
+    private ViewChartSpaceAction chartAction() {
+        return beans.getBean(ViewChartSpaceAction.SPRING_BEAN_NAME, ViewChartSpaceAction.class);
+    }
+
+    @Test
+    void shouldResolveAllChartSpaceRoutes_byTheirSpringBeanName() throws Exception {
+        Document config = parseStrutsConfig(ENCOUNTER_CONFIG);
+        var routes = java.util.Map.of(
+                "", ViewChartSpaceAction.class,
+                "/template", ViewChartSpaceTemplateAction.class,
+                "/block", ChartSpaceBlockAction.class,
+                "/layout", ChartSpaceLayoutAction.class,
+                "/photo", ChartSpacePhotoAction.class,
+                "/noteSearch", ChartSpaceNoteSearchAction.class,
+                "/widgetOptions", ChartSpaceWidgetOptionsAction.class);
+        routes.forEach((suffix, type) -> {
+            Element action = findAction(config, "encounter/chartspace" + suffix);
+            assertThat(action).as("mapped route %s", suffix).isNotNull();
+            String name = action.getAttribute("class");
+            assertThat(beans.getBean(name)).isInstanceOf(type).isNotSameAs(beans.getBean(name));
+        });
+    }
 
     private CaseManagementManager caseManagementManager;
     private DemographicManager demographicManager;
@@ -97,23 +130,35 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         allowPrivilege("_demographic", "r");
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), any())).thenReturn(true);
         when(caseManagementManager.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
-        // The no-arg constructor resolves the validator through SpringUtils.
-        replaceSpringUtilsBean(ChartSpaceRequestValidator.class, new ChartSpaceRequestValidator(mockSecurityInfoManager, caseManagementManager));
-        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, mockSecurityInfoManager);
+        // Use the same named prototype actions and constructor injection as struts-encounter.xml.
+        beans.registerBean(ChartSpaceRequestValidator.class, () -> new ChartSpaceRequestValidator(mockSecurityInfoManager, caseManagementManager));
+        beans.registerBean(SecurityInfoManager.class, () -> mockSecurityInfoManager);
         demographicManager = mock(DemographicManager.class);
         when(demographicManager.getDemographicWithExt(any(LoggedInInfo.class), anyInt()))
                 .thenReturn(new Demographic(2, "FAKE-Given", "FAKE-Family"));
-        replaceSpringUtilsBean(DemographicManager.class, demographicManager);
+        beans.registerBean(DemographicManager.class, () -> demographicManager);
         ChartSpaceLayoutService layouts = mock(ChartSpaceLayoutService.class);
         when(layouts.resolve(anyString())).thenReturn(new ChartSpaceLayoutService.Resolved(
                 ChartSpacePreset.DEFAULT.layout(), ChartSpaceLayoutService.Source.BUILT_IN, false));
-        replaceSpringUtilsBean(ChartSpaceLayoutService.class, layouts);
+        beans.registerBean(ChartSpaceLayoutService.class, () -> layouts);
         EchartDisplayPreferenceResolver displayPreferences = mock(EchartDisplayPreferenceResolver.class);
         when(displayPreferences.resolve(anyString())).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
-        replaceSpringUtilsBean(EchartDisplayPreferenceResolver.class, displayPreferences);
+        beans.registerBean(EchartDisplayPreferenceResolver.class, () -> displayPreferences);
         ChartSpaceHeaderViewModelAssembler headerValues = mock(ChartSpaceHeaderViewModelAssembler.class);
         when(headerValues.assemble(any(), any(), any(), any(), any())).thenReturn(java.util.Map.of());
-        replaceSpringUtilsBean(ChartSpaceHeaderViewModelAssembler.class, headerValues);
+        beans.registerBean(ChartSpaceHeaderViewModelAssembler.class, () -> headerValues);
+        beans.registerBean(ChartSpaceLayoutValidator.class, ChartSpaceTestBlocks::validator);
+        beans.register(ChartSpaceViewModelAssembler.class, ViewChartSpaceAction.class,
+                ViewChartSpaceTemplateAction.class, ChartSpaceLayoutAction.class);
+        beans.registerBean(ChartSpaceBlockResolver.class, () -> mock(ChartSpaceBlockResolver.class));
+        beans.registerBean(ChartSpaceWidgetResolver.class, () -> mock(ChartSpaceWidgetResolver.class));
+        beans.registerBean(ChartSpacePhotoPersister.class, () -> mock(ChartSpacePhotoPersister.class));
+        beans.registerBean(ChartSpaceNoteSearchLoader.class, () -> mock(ChartSpaceNoteSearchLoader.class));
+        beans.registerBean(MeasurementReadingLoader.class, () -> mock(MeasurementReadingLoader.class));
+        beans.registerBean(LinksWidgetType.class, () -> mock(LinksWidgetType.class));
+        beans.register(ChartSpaceBlockAction.class, ChartSpacePhotoAction.class,
+                ChartSpaceNoteSearchAction.class, ChartSpaceWidgetOptionsAction.class);
+        beans.refresh();
         // The window's chart program is chosen as the legacy chart chooses it (EctProgram reads the
         // program manager from the web application context): this provider has one program, 7.
         programs = mock(EctProgramManager.class);
@@ -132,9 +177,9 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "2");
         allowPrivilege("_eChart", "r");
 
-        assertThat(executeAction(new ViewChartSpace2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(chartAction())).isEqualTo(ActionSupport.SUCCESS);
         verifySecurityCheck("_eChart", "r");
-        assertThat(mockRequest.getAttribute("csPatientName")).isEqualTo("FAKE-Family, FAKE-Given");
+        assertThat(page().patientName()).isEqualTo("FAKE-Family, FAKE-Given");
     }
 
     @Test
@@ -143,13 +188,13 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "2");
         allowPrivilege("_eChart", "r");
 
-        assertThat(executeAction(new ViewChartSpace2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(chartAction())).isEqualTo(ActionSupport.SUCCESS);
 
-        Object context = mockRequest.getAttribute("csChartContext");
+        Object context = page().chart().context();
         assertThat(context).isInstanceOf(String.class);
         assertThat((String) context).matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}");
-        assertThat((String) mockRequest.getAttribute("csNotesUrl")).contains("&chartContext=" + context);
-        assertThat((String) mockRequest.getAttribute("csLegacyChartUrl")).contains("&chartContext=" + context);
+        assertThat(page().chart().notesUrl()).contains("&chartContext=" + context);
+        assertThat(page().chart().legacyUrl()).contains("&chartContext=" + context);
     }
 
     @Test
@@ -159,8 +204,8 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("providerNo", "999997");
         allowPrivilege("_eChart", "r");
 
-        assertThat(executeAction(new ViewChartSpace2Action())).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(mockRequest.getAttribute("csChartContext")).isNotNull();
+        assertThat(executeAction(chartAction())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(page().chart().context()).isNotNull();
         org.mockito.Mockito.verify(programs).getDefaultProgramId("999997");
     }
 
@@ -171,7 +216,7 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("providerNo", "FAKE provider");
         allowPrivilege("_eChart", "r");
 
-        assertThat(executeAction(new ViewChartSpace2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(chartAction())).isEqualTo(ActionSupport.SUCCESS);
         org.mockito.Mockito.verify(programs).getDefaultProgramId("999998");
         org.mockito.Mockito.verify(programs, org.mockito.Mockito.never()).getDefaultProgramId("FAKE provider");
     }
@@ -183,9 +228,9 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("programId", "99");
         allowPrivilege("_eChart", "r");
 
-        assertThat(executeAction(new ViewChartSpace2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(chartAction())).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        assertThat(mockRequest.getAttribute("csNotesUrl")).isNull();
+        assertThat(page()).isNull();
     }
 
     @Test
@@ -195,7 +240,7 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         allowPrivilege("_eChart", "r");
         when(demographicManager.getDemographicWithExt(any(LoggedInInfo.class), anyInt())).thenReturn(null);
 
-        assertThat(executeAction(new ViewChartSpace2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(chartAction())).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
 
@@ -204,7 +249,7 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
     void shouldDeny_whenEChartReadMissing() {
         addRequestParameter("demographicNo", "2");
 
-        assertThatThrownBy(() -> executeAction(new ViewChartSpace2Action()))
+        assertThatThrownBy(() -> executeAction(chartAction()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart");
     }
@@ -215,7 +260,7 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "2");
         allowPrivilege("_allergy", "r");
 
-        assertThatThrownBy(() -> executeAction(new ViewChartSpace2Action()))
+        assertThatThrownBy(() -> executeAction(chartAction()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart");
     }
@@ -226,7 +271,7 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "2");
         setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", null);
 
-        assertThatThrownBy(() -> executeAction(new ViewChartSpace2Action()))
+        assertThatThrownBy(() -> executeAction(chartAction()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing session");
     }
@@ -238,7 +283,7 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         allowPrivilege("_eChart", "r");
         mockRequest.setMethod("POST");
 
-        assertThat(executeAction(new ViewChartSpace2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(chartAction())).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 
@@ -248,7 +293,7 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         Element action = findAction(parseStrutsConfig(ENCOUNTER_CONFIG), "encounter/chartspace");
 
         assertThat(action).as("encounter/chartspace action mapping").isNotNull();
-        assertThat(action.getAttribute("class")).isEqualTo(ViewChartSpace2Action.SPRING_BEAN_NAME);
+        assertThat(action.getAttribute("class")).isEqualTo(ViewChartSpaceAction.SPRING_BEAN_NAME);
         NodeList results = action.getElementsByTagName("result");
         String success = null;
         for (int i = 0; i < results.getLength(); i++) {
@@ -291,5 +336,9 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
             }
         }
         return null;
+    }
+
+    private ChartSpaceViewModel page() {
+        return (ChartSpaceViewModel) mockRequest.getAttribute(ChartSpaceViewModel.ATTRIBUTE);
     }
 }

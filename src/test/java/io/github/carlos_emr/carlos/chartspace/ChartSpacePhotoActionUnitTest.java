@@ -35,7 +35,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoPersister.SavedPhotoDto;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.File;
@@ -58,12 +58,12 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 /**
- * Unit tests for {@link ChartSpacePhoto2Action}: POST only, the patient checks plus {@code _edoc w},
+ * Unit tests for {@link ChartSpacePhotoAction}: POST only, the patient checks plus {@code _edoc w},
  * the answers for a missing or unusable upload, and that the upload's temporary file is deleted.
  */
 @Tag("unit")
-@DisplayName("ChartSpacePhoto2Action")
-class ChartSpacePhoto2ActionUnitTest {
+@DisplayName("ChartSpacePhotoAction")
+class ChartSpacePhotoActionUnitTest {
 
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -76,7 +76,7 @@ class ChartSpacePhoto2ActionUnitTest {
     private LoggedInInfo info;
     private SecurityInfoManager security;
     private ChartSpacePhotoPersister persister;
-    private ChartSpacePhoto2Action action;
+    private ChartSpacePhotoAction action;
     private File upload;
 
     @BeforeEach
@@ -100,7 +100,7 @@ class ChartSpacePhoto2ActionUnitTest {
         when(security.isAllowedAccessToPatientRecord(any(), eq(2))).thenReturn(true);
         when(caseManagement.isClientInProgramDomain("999998", "2")).thenReturn(true);
         persister = mock(ChartSpacePhotoPersister.class);
-        action = new ChartSpacePhoto2Action(new ChartSpaceRequestValidator(security, caseManagement), security, persister);
+        action = new ChartSpacePhotoAction(new ChartSpaceRequestValidator(security, caseManagement), security, persister);
         upload = temp.resolve("upload_FAKE.tmp").toFile();
         Files.write(upload.toPath(), ChartSpacePhotoPersisterUnitTest.JPEG);
         action.setPhoto(upload);
@@ -114,9 +114,7 @@ class ChartSpacePhoto2ActionUnitTest {
     @Test
     @DisplayName("should file the photo and answer its document id as JSON, deleting the upload")
     void shouldFilePhoto_whenAuthorized() throws Exception {
-        Document document = new Document();
-        document.setDocumentNo(77);
-        document.setDocdesc("Photo 2026-12-07 10:00");
+        var document = new SavedPhotoDto(77, "Photo 2026-12-07 10:00");
         when(persister.save(info, 2, ChartSpacePhotoPersisterUnitTest.JPEG)).thenReturn(Optional.of(document));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
@@ -144,8 +142,7 @@ class ChartSpacePhoto2ActionUnitTest {
     @Test
     @DisplayName("should file a replayed POST only once and accept a separate choice of the same file")
     void shouldRejectReplay_whileAcceptingNewUploadId() throws Exception {
-        Document document = new Document();
-        document.setDocumentNo(77);
+        var document = new SavedPhotoDto(77, null);
         when(persister.save(any(), anyInt(), any())).thenReturn(Optional.of(document));
         String first = "a".repeat(32);
 

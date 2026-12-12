@@ -132,6 +132,11 @@ public class ChartSpaceLayoutValidator {
         this.widgetTypes = Collections.unmodifiableMap(byId);
     }
 
+    /** The same immutable registry drives validation, resolution and the editor's choices. */
+    Map<String, ChartSpaceWidgetType> registeredWidgets() {
+        return widgetTypes;
+    }
+
     /**
      * @param typeId a widget type id
      * @return the registered type, or empty
@@ -145,6 +150,10 @@ public class ChartSpaceLayoutValidator {
      * @return the valid layout, or empty when the document is refused outright
      */
     public Optional<ChartSpaceLayout> parse(String json) {
+        return document(json).map(this::clean);
+    }
+
+    private static Optional<JsonNode> document(String json) {
         if (json == null || json.isBlank() || json.length() > MAX_JSON_LENGTH) {
             return Optional.empty();
         }
@@ -161,7 +170,35 @@ public class ChartSpaceLayoutValidator {
         if (version == null || !version.isInt() || version.intValue() != ChartSpaceLayout.CURRENT_VERSION) {
             return Optional.empty();
         }
-        return Optional.of(clean(root));
+        return Optional.of(root);
+    }
+
+    /** A stored layout can still display its working boxes when a widget is unavailable. */
+    record Inspection(Optional<ChartSpaceLayout> layout, boolean unavailable) { }
+
+    Inspection inspect(String json) {
+        return document(json).map(root -> {
+            ChartSpaceLayout layout = clean(root);
+            return new Inspection(Optional.of(layout), losesWidgets(root, layout));
+        }).orElseGet(() -> new Inspection(Optional.empty(), true));
+    }
+
+    // Never serialize unknown settings back to the page or silently overwrite their stored copy.
+    private static boolean losesWidgets(JsonNode root, ChartSpaceLayout layout) {
+        JsonNode widgets = root.get("widgets");
+        if (widgets == null) {
+            return false;
+        }
+        if (!widgets.isObject() || widgets.size() != layout.widgets().size()) {
+            return true;
+        }
+        for (var entry : layout.widgets().entrySet()) {
+            JsonNode settings = widgets.get(entry.getKey()).get("settings");
+            if (settings != null && !settings.equals(JSON.valueToTree(entry.getValue().settings()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -237,27 +274,28 @@ public class ChartSpaceLayoutValidator {
      * @return the valid layout, or empty when it is refused
      */
     public Optional<ChartSpaceLayout> parseSubmitted(String json) {
-        Optional<ChartSpaceLayout> layout = parse(json);
-        if (layout.isEmpty()) {
-            return layout;
+        Optional<JsonNode> document = document(json);
+        if (document.isEmpty()) {
+            return Optional.empty();
         }
-        try {
-            JsonNode header = JSON.readTree(json).get("header");
-            if (header != null && !containsRequired(header)) {
-                return Optional.empty();
-            }
-        } catch (JsonProcessingException e) {
-            return Optional.empty(); // parse() already read it, so this does not happen
+        JsonNode root = document.get();
+        JsonNode header = root.get("header");
+        if (header != null && !containsRequired(header)) {
+            return Optional.empty();
+        }
+        ChartSpaceLayout layout = clean(root);
+        if (losesWidgets(root, layout)) {
+            return Optional.empty();
         }
         // What is stored is the canonical form, which can be longer than what was sent (every
         // registered box is placed) and, in UTF-8, take more bytes than characters. A layout that
         // could not be read back, or would not fit its column, is refused now rather than saved
         // and then silently ignored on every read.
-        String stored = toJson(layout.get());
+        String stored = toJson(layout);
         if (stored.length() > MAX_JSON_LENGTH || stored.getBytes(StandardCharsets.UTF_8).length > MAX_STORED_BYTES) {
             return Optional.empty();
         }
-        return layout;
+        return Optional.of(layout);
     }
 
     /** Whether a submitted header holds every {@link ChartSpaceHeaderItem#REQUIRED} item. */
@@ -424,10 +462,15 @@ public class ChartSpaceLayoutValidator {
                 continue;
             }
             ChartSpaceWidgetType type = widgetTypes.get(text(value.get("type")));
-            if (type == null || (type.onePerLayout() && !singles.add(type.typeId()))) {
+            if (type == null || (type.onePerLayout() && singles.contains(type.typeId()))) {
                 continue;
             }
-            widget(type, value).ifPresent(widget -> widgets.put(id, widget));
+            widget(type, value).ifPresent(widget -> {
+                widgets.put(id, widget);
+                if (type.onePerLayout()) {
+                    singles.add(type.typeId());
+                }
+            });
         }
         return widgets;
     }

@@ -52,12 +52,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link ViewChartSpace2Action}; no Spring context.
+ * Unit tests for {@link ViewChartSpaceAction}; no Spring context.
  *
  * @since 2026-10-08
  */
 @Tag("unit")
-class ViewChartSpace2ActionUnitTest {
+class ViewChartSpaceActionUnitTest {
 
     /** A well-formed chart context, as the gate's issuer returns one (the seam stands in for it). */
     private static final String CHART_CONTEXT = "FAKE_ctx-1." + "c".repeat(43);
@@ -71,7 +71,7 @@ class ViewChartSpace2ActionUnitTest {
     private SecurityInfoManager securityInfoManager;
     private CaseManagementManager caseManagementManager;
     private DemographicManager demographicManager;
-    private ViewChartSpace2Action action;
+    private ViewChartSpaceAction action;
     private ChartSpaceLayoutService layoutService;
     private EchartDisplayPreferenceResolver displayPreferences;
     private ChartSpaceHeaderViewModelAssembler headerValues;
@@ -103,8 +103,9 @@ class ViewChartSpace2ActionUnitTest {
                 "name", new ChartSpaceHeaderViewModelAssembler.Value("FAKE-Given FAKE-Family", "")));
         displayPreferences = mock(EchartDisplayPreferenceResolver.class);
         when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
-        action = new ViewChartSpace2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                demographicManager, layoutService, displayPreferences, securityInfoManager, headerValues,
+        action = new ViewChartSpaceAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+                demographicManager, layoutService, securityInfoManager,
+                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager, headerValues, ChartSpaceTestBlocks.validator()),
                 (req, login) -> CHART_CONTEXT);
     }
 
@@ -127,7 +128,9 @@ class ViewChartSpace2ActionUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(request.getAttribute("demographicNo")).isEqualTo(2);
+        assertThat(page().chart().demographicNo()).isEqualTo(2);
+        assertThat(page().sample()).isNull();
+
     }
 
     @Test
@@ -184,8 +187,8 @@ class ViewChartSpace2ActionUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(request.getAttribute("csPatientName")).isEqualTo("FAKE-Family, FAKE-Given");
-        assertThat((String) request.getAttribute("csPatientAge")).isNotBlank();
+        assertThat(page().patientName()).isEqualTo("FAKE-Family, FAKE-Given");
+        assertThat(page().patientAge()).isNotBlank();
     }
 
     @Test
@@ -196,17 +199,17 @@ class ViewChartSpace2ActionUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
 
         var layout = new com.fasterxml.jackson.databind.ObjectMapper()
-                .readTree((String) request.getAttribute("csLayoutJson"));
+                .readTree(page().layout().json());
         assertThat(layout.get("version").asInt()).isEqualTo(ChartSpaceLayout.CURRENT_VERSION);
         assertThat(layout.get("left")).isEmpty();
         assertThat(layout.get("right").get(0).asText()).isEqualTo("allergies");
         assertThat(layout.get("boxes").get("preventions").get("mode").asText()).isEqualTo("tuck");
-        assertThat(request.getAttribute("csLayoutLabelKey")).isEqualTo("chartspace.layout.eyeCare");
-        assertThat(request.getAttribute("csLayoutPresetId")).isEqualTo("eyeCare");
-        assertThat(request.getAttribute("csCanAddPhoto")).as("no _edoc w for the patient in this test").isEqualTo(false);
-        assertThat((ChartSpacePreset[]) request.getAttribute("csLayoutPresets")).containsExactly(ChartSpacePreset.values());
-        assertThat(request.getAttribute("csLayoutSource")).isEqualTo("PROVIDER");
-        assertThat(request.getAttribute("csLayoutCustomised")).isEqualTo(true);
+        assertThat(page().layout().labelKey()).isEqualTo("chartspace.layout.eyeCare");
+        assertThat(page().layout().presetId()).isEqualTo("eyeCare");
+        assertThat(page().chart().canAddPhoto()).as("no _edoc w for the patient in this test").isEqualTo(false);
+        assertThat(page().layout().presets()).containsExactly(ChartSpacePreset.values());
+        assertThat(page().layout().source()).isEqualTo("PROVIDER");
+        assertThat(page().layout().customised()).isEqualTo(true);
     }
 
     @Test
@@ -222,7 +225,7 @@ class ViewChartSpace2ActionUnitTest {
         // The page sends these back with each widget's reads, so a box built from one of them keeps
         // reading it after another window saves a different widget under its id.
         var keys = new com.fasterxml.jackson.databind.ObjectMapper()
-                .readTree((String) request.getAttribute("csWidgetKeysJson"));
+                .readTree(page().chart().widgetKeysJson());
         assertThat(cardiology.widgets()).isNotEmpty();
         assertThat(keys.size()).isEqualTo(cardiology.widgets().size());
         ChartSpaceIssuedWidgets issued = ChartSpaceIssuedWidgets.of(session).orElseThrow();
@@ -240,8 +243,8 @@ class ViewChartSpace2ActionUnitTest {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
 
-        assertThat(request.getAttribute("csCanEditLayout")).isEqualTo(true);
-        assertThat(request.getAttribute("csCanSaveClinicLayout")).isEqualTo(false);
+        assertThat(page().layout().canEdit()).isEqualTo(true);
+        assertThat(page().layout().canSaveClinic()).isEqualTo(false);
     }
 
     @Test
@@ -251,7 +254,7 @@ class ViewChartSpace2ActionUnitTest {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
 
-        assertThat(request.getAttribute("csExpandOnHover")).isEqualTo(Boolean.TRUE);
+        assertThat(page().layout().expandOnHover()).isEqualTo(Boolean.TRUE);
     }
 
     @Test
@@ -263,7 +266,7 @@ class ViewChartSpace2ActionUnitTest {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
 
-        assertThat(request.getAttribute("csExpandOnHover")).isEqualTo(Boolean.FALSE);
+        assertThat(page().layout().expandOnHover()).isEqualTo(Boolean.FALSE);
     }
 
     /** Runs the page with cme_js set as given (null for unset), restoring the clinic's value after. */
@@ -305,9 +308,9 @@ class ViewChartSpace2ActionUnitTest {
 
         executeWithCmeJs("ocean");
 
-        assertThat(request.getAttribute("csOceanConfigured")).isEqualTo(true);
-        assertThat(request.getAttribute("csOceanShown")).isEqualTo(true);
-        assertThat(request.getAttribute("csOceanScript")).isEqualTo(true);
+        assertThat(page().ocean().configured()).isEqualTo(true);
+        assertThat(page().ocean().shown()).isEqualTo(true);
+        assertThat(page().ocean().script()).isEqualTo(true);
     }
 
     @Test
@@ -318,8 +321,8 @@ class ViewChartSpace2ActionUnitTest {
 
         executeWithCmeJs("ocean");
 
-        assertThat(request.getAttribute("csOceanShown")).isEqualTo(true);
-        assertThat(request.getAttribute("csOceanScript")).isEqualTo(false);
+        assertThat(page().ocean().shown()).isEqualTo(true);
+        assertThat(page().ocean().script()).isEqualTo(false);
     }
 
     @Test
@@ -331,9 +334,9 @@ class ViewChartSpace2ActionUnitTest {
 
         executeWithCmeJs("ocean");
 
-        assertThat(request.getAttribute("csOceanConfigured")).isEqualTo(true);
-        assertThat(request.getAttribute("csOceanShown")).isEqualTo(false);
-        assertThat(request.getAttribute("csOceanScript")).isEqualTo(false);
+        assertThat(page().ocean().configured()).isEqualTo(true);
+        assertThat(page().ocean().shown()).isEqualTo(false);
+        assertThat(page().ocean().script()).isEqualTo(false);
     }
 
     @Test
@@ -345,9 +348,9 @@ class ViewChartSpace2ActionUnitTest {
 
         executeWithCmeJs(null);
 
-        assertThat(request.getAttribute("csOceanConfigured")).isEqualTo(false);
-        assertThat(request.getAttribute("csOceanShown")).isEqualTo(false);
-        assertThat(request.getAttribute("csOceanScript")).isEqualTo(false);
+        assertThat(page().ocean().configured()).isEqualTo(false);
+        assertThat(page().ocean().shown()).isEqualTo(false);
+        assertThat(page().ocean().script()).isEqualTo(false);
     }
 
     @Test
@@ -368,10 +371,10 @@ class ViewChartSpace2ActionUnitTest {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
 
-        assertThat(request.getAttribute("csLegacyChartUrl")).isEqualTo(
+        assertThat(page().chart().legacyUrl()).isEqualTo(
                 "/carlos/encounter/IncomingEncounter?demographicNo=2&chartView=legacy"
                         + "&appointmentNo=9001&reason=FAKE+%3Cb%3Evisit%3C%2Fb%3E&chartContext=" + CHART_CONTEXT);
-        assertThat(request.getAttribute("csNotesUrl")).isEqualTo(
+        assertThat(page().chart().notesUrl()).isEqualTo(
                 "/carlos/encounter/IncomingEncounter?demographicNo=2&chartView=legacy"
                         + "&appointmentNo=9001&reason=FAKE+%3Cb%3Evisit%3C%2Fb%3E&chartContext=" + CHART_CONTEXT
                         + "&chartspaceNotes=true");
@@ -384,7 +387,7 @@ class ViewChartSpace2ActionUnitTest {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
 
-        assertThat(request.getAttribute("csChartContext")).isEqualTo(CHART_CONTEXT);
+        assertThat(page().chart().context()).isEqualTo(CHART_CONTEXT);
     }
 
     @Test
@@ -392,8 +395,9 @@ class ViewChartSpace2ActionUnitTest {
         request.setParameter("demographicNo", "2");
         request.setParameter("programId", "10016");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
-        action = new ViewChartSpace2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                demographicManager, layoutService, displayPreferences, securityInfoManager, headerValues,
+        action = new ViewChartSpaceAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+                demographicManager, layoutService, securityInfoManager,
+                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager, headerValues, ChartSpaceTestBlocks.validator()),
                 (req, login) -> {
                     throw new SecurityException("Unavailable chart program selection");
                 });
@@ -401,7 +405,7 @@ class ViewChartSpace2ActionUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(request.getAttribute("csNotesUrl")).isNull();
+        assertThat(page()).isNull();
         org.mockito.Mockito.verifyNoInteractions(layoutService);
     }
 
@@ -413,7 +417,7 @@ class ViewChartSpace2ActionUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
 
         com.fasterxml.jackson.databind.JsonNode boxes = new com.fasterxml.jackson.databind.ObjectMapper()
-                .readTree((String) request.getAttribute("csLegacyBoxesJson"));
+                .readTree(page().chart().legacyBoxesJson());
         assertThat(boxes.path("Rx").asText()).isEqualTo("medications");
         assertThat(boxes.path("tickler").asText()).isEqualTo("ticklers");
         assertThat(boxes.path("measurements").asText()).isEqualTo("measurements");
@@ -427,7 +431,7 @@ class ViewChartSpace2ActionUnitTest {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
 
-        assertThat((String) request.getAttribute("csAssetVersion")).matches("[0-9a-f]{10}");
+        assertThat(page().assetVersion()).matches("[0-9a-f]{10}");
     }
 
     @Test
@@ -439,8 +443,8 @@ class ViewChartSpace2ActionUnitTest {
         when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(noAge);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(request.getAttribute("csPatientName")).isEqualTo("FAKE-Family, FAKE-Given");
-        assertThat(request.getAttribute("csPatientAge")).isNull();
+        assertThat(page().patientName()).isEqualTo("FAKE-Family, FAKE-Given");
+        assertThat(page().patientAge()).isEmpty();
     }
 
     @ParameterizedTest
@@ -463,8 +467,8 @@ class ViewChartSpace2ActionUnitTest {
         when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(noYear);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(request.getAttribute("csPatientName")).isEqualTo("FAKE-Family, FAKE-Given");
-        assertThat(request.getAttribute("csPatientAge")).isNull();
+        assertThat(page().patientName()).isEqualTo("FAKE-Family, FAKE-Given");
+        assertThat(page().patientAge()).isEmpty();
     }
 
     @Test
@@ -475,7 +479,7 @@ class ViewChartSpace2ActionUnitTest {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
-        assertThat(request.getAttribute("csPatientName")).isNull();
+        assertThat(page()).isNull();
     }
 
     @Test
@@ -508,6 +512,8 @@ class ViewChartSpace2ActionUnitTest {
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
                 ChartSpacePreset.CARDIOLOGY.layout(), ChartSpaceLayoutService.Source.PROVIDER, false));
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(page()).isNull();
+        verifyNoInteractions(layoutService);
         verify(headerValues).assemble(eq("999998"), any(), any(), any(), eq(java.util.List.of(java.util.List.of("name"))));
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         // It builds no boxes, so no widget definition is issued to the session for it.
@@ -526,5 +532,9 @@ class ViewChartSpace2ActionUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(headerValues);
+    }
+
+    private ChartSpaceViewModel page() {
+        return (ChartSpaceViewModel) request.getAttribute(ChartSpaceViewModel.ATTRIBUTE);
     }
 }

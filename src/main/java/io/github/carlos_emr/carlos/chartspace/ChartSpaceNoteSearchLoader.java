@@ -97,7 +97,13 @@ public class ChartSpaceNoteSearchLoader {
     private final NoteService noteService;
     private final EmailComposeManager emailComposeManager;
     private final EchartDisplayPreferenceResolver displayPreferences;
-    private final Cache<String, List<Searchable>> charts;
+    private final Cache<ChartKey, List<Searchable>> charts;
+
+    // Compare the actual dimensions, including nulls. No delimiter parsing or substring eviction.
+    private record ChartKey(String provider, int patient, String roles, String userName, String program,
+                            boolean mayReadEmail, boolean formatted, FacilityScope facility) { }
+
+    private record FacilityScope(Integer id, boolean groupNotes) { }
 
     @Autowired
     public ChartSpaceNoteSearchLoader(NoteService noteService, EmailComposeManager emailComposeManager,
@@ -113,7 +119,7 @@ public class ChartSpaceNoteSearchLoader {
         this.displayPreferences = displayPreferences;
         this.charts = Caffeine.newBuilder().expireAfterWrite(keep)
                 .maximumWeight(CACHE_CHARACTERS)
-                .weigher((String key, List<Searchable> notes) -> weight(notes))
+                .weigher((ChartKey key, List<Searchable> notes) -> weight(notes))
                 .build();
     }
 
@@ -127,7 +133,7 @@ public class ChartSpaceNoteSearchLoader {
     }
 
     /** One note the provider may search, already in searchable form. */
-    record Searchable(String anchor, Date date, String provider, String text, String words) {
+    record Searchable(String anchor, Long dateMillis, String provider, String text, String words) {
     }
 
     /**
@@ -199,10 +205,8 @@ public class ChartSpaceNoteSearchLoader {
         // including the facility: whether it lists group notes is decided per facility
         // (DefaultNoteService.getGroupNoteIds).
         Facility facility = loggedIn.getCurrentFacility();
-        String key = String.join("|", String.valueOf(loggedIn.getLoggedInProviderNo()), String.valueOf(patient),
-                String.valueOf(userRole), String.valueOf(userName), String.valueOf(program), String.valueOf(mayReadEmail),
-                String.valueOf(formatted),
-                facility == null ? "-" : facility.getId() + ":" + facility.isEnableGroupNotes());
+        ChartKey key = new ChartKey(loggedIn.getLoggedInProviderNo(), patient, userRole, userName, program,
+                mayReadEmail, formatted, facility == null ? null : new FacilityScope(facility.getId(), facility.isEnableGroupNotes()));
         List<Searchable> notes = charts.get(key,
                 k -> load(loggedIn, patient, userRole, userName, program, mayReadEmail, formatted));
 
@@ -213,10 +217,10 @@ public class ChartSpaceNoteSearchLoader {
                 matches.add(note);
             }
         }
-        matches.sort(Comparator.comparing(Searchable::date, Comparator.nullsLast(Comparator.<Date>reverseOrder())));
+        matches.sort(Comparator.comparing(Searchable::dateMillis, Comparator.nullsLast(Comparator.<Long>reverseOrder())));
         SimpleDateFormat day = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
         List<Hit> hits = matches.stream().limit(MAX_HITS).map(note -> new Hit(note.anchor(),
-                note.date() == null ? "" : day.format(note.date()), note.provider(),
+                note.dateMillis() == null ? "" : day.format(new Date(note.dateMillis())), note.provider(),
                 snippet(note.text(), words))).toList();
         return new Result(matches.size(), hits);
     }
@@ -227,8 +231,7 @@ public class ChartSpaceNoteSearchLoader {
      * @param patient the patient's demographic number
      */
     public void forget(int patient) {
-        String marker = "|" + patient + "|";
-        charts.asMap().keySet().removeIf(key -> key.contains(marker));
+        charts.asMap().keySet().removeIf(key -> key.patient() == patient);
     }
 
     private List<Searchable> load(LoggedInInfo loggedIn, int patient, String userRole, String userName,
@@ -263,7 +266,9 @@ public class ChartSpaceNoteSearchLoader {
             if (note.getIssueDescriptions() != null) {
                 note.getIssueDescriptions().forEach(issue -> all.append('\n').append(issue));
             }
-            notes.add(new Searchable(anchor(note), note.getObservationDate(), provider, text, searchable(all.toString())));
+            Date date = note.getObservationDate();
+            notes.add(new Searchable(anchor(note), date == null ? null : date.getTime(), provider,
+                    text, searchable(all.toString())));
         }
         return List.copyOf(notes);
     }

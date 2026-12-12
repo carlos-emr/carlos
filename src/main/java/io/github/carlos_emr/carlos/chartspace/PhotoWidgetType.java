@@ -42,7 +42,7 @@ import java.util.function.BiFunction;
 /**
  * The "Photo" widget (#4349): one photo of the patient, shown in the box, under a bar with a camera
  * button, which takes a photo with the webcam, and a "+" button, which uploads one. Each new photo
- * is filed in the chart as a "photo" document ({@code ChartSpacePhoto2Action}) and replaces the one
+ * is filed in the chart as a "photo" document ({@code ChartSpacePhotoAction}) and replaces the one
  * the box showed; the earlier ones stay in the chart, in the Documents box and the document manager.
  *
  * <p>The photo shown is the newest of the patient's active "photo" documents that this widget filed

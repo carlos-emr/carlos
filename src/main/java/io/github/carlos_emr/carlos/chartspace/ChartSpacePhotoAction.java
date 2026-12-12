@@ -23,12 +23,10 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -47,9 +45,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -69,15 +65,17 @@ import java.util.regex.Pattern;
  *
  * @since 2026-12-07
  */
-@Component(ChartSpacePhoto2Action.SPRING_BEAN_NAME)
+@Component(ChartSpacePhotoAction.SPRING_BEAN_NAME)
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ChartSpacePhoto2Action extends ActionSupport implements UploadedFilesAware {
+public class ChartSpacePhotoAction extends ActionSupport implements UploadedFilesAware {
 
-    public static final String SPRING_BEAN_NAME = "chartSpacePhoto2Action";
+    public static final String SPRING_BEAN_NAME = "chartSpacePhotoAction";
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final String RECENT_UPLOADS = ChartSpacePhoto2Action.class.getName() + ".recentUploads";
+    // Preserve the session key across the class rename so an upload cannot be filed twice.
+    private static final String RECENT_UPLOADS =
+            "io.github.carlos_emr.carlos.chartspace.ChartSpacePhoto2Action.recentUploads";
     private static final int MAX_RECENT_UPLOADS = 64;
     private static final Pattern UPLOAD_ID = Pattern.compile("[0-9a-f]{32}");
 
@@ -87,13 +85,8 @@ public class ChartSpacePhoto2Action extends ActionSupport implements UploadedFil
 
     private transient File photo;
 
-    public ChartSpacePhoto2Action() {
-        this(SpringUtils.getBean(ChartSpaceRequestValidator.class), SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(ChartSpacePhotoPersister.class));
-    }
-
     @Autowired
-    public ChartSpacePhoto2Action(ChartSpaceRequestValidator validator, SecurityInfoManager securityInfoManager,
+    public ChartSpacePhotoAction(ChartSpaceRequestValidator validator, SecurityInfoManager securityInfoManager,
                                   ChartSpacePhotoPersister persister) {
         this.validator = validator;
         this.securityInfoManager = securityInfoManager;
@@ -160,16 +153,13 @@ public class ChartSpacePhoto2Action extends ActionSupport implements UploadedFil
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
-        Optional<Document> saved = persister.save(validated.get().loggedInInfo(), patient, Files.readAllBytes(photo.toPath()));
+        Optional<ChartSpacePhotoPersister.SavedPhotoDto> saved = persister.save(validated.get().loggedInInfo(), patient, Files.readAllBytes(photo.toPath()));
         if (saved.isEmpty()) {
             response.sendError(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
             return NONE;
         }
-        Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("id", saved.get().getId());
-        answer.put("description", saved.get().getDocdesc());
         // Serialize before touching the response so a failure still yields a clean error, not half a body.
-        byte[] body = JSON.writeValueAsBytes(answer);
+        byte[] body = JSON.writeValueAsBytes(saved.get());
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
         response.getOutputStream().write(body);

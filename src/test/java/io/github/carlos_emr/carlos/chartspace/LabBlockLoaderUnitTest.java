@@ -37,6 +37,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayLabAction22Action.ServiceDateLoader;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -95,6 +96,26 @@ class LabBlockLoaderUnitTest extends CarlosUnitTestBase {
         lab.dateTime = dateTime;
         lab.multiLabId = segmentId;
         return lab;
+    }
+
+    @Test
+    @DisplayName("should cache only parsed service dates by HL7 version and retry a failed parse")
+    void shouldCacheOnlySuccessfulVersionDates() {
+        var reads = new LabBlockLoader.LegacyLabReads(null);
+        var lab = hl7("5", "", "CHEM", "2020-03-04 10:00:00");
+        var corrected = hl7("6", "", "CHEM", "2020-03-05 10:00:00");
+        try (var parsers = org.mockito.Mockito.mockConstruction(ServiceDateLoader.class, (parser, context) ->
+                when(parser.determineResultDate(info)).thenReturn(context.getCount() == 1 ? null : new Date(context.getCount())))) {
+            assertThat(reads.serviceDate(info, lab)).isEqualTo(lab.getDateObj());
+            reads.serviceDate(info, lab).setTime(99);
+            assertThat(reads.serviceDate(info, lab)).isEqualTo(new Date(2));
+            assertThat(reads.serviceDate(info, corrected)).isEqualTo(new Date(3));
+            lab.setSegmentID(null);
+            assertThat(reads.serviceDate(info, lab)).isEqualTo(lab.getDateObj());
+            lab.labType = LabResultData.Spire;
+            assertThat(reads.serviceDate(info, lab)).isEqualTo(lab.getDateObj());
+            assertThat(parsers.constructed()).hasSize(3);
+        }
     }
 
     @Test

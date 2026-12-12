@@ -161,7 +161,7 @@ public class LabBlockLoader implements ChartSpaceBlockLoader {
          * segment id. Only dates found are kept, so a failed read is tried again next time. Kept in
          * this server's memory only, never sent anywhere but the page that shows the lab.
          */
-        private final com.github.benmanes.caffeine.cache.Cache<String, Date> serviceDates =
+        private final com.github.benmanes.caffeine.cache.Cache<String, Long> serviceDates =
                 com.github.benmanes.caffeine.cache.Caffeine.newBuilder().expireAfterWrite(DATE_KEEP)
                         .maximumSize(DATE_ENTRIES).build();
 
@@ -178,18 +178,15 @@ public class LabBlockLoader implements ChartSpaceBlockLoader {
 
         @Override
         public Date serviceDate(LoggedInInfo info, LabResultData lab) {
-            Date date = null;
-            if (LabResultData.HL7TEXT.equals(lab.labType) && lab.getSegmentID() != null) {
-                // Only HL7 labs have a message to parse (ServiceDateLoader.getLocalHandler).
-                date = serviceDates.getIfPresent(lab.getSegmentID());
-                if (date == null) {
-                    date = new EctDisplayLabAction22Action.ServiceDateLoader(lab).determineResultDate(info);
-                    if (date != null) {
-                        serviceDates.put(lab.getSegmentID(), date);
-                    }
-                }
+            if (!LabResultData.HL7TEXT.equals(lab.labType) || lab.getSegmentID() == null) {
+                return lab.getDateObj();
             }
-            return date != null ? new Date(date.getTime()) : lab.getDateObj();
+            // Load once per version. A missing service date leaves no cache entry, so it can be retried.
+            Long millis = serviceDates.get(lab.getSegmentID(), id -> {
+                Date parsed = new EctDisplayLabAction22Action.ServiceDateLoader(lab).determineResultDate(info);
+                return parsed == null ? null : parsed.getTime();
+            });
+            return millis != null ? new Date(millis) : lab.getDateObj();
         }
 
         @Override

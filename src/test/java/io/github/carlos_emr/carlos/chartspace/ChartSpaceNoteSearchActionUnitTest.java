@@ -55,13 +55,13 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 /**
- * Unit tests for {@link ChartSpaceNoteSearch2Action}: POST only, the legacy note list's privilege
+ * Unit tests for {@link ChartSpaceNoteSearchAction}: POST only, the legacy note list's privilege
  * checks, the query's limits, and the JSON answer.
  */
 @Tag("unit")
 @Isolated
-@DisplayName("ChartSpaceNoteSearch2Action")
-class ChartSpaceNoteSearch2ActionUnitTest {
+@DisplayName("ChartSpaceNoteSearchAction")
+class ChartSpaceNoteSearchActionUnitTest {
 
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -72,7 +72,7 @@ class ChartSpaceNoteSearch2ActionUnitTest {
     private SecurityInfoManager securityInfoManager;
     private ChartSpaceNoteSearchLoader loader;
     private CaseManagementManager caseManagementManager;
-    private ChartSpaceNoteSearch2Action action;
+    private ChartSpaceNoteSearchAction action;
 
     private static final String DOMAIN_KEY = "program_domain.show_echart";
 
@@ -107,7 +107,7 @@ class ChartSpaceNoteSearch2ActionUnitTest {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(2))).thenReturn(true);
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(true);
         loader = mock(ChartSpaceNoteSearchLoader.class);
-        action = new ChartSpaceNoteSearch2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+        action = new ChartSpaceNoteSearchAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
                 securityInfoManager, loader, (req, login) -> "10016");
         request.setParameter("demographicNo", "2");
         request.setParameter("q", " Chest Pain ");

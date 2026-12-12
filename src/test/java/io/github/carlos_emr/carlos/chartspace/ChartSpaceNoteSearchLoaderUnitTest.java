@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
+import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.EmailComposeManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -130,6 +131,55 @@ class ChartSpaceNoteSearchLoaderUnitTest {
         loader.forget(2);
         loader.search(info, 2, "doctor", "carlosdoc", null, "pain");
         org.mockito.Mockito.verify(noteService, org.mockito.Mockito.times(3)).findNotes(eq(info), any());
+    }
+
+    @Test
+    @DisplayName("should evict only the patient, even when a different chart has that program number")
+    void shouldForgetOnlyMatchingPatient() {
+        result.getNotes().add(note(8, "FAKE pulse", null));
+        loader.search(info, 7, "doctor", "999998", "2", "pulse");
+        loader.search(info, 2, "doctor", "999998", "7", "pulse");
+        result.getNotes().clear();
+
+        loader.forget(2);
+
+        assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").total()).isZero();
+        assertThat(loader.search(info, 7, "doctor", "999998", "2", "pulse").total()).isOne();
+    }
+
+    @Test
+    @DisplayName("should keep cached dates immutable and separate facility, group notes, program and provider")
+    void shouldSeparateClinicalViews() {
+        Date observed = day(2025, 1, 1);
+        result.getNotes().add(note(8, "FAKE pulse", observed));
+        Facility facility = mock(Facility.class);
+        when(info.getCurrentFacility()).thenReturn(facility);
+        when(facility.getId()).thenReturn(1);
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        loader.search(info, 2, "doctor", "999998", "7", "pulse");
+        observed.setTime(0);
+        result.getNotes().clear();
+        assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").hits().getFirst().date())
+                .isEqualTo("2025-01-01");
+        assertThat(loader.search(info, 2, "doctor", "999998", "8", "pulse").total()).isZero();
+        when(facility.getId()).thenReturn(2);
+        assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").total()).isZero();
+        when(facility.getId()).thenReturn(1);
+        when(facility.isEnableGroupNotes()).thenReturn(true);
+        assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").total()).isZero();
+        when(facility.isEnableGroupNotes()).thenReturn(false);
+        when(info.getLoggedInProviderNo()).thenReturn("999997");
+        assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").total()).isZero();
+    }
+
+    @Test
+    @DisplayName("should re-read after the cache lifetime without waiting for an explicit refresh")
+    void shouldExpireSearches() {
+        var immediate = new ChartSpaceNoteSearchLoader(noteService, email, displayPreferences, java.time.Duration.ZERO);
+        result.getNotes().add(note(8, "FAKE pulse", null));
+        assertThat(immediate.search(info, 2, "doctor", "999998", null, "pulse").total()).isOne();
+        result.getNotes().clear();
+        assertThat(immediate.search(info, 2, "doctor", "999998", null, "pulse").total()).isZero();
     }
 
     @Test

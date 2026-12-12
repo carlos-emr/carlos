@@ -81,9 +81,14 @@ public class ChartSpaceLayoutService {
      *
      * @param layout     the valid layout
      * @param source     whose it is
+     * @param unavailable a stored layout or some of its widgets could not be used
      * @param customised {@code true} when it was customised on the page rather than a preset as built
      */
-    public record Resolved(ChartSpaceLayout layout, Source source, boolean customised) {
+    public record Resolved(ChartSpaceLayout layout, Source source, boolean customised, boolean unavailable) {
+
+        public Resolved(ChartSpaceLayout layout, Source source, boolean customised) {
+            this(layout, source, customised, false);
+        }
 
         /** @return the preset the layout started from, for its name */
         public ChartSpacePreset preset() {
@@ -142,25 +147,26 @@ public class ChartSpaceLayoutService {
      * @return the layout they see, as described on the class
      */
     public Resolved resolve(String providerNo) {
-        boolean provider = providerNo != null && !providerNo.isBlank();
-        if (provider) {
-            Optional<ChartSpaceLayout> own = read(storedLayouts.findProvider(providerNo));
-            if (own.isPresent()) {
-                return new Resolved(own.get(), Source.PROVIDER, true);
+        boolean unavailable = false;
+        if (providerNo != null && !providerNo.isBlank()) {
+            var own = read(storedLayouts.findProvider(providerNo));
+            unavailable = own.unavailable();
+            if (own.layout().isPresent()) {
+                return new Resolved(own.layout().get(), Source.PROVIDER, true, unavailable);
             }
             Optional<ChartSpacePreset> choice = providerChoice(providerNo);
             if (choice.isPresent()) {
-                return new Resolved(validator.normalise(choice.get().layout()), Source.PROVIDER, false);
+                return new Resolved(validator.normalise(choice.get().layout()), Source.PROVIDER, false, unavailable);
             }
         }
-        Optional<ChartSpaceLayout> clinic = read(storedLayouts.findClinic());
-        if (clinic.isPresent()) {
-            return new Resolved(clinic.get(), Source.CLINIC, true);
+        var clinic = read(storedLayouts.findClinic());
+        unavailable |= clinic.unavailable();
+        if (clinic.layout().isPresent()) {
+            return new Resolved(clinic.layout().get(), Source.CLINIC, true, unavailable);
         }
         ClinicDefault clinicPreset = clinicDefault();
-        return clinicPreset.chosen()
-                ? new Resolved(validator.normalise(clinicPreset.preset().layout()), Source.CLINIC, false)
-                : new Resolved(validator.normalise(ChartSpacePreset.DEFAULT.layout()), Source.BUILT_IN, false);
+        Source source = clinicPreset.chosen() ? Source.CLINIC : Source.BUILT_IN;
+        return new Resolved(validator.normalise(clinicPreset.preset().layout()), source, false, unavailable);
     }
 
     /**
@@ -223,7 +229,8 @@ public class ChartSpaceLayoutService {
     @Transactional
     public Optional<ChartSpaceLayout> saveProviderLayout(String providerNo, String json) {
         Objects.requireNonNull(providerNo, "A provider is required");
-        Optional<ChartSpaceLayout> layout = validator.parseSubmitted(json);
+        Optional<ChartSpaceLayout> layout = validator.parseSubmitted(json)
+                .filter(valid -> !read(storedLayouts.findProvider(providerNo)).unavailable());
         layout.ifPresent(valid -> storedLayouts.saveProvider(providerNo, ChartSpaceLayoutValidator.toJson(valid)));
         return layout;
     }
@@ -260,7 +267,8 @@ public class ChartSpaceLayoutService {
     @Transactional
     public Optional<ChartSpaceLayout> saveClinicLayout(String json, String updatedBy) {
         Objects.requireNonNull(updatedBy, "An administrator is required");
-        Optional<ChartSpaceLayout> layout = validator.parseSubmitted(json);
+        Optional<ChartSpaceLayout> layout = validator.parseSubmitted(json)
+                .filter(valid -> !read(storedLayouts.findClinic()).unavailable());
         layout.ifPresent(valid -> storedLayouts.saveClinic(ChartSpaceLayoutValidator.toJson(valid), updatedBy));
         return layout;
     }
@@ -281,15 +289,16 @@ public class ChartSpaceLayoutService {
         storedLayouts.deleteClinic();
     }
 
-    private Optional<ChartSpaceLayout> read(ChartSpaceStoredLayout stored) {
+    // An ordinary edit cannot replace a layout we cannot fully understand. Explicit resets
+    // and preset selection remain separate, intentional ways to replace a saved layout.
+    private ChartSpaceLayoutValidator.Inspection read(ChartSpaceStoredLayout stored) {
         if (stored == null) {
-            return Optional.empty();
+            return new ChartSpaceLayoutValidator.Inspection(Optional.empty(), false);
         }
-        Optional<ChartSpaceLayout> layout = validator.parse(stored.getLayoutJson());
-        if (layout.isEmpty()) {
-            // No identifiers: the scope says which level was skipped.
+        var inspected = validator.inspect(stored.getLayoutJson());
+        if (inspected.layout().isEmpty()) {
             logger.warn("Ignoring a stored ChartSpace layout that is not valid (scope {})", stored.getScope());
         }
-        return layout;
+        return inspected;
     }
 }

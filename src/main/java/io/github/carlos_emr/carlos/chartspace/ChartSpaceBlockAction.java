@@ -21,11 +21,12 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
@@ -69,11 +70,11 @@ import java.util.function.BiFunction;
  *
  * @since 2026-10-09 (as the Allergies endpoint; shared by every block since 2026-11-30)
  */
-@Component(ChartSpaceBlock2Action.SPRING_BEAN_NAME)
+@Component(ChartSpaceBlockAction.SPRING_BEAN_NAME)
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ChartSpaceBlock2Action extends ActionSupport {
+public class ChartSpaceBlockAction extends ActionSupport {
 
-    public static final String SPRING_BEAN_NAME = "chartSpaceBlock2Action";
+    public static final String SPRING_BEAN_NAME = "chartSpaceBlockAction";
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final org.apache.logging.log4j.Logger LOGGER = io.github.carlos_emr.carlos.utility.MiscUtils.getLogger();
@@ -89,20 +90,14 @@ public class ChartSpaceBlock2Action extends ActionSupport {
     // The request's keys parameter: widget id -> the key of the definition its box was built from.
     private transient Map<String, String> widgetKeys;
 
-    public ChartSpaceBlock2Action() {
-        this(SpringUtils.getBean(ChartSpaceRequestValidator.class),
-                SpringUtils.getBean(ChartSpaceBlockResolver.class), SpringUtils.getBean(ChartSpaceWidgetResolver.class),
-                SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
     @Autowired
-    public ChartSpaceBlock2Action(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks,
+    public ChartSpaceBlockAction(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks,
                                   ChartSpaceWidgetResolver widgets, SecurityInfoManager securityInfoManager) {
         this(validator, blocks, widgets, ChartSpaceRoleChecks.legacy(securityInfoManager));
     }
 
     /** Test seam: {@code roles} replaces the legacy role checks of the navbar gate. */
-    ChartSpaceBlock2Action(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks,
+    ChartSpaceBlockAction(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks,
                            ChartSpaceWidgetResolver widgets, ChartSpaceRoleChecks roles) {
         this.validator = validator;
         this.blocks = blocks;
@@ -123,7 +118,7 @@ public class ChartSpaceBlock2Action extends ActionSupport {
         if (request.getParameter("ids") != null) {
             return writeBatch(request, response, validated.get());
         }
-        Optional<Object> data = load(request, validated.get(), request.getParameter("id"));
+        Optional<BlockDto> data = load(request, validated.get(), request.getParameter("id"));
         if (data.isEmpty()) {
             // The requested id is not echoed: it is caller-controlled text.
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -148,7 +143,7 @@ public class ChartSpaceBlock2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        java.util.Map<String, Object> answer = new java.util.LinkedHashMap<>();
+        Map<String, BlockDto> answer = new java.util.LinkedHashMap<>();
         for (String id : ids) {
             try {
                 load(request, validated, id).ifPresent(data -> answer.put(id, data));
@@ -156,21 +151,17 @@ public class ChartSpaceBlock2Action extends ActionSupport {
                 // As a failed single request: this box shows its error state. Logged by box id only.
                 LOGGER.warn("ChartSpace box {} could not be loaded in a batch: {}", LogSafe.sanitize(id),
                         failure.getClass().getSimpleName());
-                answer.put(id, java.util.Map.of("status", BlockStatus.ERROR.name()));
+                answer.put(id, new BlockDto(null, new FailureDto(BlockStatus.ERROR)));
             }
         }
-        byte[] body = JSON.writeValueAsBytes(java.util.Map.of("blocks", answer));
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Cache-Control", "no-store");
-        response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/json body serialized by Jackson
-        return NONE;
+        return write(response, new BatchDto(answer));
     }
 
     /**
      * One box's data, as the single request answers it: a block, else the widget its box was built
      * from; empty for an id that is neither a block nor a widget id.
      */
-    private Optional<Object> load(HttpServletRequest request, ChartSpaceRequestValidator.Validated validated,
+    private Optional<BlockDto> load(HttpServletRequest request, ChartSpaceRequestValidator.Validated validated,
                                   String id) {
         Optional<ChartSpaceBlockLoader> loader = blocks.find(id);
         if (loader.isEmpty()) {
@@ -188,21 +179,21 @@ public class ChartSpaceBlock2Action extends ActionSupport {
             if (widget.isEmpty()) {
                 // The widget the box shows is not one this session has: the id may name another
                 // widget now, so nothing is read, and the page offers a reload.
-                return Optional.of(new RowBlockDto(BlockStatus.CHANGED, List.of()));
+                return Optional.of(new BlockDto(null, new RowBlockDto(BlockStatus.CHANGED, List.of())));
             }
             // The legacy gate of the box whose records the widget shows: a role denied that box
             // reads nothing through a widget either.
             Optional<String> widgetGate = widget.get().type().recordBlockId().flatMap(LegacyNavbarCommands::gateObject);
             if (widgetGate.isPresent() && !roles.canReadNavbarModule(validated.loggedInInfo(), widgetGate.get(),
                     validated.demographicNo())) {
-                return Optional.of(new RowBlockDto(BlockStatus.NO_ACCESS, List.of()));
+                return Optional.of(new BlockDto(null, new RowBlockDto(BlockStatus.NO_ACCESS, List.of())));
             }
             String program = widget.get().type().needsProgram()
                     ? ChartProgramContext.resolveForPrint(request, validated.loggedInInfo()) : null;
             // The answer names the type and settings this read used, and the page checks them against
             // the box before it shows anything: a second guard behind the key.
             ChartSpaceWidget read = widget.get().widget();
-            return Optional.of(new WidgetAnswer(new ReadWidget(read.type(), read.settings()),
+            return Optional.of(new BlockDto(new ReadWidgetDto(read.type(), read.settings()),
                     widget.get().type().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
                             validated.demographicNo(), program), widget.get().widget().settings())));
         }
@@ -212,7 +203,7 @@ public class ChartSpaceBlock2Action extends ActionSupport {
         Optional<String> gate = LegacyNavbarCommands.gateObject(loader.get().blockId());
         if (gate.isPresent() && !roles.canReadNavbarModule(validated.loggedInInfo(), gate.get(),
                 validated.demographicNo())) {
-            return Optional.of(new RowBlockDto(BlockStatus.NO_ACCESS, List.of()));
+            return Optional.of(new BlockDto(null, new RowBlockDto(BlockStatus.NO_ACCESS, List.of())));
         }
 
         // The chart's program, as the legacy chart window would use it: the program captured for this
@@ -220,8 +211,8 @@ public class ChartSpaceBlock2Action extends ActionSupport {
         // never issues a chart context or widens what the program filter lets through.
         String programId = loader.get().needsProgram()
                 ? ChartProgramContext.resolveForPrint(request, validated.loggedInInfo()) : null;
-        return Optional.of(loader.get().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
-                validated.demographicNo(), programId)));
+        return Optional.of(new BlockDto(null, loader.get().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
+                validated.demographicNo(), programId))));
     }
 
     /**
@@ -254,9 +245,12 @@ public class ChartSpaceBlock2Action extends ActionSupport {
      * @param widget the definition the data was read for: its type and settings, which its key covers
      * @param data   the data, written at the top level as for any other box
      */
-    private record WidgetAnswer(ReadWidget widget,
-                                @com.fasterxml.jackson.annotation.JsonUnwrapped ChartSpaceBlockData data) {
-    }
+    private record BlockDto(@JsonInclude(JsonInclude.Include.NON_NULL) ReadWidgetDto widget,
+                            @JsonUnwrapped ChartSpaceBlockData data) { }
+
+    private record FailureDto(BlockStatus status) implements ChartSpaceBlockData { }
+
+    private record BatchDto(Map<String, BlockDto> blocks) { }
 
     /**
      * What a widget read was for. The title is left out: it does not change what is read, and a
@@ -265,7 +259,7 @@ public class ChartSpaceBlock2Action extends ActionSupport {
      * @param type     the widget type
      * @param settings its settings
      */
-    private record ReadWidget(String type, Map<String, Object> settings) {
+    private record ReadWidgetDto(String type, Map<String, Object> settings) {
     }
 
     private String write(HttpServletResponse response, Object data) throws IOException {

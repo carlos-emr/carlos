@@ -21,21 +21,13 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
-import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.BuildInfo;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -60,41 +52,24 @@ import java.util.Optional;
  *
  * @since 2026-12-09
  */
-@Component(ViewChartSpaceTemplate2Action.SPRING_BEAN_NAME)
+@Component(ViewChartSpaceTemplateAction.SPRING_BEAN_NAME)
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ViewChartSpaceTemplate2Action extends ActionSupport {
+public class ViewChartSpaceTemplateAction extends ActionSupport {
 
-    public static final String SPRING_BEAN_NAME = "viewChartSpaceTemplate2Action";
+    public static final String SPRING_BEAN_NAME = "viewChartSpaceTemplateAction";
     /** Where the editor was opened from. */
     static final String FROM_PREFERENCES = "preferences";
     static final String FROM_ECHART = "echart";
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final transient ChartSpaceLayoutService layoutService;
-    private final transient EchartDisplayPreferenceResolver displayPreferences;
     private final transient SecurityInfoManager securityInfoManager;
+    private final transient ChartSpaceViewModelAssembler pages;
 
-    /**
-     * Creates the action for Struts-managed instantiation paths, resolving collaborators from the
-     * Spring context.
-     */
-    public ViewChartSpaceTemplate2Action() {
-        this(SpringUtils.getBean(ChartSpaceLayoutService.class), SpringUtils.getBean(EchartDisplayPreferenceResolver.class),
-                SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * @param layoutService       the layout the provider sees: theirs, the clinic default or the built-in one
-     * @param displayPreferences  the provider's eChart display settings (hover behaviour)
-     * @param securityInfoManager the provider's rights to edit their layout and the clinic's
-     */
-    @Autowired
-    public ViewChartSpaceTemplate2Action(ChartSpaceLayoutService layoutService,
-                                         EchartDisplayPreferenceResolver displayPreferences,
-                                         SecurityInfoManager securityInfoManager) {
+    public ViewChartSpaceTemplateAction(ChartSpaceLayoutService layoutService, SecurityInfoManager securityInfoManager,
+                                        ChartSpaceViewModelAssembler pages) {
         this.layoutService = layoutService;
-        this.displayPreferences = displayPreferences;
         this.securityInfoManager = securityInfoManager;
+        this.pages = pages;
     }
 
     @Override
@@ -126,37 +101,9 @@ public class ViewChartSpaceTemplate2Action extends ActionSupport {
             return NONE;
         }
 
-        String providerNo = loggedIn.getLoggedInProviderNo();
-        request.setAttribute("csTemplate", true);
-        request.setAttribute("csTemplateSample", sample.get().id());
-        request.setAttribute("csTemplateSamples", ChartSpaceSamplePatient.Sample.values());
-        request.setAttribute("csTemplateFrom", from);
-        // The layout this provider sees, as on a chart; the layout endpoint saves it with its own checks.
-        ChartSpaceLayoutService.Resolved layout = layoutService.resolve(providerNo);
-        request.setAttribute("csLayoutJson", ChartSpaceLayoutValidator.toJson(layout.layout()));
-        request.setAttribute("csLayoutLabelKey", layout.preset().labelKey());
-        request.setAttribute("csLayoutPresets", ChartSpacePreset.values());
-        request.setAttribute("csLayoutPresetId", layout.preset().id());
-        request.setAttribute("csLayoutSource", layout.source().name());
-        request.setAttribute("csLayoutCustomised", layout.customised());
-        request.setAttribute("csCanEditLayout", true);
-        request.setAttribute("csCanSaveClinicLayout", securityInfoManager.hasPrivilege(loggedIn, "_admin", "w", null));
-        // No patient: nothing to file a photo for, and Ocean's toolbar is never loaded. The editor still
-        // offers the Ocean widget where the clinic has Ocean, as on a chart.
-        request.setAttribute("csCanAddPhoto", false);
-        EchartDisplayPreferences preferences = displayPreferences.resolve(providerNo);
-        request.setAttribute("csExpandOnHover", preferences.chartSpaceExpandOnHover());
-        request.setAttribute("csOceanConfigured", "ocean".equals(CarlosProperties.getInstance().getProperty("cme_js")));
-        request.setAttribute("csOceanShown", false);
-        request.setAttribute("csOceanScript", false);
-        request.setAttribute("csAssetVersion", ChartSpaceAssetVersion.of(ServletActionContext.getServletContext(),
-                BuildInfo.getInstance()));
-        request.setAttribute("csLegacyBoxesJson", "{}");
-        Demographic patient = ChartSpaceSamplePatient.patient(sample.get());
-        request.setAttribute("csPatientName", patient.getFullName());
-        request.setAttribute("csPatientAge", ChartSpaceHeaderViewModelAssembler.age(patient, request.getLocale()));
-        request.setAttribute("csHeaderValuesJson", JSON.writeValueAsString(ChartSpaceHeaderViewModelAssembler.asJson(
-                ChartSpaceSamplePatient.headerValues(sample.get(), request.getLocale()))));
+        var resolved = layoutService.resolve(loggedIn.getLoggedInProviderNo());
+        request.setAttribute(ChartSpaceViewModel.ATTRIBUTE,
+                pages.template(request, loggedIn, resolved, sample.get(), from));
         return SUCCESS;
     }
 }

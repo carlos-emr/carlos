@@ -80,7 +80,7 @@ function attach({ template, buttons = [], opener, extra } = {}) {
     setTimeout: (fn) => timers.push(fn),
     clearTimeout: (id) => { if (id) { timers[id - 1] = null; } },
     fetch: (url, init) => new Promise((resolve) => requests.push({ url, init, resolve })),
-    ChartSpace: { edit, layout: layoutApi, header }
+    ChartSpace: { edit, layout: layoutApi, header, widgets: require(path.join(JS_DIR, 'chartspace-widgets.js')) }
   };
   if (win.opener && win.opener.ChartSpace) {
     win.opener.ChartSpace.applyLayout = (json, saved, keys) => {
@@ -103,7 +103,8 @@ function attach({ template, buttons = [], opener, extra } = {}) {
   const shown = [];
   win.ChartSpace.editor.attach({
     doc,
-    options: { canSaveClinic: true, contextPath: '/carlos', i18n: { edit: { saving: 'Saving', saved: 'Saved', saveFailed: 'Not saved' } }, layout: START, template },
+    options: { widgetCatalogue: { latestResult: { label: 'Latest result', single: false }, photos: { label: 'Photo', single: true } },
+      canSaveClinic: true, contextPath: '/carlos', i18n: { edit: { saving: 'Saving', saved: 'Saved', saveFailed: 'Not saved' } }, layout: START, template },
     cards: {},
     regions: { top },
     drawer: null,
@@ -564,5 +565,58 @@ test('a successful HTTP response missing the saved layout cannot close the edito
   await settle();
   assert.deepEqual(page.closed, []);
   assert.deepEqual(page.told, []);
+  assert.equal(page.$('cs-layout-status').textContent, 'Not saved');
+});
+
+test('the widget catalogue combines the server limits with the configured browser factories', () => {
+  const registry = require(path.join(JS_DIR, 'chartspace-widgets.js'));
+  const widgetCatalogue = {
+    latestResult: { label: 'Latest', single: false },
+    ocean: { label: 'Ocean', single: true },
+    photos: { label: 'Photo', single: true },
+    future: { label: 'Future', single: false }
+  };
+  const options = { widgetCatalogue, ocean: { configured: true } };
+  const existing = { w1: { type: 'latestResult' }, w2: { type: 'photos' } };
+  assert.deepEqual(registry.choices(options, existing), [['latestResult', 'Latest'], ['ocean', 'Ocean']]);
+  assert.deepEqual(registry.choices({ widgetCatalogue }, existing), [['latestResult', 'Latest']]);
+  assert.deepEqual(registry.choices(options, { w1: { type: 'ocean' } }), [['latestResult', 'Latest'], ['photos', 'Photo']]);
+  assert.deepEqual(registry.choices({}, {}), []);
+});
+
+test('row widget factories keep single codes, ordered measurement arrays and numeric form IDs distinct', () => {
+  const registry = require(path.join(JS_DIR, 'chartspace-widgets.js'));
+  const choices = [{ value: 'BP' }, { value: 'WT' }];
+  assert.deepEqual(registry.get('latestResult').settings(choices), { mtype: 'BP' });
+  assert.deepEqual(registry.get('findings').settings(choices), { mtypes: ['BP', 'WT'] });
+  assert.deepEqual(registry.get('links').settings([{ value: '27' }, { value: '4' }]), { eforms: [27, 4] });
+  assert.equal(registry.get('latestResult').many, false);
+  assert.equal(registry.get('links').list, 'eforms');
+  assert.equal(registry.get('findings').refreshWith, 'measurements');
+});
+
+test('photo refreshes both document views on a confirmed or ambiguous write while Ocean stays external', () => {
+  const registry = require(path.join(JS_DIR, 'chartspace-widgets.js'));
+  const refreshed = [];
+  const cs = { photoBlock: (id, config) => config, oceanBlock: (id, shown) => shown };
+  const options = { template: { sample: 'lots' }, ocean: { shown: false } };
+  const photo = registry.get('photos').create(cs, 'w7', options, id => refreshed.push(id));
+  assert.equal(photo.sample, true);
+  assert.equal(photo.canWrite, false);
+  photo.onSaved();
+  photo.onUncertain();
+  assert.deepEqual(refreshed, ['w7', 'documents', 'w7', 'documents']);
+  assert.equal(registry.get('ocean').external, true);
+  assert.equal(registry.get('ocean').create(cs, 'w9', options), false);
+});
+
+test('an incompatible layout response leaves the current configuration in the editor', async () => {
+  const page = attach();
+  page.change();
+  await page.tick();
+  const current = page.layout();
+  page.requests[0].resolve(OK({ version: 3, right: [] }));
+  await settle();
+  assert.deepEqual(page.layout(), current);
   assert.equal(page.$('cs-layout-status').textContent, 'Not saved');
 });

@@ -170,11 +170,4 @@ public class ChartSpaceHeaderViewModelAssembler {
         boolean consented = Boolean.TRUE.equals(patient.getConsentToUseEmailForCare());
         return new Value(email, consented ? EchartHeaderViewModel.mailto(email) : "");
     }
-
-    /** The values as the page reads them: one JSON object of item id to {text, href}. */
-    static Map<String, Map<String, String>> asJson(Map<String, Value> values) {
-        return values.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
-                entry -> Map.of("text", entry.getValue().text(), "href", entry.getValue().href()),
-                (a, b) -> a, LinkedHashMap::new));
-    }
 }

@@ -79,7 +79,7 @@ async function startShell(json, overrides, initOptions, windowProps, pageSetup) 
       toViewModel: real.toViewModel,
       render: real.render
     }, overrides);
-    global.window.ChartSpace = { layout, blocks: { allergies: block } };
+    global.window.ChartSpace = { layout, widgets: require(path.join(JS_DIR, 'chartspace-widgets.js')), blocks: { allergies: block } };
     // Anything else a test puts on window.ChartSpace (fetchBlocks), from windowProps.chartSpace.
     Object.assign(global.window.ChartSpace, (windowProps && windowProps.chartSpace) || {});
     require(SHELL_PATH);
@@ -1189,4 +1189,14 @@ test('reopening a chart editor focuses it without navigating away from an edit i
   opened[0].closed = true;
   click();
   assert.equal(opened.length, 2);
+});
+
+test('a missing widget renderer warns without blocking the other clinical boxes', async () => {
+  const layout = { version: 2, right: ['w1', 'allergies'], widgets: { w1: { type: 'future', settings: {} } } };
+  const shell = await startShell(OK_JSON, undefined, { layout }, {}, doc => {
+    make(doc, doc.body, 'p', { id: 'cs-layout-unavailable' }).hidden = true;
+  });
+  assert.equal(shell.$('cs-layout-unavailable').hidden, false);
+  assert.equal(byClass(shell.doc.body, 'cs-block').some(el => el.getAttribute('data-block') === 'allergies'), true);
+  assert.equal(layout.widgets.w1.type, 'future');
 });

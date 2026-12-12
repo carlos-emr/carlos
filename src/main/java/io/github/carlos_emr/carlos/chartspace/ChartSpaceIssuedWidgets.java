@@ -36,8 +36,8 @@ import java.util.Optional;
  * {@link ChartSpaceWidgetKey}, so that a widget box reads the definition it was built from and no
  * other (#6446 review).
  *
- * <p>A chart page is given its layout's widgets ({@link ViewChartSpace2Action}), and a chart's
- * template editor is given each layout it checks for that chart only ({@link ChartSpaceLayout2Action},
+ * <p>A chart page is given its layout's widgets ({@link ViewChartSpaceAction}), and a chart's
+ * template editor is given each layout it checks for that chart only ({@link ChartSpaceLayoutAction},
  * {@code method=check}), each widget with its key. The page sends the key back with every read of a
  * widget box; {@link ChartSpaceWidgetResolver} answers the definition held under that key. So a box
  * built from a layout kept for one chart reads that layout's widget, and a window opened before

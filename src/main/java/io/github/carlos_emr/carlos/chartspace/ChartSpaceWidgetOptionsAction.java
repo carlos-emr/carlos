@@ -25,7 +25,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
@@ -38,7 +37,6 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
  * What a provider can choose from in "Add a widget" (#4349): {@code encounter/chartspace/widgetOptions}.
@@ -52,11 +50,14 @@ import java.util.Map;
  *
  * @since 2026-12-03
  */
-@Component(ChartSpaceWidgetOptions2Action.SPRING_BEAN_NAME)
+@Component(ChartSpaceWidgetOptionsAction.SPRING_BEAN_NAME)
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ChartSpaceWidgetOptions2Action extends ActionSupport {
+public class ChartSpaceWidgetOptionsAction extends ActionSupport {
 
-    public static final String SPRING_BEAN_NAME = "chartSpaceWidgetOptions2Action";
+    public static final String SPRING_BEAN_NAME = "chartSpaceWidgetOptionsAction";
+
+    /** Measurement codes are strings and form IDs are integers on the wire. */
+    private record OptionDto<T>(T value, String label) { }
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -64,13 +65,8 @@ public class ChartSpaceWidgetOptions2Action extends ActionSupport {
     private final transient MeasurementReadingLoader measurements;
     private final transient LinksWidgetType links;
 
-    public ChartSpaceWidgetOptions2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(MeasurementReadingLoader.class),
-                SpringUtils.getBean(LinksWidgetType.class));
-    }
-
     @Autowired
-    public ChartSpaceWidgetOptions2Action(SecurityInfoManager securityInfoManager, MeasurementReadingLoader measurements,
+    public ChartSpaceWidgetOptionsAction(SecurityInfoManager securityInfoManager, MeasurementReadingLoader measurements,
                                           LinksWidgetType links) {
         this.securityInfoManager = securityInfoManager;
         this.measurements = measurements;
@@ -94,16 +90,16 @@ public class ChartSpaceWidgetOptions2Action extends ActionSupport {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
         }
-        List<Map<String, Object>> options = new ArrayList<>();
+        List<OptionDto<?>> options = new ArrayList<>();
         String list = request.getParameter("list");
         if ("measurements".equals(list)) {
             for (MeasurementReadingLoader.TypeOption type : measurements.types()) {
-                options.add(Map.of("value", type.code(), "label", type.displayName()));
+                options.add(new OptionDto<>(type.code(), type.displayName()));
             }
         } else if ("eforms".equals(list)) {
             for (EForm form : links.activeForms()) {
                 if (form.getId() != null) {
-                    options.add(Map.of("value", form.getId(), "label", form.getFormName() == null ? "" : form.getFormName()));
+                    options.add(new OptionDto<>(form.getId(), form.getFormName() == null ? "" : form.getFormName()));
                 }
             }
         } else {

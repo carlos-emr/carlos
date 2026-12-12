@@ -24,18 +24,15 @@ package io.github.carlos_emr.carlos.chartspace;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -64,31 +61,45 @@ import java.util.Optional;
  *
  * @since 2026-12-03
  */
-@Component(ChartSpaceLayout2Action.SPRING_BEAN_NAME)
+@Component(ChartSpaceLayoutAction.SPRING_BEAN_NAME)
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ChartSpaceLayout2Action extends ActionSupport {
+public class ChartSpaceLayoutAction extends ActionSupport {
 
-    public static final String SPRING_BEAN_NAME = "chartSpaceLayout2Action";
+    public static final String SPRING_BEAN_NAME = "chartSpaceLayoutAction";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ChartSpaceLayoutService layoutService;
 
-    /**
-     * Creates the action for Struts-managed instantiation paths, resolving collaborators from the
-     * Spring context.
-     */
-    public ChartSpaceLayout2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(ChartSpaceLayoutService.class));
+    private record SavedLayout(ChartSpaceLayout layout, ChartSpaceLayoutService.Source source, boolean customised) { }
+
+    private record CheckedLayout(ChartSpaceLayout layout, boolean checked, Map<String, String> widgetKeys) { }
+
+    /** Each operation fixes its scope before the action checks permissions or delegates a write. */
+    private enum Operation {
+        SAVE_PROVIDER, SAVE_CLINIC, RESET_PROVIDER, RESET_CLINIC, PRESET, CHECK;
+
+        static Optional<Operation> parse(String method, String scope) {
+            boolean clinic = "clinic".equals(scope);
+            if (!clinic && !"provider".equals(scope)) {
+                return Optional.empty();
+            }
+            return switch (method) {
+                case "save" -> Optional.of(clinic ? SAVE_CLINIC : SAVE_PROVIDER);
+                case "reset" -> Optional.of(clinic ? RESET_CLINIC : RESET_PROVIDER);
+                case "preset" -> clinic ? Optional.empty() : Optional.of(PRESET);
+                case "check" -> clinic ? Optional.empty() : Optional.of(CHECK);
+                case null, default -> Optional.empty();
+            };
+        }
+
+        boolean clinic() {
+            return this == SAVE_CLINIC || this == RESET_CLINIC;
+        }
     }
 
-    /**
-     * @param securityInfoManager privilege checks
-     * @param layoutService       stored layouts
-     */
-    @Autowired
-    public ChartSpaceLayout2Action(SecurityInfoManager securityInfoManager, ChartSpaceLayoutService layoutService) {
+    public ChartSpaceLayoutAction(SecurityInfoManager securityInfoManager, ChartSpaceLayoutService layoutService) {
         this.securityInfoManager = securityInfoManager;
         this.layoutService = layoutService;
     }
@@ -111,63 +122,54 @@ public class ChartSpaceLayout2Action extends ActionSupport {
             throw new SecurityException("missing session");
         }
 
-        String method = request.getParameter("method");
-        String scope = request.getParameter("scope");
-        boolean clinic = "clinic".equals(scope);
-        boolean known = "save".equals(method) || "reset".equals(method)
-                || ("preset".equals(method) || "check".equals(method)) && !clinic;
-        if (!known || !(clinic || "provider".equals(scope))) {
+        var requested = Operation.parse(request.getParameter("method"), request.getParameter("scope"));
+        if (requested.isEmpty()) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-
-        if (clinic) {
-            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
-                throw new SecurityException("missing required sec object (_admin)");
-            }
-        } else if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
-            throw new SecurityException("missing required sec object (_pref)");
+        Operation operation = requested.get();
+        String privilege = operation.clinic() ? "_admin" : "_pref";
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, privilege, "w", null)) {
+            throw new SecurityException("missing required sec object (" + privilege + ")");
         }
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        if ("check".equals(method)) {
-            return writeChecked(request, response, request.getParameter("layout"), request.getParameter("preset"));
-        }
-        if ("save".equals(method)) {
-            String submitted = request.getParameter("layout");
-            Optional<ChartSpaceLayout> saved = clinic
-                    ? layoutService.saveClinicLayout(submitted, providerNo)
-                    : layoutService.saveProviderLayout(providerNo, submitted);
-            if (saved.isEmpty()) {
-                // The submitted document is not echoed: it is caller-controlled text.
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
+        return switch (operation) {
+            case CHECK -> writeChecked(request, response, request.getParameter("layout"), request.getParameter("preset"));
+            case SAVE_PROVIDER, SAVE_CLINIC -> {
+                String submitted = request.getParameter("layout");
+                var saved = operation.clinic() ? layoutService.saveClinicLayout(submitted, providerNo)
+                        : layoutService.saveProviderLayout(providerNo, submitted);
+                if (saved.isEmpty()) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    yield NONE;
+                }
+                yield writeResolved(response, providerNo);
             }
-        } else if ("preset".equals(method)) {
-            Optional<ChartSpacePreset> preset = ChartSpacePreset.fromId(request.getParameter("preset"));
-            if (preset.isEmpty()) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
+            case PRESET -> {
+                var preset = ChartSpacePreset.fromId(request.getParameter("preset"));
+                if (preset.isEmpty()) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    yield NONE;
+                }
+                layoutService.applyProviderPreset(providerNo, preset.get());
+                yield writeResolved(response, providerNo);
             }
-            layoutService.applyProviderPreset(providerNo, preset.get());
-        } else if (clinic) {
-            layoutService.resetClinicLayout();
-        } else {
-            layoutService.resetProviderLayout(providerNo);
-        }
+            case RESET_CLINIC -> {
+                layoutService.resetClinicLayout();
+                yield writeResolved(response, providerNo);
+            }
+            case RESET_PROVIDER -> {
+                layoutService.resetProviderLayout(providerNo);
+                yield writeResolved(response, providerNo);
+            }
+        };
+    }
 
-        // What the provider now sees, which differs from a clinic save when they have their own layout.
-        ChartSpaceLayoutService.Resolved now = layoutService.resolve(providerNo);
-        Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("layout", now.layout());
-        answer.put("source", now.source().name());
-        answer.put("customised", now.customised());
-        // Serialize before touching the response so a failure still yields a clean error, not half a body.
-        byte[] body = JSON.writeValueAsBytes(answer);
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Cache-Control", "no-store");
-        response.getOutputStream().write(body);
-        return NONE;
+    private String writeResolved(HttpServletResponse response, String providerNo) throws IOException {
+        // A provider override can still take precedence after a clinic save.
+        var now = layoutService.resolve(providerNo);
+        return write(response, new SavedLayout(now.layout(), now.source(), now.customised()));
     }
 
     /**
@@ -189,12 +191,11 @@ public class ChartSpaceLayout2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("layout", checked.get());
-        answer.put("checked", true);
-        // The chart this layout is for reads its widgets by these keys (ChartSpaceIssuedWidgets): a
-        // widget kept for that chart only is read as checked here, whatever the saved layout holds.
-        answer.put("widgetKeys", ChartSpaceIssuedWidgets.issue(request.getSession(), checked.get()));
+        var keys = ChartSpaceIssuedWidgets.issue(request.getSession(), checked.get());
+        return write(response, new CheckedLayout(checked.get(), true, keys));
+    }
+
+    private static String write(HttpServletResponse response, Object answer) throws IOException {
         byte[] body = JSON.writeValueAsBytes(answer);
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");

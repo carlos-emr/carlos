@@ -54,14 +54,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link ChartSpaceLayout2Action} (#4349): saving and resetting a layout from the
+ * Unit tests for {@link ChartSpaceLayoutAction} (#4349): saving and resetting a layout from the
  * page. No Spring context; the layout service is a mock.
  *
  * @since 2026-12-03
  */
 @Tag("unit")
-@DisplayName("ChartSpaceLayout2Action")
-class ChartSpaceLayout2ActionUnitTest {
+@DisplayName("ChartSpaceLayoutAction")
+class ChartSpaceLayoutActionUnitTest {
 
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -72,7 +72,7 @@ class ChartSpaceLayout2ActionUnitTest {
     private MockHttpSession session;
     private SecurityInfoManager securityInfoManager;
     private ChartSpaceLayoutService layoutService;
-    private ChartSpaceLayout2Action action;
+    private ChartSpaceLayoutAction action;
 
     @BeforeEach
     void setUp() {
@@ -89,7 +89,7 @@ class ChartSpaceLayout2ActionUnitTest {
         layoutService = mock(ChartSpaceLayoutService.class);
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
                 ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
-        action = new ChartSpaceLayout2Action(securityInfoManager, layoutService);
+        action = new ChartSpaceLayoutAction(securityInfoManager, layoutService);
     }
 
     @AfterEach
@@ -132,7 +132,7 @@ class ChartSpaceLayout2ActionUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource(value = {"delete,provider", "save,everyone", "NULL,provider", "save,NULL", "SAVE,provider"},
+    @CsvSource(value = {"delete,provider", "save,everyone", "NULL,provider", "save,NULL", "SAVE,provider", "check,clinic", "preset,clinic"},
             nullValues = "NULL")
     @DisplayName("should answer 400 to an unknown method or scope, storing nothing")
     void shouldAnswer400_forUnknownMethodOrScope(String method, String scope) throws Exception {
@@ -374,6 +374,19 @@ class ChartSpaceLayout2ActionUnitTest {
         request.removeParameter("preset");
         action.execute();
         assertThat(response.getStatus()).as("no clinic check").isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("should reject a preview with neither a layout nor a preset")
+    void shouldRefuseEmptyCheck() throws Exception {
+        grant("_pref");
+        request.setParameter("method", "check");
+        request.setParameter("scope", "provider");
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(layoutService);
     }
 
     @Test

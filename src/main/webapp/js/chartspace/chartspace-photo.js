@@ -28,7 +28,7 @@
  *
  * The camera opens the webcam in a dialog, takes a still and, once the user keeps it, files it in
  * the chart; "+" picks an image file and files that. Both POST multipart to
- * encounter/chartspace/photo, which stores a "photo" document (ChartSpacePhoto2Action); the widget
+ * encounter/chartspace/photo, which stores a "photo" document (ChartSpacePhotoAction); the widget
  * and the Documents box are then reloaded, so the new photo shows here and in Documents.
  *
  * Size: the box shares its column's height like any box (chartspace.js). It asks for the rows the

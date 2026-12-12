@@ -29,7 +29,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * <p>A block is one box on the chart page: Allergies, Medications and so on. Adding a block means
  * adding one Spring-managed implementation of this interface, plus its renderer in
  * {@code js/chartspace/}; {@link ChartSpaceBlockResolver} finds every implementation and
- * {@link ChartSpaceBlock2Action} serves them all at {@code encounter/chartspace/block?id=...}.</p>
+ * {@link ChartSpaceBlockAction} serves them all at {@code encounter/chartspace/block?id=...}.</p>
  *
  * <p>Contract for implementations:</p>
  * <ul>

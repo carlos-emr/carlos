@@ -46,7 +46,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Privilege and method contract of {@link ChartSpaceBlock2Action}, serving the Allergies block, through
+ * Privilege and method contract of {@link ChartSpaceBlockAction}, serving the Allergies block, through
  * {@link CarlosWebTestBase}, with a deny-all default.
  *
  * <p>The request validator and the loader are real, wired to the base class's
@@ -57,16 +57,16 @@ import static org.mockito.Mockito.when;
  *
  * @since 2026-10-09
  */
-@DisplayName("ChartSpaceBlock2Action tests")
+@DisplayName("ChartSpaceBlockAction tests")
 @Tag("integration")
 @Tag("chartspace")
-class ChartSpaceBlock2ActionIntegrationTest extends CarlosWebTestBase {
+class ChartSpaceBlockActionIntegrationTest extends CarlosWebTestBase {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private AllergyManager allergyManager;
     private CaseManagementManager caseManagementManager;
-    private ChartSpaceBlock2Action action;
+    private ChartSpaceBlockAction action;
 
     @BeforeEach
     void setUpAction() {
@@ -83,7 +83,7 @@ class ChartSpaceBlock2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "2");
         addRequestParameter("id", AllergyBlockLoader.BLOCK_ID);
         allergyManager = mock(AllergyManager.class);
-        action = new ChartSpaceBlock2Action(
+        action = new ChartSpaceBlockAction(
                 new ChartSpaceRequestValidator(mockSecurityInfoManager, caseManagementManager),
                 allergiesOnly(), mock(ChartSpaceWidgetResolver.class), mockSecurityInfoManager);
     }
@@ -92,19 +92,6 @@ class ChartSpaceBlock2ActionIntegrationTest extends CarlosWebTestBase {
     private ChartSpaceBlockResolver allergiesOnly() {
         return new ChartSpaceBlockResolver(java.util.List.of(
                 new AllergyBlockLoader(mockSecurityInfoManager, allergyManager, mock(PartialDateDao.class))));
-    }
-
-    @Test
-    @DisplayName("should resolve collaborators from SpringUtils in the no-arg constructor")
-    void shouldResolveCollaborators_whenNoArgConstructorUsed() throws Exception {
-        replaceSpringUtilsBean(ChartSpaceRequestValidator.class, new ChartSpaceRequestValidator(mockSecurityInfoManager, caseManagementManager));
-        replaceSpringUtilsBean(ChartSpaceBlockResolver.class, allergiesOnly());
-        replaceSpringUtilsBean(ChartSpaceWidgetResolver.class, mock(ChartSpaceWidgetResolver.class));
-        allowPrivilege("_eChart", "r");
-
-        assertThat(executeAction(new ChartSpaceBlock2Action())).isEqualTo(ActionSupport.NONE);
-
-        assertThat(status()).isEqualTo("NO_ACCESS");
     }
 
     @Test

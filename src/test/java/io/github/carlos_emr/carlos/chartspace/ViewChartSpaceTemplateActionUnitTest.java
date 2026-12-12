@@ -51,12 +51,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link ViewChartSpaceTemplate2Action}: the template editor's checks, in order, and a
+ * Unit tests for {@link ViewChartSpaceTemplateAction}: the template editor's checks, in order, and a
  * page that shows a made-up patient and the provider's own layout.
  */
 @Tag("unit")
-@DisplayName("ViewChartSpaceTemplate2Action")
-class ViewChartSpaceTemplate2ActionUnitTest {
+@DisplayName("ViewChartSpaceTemplateAction")
+class ViewChartSpaceTemplateActionUnitTest {
 
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
 
@@ -65,7 +65,7 @@ class ViewChartSpaceTemplate2ActionUnitTest {
     private MockHttpSession session;
     private SecurityInfoManager securityInfoManager;
     private ChartSpaceLayoutService layoutService;
-    private ViewChartSpaceTemplate2Action action;
+    private ViewChartSpaceTemplateAction action;
 
     @BeforeEach
     void setUp() {
@@ -84,7 +84,12 @@ class ViewChartSpaceTemplate2ActionUnitTest {
                 ChartSpacePreset.CARDIOLOGY.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
         EchartDisplayPreferenceResolver displayPreferences = mock(EchartDisplayPreferenceResolver.class);
         when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(Map.of()));
-        action = new ViewChartSpaceTemplate2Action(layoutService, displayPreferences, securityInfoManager);
+        action = new ViewChartSpaceTemplateAction(layoutService, securityInfoManager,
+                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager,
+                        mock(ChartSpaceHeaderViewModelAssembler.class),
+                        new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(), java.util.List.of(
+                                ChartSpaceTestBlocks.widgetType("latestResult", false),
+                                ChartSpaceTestBlocks.widgetType("photos", true)))));
     }
 
     @AfterEach
@@ -104,17 +109,23 @@ class ViewChartSpaceTemplate2ActionUnitTest {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
 
-        assertThat(request.getAttribute("csTemplate")).isEqualTo(true);
-        assertThat(request.getAttribute("csTemplateSample")).isEqualTo("lots");
-        assertThat(request.getAttribute("csTemplateFrom")).isEqualTo("preferences");
-        assertThat(request.getAttribute("demographicNo")).as("no patient").isNull();
-        assertThat(request.getAttribute("csLayoutPresetId")).isEqualTo("cardiology");
-        assertThat(request.getAttribute("csCanEditLayout")).isEqualTo(true);
-        assertThat(request.getAttribute("csCanAddPhoto")).isEqualTo(false);
-        assertThat(request.getAttribute("csOceanScript")).as("nothing loaded from Ocean").isEqualTo(false);
-        assertThat((String) request.getAttribute("csPatientName")).startsWith("FAKE-");
-        assertThat((String) request.getAttribute("csHeaderValuesJson")).contains("\"hin\"").contains("FAKE-Town");
-        assertThat((String) request.getAttribute("csAssetVersion")).matches("[0-9a-f]{10}");
+        var options = new com.fasterxml.jackson.databind.ObjectMapper().readTree(page().layout().catalogueJson());
+        assertThat(options.path("latestResult").path("label").asText()).isEqualTo("Latest result");
+        assertThat(options.path("latestResult").path("single").booleanValue()).isFalse();
+        assertThat(options.path("photos").path("single").booleanValue()).isTrue();
+        assertThat(options.size()).isEqualTo(2);
+        assertThat(page().sample()).isNotNull();
+        assertThat(page().sample().id()).isEqualTo("lots");
+        assertThat(page().sample().from()).isEqualTo("preferences");
+        assertThat(page().chart()).as("no patient, upload, or live routes").isNull();
+        assertThat(page().sample().choices()).containsExactly(ChartSpaceSamplePatient.Sample.values());
+        assertThat(page().layout().presetId()).isEqualTo("cardiology");
+        assertThat(page().layout().canEdit()).isEqualTo(true);
+        assertThat(page().ocean().host()).isEmpty();
+        assertThat(page().ocean().script()).as("nothing loaded from Ocean").isEqualTo(false);
+        assertThat(page().patientName()).startsWith("FAKE-");
+        assertThat(page().headerValuesJson()).contains("\"hin\"").contains("FAKE-Town");
+        assertThat(page().assetVersion()).matches("[0-9a-f]{10}");
     }
 
     @Test
@@ -123,8 +134,8 @@ class ViewChartSpaceTemplate2ActionUnitTest {
         grantEditing();
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(request.getAttribute("csTemplateSample")).isEqualTo("some");
-        assertThat(request.getAttribute("csTemplateFrom")).isEqualTo("preferences");
+        assertThat(page().sample().id()).isEqualTo("some");
+        assertThat(page().sample().from()).isEqualTo("preferences");
     }
 
     @Test
@@ -167,5 +178,9 @@ class ViewChartSpaceTemplate2ActionUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(layoutService);
+    }
+
+    private ChartSpaceViewModel page() {
+        return (ChartSpaceViewModel) request.getAttribute(ChartSpaceViewModel.ATTRIBUTE);
     }
 }

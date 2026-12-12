@@ -62,7 +62,11 @@ class ChartSpacePhotoPersisterUnitTest {
         info = mock(LoggedInInfo.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         when(documents.createDocument(eq(info), any(Document.class), eq(2), isNull(), any(byte[].class)))
-                .thenAnswer(call -> call.getArgument(1));
+                .thenAnswer(call -> {
+                    Document document = call.getArgument(1);
+                    document.setDocumentNo(77);
+                    return document;
+                });
         persister = new ChartSpacePhotoPersister(documents);
     }
 
@@ -81,7 +85,8 @@ class ChartSpacePhotoPersisterUnitTest {
     @Test
     @DisplayName("should file a photo as an unrouted photo document with a made-up name")
     void shouldFilePhoto_asPhotoDocument() throws Exception {
-        assertThat(persister.save(info, 2, PNG)).isPresent();
+        var receipt = persister.save(info, 2, PNG).orElseThrow();
+        assertThat(receipt.id()).isEqualTo(77);
 
         ArgumentCaptor<Document> saved = ArgumentCaptor.forClass(Document.class);
         verify(documents).createDocument(eq(info), saved.capture(), eq(2), isNull(), eq(PNG));
@@ -89,6 +94,7 @@ class ChartSpacePhotoPersisterUnitTest {
         assertThat(document.getDoctype()).isEqualTo("photo");
         assertThat(document.getContenttype()).isEqualTo("image/png");
         assertThat(document.getDocfilename()).matches("photo-\\d{8}-\\d{6}\\.png");
+        assertThat(receipt.description()).isEqualTo(document.getDocdesc());
         assertThat(document.getDocdesc()).startsWith("Photo ");
         assertThat(document.getSource()).isEqualTo("ChartSpace");
         assertThat(document.getResponsible()).isEqualTo("999998");

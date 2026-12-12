@@ -49,12 +49,12 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 /**
- * Unit tests for {@link ChartSpaceWidgetOptions2Action}: read-only, {@code _pref w}, and the two
+ * Unit tests for {@link ChartSpaceWidgetOptionsAction}: read-only, {@code _pref w}, and the two
  * lists "Add a widget" offers, as JSON that is never cached.
  */
 @Tag("unit")
-@DisplayName("ChartSpaceWidgetOptions2Action")
-class ChartSpaceWidgetOptions2ActionUnitTest {
+@DisplayName("ChartSpaceWidgetOptionsAction")
+class ChartSpaceWidgetOptionsActionUnitTest {
 
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -65,7 +65,7 @@ class ChartSpaceWidgetOptions2ActionUnitTest {
     private SecurityInfoManager securityInfoManager;
     private MeasurementReadingLoader measurements;
     private LinksWidgetType links;
-    private ChartSpaceWidgetOptions2Action action;
+    private ChartSpaceWidgetOptionsAction action;
 
     @BeforeEach
     void setUp() {
@@ -80,7 +80,7 @@ class ChartSpaceWidgetOptions2ActionUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), eq(null))).thenReturn(true);
         measurements = mock(MeasurementReadingLoader.class);
         links = mock(LinksWidgetType.class);
-        action = new ChartSpaceWidgetOptions2Action(securityInfoManager, measurements, links);
+        action = new ChartSpaceWidgetOptionsAction(securityInfoManager, measurements, links);
     }
 
     @AfterEach

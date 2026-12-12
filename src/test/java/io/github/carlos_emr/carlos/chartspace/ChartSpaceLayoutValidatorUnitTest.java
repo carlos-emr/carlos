@@ -60,6 +60,38 @@ class ChartSpaceLayoutValidatorUnitTest {
         return Stream.of(layout.top(), layout.left(), layout.right()).flatMap(List::stream).toList();
     }
 
+    @Test
+    @DisplayName("should round-trip the provider guide's photo layout with its selected header and positions")
+    void shouldPreserveExampleLayout() {
+        var layouts = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(), List.of(new PhotoWidgetType(
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class))));
+        String example = """
+                {
+                  "version": 2,
+                  "preset": "familyPractice",
+                  "top": ["medicalHistory", "concerns"],
+                  "left": ["labs", "documents"],
+                  "right": ["w1", "allergies"],
+                  "widgets": {
+                    "w1": { "type": "photos", "title": "Photo", "settings": {} }
+                  },
+                  "boxes": {
+                    "labs": { "mode": "always", "rows": 6, "color": "#874e95", "bold": true }
+                  },
+                  "sizes": { "left": 24, "right": 22, "topRows": 10, "topColumns": 2 },
+                  "header": [
+                    ["name", "age", "dob", "editLayout", "spacer", "search", "legacyChart"],
+                    ["layoutName", "phone", "city"]
+                  ]
+                }
+                """;
+        var saved = layouts.parseSubmitted(example).orElseThrow();
+        assertThat(saved.widgets().get("w1").type()).isEqualTo("photos");
+        assertThat(saved.right()).startsWith("w1", "allergies");
+        assertThat(saved.header().getLast()).containsExactly("layoutName", "phone", "city");
+        assertThat(layouts.parseSubmitted(ChartSpaceLayoutValidator.toJson(saved))).contains(saved);
+    }
+
     @Nested
     @DisplayName("refusing a document")
     class Refusing {
@@ -403,6 +435,26 @@ class ChartSpaceLayoutValidatorUnitTest {
                     + "\"widgets\":{\"w1\":{\"type\":\"latestResult\",\"settings\":{\"code\":\"ECG\"}}}}");
 
             assertThat(parse(ChartSpaceLayoutValidator.toJson(layout))).isEqualTo(layout);
+        }
+
+        @Test
+        void shouldKeepKnownBoxesButRejectLossySave_whenSettingsHaveNewFields() {
+            String layout = """
+                    {"version":2,"widgets":{"w1":{"type":"latestResult","settings":{"code":"ECG","units":"future"}}}}
+                    """;
+            assertThat(parse(layout).widgets()).containsKey("w1");
+            assertThat(validator.parseSubmitted(layout)).isEmpty();
+            assertThat(validator.parseSubmitted(layout.replace(",\"units\":\"future\"", ""))).isPresent();
+            assertThat(validator.parseSubmitted("{\"version\":2,\"widgets\":[]}")).isEmpty();
+        }
+
+        @Test
+        void shouldKeepSecondValidSingleton_whenFirstHasInvalidSettings() {
+            String layout = """
+                    {"version":2,"widgets":{"w1":{"type":"ocean"},"w2":{"type":"ocean","settings":{"code":"ECG"}}}}
+                    """;
+            assertThat(parse(layout).widgets()).containsOnlyKeys("w2");
+            assertThat(validator.parseSubmitted(layout)).isEmpty();
         }
 
         @Test

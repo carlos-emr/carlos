@@ -54,14 +54,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link ChartSpaceBlock2Action}; no Spring context. The
+ * Unit tests for {@link ChartSpaceBlockAction}; no Spring context. The
  * validator is real (built on a mock {@code SecurityInfoManager}) so the
  * check order is exercised end to end; the loader is a mock.
  *
  * @since 2026-10-09
  */
 @Tag("unit")
-class ChartSpaceBlock2ActionUnitTest {
+class ChartSpaceBlockActionUnitTest {
 
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -72,7 +72,7 @@ class ChartSpaceBlock2ActionUnitTest {
     private SecurityInfoManager securityInfoManager;
     private CaseManagementManager caseManagementManager;
     private AllergyBlockLoader loader;
-    private ChartSpaceBlock2Action action;
+    private ChartSpaceBlockAction action;
     // The legacy navbar gate's role checks: every box allowed unless a test says otherwise.
     private ChartSpaceRoleChecks roles;
     // Widgets of the provider's layout; none unless a test adds one.
@@ -104,7 +104,7 @@ class ChartSpaceBlock2ActionUnitTest {
         when(loader.blockId()).thenReturn(AllergyBlockLoader.BLOCK_ID);
         // A mock does not run interface default methods; the endpoint calls load(context).
         when(loader.load(any(ChartSpaceBlockContext.class))).thenCallRealMethod();
-        action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+        action = new ChartSpaceBlockAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
                 new ChartSpaceBlockResolver(List.of(loader)), widgets, roles);
         request.setParameter("id", AllergyBlockLoader.BLOCK_ID);
     }
@@ -174,7 +174,7 @@ class ChartSpaceBlock2ActionUnitTest {
         when(medications.load(any(ChartSpaceBlockContext.class))).thenCallRealMethod();
         when(medications.load(info, 2)).thenReturn(new MedicationBlockDto(BlockStatus.OK, List.of(
                 new MedicationBlockDto.Item("FAKE BRAND", "FAKE DRUG 1 TID", true, true, false, false, false))));
-        action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+        action = new ChartSpaceBlockAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
                 new ChartSpaceBlockResolver(List.of(loader, medications)), widgets, roles);
         request.setParameter("demographicNo", "2");
         request.setParameter("id", MedicationBlockLoader.BLOCK_ID);
@@ -194,7 +194,7 @@ class ChartSpaceBlock2ActionUnitTest {
         ChartSpaceBlockLoader roleAware = mock(ChartSpaceBlockLoader.class);
         when(roleAware.blockId()).thenReturn("roleAware");
         when(roleAware.load(any(ChartSpaceBlockContext.class))).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
-        action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+        action = new ChartSpaceBlockAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
                 new ChartSpaceBlockResolver(List.of(roleAware)), widgets, roles);
         request.setParameter("demographicNo", "2");
         request.setParameter("id", "roleAware");
@@ -217,7 +217,7 @@ class ChartSpaceBlock2ActionUnitTest {
         ChartSpaceBlockLoader plain = mock(ChartSpaceBlockLoader.class);
         when(plain.blockId()).thenReturn("plain");
         when(plain.load(any(ChartSpaceBlockContext.class))).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
-        action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+        action = new ChartSpaceBlockAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
                 new ChartSpaceBlockResolver(List.of(history, plain)), widgets, roles);
         request.setParameter("demographicNo", "2");
         allowEChartRead();
@@ -343,15 +343,15 @@ class ChartSpaceBlock2ActionUnitTest {
 
     @Test
     void shouldReadOnlyWellFormedWidgetKeys_fromTheKeysParameter() {
-        assertThat(ChartSpaceBlock2Action.widgetKeys(null)).isEmpty();
-        assertThat(ChartSpaceBlock2Action.widgetKeys("w1:" + KEY_ECG + ",w2:" + KEY_HOLT + ",allergies:" + KEY_ECG
+        assertThat(ChartSpaceBlockAction.widgetKeys(null)).isEmpty();
+        assertThat(ChartSpaceBlockAction.widgetKeys("w1:" + KEY_ECG + ",w2:" + KEY_HOLT + ",allergies:" + KEY_ECG
                 + ",w3:" + KEY_ECG.toUpperCase(java.util.Locale.ROOT) + ",w4:short,w5" + KEY_ECG + ",:" + KEY_ECG + ",w6:" + KEY_ECG + ":x"))
                 .containsOnly(java.util.Map.entry("w1", KEY_ECG), java.util.Map.entry("w2", KEY_HOLT));
         StringBuilder many = new StringBuilder();
-        for (int n = 1; n <= ChartSpaceBlock2Action.MAX_BATCH + 5; n++) {
+        for (int n = 1; n <= ChartSpaceBlockAction.MAX_BATCH + 5; n++) {
             many.append("w").append(n).append(':').append(KEY_ECG).append(',');
         }
-        assertThat(ChartSpaceBlock2Action.widgetKeys(many.toString())).hasSize(ChartSpaceBlock2Action.MAX_BATCH);
+        assertThat(ChartSpaceBlockAction.widgetKeys(many.toString())).hasSize(ChartSpaceBlockAction.MAX_BATCH);
     }
 
     /** Only {@code key} names a definition, {@code found}, and only for {@code id}; anything else finds nothing. */
@@ -470,13 +470,13 @@ class ChartSpaceBlock2ActionUnitTest {
 
     @Test
     void shouldMapRoute_withoutResults() throws Exception {
-        var action = ViewChartSpace2ActionIntegrationTest.findAction(
-                ViewChartSpace2ActionIntegrationTest.parseStrutsConfig(
-                        ViewChartSpace2ActionIntegrationTest.ENCOUNTER_CONFIG),
+        var action = ViewChartSpaceActionIntegrationTest.findAction(
+                ViewChartSpaceActionIntegrationTest.parseStrutsConfig(
+                        ViewChartSpaceActionIntegrationTest.ENCOUNTER_CONFIG),
                 "encounter/chartspace/block");
 
         assertThat(action).as("encounter/chartspace/block action mapping").isNotNull();
-        assertThat(action.getAttribute("class")).isEqualTo(ChartSpaceBlock2Action.SPRING_BEAN_NAME);
+        assertThat(action.getAttribute("class")).isEqualTo(ChartSpaceBlockAction.SPRING_BEAN_NAME);
         assertThat(action.getElementsByTagName("result").getLength()).isZero();
     }
 
@@ -546,7 +546,7 @@ class ChartSpaceBlock2ActionUnitTest {
 
             response = new MockHttpServletResponse();
             ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
-            request.setParameter("ids", String.join(",", java.util.stream.IntStream.rangeClosed(1, ChartSpaceBlock2Action.MAX_BATCH + 1)
+            request.setParameter("ids", String.join(",", java.util.stream.IntStream.rangeClosed(1, ChartSpaceBlockAction.MAX_BATCH + 1)
                     .mapToObj(n -> "w" + n).toList()));
             action.execute();
             assertThat(response.getStatus()).isEqualTo(400);

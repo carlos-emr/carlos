@@ -129,22 +129,22 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   assert.ok(jsp.includes('<%@ taglib uri="carlos" prefix="carlos" %>'));
   ['<e:', 'Encode.', '<c:out'].forEach((s) => assert.ok(!jsp.includes(s), s));
   assert.ok(!/(src|href)="[^"]*\.jsp"/.test(jsp));
-  // Patient identity: title and heading come from csPatientName/csPatientAge, always via carlos:encode.
+  // Patient identity: title and heading come from csPage.patientName/csPage.patientAge, always via carlos:encode.
   // The chart's title (the template editor's names no patient: ChartSpace's own and the editor's).
   const title = /<c:otherwise><title>([\s\S]*?)<\/title><\/c:otherwise>/.exec(jsp)[1];
-  assert.ok(jsp.includes('<c:when test="${csTemplate}"><title><carlos:encode value="${csTemplateTitle}"/> &middot; <carlos:encode value="${csTitle}"/></title></c:when>'),
+  assert.ok(jsp.includes('<c:when test="${not empty csPage.sample}"><title><carlos:encode value="${csTemplateTitle}"/> &middot; <carlos:encode value="${csTitle}"/></title></c:when>'),
     'the template editor\'s title names no patient');
-  assert.ok(title.includes('<carlos:encode value="${csPatientName}"/>'), 'title uses csPatientName');
-  const sepEl = "${empty csPatientAge ? '' : ' &middot; '}";
-  assert.ok(title.includes(sepEl + '<carlos:encode value="${csPatientAge}"/> &middot; <carlos:encode value="${csTitle}"/>'),
+  assert.ok(title.includes('<carlos:encode value="${csPage.patientName}"/>'), 'title uses csPage.patientName');
+  const sepEl = "${empty csPage.patientAge ? '' : ' &middot; '}";
+  assert.ok(title.includes(sepEl + '<carlos:encode value="${csPage.patientAge}"/> &middot; <carlos:encode value="${csTitle}"/>'),
     'title separates name, age and ChartSpace with a constant separator outside carlos:encode');
   assert.ok(!title.includes('<c:') && !title.includes('.concat('), 'title uses no core taglib or concat');
   // The header items (chartspace-header.js): the h1 holds the name alone, the age is its own item,
   // drawn only when there is one.
   const h1 = /<h1 class="cs-title" data-header-item="name">([\s\S]*?)<\/h1>/.exec(jsp)[1];
-  assert.equal(h1, '<carlos:encode value="${csPatientName}"/>', 'h1 holds the encoded name only');
-  assert.ok(jsp.includes('<c:if test="${not empty csPatientAge}">\n        <span class="cs-patient-age" data-header-item="age">'
-    + '<carlos:encode value="${csPatientAge}"/></span>'), 'the age is an item of its own, only with an age');
+  assert.equal(h1, '<carlos:encode value="${csPage.patientName}"/>', 'h1 holds the encoded name only');
+  assert.ok(jsp.includes('<c:if test="${not empty csPage.patientAge}">\n        <span class="cs-patient-age" data-header-item="age">'
+    + '<carlos:encode value="${csPage.patientAge}"/></span>'), 'the age is an item of its own, only with an age');
   assert.ok(jsp.includes('<%@ include file="/WEB-INF/jspf/bootstrap-css.jspf" %>'));
   assert.ok(jsp.includes('${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/global.css'));
   assert.ok(!jsp.includes('/library/bootstrap/'), 'Bootstrap asset versions belong in the shared include');
@@ -153,44 +153,47 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   const scriptSrcs = Array.from(jsp.matchAll(/<script\s+src="([^"]*)"/g), (m) => m[1]);
   const SCRIPTS = ['chartspace-layout.js', 'chartspace-header.js', 'chartspace-edit.js', 'chartspace-block-fetch.js', 'chartspace-tip.js', 'chartspace-allergies.js',
     'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace-ocean.js', 'chartspace-photo.js', 'chartspace-notes.js',
-    'chartspace-search.js', 'chartspace-note-hits.js', 'chartspace.js'];
+    'chartspace-search.js', 'chartspace-note-hits.js', 'chartspace-widgets.js', 'chartspace.js'];
   // The encounter notes: the legacy notes-only page in a titled frame, its URL attribute-encoded.
   assert.ok(jsp.includes('<iframe id="cs-notes-frame" class="cs-notes-frame" title="<carlos:encode value="${csNotesTitle}" context="htmlAttribute"/>"'));
   // The template editor: a placeholder in the frame's place, which names no patient.
   assert.ok(jsp.includes('<div id="cs-notes-frame" class="cs-notes-frame cs-notes-template"><p><carlos:encode value="${csTemplateNotes}"/></p></div>'));
-  assert.ok(jsp.includes('src="<carlos:encode value="${csNotesUrl}" context="htmlAttribute"/>"></iframe>'));
+  assert.ok(jsp.includes('src="<carlos:encode value="${csPage.chart.notesUrl}" context="htmlAttribute"/>"></iframe>'));
   assert.ok(!jsp.includes('notesPlaceholder'), 'the read-only placeholder is gone');
-  // The Ocean toolbar's loader and its jQuery, only behind csOceanScript, with the host URI-encoded.
-  const ocean = /<c:if test="\$\{csOceanScript\}">([\s\S]*?)<\/c:if>/.exec(jsp)[1];
+  // The Ocean toolbar's loader and its jQuery, only behind csPage.ocean.script, with the host URI-encoded.
+  const ocean = /<c:if test="\$\{csPage\.ocean\.script\}">([\s\S]*?)<\/c:if>/.exec(jsp)[1];
   // The template editor's invented rows (chartspace-samples.js), only on its page, right after the
   // shared block request they replace.
-  const samples = /<c:if test="\$\{csTemplate\}">\n<%--[^]*?--%>\n<script src="([^"]*)"><\/script>\n<\/c:if>/.exec(jsp);
+  const samples = /<c:if test="\$\{not empty csPage\.sample\}">\n<%--[^]*?--%>\n<script src="([^"]*)"><\/script>\n<\/c:if>/.exec(jsp);
   assert.ok(samples, 'the samples script is only on the template page');
   assert.equal(samples[1], '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-samples.js'
-    + '?v=${carlos:forUriComponent(csAssetVersion)}');
+    + '?v=${carlos:forUriComponent(csPage.assetVersion)}');
   assert.ok(jsp.indexOf('chartspace-block-fetch.js') < samples.index && samples.index < jsp.indexOf('chartspace-tip.js'));
   assert.deepEqual(Array.from(ocean.matchAll(/<script\s+(?:id="mainScript"\s+)?src="([^"]*)"/g), (m) => m[1]), [
     '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js',
     '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js']);
-  assert.ok(ocean.includes('ocean-host="${carlos:forUriComponent(csOceanHost)}"'));
+  assert.ok(ocean.includes('ocean-host="${carlos:forUriComponent(csPage.ocean.host)}"'));
   assert.ok(ocean.indexOf("window.section = 'chartspace'") < ocean.indexOf('cme.js'), 'section named before the loader');
   assert.deepEqual(scriptSrcs.filter((src) => !ocean.includes(src) && src !== samples[1]), SCRIPTS
     .map((f) => '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/' + f
-      + '?v=${carlos:forUriComponent(csAssetVersion)}'), 'each script carries the deploy version');
+      + '?v=${carlos:forUriComponent(csPage.assetVersion)}'), 'each script carries the deploy version');
   // The layout editor is loaded only when it is needed (chartspace.js startEditor), with the same version.
-  assert.ok(jsp.includes("editorScript: '${carlos:forJavaScript(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forJavaScript(csAssetVersion)}',"),
+  assert.ok(jsp.includes("editorScript: '${carlos:forJavaScript(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forJavaScript(csPage.assetVersion)}',"),
     'the editor script is named for chartspace.js, not loaded with the page');
-  assert.ok(jsp.includes('/css/chartspace.css?v=${carlos:forUriComponent(csAssetVersion)}"'));
+  assert.ok(jsp.includes('/css/chartspace.css?v=${carlos:forUriComponent(csPage.assetVersion)}"'));
   // The shared block request loads before the blocks that use it, and the shell last.
+  assert.ok(jsp.includes("widgetCatalogue: JSON.parse('${carlos:forJavaScript(csPage.layout.catalogueJson)}'),"));
+  assert.ok(jsp.includes("legacyBoxes: JSON.parse('${carlos:forJavaScript(csPage.chart.legacyBoxesJson)}' || '{}'),"));
+  assert.ok(jsp.includes('id="cs-layout-unavailable"') && jsp.includes('csPage.layout.unavailable'));
   const order = SCRIPTS.map((f) => jsp.indexOf('/js/chartspace/' + f));
   assert.ok(order.every((at, i) => at > -1 && (i === 0 || order[i - 1] < at)), String(order));
   ['cs-top', 'cs-left', 'cs-right', 'cs-hidden-toggle', 'cs-hidden-panel', 'cs-announcer']
     .forEach((id) => assert.ok(jsp.includes('id="' + id + '"'), id));
   assert.ok(jsp.includes('<html lang="${pageContext.request.locale.language}">'));
   // The provider's layout reaches the page as a JavaScript-encoded JSON string, never as raw script.
-  assert.ok(jsp.includes("layout: JSON.parse('${carlos:forJavaScript(csLayoutJson)}'),"), 'layout passed encoded');
+  assert.ok(jsp.includes("layout: JSON.parse('${carlos:forJavaScript(csPage.layout.json)}'),"), 'layout passed encoded');
   assert.ok(jsp.includes('id="cs-layout"'), 'the layout element can collapse an empty side column');
-  assert.ok(jsp.includes('<fmt:message key="${csLayoutLabelKey}" var="csLayoutName"/>'), 'layout name from the bundle');
+  assert.ok(jsp.includes('<fmt:message key="${csPage.layout.labelKey}" var="csLayoutName"/>'), 'layout name from the bundle');
 });
 
 function readJsp() {
@@ -207,9 +210,9 @@ test('JSP offers the presets in the layout editor only, the current one selected
   // In the layout editor's bar, shown only while editing.
   const wrapper = jsp.lastIndexOf('<div id="cs-edit-bar" class="cs-edit-bar cs-edit-only">', at);
   assert.ok(wrapper > -1 && at - wrapper < 900, 'inside the edit-only bar');
-  assert.ok(jsp.includes("${csPreset.id() == csLayoutPresetId ? ' selected' : ''}"), 'current preset selected');
-  assert.ok(jsp.lastIndexOf('<c:if test="${csTemplate}">', wrapper) > -1
-    && jsp.lastIndexOf('<c:if test="${csTemplate}">', wrapper) > jsp.lastIndexOf('</c:if>', wrapper),
+  assert.ok(jsp.includes("${csPreset.id() == csPage.layout.presetId ? ' selected' : ''}"), 'current preset selected');
+  assert.ok(jsp.lastIndexOf('<c:if test="${not empty csPage.sample}">', wrapper) > -1
+    && jsp.lastIndexOf('<c:if test="${not empty csPage.sample}">', wrapper) > jsp.lastIndexOf('</c:if>', wrapper),
     'only in the template editor: a chart opens that editor rather than editing in place');
 });
 
@@ -231,21 +234,21 @@ test('CSS styles the patient age as normal-weight, name-coloured text', () => {
 test('JSP declares the core taglib only for the layout controls, and no redundant setLocale', () => {
   const jsp = readJsp();
   assert.equal(jsp.split('prefix="c"').length - 1, 1, 'core taglib declared once');
-  // Every core tag guards the layout editor's bar (csCanEditLayout, with the clinic buttons behind
-  // csCanSaveClinicLayout), the age item (drawn only with an age), the Edit layout item and its
-  // could-not-load message, or the Ocean toolbar's loader behind csOceanScript.
-  // The template editor (csTemplate) adds its sample chooser, its banner and its samples script.
+  // Every core tag guards the layout editor's bar (csPage.layout.canEdit, with the clinic buttons behind
+  // csPage.layout.canSaveClinic), the age item (drawn only with an age), the Edit layout item and its
+  // could-not-load message, or the Ocean toolbar's loader behind csPage.ocean.script.
+  // The template editor (not empty csPage.sample) adds its sample chooser, its banner and its samples script.
   const tests = Array.from(jsp.matchAll(/<c:if test="\$\{([^}]*)\}">/g), (m) => m[1]);
-  assert.deepEqual(tests, ['csTemplate', 'csTemplate', 'csCanSaveClinicLayout', 'csTemplate', 'not empty csPatientAge',
-    'csCanEditLayout', 'csCanEditLayout', 'csTemplate', 'csOceanScript']);
+  assert.deepEqual(tests, ['not empty csPage.sample', 'not empty csPage.sample', 'csPage.layout.canSaveClinic', 'not empty csPage.sample', 'not empty csPage.patientAge',
+    'csPage.layout.canEdit', 'csPage.layout.canEdit', 'not empty csPage.sample', 'csPage.ocean.script']);
   // The c:forEach lists the presets, and the template editor's sample patients, in the layout editor.
   assert.equal(jsp.split('<c:forEach').length - 1, 2, 'two c:forEach');
-  assert.ok(jsp.includes('<c:forEach var="csPreset" items="${csLayoutPresets}">'), 'the preset choices');
-  assert.ok(jsp.includes('<c:forEach var="csSample" items="${csTemplateSamples}">'), 'the sample patients');
+  assert.ok(jsp.includes('<c:forEach var="csPreset" items="${csPage.layout.presets()}">'), 'the preset choices');
+  assert.ok(jsp.includes('<c:forEach var="csSample" items="${csPage.sample.choices()}">'), 'the sample patients');
   // Each c:choose picks between the chart and the template editor: the title, the links to the
   // patient's pages and the notes frame. The inline script has none: it must parse as it is.
   const whens = Array.from(jsp.matchAll(/<c:when test="\$\{([^}]*)\}">/g), (m) => m[1]);
-  assert.deepEqual(whens, ['csTemplate', 'csTemplate', 'csTemplate']);
+  assert.deepEqual(whens, ['not empty csPage.sample', 'not empty csPage.sample', 'not empty csPage.sample']);
   assert.equal(jsp.split('<c:choose>').length - 1, 3);
   assert.ok(!/<c:(?!if\b|forEach\b|choose\b|when\b|otherwise\b)/.test(jsp.replace(/<\/c:(if|forEach|choose|when|otherwise)>/g, '')),
     'only c:if, c:forEach and c:choose are used');
@@ -326,7 +329,7 @@ test('the Cardiology preset narrows the centre column through the page data-pres
   const path = require('node:path');
   const css = fs.readFileSync(path.join(__dirname, '../src/main/webapp/css/chartspace.css'), 'utf8');
   assert.match(css, /\.cs-page\[data-preset="cardiology"\] \{ --cs-left-w: 22%; --cs-right-w: 26%; \}/);
-  assert.ok(readJsp().includes('<body class="cs-page${csTemplate ? \' cs-template\' : \'\'}" data-preset="<carlos:encode value="${csLayoutPresetId}" context="htmlAttribute"/>" data-sample="<carlos:encode value="${csTemplateSample}" context="htmlAttribute"/>">'),
+  assert.ok(readJsp().includes('<body class="cs-page${not empty csPage.sample ? \' cs-template\' : \'\'}" data-preset="<carlos:encode value="${csPage.layout.presetId}" context="htmlAttribute"/>" data-sample="<carlos:encode value="${csPage.sample.id}" context="htmlAttribute"/>">'),
     'the template editor names its sample patient; a chart has none');
 });
 

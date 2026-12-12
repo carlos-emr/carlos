@@ -140,7 +140,7 @@ a.cs-hd-value { text-decoration: underline; }
 .cs-header-choices .btn[aria-pressed="true"] { background: var(--cs-link); border-color: var(--cs-link); color: #fff; }
 /* The layout editor's controls: a fixed bar at the top of the patient bar, only while editing. */
 .cs-edit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding-bottom: .125rem; border-bottom: 1px solid rgba(255, 255, 255, .45); }
-/* The template editor (ViewChartSpaceTemplate2Action): which made-up patient is shown, and a line
+/* The template editor (ViewChartSpaceTemplateAction): which made-up patient is shown, and a line
    saying no chart is open; the notes area and the photo are placeholders, the patient's links inert. */
 .cs-template-label { margin-right: .25rem; font-size: .85em; }
 .cs-template-banner { flex-basis: 100%; margin: 0; font-size: .85em; font-weight: 700; }

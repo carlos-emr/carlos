@@ -23,7 +23,7 @@
 /*
  * The ChartSpace template editor's boxes (#4349): invented rows for a made-up patient, so a layout
  * is edited without opening anyone's chart. Included only on the template page
- * (ViewChartSpaceTemplate2Action), after chartspace-block-fetch.js: it replaces the shared block
+ * (ViewChartSpaceTemplateAction), after chartspace-block-fetch.js: it replaces the shared block
  * requests (ChartSpace.fetchBlock / fetchBlocks) with answers made here, so no box ever asks the
  * server for a patient's data. Every value is FAKE, no row links anywhere, and the answers have
  * the shapes the boxes read (RowBlockDto, the allergies, medications and preventions blocks).

@@ -78,6 +78,33 @@ class ChartSpaceHeaderViewModelAssemblerUnitTest {
     }
 
     @Test
+    @DisplayName("should preserve selected identifiers, demographics and contact details as text in the header DTO")
+    void shouldRoundTripSelectedFields() throws Exception {
+        patient.setSex("F");
+        patient.setGender("FAKE-gender");
+        patient.setPronoun("she");
+        patient.setChartNo("00017");
+        patient.setAddress("42 FAKE <Street>");
+        patient.setProvince("ON");
+        patient.setOfficialLanguage("English");
+        patient.setPatientStatus("AC");
+        patient.setRosterStatus("RO");
+        patient.setPhone("555-0198");
+        var fields = List.of("sex", "gender", "pronoun", "chartNo", "address", "province", "language",
+                "patientStatus", "rosterStatus", "homePhone", "nextAppointment");
+        var values = assembler.assemble("999998", patient, telLinks(false), Locale.CANADA, List.of(fields));
+
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var response = mapper.readTree(mapper.writeValueAsBytes(values));
+        assertThat(values.keySet()).containsExactlyElementsOf(fields);
+        assertThat(response.get("chartNo").get("text").asText()).isEqualTo("00017");
+        assertThat(response.get("address").get("text").asText()).isEqualTo("42 FAKE <Street>");
+        assertThat(response.get("nextAppointment").get("text").asText()).isEqualTo("2026-12-24 09:00");
+        assertThat(response.get("homePhone").get("href").asText()).isEmpty();
+        assertThat(response.has("hin")).isFalse();
+    }
+
+    @Test
     @DisplayName("should build only the patient details the header places, in header order")
     void shouldBuildPlacedDetailsOnly_inHeaderOrder() {
         Map<String, ChartSpaceHeaderViewModelAssembler.Value> values = assembler.assemble("999998", patient,

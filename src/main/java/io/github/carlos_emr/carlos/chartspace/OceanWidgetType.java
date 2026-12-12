@@ -34,7 +34,7 @@ import java.util.Optional;
  * ({@code js/custom/ocean/cme.js}, then Ocean's own script); the server sends no rows for it, so
  * {@link #load} answers EMPTY if it is ever asked. Whether the toolbar loads follows the legacy
  * switches exactly: the {@code cme_js=ocean} property, the clinic's Show Ocean setting and the
- * provider's Display OCEAN UI preference ({@code ViewChartSpace2Action}). No settings; at most one
+ * provider's Display OCEAN UI preference ({@code ViewChartSpaceAction}). No settings; at most one
  * per layout, since the toolbar takes the page's single {@code #ocean_placeholder}.
  *
  * @since 2026-12-03

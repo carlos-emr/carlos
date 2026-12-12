@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -56,11 +55,11 @@ import java.util.function.BiFunction;
  *
  * @since 2026-12-04
  */
-@Component(ChartSpaceNoteSearch2Action.SPRING_BEAN_NAME)
+@Component(ChartSpaceNoteSearchAction.SPRING_BEAN_NAME)
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ChartSpaceNoteSearch2Action extends ActionSupport {
+public class ChartSpaceNoteSearchAction extends ActionSupport {
 
-    public static final String SPRING_BEAN_NAME = "chartSpaceNoteSearch2Action";
+    public static final String SPRING_BEAN_NAME = "chartSpaceNoteSearchAction";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -69,19 +68,14 @@ public class ChartSpaceNoteSearch2Action extends ActionSupport {
     private final transient ChartSpaceNoteSearchLoader loader;
     private final transient BiFunction<HttpServletRequest, LoggedInInfo, String> programs;
 
-    public ChartSpaceNoteSearch2Action() {
-        this(SpringUtils.getBean(ChartSpaceRequestValidator.class), SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(ChartSpaceNoteSearchLoader.class));
-    }
-
     @Autowired
-    public ChartSpaceNoteSearch2Action(ChartSpaceRequestValidator validator, SecurityInfoManager securityInfoManager,
+    public ChartSpaceNoteSearchAction(ChartSpaceRequestValidator validator, SecurityInfoManager securityInfoManager,
                                        ChartSpaceNoteSearchLoader loader) {
         this(validator, securityInfoManager, loader, ChartProgramContext::resolveForPrint);
     }
 
     /** Test seam: {@code programs} replaces the chart program lookup, which reads the database. */
-    ChartSpaceNoteSearch2Action(ChartSpaceRequestValidator validator, SecurityInfoManager securityInfoManager,
+    ChartSpaceNoteSearchAction(ChartSpaceRequestValidator validator, SecurityInfoManager securityInfoManager,
                                 ChartSpaceNoteSearchLoader loader,
                                 BiFunction<HttpServletRequest, LoggedInInfo, String> programs) {
         this.validator = validator;

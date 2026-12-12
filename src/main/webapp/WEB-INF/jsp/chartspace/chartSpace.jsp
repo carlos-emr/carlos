@@ -26,44 +26,9 @@
 
   Purpose: static frame for the ChartSpace chart view. Each box is loaded and rendered
            client-side by js/chartspace/*; box sizes are the --cs-* variables in chartspace.css.
-  Request attribute: demographicNo (Integer), set by the gate action after its
-           security check.
-  Request attribute: csChartContext, this window's signed chart program context
-           (ChartProgramContext, issued by the gate action as the legacy chart's Index2.jsp issues
-           its own). Every box request and the note search send it, and csNotesUrl and
-           csLegacyChartUrl carry it, so all of them read under this window's program.
-  Request attributes: csPatientName (full name, "Last, First") and csPatientAge (localized,
-           optional), both set by the gate action. The browser tab's title is the name, the age
-           when there is one, and the ChartSpace label (the template editor has its own title).
-           The page's one h1 is the name alone, kept visually hidden when the layout leaves the
-           name out of the header; the age is a separate header item, shown only when it is known
-           and the layout places it. The rest of the patient bar is the layout's to choose:
-           csHeaderValuesJson carries the details its header places and only those (for example
-           date of birth, sex, HIN, phones, e-mail, address, MRP; ChartSpaceHeaderViewModelAssembler),
-           written into the page as JSON and shown as text by chartspace-header.js. csLegacyChartUrl is the
-           "Open legacy eChart" link for the same encounter (ChartViewRoute builds it); csNotesUrl the
-           same legacy eChart with chartspaceNotes=true, shown in the notes frame.
-           csLayoutJson, csLayoutLabelKey and csLayoutSource are the provider's resolved layout
-           (ChartSpaceLayoutService), its name's bundle key and who chose it; csWidgetKeysJson maps
-           each of its widget ids to the key the page sends back with that widget's reads
-           (ChartSpaceIssuedWidgets), absent on the template page; csLayoutCustomised
-           (Boolean) is true when it was customised on the page rather than a preset. csExpandOnHover
-           (Boolean) is the provider's "Expand ChartSpace Boxes on Hover" preference.
-  csOceanConfigured / csOceanShown / csOceanScript (Boolean), csOceanHost: Ocean is configured
-           (cme_js=ocean), may show for this provider (clinic setting and Display OCEAN UI), and the
-           saved layout has an Ocean widget, so the toolbar loader is included with the clinic's host.
-           The host and the loader's address also go to chartspace-ocean.js, which adds the loader
-           itself when a layout kept for this chart only shows an Ocean widget the saved one lacks.
-  csCanEditLayout / csCanSaveClinicLayout (Boolean): whether the provider may change their own
-           layout (_pref w) and the clinic default (_admin w). On a chart, "Edit layout" then opens
-           the template editor; there the layout controls are offered, and saving is an AJAX POST
-           (encounter/chartspace/layout) under the CSRF bootstrap. Blocks themselves are read-only
-           JSON GETs.
-  csTemplate (Boolean), csTemplateSample, csTemplateSamples, csTemplateFrom: the template editor
-           (ViewChartSpaceTemplate2Action): the same page for a made-up patient
-           (ChartSpaceSamplePatient), with no demographicNo. Its boxes are filled in the browser
-           (chartspace-samples.js), the notes area is a placeholder, the links to the patient's
-           pages are inert, and the editor is open from the start, with a sample patient chooser.
+  The csPage request attribute is a ChartSpaceViewModel. Its chart and sample
+  are mutually exclusive. The same layout settings drive both pages. Live patient
+  data stays in this window and each clinical box loads independently.
   @since 2026-10-09
 --%>
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
@@ -74,6 +39,7 @@
 <fmt:message key="chartspace.chartSpace.title" var="csTitle"/>
 <fmt:message key="chartspace.template.title" var="csTemplateTitle"/>
 <fmt:message key="chartspace.layout.temporary" var="csLayoutTemporary"/>
+<fmt:message key="chartspace.layout.unavailable" var="csUnavailable"/>
 <fmt:message key="chartspace.layout.reloadNotice" var="csLayoutReloadNotice"/>
 <fmt:message key="chartspace.layout.editorFailed" var="csLayoutEditorFailed"/>
 <fmt:message key="chartspace.layout.reload" var="csLayoutReload"/>
@@ -288,11 +254,6 @@
 <fmt:message key="chartspace.edit.doneEditing" var="csEdit_doneEditing"/>
 <fmt:message key="chartspace.edit.editingOn" var="csEdit_editingOn"/>
 <fmt:message key="chartspace.edit.widgetType" var="csEdit_widgetType"/>
-<fmt:message key="chartspace.edit.widgetLatest" var="csEdit_widgetLatest"/>
-<fmt:message key="chartspace.edit.widgetFindings" var="csEdit_widgetFindings"/>
-<fmt:message key="chartspace.edit.widgetLinks" var="csEdit_widgetLinks"/>
-<fmt:message key="chartspace.edit.widgetOcean" var="csEdit_widgetOcean"/>
-<fmt:message key="chartspace.edit.widgetPhotos" var="csEdit_widgetPhotos"/>
 <fmt:message key="chartspace.photo.take" var="csPhoto_take"/>
 <fmt:message key="chartspace.photo.upload" var="csPhoto_upload"/>
 <fmt:message key="chartspace.photo.snap" var="csPhoto_snap"/>
@@ -359,24 +320,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <c:choose>
-        <c:when test="${csTemplate}"><title><carlos:encode value="${csTemplateTitle}"/> &middot; <carlos:encode value="${csTitle}"/></title></c:when>
-        <c:otherwise><title><carlos:encode value="${csPatientName}"/>${empty csPatientAge ? '' : ' &middot; '}<carlos:encode value="${csPatientAge}"/> &middot; <carlos:encode value="${csTitle}"/></title></c:otherwise>
+        <c:when test="${not empty csPage.sample}"><title><carlos:encode value="${csTemplateTitle}"/> &middot; <carlos:encode value="${csTitle}"/></title></c:when>
+        <c:otherwise><title><carlos:encode value="${csPage.patientName}"/>${empty csPage.patientAge ? '' : ' &middot; '}<carlos:encode value="${csPage.patientAge}"/> &middot; <carlos:encode value="${csTitle}"/></title></c:otherwise>
     </c:choose>
     <%@ include file="/WEB-INF/jspf/bootstrap-css.jspf" %>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/global.css">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/chartspace.css?v=${carlos:forUriComponent(csAssetVersion)}">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/chartspace.css?v=${carlos:forUriComponent(csPage.assetVersion)}">
 </head>
-<body class="cs-page${csTemplate ? ' cs-template' : ''}" data-preset="<carlos:encode value="${csLayoutPresetId}" context="htmlAttribute"/>" data-sample="<carlos:encode value="${csTemplateSample}" context="htmlAttribute"/>">
+<body class="cs-page${not empty csPage.sample ? ' cs-template' : ''}" data-preset="<carlos:encode value="${csPage.layout.presetId}" context="htmlAttribute"/>" data-sample="<carlos:encode value="${csPage.sample.id}" context="htmlAttribute"/>">
 <%-- The patient bar (#4349): up to three rows of header items, as the layout places them
      (ChartSpaceHeaderItem). The items the page draws itself wait in #cs-header-parts, each marked
      with data-header-item; chartspace-header.js moves them into the rows and builds the patient
-     details (csHeaderValuesJson) as text. "Edit layout" is in every layout. --%>
+     details (csPage.headerValuesJson) as text. "Edit layout" is in every layout. --%>
 <fmt:message key="chartspace.layout.label" var="csLayoutLabel"/>
-<fmt:message key="${csLayoutLabelKey}" var="csLayoutName"/>
+<fmt:message key="${csPage.layout.labelKey}" var="csLayoutName"/>
 <header class="cs-header" id="cs-header">
-    <c:if test="${csTemplate}">
+    <c:if test="${not empty csPage.sample}">
         <%-- The layout editor's controls (chartspace-editor.js), only in the template editor
-             (ViewChartSpaceTemplate2Action): a chart's "Edit layout" opens that editor rather than
+             (ViewChartSpaceTemplateAction): a chart's "Edit layout" opens that editor rather than
              editing in place. Always here at the top of the patient bar, never among its items. --%>
         <div id="cs-edit-bar" class="cs-edit-bar cs-edit-only">
         <button type="button" id="cs-layout-done" class="btn btn-primary btn-sm"><carlos:encode value="${csEdit_doneEditing}"/></button>
@@ -387,13 +348,13 @@
             <select id="cs-layout-preset" class="form-select form-select-sm cs-layout-preset"
                     aria-label="<carlos:encode value="${csEdit_preset}" context="htmlAttribute"/>"
                     title="<carlos:encode value="${csEdit_preset}" context="htmlAttribute"/>">
-                <c:forEach var="csPreset" items="${csLayoutPresets}">
+                <c:forEach var="csPreset" items="${csPage.layout.presets()}">
                     <fmt:message key="${csPreset.labelKey()}" var="csPresetLabel"/>
-                    <option value="<carlos:encode value="${csPreset.id()}" context="htmlAttribute"/>"${csPreset.id() == csLayoutPresetId ? ' selected' : ''}><carlos:encode value="${csPresetLabel}"/></option>
+                    <option value="<carlos:encode value="${csPreset.id()}" context="htmlAttribute"/>"${csPreset.id() == csPage.layout.presetId ? ' selected' : ''}><carlos:encode value="${csPresetLabel}"/></option>
                 </c:forEach>
             </select>
         </span>
-        <c:if test="${csTemplate}">
+        <c:if test="${not empty csPage.sample}">
             <%-- Opened from a chart, the editor's changes are for that chart only until saved
                  (chartspace-editor.js shows these two only then). --%>
             <button type="button" id="cs-layout-keep" class="btn btn-primary btn-sm" hidden><carlos:encode value="${csEdit_keep}"/></button>
@@ -404,9 +365,9 @@
                 <span id="cs-template-sample-label" class="cs-template-label"><carlos:encode value="${csTemplateSampleLabel}"/></span>
                 <select id="cs-template-sample" class="form-select form-select-sm cs-layout-preset"
                         aria-labelledby="cs-template-sample-label">
-                    <c:forEach var="csSample" items="${csTemplateSamples}">
+                    <c:forEach var="csSample" items="${csPage.sample.choices()}">
                         <fmt:message key="chartspace.template.sample.${csSample.id()}" var="csSampleName"/>
-                        <option value="<carlos:encode value="${csSample.id()}" context="htmlAttribute"/>"${csSample.id() == csTemplateSample ? ' selected' : ''}><carlos:encode value="${csSampleName}"/></option>
+                        <option value="<carlos:encode value="${csSample.id()}" context="htmlAttribute"/>"${csSample.id() == csPage.sample.id ? ' selected' : ''}><carlos:encode value="${csSampleName}"/></option>
                     </c:forEach>
                 </select>
             </span>
@@ -416,12 +377,12 @@
         <button type="button" id="cs-layout-text" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_asText}"/></button>
         <button type="button" id="cs-layout-add-widget" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_addWidget}"/></button>
         <button type="button" id="cs-layout-reset" class="btn btn-outline-secondary btn-sm" hidden><carlos:encode value="${csEdit_resetLayout}"/></button>
-        <c:if test="${csCanSaveClinicLayout}">
+        <c:if test="${csPage.layout.canSaveClinic}">
             <button type="button" id="cs-layout-save-clinic" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_saveClinic}"/></button>
             <button type="button" id="cs-layout-reset-clinic" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_resetClinic}"/></button>
         </c:if>
         <span id="cs-layout-status" class="cs-layout-status" role="status" aria-live="polite"></span>
-        <c:if test="${csTemplate}">
+        <c:if test="${not empty csPage.sample}">
             <p class="cs-template-banner"><carlos:encode value="${csTemplateBanner}"/></p>
         </c:if>
         </div>
@@ -431,12 +392,12 @@
     <div class="cs-header-row" data-row="2" data-empty="<carlos:encode value="${csEdit_headerEmptyRow}" context="htmlAttribute"/>" hidden></div>
     <div id="cs-header-parts" hidden>
     <%-- The page's one h1: when the layout leaves the name out of the header, it stays, visually hidden. --%>
-    <h1 class="cs-title" data-header-item="name"><carlos:encode value="${csPatientName}"/></h1>
-    <c:if test="${not empty csPatientAge}">
-        <span class="cs-patient-age" data-header-item="age"><carlos:encode value="${csPatientAge}"/></span>
+    <h1 class="cs-title" data-header-item="name"><carlos:encode value="${csPage.patientName}"/></h1>
+    <c:if test="${not empty csPage.patientAge}">
+        <span class="cs-patient-age" data-header-item="age"><carlos:encode value="${csPage.patientAge}"/></span>
     </c:if>
-    <span id="cs-layout-name" class="cs-layout-name" data-header-item="layoutName"><carlos:encode value="${csLayoutLabel}"/> <carlos:encode value="${csLayoutName}"/><span id="cs-layout-edited"${csLayoutCustomised ? '' : ' hidden'}> <carlos:encode value="${csEdit_edited}"/></span><span id="cs-layout-temporary" class="cs-layout-temporary" hidden> <carlos:encode value="${csLayoutTemporary}"/></span></span>
-    <c:if test="${csCanEditLayout}">
+    <span id="cs-layout-name" class="cs-layout-name" data-header-item="layoutName"><carlos:encode value="${csLayoutLabel}"/> <carlos:encode value="${csLayoutName}"/><span id="cs-layout-edited"${csPage.layout.customised ? '' : ' hidden'}> <carlos:encode value="${csEdit_edited}"/></span><span id="cs-layout-temporary" class="cs-layout-temporary" hidden> <carlos:encode value="${csLayoutTemporary}"/></span></span>
+    <c:if test="${csPage.layout.canEdit}">
         <%-- The layout editor is a mode (chartspace-editor.js). This button turns it on; it is a header
              item like any other, which every layout has and which may be moved, never taken out. While
              editing it stays in its place, to be moved, and the editing controls are in #cs-edit-bar. --%>
@@ -453,7 +414,7 @@
         <span id="cs-search-sum" class="cs-search-sum" role="status" aria-live="polite"></span>
     </span>
     <c:choose>
-    <c:when test="${csTemplate}">
+    <c:when test="${not empty csPage.sample}">
     <%-- The template editor has no patient: the links show where they would be, and go nowhere. --%>
     <span id="cs-legacy-link" class="btn btn-outline-primary btn-sm disabled cs-template-link" data-header-item="legacyChart" aria-disabled="true"><carlos:encode value="${csLinkLegacyEchart}"/></span>
     <span class="btn btn-outline-secondary btn-sm disabled cs-template-link" data-header-item="masterRecord" aria-disabled="true"><carlos:encode value="${csHeader_masterRecord}"/></span>
@@ -462,14 +423,14 @@
     </c:when>
     <c:otherwise>
     <a id="cs-legacy-link" class="btn btn-outline-primary btn-sm" data-header-item="legacyChart"
-       href="<carlos:encode value="${csLegacyChartUrl}" context="htmlAttribute"/>"><carlos:encode value="${csLinkLegacyEchart}"/></a>
+       href="<carlos:encode value="${csPage.chart.legacyUrl}" context="htmlAttribute"/>"><carlos:encode value="${csLinkLegacyEchart}"/></a>
     <%-- The legacy eChart header's links to the patient's pages; each page checks its own rights. --%>
     <a class="btn btn-outline-secondary btn-sm" data-header-item="masterRecord" target="_blank" rel="noopener"
-       href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(demographicNo)}"><carlos:encode value="${csHeader_masterRecord}"/></a>
+       href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(csPage.chart.demographicNo)}"><carlos:encode value="${csHeader_masterRecord}"/></a>
     <a class="btn btn-outline-secondary btn-sm" data-header-item="appointmentHistory" target="_blank" rel="noopener"
-       href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/demographic/DemographicApptHistory?demographic_no=${carlos:forUriComponent(demographicNo)}&amp;orderby=appointment_date&amp;dboperation=appt_history&amp;limit1=0&amp;limit2=25"><carlos:encode value="${csHeader_appointmentHistory}"/></a>
+       href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/demographic/DemographicApptHistory?demographic_no=${carlos:forUriComponent(csPage.chart.demographicNo)}&amp;orderby=appointment_date&amp;dboperation=appt_history&amp;limit1=0&amp;limit2=25"><carlos:encode value="${csHeader_appointmentHistory}"/></a>
     <a class="btn btn-outline-secondary btn-sm" data-header-item="calculators" target="_blank" rel="noopener"
-       href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewCalculators?demo=${carlos:forUriComponent(demographicNo)}"><carlos:encode value="${csHeader_calculators}"/></a>
+       href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewCalculators?demo=${carlos:forUriComponent(csPage.chart.demographicNo)}"><carlos:encode value="${csHeader_calculators}"/></a>
     </c:otherwise>
     </c:choose>
     </div>
@@ -485,10 +446,11 @@
         <%-- A layout from the template editor with a widget this page has no box for yet
              (chartspace.js applyLayout): the page offers a reload rather than doing it, so a note
              being written in the notes frame is never lost. --%>
+        <p id="cs-layout-unavailable" class="cs-layout-reload" role="alert"${csPage.layout.unavailable ? '' : ' hidden'}><carlos:encode value="${csUnavailable}"/></p>
         <p id="cs-header-error" class="cs-layout-reload" role="alert" hidden><carlos:encode value="${csMsgError}"/></p>
         <p id="cs-layout-reload" class="cs-layout-reload" role="status" hidden><carlos:encode value="${csLayoutReloadNotice}"/>
             <button type="button" id="cs-layout-reload-button" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csLayoutReload}"/></button></p>
-        <c:if test="${csCanEditLayout}">
+        <c:if test="${csPage.layout.canEdit}">
             <%-- The layout editor's script could not be loaded (chartspace.js startEditor); "Edit
                  layout" tries again and hides this. --%>
             <p id="cs-layout-edit-failed" class="cs-layout-reload" role="alert" hidden><carlos:encode value="${csLayoutEditorFailed}"/></p>
@@ -497,7 +459,7 @@
             <h2 id="cs-top-title" class="visually-hidden"><carlos:encode value="${csSectionTop}"/></h2>
         </section>
         <%-- The encounter notes (#4349): the legacy eChart's notes and note editor, in a frame that loads
-             only them (csNotesUrl, chartspaceNotes=true); chartspace-notes.js sizes it and follows it
+             only them (csPage.chart.notesUrl, chartspaceNotes=true); chartspace-notes.js sizes it and follows it
              when the editor leaves the chart (billing, sign-in). --%>
         <section id="cs-notes" class="cs-notes" aria-labelledby="cs-notes-title">
             <h2 id="cs-notes-title" class="visually-hidden"><carlos:encode value="${csNotesTitle}"/></h2>
@@ -507,14 +469,14 @@
             <div id="cs-note-hits" class="cs-note-hits" role="region"
                  aria-label="<carlos:encode value="${csNotesHitsLabel}" context="htmlAttribute"/>" hidden></div>
             <c:choose>
-                <c:when test="${csTemplate}">
+                <c:when test="${not empty csPage.sample}">
                     <%-- No patient, no notes: a placeholder as tall as the notes frame, which the page
                          sizes the area above it against (chartspace.js topRoom). --%>
                     <div id="cs-notes-frame" class="cs-notes-frame cs-notes-template"><p><carlos:encode value="${csTemplateNotes}"/></p></div>
                 </c:when>
                 <c:otherwise>
             <iframe id="cs-notes-frame" class="cs-notes-frame" title="<carlos:encode value="${csNotesTitle}" context="htmlAttribute"/>"
-                    src="<carlos:encode value="${csNotesUrl}" context="htmlAttribute"/>"></iframe>
+                    src="<carlos:encode value="${csPage.chart.notesUrl}" context="htmlAttribute"/>"></iframe>
                 </c:otherwise>
             </c:choose>
         </section>
@@ -555,80 +517,82 @@
      chartspace-editor.js and chartspace-note-hits.js. --%>
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-layout.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-header.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-edit.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<c:if test="${csTemplate}">
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-layout.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-header.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-edit.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<c:if test="${not empty csPage.sample}">
 <%-- The template editor's boxes answer invented rows (chartspace-samples.js), never a request. --%>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-samples.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-samples.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
 </c:if>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-tip.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-photo.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-notes.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-search.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-note-hits.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-tip.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-photo.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-notes.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-search.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-note-hits.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-widgets.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
 <%-- Ocean (#4349): the legacy eChart's toolbar loader, only when the layout has an Ocean widget and
-     Ocean may show (ViewChartSpace2Action). It needs jQuery, waits up to ten seconds for the widget's
+     Ocean may show (ViewChartSpaceAction). It needs jQuery, waits up to ten seconds for the widget's
      #ocean_placeholder, then loads the toolbar from the clinic's Ocean host (ocean_host).
      The toolbar waits for the legacy eChart's notes (#notCPP) unless the page names its own
      "section", so ChartSpace names itself; Ocean only treats "consultation" specially. --%>
-<c:if test="${csOceanScript}">
+<c:if test="${csPage.ocean.script}">
 <script>window.section = 'chartspace';</script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js"></script>
 <script id="mainScript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js"
-        ocean-host="${carlos:forUriComponent(csOceanHost)}"></script>
+        ocean-host="${carlos:forUriComponent(csPage.ocean.host)}"></script>
 </c:if>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         window.ChartSpace.init({
             contextPath: '${carlos:forJavaScript(pageContext.request.contextPath)}',
-            demographicNo: '${carlos:forJavaScript(demographicNo)}',
-            // This window's signed chart program context (ViewChartSpace2Action); none on the template page.
-            chartContext: '${carlos:forJavaScript(csChartContext)}',
-            // The template editor (ViewChartSpaceTemplate2Action): a made-up patient, editing from the start.
+            demographicNo: '${carlos:forJavaScript(csPage.chart.demographicNo)}',
+            // This window's signed chart program context (ViewChartSpaceAction); none on the template page.
+            chartContext: '${carlos:forJavaScript(csPage.chart.context)}',
+            // The template editor (ViewChartSpaceTemplateAction): a made-up patient, editing from the start.
             // A chart has no sample patient, so its template is null. Plain script, no JSP tags: the
             // block must parse as it is (scripts/jsp-inline-scripts.test.js).
-            template: '${carlos:forJavaScript(csTemplateSample)}'
-                ? { sample: '${carlos:forJavaScript(csTemplateSample)}', from: '${carlos:forJavaScript(csTemplateFrom)}' } : null,
+            template: '${carlos:forJavaScript(csPage.sample.id)}'
+                ? { sample: '${carlos:forJavaScript(csPage.sample.id)}', from: '${carlos:forJavaScript(csPage.sample.from)}' } : null,
             // The provider's layout as JSON (ChartSpaceLayout), JavaScript-string encoded.
-            layout: JSON.parse('${carlos:forJavaScript(csLayoutJson)}'),
+            widgetCatalogue: JSON.parse('${carlos:forJavaScript(csPage.layout.catalogueJson)}'),
+            layout: JSON.parse('${carlos:forJavaScript(csPage.layout.json)}'),
             // Each widget's key (ChartSpaceIssuedWidgets), sent back with its reads; none on the template page.
-            widgetKeys: JSON.parse('${carlos:forJavaScript(csWidgetKeysJson)}' || '{}'),
+            widgetKeys: JSON.parse('${carlos:forJavaScript(csPage.chart.widgetKeysJson)}' || '{}'),
             // Preferences > eChart: boxes with more rows than they show open on hover.
-            expandOnHover: ${csExpandOnHover ? 'true' : 'false'},
+            expandOnHover: ${csPage.layout.expandOnHover ? 'true' : 'false'},
             // Whether the page offers layout editing; the save endpoint checks the privileges again.
-            canEdit: ${csCanEditLayout ? 'true' : 'false'},
+            canEdit: ${csPage.layout.canEdit ? 'true' : 'false'},
             // On a chart, "Edit layout" opens the template editor for this chart (chartspace.js).
             templateUrl: '${carlos:forJavaScript(pageContext.request.contextPath)}/encounter/chartspace/template?from=echart',
             // The layout editor, loaded only when "Edit layout" is clicked (chartspace.js startEditor).
-            editorScript: '${carlos:forJavaScript(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forJavaScript(csAssetVersion)}',
-            canSaveClinic: ${csCanSaveClinicLayout ? 'true' : 'false'},
-            layoutSource: '${carlos:forJavaScript(csLayoutSource)}',
-            layoutCustomised: ${csLayoutCustomised ? 'true' : 'false'},
+            editorScript: '${carlos:forJavaScript(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forJavaScript(csPage.assetVersion)}',
+            canSaveClinic: ${csPage.layout.canSaveClinic ? 'true' : 'false'},
+            layoutSource: '${carlos:forJavaScript(csPage.layout.source)}',
+            layoutCustomised: ${csPage.layout.customised ? 'true' : 'false'},
             // Legacy command -> block id (LegacyNavbarCommands), for refreshes named by a legacy popup.
-            legacyBoxes: JSON.parse('${carlos:forJavaScript(csLegacyBoxesJson)}'),
+            legacyBoxes: JSON.parse('${carlos:forJavaScript(csPage.chart.legacyBoxesJson)}' || '{}'),
             // Ocean: configured offers the widget in "Add a widget"; shown lets its box host the toolbar.
             ocean: {
-                configured: ${csOceanConfigured ? 'true' : 'false'},
-                shown: ${csOceanShown ? 'true' : 'false'},
+                configured: ${csPage.ocean.configured ? 'true' : 'false'},
+                shown: ${csPage.ocean.shown ? 'true' : 'false'},
                 // For a widget the saved layout lacks (chartspace-ocean.js adds the loader then).
-                host: '${carlos:forJavaScript(csOceanHost)}',
+                host: '${carlos:forJavaScript(csPage.ocean.host)}',
                 jquery: '${carlos:forJavaScript(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js',
                 loader: '${carlos:forJavaScript(pageContext.request.contextPath)}/js/custom/ocean/cme.js'
             },
             photo: {
-                canWrite: ${csCanAddPhoto ? 'true' : 'false'}
+                canWrite: ${csPage.chart.canAddPhoto ? 'true' : 'false'}
             },
             // The patient details the layout's header places (ChartSpaceHeaderViewModelAssembler):
             // item id -> {text, href}. Written as text by chartspace-header.js.
-            headerValues: JSON.parse('${carlos:forJavaScript(csHeaderValuesJson)}'),
+            headerValues: JSON.parse('${carlos:forJavaScript(csPage.headerValuesJson)}'),
             i18n: {
                 header: {
                     clickToCopy: '${carlos:forJavaScript(csHeader_clickToCopy)}',
@@ -810,11 +774,6 @@
                     doneEditing: '${carlos:forJavaScript(csEdit_doneEditing)}',
                     editingOn: '${carlos:forJavaScript(csEdit_editingOn)}',
                     widgetType: '${carlos:forJavaScript(csEdit_widgetType)}',
-                    widgetLatest: '${carlos:forJavaScript(csEdit_widgetLatest)}',
-                    widgetFindings: '${carlos:forJavaScript(csEdit_widgetFindings)}',
-                    widgetLinks: '${carlos:forJavaScript(csEdit_widgetLinks)}',
-                    widgetOcean: '${carlos:forJavaScript(csEdit_widgetOcean)}',
-                    widgetPhotos: '${carlos:forJavaScript(csEdit_widgetPhotos)}',
                     widgetTitle: '${carlos:forJavaScript(csEdit_widgetTitle)}',
                     widgetSearch: '${carlos:forJavaScript(csEdit_widgetSearch)}',
                     widgetChoices: '${carlos:forJavaScript(csEdit_widgetChoices)}',

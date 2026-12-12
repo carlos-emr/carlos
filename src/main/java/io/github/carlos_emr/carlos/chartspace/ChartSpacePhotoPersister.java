@@ -51,6 +51,9 @@ public class ChartSpacePhotoPersister {
     /** The largest photo accepted: a phone or webcam photo is far smaller. */
     public static final int MAX_BYTES = 10 * 1024 * 1024;
 
+    /** Only these fields of the filed document cross the HTTP boundary. */
+    public record SavedPhotoDto(Integer id, String description) { }
+
     /** The document type photos are filed under (ctl_doctype, module demographic). */
     static final String DOCTYPE = "photo";
 
@@ -105,10 +108,10 @@ public class ChartSpacePhotoPersister {
      * @param loggedInInfo  the provider filing it; the caller has checked their access to the patient
      * @param demographicNo the patient
      * @param bytes         the image
-     * @return the stored document, or empty when the bytes are not an accepted image or too large
+     * @return the stored document ID and description, or empty when the bytes are not an accepted image or too large
      * @throws IOException if the file cannot be written
      */
-    public Optional<Document> save(LoggedInInfo loggedInInfo, int demographicNo, byte[] bytes) throws IOException {
+    public Optional<SavedPhotoDto> save(LoggedInInfo loggedInInfo, int demographicNo, byte[] bytes) throws IOException {
         Optional<ImageKind> kind = kindOf(bytes);
         if (kind.isEmpty() || bytes.length > MAX_BYTES) {
             return Optional.empty();
@@ -129,6 +132,7 @@ public class ChartSpacePhotoPersister {
         document.setObservationdate(now);
         document.setPublic1(0);
         // No provider routing: the photo is not sent to anyone's inbox.
-        return Optional.of(documentManager.createDocument(loggedInInfo, document, demographicNo, null, bytes));
+        Document saved = documentManager.createDocument(loggedInInfo, document, demographicNo, null, bytes);
+        return Optional.of(new SavedPhotoDto(saved.getId(), saved.getDocdesc()));
     }
 }

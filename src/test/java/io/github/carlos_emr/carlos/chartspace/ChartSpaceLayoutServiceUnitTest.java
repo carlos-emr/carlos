@@ -266,7 +266,7 @@ class ChartSpaceLayoutServiceUnitTest {
             clinicHas("eyeCare");
 
             assertThat(service.resolve("999998")).isEqualTo(new ChartSpaceLayoutService.Resolved(
-                    ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.CLINIC, false));
+                    ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.CLINIC, false, true));
         }
 
         @Test
@@ -356,6 +356,55 @@ class ChartSpaceLayoutServiceUnitTest {
         void shouldStoreNothing_whenLayoutRefused(String json) {
             assertThat(service.saveProviderLayout("999998", json)).isEmpty();
             assertThat(service.saveClinicLayout(json, "999998")).isEmpty();
+            verify(storedLayouts, never()).saveProvider(anyString(), anyString());
+            verify(storedLayouts, never()).saveClinic(anyString(), anyString());
+        }
+
+        @Test
+        void shouldProtectOnlyAffectedScope_whenStoredWidgetIsUnavailable() {
+            String unavailable = """
+                    {"version":2,"widgets":{"w1":{"type":"futureWidget","settings":{"future":1}}},"left":["w1"]}
+                    """;
+            ChartSpaceStoredLayout provider = stored("provider", unavailable);
+            when(storedLayouts.findProvider("999998")).thenReturn(provider);
+            assertThat(service.resolve("999998").unavailable()).isTrue();
+            assertThat(service.saveProviderLayout("999998", CUSTOM)).isEmpty();
+            verify(storedLayouts, never()).saveProvider(anyString(), anyString());
+            assertThat(service.saveClinicLayout(CUSTOM, "999998")).isPresent();
+
+            ChartSpaceStoredLayout clinic = stored("clinic", unavailable);
+            when(storedLayouts.findClinic()).thenReturn(clinic);
+            assertThat(service.saveClinicLayout(CUSTOM, "999998")).isEmpty();
+            verify(storedLayouts).saveClinic(anyString(), anyString());
+        }
+
+        @Test
+        void shouldAllowNormalEdits_whenStoredWidgetsAreSupported() {
+            ChartSpaceStoredLayout row = stored("provider", CUSTOM);
+            when(storedLayouts.findProvider("999998")).thenReturn(row);
+            assertThat(service.resolve("999998").unavailable()).isFalse();
+            assertThat(service.saveProviderLayout("999998", CUSTOM)).isPresent();
+            verify(storedLayouts).saveProvider(org.mockito.ArgumentMatchers.eq("999998"), anyString());
+        }
+
+        @Test
+        void shouldWarnAndKeepNewerLayout_whenProviderPresetIsUsedAsFallback() {
+            ChartSpaceStoredLayout row = stored("provider", "{\"version\":3}");
+            when(storedLayouts.findProvider("999998")).thenReturn(row);
+            providerHas("eyeCare");
+            assertThat(service.resolve("999998").unavailable()).isTrue();
+            assertThat(service.saveProviderLayout("999998", CUSTOM)).isEmpty();
+            verify(storedLayouts, never()).saveProvider(anyString(), anyString());
+        }
+
+        @Test
+        void shouldKeepStoredData_whenSubmittedWidgetCannotBeUsed() {
+            String bad = """
+                    {"version":2,"widgets":{"w7":{"type":"unavailable"}}}
+                    """;
+            assertThat(service.checkLayout(bad)).isEmpty();
+            assertThat(service.saveProviderLayout("999998", bad)).isEmpty();
+            assertThat(service.saveClinicLayout(bad, "999998")).isEmpty();
             verify(storedLayouts, never()).saveProvider(anyString(), anyString());
             verify(storedLayouts, never()).saveClinic(anyString(), anyString());
         }

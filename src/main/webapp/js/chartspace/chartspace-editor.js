@@ -57,6 +57,60 @@
   // Set just before the page reloads after adding a widget, so the editor comes back on.
   var REOPEN_KEY = 'chartspace.editing.reopen';
 
+  /** HTTP boundary for layout writes and chart-only checks. No editor state or rendering. */
+  function layoutClient(doc, contextPath) {
+    var url = contextPath + '/encounter/chartspace/layout';
+
+    /**
+     * The CSRF token for a layout request. The page's own token request (csrf-token.jspf) is waited
+     * for; when it failed, the token is asked for again, within a time limit (carlosEnsureCsrfParam),
+     * so a later save is not sent with the same empty token and refused.
+     */
+    function csrfToken() {
+      var ready = root.csrfTokenReady ? Promise.resolve(root.csrfTokenReady).catch(function () {}) : Promise.resolve();
+      return ready.then(function () {
+        if (typeof root.carlosEnsureCsrfParam !== 'function') {
+          var input = doc.querySelector('input[name="CSRF-TOKEN"]');
+          return input ? input.value : '';
+        }
+        return root.carlosEnsureCsrfParam(new root.URLSearchParams(), contextPath).then(function (params) {
+          return params.get('CSRF-TOKEN');
+        });
+      });
+    }
+
+    /** POSTs to the layout endpoint; resolves with its JSON answer, rejects on any other answer. */
+    function post(params) {
+      var body = new root.URLSearchParams(params);
+      return csrfToken().then(function (token) {
+        return send(body, token);
+      });
+    }
+
+    function send(body, token) {
+      return root.fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        // fetch() is not hijacked by CSRFGuard's script: the token goes in the header itself.
+        headers: { 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
+        body: body
+      }).then(function (response) {
+        var type = response.headers.get('Content-Type') || '';
+        if (!response.ok || type.indexOf('application/json') !== 0) {
+          throw new Error('layout request failed');
+        }
+        return response.json();
+      }).then(function (answer) {
+        if (!answer || !answer.layout || answer.layout.version !== 2) {
+          throw new Error('missing or unsupported layout in response');
+        }
+        return answer;
+      });
+    }
+
+    return post;
+  }
+
   function attach(page) {
     var doc = page.doc;
     var options = page.options;
@@ -64,8 +118,8 @@
     var t = i18n.edit || {};
     var titles = i18n.titles || {};
     var edit = root.ChartSpace.edit;
-    var url = options.contextPath + '/encounter/chartspace/layout';
-    // The template editor (ViewChartSpaceTemplate2Action). Opened from a chart (from=echart), its
+    var post = layoutClient(doc, options.contextPath);
+    // The template editor (ViewChartSpaceTemplateAction). Opened from a chart (from=echart), its
     // changes are for that chart only: the server checks each one (method=check) and stores nothing,
     // the chart shows it (its ChartSpace.applyLayout) until it opens another patient, and "Save"
     // stores it as the provider's own layout.
@@ -157,53 +211,6 @@
       if (resetButton) {
         resetButton.hidden = !own;
       }
-    }
-
-    /**
-     * The CSRF token for a layout request. The page's own token request (csrf-token.jspf) is waited
-     * for; when it failed, the token is asked for again, within a time limit (carlosEnsureCsrfParam),
-     * so a later save is not sent with the same empty token and refused.
-     */
-    function csrfToken() {
-      var ready = root.csrfTokenReady ? Promise.resolve(root.csrfTokenReady).catch(function () {}) : Promise.resolve();
-      return ready.then(function () {
-        if (typeof root.carlosEnsureCsrfParam !== 'function') {
-          var input = doc.querySelector('input[name="CSRF-TOKEN"]');
-          return input ? input.value : '';
-        }
-        return root.carlosEnsureCsrfParam(new root.URLSearchParams(), options.contextPath).then(function (params) {
-          return params.get('CSRF-TOKEN');
-        });
-      });
-    }
-
-    /** POSTs to the layout endpoint; resolves with its JSON answer, rejects on any other answer. */
-    function post(params) {
-      var body = new root.URLSearchParams(params);
-      return csrfToken().then(function (token) {
-        return send(body, token);
-      });
-    }
-
-    function send(body, token) {
-      return root.fetch(url, {
-        method: 'POST',
-        credentials: 'same-origin',
-        // fetch() is not hijacked by CSRFGuard's script: the token goes in the header itself.
-        headers: { 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
-        body: body
-      }).then(function (response) {
-        var type = response.headers.get('Content-Type') || '';
-        if (!response.ok || type.indexOf('application/json') !== 0) {
-          throw new Error('layout request failed');
-        }
-        return response.json();
-      }).then(function (answer) {
-        if (!answer || !answer.layout || !Number.isInteger(answer.layout.version)) {
-          throw new Error('missing layout in response');
-        }
-        return answer;
-      });
     }
 
     /**
@@ -987,31 +994,7 @@
 
     // ---- Add a widget -------------------------------------------------------------------
 
-    // What each widget is built from: a measurement type, several, or eForms. Ocean has nothing to
-    // choose: the toolbar draws itself.
-    var WIDGETS = {
-      latestResult: { list: 'measurements', many: false },
-      findings: { list: 'measurements', many: true },
-      links: { list: 'eforms', many: true },
-      ocean: { list: null, many: false },
-      photos: { list: null, many: false }
-    };
-
-    /** The Photos bar is offered while the layout has none (one per layout). */
-    function offersPhotos() {
-      var widgets = page.layout().widgets || {};
-      return !Object.keys(widgets).some(function (id) {
-        return widgets[id] && widgets[id].type === 'photos';
-      });
-    }
-
-    /** Ocean is offered once the clinic has it configured, and only while the layout has none. */
-    function offersOcean() {
-      var widgets = page.layout().widgets || {};
-      return !!(options.ocean && options.ocean.configured) && !Object.keys(widgets).some(function (id) {
-        return widgets[id] && widgets[id].type === 'ocean';
-      });
-    }
+    var registry = root.ChartSpace.widgets;
     var addButton = doc.getElementById('cs-layout-add-widget');
     var adder = el('dialog', 'cs-dialog cs-adder');
     adder.setAttribute('aria-labelledby', 'cs-adder-title');
@@ -1052,14 +1035,12 @@
       heading.id = 'cs-adder-title';
       form.appendChild(heading);
 
-      var typeChoices = [['latestResult', t.widgetLatest], ['findings', t.widgetFindings], ['links', t.widgetLinks]];
-      if (offersOcean()) {
-        typeChoices.push(['ocean', t.widgetOcean]);
+      var typeChoices = registry ? registry.choices(options, page.layout().widgets) : [];
+      if (!typeChoices.length) {
+        say(t.widgetOptionsFailed);
+        return;
       }
-      if (offersPhotos()) {
-        typeChoices.push(['photos', t.widgetPhotos]);
-      }
-      var type = select('cs-w-type', typeChoices, 'latestResult');
+      var type = select('cs-w-type', typeChoices, typeChoices[0][0]);
       form.appendChild(field(t.widgetType, type));
       var columns = columnChoices(null);
       var column = select('cs-w-column', columns, columns.some(function (c) {
@@ -1118,11 +1099,11 @@
           return;
         }
         var picked = chosen();
-        if (type.value === 'latestResult' && picked.length) {
-          title.value = picked[0].getAttribute('data-label');
+        var spec = registry.get(type.value);
+        if (spec.list && !spec.many) {
+          title.value = picked.length ? picked[0].getAttribute('data-label') : '';
         } else {
-          title.value = type.value === 'findings' ? (t.widgetFindings || '') : type.value === 'links' ? (t.widgetLinks || '')
-            : type.value === 'ocean' ? (t.widgetOcean || '') : type.value === 'photos' ? (t.widgetPhotos || '') : '';
+          title.value = options.widgetCatalogue[type.value].label;
         }
       }
 
@@ -1142,7 +1123,7 @@
       var filling = 0;
 
       function fill() {
-        var spec = WIDGETS[type.value];
+        var spec = registry.get(type.value);
         var current = ++filling;
         while (list.firstChild) {
           list.removeChild(list.firstChild);
@@ -1192,21 +1173,16 @@
       form.addEventListener('submit', function (event) {
         event.preventDefault();
         var picked = chosen();
-        // Ocean and Photos have nothing to choose: the box draws itself.
-        var ocean = type.value === 'ocean' || type.value === 'photos';
-        if (!ocean && !picked.length) {
+        var spec = registry.get(type.value);
+        if (!spec || (spec.list && !picked.length)) {
           message.textContent = t.widgetPickOne || '';
           return;
         }
-        var settings = ocean ? {}
-          : type.value === 'latestResult' ? { mtype: picked[0].value }
-            : type.value === 'findings' ? { mtypes: picked.map(function (input) { return input.value; }) }
-              : { eforms: picked.map(function (input) { return Number.parseInt(input.value, 10); }) };
         var added = edit.addWidget(page.layout(), {
           type: type.value,
-          title: title.value.trim() || (ocean ? (type.value === 'photos' ? (t.widgetPhotos || '') : (t.widgetOcean || ''))
-            : picked[0].getAttribute('data-label')),
-          settings: settings
+          title: title.value.trim() || (picked.length ? picked[0].getAttribute('data-label')
+            : options.widgetCatalogue[type.value].label),
+          settings: spec.settings ? spec.settings(picked) : {}
         }, column.value);
         if (!added) {
           message.textContent = fmt(t.topFull, [edit.TOP_MAX]);

@@ -85,9 +85,6 @@
     }).join(' ');
   }
 
-  // Widget types that answer the shared row JSON (RowBlockDto), so chartspace-rows.js renders them.
-  var ROW_WIDGETS = ['latestResult', 'findings', 'links'];
-
   // Settled state -> i18n key of the short message written to #cs-announcer.
   var ANNOUNCE = {
     OK: 'announceLoaded',
@@ -235,8 +232,6 @@
   var REFRESHED_MS = 1800;
   var CHART_CHANNEL = 'carlos_chart_refresh_';
   var TICKLER_CHANNEL = 'carlos_tickler_refresh_';
-  // Widgets that show measurements: a measurement change reloads them with the measurements box.
-  var MEASUREMENT_WIDGETS = ['latestResult', 'findings'];
 
   function own(object, key) {
     return !!object && typeof key === 'string' && Object.prototype.hasOwnProperty.call(object, key);
@@ -270,7 +265,7 @@
 
   /**
    * What a widget's data is read for: its type and settings, as text that does not depend on key
-   * order. A block answer names the ones it was read for (ChartSpaceBlock2Action); the title is
+   * order. A block answer names the ones it was read for (ChartSpaceBlockAction); the title is
    * not part of it, since it changes only the box's heading.
    */
   function readKey(widget) {
@@ -362,7 +357,7 @@
     }
     // The layout's own widgets (w1, w2...): the data widgets answer the shared row JSON, so they load
     // and render like a list block, under the title the provider gave them.
-    var widgetTypes = {};
+    var widgetSpecs = new Map();
     // What each widget box was built from: a later layout that gives the same id another type,
     // title or settings needs a reload, because a box is never rebuilt in place.
     var builtWidgets = {};
@@ -375,49 +370,29 @@
     var layoutWidgets = serverLayout.widgets && typeof serverLayout.widgets === 'object' ? serverLayout.widgets : {};
     Object.keys(layoutWidgets).forEach(function (id) {
       var widget = layoutWidgets[id];
-      if (widget && typeof widget === 'object' && !Object.prototype.hasOwnProperty.call(blocks, id)) {
-        builtWidgets[id] = widgetKey(widget);
-        builtReads[id] = readKey(widget);
-        if (own(layoutKeys, id) && typeof layoutKeys[id] === 'string') {
-          builtKeys[id] = layoutKeys[id];
-        }
+      if (!widget || typeof widget !== 'object' || own(blocks, id)) {
+        return;
       }
-      if (widget && ROW_WIDGETS.indexOf(widget.type) !== -1 && typeof cs.rowBlock === 'function'
-          && !Object.prototype.hasOwnProperty.call(blocks, id)) {
-        blocks[id] = cs.rowBlock(id);
-        titles[id] = typeof widget.title === 'string' ? widget.title : '';
-        widgetTypes[id] = widget.type;
-      } else if (widget && widget.type === 'ocean' && typeof cs.oceanBlock === 'function'
-          && !Object.prototype.hasOwnProperty.call(blocks, id)) {
-        // The box the Ocean toolbar draws itself into (chartspace-ocean.js).
-        blocks[id] = cs.oceanBlock(id, !!(options.ocean && options.ocean.shown), options.ocean);
-        titles[id] = typeof widget.title === 'string' ? widget.title : '';
-        widgetTypes[id] = widget.type;
-      } else if (widget && widget.type === 'photos' && typeof cs.photoBlock === 'function'
-          && !Object.prototype.hasOwnProperty.call(blocks, id)) {
-        // The patient's photos with the camera / upload bar (chartspace-photo.js); a filed photo
-        // shows here and in Documents.
-        blocks[id] = cs.photoBlock(id, {
-          // The template editor's made-up patient has no photo: the box shows where one would be.
-          sample: !!options.template,
-          contextPath: options.contextPath,
-          demographicNo: options.demographicNo,
-          canWrite: !!(options.photo && options.photo.canWrite),
-          onResize: function () {
-            refit();
-          },
-          onUncertain: function () {
-            refresh(id);
-            refresh('documents');
-          },
-          onSaved: function () {
-            // The new photo shows first in the widget, and in Documents.
-            refresh(id);
-            refresh('documents');
-          }
-        });
-        titles[id] = typeof widget.title === 'string' ? widget.title : '';
-        widgetTypes[id] = widget.type;
+      var spec = cs.widgets && cs.widgets.get(widget.type);
+      // A stale asset or missing module must not take down every other box.
+      try {
+        if (!spec) {
+          throw new Error('unavailable widget');
+        }
+        blocks[id] = spec.create(cs, id, options, refresh, refit);
+      } catch (error) {
+        var warning = doc.getElementById('cs-layout-unavailable');
+        if (warning) {
+          warning.hidden = false;
+        }
+        return;
+      }
+      widgetSpecs.set(id, spec);
+      titles[id] = typeof widget.title === 'string' ? widget.title : '';
+      builtWidgets[id] = widgetKey(widget);
+      builtReads[id] = readKey(widget);
+      if (own(layoutKeys, id) && typeof layoutKeys[id] === 'string') {
+        builtKeys[id] = layoutKeys[id];
       }
     });
     // Boxes are never rebuilt in place, so each widget box reads by the same key for the page's life.
@@ -475,8 +450,8 @@
     ids.forEach(function (id) {
       var card = el('article', 'cs-block');
       card.setAttribute('data-block', id);
-      if (widgetTypes[id]) {
-        card.setAttribute('data-widget-type', widgetTypes[id]);
+      if (widgetSpecs.has(id)) {
+        card.setAttribute('data-widget-type', layoutWidgets[id].type);
       }
       card.setAttribute('data-state', 'LOADING');
       card.setAttribute('aria-busy', 'true');
@@ -1527,7 +1502,7 @@
         // A chart-only edit or another window can reuse w1 for a different result. The read is
         // bound to the box's key on the server; this checks again that the answer was read for
         // the box's own type and settings, for the first batch and every refresh alike.
-        if (!template && own(builtReads, id) && widgetTypes[id] !== 'ocean'
+        if (!template && own(builtReads, id) && !widgetSpecs.get(id).external
             && (json.status === 'OK' || json.status === 'EMPTY')
             && (!json.widget || readKey(json.widget) !== builtReads[id])) {
           failed(id, seq);
@@ -1618,7 +1593,7 @@
      * outlined for a moment. Ocean is never reloaded (it holds the Ocean toolbar, not chart data).
      */
     function refresh(id) {
-      if (!own(cards, id) || widgetTypes[id] === 'ocean' || !root.setTimeout) {
+      if (!own(cards, id) || (widgetSpecs.has(id) && widgetSpecs.get(id).external) || !root.setTimeout) {
         return;
       }
       root.clearTimeout(refreshTimers[id]);
@@ -1651,18 +1626,16 @@
       refreshRelated(legacyBoxes[command]);
     }
 
-    // All measurement links open the same editable history, whichever box sent us.
+    // A popup can change the shared record behind several independently configured boxes.
     function refreshRelated(id) {
-      if (id === 'measurements' || MEASUREMENT_WIDGETS.indexOf(widgetTypes[id]) !== -1) {
-        refresh('measurements');
-        Object.keys(widgetTypes).forEach(function (widget) {
-          if (MEASUREMENT_WIDGETS.indexOf(widgetTypes[widget]) !== -1) {
-            refresh(widget);
-          }
-        });
-      } else {
-        refresh(id);
-      }
+      var spec = widgetSpecs.get(id);
+      var record = (spec && spec.refreshWith) || id;
+      refresh(record);
+      widgetSpecs.forEach(function (other, widget) {
+        if (other.refreshWith === record && widget !== record) {
+          refresh(widget);
+        }
+      });
     }
 
     /** Listens on one BroadcastChannel; without BroadcastChannel the chart simply does not refresh. */
