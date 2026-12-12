@@ -132,7 +132,16 @@ async function workflow(s) {
     ['1000 mg = 2 tabs po bid x 7 days', 2, 2, '28', 'BID'],
     ['Take 1 tab po if SBP >= 140 BID x 30 days', 1, 1, '60', 'BID', '30'],
     ['Take 1 tab po if SBP greater than 140 bid x 30 days', 1, 1, '60', 'BID', '30'],
-    ['Take 1 tab po daily until 11/12', 1, 1, '0', 'OD', '0'],
+    // No course was written. The card keeps 60 tablets and estimates 60 days
+    // at one per day. The date must not produce an 11-month course.
+    ['Take 1 tab po daily until 11/12', 1, 1, '0', 'OD', '60'],
+    ['Take 1 tab 3x day x 4 days', 1, 1, '12', 'TID', '4'],
+    // Keep those 12 tablets. Only their estimated duration changes with frequency.
+    ['Take 1 tab 3x day', 1, 1, '0', 'TID', '4'],
+    ['Take 1 tab 4x day', 1, 1, '0', 'QID', '3'],
+    ['Take 1 tab BID x 1.5 days', 1, 1, '3', 'BID', '1.5'],
+    ['Take 1 tab 2x weekly x 14 days', 1, 1, '4', '2 TIMES WEEKLY', '14'],
+    ['Take 1 tab five times a day x 2 days', 1, 1, '10', '5 TIMES DAILY', '2'],
     ['Take 1 1/2 hr before meals 1 tab po bid x 7 days', 1, 1, '14', 'BID'],
     ['Take 30 min before meals 1 tab po bid x 7 days', 1, 1, '14', 'BID'],
     ['Apply 2 g bid x 2 weeks then 2 g daily x 2 weeks', 2, 2, '84', 'BID', '28'],
