@@ -553,6 +553,31 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveIndentationAndSignatureNewline_whenSwitchingNotes() throws Exception {
+        String text = "  Follow up\n    Findings\n[Signed by FAKE provider]\n";
+        request.setParameter("noteTxt", text);
+        request.setParameter("obsDate", "15-Oct-2026 19:14");
+        when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call ->
+                new CaseManagementManager.CompactSaveResult(call.getArgument(1), call.getArgument(2)));
+
+        action.ajaxsave();
+
+        ArgumentCaptor<CaseManagementNote> saved = ArgumentCaptor.forClass(CaseManagementNote.class);
+        verify(manager).saveCompactNoteRevision(any(), saved.capture(), anyList(), any());
+        assertThat(saved.getValue().getNote()).isEqualTo(text);
+        assertThat(request.getAttribute("noteTxt")).isEqualTo(text);
+    }
+
+    @Test
+    void shouldRefuseBlankText_whenSwitchingNotes() throws Exception {
+        request.setParameter("noteTxt", "  \n\t");
+
+        assertThat(action.ajaxsave()).isNull();
+
+        verify(manager, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
+    }
+
+    @Test
     void shouldSaveCanonicalDateOnNoteSwitch_whenInterfaceIsFrench() throws Exception {
         // The editor now renders English months; the switch save used to read them in the
         // browser's language, where "Oct" is not a month.
