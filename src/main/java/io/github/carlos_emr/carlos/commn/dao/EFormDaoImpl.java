@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
@@ -103,7 +104,8 @@ public class EFormDaoImpl extends AbstractDaoImpl<EForm> implements EFormDao {
         if (html.equals(stored) && name.equals(current.getFormName())) {
             return true; // Retry after a lost response.
         }
-        if (!java.util.Objects.equals(baseName, current.getFormName()) || stored == null
+        // A library rename leaves the HTML (including its title) unchanged.
+        if (!Objects.equals(current.getFormName(), baseName) || stored == null
                 || !EFormEditorResolver.fingerprint(stored).equals(baseFingerprint)) {
             return false;
         }

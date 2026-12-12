@@ -171,10 +171,10 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", png);
         var json = JsonNodeFactory.instance.objectNode()
                 .put("formName", "test").put("formHtml", "${oscar_image_path}" + name)
-                .put("baseName", "previous name")
+                .put("baseFormName", "original name")
                 .put("baseFingerprint", EFormEditorResolver.fingerprint("old"));
         json.putObject("pdfPages").put(name, Base64.getEncoder().encodeToString(png.toByteArray()));
-        when(mockEFormDao.updateActiveTemplate(7, "previous name", EFormEditorResolver.fingerprint("old"), "test",
+        when(mockEFormDao.updateActiveTemplate(7, "original name", EFormEditorResolver.fingerprint("old"), "test",
                 json.get("formHtml").asText())).thenReturn(false, true, true);
         assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.ERROR);
         assertThat(dir.resolve(name)).doesNotExist();
@@ -185,7 +185,7 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         assertThat(service.saveWithPdfPages(json.toString()).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
         verify(mockEFormDao).persist(any(EForm.class));
         json.remove("pdfPages");
-        json.put("baseName", "renamed elsewhere");
+        json.put("baseFormName", "renamed elsewhere");
         assertThat(service.updateEFormJson(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.ERROR);
         verify(mockEFormDao, never()).merge(any());
     }

@@ -385,7 +385,7 @@ public class EFormService extends AbstractServiceImpl {
 			}
 			try {
 				String base = jsonObject.path("baseFingerprint").asText();
-				String baseName = jsonObject.path("baseName").asText();
+				String baseName = jsonObject.path("baseFormName").asText();
 				EFormPdfPages.save(jsonObject.get("pdfPages"), formHtml, () -> {
 					if (!eFormDao.updateActiveTemplate(dataId, baseName, base, formName, formHtml)) {
 						throw new PersistenceException("Template changed or retired during visual editing");

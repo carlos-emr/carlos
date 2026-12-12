@@ -90,13 +90,14 @@ function askedFor(words) {
     // (one field for two details holds neither alone: "Phone & Fax: ____", "Address and telephone number")
     if (hasWord('fax|address') && hasWord('phone|telephone|tel')) return '';
     if (hasWord('fax')) return 'fax';
+    const healthNumber = hasWord('phn|hin|personal_health_number|health_number|health_card|care_card|carecard');
+    // A card's validity dates must not receive the identifier or its version code.
     if (
-        hasWord('phn|hin|personal_health_number|health_number|health_card|care_card|carecard|msp|ohip') &&
-        hasWord('date|exp|expiry|expires|expiration|expired|valid|issued|renewal|yyyy|mm|dd')
+        (healthNumber || hasWord('msp|ohip')) &&
+        hasWord('date|exp|expiry|expiration|expires?|issued?|renewal|valid_until|valid_through|valid_to|mm|yyyy')
     )
         return '';
-    if (hasWord('phn|hin|personal_health_number|health_number|health_card|care_card|carecard'))
-        return hasWord('version') ? 'hinVersion' : 'hin';
+    if (healthNumber) return hasWord('version') ? 'hinVersion' : 'hin';
     if (hasWord('version_code')) return 'hinVersion';
     if (hasWord('billing')) return 'billing';
     // (a clinician's MSP number by its name in BC: "Medical Practitioner Number", "Provider No.")
@@ -138,7 +139,7 @@ function askedFor(words) {
     // (a clinic's date or time is when, not the clinic: "BCW Clinic Date")
     if (hasWord('clinic') && !hasWord('date|time')) return 'clinic';
     if (
-        /^(today|todays_date|current_date|form_date)$/.test(words) ||
+        /^(today|todays?_date|current_date|form_date)$/.test(words) ||
         /^(date_(of_)?(referral|request)|date_(signed|referred|requested|sent|faxed|completed))$/.test(words)
     )
         return 'today';
@@ -188,7 +189,11 @@ const OWNER_CUES = [
     ],
     [
         'guardian',
-        /\b(partners?|spouses?|wives|wife|husbands?|mothers?|fathers?|sons?|daughters?|siblings?|brothers?|sisters?|grandparents?|grandmothers?|grandfathers?|child|children|relatives?|parents?|guardians?|caregivers?|next of kin|(legal )?representatives?|directors?|emergency contact|in case of emergency|substitute decision maker|witness(es)?|support (persons?|people|contacts?)|names? of supports?|personal supports?|pharmac(y|ies)|friends?|family members?)\b/,
+        /\b(partners?|spouses?|wives|wife|husbands?|moms?|mums?|dads?|siblings?|brothers?|sisters?|aunts?|uncles?|cousins?|nieces?|nephews?|relatives?|(grand|step)?(parents?|mothers?|fathers?|sons?|daughters?|child|children))\d*\b/,
+    ],
+    [
+        'guardian',
+        /\b(guardians?|caregivers?|next of kin|(legal )?representatives?|directors?|emergency contact|in case of emergency|substitute decision maker|witness(es)?|support (persons?|people|contacts?)|names? of supports?|personal supports?|pharmac(y|ies)|friends?|family members?)\b/,
     ],
     [
         'clinician',
@@ -206,19 +211,42 @@ const ownerCue = (text) => {
     return '';
 };
 
+function phraseFor(label) {
+    return label
+        .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replace(/['’]s\b/gi, '')
+        .replace(/['’]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .replace(/\bd o b\b/g, 'dob')
+        .trim();
+}
+
+// A complete date can use the normal date picker. A partial date cannot, even
+// when this clinic has no matching component tag or the box asks for two parts.
+function partialDob(phrase) {
+    const parts = [];
+    if (/\b(year|yyyy|yy)\b/.test(phrase)) parts.push('dob_year');
+    if (/\b(month|mm?)\b/.test(phrase)) parts.push('dob_month');
+    if (/\b(day|dd?)\b/.test(phrase)) parts.push('dob_day');
+    if (!parts.length || parts.length === 3) return null;
+    // dob_year supplies four digits and cannot fill a two-digit year.
+    return parts.length === 1 && !/\byy\b/.test(phrase) ? parts[0] : '';
+}
+
+function dateControlType(label) {
+    const phrase = phraseFor(label);
+    return partialDob(phrase) !== null && askedFor(phrase.replaceAll(' ', '_')) === 'dob' ? 'text' : 'date';
+}
+
 // Return a suggestion only. The reviewer explicitly applies the selected tags.
 export function suggest(label, tags, type = 'text') {
     if (!['date', 'text', 'textarea'].includes(type) || !label || label.includes('?')) return '';
-    const words = label
-        .replace(/([a-z])([A-Z])/g, '$1 $2')
-        .replace(/['’]/g, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '');
-    const phrase = words.replaceAll('_', ' ');
+    const phrase = phraseFor(label);
     const owner = ownerCue(phrase);
     if (['guardian', 'office', 'copy', 'consultant'].includes(owner)) return '';
-    let kind = askedFor(words);
+    const kind = askedFor(phrase.replaceAll(' ', '_'));
     if (!kind || ['sin', 'billing', 'history', 'meds', 'allergies'].includes(kind)) return '';
     if (!owner && !['today', 'sex', 'age', 'dob', 'hin', 'hinVersion'].includes(kind)) return '';
     if (owner === 'clinician' && !/\b(clinic|current user|office)\b/.test(phrase)) return '';
@@ -226,11 +254,8 @@ export function suggest(label, tags, type = 'text') {
     const target = TAG_FOR[owner || 'patient'];
     let tag = TAG_FOR.any[kind] || target[kind];
     if (tag === 'dobc2') {
-        const components = ['year', 'month', 'day'].filter((part) => phrase.split(' ').includes(part));
-        if (components.length === 1) {
-            const component = 'dob_' + components[0];
-            return tags.has(component) ? component : '';
-        }
+        const component = partialDob(phrase);
+        if (component !== null) return tags.has(component) ? component : '';
         if (/\bmm? dd? yy/.test(phrase)) tag = 'dobc3';
         if (/\bdd? mm? yy/.test(phrase)) tag = 'dobc';
     }
@@ -242,13 +267,18 @@ export function widgets(annotations, viewport) {
     const fields = [];
     for (const a of annotations) {
         if (a.subtype !== 'Widget' || a.hidden || a.noView || a.pushButton) continue;
-        const label = a.alternativeText || (a.fieldName || '').split('.').pop();
+        const path = (a.fieldName || '').split('.');
+        let label = a.alternativeText || path.at(-1);
+        // PDF.js gives us a qualified name such as Partner.DOB. Keep the
+        // relative in the review label and generated name, even with a tooltip.
+        const relative = path.find((part) => ownerCue(phraseFor(part)) === 'guardian');
+        if (relative && ownerCue(phraseFor(label)) !== 'guardian') label = relative + ' ' + label;
         const field = { label, type: 'text' };
         switch (a.fieldType) {
             case 'Tx':
                 if (a.multiLine) field.type = 'textarea';
                 else if (/\bdate\b/i.test(label) || /AFDate_Format/.test(String(a.actions?.Format)))
-                    field.type = 'date';
+                    field.type = dateControlType(label);
                 break;
             case 'Btn':
                 if (!a.checkBox && !a.radioButton) continue;
@@ -376,7 +406,8 @@ export function labelFields(fields, words, width) {
             .join(' ')
             .trim()
             .slice(0, 120);
-        if (field.type === 'text' && /^(?:today.?s )?date\b/i.test(field.label)) field.type = 'date';
+        if (field.type === 'text' && /^(?:today.?s )?date\b/i.test(field.label))
+            field.type = dateControlType(field.label);
     }
     return fields;
 }

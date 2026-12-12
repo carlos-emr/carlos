@@ -99,11 +99,40 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
         hibernateTemplate.flush();
         hibernateTemplate.clear();
 
-        assertThat(dao.updateActiveTemplate(activeFormId, "TESTFORM_ACTIVE", EFormEditorResolver.fingerprint("original"), "edited", "new")).isFalse();
-        assertThat(dao.updateActiveTemplate(-1, "", "", "edited", "new")).isFalse();
+        assertThat(dao.updateActiveTemplate(activeFormId, "TESTFORM_ACTIVE",
+                EFormEditorResolver.fingerprint("original"), "edited", "new")).isFalse();
+        assertThat(dao.updateActiveTemplate(-1, "missing", "", "edited", "new")).isFalse();
         EForm retired = dao.findById(activeFormId);
         assertThat(retired.isCurrent()).isFalse();
         assertThat(retired.getFormHtml()).isEqualTo("original");
+    }
+
+    @Test
+    void shouldRejectPdfUpdate_whenStoredHtmlIsMissing() {
+        EForm active = dao.findById(activeFormId);
+        active.setFormHtml(null);
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+
+        assertThat(dao.updateActiveTemplate(activeFormId, "TESTFORM_ACTIVE", "", "edited", "new")).isFalse();
+        assertThat(dao.findById(activeFormId).getFormHtml()).isNull();
+    }
+
+    @Test
+    void shouldRejectPdfUpdate_whenOnlyTheLibraryNameChanged() {
+        EForm active = dao.findById(activeFormId);
+        active.setFormHtml("original");
+        active.setFormName("renamed in library");
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+
+        String base = EFormEditorResolver.fingerprint("original");
+        assertThat(dao.updateActiveTemplate(activeFormId, "TESTFORM_ACTIVE", base, "TESTFORM_ACTIVE", "new")).isFalse();
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+        EForm unchanged = dao.findById(activeFormId);
+        assertThat(unchanged.getFormName()).isEqualTo("renamed in library");
+        assertThat(unchanged.getFormHtml()).isEqualTo("original");
     }
 
     @Test
@@ -114,14 +143,12 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
         hibernateTemplate.flush();
         hibernateTemplate.clear();
         String base = EFormEditorResolver.fingerprint("original");
-        assertThat(dao.updateActiveTemplate(activeFormId, "previous name", base, "edited", "new")).isFalse();
-        assertThat(dao.findById(activeFormId).getFormName()).isEqualTo("TESTFORM_ACTIVE");
         assertThat(dao.updateActiveTemplate(activeFormId, "TESTFORM_ACTIVE", base, "edited", "new")).isTrue();
         hibernateTemplate.flush();
         hibernateTemplate.clear();
         assertThat(dao.updateActiveTemplate(activeFormId, "TESTFORM_ACTIVE", base, "edited", "new")).isTrue();
-        assertThat(dao.updateActiveTemplate(activeFormId, "TESTFORM_ACTIVE", base, "stale", "new")).isFalse();
-        assertThat(dao.updateActiveTemplate(activeFormId, "TESTFORM_ACTIVE", base, "stale", "another")).isFalse();
+        assertThat(dao.updateActiveTemplate(activeFormId, "edited", base, "stale", "new")).isFalse();
+        assertThat(dao.updateActiveTemplate(activeFormId, "edited", base, "stale", "another")).isFalse();
         EForm updated = dao.findById(activeFormId);
         assertThat(updated.getSubject()).isEqualTo("latest subject");
         assertThat(updated.getFormName()).isEqualTo("edited");
