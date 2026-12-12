@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.PMmodule.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -49,10 +50,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
@@ -88,6 +91,7 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
     private ClientManager clientManager;
     private ClientRestrictionManager clientRestrictionManager;
     private ProgramManager programManager;
+    private SecurityInfoManager securityInfoManager;
 
     @BeforeEach
     void setUp() {
@@ -96,7 +100,7 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         springUtilsMock.when(() -> SpringUtils.getBean(any(Class.class)))
                 .thenAnswer(invocation -> mockedBeans.computeIfAbsent(invocation.getArgument(0),
                         type -> mock((Class<?>) type)));
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+        securityInfoManager = mock(SecurityInfoManager.class);
         when(securityInfoManager.hasPrivilege(any(), eq("_pmm_management"), eq("w"), any()))
                 .thenReturn(true);
         registerMock(SecurityInfoManager.class, securityInfoManager);
@@ -207,6 +211,34 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo("edit");
     }
 
+    @Test
+    void shouldRejectAPostBeforeDispatch_whenTheSessionHasNoLoggedInUser() {
+        request.setMethod("POST");
+        request.setParameter("method", "terminate_early");
+        request.setParameter("restrictionId", "70");
+        request.getSession(false).removeAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY);
+
+        assertThatThrownBy(() -> new ClientManager2Action().execute()).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(securityInfoManager, admissionManager, clientManager, clientRestrictionManager, programManager);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"admit", "refer", "service_restrict", "terminate_early", "override_restriction"})
+    void shouldRefuseBeforeTheWrite_whenTheSessionEndsAfterThePermissionCheck(String method) {
+        request.setMethod("POST");
+        request.setParameter("method", method);
+        request.setParameter("id", "20");
+        request.setParameter("restrictionId", "70");
+        when(securityInfoManager.hasPrivilege(any(), eq("_pmm_management"), eq("w"), any())).thenAnswer(invocation -> {
+            request.getSession(false).removeAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY);
+            return true;
+        });
+
+        assertThatThrownBy(() -> new ClientManager2Action().execute()).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(admissionManager, clientManager, clientRestrictionManager, programManager);
+        assertThat(response.getHeader("Allow")).isNull();
+    }
+
     @ParameterizedTest(name = "method={0} opens on GET")
     @CsvSource({"edit,", "admit_select_program,do_admit", "discharge_select_program,do_discharge",
             "refer_select_program,do_refer", "restrict_select_program,do_restrict"})
@@ -244,6 +276,21 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("client")).isSameAs(client);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getHeader("Allow")).isNull();
+    }
+
+    @Test
+    void shouldUseTheSignedInProvider_whenRestrictingTheSummaryToTheProgramDomain() {
+        Demographic client = prepareClientForEdit();
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("caisi.cds.restrict_by_program_domain", "false")).thenReturn("true");
+        try (var settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+
+            assertThat(new ClientManager2Action().execute()).isEqualTo("edit");
+        }
+        verify(programManager).getProgramDomain("999998");
+        assertThat(request.getAttribute("client")).isSameAs(client);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
     }
 
     private Demographic prepareClientForEdit() {
