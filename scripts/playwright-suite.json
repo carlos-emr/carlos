@@ -16607,11 +16607,7 @@
         "PATIENT_SET_ACTION": "repeat"
       },
       "fixtures": "Owned patient and unique bounded set name; all set rows removed and verified.",
-      "notes": "Demographic Report Tool > save owned patient to set > repeat same real Save: require one active membership. Extends the previously reported, unasserted finding 82.",
-      "expectedFailure": {
-        "finding": 82,
-        "step": "saving the same patient into the same set twice retains one membership"
-      }
+      "notes": "Demographic Report Tool repeat and concurrent saves retain one active membership, existing eligibility and archived history (finding 82)."
     },
     {
       "name": "patient-set-empty-query",

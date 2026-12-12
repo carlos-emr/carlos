@@ -34,17 +34,56 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.TreeSet;
 
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.DemographicSets;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class DemographicSetsDaoImpl extends AbstractDaoImpl<DemographicSets> implements DemographicSetsDao {
 
     public DemographicSetsDaoImpl() {
         super(DemographicSets.class);
+    }
+
+    private static final int LOCK_BATCH_SIZE = 500;
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void addActiveMembers(String setName, Collection<Integer> demographicNos) {
+        var missing = new TreeSet<>(demographicNos);
+        if (missing.isEmpty()) {
+            return;
+        }
+
+        // A first membership has no row to lock. Serialize overlapping saves on the
+        // patients in a consistent order, then read memberships after any wait.
+        var ordered = List.copyOf(missing);
+        for (int start = 0; start < ordered.size(); start += LOCK_BATCH_SIZE) {
+            var batch = ordered.subList(start, Math.min(start + LOCK_BATCH_SIZE, ordered.size()));
+            var locked = entityManager.createNativeQuery(
+                    "SELECT demographic_no FROM demographic WHERE demographic_no IN (:ids) "
+                            + "ORDER BY demographic_no FOR UPDATE", Integer.class)
+                    .setParameter("ids", batch).getResultList();
+            if (locked.size() != batch.size()) {
+                throw new IllegalArgumentException("A selected patient no longer exists");
+            }
+        }
+
+        for (DemographicSets member : findBySetName(setName)) {
+            missing.remove(member.getDemographicNo());
+        }
+        for (int demographicNo : missing) {
+            DemographicSets member = new DemographicSets();
+            member.setName(setName);
+            member.setDemographicNo(demographicNo);
+            member.setArchive("0");
+            persist(member);
+        }
     }
 
     @Override

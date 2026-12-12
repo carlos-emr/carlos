@@ -39,6 +39,9 @@ import io.github.carlos_emr.carlos.commn.model.DemographicSets;
 
 public interface DemographicSetsDao extends AbstractDao<DemographicSets> {
 
+    /** Adds missing active members atomically, preserving archived rows and existing eligibility. */
+    void addActiveMembers(String setName, Collection<Integer> demographicNos);
+
     public List<DemographicSets> findBySetName(String setName);
 
     default List<DemographicSets> findBySetNamePage(String name, int offset, int limit) {
