@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/FaxManager.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "43e69d9357129111038f684fe5654a6f08976821"
+  },
+  "evidenceSha256": "523ff1db225cc61f6c391bdf4357d8b1a05f34741e53f7f18f25f3c0b6f6ef49"
+}
