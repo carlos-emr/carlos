@@ -50,6 +50,28 @@ class EpsilonEnvelopeUnitTest {
     }
 
     @Test
+    void shouldProtectStoredFragmentsFromMutationAndDiagnosticOutput() {
+        byte[] supplied = (MSH + PID).getBytes(UTF_8);
+        var source = new TemporalPilotDao.Source(91, 92, 93, 94, supplied);
+        supplied[0] = 0;
+        source.bytes()[1] = 0;
+        assertThat(source.bytes()).isEqualTo((MSH + PID).getBytes(UTF_8));
+        assertThat(source.toString()).isEqualTo("Source[protected]");
+    }
+
+    @Test
+    void shouldHoldAnUnmatchedPatientOrUnresolvedReportEvenWithAnOffsetOnTheResult() throws Exception {
+        byte[] body = (MSH + PID.replace("5~6", "5")).getBytes(UTF_8);
+        var group = EpsilonEnvelope.parse(body).fragments().getFirst();
+        var sender = Optional.of(ZoneId.of("America/Toronto"));
+        var unmatched = new TemporalPilotDao.Source(1, 2, 0, 3, body);
+        var matched = new TemporalPilotDao.Source(1, 2, 4, 3, body);
+        assertThat(TemporalPilotDao.disposition(unmatched, group, sender, "FILE")).isEqualTo("UNMATCHED");
+        assertThat(TemporalPilotDao.disposition(matched, group, Optional.empty(), "FILE")).isEqualTo("REPORT_REVIEW");
+        assertThat(TemporalPilotDao.disposition(matched, group, sender, "FILE")).isEqualTo("CANDIDATE");
+    }
+
+    @Test
     void shouldBlockEarlierPatientsOnLateRestrictionsAndKeepNextMessageSeparate() throws Exception {
         for (var block : new String[]{BOTH + "ZPD|||blocked\r", MSH + PID + PID.replace("|F|||", "|F||blocked|")}) {
             var file = EpsilonEnvelope.parse((block + MSH + PID).getBytes(UTF_8));
