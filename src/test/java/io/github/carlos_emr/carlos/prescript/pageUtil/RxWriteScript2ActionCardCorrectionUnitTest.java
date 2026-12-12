@@ -2487,6 +2487,12 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @CsvSource(delimiter = '|', value = {
+                "Take 1 tablet QHS for 7 days. BP checks 4 times daily. | 7 | QHS | 7 | D | 2026-04-08",
+                "Take 1 tablet QHS for 7 days. Take your blood pressure twice daily. | 7 | QHS | 7 | D | 2026-04-08",
+                "Take 1 tablet BID x 7 days. Blood pressure checks twice weekly. | 14 | BID | 7 | D | 2026-04-08",
+                "Take 1 tablet BID x 7 days. INR twice weekly. | 14 | BID | 7 | D | 2026-04-08",
+                "1 strip to test blood sugar twice daily x 30 days | 60 | BID | 30 | D | 2026-05-01",
+                "1 strip to check glucose BID for 30 days | 60 | BID | 30 | D | 2026-05-01",
                 "Take 1 tablet twice  daily for 30 days | 60 | BID | 30 | D | 2026-05-01",
                 "Take 1 tablet twice daily for 1.5 weeks | 21 | BID | 1.5 | W | 2026-04-12",
                 "Take 1 tablet twice weekly for 4 weeks | 8 | 2 times weekly | 4 | W | 2026-04-29",
@@ -2501,7 +2507,14 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             request.setParameter("instruction", directions);
             request.setParameter("calculationSequence", "1");
             assertThat(action.updateDrug()).isNull();
-            assertThat(new ObjectMapper().readTree(response.getContentAsString()).get("calQuantity").asText()).isEqualTo(units);
+            var result = new ObjectMapper().readTree(response.getContentAsString());
+            assertThat(result.path("calQuantity").asText()).isEqualTo(units);
+            assertThat(result.path("frequency").asText()).isEqualTo(frequency);
+            assertThat(result.path("duration").asText()).isEqualTo(duration);
+            assertThat(result.path("durationUnit").asText()).isEqualTo(period);
+            assertThat(card.getSpecial()).isEqualTo(directions);
+            assertThat(card.getQuantity()).isEqualTo(units);
+            assertThat(card.getFrequencyCode()).isEqualTo(frequency);
 
             Drug saved = saveWithQuantity(card.getQuantity());
 

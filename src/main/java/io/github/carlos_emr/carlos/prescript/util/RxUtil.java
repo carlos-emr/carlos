@@ -179,10 +179,17 @@ public class RxUtil {
             "\\s(?i)4x day$", "\\s(?i)3x daily$", "\\s(?i)4x daily$", "\\s(?i)daily\\s", "\\s(?i)daily$")
             .map(Pattern::compile).toList();
     // A period inside a decimal is part of the dose.
-    private static final Pattern CLAUSE_BREAK = Pattern.compile("(?i)[,;\\r\\n]|\\.(?=\\s|$)|\\band\\b|\\z");
-    // Monitoring instructions are independent of the drug's dose, course and frequency.
+    private static final Pattern CLAUSE_BREAK = Pattern.compile("(?i)[(,;\\r\\n]|\\.(?=\\s|$)|\\band\\b|\\z");
+    // A measurement followed by a count can introduce another schedule even without
+    // punctuation. A condition ("if BP high") does not introduce one.
+    private static final Pattern MEASUREMENT_SCHEDULE = Pattern.compile(
+            "(?i)\\b(?:BP|INR|blood\\h++pressure)(?:\\h++checks?)?(?=" + COUNTED_FREQUENCY.pattern() + ")");
+    private static final Set<String> DOSING_VERBS = Set.of("use", "instill", APPLY_WORD, "take");
+    private static final Pattern CODE_PUNCTUATION = Pattern.compile("(?<=[a-zA-Z])[,;](?=\\s|$)");
+    // Consume a strip's purpose as a unit so its verb cannot start a separate monitoring clause.
     private static final Pattern MONITORING_CLAUSE = Pattern.compile(
-            "(?i)(?:^|[(,;.\\r\\n]\\h*+|\\band\\h++|(?<=\\s))"
+            "(?i)(?<stripUse>\\bstrips?\\h++to\\h++(?:test|check|monitor|measure)\\b)"
+                    + "|(?:^|[(,;.\\r\\n]\\h*+|\\band\\h++|(?<=\\s))"
                     + "(?:recheck|check|review|reassess|monitor|measure|record|test(?!\\s++strips?\\b)|follow[ -]?up|f/u|rtc)\\b");
     private static final Pattern SUPPLY_CLAUSE = Pattern.compile(
             "(?i)\\b(?:dispense|disp|qty|quantity|supply|mitte)\\b");
@@ -1080,17 +1087,23 @@ public class RxUtil {
         return retVal;
     }
 
+    private static int monitoringStart(String directions) {
+        Matcher monitoring = MONITORING_CLAUSE.matcher(directions);
+        while (monitoring.find()) {
+            if (monitoring.start("stripUse") < 0) return monitoring.start();
+        }
+        return directions.length();
+    }
+
     // A monitoring or supply schedule can precede the dose. Keep a dose already written
     // before it, even if the first method word is later advice such as "take with food".
     private static String dosingDirections(String written) {
-        Matcher monitoring = MONITORING_CLAUSE.matcher(written);
         Matcher supply = SUPPLY_CLAUSE.matcher(written);
-        int first = Math.min(monitoring.find() ? monitoring.start() : written.length(),
-                supply.find() ? supply.start() : written.length());
+        int first = Math.min(monitoringStart(written), supply.find() ? supply.start() : written.length());
         if (first == written.length()) return written;
         int end = skipWhitespaceBackward(written, first);
         if (end > 0 && ",;.".indexOf(written.charAt(end - 1)) >= 0) end--;
-        if (hasScheduledDose(written.substring(0, end))) return written;
+        if (scheduleOf(written.substring(0, end)) == Schedule.DOSE) return written;
 
         int methodStart = written.length();
         for (String pattern : METHOD_PATTERNS) {
@@ -1115,17 +1128,64 @@ public class RxUtil {
 
     private static boolean startsWithScheduledDose(String clause) {
         String text = clause.stripLeading();
-        return DOSE_NUMBER.matcher(text).lookingAt() && hasScheduledDose(text);
+        return DOSE_NUMBER.matcher(text).lookingAt() && scheduleOf(text) == Schedule.DOSE;
     }
 
-    private static boolean hasScheduledDose(String clause) {
-        Matcher number = DOSE_NUMBER.matcher(clause);
-        if (!number.find()) return false;
+    private enum Schedule { NONE, DOSE, OTHER }
+
+    private static Schedule scheduleOf(String clause) {
+        if (clause.isBlank()) return Schedule.NONE;
         for (Pattern pattern : FREQUENCY_PATTERNS) {
             Matcher frequency = pattern.matcher(clause);
-            if (frequency.find()) return number.start() < frequency.start();
+            if (!frequency.find()) continue;
+            String subject = clause.substring(0, frequency.start()).strip();
+            if (DOSE_NUMBER.matcher(subject).find()) return Schedule.DOSE;
+            // A continuation ("1 drop OD, use twice daily") has no separate subject.
+            if (subject.isEmpty() || SUPPLY_CLAUSE.matcher(subject).find() || DOSING_VERBS.contains(lowerCase(subject))) {
+                return Schedule.NONE;
+            }
+            return Schedule.OTHER;
         }
-        return false;
+        return Schedule.NONE;
+    }
+
+    /**
+     * A separate instruction can have its own frequency without a monitoring verb
+     * ("INR twice weekly"). Prefer the clause containing both a dose and a schedule,
+     * in either order relative to that instruction. Keep continuations such as
+     * "for 7 days" and leave dispensing schedules to administrationSchedule.
+     */
+    private static String prescribedSchedule(String directions) {
+        Matcher boundary = CLAUSE_BREAK.matcher(directions);
+        int doseStart = -1;
+        boolean otherSchedule = false;
+        int start = 0;
+        int separator = 0;
+        while (boundary.find()) {
+            if (start == 0 && boundary.start() == directions.length()) return directions;
+            Schedule schedule = scheduleOf(directions.substring(start, boundary.start()));
+            if (schedule == Schedule.DOSE && doseStart < 0) {
+                doseStart = otherSchedule ? start : 0;
+            } else if (schedule == Schedule.OTHER) {
+                if (doseStart >= 0) return directions.substring(doseStart, separator).strip();
+                otherSchedule = true;
+            }
+            separator = boundary.start();
+            start = boundary.end();
+        }
+        return doseStart > 0 ? directions.substring(doseStart).stripLeading() : directions;
+    }
+
+    // Do not borrow a monitoring duration. A measurement within the directions
+    // for a test strip is the intended use unless a dose already has a schedule.
+    private static String courseDirections(String instructions) {
+        int monitoring = monitoringStart(instructions);
+        String dosing = monitoring > 0 ? instructions.substring(0, monitoring).stripTrailing() : instructions;
+        Matcher measurement = MEASUREMENT_SCHEDULE.matcher(dosing);
+        if (measurement.find() && scheduleOf(dosing.substring(0, measurement.start())) == Schedule.DOSE) {
+            return dosing.substring(0, measurement.start()).stripTrailing();
+        }
+        return dosing;
     }
 
     private static String administrationSchedule(String directions) {
@@ -1248,7 +1308,7 @@ public class RxUtil {
         //do we have some policies/restrictions we want to run?
         List<String> policyViolations = RxInstructionPolicy.checkInstructions(instructions.trim());
         String writtenDirections = instructions;
-        instructions = dosingDirections(writtenDirections);
+        instructions = prescribedSchedule(dosingDirections(writtenDirections));
 
         // Only whether "prn" stands as a word matters. The last pattern starts where a run of
         // whitespace starts, so a long run of spaces is scanned once, not once per position.
@@ -1307,15 +1367,14 @@ public class RxUtil {
 
         // Restrict every frequency alternative, including the fallback "weekly", to the
         // administration clause. Keep a course following a supply schedule ("for 4 weeks").
-        Matcher monitoring = MONITORING_CLAUSE.matcher(instructions);
-        String dosing = monitoring.find() && monitoring.start() > 0
-                ? instructions.substring(0, monitoring.start()).stripTrailing() : instructions;
-        String administration = administrationSchedule(dosing);
+        String dosing = courseDirections(instructions);
+        // Match a code before punctuation ("BID, for 7 days") at its original offset.
+        String administration = CODE_PUNCTUATION.matcher(administrationSchedule(dosing)).replaceAll(" ");
         String matchedFrequencyPhrase = "";
         for (Pattern p : FREQUENCY_PATTERNS) {
             Matcher matcher = p.matcher(administration);
             if (matcher.find()) {
-                String matchedFrequency = (instructions.substring(matcher.start(), matcher.end())).trim();
+                String matchedFrequency = matcher.group().trim();
                 matchedFrequencyPhrase = matchedFrequency;
                 frequency = frequencyCodeForPhrase(matchedFrequency);
                 frequencyStart = matcher.start();
