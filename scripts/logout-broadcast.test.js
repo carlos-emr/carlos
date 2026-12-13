@@ -1,0 +1,68 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const test = require('node:test');
+
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/logoutBroadcast.js'), 'utf8');
+
+function page() {
+  const listeners = {};
+  const signals = [];
+  const calls = [];
+  const timers = [];
+  const window = {addEventListener(name, callback) { listeners[name] = callback; },
+    close() { calls.push('close'); }, location: {}};
+  const context = vm.createContext({
+    window, AbortController,
+    document: {currentScript: {dataset: {contextPath: '/clinic', inactivityMinutes: '60', logoutMessage: 'Signed out'}},
+      createElement: () => ({style: {}}), body: {appendChild: element => calls.push(element.textContent)}},
+    localStorage: {setItem: key => signals.push(key), removeItem() {}},
+    setInterval(callback, delay) { assert.equal(delay, 60000); timers.push(callback); },
+    setTimeout(callback) { callback(); },
+    fetch: async () => ({ok: true, json: async () => ({valid: false})})
+  });
+  vm.runInContext(source, context);
+  vm.runInContext(source, context);
+  assert.equal(timers.length, 1);
+  return {context, listeners, signals, calls, heartbeat: timers[0]};
+}
+
+for (const stage of ['request', 'json']) {
+  test('a retired ' + stage + ' response cannot sign out a restored page', async () => {
+    const p = page();
+    let complete, signal;
+    const delayed = new Promise(resolve => { complete = resolve; });
+    const next = p.context.fetch;
+    p.context.fetch = (url, options) => {
+      assert.equal(url, '/clinic/status/SessionHeartbeat?autoRefresh=true');
+      signal = options.signal;
+      return stage === 'request' ? delayed : {ok: true, json: () => delayed};
+    };
+    const pending = p.heartbeat();
+    await Promise.resolve();
+    p.listeners.pagehide();
+    assert.ok(signal.aborted);
+    p.listeners.pageshow();
+    complete(stage === 'request' ? {status: 401} : {valid: false});
+    await pending;
+    assert.deepEqual(p.calls, []);
+    p.context.fetch = next;
+    await p.heartbeat();
+    assert.deepEqual(p.calls, ['Signed out', 'close']);
+    assert.deepEqual(p.signals, ['carlos_logout_signal']);
+    assert.equal(p.context.window.location.href, '/clinic/index');
+  });
+}
+
+test('a storage logout is handled once without rebroadcasting', () => {
+  const p = page();
+  p.listeners.storage({key: 'other'});
+  assert.deepEqual(p.calls, []);
+  p.listeners.storage({key: 'carlos_logout_signal'});
+  p.listeners.storage({key: 'carlos_logout_signal'});
+  assert.deepEqual(p.signals, []);
+  assert.deepEqual(p.calls, ['Signed out', 'close']);
+});

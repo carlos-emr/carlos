@@ -292,20 +292,14 @@ legacyHarness.runLegacyCheck('schedule-quick-search-appointment',async({cancella
       assert(weekUrl.searchParams.get('weekView') === 'true'
         && weekUrl.searchParams.get('provider_no') === appointment.providerNo, 'week navigation lost view/provider context');
     }
-    for (const shortcut of ['weekForward', 'weekBackward', 'monthForward', 'monthBackward']) {
-      await Promise.all([
-        schedule.waitForNavigation({waitUntil: 'domcontentloaded'}),
-        schedule.locator(`.quick-btn[onclick*="getLocation('${shortcut}', document.getElementById"]`).click(),
-      ]);
-    cancellation?.throwIfCancelled();
-      const weekUrl = new URL(schedule.url());
-      assert(weekUrl.searchParams.get('weekView') === 'true'
-        && weekUrl.searchParams.get('provider_no') === appointment.providerNo, `${shortcut} lost week/provider context`);
-    }
+    // Check the booking while its week is still selected. Week view aligns month
+    // jumps to the start of each week, so opposite jumps can land a week apart.
+    const statusLink = schedule.locator(`a[onclick*="updateApptStatus"][onclick*="appointment_no=${appointment.id}&"]`);
+    await statusLink.waitFor({ state: 'visible' });
     const statusBefore = sql(`SELECT status FROM appointment WHERE appointment_no=${Number(appointment.id)}`);
     await Promise.all([
       schedule.waitForNavigation({waitUntil: 'domcontentloaded'}),
-      schedule.locator(`a[onclick*="updateApptStatus"][onclick*="appointment_no=${appointment.id}&"]`).click(),
+      statusLink.click(),
     ]);
     cancellation?.throwIfCancelled();
     const updatedWeekUrl = new URL(schedule.url());
@@ -313,6 +307,17 @@ legacyHarness.runLegacyCheck('schedule-quick-search-appointment',async({cancella
       && updatedWeekUrl.searchParams.get('provider_no') === appointment.providerNo, 'status update lost week/provider context');
     assert(sql(`SELECT status FROM appointment WHERE appointment_no=${Number(appointment.id)}`) !== statusBefore,
       'week-view appointment status did not change');
+
+    for (const shortcut of ['weekForward', 'weekBackward', 'monthForward', 'monthBackward']) {
+      await Promise.all([
+        schedule.waitForNavigation({waitUntil: 'domcontentloaded'}),
+        schedule.locator(`.quick-btn[onclick*="getLocation('${shortcut}', document.getElementById"]`).click(),
+      ]);
+      cancellation?.throwIfCancelled();
+      const weekUrl = new URL(schedule.url());
+      assert(weekUrl.searchParams.get('weekView') === 'true'
+        && weekUrl.searchParams.get('provider_no') === appointment.providerNo, `${shortcut} lost week/provider context`);
+    }
 
     assertNoPageErrors(recorder);
     assert(recorder.badResponses.length === 0, `unexpected HTTP errors: ${JSON.stringify(recorder.badResponses, null, 2)}`);

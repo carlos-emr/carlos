@@ -32,13 +32,15 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
-import io.github.carlos_emr.carlos.phone.PhoneFields;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import jakarta.persistence.Query;
 import jakarta.persistence.LockModeType;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.phone.PhoneFields;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 
@@ -187,11 +189,9 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
     }
 
     public UserProperty getProp(String prov, String name) {
-        boolean contact = PhoneFields.isContactKey("property", name);
-        String hql = contact
-                ? "select p from UserProperty p where p.providerNo = ?1 and p.name = ?2 order by p.id"
-                : "select p from UserProperty p where p.providerNo = ?1 and p.name = ?2";
-        Query query = entityManager.createQuery(hql);
+        // Oldest row first: legacy data can hold duplicate (provider, name) rows, and saveProp must
+        // update the same row getProviderPropertiesByNames reads.
+        Query query = entityManager.createQuery("select p from UserProperty p where p.providerNo = ?1 and p.name = ?2 order by p.id");
         query.setParameter(1, prov);
         query.setParameter(2, name);
 
@@ -200,7 +200,8 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
         // Database collation can also return non-contact settings such as RXPHONE.
         // Use the same exact key and oldest id as the bulk preferences display.
         if (list == null || list.isEmpty()) return null;
-        return contact ? list.stream().filter(row -> name.equals(row.getName())).findFirst().orElse(null)
+        return PhoneFields.isContactKey("property", name)
+                ? list.stream().filter(row -> name.equals(row.getName())).findFirst().orElse(null)
                 : list.getFirst();
     }
 
@@ -229,6 +230,29 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
 
     public Map<String, String> getProviderPropertiesAsMap(String providerNo) {
         return UserProperty.displayedValues(getDemographicProperties(providerNo));
+    }
+
+    @Override
+    public Map<String, String> getProviderPropertiesByNames(String providerNo, Collection<String> names) {
+        Map<String, String> map = new HashMap<>();
+        if (providerNo == null || names == null || names.isEmpty()) {
+            return map;
+        }
+        Query query = entityManager.createQuery(
+                "select p from UserProperty p where p.providerNo = ?1 and p.name in ?2 order by p.id");
+        query.setParameter(1, providerNo);
+        query.setParameter(2, names);
+
+        @SuppressWarnings("unchecked")
+        List<UserProperty> list = query.getResultList();
+        for (UserProperty p : list) {
+            // Ordered by id: a duplicated name resolves to its oldest row, deterministically, even
+            // when that row's value is NULL (putIfAbsent would let a later row replace a null).
+            if (!map.containsKey(p.getName())) {
+                map.put(p.getName(), p.getValue());
+            }
+        }
+        return map;
     }
 
     public void saveProperties(String providerNo, Map<String, String> props) {

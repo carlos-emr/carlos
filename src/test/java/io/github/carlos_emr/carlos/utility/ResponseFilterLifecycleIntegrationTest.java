@@ -183,7 +183,7 @@ class ResponseFilterLifecycleIntegrationTest {
                 .startsWith(expected.getBytes(StandardCharsets.UTF_8));
         assertThat(body).doesNotContain("DISCARDED PRE-FORWARD PREFIX", "synthetic-private-diagnostic");
         assertThat(occurrences(body, csrfScript)).isEqualTo(injectionExpected ? 1 : 0);
-        assertThat(occurrences(body, "window.__carlosLogoutActive=true")).isEqualTo("stream".equals(output) ? 0 : 1);
+        assertThat(occurrences(body, "/share/javascript/logoutBroadcast.js")).isEqualTo("stream".equals(output) ? 0 : 1);
         assertThat(occurrences(body, NOTICE)).isEqualTo(1);
         assertThat(body).contains("<b>END OF PRINTED DOCUMENT</b></p>");
         assertLength(response);
@@ -207,7 +207,7 @@ class ResponseFilterLifecycleIntegrationTest {
         assertThat(new String(response.body(), StandardCharsets.UTF_8))
                 .contains("" + status, "Reference ID:")
                 .doesNotContain(PRIVATE_DIAGNOSTIC, "synthetic-private-diagnostic", NOTICE,
-                        "window.__carlosLogoutActive=true", "DISCARDED PRE-FORWARD PREFIX");
+                        "/share/javascript/logoutBroadcast.js", "DISCARDED PRE-FORWARD PREFIX");
         assertLength(response);
     }
 
@@ -402,7 +402,7 @@ class ResponseFilterLifecycleIntegrationTest {
         assertThat(response.body()).startsWith(expected.getBytes(StandardCharsets.UTF_8));
         assertThat(body).doesNotContain("DISCARDED FULL RESET PREFIX", "DISCARDED PRE-FORWARD PREFIX");
         assertThat(occurrences(body, NOTICE)).isEqualTo(1);
-        assertThat(occurrences(body, "window.__carlosLogoutActive=true"))
+        assertThat(occurrences(body, "/share/javascript/logoutBroadcast.js"))
                 .isEqualTo("writer".equals(output) ? 1 : 0);
         assertLength(response);
     }

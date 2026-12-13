@@ -67,6 +67,37 @@ public class DemographicContactDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRejectChangedTeamMember_whenTheDirectoryIdentityChanged() throws Exception {
+        var link = createContact(10, false, DemographicContact.CATEGORY_PROFESSIONAL, "101");
+        int id = link.getId();
+        assertThatThrownBy(() -> dao.updateTeamRole(id, 10, "102", DemographicContact.TYPE_CONTACT, "FAKE role"))
+                .isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
+    }
+
+    @Test
+    void shouldOnlyChangeTeamRole_whenUpdatingAnExistingProfessional() throws Exception {
+        var link = createContact(10, false, DemographicContact.CATEGORY_PROFESSIONAL, "101");
+        link.setType(DemographicContact.TYPE_CONTACT);
+        link.setActive(false);
+        link.setConsentToContact(false);
+        link.setNote("FAKE note");
+        link.setSdm("true");
+        link.setEc("true");
+        dao.flush();
+        dao.detach(link);
+        dao.updateTeamRole(link.getId(), 10, "101", DemographicContact.TYPE_CONTACT, "FAKE role");
+        dao.flush();
+        var stored = dao.find(link.getId());
+        dao.refresh(stored);
+        assertThat(stored.getRole()).isEqualTo("FAKE role");
+        assertThat(stored.isActive()).isFalse();
+        assertThat(stored.getConsentToContact()).isFalse();
+        assertThat(stored.getNote()).isEqualTo("FAKE note");
+        assertThat(stored.getSdm()).isEqualTo("true");
+        assertThat(stored.getEc()).isEqualTo("true");
+    }
+
+    @Test
     @Tag("create")
     @DisplayName("should persist contact with generated ID")
     void shouldPersistContact_whenValidDataProvided() throws Exception {

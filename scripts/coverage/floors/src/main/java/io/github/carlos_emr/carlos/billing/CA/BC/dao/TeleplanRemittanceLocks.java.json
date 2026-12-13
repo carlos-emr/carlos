@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocks.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d340ed387f355773083544c97aaf8fd600673b97"
+  },
+  "evidenceSha256": "30f42704310a2da1e29423259a59c5d7f3eabefe1b99449d266d71fe75687c84"
+}

@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java",
   "kind": "floor",
   "floor": {
-    "lines": 78.92156862745098,
-    "instructions": 76.89562890276538,
-    "branches": 69.23076923076923,
-    "sourceBlob": "cbc9de0bd3c626cccd78a5797a6e120ebc8a3dbb"
+    "lines": 80.55555555555556,
+    "instructions": 79.16666666666667,
+    "branches": 74.28571428571429,
+    "sourceBlob": "b9443bb5f9a0b0b83d4657d88439d14587b5e9c6"
   },
-  "evidenceSha256": "08b2279c40a1432692e47411810aac5abc1081d0bd937f659027b1f8870d981f"
+  "evidenceSha256": "3b26748dcfcae42becf78442742de9ccf6ec21218e948ce13cc24ebc82434d9d"
 }

@@ -27,6 +27,11 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService;
+import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutValidator;
+import io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -38,8 +43,11 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -62,16 +70,30 @@ class ProviderPropertyActionFullFormUnitTest {
     private SecurityInfoManager security;
     private LoggedInInfo viewer;
     private MockHttpServletRequest request;
+    private ChartSpaceStoredLayoutDao storedLayouts;
 
     @BeforeEach
     void setUp() {
         dao = mock(UserPropertyDAO.class);
+        storedLayouts = mock(ChartSpaceStoredLayoutDao.class);
         security = mock(SecurityInfoManager.class);
         viewer = mock(LoggedInInfo.class);
         when(viewer.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(viewer, "_pref", "w", null)).thenReturn(true);
         request = new MockHttpServletRequest("POST", "/carlos/provider/ViewProviderUpdatePreference");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), viewer);
+    }
+
+    @Test
+    void shouldReusePhoneValidationWithoutReadingProperties_whenScheduleGroupSwitchPosts() {
+        request.setParameter("mygroup_no", "Group B");
+        try (var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(dao);
+            var phones = ProviderPropertyAction.fullFormPhones(request, "999998");
+            assertThat(ProviderPropertyAction.fullFormPhones(request, "999998")).isSameAs(phones);
+            assertThat(phones.check().refused()).isFalse();
+            verifyNoInteractions(dao);
+        }
     }
 
     @Test
@@ -178,10 +200,42 @@ class ProviderPropertyActionFullFormUnitTest {
         }
     }
 
+    @Test
+    @DisplayName("Save keeps a layout chosen in the template editor after the page was drawn")
+    void shouldKeepLayoutChosenElsewhere_whenSelectUnchanged() {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(ChartSpaceLayoutService.PROVIDER_PROPERTY, "");
+        request.setParameter(ProviderPropertyAction.CHARTSPACE_LAYOUT_SHOWN, "");
+
+        save();
+
+        verify(dao, never()).saveProp(eq("999998"), eq(ChartSpaceLayoutService.PROVIDER_PROPERTY), anyString());
+        verifyNoInteractions(storedLayouts);
+    }
+
+    @Test
+    @DisplayName("Save changes the layout, dropping the customised one, when the provider chose another here")
+    void shouldSaveLayoutChoice_whenSelectChanged() {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(ChartSpaceLayoutService.PROVIDER_PROPERTY, "eyeCare");
+        request.setParameter(ProviderPropertyAction.CHARTSPACE_LAYOUT_SHOWN, "");
+
+        save();
+
+        verify(dao).saveProp("999998", ChartSpaceLayoutService.PROVIDER_PROPERTY, "eyeCare");
+        verify(storedLayouts).deleteProvider("999998");
+    }
+
     private void save() {
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(dao);
+            // The full form also saves the eChart display settings and the ChartSpace layout (#4349).
+            spring.when(() -> SpringUtils.getBean(EchartDisplayPreferencePersister.class))
+                    .thenReturn(new EchartDisplayPreferencePersister(dao));
+            spring.when(() -> SpringUtils.getBean(ChartSpaceLayoutService.class))
+                    .thenReturn(new ChartSpaceLayoutService(dao, mock(SystemPreferencesDao.class),
+                            storedLayouts, mock(ChartSpaceLayoutValidator.class)));
             spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class))
                     .thenReturn(new RecordingTransactionManager());
             ProviderPropertyAction.updateOrCreateProviderProperties(request);

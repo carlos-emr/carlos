@@ -6,9 +6,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const web = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp');
 const child = fs.readFileSync(path.join(web, 'billing/CA/ON/billingDigSearch.jsp'), 'utf8');
-const parent = fs.readFileSync(path.join(web, 'provider/providerpreference.jsp'), 'utf8');
+const parent = fs.readFileSync(path.join(web, '../../js/providerPreferences.js'), 'utf8');
 const callbackStart = parent.indexOf('var dxSearchModalShown');
-const callbackEnd = parent.indexOf('</script>', callbackStart);
+const callbackEnd = parent.indexOf('document.forms.UPDATEPRE', callbackStart);
 assert(callbackStart >= 0 && callbackEnd > callbackStart);
 const childStart = child.indexOf('function CodeAttach(File2)');
 const childEnd = child.indexOf('function setfocus()', childStart);
@@ -24,7 +24,7 @@ function parentWindow(shown = true) {
   const fire = name => events.get(name).call(modal);
   let hidden = 0;
   const context = vm.createContext({
-    document: { getElementById: id => id === 'dxCode' ? box : id === 'dxSearchFrame' ? frame : modal },
+    _i18n: {base: '/carlos'}, document: { getElementById: id => id === 'dxCode' ? box : id === 'dxSearchFrame' ? frame : modal },
     bootstrap: { Modal: { getInstance: node => { assert.equal(node, modal); return { hide() { hidden++; } }; } } },
   });
   vm.runInContext(parent.slice(callbackStart, callbackEnd), context);

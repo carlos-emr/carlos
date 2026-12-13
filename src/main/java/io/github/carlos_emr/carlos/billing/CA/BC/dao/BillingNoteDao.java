@@ -30,7 +30,10 @@ package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
@@ -69,7 +72,18 @@ public class BillingNoteDao extends AbstractDaoImpl<BillingNotes> {
      * @return Returns the note or null, if no note can be found
      */
     public BillingNotes findSingleNote(Integer billingmaster_no, Integer noteType) {
-        Query query = entityManager.createQuery("FROM BillingNotes n WHERE n.billingmasterNo = :bmno AND n.noteType = :noteType ORDER BY n.createdate desc");
+        return latestNote(billingmaster_no, noteType, LockModeType.NONE);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public BillingNotes lockSingleNote(Integer billingmasterNo, Integer noteType) {
+        return latestNote(billingmasterNo, noteType, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    private BillingNotes latestNote(Integer billingmaster_no, Integer noteType, LockModeType lockMode) {
+        Query query = entityManager.createQuery("FROM BillingNotes n WHERE n.billingmasterNo = :bmno "
+                + "AND n.noteType = :noteType ORDER BY n.createdate desc, n.id desc");
+        query.setLockMode(lockMode);
         query.setParameter("bmno", billingmaster_no);
         query.setParameter("noteType", noteType);
         query.setMaxResults(1);

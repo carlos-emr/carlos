@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/JDBCUtil.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 93.33333333333333,
+    "sourceBlob": "8dd4d31fafa74514db7ff129a6321fc75c0b5f86"
+  },
+  "evidenceSha256": "f4e582b51bfb68e220ceff10c4f7c1834a338e03fa37c3e4b2e7e36b83a5e0e7"
+}

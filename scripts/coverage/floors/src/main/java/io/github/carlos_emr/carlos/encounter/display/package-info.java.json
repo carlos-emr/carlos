@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/display/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package documentation only; no executable Java bytecode.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/encounter/display/EchartDisplayPreferenceResolverUnitTest.java"
+    ]
+  },
+  "sourceBlob": "9e61c33830c387451f461ad9d8c2eae2880223ee",
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}
