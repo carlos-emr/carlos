@@ -21,12 +21,17 @@ async function workflow(s){
       h.assert(dialogs.length===1&&dialogs[0].type==='confirm','Product rename did not ask for confirmation');
       h.assert(await field.inputValue()===original,'Declined product rename did not restore the original name');
     }else{
-      await field.fill('');
+      await field.fill(changed);
       const [r]=await Promise.all([
-        rx.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rx/WriteScript')&&new URLSearchParams(r.request().postData()||'').get('parameterValue')==='saveCustomName'&&new URLSearchParams(r.request().postData()).get('customName')===changed),
-        field.pressSequentially(changed),
+        rx.waitForResponse(r=>{
+          if(r.request().method()!=='POST'||!new URL(r.url()).pathname.endsWith('/rx/WriteScript'))return false;
+          const data=new URLSearchParams(r.request().postData()||'');
+          return data.get('parameterValue')==='saveCustomName'&&data.get('randomId')===String(key)&&data.get('customName')===changed;
+        }),
+        field.blur(),
       ]);
-      h.assert(r.status()===200,'Custom rename was refused');await rx.waitForLoadState('networkidle');
+      h.assert(r.status()===200&&await field.inputValue()===changed&&await field.getAttribute('aria-invalid')!=='true',
+        'Custom rename was refused');
       h.assert(await rx.locator('[id^="drugName_"]').count()===1,'Custom rename duplicated the card');
     }
     h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`)==='0','Name editing saved an unintended medication');
@@ -50,8 +55,19 @@ async function workflow(s){
     await expectValue(sql,`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient} AND customName=${q(changed)}`,'1','Accepted medication name was not saved exactly');
     h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`)==='1','Renaming saved a duplicate medication');
     const id=sql.value(`SELECT drugid FROM drugs WHERE demographic_no=${patient}`);
-    await rx.locator(`#prescrip_${id}`).waitFor({state:'visible'});
-    h.assert((await rx.locator(`#prescrip_${id}`).locator('xpath=ancestor::tr[1]').innerText()).includes(changed),'Profile lost the accepted medication name');
+    const assertProfile=async()=>{
+      const medication=rx.locator(`#prescrip_${id}`);
+      await medication.waitFor({state:'visible'});
+      h.assert((await medication.locator('xpath=ancestor::tr[1]').innerText()).includes(changed),'Profile lost the accepted medication name');
+    };
+    await assertProfile();
+    if(!product){
+      await rx.reload({waitUntil:'domcontentloaded'});
+      h.assert(new URL(rx.url()).searchParams.get('demographicNo')===patient,'Rx reopened another patient');
+      await assertProfile();
+      h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no<>${patient} AND customName=${q(changed)}`)==='0',
+        'The custom medication name was saved to another patient');
+    }
   });
 }
 if(require.main===module)runWorkflow(name,workflow);
