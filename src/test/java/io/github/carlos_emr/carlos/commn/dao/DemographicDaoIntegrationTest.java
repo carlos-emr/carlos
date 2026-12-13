@@ -1683,6 +1683,30 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldMatchTheStoredNumber_whenAPatientPhoneHasOnePreferenceMark() {
+            first.setPhone("416-555-0111");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+            var request = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest();
+            request.setMode(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest.SEARCHMODE.Phone);
+            request.setOutOfDomain(true);
+            request.setActive(true);
+            for (String term : List.of("*416-555-0111", "416-555-0111*")) {
+                assertThat(search("search_phone", term, null, false, 0, 10))
+                        .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+                assertThat(demographicDao.findLabPatientChoices("search_phone", term, "last_name", 0, 10))
+                        .extracting(row -> row.id()).contains(first.getDemographicNo().toString());
+                assertThat(demographicDao.searchDemographicByPhone(term, 10, 0, null, true))
+                        .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+                request.setKeyword(term);
+                assertThat(demographicDao.searchPatientCount(null, request)).isPositive();
+            }
+            for (String term : List.of("416*555-0111", "*416-555-0111*", "*room 416", "*")) {
+                assertThat(search("search_phone", term, null, false, 0, 10)).as(term).isEmpty();
+            }
+        }
+
+        @Test
         void shouldRejectIncidentalDigits_whenSearchingForPatientsByPhone() {
             first.setPhone("416-555-0111");
             demographicDao.save(first);

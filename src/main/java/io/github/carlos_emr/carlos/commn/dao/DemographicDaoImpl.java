@@ -289,9 +289,15 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     }
 
     static String phoneSearchDigits(String keyword) {
-        // Validate the typed fragment before extracting digits. A note such as "room 416"
-        // must not become a search for every patient with 416 in a phone number.
-        return PhoneNumberParser.isPhoneSearch(keyword) ? PhoneNumberParser.searchTerm(keyword).digits() : "";
+        // A copied patient phone can carry one preference mark at either end.
+        String term = PhoneNumberParser.fold(keyword);
+        if (term.startsWith("*")) {
+            term = term.substring(1);
+        } else if (term.endsWith("*")) {
+            term = term.substring(0, term.length() - 1);
+        }
+        // Validate the remaining fragment before extracting digits from text such as "room 416".
+        return PhoneNumberParser.isPhoneSearch(term) ? PhoneNumberParser.searchTerm(term).digits() : "";
     }
 
     private static final int MAX_SELECT_SIZE = DemographicDao.MAX_SEARCH_RESULT_SIZE;
