@@ -61,7 +61,6 @@ import io.github.carlos_emr.carlos.encounter.data.EctProviderData;
 import org.openpdf.text.DocumentException;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
-import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.util.ExtPrint;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
@@ -386,6 +385,8 @@ public class CaseManagementPrint {
                     allCppEntries.add(entry);
                 }
                 if (!CaseManagementView2Action.canReadIssueCode(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, demono, issueCode)) {
+                    // The PDF renderer always visits all seven sections, including denied ones.
+                    cpp.put(issueCode, new ArrayList<>());
                     notes.removeIf(note -> patientCppEntries.stream().anyMatch(entry -> entry.getId().equals(note.getId())
                             || (entry.getUuid() != null && !entry.getUuid().isBlank() && entry.getUuid().equals(note.getUuid()))));
                     continue;
