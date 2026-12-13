@@ -54,7 +54,13 @@ public enum AnnualReviewConfig {
 
     /** Reads a complete editor document or fails before exposing a partial copy. */
     public String read(ServletContext context) throws IOException {
-        try (InputStream input = java.net.URI.create(location(context)).toURL().openStream()) {
+        java.io.File override = AntenatalConfigLocation.readableOverride(filename);
+        try (InputStream input = override == null
+                ? context.getResourceAsStream("/decision/annualreview/" + filename)
+                : java.nio.file.Files.newInputStream(override.toPath())) {
+            if (input == null) {
+                throw new IOException("Annual review configuration unavailable");
+            }
             return readComplete(input);
         }
     }
