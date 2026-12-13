@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.fax.provider;
 
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
+import io.github.carlos_emr.carlos.commn.model.FaxJob;
 
 import java.util.HashSet;
 import java.util.List;
@@ -15,6 +16,11 @@ public final class FaxRouting {
 
     public static boolean supported(FaxConfig account) {
         return account != null && account.getProviderType() == FaxConfig.ProviderType.SRFAX;
+    }
+
+    /** A line can change hands. Provider job IDs belong to the original sending account. */
+    public static boolean matchesSender(String accountUser, FaxJob job) {
+        return accountUser != null && !accountUser.isBlank() && accountUser.equals(job.getUser());
     }
 
     /** Old databases and job rows may store either domestic form. Preserve other legacy keys verbatim. */

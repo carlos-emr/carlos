@@ -209,7 +209,7 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
 
         // A line may have been reassigned since the document was queued. Never hand
         // the document to a different account, even if the queue scan predates the change.
-        if (accountUser == null || accountUser.isBlank() || !accountUser.equals(job.getUser())) {
+        if (!FaxRouting.matchesSender(accountUser, job)) {
             job.setStatus(FaxJob.STATUS.UNKNOWN);
             job.setStatusString("Sending account changed or missing. Verify the account before resending.");
             return null;

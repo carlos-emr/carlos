@@ -208,6 +208,10 @@ public class FaxStatusUpdater {
                 }
 
                 if (FaxRouting.supported(faxConfig) && faxConfig.isActive()) {
+                    if (!FaxRouting.matchesSender(faxConfig.getFaxUser(), faxJob)) {
+                        // Preserve the in-progress state for polling if the original account is restored.
+                        continue;
+                    }
                     try {
                         FaxProviderClient providerClient = faxProviderClientFactory.getClient(faxConfig);
                         FaxJob faxJobUpdated = providerClient.fetchFaxStatus(faxConfig, faxJob);
