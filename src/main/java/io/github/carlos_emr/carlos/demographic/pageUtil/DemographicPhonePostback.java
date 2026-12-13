@@ -80,6 +80,17 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
                 CsrfGuard.getInstance().getTokenName(), messages));
     }
 
+    // Only an active type rendered with its own radio group may carry a clear
+    // request through a phone refusal. Never copy arbitrary hidden fields.
+    private static boolean isConsentClear(FormElement form, Element control, String name, String[] values) {
+        if (!name.startsWith("deleteConsent_") || !name.equals(control.id())
+                || values.length != 1 || !"1".equals(values[0])) return false;
+        String type = name.substring("deleteConsent_".length());
+        return !type.isBlank() && form.elements().stream().anyMatch(input ->
+                type.equals(input.attr("name")) && "radio".equalsIgnoreCase(input.attr("type"))
+                        && input.closest("[disabled]") == null);
+    }
+
     static String restore(String html, HttpServletRequest request, String formId, String csrfName,
                                  Map<String, String> errors) {
         var doc = Jsoup.parse(html, "", Parser.htmlParser().setTrackPosition(true));
@@ -129,7 +140,8 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
                     case "submit", "button", "reset", "image", "file", "password" -> { continue; }
                     default -> {
                         if (values == null || (control.attr("type").equalsIgnoreCase("hidden")
-                                && !EDITABLE_DATE_PART.matcher(name).matches())) continue;
+                                && !EDITABLE_DATE_PART.matcher(name).matches()
+                                && !isConsentClear(form, control, name, values))) continue;
                         control.val(values[0]);
                     }
                 }

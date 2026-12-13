@@ -74,6 +74,7 @@ async function awaitNativeChartSave(chart,operation) {
 const { randomUUID } = require('node:crypto');
 const h = require('./lib/playwright-harness');
 const { clickAndAwaitReload, openFormsMenu } = require('./lib/playwright-ui');
+const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { runWorkflow } = require('./lib/workflow-session');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const { watchFrontDoor } = require('./lib/front-door-checks');
@@ -1000,7 +1001,10 @@ function rows(s, ctx) {
         let viewer;
         try {
           const chart = await s.chart();
-          viewer = await s.popup(chart, chart.locator('#leftNavBar a, #rightNavBar a').filter({ hasText: docs[0].label }).first(), 'document-viewer');
+          const documentLink = chart.locator('#leftNavBar a, #rightNavBar a').filter({ hasText: docs[0].label }).first();
+          // Filed by type (the provider's eChart preference): open the document's folder first.
+          await revealAuditLink(chart, documentLink, 30000);
+          viewer = await s.popup(chart, documentLink, 'document-viewer');
           const input = viewer.locator(`#docDesc_${docs[0].id}`);
           await input.waitFor({ state: 'visible', timeout: 30000 });
           await input.fill(`${marker}-MD-UI`);

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bdb092fb0fe231422d23ecd0253f9a036fe10996",
+  "comparisonSha256": "51983addb3c06bb79e454fc3ae63b3c61f1170b0d19d3318d39567c7a4c0f2e6",
+  "baselineCommit": "96b5aeb335890661cbfcde205077ed415f59e318",
+  "baselineSourceTree": "bdb092fb0fe231422d23ecd0253f9a036fe10996",
+  "baselineReportSha256": "be20a4b4a679224c75e123f0efecfc902c79ac6965bd4bc53bd6b200893e4d5e",
+  "baselineLane": "Local JaCoCo run at 96b5aeb3358 (OpenJDK 25): mvn test jacoco:report -Dtest='NoteMarkdown*Test,CaseManagementViewNoteAccessUnitTest,EchartDisplay*Test,ViewChartSpace*Test,ChartViewRoute*Test,EctIncomingEncounter*Test,IncomingEncounter*Test' -Dgroups=. Re-measures NoteMarkdown after its safeUrl change; no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 335,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettings2ActionUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdownUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewNoteAccessUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartViewRouteUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpace2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpace2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpaceTemplate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayJspContractUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersisterUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolverUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctIncomingEncounterDefaultIssuesUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.IncomingEncounterAppointmentOwnershipIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.IncomingEncounterAttachAccessUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.IncomingEncounterRequestIsolationUnitTest"
+  ],
+  "baselineTestReportsSha256": "5373f1762920274a52b9deaac88c3d3cde719b4b0c179144bd98db151d99d360",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/NoteMarkdown.java": {
+      "lines": 98.63013698630137,
+      "instructions": 99.37694704049844,
+      "branches": 85.71428571428571,
+      "sourceBlob": "8fbda05134bee325d72a5d546756cb66ec959cb6"
+    }
+  }
+}

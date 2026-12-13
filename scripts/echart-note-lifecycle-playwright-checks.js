@@ -164,7 +164,7 @@ async function workflow(s) {
     const shown = chart.locator('#encMainDiv .note-contents').filter({ hasText: addedText });
     await waitVisible(noteContents(chart, second.id), 'Reopen edited note: new revision contents');
     h.assert(await shown.count() === 1, `The chart shows the edited note ${await shown.count()} times`);
-    const rev = shown.first().locator('a[onclick^="return showHistory("]').first();
+    const rev = shown.first().locator('a[data-note-action="history"]').first();
     h.assert((await rev.innerText()).trim() === second.revision, `The revision link reads "${(await rev.innerText()).trim()}"`);
     const history = await s.popup(chart, rev, 'note-history');
     const url = new URL(history.url());

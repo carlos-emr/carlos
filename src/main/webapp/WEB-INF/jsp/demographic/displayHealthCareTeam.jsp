@@ -80,49 +80,26 @@
         <!DOCTYPE html>
         <html>
         <head>
+        <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 
         <link rel="stylesheet" type="text/css" href="${ pageContext.request.contextPath }/css/healthCareTeam.css"/>
         <link rel="stylesheet" type="text/css"
               href="${ pageContext.request.contextPath }/share/css/OscarStandardLayout.css"/>
-        <script type="text/javascript" src="${ pageContext.request.contextPath }/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="${ pageContext.request.contextPath }/library/jquery/jquery-compat.js"></script>
+        <script type="text/javascript" src="${ pageContext.request.contextPath }/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
+        <script src="${ pageContext.request.contextPath }/library/jquery/jquery-compat.js" integrity="sha384-XESGDCKHlEgayA3a6czC5+zOEpaLt6G95r1VewBPt7wqb3bgDOIR4nY62BTuwGRz"></script>
 
     </c:if>
     <%-- END DETACHED VIEW ENABLED  --%>
 
     <c:if test="${ param.view ne 'detached' }">
-        <script type="text/javascript">
-            document.addEventListener("DOMContentLoaded", function () {
-                var items = document.querySelectorAll(".hovereffect");
-                for (var i = 0; i < items.length; i++) {
-                    items[i].addEventListener("mouseover", function () {
-                        var detail = document.getElementById("healthCareTeamMemberDetail_" + this.id);
-                        if (detail) {
-                            nhpup.popup(detail.innerHTML, {'width': 250});
-                        }
-                    });
-                }
-            });
-        </script>
+        <script src="${pageContext.request.contextPath}/js/demographic/team-display.js" integrity="sha384-k68h6RNRdIWGW1iNKAwJXWbI4FW2VpgYYDiNeFQQlO3CxLA/6jbjsXk3xgRGnQVR"></script>
     </c:if>
 
     <%-- DETACHED VIEW ENABLED  --%>
     <c:if test="${ param.view eq 'detached' }">
 
-        <script type="text/javascript">
-            jQuery(document).ready(function ($) {
-                //--> Popup effects
-                $(".hovereffect").mouseover(function () {
-                    $('#healthCareTeamMemberDetail_' + this.id).toggle();
-                    $(this).css("fontWeight", "bold");
-                });
-                $(".hovereffect").mouseout(function () {
-                    $('#healthCareTeamMemberDetail_' + this.id).toggle();
-                    $(this).css("fontWeight", "inherit");
-                });
-            })
-        </script>
+        <script src="${pageContext.request.contextPath}/js/demographic/team-details.js" integrity="sha384-ON/MFZy9OlXQCCDsHmGE9YdGiWUngBYaqNI4Y7GU6OxggXJu6ejl78S3i78tij9e"></script>
 
         </head>
 
@@ -157,7 +134,7 @@
 
             <%-- DETACHED VIEW ENABLED  --%>
 
-        <h3 id="tableTitle"><fmt:message key="demographic.manageHealthCareTeam.heading"/></h3>
+        <h3 id="tableTitle"><i class="fa-solid fa-users" aria-hidden="true"></i> <fmt:message key="demographic.manageHealthCareTeam.heading"/></h3>
 
             <%-- END DETACHED VIEW ENABLED  --%>
 
@@ -172,7 +149,7 @@
                 </c:if>
 
                 <li id="${ dContact.id }" class="hovereffect ${ rowclass }">
-			
+
 				<span class="label"> 
 					${carlos:forHtml(dContact.role)}
 				</span>

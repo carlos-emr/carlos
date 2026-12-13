@@ -37,10 +37,15 @@ async function workflow(s) {
   const firstName = 'Łukasz';
   s.sql.execute(`UPDATE demographic SET first_name=${h.sqlString(firstName)},address=${h.sqlString(address)},city='Fixture City',postal='K1A0B1',phone='6135550101' WHERE demographic_no=${s.patient}`);
   await s.master.reload({ waitUntil: 'domcontentloaded' });
-  for (const label of ['PDF Envelope', 'PDF Label', 'PDF Address Label', 'PDF Chart Label', 'Client Lab Label']) {
-    await s.step(`${label} contains the selected patient's data`, async () => {
-      const menu = await openPrintMenu(s.master, 20000);
-      const produced = await ui.clickDownloadsOrOpens(s.master, menu.getByRole('link', { name: label, exact: true }),
+  const group = s.master.locator('.record-print');
+  await group.locator('summary').press('Enter');
+  const labels = ['PDF Envelope', 'PDF Label', 'PDF Address Label', 'PDF Chart Label', 'Client Lab Label'];
+  if (await group.locator('[data-popup-url*="SexualHealthClinicLabel"]').count()) {
+    labels.push('Sexual Health Clinic Label');
+  }
+  async function checkLabel(label, entry, location) {
+    await s.step(`${location} ${label} contains the selected patient's data`, async () => {
+      const produced = await ui.clickDownloadsOrOpens(s.master, entry,
         { context: s.context, recorder: s.recorder, label: 'owned-label', timeout: 30000 });
       try {
         const response = await s.context.request.get(await pdfUrlFor(produced, s.config.baseUrl), { maxRedirects: 0 });
@@ -51,6 +56,19 @@ async function workflow(s) {
         h.assert(text.includes(firstName), 'Generated label omitted the Unicode given name');
       } finally { if (produced.page) await produced.page.close(); }
     });
+  }
+  for (const label of labels) {
+    await checkLabel(label, group.getByRole('button', { name: label, exact: true }), 'Toolbar');
+  }
+  await s.step('the expanded toolbar opens the print settings', async () => {
+    const settings = await s.popup(s.master, group.getByRole('button', { name: 'Print Label', exact: true }), 'toolbar-settings');
+    await settings.locator('[name="label3checkbox"]').waitFor();
+    await settings.close();
+  });
+  await group.locator('summary').press('Space');
+  for (const label of labels) {
+    const menu = await openPrintMenu(s.master, 20000);
+    await checkLabel(label, menu.getByRole('link', { name: label, exact: true }), 'Footer');
   }
   await s.step('print settings produce exactly two selected address labels', async () => {
     const menu = await openPrintMenu(s.master, 20000);

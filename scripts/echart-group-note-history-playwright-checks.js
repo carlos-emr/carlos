@@ -235,7 +235,7 @@ async function workflow(s) {
 
   await s.step('native group-note Rev displays the exact shared revision without private siblings or cumulative prose', async () => {
     const before = snapshot();
-    const rev = chart.locator(`a[onclick^="return showHistory('${sharedId}'"]`);
+    const rev = chart.locator(`a[data-note-action="history"][data-note-id="${sharedId}"]`);
     await rev.waitFor({state: 'visible', timeout: 30000});
     h.assert(await rev.count() === 1, 'The recipient chart does not expose the linked group-note Rev control');
     const popup = await ui.clickOpensPopup(chart, rev, {context: readerSession.context, recorder, label: 'shared-history', timeout: 30000});

@@ -5,13 +5,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp'), 'utf8');
-const start = jsp.indexOf('function resend(');
-const end = jsp.indexOf('function cancel(', start);
+const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/manageFaxes.js'), 'utf8');
+const start = script.indexOf('function resend(');
+const end = script.indexOf('function cancel(', start);
 assert.ok(start >= 0 && end > start);
-test('stored fax destinations use the inline-handler attribute encoding context', () => {
+test('stored fax destinations use encoded data attributes for delegated resends', () => {
   const fragment = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/faxStatusResults.jspf'), 'utf8');
-  assert.match(fragment, /faxJob\.getDestination\(\) %>' context="javascriptAttribute"/);
+  assert.doesNotMatch(fragment, /\sonclick=/);
+  assert.match(fragment, /data-destination="<carlos:encode value='<%= faxJob\.getDestination\(\) %>' context="htmlAttribute"/);
 });
 function run(answer, loaded = true) {
   const requests = [], alerts = [];
@@ -26,7 +27,7 @@ function run(answer, loaded = true) {
     manageFaxesFaxNumbersInvalid: 'Invalid' });
   if (!loaded) delete context.carlosPhoneInput;
   context.window = context;
-  vm.runInContext(jsp.slice(start, end), context);
+  vm.runInContext(script.slice(start, end), context);
   context.resend(42, '+442079460100', 'status42');
   return { requests, alerts };
 }

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/PhotoWidgetType.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 88.23529411764706,
+    "instructions": 88.73239436619718,
+    "branches": 91.66666666666667,
+    "sourceBlob": "dac419475ef84e279ee6ae9506afe6a80d2f40a4"
+  },
+  "evidenceSha256": "ca8f9f3ff95a1429bb917f356ae1f4a4c1a77f3ae5adac80db38d0bde1034c5b"
+}

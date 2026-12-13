@@ -1,0 +1,5 @@
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<c:if test="${not empty recordScripts.extensionIntegrity}">
+    <script src="${pageContext.request.contextPath}/demographic/ViewDemographicEditDemographicJs?asset=extension"
+            integrity="${carlos:forHtmlAttribute(recordScripts.extensionIntegrity)}"></script>
+</c:if>
