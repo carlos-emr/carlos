@@ -16,7 +16,7 @@ The release updates in #7199 and #7156 reserved migration versions 1.0.59.74–7
 
 ## Run
 
-Use Python 3.11 or newer with Playwright and cryptography, plus a local Chromium executable. Set `BASE_URL`, `MOBILE_TEST_CHROMIUM`, `MOBILE_TEST_CREDENTIALS` and `MOBILE_TEST_TLS_DIR`. The example runs in the checkout root. Use a new output directory per profile and invocation.
+Use Python 3.11 or newer with Playwright and cryptography, plus the Chromium executable specified by the committed Playwright lock. Install the matching Node dependencies with `npm ci` and the browser with `npx playwright install chromium`. Set `MOBILE_TEST_CHROMIUM` to the path returned by `node -p "require('playwright').chromium.executablePath()"`. Set `BASE_URL`, `MOBILE_TEST_CHROMIUM`, `MOBILE_TEST_CREDENTIALS` and `MOBILE_TEST_TLS_DIR`. The example runs in the checkout root. Use a new output directory per profile and invocation.
 
 ```sh
 export CARLOS_DISPOSABLE_HOST=true
@@ -57,11 +57,14 @@ python3 scripts/schema-contract.py --verify-files --verify-war target/carlos-*.w
 
 | Assertion | Required observation |
 | --- | --- |
+| locked-chromium | The browser version captured after launch matches the project lock. The release verifier checks the underlying state file again. |
+| initiating-tab | Two signed-out tabs share a browser context and the first reaches consent for its own handle. |
+| facility-mode | The regular run confirms single-facility sign-in. The separate multiple-facility run requires selection and rejects an unapproved choice. The state file records the mode and the completed denial. |
 | metadata | The external discovery path returns the configured issuer, code and token endpoints and issuer response support. |
 | mfa-and-consent | Staff enrolment and fresh login complete through MFA. Approval requires a prompt. An unregistered redirect fails locally. |
 | single-use-code | Two independent HTTPS POSTs race on one code. Exactly one returns 200 and one returns 400. |
 | exchange-and-proof | Missing proof, wrong verifier, unbound bearer, browser-only access and reused proof are rejected. The profile contains only the documented keys. |
-| authorized-clinical-pages | The schedule and history return the expected authorized visits across the 25/1 page boundary. Other facilities, providers and excluded statuses stay hidden. Outages differ from an empty day. |
+| authorized-clinical-pages | The French legend includes all four mapped codes, including the active row after the first hundred. The schedule returns 25 booked visits and one arrived visit with 26 distinct references and no final cursor. History also ends on the second page. Other facilities, providers and excluded statuses stay hidden. Outages differ from an empty day. |
 | logout-and-session | Logout returns 204. Reuse returns 401 while browser administration remains available. |
 | denial-and-issuer | Denial returns the exact state and issuer with access_denied. |
 | scope-narrowing | Profile-only access cannot read a schedule. Removing basic access removes names and cards. Removing history access leaves the approved card only. |

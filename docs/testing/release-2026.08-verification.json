@@ -7304,6 +7304,9 @@
         "assertions": [
           "metadata",
           "mfa-and-consent",
+          "locked-chromium",
+          "initiating-tab",
+          "facility-mode",
           "single-use-code",
           "exchange-and-proof",
           "authorized-clinical-pages",

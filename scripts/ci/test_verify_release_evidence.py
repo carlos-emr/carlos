@@ -149,6 +149,40 @@ if '--nonzero' in sys.argv: sys.exit(7)
         self.assertEqual(receipt['outcome'], 'BLOCKED')
         self.assertNotIn('command', receipt)
 
+    def test_mobile_evidence_binds_launched_browser_and_completed_facility_check(self):
+        check = next(row for row in gate.load_plan()["checks"] if row["id"] == "installed-mobile")
+        directory = self.base / "mobile"
+        directory.mkdir()
+        detail = directory / "mobile-state.json"
+        contract = check["resultContract"]
+        assertions = dict.fromkeys(contract["assertions"], True)
+        state = {"profile": "ON", "checks": assertions, "facilityMode": "single",
+                 "unapprovedSelectionDenied": False, "browserVersion": "1.2.3.4"}
+
+        def read():
+            detail.write_text(json.dumps(state))
+            (directory / contract["file"]).write_text(json.dumps({
+                "schemaVersion": 1, "assertions": assertions,
+                "inputs": [{"path": detail.name, "sha256": gate.digest(detail)}]}))
+            return gate.summarize(check, directory, 0, self.root, "ON")
+
+        with patch.object(gate, "require_locked_chromium") as locked:
+            self.assertTrue(read()["ready"])
+            locked.assert_called_once_with({"1.2.3.4"}, self.root)
+            for field in ("browserVersion", "facilityMode", "unapprovedSelectionDenied", "profile"):
+                old = state.pop(field)
+                with self.assertRaises(gate.EvidenceError):
+                    read()
+                state[field] = old
+            check["command"].append("--test-facility-selection")
+            with self.assertRaises(gate.EvidenceError):
+                read()
+            state.update(facilityMode="multiple", unapprovedSelectionDenied=True)
+            self.assertTrue(read()["ready"])
+            locked.side_effect = gate.EvidenceError("Unqualified browser")
+            with self.assertRaises(gate.EvidenceError):
+                read()
+
     def test_mobile_profiles_use_distinct_clinics_for_execution_and_both_attestations(self):
         build = self.run_check("build")
         artifact = self.evidence / build["runId"] / "carlos.war"

@@ -22,6 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+import release_verification as gate
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 from playwright.sync_api import sync_playwright
@@ -84,8 +85,9 @@ def run(args):
         p.wait_for_load_state("domcontentloaded")
         status(p, "MFA")
         selection = urlsplit(p.url).path.endswith("/select_facility")
-        if args.test_facility_selection:
-            assert selection, "The fixture requires two active facility memberships"
+        assert selection == args.test_facility_selection, (
+            "Unexpected facility membership mode"
+        )
         if selection:
             p.locator(
                 f'form:has([name=selectedFacilityId][value="{facility}"]) button'
@@ -144,8 +146,13 @@ def run(args):
             executable_path=os.environ["MOBILE_TEST_CHROMIUM"], headless=True
         )
 
-        def tab():
-            p = browser.new_page(ignore_https_errors=True)
+        version = browser.version
+        gate.require_locked_chromium({version})
+        checks["locked-chromium"] = True
+
+        def tab(context=None):
+            context = context or browser.new_context(ignore_https_errors=True)
+            p = context.new_page()
             p.set_default_timeout(90000)
             p.on(
                 "response",
@@ -239,10 +246,13 @@ def run(args):
         )
         # A second signed-out request shares the cookie but must not replace the first
         # tab's scopes or callback state when the first finishes login and MFA.
-        other_tab = p.context.new_page()
+        other_tab = tab(p.context)
         other_tab.goto(
-            base + "/oauth2/authorize?"
-            + urlencode(dict(auth, state=secrets.token_urlsafe(24), scope="profile.read")),
+            base
+            + "/oauth2/authorize?"
+            + urlencode(
+                dict(auth, state=secrets.token_urlsafe(24), scope="profile.read")
+            ),
             wait_until="domcontentloaded",
         )
         first_id = p.locator("[name=mobileRequest]").input_value()
@@ -251,6 +261,8 @@ def run(args):
         login(p)
         assert p.locator("[value=approve]").is_visible()
         assert p.locator("[name=request]").input_value() == first_id
+        checks["initiating-tab"] = True
+        checks["facility-mode"] = True
         other_tab.close()
         p.locator("[value=approve]").click()
         p.wait_for_url(lambda u: urlsplit(u).path == "/callback", timeout=25000)
@@ -320,6 +332,7 @@ def run(args):
                 url,
                 method=method,
                 headers={
+                    "Accept-Language": "de-DE,fr-CA;q=0.8,en;q=0",
                     "Authorization": "DPoP " + token,
                     "DPoP": proof(url, method, token),
                 },
@@ -366,7 +379,14 @@ def run(args):
         if "schedule.read" not in auth["scope"]:
             call(when(), 403)
         else:
-            assert set(call("/statuses", 200)) == {"items"}
+            legend = call("/statuses", 200)
+            assert set(legend) == {"items"}
+            assert sorted(legend["items"], key=lambda item: item["code"]) == [
+                {"code": "arrived", "label": "Arrivé"},
+                {"code": "booked", "label": "Planifié"},
+                {"code": "completed", "label": "Terminé"},
+                {"code": "in_progress", "label": "En cours"},
+            ]
             s = call(when(), 200)
             assert len(s["items"]) == 1
             a = s["items"][0]
@@ -400,9 +420,14 @@ def run(args):
             )
             assert all(set(x) == {"start", "status"} for x in history["items"])
             first = call(when(1), 200)
-            assert len(first["items"]) == 25
+            assert len(first["items"]) == 25 and first["nextCursor"]
+            assert all(row["status"] == "booked" for row in first["items"])
+            second = call(when(1) + "&cursor=" + first["nextCursor"], 200)
+            assert second["nextCursor"] is None and len(second["items"]) == 1
+            assert second["items"][0]["status"] == "arrived"
             assert (
-                len(call(when(1) + "&cursor=" + first["nextCursor"], 200)["items"]) == 1
+                len({row["appointmentRef"] for row in first["items"] + second["items"]})
+                == 26
             )
             call(when(2), 503)
             call(when(3), 503)
@@ -488,7 +513,19 @@ def run(args):
     server.shutdown()
     server.server_close()
     details = args.output.parent / "mobile-state.json"
-    details.write_text(js({"profile": args.profile, "checks": checks}))
+    details.write_text(
+        js(
+            {
+                "profile": args.profile,
+                "browserVersion": version,
+                "facilityMode": "multiple"
+                if args.test_facility_selection
+                else "single",
+                "unapprovedSelectionDenied": args.test_facility_selection,
+                "checks": checks,
+            }
+        )
+    )
     args.output.write_text(
         js(
             {

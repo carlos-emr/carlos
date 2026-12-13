@@ -15,6 +15,9 @@ UPDATE program SET facilityId=2 WHERE id=10032;
 INSERT INTO demographic(demographic_no,last_name,first_name,year_of_birth,month_of_birth,date_of_birth,patient_status,chart_no,hin,provider_no,lastUpdateDate)
 VALUES (7217,'Example','Test','1984','02','','AC','CH7217','SYNTHETIC','999998',now()),(7218,'Other','Example','1991','','','AC','EXCLUDED','SYNTHETIC','999998',now());
 INSERT INTO appointment_status (status,description,active) SELECT lpad(seq,2,'0'),'unmapped synthetic',0 FROM seq_1_to_99;
+-- Keep one required active code beyond the legacy first hundred rows.
+SET @last_status_id=(SELECT MAX(id)+1 FROM appointment_status);
+UPDATE appointment_status SET id=@last_status_id WHERE BINARY status='B';
 INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status,notes,reason,billing)
 SELECT '999998',@clinic_today-INTERVAL 1 DAY,'10:00:00','10:14:00',7217,if(seq%2=0,10032,10001),if(seq=1,'H','t'),'excluded','excluded','excluded' FROM seq_1_to_50;
 INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status) VALUES
@@ -33,7 +36,7 @@ INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demogra
 INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status,imported_status)
 VALUES ('999998',@clinic_today+INTERVAL 7 DAY,'09:30:00','09:45:00',7217,10001,'t','synthetic');
 INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status)
-SELECT '999998',@clinic_today+INTERVAL 1 DAY,'10:00:00','10:14:00',7217,10001,'t' FROM seq_1_to_26;
+SELECT '999998',@clinic_today+INTERVAL 1 DAY,'10:00:00','10:14:00',7217,10001,IF(seq=26,'H','t') FROM seq_1_to_26 ORDER BY seq;
 
 -- The legacy appointment page expects these display fields to be initialized.
 UPDATE appointment SET name=IF(demographic_no=0,'','Synthetic visit'), notes=IFNULL(notes,''),

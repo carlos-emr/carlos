@@ -443,7 +443,7 @@ def browser_results(path: Path, check, root=ROOT, *, require_all_selected=False)
     return result
 
 
-def summarize(check, run_dir: Path, exit_code, root=ROOT):
+def summarize(check, run_dir: Path, exit_code, root=ROOT, profile=None):
     kind = check["kind"]
     if kind == "junit":
         summary = junit_results(run_dir / "reports", check)
@@ -484,7 +484,22 @@ def summarize(check, run_dir: Path, exit_code, root=ROOT):
     elif kind == "command":
         summary = {"ready": True}
         if check.get("resultContract"):
-            summary, _ = command_results(check["resultContract"], run_dir, read_json, digest)
+            summary, inputs = command_results(check["resultContract"], run_dir, read_json, digest)
+            if check["id"] == "installed-mobile":
+                if "mobile-state.json" not in inputs:
+                    raise EvidenceError("Missing mobile browser evidence")
+                state = read_json(run_dir / "mobile-state.json")
+                if not isinstance(state, dict) or profile not in ("ON", "BC") or state.get("profile") != profile:
+                    raise EvidenceError("Mobile clinic profile mismatch")
+                multiple = "--test-facility-selection" in check["command"]
+                if (state.get("facilityMode") != ("multiple" if multiple else "single")
+                        or state.get("unapprovedSelectionDenied") is not multiple
+                        or state.get("checks") != summary["assertions"]):
+                    raise EvidenceError("Incomplete mobile facility verification")
+                version = state.get("browserVersion")
+                if not isinstance(version, str):
+                    raise EvidenceError("Missing mobile browser version")
+                require_locked_chromium({version}, root)
         if check["id"] == "scope-inventory":
             report = read_json(run_dir / "scope.json")
             if report.get("schemaVersion") != 1 or report.get("head") != source_identity(root)["commit"]:
@@ -584,7 +599,7 @@ def run_check(plan_path, check_id, evidence: Path, profile, iteration, artifact=
                                             "cancelled": receipt.get("cancelled", False)})
             if check.get('requireClassIdentity'):
                 write_json(run_dir / 'classes.json', production_class_identity(root))
-            receipt["summary"] = summarize(check, run_dir, receipt["exitCode"], root)
+            receipt["summary"] = summarize(check, run_dir, receipt["exitCode"], root, profile)
             if source_identity(root) != source or digest(plan_path) != receipt["planSha256"]:
                 raise EvidenceError("Source or plan changed during execution")
             if artifact is not None and digest(artifact) != receipt["artifactSha256"]:
@@ -698,7 +713,7 @@ def verify(plan_path, evidence: Path, artifact: Path, root=ROOT, *, target_packa
         actual_inputs = {str(p.relative_to(path.parent)) for p in evidence_files(check, path.parent)}
         if actual_inputs != set(input_names):
             raise EvidenceError("Evidence file inventory changed")
-        summary = summarize(check, path.parent, 0, root)
+        summary = summarize(check, path.parent, 0, root, key[1])
         if summary != receipt.get("summary") or not summary.get("ready"):
             raise EvidenceError("Receipt counters disagree with underlying results")
         if check["kind"] == "build" and summary["artifactSha256"] == artifact_hash:
