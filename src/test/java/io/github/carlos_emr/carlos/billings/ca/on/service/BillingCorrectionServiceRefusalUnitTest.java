@@ -75,7 +75,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
     private final BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
     private final LoggedInInfo operator = mock(LoggedInInfo.class);
     private final BillingCorrectionService service = new BillingCorrectionService(payments, headers, extensions,
-            mock(BillingPaymentTypeDao.class), audit, providers, billingServiceDao, org.mockito.Mockito.mock(BillingCorrectionAccess.class));
+            mock(BillingPaymentTypeDao.class), audit, providers, billingServiceDao, org.mockito.Mockito.mock(BillingCorrectionAccessService.class));
     private BillingONCHeader1 bill;
     private MockHttpServletRequest request;
 

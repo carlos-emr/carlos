@@ -83,11 +83,11 @@ public final class WLRemoveFromWaitingList2Action extends ActionSupport {
         ProviderPreference preference = (ProviderPreference) request.getSession()
                 .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
         if (!SpringUtils.getBean(WaitingListAvailabilityService.class)
-                .isSelectable(preference, Integer.parseInt(waitingListId))) {
+                .mutateIfSelectable(preference, Integer.parseInt(waitingListId),
+                        () -> WLWaitingListUtil.removeFromWaitingList(waitingListId, demographicNo))) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
-        WLWaitingListUtil.removeFromWaitingList(waitingListId, demographicNo);
 
         return SUCCESS;
     }

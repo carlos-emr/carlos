@@ -121,7 +121,7 @@ public class BillingCorrectionService {
     private final BillingONRepoDao billRepoDao;
     private final ProviderDao providerDao;
     private final BillingServiceDao billingServiceDao;
-    private final BillingCorrectionAccess correctionAccess;
+    private final BillingCorrectionAccessService correctionAccess;
 
     /**
      * Constructor-injection ctor used by Spring. Public so Struts2's
@@ -134,7 +134,7 @@ public class BillingCorrectionService {
                              BillingPaymentTypeDao billingPaymentTypeDao,
                              BillingONRepoDao billRepoDao,
                              ProviderDao providerDao,
-                             BillingServiceDao billingServiceDao, BillingCorrectionAccess correctionAccess) {
+                             BillingServiceDao billingServiceDao, BillingCorrectionAccessService correctionAccess) {
         this.correctionAccess = correctionAccess;
         this.bPaymentDao = bPaymentDao;
         this.bCh1Dao = bCh1Dao;

@@ -246,6 +246,8 @@ public class ScheduleManagerImpl implements ScheduleManager {
         return appointmentTypeDao.listAll();
     }
 
+    @Override
+    @Transactional
     public void addAppointment(LoggedInInfo loggedInInfo, Security security, Appointment appointment) {
         appointment.setCreatorSecurityId(security.getSecurityNo());
         appointment.setCreator(security.getUserName());

@@ -36,12 +36,11 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingMultisiteContext;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModel;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccess;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnRaService;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.RaDetailDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
@@ -51,7 +50,6 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.RaDetail;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -86,7 +84,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
 @org.springframework.stereotype.Service
 public class BillingOnCorrectionViewModelAssembler {
 
-    private final BillingCorrectionAccess correctionAccess;
+    private final BillingCorrectionAccessService correctionAccess;
     private final ProviderDao providerDao;
     private final SiteDao siteDao;
     private final BillingONCHeader1Dao bCh1Dao;
@@ -96,9 +94,8 @@ public class BillingOnCorrectionViewModelAssembler {
     private final BillingOnLookupService lookupService;
     private final BillingOnRaService raService;
 
-    public BillingOnCorrectionViewModelAssembler(SecurityInfoManager securityInfoManager,
+    public BillingOnCorrectionViewModelAssembler(BillingCorrectionAccessService correctionAccess,
                                      ProviderDao providerDao,
-                                     ProviderSiteDao providerSiteDao,
                                      SiteDao siteDao,
                                      BillingONCHeader1Dao bCh1Dao,
                                      RaDetailDao raDetailDao,
@@ -106,7 +103,7 @@ public class BillingOnCorrectionViewModelAssembler {
                                      BillingOnLookupService lookupService,
                                      BillingOnRaService raService,
                                      BillingOnCorrectionRenderComposer renderContextComposer) {
-        this.correctionAccess = new BillingCorrectionAccess(securityInfoManager, providerDao, providerSiteDao, siteDao);
+        this.correctionAccess = correctionAccess;
         this.providerDao = providerDao;
         this.siteDao = siteDao;
         this.bCh1Dao = bCh1Dao;
@@ -123,7 +120,7 @@ public class BillingOnCorrectionViewModelAssembler {
      * present on the request, the bill-record fields too.
      */
     public BillingOnCorrectionViewModel assemble(HttpServletRequest request, LoggedInInfo loggedInInfo) {
-        BillingCorrectionAccess.Scope access = correctionAccess.resolve(loggedInInfo);
+        BillingCorrectionAccessService.Scope access = correctionAccess.resolve(loggedInInfo);
         String providerNo = access.providerNo();
         Provider userProvider = access.userProvider();
         boolean siteAccessPrivacy = access.siteAccessPrivacy();
@@ -289,7 +286,7 @@ public class BillingOnCorrectionViewModelAssembler {
     private BillRecordContext loadBillRecord(LoggedInInfo loggedInInfo,
                                              HttpServletRequest request,
                                              BillingOnCorrectionViewModel.Builder b,
-                                             BillingCorrectionAccess.Scope access) {
+                                             BillingCorrectionAccessService.Scope access) {
 
         String billNoParam = request.getParameter("billing_no");
         String claimNoParam = request.getParameter("claim_no");

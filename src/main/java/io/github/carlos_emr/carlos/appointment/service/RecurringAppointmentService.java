@@ -53,19 +53,19 @@ public class RecurringAppointmentService {
     @Transactional
     public int apply(LoggedInInfo user, Map<String, String> values, int programId) {
         String requestedId = values.get("appointment_no");
+        boolean deleting = "Group Delete".equals(values.get("groupappt"));
         boolean editsExisting = !"Add Group Appointment".equals(values.get("groupappt"))
                 || (requestedId != null && !requestedId.isBlank());
         if (user == null || !security.hasPrivilege(user, "_appointment", "w", null)
-                || (editsExisting && !security.hasPrivilege(user, "_appointment", "u", null))) {
-            throw new SecurityException("missing required appointment privileges");
+                || (editsExisting && !deleting && !security.hasPrivilege(user, "_appointment", "u", null))) {
+            throw new SecurityException("missing required sec object (_appointment w/u)");
         }
         String operation = values.getOrDefault("groupappt", "");
         if (!Set.of("Add Group Appointment", "Group Update", "Group Cancel", "Group Delete").contains(operation)) {
             throw new IllegalArgumentException("Choose a recurring appointment action.");
         }
-        boolean deleting = "Group Delete".equals(operation);
         if (deleting && !security.hasPrivilege(user, "_appointment", "d", null)) {
-            throw new SecurityException("Missing appointment delete privilege");
+            throw new SecurityException("missing required sec object (_appointment d)");
         }
         String right = deleting ? "d" : "w";
         Appointment template = template(values, programId, user.getLoggedInProviderNo());

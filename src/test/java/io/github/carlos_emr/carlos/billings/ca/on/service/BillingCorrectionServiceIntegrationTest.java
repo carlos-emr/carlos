@@ -134,7 +134,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
 
         service = new BillingCorrectionService(
                 bPaymentDao, bCh1Dao, billExtDao, billingPaymentTypeDao,
-                billRepoDao, providerDao, billingServiceDao, org.mockito.Mockito.mock(BillingCorrectionAccess.class));
+                billRepoDao, providerDao, billingServiceDao, org.mockito.Mockito.mock(BillingCorrectionAccessService.class));
 
         request = new MockHttpServletRequest();
         loggedInInfo = Mockito.mock(LoggedInInfo.class);
@@ -1297,7 +1297,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         postRow(0, "_987A", "1", "");
 
         var realPricingCorrection = new BillingCorrectionService(
-                bPaymentDao, bCh1Dao, billExtDao, billingPaymentTypeDao, billRepoDao, providerDao, scheduleDao, org.mockito.Mockito.mock(BillingCorrectionAccess.class));
+                bPaymentDao, bCh1Dao, billExtDao, billingPaymentTypeDao, billRepoDao, providerDao, scheduleDao, org.mockito.Mockito.mock(BillingCorrectionAccessService.class));
         realPricingCorrection.updateInvoice(loggedInInfo, request);
 
         BillingONCHeader1 saved = reloadWithItems();

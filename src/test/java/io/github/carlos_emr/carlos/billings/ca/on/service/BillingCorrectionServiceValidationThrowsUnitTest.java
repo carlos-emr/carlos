@@ -106,7 +106,7 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
     private BillingCorrectionService newService() {
         return new BillingCorrectionService(
                 bPaymentDao, bCh1Dao, billExtDao, billingPaymentTypeDao,
-                billRepoDao, providerDao, billingServiceDao, org.mockito.Mockito.mock(BillingCorrectionAccess.class));
+                billRepoDao, providerDao, billingServiceDao, org.mockito.Mockito.mock(BillingCorrectionAccessService.class));
     }
 
     @BeforeEach

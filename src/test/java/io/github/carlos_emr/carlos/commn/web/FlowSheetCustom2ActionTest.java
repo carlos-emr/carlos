@@ -103,6 +103,8 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         var action = new FlowSheetCustom2Action();
         org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, action::archiveMod);
         verify(mockFlowSheetCustomizationDao, never()).merge(any());
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, action::revertUpdate);
+        verify(mockFlowSheetCustomizationDao, never()).getPatientLevelCustomizations("synthetic", "42");
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
         assertThat(action.archiveMod()).isEqualTo(ActionSupport.SUCCESS);
         verify(mockFlowSheetCustomizationDao).merge(row);
@@ -300,6 +302,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         addRequestParameter("method", "save");
         addRequestParameter("flowsheet", "diabetes");
         addRequestParameter("demographic", "1");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 1)).thenReturn(true);
 
         String result = executeAction(new FlowSheetCustom2Action());
 
@@ -431,6 +434,8 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         own.setProviderNo("999998");
         own.setMeasurement("WT");
         own.setAction("restore".equals(method) ? FlowSheetCustomization.DELETE : FlowSheetCustomization.UPDATE);
+        when(mockFlowSheetCustomizationService.checkCanArchive(own, null, "999998", "0"))
+                .thenReturn(CascadeCheckResult.allowed());
         when(mockFlowSheetCustomizationDao.getProviderLevelCustomizations("tracker", "999998"))
                 .thenReturn(java.util.List.of(own));
 

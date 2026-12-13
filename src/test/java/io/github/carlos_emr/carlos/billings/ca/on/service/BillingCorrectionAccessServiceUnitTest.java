@@ -12,12 +12,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @Tag("unit")
-class BillingCorrectionAccessUnitTest {
+class BillingCorrectionAccessServiceUnitTest {
     @Test
     void shouldAuthorizeBothStoredAndRequestedSiteAndProvider() {
         var actor = mock(LoggedInInfo.class);
-        var policy = mock(BillingCorrectionAccess.class, CALLS_REAL_METHODS);
-        var scope = new BillingCorrectionAccess.Scope("1", null, false, true, false, true,
+        var policy = mock(BillingCorrectionAccessService.class, CALLS_REAL_METHODS);
+        var scope = new BillingCorrectionAccessService.Scope("1", null, false, true, false, true,
                 Set.of("1", "2"), List.of("North"));
         doReturn(scope).when(policy).resolve(actor);
         var bill = new BillingONCHeader1();

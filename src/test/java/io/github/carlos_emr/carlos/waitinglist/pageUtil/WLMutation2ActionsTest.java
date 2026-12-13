@@ -221,7 +221,10 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListNote", "Needs evening slot");
             mockRequest.setParameter("onListSince", "2026-04-14");
             grantRowWrite(123, true);
-            when(mockWaitingListAvailability.isSelectable(providerPreference, 7)).thenReturn(true);
+            when(mockWaitingListAvailability.mutateIfSelectable(eq(providerPreference), eq(7), any())).thenAnswer(call -> {
+                call.<Runnable>getArgument(2).run();
+                return true;
+            });
 
             String result = new WLAdd2WaitingList2Action().execute();
 
@@ -232,7 +235,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
                 () -> WLWaitingListUtil.add2WaitingList("7", "Needs evening slot", "123", "2026-04-14"));
             verify(mockSecurityInfoManager)
                 .hasPrivilege(mockLoggedInInfo, "_demographic", "w", null);
-            verify(mockWaitingListAvailability).isSelectable(providerPreference, 7);
+            verify(mockWaitingListAvailability).mutateIfSelectable(eq(providerPreference), eq(7), any());
         }
 
         @Test
@@ -244,14 +247,15 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListNote", "Needs evening slot");
             mockRequest.setParameter("onListSince", "2026-04-14");
             grantRowWrite(123, true);
-            when(mockWaitingListAvailability.isSelectable(providerPreference, 7)).thenReturn(false);
+            when(mockWaitingListAvailability.mutateIfSelectable(eq(providerPreference), eq(7), any())).thenReturn(false);
 
             String result = new WLAdd2WaitingList2Action().execute();
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             assertThat(mockResponse.getRedirectedUrl()).isNull();
-            waitingListUtilMock.verifyNoInteractions();
+            waitingListUtilMock.verify(() -> WLWaitingListUtil.noteLengthErrors("Needs evening slot"));
+            waitingListUtilMock.verifyNoMoreInteractions();
         }
 
         @Test
@@ -264,7 +268,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             new WLAdd2WaitingList2Action().execute();
 
             assertThat(mockResponse.getStatus()).isEqualTo(400);
-            verify(mockWaitingListAvailability, never()).isSelectable(any(), anyInt());
+            verify(mockWaitingListAvailability, never()).mutateIfSelectable(any(), anyInt(), any());
         }
     }
 
@@ -365,7 +369,10 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("demographicNo", "321");
             grantRowWrite(321, true);
             mockRequest.getSession().setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, providerPreference);
-            when(mockWaitingListAvailability.isSelectable(providerPreference, 9)).thenReturn(true);
+            when(mockWaitingListAvailability.mutateIfSelectable(eq(providerPreference), eq(9), any())).thenAnswer(call -> {
+                call.<Runnable>getArgument(2).run();
+                return true;
+            });
 
             String result = new WLRemoveFromWaitingList2Action().execute();
 

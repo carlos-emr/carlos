@@ -182,6 +182,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         assertThat(service.apply(user, values, 10016)).isEqualTo(3);
         assertThat(rows()).allSatisfy(a -> assertThat(a.getStatus()).isEqualTo("C"));
         values.put("groupappt", "Group Delete");
+        when(security.hasPrivilege(user, "_appointment", "u", null)).thenReturn(false);
         assertThat(service.apply(user, values, 10016)).isEqualTo(3);
         assertThat(rows()).isEmpty();
         Number count = (Number) em.createNativeQuery("SELECT COUNT(*) FROM appointmentArchive WHERE notes='PW_RECURRENCE_INTEGRATION'").getSingleResult();

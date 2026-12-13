@@ -25,7 +25,7 @@ class AppointmentGroupAccessUnitTest {
         var actor = mock(LoggedInInfo.class);
         var policy = mock(SecurityInfoManager.class);
         when(policy.hasPrivilege(actor, "_appointment", "w", null)).thenReturn(true);
-        when(policy.hasPrivilege(actor, "_appointment", "u", null)).thenReturn(true);
+        when(policy.hasPrivilege(actor, "_appointment", "u", null)).thenReturn(false);
         assertThrows(SecurityException.class, () -> AppointmentGroupAccess.requireSelection(request, actor, policy, db));
         verifyNoInteractions(db);
         when(policy.hasPrivilege(actor, "_appointment", "d", null)).thenReturn(true);

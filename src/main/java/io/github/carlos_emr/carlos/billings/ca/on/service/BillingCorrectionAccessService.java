@@ -16,18 +16,18 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 /** Resolves the same site and team restrictions for correction display and locked writes. */
-@Component
-public class BillingCorrectionAccess {
+@Service
+public class BillingCorrectionAccessService {
     private final SecurityInfoManager securityInfoManager;
     private final ProviderDao providerDao;
     private final ProviderSiteDao providerSiteDao;
     private final SiteDao siteDao;
 
     /** Uses the active memberships of the signed-in provider. */
-    public BillingCorrectionAccess(SecurityInfoManager securityInfoManager, ProviderDao providerDao,
+    public BillingCorrectionAccessService(SecurityInfoManager securityInfoManager, ProviderDao providerDao,
                                    ProviderSiteDao providerSiteDao, SiteDao siteDao) {
         this.securityInfoManager = securityInfoManager;
         this.providerDao = providerDao;

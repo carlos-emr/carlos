@@ -220,6 +220,8 @@
                         request, io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
                         SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), appointmentDao);
             } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+                groupTxManager.rollback(groupTx);
+                groupTxEnded = true;
                 response.sendError(403);
                 return;
             }

@@ -272,7 +272,7 @@ class BillingCorrectionSettlementTransactionIntegrationTest extends CarlosTestBa
         provider.setRmaNo("0001");
         when(providers.getProvider("999998")).thenReturn(provider);
         BillingCorrectionService target = new BillingCorrectionService(paymentDao, headers, extensionDao,
-                paymentTypes, mock(BillingONRepoDao.class), providers, mock(BillingServiceDao.class), org.mockito.Mockito.mock(BillingCorrectionAccess.class));
+                paymentTypes, mock(BillingONRepoDao.class), providers, mock(BillingServiceDao.class), org.mockito.Mockito.mock(BillingCorrectionAccessService.class));
         TransactionInterceptor transactions = new TransactionInterceptor();
         transactions.setTransactionManager(transactionManager);
         transactions.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());

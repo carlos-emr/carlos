@@ -92,13 +92,6 @@ public final class WLAdd2WaitingList2Action extends ActionSupport {
         }
         ProviderPreference providerPreference = (ProviderPreference) request.getSession()
                 .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
-        if (!SpringUtils.getBean(WaitingListAvailabilityService.class)
-                .isSelectable(providerPreference, Integer.parseInt(listId))) {
-            response.sendError(HttpServletResponse.SC_CONFLICT,
-                    "The selected waiting list is no longer available. Reload the patient record and choose a current list.");
-            return NONE;
-        }
-
         // The Master Record save checks the note before it posts here; a direct POST is checked
         // here, so a longer note is refused rather than cut at the column (#6141).
         List<String> noteErrors = WLWaitingListUtil.noteLengthErrors(waitingListNote);
@@ -107,7 +100,13 @@ public final class WLAdd2WaitingList2Action extends ActionSupport {
             return NONE;
         }
 
-        WLWaitingListUtil.add2WaitingList(listId, waitingListNote, demographicNo, onListSince);
+        if (!SpringUtils.getBean(WaitingListAvailabilityService.class).mutateIfSelectable(
+                providerPreference, Integer.parseInt(listId),
+                () -> WLWaitingListUtil.add2WaitingList(listId, waitingListNote, demographicNo, onListSince))) {
+            response.sendError(HttpServletResponse.SC_CONFLICT,
+                    "The selected waiting list is no longer available. Reload the patient record and choose a current list.");
+            return NONE;
+        }
 
         response.sendRedirect(request.getContextPath()
                 + "/demographic/DemographicEdit?demographic_no=" + Encode.forUriComponent(demographicNo));

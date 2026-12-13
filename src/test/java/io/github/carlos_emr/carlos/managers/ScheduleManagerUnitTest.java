@@ -92,6 +92,16 @@ import static org.mockito.Mockito.*;
 @Tag("schedule")
 public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
 
+    @org.junit.jupiter.api.Test
+    void shouldKeepTheAppointmentInsertAndSynchronousAuditInOneTransaction() throws Exception {
+        var method = ScheduleManagerImpl.class.getMethod("addAppointment",
+                io.github.carlos_emr.carlos.utility.LoggedInInfo.class, Security.class, Appointment.class);
+        var transactions = new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource();
+        var contract = transactions.getTransactionAttribute(method, ScheduleManagerImpl.class);
+        org.junit.jupiter.api.Assertions.assertNotNull(contract);
+        org.junit.jupiter.api.Assertions.assertTrue(contract.rollbackOn(new IllegalStateException("audit failed")));
+    }
+
     @Mock
     private OscarAppointmentDao mockOscarAppointmentDao;
 

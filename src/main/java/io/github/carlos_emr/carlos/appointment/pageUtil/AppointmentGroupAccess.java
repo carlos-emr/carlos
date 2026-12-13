@@ -19,9 +19,9 @@ public final class AppointmentGroupAccess {
         boolean adding = "Add Group Appointment".equals(action);
         boolean deleting = "Group Delete".equals(action);
         if (actor == null || !security.hasPrivilege(actor, "_appointment", "w", null)
-                || (!adding && !security.hasPrivilege(actor, "_appointment", "u", null))
+                || (!adding && !deleting && !security.hasPrivilege(actor, "_appointment", "u", null))
                 || (deleting && !security.hasPrivilege(actor, "_appointment", "d", null))) {
-            throw new SecurityException("Missing group appointment privilege");
+            throw new SecurityException("missing required sec object (_appointment)");
         }
         String patient = request.getParameter("demographic_no");
         if ((adding || "Group Update".equals(action)) && patient != null && !patient.isBlank()) {
