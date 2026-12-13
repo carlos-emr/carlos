@@ -990,5 +990,17 @@
         "observed": "Failed on the preceding implementation because the DAO was never called. All four startup tests and the 49-case mobile and account revocation run passed after moving the path lookup into the guarded block."
       }
     ]
+  },
+  "readAudit": {
+    "base": "5891fb7417507f8c715008f2c52931c8ce9bed2e",
+    "candidate": "b1aa2761446fd8532fab1c66d090b6240eb6e0e0",
+    "checks": [
+      {
+        "test": "MobileClinicalUnitTest and MobileProtocolUnitTest",
+        "configuration": "Authenticated requests with absent scopes, a clinical suspension, a simulated permission database failure or unavailable audit storage. Profile request signed by an ephemeral synthetic EC key.",
+        "expected": "Record denied or unavailable reads independently. Return 403 for insufficient scope after audit. Withhold the result and return 503 if the required audit fails. No website session.",
+        "observed": "The BC pilot on b962e4e7346 returned 403 on narrowed grants but had no matching denial records. Before the change, two assertions failed and one Mockito verification reported mismatched audit arguments. After the change, all 12 cases passed. The wider 50-case mobile and account revocation run passed without skips."
+      }
+    ]
   }
 }
