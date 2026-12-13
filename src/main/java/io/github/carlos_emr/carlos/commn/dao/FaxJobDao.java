@@ -63,9 +63,10 @@ public interface FaxJobDao extends AbstractDao<FaxJob> {
      * Claims a queued fax in a separate transaction before contacting the provider.
      * @param id local fax identifier from the queue scan
      * @param faxLine sending account number
+     * @param accountUser access ID of the account about to transmit
      * @return the current outbound job for transmission, or null if no longer available
      */
-    FaxJob claimForSending(int id, String faxLine);
+    FaxJob claimForSending(int id, String faxLine, String accountUser);
 
     /**
      * Cancels an outbound job only while it is still waiting for a sender.

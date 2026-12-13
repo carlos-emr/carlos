@@ -69,6 +69,16 @@ public class FaxConfigDaoImpl extends AbstractDaoImpl<FaxConfig> implements FaxC
                 }
             }
         }
+        if (FaxRouting.downloadsInbox(account, account.getFaxUser())) {
+            var downloaders = entityManager.createQuery(
+                    "select c from FaxConfig c where c.active = true and c.download = true order by c.id", FaxConfig.class)
+                    .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+            for (var owner : downloaders) {
+                if (!owner.getId().equals(account.getId()) && FaxRouting.downloadsInbox(owner, account.getFaxUser())) {
+                    throw new IllegalArgumentException("Fax inbox already assigned. Reload Configure Fax.");
+                }
+            }
+        }
         return super.saveEntity(account);
     }
 

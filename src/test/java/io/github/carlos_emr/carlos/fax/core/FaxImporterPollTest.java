@@ -154,6 +154,18 @@ class FaxImporterPollTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSkipBothLines_whenActiveDownloadersShareAnInbox() throws Exception {
+        var first = createFaxConfig(1, true, true);
+        var second = createFaxConfig(2, true, true);
+        second.setFaxUser(first.getFaxUser());
+        when(faxConfigDao.findAll(null, null)).thenReturn(List.of(first, second));
+
+        faxImporter.poll();
+
+        verify(faxProviderClientFactory, never()).getClient(any());
+    }
+
+    @Test
     @DisplayName("should skip inactive configs when polling")
     void shouldSkipInactiveConfigs_whenPolling() throws FaxProviderException {
         // Given: Two configs, both inactive (active=false)
@@ -627,7 +639,7 @@ class FaxImporterPollTest extends CarlosUnitTestBase {
         when(faxConfigDao.findAll(null, null)).thenReturn(accounts);
         when(faxProviderClientFactory.getClient(active)).thenReturn(faxProviderClient);
         var dir = java.nio.file.Files.createDirectory(faxIncomingDir.resolve("31"));
-        var pending = java.nio.file.Files.writeString(dir.resolve("pending.pdf"), "owned test file");
+        var pending = java.nio.file.Files.writeString(dir.resolve("pending.PdF"), "owned test file");
         java.nio.file.Files.writeString(dir.resolve("fax-tmp-incomplete.pdf"), "incomplete");
         Files.writeString(dir.resolve("notes.txt"), "unrelated");
 

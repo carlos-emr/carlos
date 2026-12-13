@@ -198,7 +198,7 @@ public class FaxSender {
 
     private void dispatch(int id, FaxConfig faxConfig, FaxProviderClient providerClient, String documentDir) {
         FaxClientLog faxClientLog = faxClientLogDao.findClientLogbyFaxId(id);
-        FaxJob faxJob = faxJobDao.claimForSending(id, faxConfig.getFaxNumber());
+        FaxJob faxJob = faxJobDao.claimForSending(id, faxConfig.getFaxNumber(), faxConfig.getFaxUser());
         if (faxJob == null) return;
         STATUS faxStatus = STATUS.ERROR;
         faxJob.setSenderEmail(faxConfig.getSenderEmail());

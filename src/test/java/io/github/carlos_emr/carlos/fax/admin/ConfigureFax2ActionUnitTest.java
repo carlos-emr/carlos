@@ -532,6 +532,27 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectActiveDownloaderForInboxAlreadyUsedOnAnotherLine() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        var first = storedSrfaxAccount(1, "123456", "4165550100");
+        var second = storedSrfaxAccount(4, "123456", "4165550199");
+        second.setActive(true);
+        second.setDownload(true);
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>(List.of(first, second)));
+        when(faxConfigDao.getCountAll()).thenReturn(2);
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("1", "4165550100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+        try (var context = mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
+            assertThat(response.getContentAsString()).contains("inbox already assigned");
+        }
+    }
+
+    @Test
     @DisplayName("should keep a stored account the form did not post when the shown account is saved")
     void shouldKeepAccountsTheFormDidNotPost_whenSavingTheShownAccount() throws Exception {
         setUpCommonMocks();

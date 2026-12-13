@@ -44,6 +44,13 @@ public final class FaxRouting {
         return account != null && storedForms(account.getFaxNumber()).contains(line);
     }
 
+    /** SRFax inbox requests are scoped to the access ID, independent of the line. */
+    public static boolean downloadsInbox(FaxConfig account, String accessId) {
+        return supported(account) && account.isActive() && account.isDownload()
+                && accessId != null && account.getFaxUser() != null
+                && accessId.trim().equals(account.getFaxUser().trim());
+    }
+
     /** Apply the same eligibility rules to toolbar buttons and per-job actions. */
     public static Set<String> activeLines(List<FaxConfig> accounts) {
         return supportedAccounts(accounts).stream().filter(FaxConfig::isActive)

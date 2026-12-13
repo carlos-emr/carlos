@@ -152,6 +152,20 @@ public class FaxConfigDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRejectSecondDownloaderOnDifferentLine_whenInboxIsAlreadyActive() {
+        FaxConfig first = persistFaxConfig("4165550181", true);
+        FaxConfig second = new FaxConfig();
+        second.setFaxNumber("4165550182");
+        second.setFaxUser(first.getFaxUser());
+        second.setActive(true);
+        second.setDownload(true);
+        second.setProviderType(FaxConfig.ProviderType.SRFAX);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> faxConfigDao.saveEntity(second))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("inbox already assigned");
+        assertThat(second.getId()).isNull();
+    }
+
+    @Test
     void shouldReserveBothDomesticForms_whenLegacyAccountUsesCountryCode() {
         FaxConfig retired = persistFaxConfig("14165550181", false);
         retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);

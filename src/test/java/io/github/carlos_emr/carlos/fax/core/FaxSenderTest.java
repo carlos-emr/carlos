@@ -146,7 +146,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
         job.setFax_line("5551234567");
         job.setDestination("5559876543");
         job.setStatus(FaxJob.STATUS.WAITING);
-        when(faxJobDao.claimForSending(eq(id), any(String.class))).thenReturn(job);
+        when(faxJobDao.claimForSending(eq(id), any(String.class), eq("fixture"))).thenReturn(job);
         return job;
     }
 
@@ -262,7 +262,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
             when(faxProviderClient.sendFax(eq(config), eq(first), any(Path.class), any(PhoneNumber.class))).thenAnswer(call -> {
                 // Local cancellation commits after the scan. The scanned object is still WAITING.
-                when(faxJobDao.claimForSending(2, line)).thenReturn(null);
+                when(faxJobDao.claimForSending(2, line, "fixture")).thenReturn(null);
                 FaxJob sent = new FaxJob();
                 sent.setStatus(FaxJob.STATUS.SENT);
                 sent.setJobId(123L);
@@ -272,7 +272,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             faxSender.send();
 
             assertThat(first.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
-            verify(faxJobDao).claimForSending(2, line);
+            verify(faxJobDao).claimForSending(2, line, "fixture");
             verify(faxProviderClient, never()).sendFax(eq(config), eq(second), any(Path.class), any(PhoneNumber.class));
             verify(faxJobDao, never()).merge(second);
             verify(faxClientLogDao, never()).merge(secondLog);
@@ -567,7 +567,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
 
             faxSender.send();
 
-            verify(faxJobDao, never()).claimForSending(eq(30), any());
+            verify(faxJobDao, never()).claimForSending(eq(30), any(), any());
             assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.WAITING);
         }
 
@@ -599,7 +599,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             // When
             faxSender.send();
 
-            verify(faxJobDao, never()).claimForSending(org.mockito.ArgumentMatchers.anyInt(), eq("5550001111"));
+            verify(faxJobDao, never()).claimForSending(org.mockito.ArgumentMatchers.anyInt(), eq("5550001111"), any());
             // Then: Second account processed normally despite first failing
             assertThat(goodJob.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
             assertThat(goodJob.getJobId()).isEqualTo(999L);
@@ -619,7 +619,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
 
             faxSender.send();
 
-            verify(faxJobDao, never()).claimForSending(19, "5550001111");
+            verify(faxJobDao, never()).claimForSending(19, "5550001111", "fixture");
             verify(faxJobDao).getReadyToSendFaxes("5550001111");
         }
     }

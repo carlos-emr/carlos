@@ -203,9 +203,17 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public FaxJob claimForSending(int id, String faxLine) {
+    public FaxJob claimForSending(int id, String faxLine, String accountUser) {
         FaxJob job = lockWaiting(id, faxLine);
         if (job == null) return null;
+
+        // A line may have been reassigned since the document was queued. Never hand
+        // the document to a different account, even if the queue scan predates the change.
+        if (accountUser == null || accountUser.isBlank() || !accountUser.equals(job.getUser())) {
+            job.setStatus(FaxJob.STATUS.UNKNOWN);
+            job.setStatusString("Sending account changed or missing. Verify the account before resending.");
+            return null;
+        }
 
         // Send a detached copy of the waiting job. Until the provider responds
         // the outcome is unknown. If the process stops here, a later poll must never
