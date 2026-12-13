@@ -647,10 +647,7 @@ public class CaseManagementView2Action extends ActionSupport {
         Collection<CaseManagementNote> localNotes = caseManagementNoteDao.findNotesByDemographicAndIssueCode(demographicNo, checkedCodeList.toArray(new String[0]));
         // Password/unlock flows have been removed, so legacy locked notes remain visible.
 
-        // Only filter if we have a valid program ID
-        if (programId != null && !programId.equals("0") && !programId.isEmpty()) {
-            localNotes = caseManagementMgr.filterNotes(loggedInInfo, loggedInInfo.getLoggedInProviderNo(), localNotes, programId);
-        }
+        localNotes = caseManagementMgr.filterNotes(loggedInInfo, loggedInInfo.getLoggedInProviderNo(), localNotes, programId);
 
         caseManagementMgr.getEditors(localNotes);
 
@@ -781,10 +778,7 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("Filter Notes");
 
         // filter notes based on role and program/providers mappings
-        // Only filter if we have a valid program ID
-        if (programId != null && !programId.equals("0") && !programId.isEmpty()) {
-            notes = caseManagementMgr.filterNotes(loggedInInfo, loggedInInfo.getLoggedInProviderNo(), notes, programId);
-        }
+        notes = caseManagementMgr.filterNotes(loggedInInfo, loggedInInfo.getLoggedInProviderNo(), notes, programId);
         logger.debug("FILTER NOTES {}", System.currentTimeMillis() - startTime);
 
         // apply providers filter
@@ -1113,8 +1107,7 @@ public class CaseManagementView2Action extends ActionSupport {
             if (!canExpandGroupNote(loggedInInfo, Integer.parseInt(patient), note)) {
                 throw new SecurityException("Note patient context mismatch");
             }
-        } else if (programId != null && !"0".equals(programId)
-                && caseManagementMgr.filterNotes(loggedInInfo, providerNo,
+        } else if (caseManagementMgr.filterNotes(loggedInInfo, providerNo,
                 List.of(note), programId).isEmpty()) {
             throw new SecurityException("Note access denied");
         }
@@ -1207,6 +1200,10 @@ public class CaseManagementView2Action extends ActionSupport {
             }
         }
 
+        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)
+                && !caseManagementMgr.isClientReferredInProgramDomain(providerNo, demoNo)) {
+            throw new SecurityException("Patient program domain access denied");
+        }
         // set save url to be used by ajax editor
         String identUrl = request.getQueryString();
         request.setAttribute("identUrl", identUrl);
@@ -1259,11 +1256,7 @@ public class CaseManagementView2Action extends ActionSupport {
             programId = "0";
         }
 
-        // Only filter notes if we have a valid program ID
-        // When programId is "0", skip filtering to show all notes
-        if (!programId.equals("0")) {
-            notes = caseManagementMgr.filterNotes(loggedInInfo, providerNo, notes, programId);
-        }
+        notes = caseManagementMgr.filterNotes(loggedInInfo, providerNo, notes, programId);
         this.caseManagementMgr.getEditors(notes);
 
         List<CaseManagementNoteExt> lcme = new ArrayList<CaseManagementNoteExt>();
@@ -1375,6 +1368,12 @@ public class CaseManagementView2Action extends ActionSupport {
         if (demoNo == null) {
             return NONE;
         }
+        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_casemgmt.notes", "r");
+        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)
+                && !caseManagementMgr.isClientReferredInProgramDomain(providerNo, demoNo)) {
+            throw new SecurityException("Patient program domain access denied");
+        }
         CaseManagementSearchBean searchBean = new CaseManagementSearchBean(demoNo);
         searchBean.setSearchEncounterType(this.getSearchEncounterType());
         searchBean.setSearchEndDate(this.getSearchEndDate());
@@ -1387,13 +1386,8 @@ public class CaseManagementView2Action extends ActionSupport {
         // Password/unlock flows have been removed, so legacy locked notes remain visible.
         Collection<CaseManagementNote> filtered1 = results;
         
-        // Only filter if we have a valid program ID
-        List<CaseManagementNote> filteredResults;
-        if (programId != null && !programId.equals("0") && !programId.isEmpty()) {
-            filteredResults = caseManagementMgr.filterNotes(loggedInInfo, providerNo, filtered1, programId);
-        } else {
-            filteredResults = new ArrayList<CaseManagementNote>(filtered1);
-        }
+        List<CaseManagementNote> filteredResults =
+                caseManagementMgr.filterNotes(loggedInInfo, providerNo, filtered1, programId);
 
         List<CaseManagementNote> sortedResults = sortNotes_old(filteredResults, this.getNote_sort());
         request.setAttribute("search_results", sortedResults);

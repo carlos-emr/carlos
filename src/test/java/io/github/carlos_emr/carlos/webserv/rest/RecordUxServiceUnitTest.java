@@ -268,7 +268,7 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"blank", "forged", "ambiguous", "foreign"})
     void shouldRefuseBeforeReturningAStream_whenThePrintChartContextIsInvalid(String invalid) {
         grantPrintRead();
-        CaseManagementManager manager = createAndRegisterMock(CaseManagementManager.class);
+        CaseManagementManager manager = printManager;
         PreventionManager preventions = createAndRegisterMock(PreventionManager.class);
         AllergyDao allergies = createAndRegisterMock(AllergyDao.class);
         RetainedDraft retained = retainedDraft();
@@ -299,7 +299,9 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
                     assertThat(thrown.getCause().getCause()).isInstanceOf(SecurityException.class);
                 });
 
-        verifyNoInteractions(manager, preventions, allergies);
+        verify(manager).isClientInProgramDomain(any(), eq(DEMOGRAPHIC_NO.toString()));
+        org.mockito.Mockito.verifyNoMoreInteractions(manager);
+        verifyNoInteractions(preventions, allergies);
         assertRetainedDraft(retained);
     }
 
@@ -336,6 +338,7 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
         assertThat(service.print(DEMOGRAPHIC_NO,
                 "{\"printType\":\"selected\",\"selectedList\":[\"501\"]}", retained.request())).isNotNull();
 
+        verify(manager).isClientInProgramDomain(any(), eq(DEMOGRAPHIC_NO.toString()));
         verify(manager).getNote("501");
         verify(manager).filterNotes(eq(loggedInInfo), any(), eq(List.of(selected)), eq("7"));
         verifyNoMoreInteractions(manager);
@@ -537,7 +540,7 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     /** Grants the print reads and serves note 501 to the chart's program 7, which shows {@code readable}. */
     private CaseManagementManager selectNote(List<CaseManagementNote> readable) {
         grantPrintRead();
-        CaseManagementManager manager = createAndRegisterMock(CaseManagementManager.class);
+        CaseManagementManager manager = printManager;
         CaseManagementNote selected = readable.isEmpty() ? selectedNote() : readable.getFirst();
         when(manager.getNote("501")).thenReturn(selected);
         when(manager.filterNotes(eq(loggedInInfo), any(), any(), eq("7"))).thenReturn(readable);
@@ -553,7 +556,11 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
         return note;
     }
 
+    private CaseManagementManager printManager;
+
     private void grantPrintRead() {
+        printManager = createAndRegisterMock(CaseManagementManager.class);
+        lenient().when(printManager.isClientInProgramDomain(any(), eq(DEMOGRAPHIC_NO.toString()))).thenReturn(true);
         for (String module : new String[]{"_demographic", "_eChart", "_casemgmt.notes"}) {
             when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, module, "r", DEMOGRAPHIC_NO)).thenReturn(true);
         }

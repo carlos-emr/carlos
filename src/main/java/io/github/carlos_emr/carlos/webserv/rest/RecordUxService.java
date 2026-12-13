@@ -67,6 +67,7 @@ import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.PreferenceManager;
 import io.github.carlos_emr.carlos.managers.PreferenceManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -626,6 +627,12 @@ public class RecordUxService extends AbstractServiceImpl {
         }
         if (!securityInfoManager.isAllowedAccessToPatientRecord(login, demographicNo)) {
             throw new ForbiddenException("Patient record access denied");
+        }
+        CaseManagementManager manager = SpringUtils.getBean(CaseManagementManager.class);
+        String provider = login.getLoggedInProviderNo();
+        if (!manager.isClientInProgramDomain(provider, demographicNo.toString())
+                && !manager.isClientReferredInProgramDomain(provider, demographicNo.toString())) {
+            throw new ForbiddenException("Patient program domain access denied");
         }
     }
 

@@ -114,6 +114,9 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         note.setNote("Owned note <text>\n患者");
         when(manager.getNote("51")).thenReturn(note);
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
+        when(manager.filterNotes(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyCollection(), org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(call -> new java.util.ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
     }
 
     private MockHttpServletRequest requestFor(String patient) {
@@ -322,6 +325,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("noteStr")).isEqualTo(note.getNote());
         verify(manager).isClientInProgramDomain("4249", "101");
         verify(manager).getNote("51");
+        verify(manager).filterNotes(user, "4249", List.of(note), program);
         verifyNoMoreInteractions(manager);
     }
 

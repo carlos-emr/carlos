@@ -113,6 +113,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         when(permissions.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
         injectDependency(action, "securityInfoManager", permissions);
         manager = mock(CaseManagementManager.class);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         action.caseManagementMgr = manager;
         locks = mock(CasemgmtNoteLockDao.class);
         injectDependency(action, "casemgmtNoteLockDao", locks);
@@ -136,7 +137,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         note.setHistory("Original FAKE note");
         note.setObservation_date(STORED_DATE);
         when(manager.getNote("501")).thenReturn(note);
-        when(manager.filterNotes(any(), anyString(), anyCollection(), eq("7"))).thenAnswer(call ->
+        when(manager.filterNotes(any(), anyString(), anyCollection(), org.mockito.ArgumentMatchers.nullable(String.class))).thenAnswer(call ->
                 new ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
         form = new CaseManagementEntryFormBean();
         form.setCaseNote(note);

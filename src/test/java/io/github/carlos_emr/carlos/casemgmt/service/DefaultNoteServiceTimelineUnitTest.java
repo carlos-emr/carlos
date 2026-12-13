@@ -63,6 +63,10 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     private final CaseManagementIssueNotesDao issues = mock(CaseManagementIssueNotesDao.class);
     private final BillingONCHeader1Dao billing = mock(BillingONCHeader1Dao.class);
     private final GroupNoteDao groups = mock(GroupNoteDao.class);
+    private final io.github.carlos_emr.carlos.managers.SecurityInfoManager security =
+            mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+    private final io.github.carlos_emr.carlos.PMmodule.model.SecUserRole readerRole =
+            new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
     private final NoteSelectionCriteria criteria = new NoteSelectionCriteria();
     private final List<Map<String, Object>> metadata = new ArrayList<>();
     private final Map<Long, CaseManagementNote> bodies = new LinkedHashMap<>();
@@ -93,6 +97,21 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         });
         ReflectionTestUtils.setField(service, "caseManagementNoteDao", notes);
         ReflectionTestUtils.setField(service, "groupNoteDao", groups);
+        ReflectionTestUtils.setField(service, "securityInfoManager", security);
+        when(security.hasPrivilege(user, "_eform", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(user, "_billing", "r", "101")).thenReturn(true);
+        var roles = mock(io.github.carlos_emr.carlos.services.security.RolesManager.class);
+        var reader = mock(io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao.class);
+        ReflectionTestUtils.setField(service, "rolesManager", roles);
+        ReflectionTestUtils.setField(service, "secUserRoleDao", reader);
+        readerRole.setRoleName("doctor");
+        readerRole.setActive(true);
+        var reporter = new io.github.carlos_emr.carlos.model.security.Secrole();
+        reporter.setRoleName("doctor");
+        when(roles.getRole("1")).thenReturn(reporter);
+        when(reader.getUserRoles(PROVIDER)).thenReturn(List.of(readerRole));
+        when(manager.filterNotes(eq(user), eq(PROVIDER), anyCollection(), eq("1")))
+                .thenAnswer(call -> new ArrayList<>(call.<Collection<CaseManagementNote>>getArgument(2)));
         ReflectionTestUtils.setField(service, "caseManagementManager", manager);
         ReflectionTestUtils.setField(service, "billingONCHeader1Dao", billing);
         ReflectionTestUtils.setField(service, "cmeIssueNotesDao", issues);
@@ -128,6 +147,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         body.setId((long) id);
         body.setUuid(uuid);
         body.setProviderNo(provider);
+        body.setReporter_caisi_role("1");
         body.setNote("Synthetic note " + id);
         body.setObservation_date(observed);
         body.setDemographic_no("101");
@@ -220,6 +240,17 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSkipInvoicesAndEforms_whenModuleAccessIsRefused() {
+        province = "ON";
+        when(security.hasPrivilege(user, "_eform", "r", "101")).thenReturn(false);
+        when(security.hasPrivilege(user, "_billing", "r", "101")).thenReturn(false);
+        eforms.add(new HashMap<>());
+        assertThat(select().getNotes()).isEmpty();
+        verify(billing, never()).getInvoicesMeta(PATIENT);
+        verify(billing, never()).getInvoicesByIds(anyList());
+    }
+
+    @Test
     void shouldRecheckGroupAccessAndKeepTheSharedNoteReadOnly_onEveryRequest() {
         var local = addLocal(11, "shared", TIE, PROVIDER, 1);
         metadata.clear();
@@ -229,6 +260,8 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         when(user.getCurrentFacility()).thenReturn(facility);
         var link = new GroupNoteLink();
         link.setNoteId(11);
+        link.setDemographicNo(PATIENT);
+        link.setActive(true);
         link.setCreated(TIE);
         when(groups.findLinksByDemographic(PATIENT)).thenReturn(List.of(link));
         var result = select().getNotes();
@@ -236,6 +269,9 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         assertThat(result.get(0).isGroupNote()).isTrue();
         assertThat(result.get(0).isReadOnly()).isTrue();
         assertThat(result.get(0).getLocation()).isEqualTo("707");
+        readerRole.setActive(false);
+        assertThat(select().getNotes()).isEmpty();
+        readerRole.setActive(true);
         facility.setEnableGroupNotes(false);
         assertThat(select().getNotes()).isEmpty();
     }
@@ -305,6 +341,8 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         when(user.getCurrentFacility()).thenReturn(facility);
         var link = new GroupNoteLink();
         link.setNoteId(11);
+        link.setDemographicNo(PATIENT);
+        link.setActive(true);
         link.setCreated(TIE);
         when(groups.findLinksByDemographic(PATIENT)).thenReturn(List.of(link));
         when(notes.getNotes(List.of(11L))).thenAnswer(call -> new ArrayList<>(bodies.values()));

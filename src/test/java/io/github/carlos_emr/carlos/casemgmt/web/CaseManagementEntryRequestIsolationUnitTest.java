@@ -221,6 +221,8 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"save", "submitChangeDiagnosis"})
     void shouldPrepareRequestOwnedBillingAfterSaveOrDiagnosisDispatchReturnsView(String method) throws Exception {
         List<MockHttpServletRequest> completedRequests = new ArrayList<>();
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(manager.isClientInProgramDomain("999998", "202")).thenReturn(true);
         try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             for (String patient : new String[]{"101", "202"}) {
@@ -250,6 +252,8 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         if (method.equals("save")) {
             verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", "7");
             verify(manager).hasAccessRight("note-read-only", "access", "999998", "202", "7");
+            verify(manager).isClientInProgramDomain("999998", "101");
+            verify(manager).isClientInProgramDomain("999998", "202");
             verifyNoMoreInteractions(manager);
         } else {
             verifyNoInteractions(manager);
@@ -722,7 +726,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
-        when(manager.filterNotes(login, "999998", List.of(original), expectedProgram)).thenReturn(List.of(original));
+        when(manager.filterNotes(login, "999998", List.of(original), captured ? expectedProgram : null)).thenReturn(List.of(original));
 
         try (var props = mockStatic(CarlosProperties.class);
              var _ = mockConstruction(CaseManagementView2Action.class)) {

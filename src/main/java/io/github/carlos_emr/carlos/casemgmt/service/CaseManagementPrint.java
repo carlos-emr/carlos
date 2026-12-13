@@ -72,6 +72,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreator;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -383,25 +385,13 @@ public class CaseManagementPrint {
                     allCppIds.add(entry.getId());
                     allCppEntries.add(entry);
                 }
-                // The CPP sections print only what the program filter lets this reader read.
-                tmpNotes = readableNotes(loggedInInfo, patientCppEntries, program);
-                issueNotes = new ArrayList<>();
-                for (CaseManagementNote tmpNote : tmpNotes) {
-                    if (!tmpNote.isLocked() && !tmpNote.isArchived()) {
-                        List<CaseManagementNoteExt> exts = caseManagementMgr.getExtByNote(tmpNote.getId());
-                        boolean exclude = false;
-                        for (CaseManagementNoteExt ext : exts) {
-                            if (ext.getKeyVal().equals("Hide Cpp")) {
-                                if (ext.getValue().equals("1")) {
-                                    exclude = true;
-                                }
-                            }
-                        }
-                        if (!exclude) {
-                            issueNotes.add(tmpNote);
-                        }
-                    }
+                if (!CaseManagementView2Action.canReadIssueCode(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, demono, issueCode)) {
+                    notes.removeIf(note -> patientCppEntries.stream().anyMatch(entry -> entry.getId().equals(note.getId())
+                            || (entry.getUuid() != null && !entry.getUuid().isBlank() && entry.getUuid().equals(note.getUuid()))));
+                    continue;
                 }
+                tmpNotes = readableNotes(loggedInInfo, patientCppEntries, program);
+                issueNotes = tmpNotes.stream().filter(this::visibleCppEntry).collect(Collectors.toCollection(ArrayList::new));
                 cpp.put(issueCode, issueNotes);
             }
             // CPP notes already rendered in their sections must not repeat in the notes body.
@@ -433,11 +423,13 @@ public class CaseManagementPrint {
             if (cpp == null) {
                 List<Issue> issues = caseManagementMgr.getIssueInfoByCode(providerNo, "OMeds");
                 String[] issueIds = getIssueIds(issues); // new String[issues.size()];
-                othermeds = readableNotes(loggedInInfo, caseManagementMgr.getNotes(demono, issueIds), program);
-                // Rx-only printing renders Other Meds here, so omit those notes from the body.
-                Set<Long> printedMedicationIds = othermeds.stream().map(CaseManagementNote::getId)
-                        .collect(Collectors.toSet());
-                notes.removeIf(note -> printedMedicationIds.contains(note.getId()));
+                List<CaseManagementNote> medicationEntries = caseManagementMgr.getNotes(demono, issueIds);
+                if (CaseManagementView2Action.canReadIssueCode(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, demono, "OMeds")) {
+                    othermeds = readableNotes(loggedInInfo, medicationEntries, program).stream()
+                            .filter(this::visibleCppEntry).toList();
+                }
+                Set<Long> medicationIds = medicationEntries.stream().map(CaseManagementNote::getId).collect(Collectors.toSet());
+                notes.removeIf(note -> medicationIds.contains(note.getId()));
             }
             // When CPP is selected, it already renders Other Meds; Rx prints prescriptions only.
         }
@@ -483,18 +475,12 @@ public class CaseManagementPrint {
             }
             printer.printNotes(notes);
 
-            /* check extensions */
-            Enumeration<String> e = request.getParameterNames();
-            while (e.hasMoreElements()) {
-                String name = e.nextElement();
-                if (name.startsWith("extPrint")) {
-                    if (request.getParameter(name).equals("true")) {
-                        ExtPrint printBean = (ExtPrint) SpringUtils.getBean(name);
-                        if (printBean != null) {
-                            printBean.printExt(printer, request);
-                        }
-                    }
+            if ("true".equals(request.getParameter("extPrintMeasurements"))) {
+                if (!SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(loggedInInfo, "_measurement", "r", demono)) {
+                    throw new NoteAccessDeniedException();
                 }
+                ExtPrint measurements = (ExtPrint) SpringUtils.getBean("extPrintMeasurements");
+                measurements.printExt(printer, request);
             }
             printer.finish();
 
@@ -659,6 +645,11 @@ public class CaseManagementPrint {
             throw new NoteAccessDeniedException();
         }
         return readable;
+    }
+
+    private boolean visibleCppEntry(CaseManagementNote note) {
+        return !note.isLocked() && !note.isArchived() && caseManagementMgr.getExtByNote(note.getId()).stream()
+                .noneMatch(ext -> "Hide Cpp".equals(ext.getKeyVal()) && "1".equals(ext.getValue()));
     }
 
     /** Uses the same note visibility policy as the chart timeline. */

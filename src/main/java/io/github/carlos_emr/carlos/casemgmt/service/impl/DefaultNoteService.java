@@ -58,6 +58,9 @@ import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayNonNote;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.services.security.RolesManager;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -85,6 +88,15 @@ public class DefaultNoteService implements NoteService {
 
     @Autowired
     private GroupNoteDao groupNoteDao;
+
+    @Autowired
+    private SecurityInfoManager securityInfoManager;
+
+    @Autowired
+    private RolesManager rolesManager;
+
+    @Autowired
+    private SecUserRoleDao secUserRoleDao;
 
     @Autowired
     private BillingONCHeader1Dao billingONCHeader1Dao;
@@ -134,13 +146,16 @@ public class DefaultNoteService implements NoteService {
         intTime = System.currentTimeMillis();
 
         List<GroupNoteLink> groupNotesInfo = this.getGroupNoteIds(loggedInInfo, demographicId);
+        Map<Long, CaseManagementNote> visibleGroups = visibleGroupNotes(loggedInInfo, criteria.getProgramId(), groupNotesInfo);
         if (groupNotesInfo != null) {
             for (GroupNoteLink note : groupNotesInfo) {
+                if (note.getNoteId() == null || !visibleGroups.containsKey(note.getNoteId().longValue())) {
+                    continue;
+                }
                 EChartNoteEntry e = new EChartNoteEntry();
                 e.setId(note.getNoteId());
                 e.setDate(note.getCreated());
-                // e.setProviderNo(note.get);
-                // e.setRoleId(roleId)
+                e.setRole(visibleGroups.get(note.getNoteId().longValue()).getReporter_caisi_role());
                 e.setType("group_note");
                 entries.add(e);
             }
@@ -152,7 +167,9 @@ public class DefaultNoteService implements NoteService {
         }
         intTime = System.currentTimeMillis();
 
-        ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEFormsNoData(loggedInInfo, demoNo);
+        ArrayList<HashMap<String, ? extends Object>> eForms =
+                securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", demoNo)
+                        ? EFormUtil.listPatientEFormsNoData(loggedInInfo, demoNo) : new ArrayList<>();
         for (HashMap<String, ? extends Object> eform : eForms) {
             EChartNoteEntry e = new EChartNoteEntry();
             e.setId(eform.get("fdid"));
@@ -186,7 +203,8 @@ public class DefaultNoteService implements NoteService {
         intTime = System.currentTimeMillis();
 
         List<Map<String, Object>> bills = null;
-        if (CarlosProperties.getInstance().getProperty("billregion", "").equalsIgnoreCase("ON")) {
+        if (CarlosProperties.getInstance().getProperty("billregion", "").equalsIgnoreCase("ON")
+                && securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", demoNo)) {
             bills = billingONCHeader1Dao.getInvoicesMeta(Integer.parseInt(demoNo));
             for (Map<String, Object> h1 : bills) {
                 EChartNoteEntry e = new EChartNoteEntry();
@@ -235,7 +253,6 @@ public class DefaultNoteService implements NoteService {
                 "FILTER NOTES (CAISI) " + (System.currentTimeMillis() - intTime) + "ms entries size " + entries.size());
         intTime = System.currentTimeMillis();
 
-        // TODO: role based filter for eforms?
 
         // apply providers filter
         entries = applyProviderFilter(entries, criteria.getProviders());
@@ -296,13 +313,16 @@ public class DefaultNoteService implements NoteService {
             logger.debug("FETCHED " + localNotes.size() + " NOTES IN " + (System.currentTimeMillis() - intTime) + "ms");
             intTime = System.currentTimeMillis();
 
-            List<CaseManagementNote> groupNotes = caseManagementNoteDao.getNotes(groupNoteIds);
+            List<CaseManagementNote> groupNotes = new ArrayList<>();
+            for (Long id : groupNoteIds) {
+                groupNotes.add(visibleGroups.get(id));
+            }
 
             logger.debug("FETCHED " + groupNotes.size() + " GROUP NOTES IN " + (System.currentTimeMillis() - intTime)
                     + "ms");
             intTime = System.currentTimeMillis();
 
-            List<BillingONCHeader1> invoices = billingONCHeader1Dao.getInvoicesByIds(invoiceIds);
+            List<BillingONCHeader1> invoices = invoiceIds.isEmpty() ? List.of() : billingONCHeader1Dao.getInvoicesByIds(invoiceIds);
 
             logger.debug(
                     "FETCHED " + invoices.size() + " INVOICES IN " + (System.currentTimeMillis() - intTime) + "ms");
@@ -438,7 +458,41 @@ public class DefaultNoteService implements NoteService {
             return new ArrayList<GroupNoteLink>();
         }
 
-        return groupNoteDao.findLinksByDemographic(demographicNo);
+        return groupNoteDao.findLinksByDemographic(demographicNo).stream()
+                .filter(link -> link.isActive() && Integer.valueOf(demographicNo).equals(link.getDemographicNo()))
+                .toList();
+    }
+
+    /** Apply the group reader's live role and facility rules before counting or paging entries. */
+    private Map<Long, CaseManagementNote> visibleGroupNotes(LoggedInInfo login, String program, List<GroupNoteLink> links) {
+        if (links == null || links.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = links.stream().map(GroupNoteLink::getNoteId).filter(java.util.Objects::nonNull)
+                .map(Integer::longValue).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        var activeRoles = secUserRoleDao.getUserRoles(login.getLoggedInProviderNo());
+        if (activeRoles == null || activeRoles.isEmpty()) {
+            return Map.of();
+        }
+        List<CaseManagementNote> linked = caseManagementNoteDao.getNotes(ids);
+        if (linked.size() != ids.size() || linked.stream().anyMatch(java.util.Objects::isNull)) {
+            throw new IllegalStateException("Group note selection changed during loading");
+        }
+        Map<Long, CaseManagementNote> visible = new HashMap<>();
+        for (CaseManagementNote note : caseManagementManager.filterNotes(login, login.getLoggedInProviderNo(), linked, program)) {
+            if (note.getReporter_caisi_role() == null) {
+                continue;
+            }
+            var reporter = rolesManager.getRole(note.getReporter_caisi_role());
+            if (reporter != null && reporter.getRoleName() != null && activeRoles.stream()
+                    .anyMatch(role -> role.getActive() && reporter.getRoleName().equals(role.getRoleName()))) {
+                visible.put(note.getId(), note);
+            }
+        }
+        return visible;
     }
 
     private List<EChartNoteEntry> applyProviderFilter(List<EChartNoteEntry> notes, List<String> providerNo) {

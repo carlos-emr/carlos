@@ -118,6 +118,10 @@ class CaseManagementPrintMessengerNotesUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         notes = createAndRegisterMock(CaseManagementManager.class);
+        var security = createAndRegisterMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        org.mockito.Mockito.lenient().when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString(), eq("r"), eq(String.valueOf(PATIENT)))).thenReturn(true);
         createAndRegisterMock(AllergyDao.class);
         createAndRegisterMock(NoteService.class);
         createAndRegisterMock(ProgramManager2.class);

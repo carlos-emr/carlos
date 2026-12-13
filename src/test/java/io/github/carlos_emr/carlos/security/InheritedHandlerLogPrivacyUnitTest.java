@@ -90,6 +90,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(login), anyString(), anyString(), any())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(true);
         prescriptions = createAndRegisterMock(PrescriptionManager.class);
         allergies = createAndRegisterMock(AllergyManager.class);
         notes = createAndRegisterMock(CaseManagementManager.class);
@@ -140,6 +141,38 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
             assertThat(response.getContentAsByteArray()).isEmpty();
             assertPrivateValuesAbsent(capture);
         }
+    }
+
+    @Test
+    void shouldRejectConsultationData_whenPatientRecordIsRestricted() {
+        request.setParameter("method", "fetchLongTermMedications");
+        request.setParameter("demographicNo", "101");
+        when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,
+                () -> new ConsultationClinicalData2Action().execute());
+        verifyNoInteractions(prescriptions, allergies, notes);
+    }
+
+    @Test
+    void shouldFilterActiveConsultationNotes_whenNoProgramIsSelected() {
+        request.setParameter("method", "fetchRiskFactors");
+        request.setParameter("demographicNo", "101");
+        when(notes.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        var issue = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
+        issue.setId(18L);
+        issue.setCode("RiskFactors");
+        when(notes.getIssueByCode("RiskFactors")).thenReturn(issue);
+        var note = new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote();
+        note.setNote("synthetic excluded text");
+        when(notes.getActiveNotes(login, "101", new String[]{"18"})).thenReturn(List.of(note));
+        try (var gate = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action.class)) {
+            gate.when(() -> io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action
+                    .canReadIssueCode(security, login, "101", "RiskFactors")).thenReturn(true);
+            new ConsultationClinicalData2Action().execute();
+        }
+        verify(notes).filterNotes(eq(login), eq("999998"), eq(List.of(note)), any());
+        assertThat(new String(response.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8))
+                .contains("RiskFactors").doesNotContain("synthetic excluded text");
     }
 
     @Test

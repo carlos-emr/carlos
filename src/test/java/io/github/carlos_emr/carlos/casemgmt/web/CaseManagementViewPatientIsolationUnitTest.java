@@ -125,6 +125,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(session, user);
         manager = mock(CaseManagementManager.class);
         action.caseManagementMgr = manager;
+        when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         images = mock(ClientImageManager.class);
         action.clientImageMgr = images;
         security = mock(SecurityInfoManager.class);

@@ -46,6 +46,9 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -72,12 +75,38 @@ public class ConsultationClinicalData2Action extends ActionSupport {
     }
 
     
+    private void requireChart(LoggedInInfo login, String patient) {
+        PatientRecordAccess.require(securityInfoManager, login, patient, "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager, login, patient, "_casemgmt.notes", "r");
+        String provider = login.getLoggedInProviderNo();
+        if (!caseManagementManager.isClientInProgramDomain(provider, patient)
+                && !caseManagementManager.isClientReferredInProgramDomain(provider, patient)) {
+            throw new SecurityException("Patient program domain access denied");
+        }
+    }
+
+    private List<CaseManagementNote> visibleNotes(LoggedInInfo login, String patient, Issue issue) {
+        if (issue.getCode() == null
+                || !CaseManagementView2Action.canReadIssueCode(securityInfoManager, login, patient, issue.getCode())) {
+            throw new SecurityException("Clinical section access denied");
+        }
+        String program = ChartProgramContext.resolveForPatient(request, Integer.parseInt(patient));
+        List<CaseManagementNote> notes = caseManagementManager.getActiveNotes(login, patient,
+                new String[]{String.valueOf(issue.getId())});
+        return caseManagementManager.filterNotes(login, login.getLoggedInProviderNo(), notes, program);
+    }
+
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     public String execute() {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_con", "r", null)) {
-            throw new SecurityException("missing required security object _con");
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographicNo"));
+        if (patient == null) {
+            logger.warn("Invalid consultation patient identifier");
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return null;
         }
+        PatientRecordAccess.require(securityInfoManager, login, patient, "_con", "r");
         String method = request.getParameter("method");
         if ("fetchLongTermMedications".equals(method)) {
             return fetchLongTermMedications();
@@ -92,11 +121,12 @@ public class ConsultationClinicalData2Action extends ActionSupport {
     }
 
     @SuppressWarnings("unused")
-    public String fetchMedications() {
+    private String fetchMedications() {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo = request.getParameter("demographicNo");
 
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_rx", "r");
         List<Drug> medications = prescriptionManager.getActiveMedications(loggedInInfo, demographicNo);
 
         if (medications != null) {
@@ -107,7 +137,7 @@ public class ConsultationClinicalData2Action extends ActionSupport {
     }
 
     @SuppressWarnings("unused")
-    public String fetchLongTermMedications() {
+    private String fetchLongTermMedications() {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo = request.getParameter("demographicNo");
@@ -122,6 +152,7 @@ public class ConsultationClinicalData2Action extends ActionSupport {
             logger.warn("fetchLongTermMedications: invalid demographicNo");
             return null;
         }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_rx", "r");
         List<Drug> medications = prescriptionManager.getLongTermDrugs(loggedInInfo, demoId);
 
         if (medications != null) {
@@ -134,10 +165,11 @@ public class ConsultationClinicalData2Action extends ActionSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     @SuppressWarnings("unused")
-    public String fetchAllergies() {
+    private String fetchAllergies() {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo = request.getParameter("demographicNo");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_allergy", "r");
 
         if (demographicNo == null || demographicNo.isBlank()) {
             logger.warn("fetchAllergies called without demographicNo");
@@ -201,12 +233,13 @@ public class ConsultationClinicalData2Action extends ActionSupport {
      */
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String fetchRiskFactors() {
+    private String fetchRiskFactors() {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo = request.getParameter("demographicNo");
         String noteType = "RiskFactors";
 
+        requireChart(loggedInInfo, demographicNo);
         Issue issue = caseManagementManager.getIssueByCode(noteType);
         if (issue == null) {
             ObjectNode emptyJson = objectMapper.createObjectNode();
@@ -220,7 +253,7 @@ public class ConsultationClinicalData2Action extends ActionSupport {
             }
             return null;
         }
-        List<CaseManagementNote> riskFactors = caseManagementManager.getNotes(loggedInInfo, demographicNo, new String[]{issue.getId() + ""});
+        List<CaseManagementNote> riskFactors = visibleNotes(loggedInInfo, demographicNo, issue);
 
         ObjectNode json = objectMapper.createObjectNode();
         json.put("noteType", noteType);
@@ -248,7 +281,7 @@ public class ConsultationClinicalData2Action extends ActionSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     @SuppressWarnings("unused")
-    public String fetchIssueNote() {
+    private String fetchIssueNote() {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String issueType = request.getParameter("issueType");
@@ -264,6 +297,7 @@ public class ConsultationClinicalData2Action extends ActionSupport {
             logger.warn("fetchIssueNote: unrecognised issueType");
             return null;
         }
+        requireChart(loggedInInfo, demographicNo);
         Issue issue = caseManagementManager.getIssueByCode(issueTypeEnum);
 
         if (issue == null) {
@@ -281,7 +315,7 @@ public class ConsultationClinicalData2Action extends ActionSupport {
             return null;
         }
 
-        List<CaseManagementNote> issueNoteList = caseManagementManager.getActiveNotes(loggedInInfo, demographicNo, new String[]{issue.getId() + ""});
+        List<CaseManagementNote> issueNoteList = visibleNotes(loggedInInfo, demographicNo, issue);
 
         ObjectNode json = objectMapper.createObjectNode();
         json.put("noteType", issueTypeEnum.name());

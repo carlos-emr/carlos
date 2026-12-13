@@ -103,6 +103,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         injectDependency(action, "issueDao", issues);
         injectDependency(action, "ticklerManager", ticklers);
         action.caseManagementMgr = mock(CaseManagementManager.class);
+        when(action.caseManagementMgr.isClientInProgramDomain("4249", "101")).thenReturn(true);
     }
 
     static Stream<Arguments> unsafeMethods() {
@@ -456,8 +457,18 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(CaseManagementNoteLinkDAO.class);
     }
 
+    @Test
+    void shouldRejectAnOutOfDomainWrite_beforeRestoringTheEditor() throws Exception {
+        when(action.caseManagementMgr.isClientInProgramDomain("4249", "101")).thenReturn(false);
+        action.ajaxsave();
+        assertThat(action.response.getStatus()).isEqualTo(403);
+        verify(action.caseManagementMgr).isClientReferredInProgramDomain("4249", "101");
+        verifyNoInteractions(notes, ticklers, issues);
+    }
+
     private void verifyOnlyProgramAuthorization(String program) {
         verify(action.caseManagementMgr).hasAccessRight("note-read-only", "access", "4249", "101", program);
+        verify(action.caseManagementMgr).isClientInProgramDomain("4249", "101");
         verifyNoMoreInteractions(action.caseManagementMgr);
     }
 

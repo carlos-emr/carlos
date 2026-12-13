@@ -72,6 +72,9 @@ class CppNoteBlockLoaderUnitTest {
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         security = mock(SecurityInfoManager.class);
         notes = mock(CaseManagementManager.class);
+        when(notes.filterNotes(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyCollection(), org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(call -> new java.util.ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
         roles = mock(ChartSpaceRoleChecks.class);
         when(roles.canReadIssueNotes(info, "RiskFactors", 2)).thenReturn(true);
         Issue issue = new Issue();
@@ -139,12 +142,12 @@ class CppNoteBlockLoaderUnitTest {
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"0", " "})
-    @DisplayName("should not filter by program without one, as the legacy box")
-    void shouldNotFilter_withoutProgram(String program) {
+    @DisplayName("should apply role and facility filtering without an active program")
+    void shouldFilter_withoutProgram(String program) {
         when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(note("a")));
 
         assertThat(load(program).items()).hasSize(1);
-        verify(notes, never()).filterNotes(any(), anyString(), any(), anyString());
+        verify(notes).filterNotes(eq(info), eq("999998"), any(), eq(program));
     }
 
     @Test
