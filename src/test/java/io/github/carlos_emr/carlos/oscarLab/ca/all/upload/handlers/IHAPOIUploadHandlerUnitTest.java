@@ -69,6 +69,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.IHAPOIHandler;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
@@ -292,6 +293,25 @@ class IHAPOIUploadHandlerUnitTest {
                 MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
             assertThat(upload(handler, content, route)).isNull();
             assertThat(handler.getRejectionReason()).isEqualTo(reason);
+            route.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void shouldResetTheRejectionReason_whenAFileCannotBeOpenedAfterADuplicate() throws Exception {
+        IHAPOIHandler handler = new IHAPOIHandler();
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
+                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
+            assertThat(upload(handler, FILE_WITH_THREE_MESSAGES.replace("FAKE-C", "FAKE-A"), route)).isNull();
+            assertThat(handler.getRejectionReason()).contains("repeats the message id");
+            try (var paths = mockStatic(PathValidationUtils.class)) {
+                paths.when(() -> PathValidationUtils.validateExistingDocumentPath(anyString()))
+                        .thenThrow(new SecurityException());
+                paths.when(() -> PathValidationUtils.validateUpload(any(File.class)))
+                        .thenThrow(new SecurityException());
+                assertThat(upload(handler, FILE_WITH_THREE_MESSAGES, route)).isNull();
+                assertThat(handler.getRejectionReason()).isEqualTo("Invalid IHAPOI file.");
+            }
             route.verifyNoInteractions();
         }
     }

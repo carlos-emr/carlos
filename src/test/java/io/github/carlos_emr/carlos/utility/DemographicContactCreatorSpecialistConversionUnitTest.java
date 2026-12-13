@@ -13,6 +13,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -54,6 +56,11 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
         var currentSecurity = createAndRegisterMock(SecurityInfoManager.class);
         assertThatThrownBy(() -> DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, contact(7)))
                 .isInstanceOf(SecurityException.class);
+        var unchanged = new ProfessionalSpecialist(7);
+        unchanged.setLastName("Original");
+        assertThatThrownBy(() -> DemographicContactCreator.copySpecialistDetails(user, contact(7), unchanged))
+                .isInstanceOf(SecurityException.class);
+        assertThat(unchanged.getLastName()).isEqualTo("Original");
         verifyNoInteractions(currentDao);
 
         when(currentSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), (String) isNull()))
@@ -124,6 +131,32 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
             assertThat(stored.rowKey()).isEqualTo("37");
             assertThat(stored.after()).isEqualTo(row.phoneNumberAsNumber().stored());
         });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldArchiveTheFinalPhoneAndFaxValues_whenTheSpecialistIsWritten(boolean clearedByWriter) {
+        var row = new ProfessionalSpecialist(37);
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setParameter("pcontact.workPhone", "604=555-0100");
+        request.setParameter("pcontact.fax", "604=555-0101");
+        var form = DemographicContactCreator.specialistPhones(request, row);
+        var checked = form.requireValid();
+        createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
+        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        form.save(checked, () -> {
+            if (clearedByWriter) {
+                row.setPhoneNumber(null);
+                row.setFaxNumber(null);
+            }
+        }, row::getId);
+
+        var records = org.mockito.ArgumentCaptor.<java.util.List<io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow>>captor();
+        org.mockito.Mockito.verify(archive).save(records.capture(), eq("37"));
+        assertThat(records.getValue()).extracting(item -> item.field(), item -> item.after())
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.api.Assertions.tuple("phone", clearedByWriter ? null : "+16045550100"),
+                        org.assertj.core.api.Assertions.tuple("fax", clearedByWriter ? null : "+16045550101"));
     }
 
     private static ProfessionalContact contact(Integer id) {
