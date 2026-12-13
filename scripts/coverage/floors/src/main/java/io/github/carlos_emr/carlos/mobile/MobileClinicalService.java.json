@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileClinicalService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 68.50828729281768,
+    "instructions": 63.29317269076305,
+    "branches": 45.50898203592814,
+    "sourceBlob": "5aee96f2d2c52bca286614fa933e9410f4a3633f"
+  },
+  "evidenceSha256": "60f52baf50b5f0a67f3678e68873bf47bd445d2a2be8e59b77f150113427c01a"
+}

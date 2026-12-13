@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ecc684ceb57a144ade9ecebb91959aa99e21fed9",
+  "comparisonSha256": "c9d821c92de91b7e96de2a74f000d1aa4e6dade60cda18f53b8d957099ed6e3a",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "17cae639ff49d416404af5dc1497d3d2bc6c5679",
+  "baselineSourceTree": "ecc684ceb57a144ade9ecebb91959aa99e21fed9",
+  "baselineReportSha256": "18e60a48b69e8be2b444da3444fdcba4917b9ab122ba47987decfef5ddbe1f98",
+  "baselineLane": "CARLOS #7217 Surefire and JaCoCo run for mobile and account revocation, including legacy appointment hydration, deleted charts, patient labels, registration drift, clinic switches and administration. Does not qualify the full release union.",
+  "baselineTestCounts": {
+    "tests": 3761,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "b1c771b811edac12cd53ede6c793010bbf401e64dad2bc637f1bfb6d770682a7",
+  "baselineTestReportsHashFormat": "SHA-256 of lexically sorted Surefire XML report sha256sum lines, basename only, LF terminated.",
+  "baselineTestRunCommit": "17cae639ff49d416404af5dc1497d3d2bc6c5679",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/RateLimitFilter.java": {
+      "lines": 99.40828402366864,
+      "instructions": 99.74457215836526,
+      "branches": 95.83333333333333,
+      "sourceBlob": "c675f26f30f455aeb5921b01027f292d2e93e2e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 94.76439790575917,
+      "instructions": 93.6245572609209,
+      "branches": 90.625,
+      "sourceBlob": "fc652c5af41b3f8fd5cf32d3d733d1076a5288fb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileAdministrationService.java": {
+      "lines": 88.14814814814815,
+      "instructions": 89.72602739726027,
+      "branches": 69.76744186046511,
+      "sourceBlob": "67373f8313fc022720bbcc72c069e706ed4a91dd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileAuthorizations.java": {
+      "lines": 92.85714285714286,
+      "instructions": 88.94736842105263,
+      "branches": 60.638297872340424,
+      "sourceBlob": "d5c46cf415b8e1505ec965d18547543f3df69783"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileBrowser.java": {
+      "lines": 93.02325581395348,
+      "instructions": 95.36679536679537,
+      "branches": 79.41176470588235,
+      "sourceBlob": "9fbd15e8ef815271eed6a1522a2a3445332f7187"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileClinicalService.java": {
+      "lines": 68.50828729281768,
+      "instructions": 63.29317269076305,
+      "branches": 45.50898203592814,
+      "sourceBlob": "5aee96f2d2c52bca286614fa933e9410f4a3633f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileDao.java": {
+      "lines": 100.0,
+      "instructions": 98.61830742659758,
+      "branches": 84.61538461538461,
+      "sourceBlob": "82dda80fa441b5085256f40639293648fc1866b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileGrantsService.java": {
+      "lines": 92.85714285714286,
+      "instructions": 86.69250645994832,
+      "branches": 58.333333333333336,
+      "sourceBlob": "0b0d8da7cac2a2ba74c6d1d2eb093e8545a8f04c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileIdentity.java": {
+      "lines": 84.61538461538461,
+      "instructions": 84.58149779735683,
+      "branches": 53.84615384615385,
+      "sourceBlob": "daf96fd514d0937f936c961f44b65851fa37efe8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileProtocol.java": {
+      "lines": 73.80952380952381,
+      "instructions": 64.20626895854399,
+      "branches": 58.125,
+      "sourceBlob": "ed05624849940e32cb848d577fe8268558433c13"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileStaff.java": {
+      "lines": 31.61764705882353,
+      "instructions": 25.132978723404257,
+      "branches": 14.864864864864865,
+      "sourceBlob": "94b8ca635b125fc1be253002d71a816243a837dc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/AccountAccessRevocationService.java": {
+      "lines": 96.60194174757281,
+      "instructions": 95.37126325940213,
+      "branches": 68.1159420289855,
+      "sourceBlob": "4513b20768bba0692580bd2857531c6eb1f481e2"
+    }
+  }
+}
