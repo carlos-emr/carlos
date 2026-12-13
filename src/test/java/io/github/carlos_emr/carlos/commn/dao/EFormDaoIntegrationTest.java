@@ -88,7 +88,9 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
         String name = "pdf-" + "7".repeat(32) + ".png";
         dao.findById(inactiveFormId).setFormHtml("<img src='" + name + "'>");
         hibernateTemplate.flush();
+        assertThat(dao.referencesTemplateImage(name)).isTrue();
         assertThat(dao.referencesImage(name)).isTrue();
+        assertThat(dao.referencesTemplateImage("other.png")).isFalse();
         assertThat(dao.referencesImage("other.png")).isFalse();
     }
 
@@ -114,11 +116,13 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
         assertThat(dao.updateActiveTemplate(activeFormId, formName, EFormEditorResolver.fingerprint(html),
                 formName, "<form>Revised template</form>")).isTrue();
         hibernateTemplate.flush();
+        assertThat(dao.referencesTemplateImage(name)).isFalse();
         assertThat(dao.referencesImage(name)).isTrue();
 
         filed.setCurrent(false);
         hibernateTemplate.flush();
         hibernateTemplate.clear();
+        assertThat(dao.referencesTemplateImage(name)).isFalse();
         assertThat(dao.referencesImage(name)).isTrue();
         assertThat(dao.referencesImage("pdf-" + "c".repeat(32) + ".png")).isFalse();
     }

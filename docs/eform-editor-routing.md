@@ -85,8 +85,10 @@ does.
 
 - Developer-locked forms (Rourke, Ontario lab requisition, Rich Text Letter), discussed on #3166, are
   a separate change. Today they fall in the `HTML` kind because they have no visual-editor structure.
-- For ordinary saves through `PUT /ws/rs/eform/<fid>/json`, the last save wins. The check described
-  below applies when saving new PDF pages.
+- Direct REST updates through `PUT /ws/rs/eform/<fid>/json` without `baseFingerprint` (and the HTML
+  source editor) remain last-save-wins. Visual editor updates send `baseFormName` and
+  `baseFingerprint` on both `PUT /ws/rs/eform/<fid>/json` and `PUT /ws/rs/eform/<fid>/pdf-pages`
+  and use the row-locked check described below.
 
 ## Tests
 
@@ -126,8 +128,9 @@ times out or misses a label, place or tag the field manually. For a large scan, 
 
 Administrators can disable import with `eform.pdf_import.enabled=false`. Existing templates continue
 to use the ordinary eForm image directory. Saves with new pages use `POST /ws/rs/eform/pdf-pages`
-or `PUT /ws/rs/eform/{id}/pdf-pages` and require library write access. On update the editor sends
-the original library name (`baseFormName`) and HTML fingerprint (`baseFingerprint`). The server
+or `PUT /ws/rs/eform/{id}/pdf-pages` and require library write access; subsequent visual edits
+without new pages use `PUT /ws/rs/eform/{id}/json`. On any visual editor update, the editor sends
+the original library name (`baseFormName`) and HTML fingerprint (`baseFingerprint`), and the server
 checks both against the active template under a row lock. If someone else renamed or edited it,
 reopen the current version before applying changes again. A retry of an identical save is safe.
 

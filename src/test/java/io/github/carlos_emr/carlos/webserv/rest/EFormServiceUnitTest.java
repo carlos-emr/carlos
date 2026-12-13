@@ -194,6 +194,28 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRollbackPdfPagesAndReturnError_whenPersistThrowsDataAccessException(@TempDir Path dir) throws Exception {
+        CarlosProperties props = mock(CarlosProperties.class);
+        oscarPropertiesMock.when(CarlosProperties::getInstance).thenReturn(props);
+        when(props.getProperty("eform.pdf_import.enabled", "true")).thenReturn("true");
+        when(props.getEformImageDirectory()).thenReturn(dir.toString());
+        String name = "pdf-" + "4".repeat(32) + ".png";
+        var png = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", png);
+        var json = JsonNodeFactory.instance.objectNode()
+                .put("formName", "test").put("formHtml", "${oscar_image_path}" + name);
+        json.putObject("pdfPages").put(name, Base64.getEncoder().encodeToString(png.toByteArray()));
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate"))
+                .when(mockEFormDao).persist(any(EForm.class));
+
+        RestResponse<EFormTo1> response = service.saveWithPdfPages(json.toString());
+
+        assertThat(response.getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(response.getError().getMessage()).isEqualTo("Failed to save EForm");
+        assertThat(dir.resolve(name)).doesNotExist();
+    }
+
+    @Test
     void shouldRefuseMissingBodies_beforeStartingAnInstanceSave() {
         EFormInstanceService instances = mock(EFormInstanceService.class);
         org.springframework.test.util.ReflectionTestUtils.setField(service, "eFormInstanceService", instances);

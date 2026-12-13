@@ -115,11 +115,16 @@ public class EFormDaoImpl extends AbstractDaoImpl<EForm> implements EFormDao {
     }
 
     @Override
+    public boolean referencesTemplateImage(String filename) {
+        return !entityManager.createQuery("select e.id from EForm e where locate(:filename, e.formHtml) > 0",
+                Integer.class).setParameter("filename", filename).setMaxResults(1).getResultList().isEmpty();
+    }
+
+    @Override
     public boolean referencesImage(String filename) {
         // A filed form keeps its own HTML even after a template is edited. Only search
         // the larger history table if no template already blocks deletion.
-        if (!entityManager.createQuery("select e.id from EForm e where locate(:filename, e.formHtml) > 0",
-                Integer.class).setParameter("filename", filename).setMaxResults(1).getResultList().isEmpty()) {
+        if (referencesTemplateImage(filename)) {
             return true;
         }
         return !entityManager.createQuery("select d.id from EFormData d where locate(:filename, d.formData) > 0",

@@ -262,7 +262,7 @@ public class EFormService extends AbstractServiceImpl {
 		if (isValidEformData(eForm)) {
 			try {
 				EFormPdfPages.save(jsonObject.get(PDF_PAGES), formHtml, () -> eFormDao.persist(eForm));
-			} catch (IOException | SecurityException | PersistenceException e) {
+			} catch (IOException | SecurityException | PersistenceException | org.springframework.dao.DataAccessException e) {
 				logger.error("Failed to persist eForm from JSON", e);
 				return RestResponse.errorResponse("Failed to save EForm");
 			}

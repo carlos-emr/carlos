@@ -45,7 +45,8 @@ class DelImage2ActionUnitTest {
         var properties = mock(CarlosProperties.class);
         when(properties.getEformImageDirectory()).thenReturn(images.toString());
         var dao = mock(EFormDao.class);
-        when(dao.referencesImage(name)).thenReturn(true, false);
+        when(dao.referencesImage(name)).thenReturn(true, false, false);
+        when(dao.referencesTemplateImage(name)).thenReturn(true, false);
         try (var spring = mockStatic(SpringUtils.class);
              var servlet = mockStatic(ServletActionContext.class);
              var config = mockStatic(CarlosProperties.class);
@@ -56,14 +57,25 @@ class DelImage2ActionUnitTest {
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             config.when(CarlosProperties::getInstance).thenReturn(properties);
             folders.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
+            // Reject outside the publication lock when an existing template or filed form references the page.
+            assertThat(new DelImage2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(images.resolve("extractFolder")).doesNotExist();
+            assertThat(original).hasContent("reviewed");
+            // Reject replacement via Image Library upload.
             var action = new ImageUpload2Action();
             action.setImage(upload.toFile());
             action.setImageFileName(name);
             assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
             assertThat(action.getActionErrors()).anyMatch(error -> error.contains("generated PDF page"));
+            // Reject under the publication lock if a concurrent template save committed after the initial scan.
+            var concurrentResponse = new MockHttpServletResponse();
+            servlet.when(ServletActionContext::getResponse).thenReturn(concurrentResponse);
             assertThat(new DelImage2Action().execute()).isEqualTo(ActionSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(concurrentResponse.getStatus()).isEqualTo(409);
             assertThat(original).hasContent("reviewed");
+            // Delete confirmed orphan once both checks pass.
+            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
             assertThat(new DelImage2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
             assertThat(original).doesNotExist();
         }

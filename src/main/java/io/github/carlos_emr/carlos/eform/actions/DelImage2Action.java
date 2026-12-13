@@ -100,18 +100,35 @@ public class DelImage2Action extends ActionSupport {
         File image = new File(imageDir, sanitizedFilename);
         
         String pdfPage = EFormPdfPages.canonicalPageName(sanitizedFilename);
-        try (var _ = pdfPage != null ? EFormImagePublicationLock.acquire(imageDir) : null) {
+        try {
             // Validate using PathValidationUtils to ensure the path is within the expected directory
             image = PathValidationUtils.validateExistingPath(image, imageDir);
+            if (pdfPage == null) {
+                Files.delete(image.toPath());
+                return SUCCESS;
+            }
 
-            // A PDF save holds the same lock until the database commit or rollback.
-            if (pdfPage != null && SpringUtils.getBean(EFormDao.class).referencesImage(pdfPage)) {
+            // Scan templates and filed patient snapshots outside the publication lock so large
+            // eform_data tables do not stall concurrent image uploads or imports.
+            EFormDao eFormDao = SpringUtils.getBean(EFormDao.class);
+            if (eFormDao.referencesImage(pdfPage)) {
                 response.sendError(HttpServletResponse.SC_CONFLICT, "An eForm still uses this PDF page");
                 return NONE;
             }
-            // Delete the file
-            Path imagePath = image.toPath();
-            Files.delete(imagePath);
+            boolean inUse;
+            try (var _ = EFormImagePublicationLock.acquire(imageDir)) {
+                // Re-validate and re-check templates under the lock; a concurrent PDF save
+                // holds the same lock until its template commit or rollback.
+                image = PathValidationUtils.validateExistingPath(image, imageDir);
+                inUse = eFormDao.referencesTemplateImage(pdfPage);
+                if (!inUse) {
+                    Files.delete(image.toPath());
+                }
+            }
+            if (inUse) {
+                response.sendError(HttpServletResponse.SC_CONFLICT, "An eForm still uses this PDF page");
+                return NONE;
+            }
 
         } catch (SecurityException _) {
             // Path validation failed: the name did not resolve inside the image directory.
