@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/Misc.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 0,
+    "sourceBlob": "433e63b6d1b5ca6f7e92c29d8cac0ad39048fd1f"
+  },
+  "evidenceSha256": "4149c88fda347ea091d450acd200b165b120d301a574d9d01b3a0d37f9e9fd02"
+}

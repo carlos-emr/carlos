@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/www/admin/SecurityUpdatePinHandler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 3,
+    "sourceBlob": "75c941ff36d23bc640a9606233b731231c35103a"
+  },
+  "evidenceSha256": "4149c88fda347ea091d450acd200b165b120d301a574d9d01b3a0d37f9e9fd02"
+}
