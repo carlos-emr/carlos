@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import java.nio.file.Path;
+import org.springframework.transaction.annotation.Isolation;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.logging.log4j.LogManager;
@@ -49,7 +51,7 @@ public class MobileAdministration {
      * Binds a staff-verified key to an eligible login at one facility. The first exchange activates it.
      * The assignment and approval audit commit together. A duplicate key requires explicit withdrawal.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void enrol(LoggedInInfo actor, String key, int login, String provider, int facility) {
         identity.admin(actor, "w");
         if (!key.matches("[A-Za-z0-9_-]{43}") || !provider.matches("[a-zA-Z0-9]{1,6}") || facility <= 0 || login <= 0) {
@@ -57,6 +59,7 @@ public class MobileAdministration {
         }
         var config = settings.read();
         if (!config.issuance()) throw new MobileError(503, "issuance_suspended");
+        dao.lockClient();
         if (clients.findById(MobileSettings.CLIENT) == null) {
             clients.save(MobileClients.registration(config), actor.getLoggedInSecurity().getId().toString());
         }
@@ -71,7 +74,7 @@ public class MobileAdministration {
      * Withdraws a grant, assignment or client with administrative write permission.
      * The transaction includes the pending audit event so a failure to enqueue rolls back withdrawal.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void revoke(LoggedInInfo actor, String kind, String ref) {
         identity.admin(actor, "w");
         Integer facility = null;
@@ -135,7 +138,11 @@ public class MobileAdministration {
         }
         if (!settings.enabled()) return;
         try {
-            transactions.executeWithoutResult(status -> dao.clean(now()));
+            // A concurrent approval can renew a selected expiry before the conditional delete.
+            // Let InnoDB re-evaluate that row without aborting unrelated cleanup (error 1020).
+            var cleanup = new TransactionTemplate(transactions.getTransactionManager());
+            cleanup.setIsolationLevel(Isolation.READ_COMMITTED.value());
+            cleanup.executeWithoutResult(status -> dao.clean(now()));
         } catch (RuntimeException failure) {
             LogManager.getLogger(getClass()).error("Mobile cleanup failed, inspect mobile tables and expiry indexes");
         }
@@ -159,34 +166,47 @@ public class MobileAdministration {
     }
 
     void reconcile() throws IOException {
+        settings.suspend();
         if (!settings.enabled()) {
             try {
-                var marker = settings.marker();
-                if (!Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) {
-                    // An interrupted unlink must not look like an ordinary restart.
-                    Files.writeString(marker, "disabled", LinkOption.NOFOLLOW_LINKS,
-                            java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
-                    Files.deleteIfExists(marker);
+                // Either absent file is a durable instruction to finish invalidation on re-enable.
+                // Try both independently, even if the document mount has become read-only.
+                try {
+                    deactivate(settings.witness());
+                } finally {
+                    deactivate(settings.marker());
                 }
             } finally {
-                // A previous disable may have removed the marker while storage was offline.
-                // This is idempotent and queues an event only for an actual withdrawal.
                 invalidate();
             }
             return;
         }
         settings.configuration();
         var marker = settings.marker();
-        if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)
-                || !active(marker)) {
+        var witness = settings.witness();
+        if (!active(marker) || !active(witness)) {
             invalidate();
-            Files.writeString(marker, "active", LinkOption.NOFOLLOW_LINKS,
-                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
+            for (Path file : List.of(marker, witness)) {
+                Files.writeString(file, "active", LinkOption.NOFOLLOW_LINKS,
+                        java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
+            }
         }
         settings.initialized();
     }
 
-    private static boolean active(java.nio.file.Path marker) throws IOException {
+    private static void deactivate(Path file) throws IOException {
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return;
+        // Attempt the unlink even if the file could not be opened for writing.
+        try {
+            Files.writeString(file, "disabled", LinkOption.NOFOLLOW_LINKS,
+                    java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
+        } finally {
+            if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) Files.deleteIfExists(file);
+        }
+    }
+
+    private static boolean active(Path marker) throws IOException {
+        if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) return false;
         try (var stream = Files.newInputStream(marker, LinkOption.NOFOLLOW_LINKS)) {
             return java.util.Arrays.equals(stream.readNBytes(7), "active".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         }

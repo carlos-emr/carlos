@@ -98,6 +98,7 @@ class MobilePersistenceIntegrationTest {
             });
             String id = tx.execute(s -> service.start(config, request, staff.getIp()));
             exerciseExpiryDuringConsent(tx, sql, dao, key, id, url != null);
+            exerciseRenewalDuringCleanup(tx, sql, dao, key);
             var decision = tx.execute(s -> service.decide(id, config, staff, true));
             assertThat(decision.state()).isEqualTo(request.get("state"));
             var exchange = Map.of("client_id", MobileSettings.CLIENT, "redirect_uri", config.redirect(),
@@ -172,7 +173,7 @@ class MobilePersistenceIntegrationTest {
             assertThat(assertThrows(MobileError.class, () ->
                     tx.executeWithoutResult(s -> admin.revoke(staff, "device", first))).status).isEqualTo(404);
             assertThat(dao.lockDevice(key)).isNotNull();
-            tx.executeWithoutResult(s -> admin.revoke(staff, "client", MobileSettings.CLIENT));
+            exerciseClientAndDeviceWithdrawal(tx, service, config, staff, key, admin, request, dao);
             assertThat(dao.lockDevice(key)).isNull();
             assertThat(clients.findById(MobileSettings.CLIENT)).isNull();
         }
@@ -259,6 +260,100 @@ class MobilePersistenceIntegrationTest {
         other.refused(retained);
         assertThat(dao.lockDevice(key)).isNull();
         assertThat(dao.lockDevice(second)).isNull();
+    }
+
+    private static void exerciseClientAndDeviceWithdrawal(TransactionTemplate tx, MobileGrants service,
+            MobileSettings.Config config, LoggedInInfo staff, String key, MobileAdministration admin,
+            Map<String, String> request, MobileDao dao) throws Exception {
+        var fixture = new GrantFixture(tx, service, config, staff, key);
+        String attempt = tx.execute(status -> service.start(config, request, staff.getIp()));
+        String assignment = admin.list(staff).getFirst().assignment();
+        raceWithdrawal(tx, admin, staff, "device", assignment, () -> {
+            tx.execute(status -> service.decide(attempt, config, staff, true));
+            return null;
+        }, "invalid_request");
+        assertThat(dao.flow(attempt)).isNull();
+        assertThat(dao.lockDevice(key)).isNull();
+        tx.executeWithoutResult(status -> admin.enrol(staff, key, 17, "720001", 3));
+        var exchange = fixture.approve();
+        String raced = raceWithdrawal(tx, admin, staff, "client", MobileSettings.CLIENT,
+                () -> fixture.issue(exchange), "invalid_grant");
+        if (raced != null) fixture.refused(raced);
+    }
+
+    private static String raceWithdrawal(TransactionTemplate tx, MobileAdministration admin, LoggedInInfo staff,
+            String kind, String ref, java.util.concurrent.Callable<String> operation, String expected) throws Exception {
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var issuance = pool.submit(() -> {
+                try (var threadLog = mockStatic(LogAction.class)) {
+                    start.await(20, TimeUnit.SECONDS);
+                    return operation.call();
+                } catch (MobileError refused) {
+                    assertThat(refused.status).isEqualTo(400);
+                    assertThat(refused.code).isEqualTo(expected);
+                    return null;
+                }
+            });
+            var revoke = pool.submit(() -> {
+                start.await(20, TimeUnit.SECONDS);
+                tx.executeWithoutResult(status -> admin.revoke(staff, kind, ref));
+                return true;
+            });
+            assertThat(revoke.get(40, TimeUnit.SECONDS)).isTrue();
+            return issuance.get(40, TimeUnit.SECONDS);
+        }
+    }
+
+    /** Hold a renewal over cleanup's expiry scan. A rollback must not leave the unrelated proof. */
+    private static void exerciseRenewalDuringCleanup(TransactionTemplate tx, JdbcTemplate sql, MobileDao dao,
+            String key) throws Exception {
+        long now = Instant.now().getEpochSecond();
+        String flow = MobileProof.random();
+        dao.begin(flow, key, MobileProof.random(), MobileProof.random(), "profile.read", now - 301);
+        dao.consent(flow, "profile.read", now - 10, 17);
+        dao.reserve(new MobileProof(key, MobileProof.random()), now - 100, 401, 17);
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var begun = new java.util.concurrent.CountDownLatch(1);
+            var commit = new java.util.concurrent.CountDownLatch(1);
+            var approval = pool.submit(() -> tx.execute(status -> {
+                dao.approve(flow, MobileProof.random(), now - 5, 17);
+                begun.countDown();
+                try {
+                    assertThat(commit.await(20, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(interrupted);
+                }
+                return true;
+            }));
+            assertThat(begun.await(20, TimeUnit.SECONDS)).isTrue();
+            // Intercept the real candidate SELECT after it has returned the old committed version.
+            var observing = new MobileDao(sql.getDataSource());
+            var reader = org.mockito.Mockito.spy(sql);
+            org.springframework.test.util.ReflectionTestUtils.setField(observing, "db", reader);
+            org.mockito.Mockito.doAnswer(call -> {
+                assertThat(org.springframework.transaction.support.TransactionSynchronizationManager
+                        .getCurrentTransactionIsolationLevel()).isEqualTo(TransactionDefinition.ISOLATION_READ_COMMITTED);
+                Object candidates = call.callRealMethod();
+                assertThat(candidates).isEqualTo(java.util.List.of(flow));
+                commit.countDown();
+                assertThat(approval.get(20, TimeUnit.SECONDS)).isTrue();
+                return candidates;
+            }).when(reader).queryForList(org.mockito.ArgumentMatchers.startsWith("SELECT flow_id FROM mobile_authorization"),
+                    org.mockito.ArgumentMatchers.eq(String.class), org.mockito.ArgumentMatchers.anyLong());
+            try {
+                var enabled = mock(MobileSettings.class);
+                when(enabled.enabled()).thenReturn(true);
+                new MobileAdministration(observing, null, null, enabled, tx.getTransactionManager()).maintain();
+                assertThat(commit.getCount()).isZero();
+            } finally {
+                commit.countDown();
+            }
+        }
+        assertThat(dao.flow(flow).expiry()).isGreaterThan(now);
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM mobile_proof", Integer.class)).isZero();
+        assertThat(dao.remove(flow)).isTrue();
     }
 
     private record GrantFixture(TransactionTemplate tx, MobileGrants service, MobileSettings.Config config,

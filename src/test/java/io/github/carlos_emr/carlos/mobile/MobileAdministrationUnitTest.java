@@ -103,4 +103,39 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
         verify(dao, times(3)).disable("system");
         verify(dao).enqueue(any());
     }
+    @Test
+    void shouldInvalidateBeforeServing_whenDatabaseAndDocumentMarkerBothFailedAtDisable(@TempDir Path root)
+            throws Exception {
+        var properties = new Properties();
+        properties.setProperty("BASE_DOCUMENT_DIR", root.toString());
+        properties.setProperty("mobile.issuer", "https://clinic.example");
+        properties.setProperty("mobile.redirect", "https://app.example/return");
+        properties.setProperty("mobile.zone", "America/Toronto");
+        var manager = mock(PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
+        var dao = mock(MobileDao.class);
+        var settings = new MobileSettings(properties);
+        var admin = new MobileAdministration(dao, null, null, settings, manager);
+        Files.writeString(settings.marker(), "active");
+        Files.writeString(settings.witness(), "active");
+        Path old = Files.move(settings.marker(), root.resolve("offline"));
+        Files.createDirectory(settings.marker());
+        var outage = new DataAccessResourceFailureException("offline");
+        when(dao.disable("system")).thenThrow(outage).thenThrow(outage).thenReturn(1);
+        assertThrows(DataAccessResourceFailureException.class, admin::reconcile);
+        assertThat(settings.witness()).doesNotExist();
+        Files.delete(settings.marker());
+        Files.move(old, settings.marker());
+        properties.setProperty("mobile.enabled", "true");
+        var fresh = new MobileSettings(properties);
+        var restart = new MobileAdministration(dao, null, null, fresh, manager);
+        assertThrows(DataAccessResourceFailureException.class, restart::reconcile);
+        assertThat(assertThrows(MobileError.class, fresh::read).code).isEqualTo("activation_incomplete");
+        restart.reconcile();
+        assertThat(fresh.read().issuer()).isEqualTo("https://clinic.example");
+        restart.reconcile();
+        verify(dao, times(3)).disable("system");
+        verify(dao).enqueue(any());
+    }
+
 }

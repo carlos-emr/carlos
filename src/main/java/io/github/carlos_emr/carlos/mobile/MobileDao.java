@@ -79,7 +79,19 @@ public class MobileDao {
                 """, d.key(), MobileProof.random(), MobileSettings.CLIENT, d.login(), d.provider(), d.facility(), admin, now, d.expiry(), Integer.toString(admin));
     }
 
+    // Issuance and withdrawal follow the foreign keys from parent to child. The optimizer
+    // may start a locking join at the authorization, inverting a cascading device delete.
+    // Ordinary token reads never acquire this lock.
+    boolean lockClient() {
+        return Boolean.TRUE.equals(one("SELECT enabled FROM mobile_client WHERE client_id=? FOR UPDATE",
+                (r, i) -> r.getBoolean(1), MobileSettings.CLIENT));
+    }
+
     Device lockDevice(String key) {
+        return lockClient() ? lockAssignment(key) : null;
+    }
+
+    private Device lockAssignment(String key) {
         return one("SELECT d.*, expires_at device_expiry FROM mobile_device d WHERE jkt=? AND client_id=? FOR UPDATE",
                 (r, i) -> device(r), key, MobileSettings.CLIENT);
     }
@@ -92,7 +104,10 @@ public class MobileDao {
     }
 
     Flow flow(String id) {
-        return one(JOIN + " a.flow_id=? FOR UPDATE", FLOW, id);
+        if (!lockClient()) return null;
+        String key = one("SELECT jkt FROM mobile_authorization WHERE flow_id=?", (r, i) -> r.getString(1), id);
+        if (key == null || lockAssignment(key) == null) return null;
+        return one(JOIN + " a.flow_id=? AND a.jkt=? FOR UPDATE", FLOW, id, key);
     }
 
     Flow code(String hash) {

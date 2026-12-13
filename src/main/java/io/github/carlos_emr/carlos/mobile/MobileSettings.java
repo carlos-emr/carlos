@@ -52,6 +52,18 @@ public class MobileSettings {
                 "BASE_DOCUMENT_DIR").toPath().resolve(".carlos-mobile-active");
     }
 
+    /** Independent activation witness. A read-only document mount must not mask a failed withdrawal. */
+    Path witness() {
+        String base = System.getProperty("catalina.base");
+        Path directory = base == null ? marker().getParent()
+                : PathValidationUtils.resolveConfiguredDirectory(base, "catalina.base").toPath().resolve("work");
+        return directory.resolve(".carlos-mobile-active-" + MobileProof.digest(properties.getProperty("BASE_DOCUMENT_DIR", "")));
+    }
+
+    void suspend() {
+        initialized = false;
+    }
+
     void initialized() {
         initialized = true;
     }

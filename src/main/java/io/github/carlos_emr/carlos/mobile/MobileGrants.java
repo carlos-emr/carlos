@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import org.springframework.transaction.annotation.Isolation;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
@@ -24,7 +25,7 @@ import static io.github.carlos_emr.carlos.mobile.MobileSettings.CLIENT;
 
 /** Write transactions return only after code, token or invalidation and required audit have committed. */
 @Service
-@Transactional
+@Transactional(isolation = Isolation.READ_COMMITTED)
 public class MobileGrants {
     private final MobileDao dao;
     private final MobileClients clients;
@@ -59,7 +60,7 @@ public class MobileGrants {
      */
     public String start(MobileSettings.Config config, Map<String, String> params, String ip) {
         checkClient(config, params);
-        if (clients.findByClientId(CLIENT) == null) throw new MobileError(400, "invalid_client");
+        if (!dao.lockClient() || clients.findByClientId(CLIENT) == null) throw new MobileError(400, "invalid_client");
         if (!config.issuance()) throw new MobileError(503, "temporarily_unavailable");
         if (!"code".equals(params.get("response_type"))) throw new MobileError(400, "unsupported_response_type");
         String key = params.getOrDefault("dpop_jkt", "");
@@ -147,7 +148,7 @@ public class MobileGrants {
         var authorization = authorizations.findByToken(code, new OAuth2TokenType("code"));
         if (authorization == null) throw new MobileError(400, "invalid_grant");
         var flow = dao.flow(authorization.getId());
-        if (!MobileProof.matches(flow.challenge(), MobileProof.digest(verifier))
+        if (flow == null || !MobileProof.matches(flow.challenge(), MobileProof.digest(verifier))
                 || !MobileProof.matches(flow.device().key(), proof.thumbprint())) {
             throw new MobileError(400, "invalid_grant");
         }
@@ -189,7 +190,8 @@ public class MobileGrants {
     }
 
     private static void audit(LoggedInInfo actor, String action, String id) {
+        String facility = actor.getCurrentFacility() == null ? "none" : actor.getCurrentFacility().getId().toString();
         LogAction.addLogStrict(actor, "Mobile." + action, "authorization", MobileProof.digest(id), null,
-                "login=" + actor.getLoggedInSecurity().getId() + " facility=" + actor.getCurrentFacility().getId());
+                "login=" + actor.getLoggedInSecurity().getId() + " facility=" + facility);
     }
 }
