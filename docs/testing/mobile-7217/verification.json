@@ -864,5 +864,131 @@
         "observed": "The original range delete timed out on a live authorization in MariaDB. The primary key deletes passed the MariaDB repeat. All 48 focused cases passed without skips, including the H2 run."
       }
     ]
+  },
+  "packagedRecheck": {
+    "base": "5891fb7417507f8c715008f2c52931c8ce9bed2e",
+    "candidate": "7eef671d405680e5bca1056498eb96fd25949eb9",
+    "warSha256": "9f9bfd95c7acabbff78f5449b5bf2e236dde1701aa5466328824420fa51de70c",
+    "packages": {
+      "carlos-ctl_1.5.1_all.deb": "223f47ac4f033a1a0e7f722752654b95a70478517bba474e708e520cf62b3395",
+      "carlos-emr-drugref_2026.09.0~snapshot33_all.deb": "2c04fd85b0089b9bab53d93a54cfe9941ddbd18bdc7c3c43db63996bbc11e806",
+      "carlos-emr_2026.09.0~snapshot33_amd64.deb": "b9eb3d0c9567679d13e60f193ee3e00fc5e1719ffd2ba136cf412356fa357e06"
+    },
+    "checks": [
+      {
+        "test": "JDK 25 focused Surefire and MobilePersistenceIntegrationTest",
+        "configuration": "Compiled test sources and candidate WAR. Separate disposable MariaDB 11.8.8 schema.",
+        "expected": "No failures, errors or skips in either run.",
+        "observed": "946 focused cases passed. The additional MariaDB race and withdrawal test passed."
+      },
+      {
+        "test": "Ubuntu 26.04.1 Debian package upgrade and launch",
+        "configuration": "Synthetic ON clinic, MariaDB 11.8.6 with 32 KiB pages, packaged Tomcat and nginx. Container service launchers run manually. Matching Tomcat configuration extracted for in-place package rebuild.",
+        "expected": "Clean package audit, installed WAR and contracts match, validation and repeated migration pass and the launcher uses the clinic report lease.",
+        "observed": "All 60 deployed file comparisons and all three contracts matched. Flyway applied zero new migrations on .78. The lease check passed."
+      },
+      {
+        "test": "run-installed-mobile.py and login transitions",
+        "configuration": "Installed ON application with MFA and one or two facilities. BC WAR with the legacy REST module.",
+        "expected": "Each province passes the nine documented assertions. Login, reset and facility changes cannot transfer consent.",
+        "observed": {
+          "ON": {
+            "authorized-clinical-pages": true,
+            "denial-and-issuer": true,
+            "exchange-and-proof": true,
+            "logout-and-session": true,
+            "metadata": true,
+            "mfa-and-consent": true,
+            "scope-narrowing": true,
+            "single-use-code": true,
+            "withdrawal": true
+          },
+          "BC": {
+            "authorized-clinical-pages": true,
+            "denial-and-issuer": true,
+            "exchange-and-proof": true,
+            "logout-and-session": true,
+            "metadata": true,
+            "mfa-and-consent": true,
+            "scope-narrowing": true,
+            "single-use-code": true,
+            "withdrawal": true
+          },
+          "ONLogin": {
+            "approved-facility-selection": true,
+            "forced-reset-cancels-flow": true,
+            "metadata": true,
+            "same-provider-other-login-denied": true,
+            "unapproved-facility-denied": true,
+            "unassigned-at-login-no-consent": true
+          }
+        }
+      },
+      {
+        "test": "Additional BC Playwright boundary cases",
+        "configuration": "BC with the REST module and disposable MariaDB .78 data.",
+        "expected": "Separate consent attempts and stale pages, deleted or reassigned targets, expiry and key or URL mismatches behave as specified.",
+        "observed": {
+          "different-key-and-url": true,
+          "exchange-and-proof": true,
+          "expired-attempt": true,
+          "metadata": true,
+          "mfa-and-consent": true,
+          "parallel-consent": true,
+          "single-use-code": true,
+          "stale-pages-and-links": true
+        }
+      },
+      {
+        "test": "BC restart and disablement",
+        "configuration": "Two active grants, a pending request and a durable assignment. Repeat with the marker path taken from the active fixture after the first run checked a previous test directory.",
+        "expected": "Preserve logout under clinical suspension. Full disable must remove the marker, pending requests and grants. Invalid configuration returns 503. Re-enabling cannot restore the old grant.",
+        "observed": {
+          "exchange-and-proof": true,
+          "full-disable": true,
+          "invalid-setup": true,
+          "legacy-off": true,
+          "metadata": true,
+          "mfa-and-consent": true,
+          "reactivation": true,
+          "restart-suspended-logout": true,
+          "single-use-code": true
+        }
+      },
+      {
+        "test": "Legacy SOAP, REST and signed OAuth 1.0a",
+        "baseline": "05274114a0ec614f8cde9874a92774f0082172ef",
+        "configuration": "ON release and upgraded candidate without mobile properties. BC candidate with mobile enabled and after disabling it. Direct WAR with a loopback TLS proxy.",
+        "expected": "Unchanged login, WSDL, SOAP liveness, protected session and unsigned REST responses including normalized headers and payloads. Signed calls preserve epoch dates.",
+        "observed": "All five probes matched, including the normalized WSDL and SOAP liveness. All four signed date checks passed in every configuration."
+      },
+      {
+        "test": "Ontario oauth-clinical-api-playwright-checks.js",
+        "configuration": "Installed CARLOS and packaged Chromium on HTTPS port 443, scope enforcement, MFA and lab upload verification required.",
+        "expected": "Complete the timed-out Ontario comparison without changing the Playwright assertions or timeouts. Verify signed access and date formats.",
+        "observed": {
+          "epoch": [
+            "DemographicTo1.lastUpdateDate",
+            "AllergyTo1.lastUpdateDate",
+            "MeasurementTo1.dateObserved",
+            "MeasurementTo1.createDate",
+            "AllergyResponse AllergyTo1.lastUpdateDate",
+            "AppointmentTo1.createDateTime",
+            "AppointmentTo1.updateDateTime"
+          ],
+          "clinical": [
+            "signed OAuth request-token and access-token flow",
+            "all API workflow(s)"
+          ]
+        }
+      },
+      {
+        "test": "MobileAdministrationUnitTest.shouldWithdrawAndQueueAudit_whenDisabledWithoutDocumentDirectory",
+        "build": "0508c2928ec06c8e719f95494a8710cc9ef08896",
+        "configuration": "Disabled service, missing BASE_DOCUMENT_DIR and working transaction manager.",
+        "expected": "Surface the configuration error while still committing withdrawal with durable audit work.",
+        "observed": "Failed on the preceding implementation because the DAO was never called. All four startup tests and the 49-case mobile and account revocation run passed after moving the path lookup into the guarded block."
+      }
+    ]
   }
 }
