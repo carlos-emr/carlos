@@ -225,6 +225,12 @@ public class EctMeasurements2Action extends ActionSupport {
             if (draft && draftWriter == null) return NONE;
             CaseManagementNote note = standalone
                     ? chartNote(demographicNo, providerNo, standaloneProgram, encounterText) : null;
+            if (standalone && note == null) {
+                // Leave the submission retryable. Neither write can proceed without the reporter role.
+                logger.error("Cannot save a standalone measurement note without a configured doctor role ID");
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                return NONE;
+            }
             try {
                 var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
                 // Only confirm the form once this clinical write has actually committed.
@@ -323,6 +329,10 @@ public class EctMeasurements2Action extends ActionSupport {
     }
 
     private CaseManagementNote chartNote(String patient, String provider, String programId, String text) {
+        var doctor = SpringUtils.getBean(SecRoleDao.class).findByName("doctor");
+        Integer roleId = doctor == null ? null : doctor.getId();
+        if (roleId == null) return null;
+
         Date now = new Date();
         String content = "[" + new SimpleDateFormat("dd-MMM-yyyy", Locale.ENGLISH).format(now) + " .: ]\n" + text;
         CaseManagementNote note = new CaseManagementNote();
@@ -334,7 +344,7 @@ public class EctMeasurements2Action extends ActionSupport {
         note.setSigned(true);
         note.setSigning_provider_no(provider);
         note.setProgram_no(programId);
-        note.setReporter_caisi_role(SpringUtils.getBean(SecRoleDao.class).findByName("doctor").getId().toString());
+        note.setReporter_caisi_role(roleId.toString());
         note.setReporter_program_team("0");
         note.setLocked(false);
         note.setHistory(content + "-----hi story----");

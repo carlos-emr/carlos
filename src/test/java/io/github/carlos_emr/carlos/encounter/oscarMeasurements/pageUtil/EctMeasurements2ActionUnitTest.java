@@ -23,10 +23,13 @@ import java.util.function.Predicate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -440,8 +443,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject standalone note submission with HTTP 403 when note write privilege is missing")
     void shouldRejectStandaloneNote_whenNoteWritePrivilegeMissing(String deniedObject) throws Exception {
         MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
-        var caseManagementManager = createAndRegisterMock(
-                io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+        var caseManagementManager = createAndRegisterMock(CaseManagementManager.class);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "w", "123"))
                 .thenReturn(!"_eChart".equals(deniedObject));
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "w", "123"))
@@ -467,8 +469,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject standalone note submission with HTTP 403 when program is note-read-only")
     void shouldRejectStandaloneNote_whenProgramIsNoteReadOnly() throws Exception {
         MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
-        var caseManagementManager = createAndRegisterMock(
-                io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+        var caseManagementManager = createAndRegisterMock(CaseManagementManager.class);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "w", "123")).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "w", "123")).thenReturn(true);
         when(caseManagementManager.hasAccessRight("note-read-only", "access", "999998", "123", "1001"))
@@ -491,16 +492,8 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    @DisplayName("should persist standalone note and measurement when note write access is granted")
-    void shouldPersistStandaloneNote_whenNoteWriteAccessGranted() throws Exception {
-        MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
-        var caseManagementManager = createAndRegisterMock(
-                io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
-        var secRoleDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecRoleDao.class);
-        var doctorRole = mock(io.github.carlos_emr.carlos.commn.model.SecRole.class);
-        when(doctorRole.getId()).thenReturn(2);
-        when(secRoleDao.findByName("doctor")).thenReturn(doctorRole);
+    private CaseManagementManager prepareStandaloneSubmission() {
+        var caseManagementManager = createAndRegisterMock(CaseManagementManager.class);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "w", "123")).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "w", "123")).thenReturn(true);
         when(caseManagementManager.hasAccessRight("note-read-only", "access", "999998", "123", "1001"))
@@ -510,6 +503,42 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("numType", "1");
         request.setParameter("ajax", "true");
         postReading(0, "TEMP", "37.1", "");
+        return caseManagementManager;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLeaveBothWritesRetryable_whenDoctorRoleOrIdIsMissing(boolean missingRole) throws Exception {
+        var measurements = createAndRegisterMock(MeasurementDao.class);
+        var manager = prepareStandaloneSubmission();
+        var roles = createAndRegisterMock(SecRoleDao.class);
+        when(roles.findByName("doctor")).thenReturn(missingRole ? null : new SecRole());
+        var scope = FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS;
+        String token = FormSubmissionGuard.issue(request.getSession(), scope, "123");
+        request.setParameter(FormSubmissionGuard.PARAMETER, token);
+
+        try (var programs = org.mockito.Mockito.mockConstruction(
+                io.github.carlos_emr.carlos.encounter.data.EctProgram.class,
+                (mock, context) -> when(mock.getProgram("999998")).thenReturn("1001"))) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(500);
+        }
+        org.mockito.Mockito.verifyNoInteractions(measurements);
+        org.mockito.Mockito.verify(manager, org.mockito.Mockito.never()).saveNoteSimple(any());
+        var retry = FormSubmissionGuard.attempt(request.getSession(), token, scope, "123", 0);
+        assertThat(retry.verdict()).isEqualTo(FormSubmissionGuard.Verdict.PROCEED);
+        retry.claim().close();
+    }
+
+    @Test
+    @DisplayName("should persist standalone note and measurement when note write access is granted")
+    void shouldPersistStandaloneNote_whenNoteWriteAccessGranted() throws Exception {
+        MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
+        var caseManagementManager = prepareStandaloneSubmission();
+        var secRoleDao = createAndRegisterMock(SecRoleDao.class);
+        var doctorRole = mock(SecRole.class);
+        when(doctorRole.getId()).thenReturn(2);
+        when(secRoleDao.findByName("doctor")).thenReturn(doctorRole);
 
         try (var programs = org.mockito.Mockito.mockConstruction(
                 io.github.carlos_emr.carlos.encounter.data.EctProgram.class,
