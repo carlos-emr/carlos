@@ -245,36 +245,42 @@ class ConsultationSignatureServiceUnitTest {
         }
     }
 
+    private String issueCapture() {
+        var session = new org.springframework.mock.web.MockHttpSession();
+        when(loggedInInfo.getSession()).thenReturn(session);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", (String) null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", "44")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 44)).thenReturn(true);
+        return DigitalSignatureUtils.issue(session, "999998", ModuleType.CONSULTATION, 44);
+    }
+
     @Test
-    @DisplayName("reports no manual signature captured when the temp file exceeds the size limit")
-    void shouldReportNoManualSignatureCaptured_whenTempFileExceedsSizeLimit() throws Exception {
-        Path oversized = tempDir.resolve("signature_oversized.png");
-
-        try (var digitalSignatureUtils = mockStatic(DigitalSignatureUtils.class)) {
-            digitalSignatureUtils.when(() -> DigitalSignatureUtils.getTempFilePath("sig-request"))
-                    .thenReturn(oversized.toString());
-            Files.write(oversized, new byte[5 * 1024 * 1024 + 1]);
-
-            boolean captured = service.wasManualSignatureCaptured("sig-request");
-
-            assertThat(captured).isFalse();
+    void shouldRefuseOversizedImage_beforeCapturingAnyBytes() throws Exception {
+        String id = issueCapture();
+        try {
+            var draft = DigitalSignatureUtils.find(loggedInInfo.getSession(), "999998", id);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                    draft.write(new byte[DigitalSignatureUtils.MAX_UPLOAD_BYTES + 1])).isInstanceOf(java.io.IOException.class);
+            assertThat(service.wasManualSignatureCaptured(loggedInInfo, id)).isFalse();
+        } finally {
+            loggedInInfo.getSession().invalidate();
         }
     }
 
     @Test
     @DisplayName("uses temporary manual signature bytes for non-mutating print preview")
     void shouldCreatePreviewOverride_forManualSignatureTempFile() throws Exception {
-        String requestId = "9999981000";
+        String requestId = issueCapture();
         byte[] manualBytes = new byte[] {4, 5, 6};
-        Path tempSignature = Path.of(DigitalSignatureUtils.getTempFilePath(requestId));
-        Files.write(tempSignature, manualBytes);
+        var tempSignature = DigitalSignatureUtils.find(loggedInInfo.getSession(), "999998", requestId);
+        tempSignature.write(manualBytes);
 
         try {
             byte[] override = service.resolvePreviewSignatureImage(loggedInInfo, true, requestId, requestId, "999998");
 
             assertThat(override).containsExactly(manualBytes);
         } finally {
-            Files.deleteIfExists(tempSignature);
+            loggedInInfo.getSession().invalidate();
         }
     }
 
@@ -340,22 +346,22 @@ class ConsultationSignatureServiceUnitTest {
     @Test
     @DisplayName("reports a captured manual signature when a non-empty temp file is present")
     void shouldReportManualCaptured_whenTempFilePresent() throws Exception {
-        String requestId = "9999982000";
-        Path tempSignature = Path.of(DigitalSignatureUtils.getTempFilePath(requestId));
-        Files.write(tempSignature, new byte[] {1, 2, 3});
+        String requestId = issueCapture();
+        var tempSignature = DigitalSignatureUtils.find(loggedInInfo.getSession(), "999998", requestId);
+        tempSignature.write(new byte[] {1, 2, 3});
 
         try {
-            assertThat(service.wasManualSignatureCaptured(requestId)).isTrue();
+            assertThat(service.wasManualSignatureCaptured(loggedInInfo, requestId)).isTrue();
         } finally {
-            Files.deleteIfExists(tempSignature);
+            loggedInInfo.getSession().invalidate();
         }
     }
 
     @Test
     @DisplayName("reports no captured manual signature when the temp file is absent or the id blank")
     void shouldReportNoManualCapture_whenTempFileAbsent() {
-        assertThat(service.wasManualSignatureCaptured("9999983000")).isFalse();
-        assertThat(service.wasManualSignatureCaptured("")).isFalse();
+        assertThat(service.wasManualSignatureCaptured(loggedInInfo, "9999983000")).isFalse();
+        assertThat(service.wasManualSignatureCaptured(loggedInInfo, "")).isFalse();
     }
 
     @Test

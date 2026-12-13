@@ -66,7 +66,6 @@ import org.springframework.mock.web.MockServletContext;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.nio.charset.StandardCharsets;
 import javax.imageio.ImageIO;
 import java.nio.file.Files;
@@ -500,7 +499,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /** A 13-digit-suffix pad file name for the given provider, matching generateSignatureRequestId. */
+    /** Legacy pad paths must no longer be accepted as signature references. */
     private static Path padFileFor(String providerNo) {
         // providerNo + a 13-digit timestamp, the exact shape the servlet accepts.
         return Path.of(System.getProperty("java.io.tmpdir"), "signature_" + providerNo + System.currentTimeMillis() + ".jpg");
@@ -1834,23 +1833,25 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should prefer a valid pad capture image over the stored signature when it exists")
-    void shouldPreferPadFile_whenPresentInTempDirectory() throws Exception {
-        Path padFile = padFileFor("999998"); // this provider's capture (13-digit millis suffix)
+    void shouldPreferSessionCapture_whenOwnedByThePrescriber() throws Exception {
+        byte[] padBytes = otherPng();
+        MockHttpServletRequest request = createFaxRequest();
+        var session = request.getSession();
+        String key = io.github.carlos_emr.carlos.utility.DigitalSignatureUtils.issue(
+                session, "999998", ModuleType.PRESCRIPTION, DEMOGRAPHIC_NO);
         try {
-            byte[] padBytes = otherPng(); // distinct from the stored signature's tinyPng()
-            Files.write(padFile, padBytes);
-            MockHttpServletRequest request = createFaxRequest();
-            request.addParameter("imgFile", padFile.toString());
+            io.github.carlos_emr.carlos.utility.DigitalSignatureUtils.find(session, "999998", key).write(padBytes);
+            request.addParameter("imgFile", key);
             stubStoredSignature();
             LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
             when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", (String) null)).thenReturn(true);
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
             byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
-
-            assertThat(resolved).isEqualTo(padBytes); // the pad was used, not the stored signature
+            assertThat(resolved).isEqualTo(padBytes);
             verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
         } finally {
-            Files.deleteIfExists(padFile);
+            session.invalidate();
         }
     }
 
@@ -1964,53 +1965,37 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should fall back to the stored signature when the named pad file is not a valid pad capture (traversal sanitized)")
-    void shouldFallBackToStoredSignature_whenTraversalPadNameSanitized() throws Exception {
+    @DisplayName("should ignore paths completely when resolving a capture token")
+    void shouldUseStoredSignature_whenPadParameterContainsAPath() throws Exception {
         MockHttpServletRequest request = createFaxRequest();
         request.addParameter("imgFile", "../../etc/passwd");
         stubStoredSignature();
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-        // The pad branch is only entered for a logged-in provider; without this stub the
-        // traversal value would never be examined and this test would prove nothing.
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-
-        // Real PathValidationUtils behaviour: validatePath reduces "../../etc/passwd" to its base
-        // name "passwd" (it does not throw), which then fails the signature_<provider><millis>.jpg
-        // pad pattern, so the servlet falls back to the stored signature. The SecurityException
-        // path is exercised separately below with a forced stub. Here we PROVE the raw traversal
-        // value reached the validator rather than being used as a path directly.
-        try (MockedStatic<PathValidationUtils> pathValidation = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS)) {
-            byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
-
-            assertThat(resolved).isEqualTo(tinyPng());
-            pathValidation.verify(() -> PathValidationUtils.validatePath(eq("../../etc/passwd"), any(File.class)));
+        try (MockedStatic<PathValidationUtils> validator = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS)) {
+            assertThat(new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo)).isEqualTo(tinyPng());
+            validator.verifyNoInteractions();
         }
         verify(digitalSignatureManager).getDigitalSignature(SIGNATURE_ID);
     }
 
     @Test
-    @DisplayName("should fall back to the stored signature when path validation rejects the pad file name")
-    void shouldFallBackToStoredSignature_whenPadFilePathRejected() throws Exception {
-        MockHttpServletRequest request = createFaxRequest();
-        request.addParameter("imgFile", "../../etc/passwd");
-        stubStoredSignature();
-        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-
-        // The SecurityException contract: a rejected path must be swallowed into the stored-signature
-        // fallback, never propagated into the fax/print response.
-        try (MockedStatic<PathValidationUtils> pathValidation = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS)) {
-            pathValidation.when(() -> PathValidationUtils.validatePath(eq("../../etc/passwd"), any(File.class)))
-                    .thenThrow(new SecurityException("path escapes the allowed directory"));
-
-            byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
-
-            assertThat(resolved).isEqualTo(tinyPng());
-            // Prove the rejection branch ran: the stub was hit, so the fallback came from the
-            // swallowed SecurityException, not from the validator being bypassed.
-            pathValidation.verify(() -> PathValidationUtils.validatePath(eq("../../etc/passwd"), any(File.class)));
+    void shouldUseStoredSignature_whenCaptureBelongsToAnotherPatient() throws Exception {
+        var request = createFaxRequest();
+        var session = request.getSession();
+        String token = io.github.carlos_emr.carlos.utility.DigitalSignatureUtils.issue(
+                session, "999998", ModuleType.PRESCRIPTION, DEMOGRAPHIC_NO + 1);
+        try {
+            io.github.carlos_emr.carlos.utility.DigitalSignatureUtils.find(session, "999998", token).write(otherPng());
+            request.addParameter("imgFile", token);
+            stubStoredSignature();
+            LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+            when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+            assertThat(new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo)).isEqualTo(tinyPng());
+            verify(digitalSignatureManager).getDigitalSignature(SIGNATURE_ID);
+        } finally {
+            session.invalidate();
         }
-        verify(digitalSignatureManager).getDigitalSignature(SIGNATURE_ID);
     }
 
     @Test

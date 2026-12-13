@@ -44,9 +44,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.nio.file.Files;
 import java.util.Date;
 import java.util.Objects;
@@ -213,47 +211,24 @@ public class DigitalSignatureManagerImpl implements DigitalSignatureManager {
 
     @Override
     public DigitalSignature processAndSaveDigitalSignature(LoggedInInfo loggedInInfo, String signatureRequestId, Integer demographicNo, ModuleType moduleType) {
-        if (!loggedInInfo.getCurrentFacility().isEnableDigitalSignatures()) {
-            return null;
-        }
-
-        String filename = DigitalSignatureUtils.getTempFilePath(signatureRequestId);
-        if (filename == null || filename.isEmpty()) {
-            return null;
-        }
-
+        var session = loggedInInfo.getSession();
+        var capture = DigitalSignatureUtils.find(session, loggedInInfo.getLoggedInProviderNo(), signatureRequestId);
+        if (capture == null) return null;
         try {
-            java.io.File baseDirFile = new java.io.File(System.getProperty("java.io.tmpdir"));
-            java.io.File validatedFile = PathValidationUtils.validatePath(filename, baseDirFile);
-            Path filePath = validatedFile.toPath();
-
-            if (!Files.exists(filePath) || !Files.isRegularFile(filePath)) {
-                logger.debug("Signature file not found or not a regular file");
+            if (!loggedInInfo.getCurrentFacility().isEnableDigitalSignatures()
+                    || demographicNo == null || capture.patient() != demographicNo || capture.module() != moduleType
+                    || !capture.writable(loggedInInfo, io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))) {
                 return null;
             }
-
-            byte[] image = Files.readAllBytes(filePath);
-            if (image.length == 0) {
-                logger.debug("Signature file is empty");
-                return null;
-            }
-
-            return this.saveDigitalSignature(
-                    loggedInInfo.getCurrentFacility().getId(),
-                    loggedInInfo.getLoggedInProviderNo(),
-                    demographicNo,
-                    image,
-                    moduleType
-            );
-        } catch (FileNotFoundException e) {
-            logger.debug("Signature file not found. User probably didn't collect a signature.: {}", LogSafe.exceptionTrace(e));
-        } catch (SecurityException e) {
-            logger.warn("Blocked unsafe file access attempt.: {}", LogSafe.exceptionTrace(e));
-        } catch (Exception e) {
-            logger.error("Unexpected error processing digital signature.: {}", LogSafe.exceptionTrace(e));
+            byte[] image = capture.take();
+            if (image == null) return null;
+            return saveDigitalSignature(loggedInInfo.getCurrentFacility().getId(),
+                    loggedInInfo.getLoggedInProviderNo(), demographicNo, image, moduleType);
+        } catch (java.io.IOException failure) {
+            throw new IllegalStateException("Unable to read signature capture", failure);
+        } finally {
+            capture.discard();
         }
-
-        return null;
     }
 
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use

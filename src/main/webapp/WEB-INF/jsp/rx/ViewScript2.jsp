@@ -996,7 +996,8 @@
         <%
             String signatureRequestId = "";
             String imageUrl = "";
-            signatureRequestId = DigitalSignatureUtils.generateSignatureRequestId(loggedInInfo.getLoggedInProviderNo());
+            signatureRequestId = DigitalSignatureUtils.issue(session, loggedInInfo.getLoggedInProviderNo(),
+                    ModuleType.PRESCRIPTION, bean.getDemographicNo());
             imageUrl = request.getContextPath() + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_preview.name() + "&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
 
             // Faxing persists a FaxJob, so FrmCustomedPDFServlet requires _rx WRITE for the script's
@@ -1291,7 +1292,7 @@
                     signatureImage.src = "<%=imageUrl%>&rand=" + counter;
                 }
                 const imageField = previewDocument.getElementById('imgFile');
-                if (imageField) imageField.value = '<%=System.getProperty("java.io.tmpdir").replaceAll("\\\\", "/")%>/signature_<%=signatureRequestId%>.jpg';
+                if (imageField) imageField.value = '<%=SafeEncode.forJavaScript(signatureRequestId)%>';
             }
 
             function sendFax(pasteAfterSuccess) {

@@ -28,13 +28,15 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
+import io.github.carlos_emr.carlos.utility.DigitalSignatureUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
- * View gate for signature_pad/tabletSignature.jsp — HTML5 canvas signature capture. Requires _con w (the capture precedes the SaveSignatureUpload write). GET/HEAD only.
+ * View gate for signature_pad/tabletSignature.jsp — HTML5 canvas signature capture. Uses the capture module and patient for authorization. GET/HEAD only.
  */
 public final class ViewTabletSignature2Action extends ActionSupport {
 
@@ -53,18 +55,41 @@ public final class ViewTabletSignature2Action extends ActionSupport {
             MiscUtils.getLogger().warn("Denied tabletSignature: no session");
             throw new SecurityException("missing session");
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", null)) {
-            MiscUtils.getLogger().warn("Denied tabletSignature: provider={} lacks _con w",
-                    loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_con w)");
-        }
-
         String method = request.getMethod();
         if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
             response.setHeader("Allow", "GET, HEAD");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
+        var session = request.getSession(false);
+        String token = request.getParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY);
+        String provider = loggedInInfo.getLoggedInProviderNo();
+        String declared = request.getParameter(ModuleType.class.getSimpleName());
+        String patient = request.getParameter("demographicNo");
+        // Legacy eForms open the pad with just a patient number. Other modules provide a capture.
+        boolean created = token == null;
+        if (created) {
+            if (declared != null && ModuleType.getByName(declared) != ModuleType.E_FORM) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+            try {
+                token = DigitalSignatureUtils.issue(session, provider, ModuleType.E_FORM, Integer.parseInt(patient));
+            } catch (IllegalArgumentException invalid) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+        }
+        var capture = DigitalSignatureUtils.find(session, provider, token);
+        if (capture == null || (declared != null && ModuleType.getByName(declared) != capture.module())
+                || (patient != null && !patient.equals(Integer.toString(capture.patient())))
+                || !capture.writable(loggedInInfo, securityInfoManager)) {
+            if (created && capture != null) capture.discard();
+            throw new SecurityException("Signature capture unavailable");
+        }
+        request.setAttribute(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, token);
+        request.setAttribute("captureModule", capture.module().name());
+        request.setAttribute("capturePatient", Integer.toString(capture.patient()));
         return SUCCESS;
     }
 }

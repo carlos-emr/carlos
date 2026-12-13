@@ -109,8 +109,8 @@ public class ConsultationSignatureService {
      * @param signatureRequestId the manual signature-pad request id
      * @return {@code true} when a non-empty captured signature file exists for the request id
      */
-    public boolean wasManualSignatureCaptured(String signatureRequestId) {
-        byte[] captured = readTempSignatureImage(signatureRequestId);
+    public boolean wasManualSignatureCaptured(LoggedInInfo loggedInInfo, String signatureRequestId) {
+        byte[] captured = readTempSignatureImage(loggedInInfo, signatureRequestId);
         return captured != null && captured.length > 0;
     }
 
@@ -186,7 +186,7 @@ public class ConsultationSignatureService {
             return ConsultationPreviewSignatureOutcome.of(ConsultationPreviewSignatureOutcome.Status.DEMOGRAPHIC_MISMATCH);
         }
 
-        boolean manualCaptured = wasManualSignatureCaptured(manualSignatureRequestId);
+        boolean manualCaptured = wasManualSignatureCaptured(loggedInInfo, manualSignatureRequestId);
         boolean manualSignatureSubmitted = StringUtils.isNotBlank(submittedSignatureImg)
                 && !SignatureReference.isStoredId(submittedSignatureImg);
         DigitalSignature signature = digitalSignatureManager.processAndSaveDigitalSignature(
@@ -234,7 +234,7 @@ public class ConsultationSignatureService {
         }
 
         if (newSignature) {
-            byte[] manualSignature = readTempSignatureImage(resolveManualSignatureRequestId(submittedSignatureImg, newSignatureImg));
+            byte[] manualSignature = readTempSignatureImage(loggedInInfo, resolveManualSignatureRequestId(submittedSignatureImg, newSignatureImg));
             if (manualSignature != null && manualSignature.length > 0) {
                 return manualSignature;
             }
@@ -308,41 +308,16 @@ public class ConsultationSignatureService {
         return null;
     }
 
-    // FindSecBugs PATH_TRAVERSAL_IN: DigitalSignatureUtils and PathValidationUtils constrain the temp signature path to java.io.tmpdir.
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "DigitalSignatureUtils and PathValidationUtils constrain the temp signature path to java.io.tmpdir")
-    @SuppressWarnings("java:S1168")
-    private byte[] readTempSignatureImage(String signatureRequestId) {
-        if (StringUtils.isBlank(signatureRequestId)) {
+    private byte[] readTempSignatureImage(LoggedInInfo actor, String signatureRequestId) {
+        var capture = DigitalSignatureUtils.find(actor.getSession(), actor.getLoggedInProviderNo(), signatureRequestId);
+        if (capture == null || capture.module() != ModuleType.CONSULTATION || !capture.writable(actor, securityInfoManager)) {
             return null;
         }
-
         try {
-            String filename = DigitalSignatureUtils.getTempFilePath(signatureRequestId);
-            if (StringUtils.isBlank(filename)) {
-                return null;
-            }
-
-            File baseDirFile = new File(System.getProperty("java.io.tmpdir"));
-            File validatedFile = PathValidationUtils.validatePath(filename, baseDirFile);
-            Path filePath = validatedFile.toPath();
-            if (!Files.isRegularFile(filePath)) {
-                return null;
-            }
-
-            long fileSize = Files.size(filePath);
-            if (fileSize > 5 * 1024 * 1024L) {
-                MiscUtils.getLogger().error("Temporary consultation signature file exceeds size limit ({} bytes)", fileSize);
-                return null;
-            }
-
-            return Files.readAllBytes(filePath);
-        } catch (SecurityException e) {
-            MiscUtils.getLogger().warn("Blocked unsafe temporary consultation signature access", e);
-        } catch (IOException e) {
-            MiscUtils.getLogger().error("Error reading temporary consultation signature", e);
+            return capture.read();
+        } catch (java.io.IOException failure) {
+            return null;
         }
-
-        return null;
     }
 
     private boolean canUseProviderStamp(LoggedInInfo loggedInInfo, String providerNo) {
