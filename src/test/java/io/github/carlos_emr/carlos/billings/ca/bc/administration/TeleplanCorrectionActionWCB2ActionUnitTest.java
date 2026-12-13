@@ -399,7 +399,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseToClearTheAdditionalFee_whenItWasExplicitlyPosted() throws Exception {
+    void shouldRefuseToClearTheAdditionalFee_whenPostedBlank() throws Exception {
         var action = postedSave("Submit");
         request.setParameter("w_extrafeeitem", "");
         action.execute();
