@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/programs/service/ProgramReferralManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 72.96296296296296,
+    "instructions": 71.85888738127544,
+    "branches": 51.62866449511401,
+    "sourceBlob": "777576b17b727a7cadf537d6f1a242d780474623"
+  },
+  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+}
