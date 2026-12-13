@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/InboxService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      150,
+      151,
+      152,
+      153,
+      154
+    ],
+    "missedBranchLines": [
+      111,
+      151,
+      152
+    ],
+    "executableLines": 12,
+    "sourceBlob": "147b66d138603f9a065be08d11e5bfba669cc692"
+  },
+  "evidenceSha256": "2f2a5490d7a2a632b3549d14a226205aa7c01abbd55e20aa748dfd690d1a190c"
+}
