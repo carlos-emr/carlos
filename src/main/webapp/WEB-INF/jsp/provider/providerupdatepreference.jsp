@@ -228,10 +228,13 @@
                 localStorage.setItem('carlos_schedule_navigation_mode', JSON.stringify(scheduleNavigationPreferencePayload));
             } catch (e) {}
             <% } %>
-            if (self.opener && typeof self.opener.refresh1 === 'function') {
-                self.opener.refresh1();
-            }
-            self.close();
+            // LogoutBroadcastFilter appends a blocking script after this markup.
+            document.addEventListener('DOMContentLoaded', function () {
+                if (self.opener && typeof self.opener.refresh1 === 'function') {
+                    self.opener.refresh1();
+                }
+                self.close();
+            });
         </script>
         <% } else { %>
         <div style="color: red; font-weight: bold; padding: 20px; text-align: center;">
