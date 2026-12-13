@@ -122,14 +122,14 @@ public class EctViewRequest2Action extends ActionSupport {
     public static void fillFormValues(LoggedInInfo loggedInInfo, EctConsultationFormRequest2Form thisForm, Integer requestId) {
         checkPrivilege(loggedInInfo);
 
-        ConsultationManager consultationManager = SpringUtils.getBean(ConsultationManager.class);
-        ConsultationRequestExtDao consultationRequestExtDao = SpringUtils.getBean(ConsultationRequestExtDao.class);
-        List<ConsultationRequestExt> extras = consultationRequestExtDao.getConsultationRequestExts(requestId);
-        Map<String, String> extraMap = consultationManager.getExtValuesAsMap(extras);
+        ConsultationRequest consult = SpringUtils.getBean(ConsultationRequestDao.class).find(requestId);
+        List<ConsultationRequestExt> extras = SpringUtils.getBean(ConsultationRequestExtDao.class).getConsultationRequestExts(requestId);
+        fillStoredValues(loggedInInfo, thisForm, consult, extras);
+    }
 
-        ConsultationRequestDao consultDao = (ConsultationRequestDao) SpringUtils.getBean(ConsultationRequestDao.class);
-        ConsultationRequest consult = consultDao.find(requestId);
-
+    static void fillStoredValues(LoggedInInfo loggedInInfo, EctConsultationFormRequest2Form thisForm,
+            ConsultationRequest consult, List<ConsultationRequestExt> extras) {
+        Map<String, String> extraMap = SpringUtils.getBean(ConsultationManager.class).getExtValuesAsMap(extras);
         thisForm.setAllergies(consult.getAllergies());
         thisForm.setReasonForConsultation(consult.getReasonForReferral());
         thisForm.setClinicalInformation(consult.getClinicalInfo());

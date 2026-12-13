@@ -110,7 +110,7 @@ class LogoutBroadcastFilterUnitTest {
             assertThat(response.getContentAsByteArray()).isEmpty();
             verify(response).setHeader("Content-Length", null);
         } else if ("writer".equals(channel)) {
-            assertThat(response.getContentAsString()).startsWith("body").contains("window.__carlosLogoutActive=true;");
+            assertThat(response.getContentAsString()).startsWith("body").contains("/share/javascript/logoutBroadcast.js");
         } else {
             assertThat(response.getContentAsString()).isEqualTo("body");
         }
@@ -133,14 +133,14 @@ class LogoutBroadcastFilterUnitTest {
         filter.doFilter(request, requestResponse, chain);
 
         assertThat(request.getAttribute(scriptInjectedRequestAttribute())).isEqualTo(Boolean.TRUE);
-        assertThat(requestResponse.getContentAsString()).contains("window.__carlosLogoutActive=true;");
+        assertThat(requestResponse.getContentAsString()).contains("/share/javascript/logoutBroadcast.js");
 
         request.setDispatcherType(DispatcherType.FORWARD);
         MockHttpServletResponse forwardResponse = new MockHttpServletResponse();
         filter.doFilter(request, forwardResponse, chain);
 
         assertThat(forwardResponse.getContentAsString()).contains("<html><body>schedule</body></html>");
-        assertThat(forwardResponse.getContentAsString()).doesNotContain("window.__carlosLogoutActive=true;");
+        assertThat(forwardResponse.getContentAsString()).doesNotContain("/share/javascript/logoutBroadcast.js");
     }
 
     @ParameterizedTest
@@ -164,7 +164,7 @@ class LogoutBroadcastFilterUnitTest {
             verify(response).setHeader("Content-Length", null);
             writer.write("body");
         });
-        assertThat(response.getContentAsString()).startsWith("body").contains("window.__carlosLogoutActive=true;");
+        assertThat(response.getContentAsString()).startsWith("body").contains("/share/javascript/logoutBroadcast.js");
         verify(response).setHeader("Content-Length", null);
     }
 
@@ -225,7 +225,7 @@ class LogoutBroadcastFilterUnitTest {
         filter.doFilter(request, response, rendererChain);
 
         assertThat(response.getContentAsString()).contains("<html><body>renderer output</body></html>");
-        assertThat(response.getContentAsString()).doesNotContain("window.__carlosLogoutActive=true;");
+        assertThat(response.getContentAsString()).doesNotContain("/share/javascript/logoutBroadcast.js");
     }
 
     @Test
@@ -258,6 +258,50 @@ class LogoutBroadcastFilterUnitTest {
         return (String) field.get(null);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDiscardStaleLengthAndRetainOtherHeadersWithOrWithoutNonce(boolean nonce) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/demographic/DemographicEdit");
+        request.setContextPath("/carlos");
+        request.getSession().setAttribute("user", "123");
+        TrackingMockHttpServletResponse response = new TrackingMockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> {
+            if (nonce) req.setAttribute("cspNonce", "testNonce");
+            res.setContentType("text/html;charset=UTF-8");
+            HttpServletResponse http = (HttpServletResponse) res;
+            http.addHeader("Content-Length", null);
+            http.addHeader("Content-Length", "4");
+            http.addHeader("Vary", "Accept-Language");
+            http.setIntHeader("X-Page", 1);
+            http.addIntHeader("X-Count", 2);
+            res.getWriter().write("body");
+        });
+
+        assertThat(response.getHeader("Content-Length")).isNull();
+        assertThat(response.getHeader("Vary")).isEqualTo("Accept-Language");
+        assertThat(response.getHeader("X-Page")).isEqualTo("1");
+        assertThat(response.getHeader("X-Count")).isEqualTo("2");
+        assertThat(response.getContentAsString()).startsWith("body<script")
+                .contains("integrity=\"sha384-");
+        assertThat(response.getContentAsString().contains("nonce=\"testNonce\"")).isEqualTo(nonce);
+    }
+
+    @Test
+    void shouldLinkVerifiedSessionScriptForMigratedViews() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/demographic/DemographicEdit");
+        request.setContextPath("/carlos");
+        request.getSession().setAttribute("user", "123");
+        TrackingMockHttpServletResponse response = new TrackingMockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> {
+            req.setAttribute("carlosLinkedScripts", Boolean.TRUE);
+            res.setContentType("text/html;charset=UTF-8");
+            res.getWriter().write("<html><body>record</body></html>");
+        });
+
+        assertThat(response.getContentAsString()).contains("/share/javascript/logoutBroadcast.js", "integrity=\"sha384-",
+                "data-inactivity-minutes=\"60\"", "data-logout-message=\"").doesNotContain("(function()", "BroadcastChannel(");
+    }
+
     @Test
     @DisplayName("should append logout script when response is flushed during rendering")
     void shouldAppendLogoutScript_whenResponseIsFlushedDuringRendering() throws Exception {
@@ -279,57 +323,28 @@ class LogoutBroadcastFilterUnitTest {
 
         String content = response.getContentAsString();
         assertThat(content).contains("<html><body>schedule</body></html>");
-        assertThat(content).contains("window.__carlosLogoutActive=true;");
-        assertThat(content).contains("BroadcastChannel('carlos_logout')");
-        // The injected script stores the context path in a `cp` variable and concatenates it
-        // onto the heartbeat URL at runtime. Encoder 1.6 escapes the slash and terminal script letter.
-        assertThat(content).contains("var cp='\\/carlo\\x73';");
-        assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',");
+        assertThat(content).contains("/share/javascript/logoutBroadcast.js");
+        assertThat(content).contains("data-context-path=\"/carlos\"", "data-inactivity-minutes=\"",
+                "data-logout-message=\"", "integrity=\"sha384-").doesNotContain("window.__carlosLogoutActive");
         assertThat(response.getLastRequestedBufferSize()).isEqualTo(HTML_INJECTION_BUFFER_SIZE_BYTES);
     }
 
     @Test
-    @DisplayName("should retire heartbeat requests on pagehide and renew the signal for a restored page")
-    void shouldRetireHeartbeatRequests_whenAPageLeavesAndReturns() throws Exception {
+    @DisplayName("should preserve a page nonce and bind the linked listener to its shipped bytes")
+    void shouldBindLogoutScript_whenPagePublishesNonce() throws Exception {
         MockHttpServletRequest request = authenticatedRequest("/provider/providercontrol");
+        request.setAttribute("cspNonce", "test-nonce");
         TrackingMockHttpServletResponse response = new TrackingMockHttpServletResponse();
-
         filter.doFilter(request, response, (req, res) -> {
             res.setContentType("text/html;charset=UTF-8");
             res.getWriter().write("<html><body>schedule</body></html>");
         });
-
-        assertThat(response.getContentAsString()).contains(
-                "window.addEventListener('pagehide',function(){heartbeatPage.retired=true;",
-                "window.addEventListener('pageshow',function(){",
-                "if(heartbeatPage.retired)heartbeatPage=heartbeatLifetime()",
-                "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',signal?{signal:signal}:{})",
-                "if(heartbeatPage.controller)heartbeatPage.controller.abort()");
-        assertThat(response.getContentAsString()).contains(
-                ".catch(function(err){" +
-                "if(owner.retired&&err&&(err.name==='AbortError'||(!signal&&err.name==='TypeError')))return;" +
-                "if(typeof console!=='undefined'&&console.warn)console.warn('CARLOS session heartbeat error:',err)");
-    }
-
-    @Test
-    @DisplayName("should handle logout broadcasts immediately after page load")
-    void shouldHandleLogoutBroadcastsImmediately_afterPageLoad() throws Exception {
-        MockHttpServletRequest request = authenticatedRequest("/provider/providercontrol");
-        TrackingMockHttpServletResponse response = new TrackingMockHttpServletResponse();
-
-        FilterChain chain = (servletRequest, servletResponse) -> {
-            servletResponse.setContentType("text/html;charset=UTF-8");
-            servletResponse.getWriter().write("<html><body>schedule</body></html>");
-        };
-
-        filter.doFilter(request, response, chain);
-
-        String content = response.getContentAsString();
-        assertThat(content).contains("BroadcastChannel");
-        assertThat(content).contains(".onmessage=");
-        assertThat(content).contains("window.__carlosLogoutActive=true;");
-        assertThat(content).doesNotContain("var ready=");
-        assertThat(content).doesNotContain("setTimeout(function(){ready=true}");
+        byte[] bytes = java.nio.file.Files.readAllBytes(
+                java.nio.file.Path.of("src/main/webapp/share/javascript/logoutBroadcast.js"));
+        String hash = java.util.Base64.getEncoder().encodeToString(
+                java.security.MessageDigest.getInstance("SHA-384").digest(bytes));
+        assertThat(response.getContentAsString())
+                .contains("nonce=\"test-nonce\"", "integrity=\"sha384-" + hash + "\"");
     }
 
     @Test
@@ -349,7 +364,7 @@ class LogoutBroadcastFilterUnitTest {
 
         String content = response.getContentAsString();
         assertThat(content).contains("<html><body>schedule</body></html>");
-        assertThat(content).contains("window.__carlosLogoutActive=true;");
+        assertThat(content).contains("/share/javascript/logoutBroadcast.js");
         assertThat(response.getLastRequestedBufferSize()).isEqualTo(HTML_INJECTION_BUFFER_SIZE_BYTES);
         assertThat(response.getSetBufferSizeCallCount()).isOne();
     }
@@ -378,7 +393,7 @@ class LogoutBroadcastFilterUnitTest {
         String content = response.getContentAsString();
         assertThat(content).doesNotContain("pre-forward content");
         assertThat(content).contains("<html><body>echart</body></html>");
-        assertThat(content).contains("window.__carlosLogoutActive=true;");
+        assertThat(content).contains("/share/javascript/logoutBroadcast.js");
         assertThat(response.isCommitted()).isTrue();
     }
 
@@ -400,7 +415,7 @@ class LogoutBroadcastFilterUnitTest {
 
         String content = response.getContentAsString();
         assertThat(content).contains("<html><body>login</body></html>");
-        assertThat(content).doesNotContain("window.__carlosLogoutActive=true;");
+        assertThat(content).doesNotContain("/share/javascript/logoutBroadcast.js");
         assertThat(response.getSetBufferSizeCallCount()).isZero();
     }
 
@@ -431,7 +446,7 @@ class LogoutBroadcastFilterUnitTest {
 
         String content = response.getContentAsString();
         assertThat(content).contains(body);
-        assertThat(content).contains("window.__carlosLogoutActive=true;");
+        assertThat(content).contains("/share/javascript/logoutBroadcast.js");
         assertThat(response.getHeader("Content-Length")).isNull();
         assertThat(response.getLastRequestedBufferSize()).isEqualTo(HTML_INJECTION_BUFFER_SIZE_BYTES);
     }
@@ -454,7 +469,7 @@ class LogoutBroadcastFilterUnitTest {
 
         String content = response.getContentAsString();
         assertThat(content).contains("<html><body>schedule</body></html>");
-        assertThat(content).contains("window.__carlosLogoutActive=true;");
+        assertThat(content).contains("/share/javascript/logoutBroadcast.js");
         assertThat(response.getLastRequestedBufferSize()).isEqualTo(HTML_INJECTION_BUFFER_SIZE_BYTES);
     }
 
@@ -479,7 +494,7 @@ class LogoutBroadcastFilterUnitTest {
 
         filter.doFilter(request, response, chain);
 
-        assertThat(response.getContentAsString()).contains("window.__carlosLogoutActive=true;");
+        assertThat(response.getContentAsString()).contains("/share/javascript/logoutBroadcast.js");
         assertThat(response.getLastRequestedBufferSize()).isEqualTo(HTML_INJECTION_BUFFER_SIZE_BYTES);
     }
 
@@ -542,7 +557,7 @@ class LogoutBroadcastFilterUnitTest {
                 assertThat(response.getContentAsString())
                         .as("eForm document route %s must be returned verbatim", route)
                         .isEqualTo("<html><body>eform document</body></html>");
-                assertThat(response.getContentAsString()).doesNotContain("window.__carlosLogoutActive=true;");
+                assertThat(response.getContentAsString()).doesNotContain("/share/javascript/logoutBroadcast.js");
                 assertThat(response.getSetBufferSizeCallCount())
                         .as("excluded eForm route %s must skip the injection buffer", route)
                         .isZero();
@@ -569,8 +584,8 @@ class LogoutBroadcastFilterUnitTest {
 
             String content = response.getContentAsString();
             assertThat(content).contains("<html><body>schedule</body></html>");
-            assertThat(content).contains("window.__carlosLogoutActive=true;");
-            assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',");
+            assertThat(content).contains("/share/javascript/logoutBroadcast.js");
+            assertThat(content).contains("data-inactivity-minutes=");
         } finally {
             eformAwareFilter.destroy();
         }
@@ -620,7 +635,7 @@ class LogoutBroadcastFilterUnitTest {
             assertThat(response.getContentAsString())
                     .as("eForm document forwarded to its internal view must be returned verbatim")
                     .isEqualTo("<html><body>eform document</body></html>");
-            assertThat(response.getContentAsString()).doesNotContain("window.__carlosLogoutActive=true;");
+            assertThat(response.getContentAsString()).doesNotContain("/share/javascript/logoutBroadcast.js");
             assertThat(response.getSetBufferSizeCallCount())
                     .as("excluded eForm forward must skip the injection buffer on both dispatches")
                     .isZero();
@@ -654,8 +669,8 @@ class LogoutBroadcastFilterUnitTest {
 
             String content = response.getContentAsString();
             assertThat(content).contains("<html><body>schedule</body></html>");
-            assertThat(content).contains("window.__carlosLogoutActive=true;");
-            assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',");
+            assertThat(content).contains("/share/javascript/logoutBroadcast.js");
+            assertThat(content).contains("data-inactivity-minutes=");
         } finally {
             eformAwareFilter.destroy();
         }
@@ -690,7 +705,7 @@ class LogoutBroadcastFilterUnitTest {
             assertThat(response.getContentAsString())
                     .as("excluded eForm forward with a rewritten jsessionid must be returned verbatim")
                     .isEqualTo("<html><body>eform document</body></html>");
-            assertThat(response.getContentAsString()).doesNotContain("window.__carlosLogoutActive=true;");
+            assertThat(response.getContentAsString()).doesNotContain("/share/javascript/logoutBroadcast.js");
             assertThat(response.getSetBufferSizeCallCount()).isZero();
         } finally {
             eformAwareFilter.destroy();
@@ -715,7 +730,7 @@ class LogoutBroadcastFilterUnitTest {
         filter.doFilter(request, response, chain);
 
         String content = response.getContentAsString();
-        assertThat(content).contains("window.__carlosLogoutActive=true;");
+        assertThat(content).contains("/share/javascript/logoutBroadcast.js");
         assertThat(response.getHeader("Content-Length")).isNull();
         assertThat(response.getLastRequestedBufferSize()).isEqualTo(HTML_INJECTION_BUFFER_SIZE_BYTES);
     }
@@ -737,7 +752,7 @@ class LogoutBroadcastFilterUnitTest {
         filter.doFilter(request, response, chain);
 
         assertThat(response.getContentAsString()).contains("<html><body>ajax</body></html>");
-        assertThat(response.getContentAsString()).doesNotContain("window.__carlosLogoutActive=true;");
+        assertThat(response.getContentAsString()).doesNotContain("/share/javascript/logoutBroadcast.js");
         assertThat(response.getSetBufferSizeCallCount()).isZero();
     }
 
@@ -763,7 +778,7 @@ class LogoutBroadcastFilterUnitTest {
         filter.doFilter(request, response, chain);
 
         assertThat(response.getContentAsString()).isEqualTo("Success");
-        assertThat(response.getContentAsString()).doesNotContain("window.__carlosLogoutActive=true;");
+        assertThat(response.getContentAsString()).doesNotContain("/share/javascript/logoutBroadcast.js");
         assertThat(response.getSetBufferSizeCallCount()).isZero();
     }
 
@@ -831,7 +846,7 @@ class LogoutBroadcastFilterUnitTest {
         assertThat(response.getContentAsString()).isEqualTo(body);
         assertThat(response.getHeader("Content-Length"))
                 .isEqualTo(String.valueOf(body.getBytes(StandardCharsets.UTF_8).length));
-        assertThat(response.getContentAsString()).doesNotContain("window.__carlosLogoutActive=true;");
+        assertThat(response.getContentAsString()).doesNotContain("/share/javascript/logoutBroadcast.js");
         assertThat(response.getSetBufferSizeCallCount()).isZero();
     }
 
@@ -850,7 +865,7 @@ class LogoutBroadcastFilterUnitTest {
         filter.doFilter(request, response, chain);
 
         assertThat(response.getContentAsString()).contains(body);
-        assertThat(response.getContentAsString()).contains("window.__carlosLogoutActive=true;");
+        assertThat(response.getContentAsString()).contains("/share/javascript/logoutBroadcast.js");
         assertThat(response.getLastRequestedBufferSize()).isEqualTo(HTML_INJECTION_BUFFER_SIZE_BYTES);
     }
 
@@ -875,7 +890,7 @@ class LogoutBroadcastFilterUnitTest {
         String content = response.getContentAsString();
         assertThat(content).contains(body);
         assertThat(content).contains("quickSearchTail=true");
-        assertThat(content).contains("window.__carlosLogoutActive=true;");
+        assertThat(content).contains("/share/javascript/logoutBroadcast.js");
         assertThat(response.getHeader("Content-Length"))
                 .isEqualTo(String.valueOf(content.getBytes(StandardCharsets.UTF_8).length));
     }
@@ -893,7 +908,7 @@ class LogoutBroadcastFilterUnitTest {
 
         filter.doFilter(request, response, chain);
 
-        assertThat(response.getContentAsString()).contains("window.__carlosLogoutActive=true;");
+        assertThat(response.getContentAsString()).contains("/share/javascript/logoutBroadcast.js");
         assertThat(response.getLastRequestedBufferSize()).isEqualTo(HTML_INJECTION_BUFFER_SIZE_BYTES);
     }
 
@@ -912,7 +927,7 @@ class LogoutBroadcastFilterUnitTest {
 
         filter.doFilter(request, response, chain);
 
-        assertThat(response.getContentAsString()).contains("window.__carlosLogoutActive=true;");
+        assertThat(response.getContentAsString()).contains("/share/javascript/logoutBroadcast.js");
         assertThat(response.getSetBufferSizeCallCount()).isOne();
         assertThat(response.getLastRequestedBufferSize()).isEqualTo(HTML_INJECTION_BUFFER_SIZE_BYTES);
     }
@@ -930,7 +945,7 @@ class LogoutBroadcastFilterUnitTest {
 
         filter.doFilter(request, response, chain);
 
-        assertThat(response.getContentAsString()).contains("window.__carlosLogoutActive=true;");
+        assertThat(response.getContentAsString()).contains("/share/javascript/logoutBroadcast.js");
         assertThat(response.getLastRequestedBufferSize()).isEqualTo(HTML_INJECTION_BUFFER_SIZE_BYTES);
     }
 
@@ -980,6 +995,27 @@ class LogoutBroadcastFilterUnitTest {
     }
 
     @Test
+    void shouldReplayValidAddedLengthAndIndependentHeaders_whenJsonIsNotDecorated() throws Exception {
+        MockHttpServletRequest request = authenticatedRequest("/status/SomeJsonAction");
+        TrackingMockHttpServletResponse response = new TrackingMockHttpServletResponse();
+        filter.doFilter(request, response, (incoming, outgoing) -> {
+            HttpServletResponse http = (HttpServletResponse) outgoing;
+            http.setContentType("application/json");
+            http.addHeader("Content-Length", "2");
+            http.addHeader("Content-Length", null);
+            http.addHeader("X-Mode", "test");
+            http.setIntHeader("X-Count", 3);
+            http.addIntHeader("X-Next", 4);
+            http.getWriter().write("{}");
+        });
+        assertThat(response.getHeader("Content-Length")).isEqualTo("2");
+        assertThat(response.getHeader("X-Mode")).isEqualTo("test");
+        assertThat(response.getHeader("X-Count")).isEqualTo("3");
+        assertThat(response.getHeader("X-Next")).isEqualTo("4");
+        assertThat(response.getContentAsString()).isEqualTo("{}");
+    }
+
+    @Test
     @DisplayName("should skip injection when HTML buffer cannot be enlarged after body write")
     void shouldSkipInjection_whenHtmlBufferCannotBeEnlargedAfterBodyWrite() throws Exception {
         MockHttpServletRequest request = authenticatedRequest("/provider/providercontrol");
@@ -994,7 +1030,7 @@ class LogoutBroadcastFilterUnitTest {
             filter.doFilter(request, response, chain);
 
             assertThat(response.getContentAsString()).contains("<html><body>schedule</body></html>");
-            assertThat(response.getContentAsString()).doesNotContain("window.__carlosLogoutActive=true;");
+            assertThat(response.getContentAsString()).doesNotContain("/share/javascript/logoutBroadcast.js");
             assertThat(capture.events()).anySatisfy(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.DEBUG);
                 assertThat(event.getMessage().getFormattedMessage())
@@ -1116,7 +1152,7 @@ class LogoutBroadcastFilterUnitTest {
 
             String content = response.getContentAsString();
             assertThat(content).contains("<html><body>stream</body></html>");
-            assertThat(content).doesNotContain("window.__carlosLogoutActive=true;");
+            assertThat(content).doesNotContain("/share/javascript/logoutBroadcast.js");
             assertThat(response.getHeader("Content-Length")).isEqualTo(String.valueOf(body.length));
             assertThat(capture.events()).anySatisfy(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.WARN);
@@ -1191,7 +1227,7 @@ class LogoutBroadcastFilterUnitTest {
         filter.doFilter(request, response, chain);
 
         String content = response.getBodyAsString();
-        assertThat(content).contains("window.__carlosLogoutActive=true;");
+        assertThat(content).contains("/share/javascript/logoutBroadcast.js");
         assertThat(response.getHeader("Content-Length")).isNull();
     }
 
@@ -1368,7 +1404,7 @@ class LogoutBroadcastFilterUnitTest {
         filter.doFilter(request, response, chain);
 
         assertThat(response.getContentAsString()).contains("<html><body>public</body></html>");
-        assertThat(response.getContentAsString()).doesNotContain("window.__carlosLogoutActive=true;");
+        assertThat(response.getContentAsString()).doesNotContain("/share/javascript/logoutBroadcast.js");
         assertThat(response.getSetBufferSizeCallCount()).isZero();
     }
 

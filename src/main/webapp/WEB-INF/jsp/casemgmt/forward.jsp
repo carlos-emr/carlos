@@ -31,7 +31,8 @@
   Forwards encounter navigation to the case-management chart with URI-encoded parameters.
   Preserves the patient, provider, appointment and message context across the redirect.
   Parameters: demographicNo, providerNo, reason, msgId, reasonCode, appointmentNo,
-              appointmentDate, start_time, apptProvider, providerview.
+              appointmentDate, start_time, apptProvider, providerview, chartspaceNotes
+              (ChartSpace's notes-only frame, passed on unchanged).
   @since 2026-07-07
 --%>
 
@@ -55,6 +56,8 @@
         "&appointmentDate=" + (request.getParameter("appointmentDate") != null ? URLEncoder.encode(request.getParameter("appointmentDate"), StandardCharsets.UTF_8) : "") +
         "&start_time=" + (request.getParameter("start_time") != null ? URLEncoder.encode(request.getParameter("start_time"), StandardCharsets.UTF_8) : "") +
         "&apptProvider=" + (request.getParameter("apptProvider") != null ? URLEncoder.encode(request.getParameter("apptProvider"), StandardCharsets.UTF_8) : "") +
-        "&providerview=" + (request.getParameter("providerview") != null ? URLEncoder.encode(request.getParameter("providerview"), StandardCharsets.UTF_8) : "");
+        "&providerview=" + (request.getParameter("providerview") != null ? URLEncoder.encode(request.getParameter("providerview"), StandardCharsets.UTF_8) : "") +
+        // ChartSpace's notes frame (#4349): the chart layout renders its notes and editor only.
+        (io.github.carlos_emr.carlos.chartspace.ChartViewRoute.notesOnlyRequested(request) ? "&chartspaceNotes=true" : "");
     response.sendRedirect(redirectURL);
 %>

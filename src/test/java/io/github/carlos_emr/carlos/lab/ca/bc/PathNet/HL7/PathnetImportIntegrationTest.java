@@ -101,8 +101,8 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
         obr[24] = "CH"; obr[25] = "F";
         Message message = new Message("now");
         message.Parse("MSH|^~\\&|FAKE|PATHNET|CARLOS|TEST|20261023090000||ORU^R01|FAKE5052|P|2.3\n"
-                + "PID|1|" + phn + "|||DIFFERENT^NAME||" + dob + "|F\n"
-                + "NTE|1|L|First patient comment. \n"
+                + "PID|1|" + phn + "|||O'BRIEN^NAME||" + dob + "|F\n"
+                + "NTE|1|L|First patient comment. O'Brien \\F\\. \n"
                 + "NTE|2|L|Second patient comment.\n"
                 + "ORC|RE||" + filler + "\n"
                 + String.join("|", obr) + "\n"
@@ -123,7 +123,12 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
             assertThat(log.messages()).contains("Parsing 7 lines")
                     .allSatisfy(message -> assertThat(message).doesNotContain("5052000001", "patient comment", "Glucose"));
         }
-        assertThat(pid.getNote()).containsSubsequence("First patient comment.", "Second patient comment.");
+        assertThat(pid.getPatientName()).isEqualTo("O'BRIEN^NAME");
+        Hl7Msh header = em.createQuery("FROM Hl7Msh m WHERE m.messageId = :message", Hl7Msh.class)
+                .setParameter("message", pid.getMessageId()).getSingleResult();
+        assertThat(header.getEncoding()).isEqualTo("^~\\&");
+        assertThat(header.getSeperator()).isEqualTo("|");
+        assertThat(pid.getNote()).containsSubsequence("First patient comment. O'Brien \\F\\.", "Second patient comment.");
         assertThat(pid.getMessageId()).isPositive();
         assertThat(pid.getDateOfBirth()).hasYear(1980).hasMonth(1).hasDayOfMonth(15);
         Hl7Obr obr = obrs.findByPid(pid.getId()).get(0);

@@ -104,6 +104,8 @@ class ManageFirstNationsModuleAssetRegressionTest {
     @DisplayName("should guard the optional community control before using it")
     void shouldGuardOptionalCommunityControl_whenShowBandNumberOnlyHidesIt() throws IOException {
         String jsp = Files.readString(MANAGE_FIRST_NATIONS_MODULE_JSP, StandardCharsets.UTF_8);
+        assertThat(jsp).contains("/js/demographic/first-nations.js");
+        jsp += Files.readString(Path.of("src/main/webapp/js/demographic/first-nations.js"));
 
         assertThat(jsp)
                 .contains("if (communitySelect) {")
@@ -125,6 +127,8 @@ class ManageFirstNationsModuleAssetRegressionTest {
     @DisplayName("should not auto-fill a community the user deliberately cleared")
     void shouldPreserveDeliberateCommunityClear_whenStatusNumberAutoFills() throws IOException {
         String jsp = Files.readString(MANAGE_FIRST_NATIONS_MODULE_JSP, StandardCharsets.UTF_8);
+        assertThat(jsp).contains("/js/demographic/first-nations.js");
+        jsp += Files.readString(Path.of("src/main/webapp/js/demographic/first-nations.js"));
 
         assertThat(jsp)
                 .contains("<option value=\"\">--</option>")

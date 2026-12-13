@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/demographic/edit.jsp', 'utf8');
+const jsp = fs.readFileSync('src/main/webapp/js/demographic/record-details.js', 'utf8');
 const start = jsp.indexOf('function updateEnrolledTo()');
 const end = jsp.indexOf('function validateHC()', start);
 assert.ok(start >= 0 && end > start);

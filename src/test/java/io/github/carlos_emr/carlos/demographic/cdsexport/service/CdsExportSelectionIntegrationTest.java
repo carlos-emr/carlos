@@ -675,7 +675,8 @@ class CdsExportSelectionIntegrationTest {
                                                 new CdsExportSourceSchemaValidator()
                                                         .verify(schema, reader.columns()))
                                         .matches("[0-9a-f]{64}");
-                                assertThat(schema.columns()).hasSize(60);
+                                assertThat(schema.columns()).hasSize(61);
+                                assertThat(reader.columns()).doesNotContain("program_id");
                                 assertThat(reader.count(first)).isEqualTo(1);
                                 new CdsExportNativeCaptureComposer()
                                         .compose(

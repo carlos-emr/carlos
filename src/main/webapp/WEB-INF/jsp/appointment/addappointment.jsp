@@ -162,7 +162,14 @@ Ontario, Canada
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
     ProviderPreference providerPreference = (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
-    int everyMin = providerPreference.getEveryMin();
+    // A signed-in provider may reach quick booking without a cached preference.
+    // Keep the login defaults local to this view and respect any explicit slot duration.
+    if (providerPreference == null) {
+        providerPreference = new ProviderPreference();
+    }
+    Integer configuredInterval = providerPreference.getEveryMin();
+    int everyMin = configuredInterval != null && configuredInterval > 0
+            ? configuredInterval : new ProviderPreference().getEveryMin();
 
     boolean appointmentTextRetry = Boolean.TRUE.equals(request.getAttribute("appointmentTextRetry"));
     boolean bFirstDisp = true; //this is the first time to display the window

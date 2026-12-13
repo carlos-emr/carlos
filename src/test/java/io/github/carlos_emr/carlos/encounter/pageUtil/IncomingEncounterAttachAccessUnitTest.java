@@ -154,8 +154,8 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         properties = mockStatic(CarlosProperties.class);
         settings = mock(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(settings);
+        when(settings.isProgramsEnabled()).thenReturn(true);
         when(settings.getProperty("program_domain.show_echart", "false")).thenReturn("true");
-        when(settings.getBooleanProperty("FILTER_ON_FACILITY", "true")).thenReturn(false);
         programs = mock(EctProgramManager.class);
         when(programs.getProgramBeans("999998", null)).thenReturn(List.of(
                 new LabelValueBean("Doctor program", "7"), new LabelValueBean("Other program", "8")));
@@ -489,7 +489,10 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(ServletActionContext.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            return new EctIncomingEncounter2Action(notes, manager, security, appointments).execute();
+            // A note attach never opens ChartSpace, so the display preferences are never read.
+            return new EctIncomingEncounter2Action(notes, manager, security, appointments,
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver.class))
+                    .execute();
         }
     }
 

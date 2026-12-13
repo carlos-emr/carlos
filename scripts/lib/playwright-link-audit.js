@@ -94,6 +94,9 @@ function anchorIdentities(elements) {
     return {
       text: (anchor.textContent || '').replace(/\s+/g, ' ').trim(),
       href: anchor.getAttribute('href') || '',
+      ...(anchor.getAttribute('data-popup')
+          || anchor.getAttribute('data-record-click') === 'inbox'
+        ? { popup: true, popupUrl: anchor.getAttribute('data-popup-url') || '' } : {}),
       onclick: anchor.getAttribute('onclick') || anchor.getAttribute('onClick') || '',
       rel: anchor.getAttribute('rel') || '',
       target: anchor.getAttribute('target') || '',
@@ -147,7 +150,7 @@ async function catalogueLinks(page, options = {}) {
     // the handler. Decode before validating the route: even its slashes may be
     // JavaScript-encoded. The disjoint alternatives avoid nested backtracking.
     const literals = opener.match(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g) || [];
-    const route = literals.map(literal => literal.slice(1, -1).replace(
+    const route = identity.popupUrl || literals.map(literal => literal.slice(1, -1).replace(
       /\\(?:x([0-9a-fA-F]{2})|u(?:([0-9a-fA-F]{4})|\{([0-9a-fA-F]+)\})|([\s\S]))/g,
       (escape, hex, unicode, codePoint, character) => {
         if (hex || unicode) return String.fromCharCode(parseInt(hex || unicode, 16));
@@ -198,8 +201,8 @@ async function catalogueLinks(page, options = {}) {
       // branch, where it waited for a navigation that never came and then read
       // the UNCHANGED host page -- reporting the opener's own content as the
       // item's destination, which passes for every broken popup.
-      hasClickHandler: Boolean(opener),
-      opensPopup: /popup|newWindow|postToPopup|window\.open/i.test(opener)
+      hasClickHandler: Boolean(opener || identity.popup),
+      opensPopup: Boolean(identity.popup) || /popup|newWindow|postToPopup|window\.open/i.test(opener)
         || identity.target.toLowerCase() === '_blank',
     };
   }).filter(Boolean);
@@ -339,7 +342,10 @@ async function resolveAuditLink(hostPage, item, timeout) {
 }
 
 // Menu entries remain in the DOM when their menu is closed. Reveal them using
-// the same dropdown, tab, collapse or hover controls an operator uses.
+// the same dropdown, tab, collapse, folder or hover controls an operator uses.
+// A folder is the eChart Documents panel filed by type (LeftNavBarDisplay.jsp
+// displayFolders): a closed <ul class="nav-folder-items" hidden> opened by the
+// button whose aria-controls names it.
 async function revealAuditLink(page, link, timeout) {
   const controls = await link.evaluate(anchor => {
     const all = [...document.querySelectorAll('a, button')];
@@ -353,6 +359,8 @@ async function revealAuditLink(page, link, timeout) {
           || (node.classList.contains('tab-pane') && !node.classList.contains('active'))) {
         control = all.find(el => node.id && (el.getAttribute('data-bs-target') === '#' + node.id
           || el.getAttribute('href') === '#' + node.id));
+      } else if (node.classList.contains('nav-folder-items') && node.hidden) {
+        control = all.find(el => node.id && el.getAttribute('aria-controls') === node.id);
       } else if (node.classList.contains('menu') && node.id.startsWith('menu')) {
         control = document.getElementById('menuTitle' + node.id.slice(4))?.querySelector('a');
         hover = true;

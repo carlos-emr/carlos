@@ -12,20 +12,34 @@ together.
 - Out-of-band OAuth request-token, browser consent, access-token exchange, and a
   signed token-identity request.
 - Scoped demographic list/detail/basic/summary reads, both search forms,
-  create/update/delete, and database-backed read-after-write.
+  create/update/delete, and database-backed read-after-write. The synthetic
+  patient is created without a program ID. The check verifies that no legacy
+  CAISI admission was created.
 - Scoped measurement read and new-measurement write using an owned synthetic BP
   measurement. Two concurrent requests for the same dated reading must return one ID and
   the same whole-second observation time. The check verifies that exactly one row was stored
   and the earlier measurement remains unchanged. Two concurrent corrections of that
   reading must produce one replacement and one conflict. The check verifies both
   measurement tables, the patient audit entry and the history returned by the API.
+- Free-text reports of exactly 4,000 characters must survive creation, retry, history,
+  correction and archival. Two reports that differ only in case must stay distinct.
+  The browser checks the complete report in history and its shortened eChart preview.
+  It pages forward and back through 52 readings and verifies each tied timestamp
+  is ordered by measurement ID without losing or duplicating a report. History shows
+  up to 50 readings per page. Print Page prints the displayed page, including its
+  page number when the history spans multiple pages.
+  Both views must display embedded markup as text. A 4,001-character submission must
+  return HTTP 400 with `INVALID_VALUE` and leave the stored rows unchanged.
 - eForm template listing, create, load, update, and persisted read-after-write.
 - Saved patient eForm instance create, read, revise, and delete at
   `/ws/services/eform/instance`, with results checked in `eform_data` and `eform_values`.
   The check rejects a disabled option, then removes IV from the template and verifies that
   an unchanged PUT returns 409. The original still shows IV in the provider’s browser.
-  Two concurrent PUTs send the GET response back with an explicit change to PO. One creates a
-  revision and the other receives HTTP 409. Revising or deleting a retired row
+  With an active consultation response linked to the form, a revision with only
+  `eform.write` returns HTTP 403 and leaves the form and attachment unchanged.
+  With both `eform.write` and `consultation.write`, two concurrent PUTs send the
+  GET response back with an explicit change to PO. One creates a revision and the
+  attachment follows it. The other receives HTTP 409. Revising or deleting a retired row
   returns 409, and an unknown `fdid` returns 404. Before an `fdid` is looked for in or
   missing from the patient's eForm list, the page is confirmed to be that
   patient's active list. The same instances are then checked as the
@@ -57,9 +71,10 @@ New patient measurements use `POST /ws/services/measurements/{demographicNo}/new
 with a measurement `type` and `dataField`, plus optional comments, instructions,
 and observation timestamp. This records a separate reading and does not edit a
 previous measurement, preserving CARLOS EMR's measurement immutability and audit
-history. `dataField` is limited to 255 characters, further limited by the
-type's configured validation rule. `comments` and `measuringInstruction` are
-also limited to 255.
+history. The API accepts up to 4,000 Unicode code points in `dataField`.
+The configured `minLength` and `maxLength` rules also count Unicode code points
+and can narrow the accepted range. The native entry limit remains 255.
+Both `comments` and `measuringInstruction` accept up to 255 characters.
 The type must be a configured measurement type. `measuringInstruction` may be
 left out only when the type is configured with one instruction. For a type such
 as BP or WT, configured per site with several, send the exact configured
@@ -75,7 +90,9 @@ Reload the patient's measurement history before acting. Validation failures retu
 JSON body `{"code": ..., "message": ...}` (`UNKNOWN_TYPE`,
 `INSTRUCTION_REQUIRED`, `AMBIGUOUS_TYPE`, `VALUE_REJECTED`, `INVALID_*`,
 `DATE_OBSERVED_IN_FUTURE`, `UNSUPPORTED_FIELD`). A numeric rule accepts only plain decimals (no exponent,
-hex, `NaN` or `Infinity`), and a date rule only `yyyy-MM-dd`.
+hex, `NaN` or `Infinity`), and a date rule only `yyyy-MM-dd`. Numeric limits are
+inclusive. The API compares the submitted decimal with each configured limit
+before any rounding, so `100.000000000000001` exceeds a maximum of `100`.
 
 ### Correct a measurement
 
@@ -85,6 +102,12 @@ Send `PUT /ws/services/measurements/{demographicNo}` with the positive integer
 ```json
 {"id":61,"dataField":"123/81"}
 ```
+
+Clients that put the original ID in the path can send
+`POST /ws/services/measurements/{demographicNo}/{measurementId}/correct`.
+Include the original `type` and the replacement `dataField` in the body. Omit `id`.
+This route returns the original ID as `archivedMeasurementId` alongside `measurement`.
+Both routes apply the same write and archive rules.
 
 The caller needs `measurement.write`, access to the patient record and both
 write and delete privileges for `_measurement`. The patient and type stay fixed.
@@ -236,7 +259,8 @@ The Rx lookup details check requires a DrugRef service that supports both
 that details can be loaded.
 
 The check creates one uniquely marked synthetic demographic, a BP fixture,
-an API reading and its correction, a temporary schedule template, one day
+an API reading and its correction, a temporary free-text type and its reports,
+a temporary schedule template, one day
 of provider hours, an overlapping appointment, one synthetic
 medication/prescription, two eForm templates with
 the patient's saved instances, and

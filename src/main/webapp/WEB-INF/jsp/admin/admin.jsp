@@ -293,26 +293,15 @@
                            onclick='popupPage(600,500,"${pageContext.request.contextPath}/billing/CA/BC/supServiceCodeAssocAction");return false;'><fmt:message key="admin.admin.ManageProcedureFeeCodeAssoc"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingManageReferralDoc");return false;'><fmt:message key="admin.admin.ManageReferralDoc"/></a></li>
-                    <oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="no"
-                                                defaultVal="true">
-                        <li><a href="#"
-                               onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingSim");return false;'><fmt:message key="admin.admin.SimulateSubFile"/></a></li>
-                        <li><a href="#"
-                               onclick='popupPage(800,720,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingTeleplanGroupReport");return false;'><fmt:message key="admin.admin.genTeleplanFile"/></a></li>
-                    </oscar:oscarPropertiesCheck>
-                    <oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="yes">
-                        <li><a href="#"
-                               onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/GenerateTeleplanFile");return false;'><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
-                        <li><a href="#"
-                               onclick='popupPage(800,720,"${pageContext.request.contextPath}/billing/CA/BC/SimulateTeleplanFile");return false;'><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
-                        <li><a href="#"
-                               onclick='popupPage(800,1000,"${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan");return false;'><fmt:message key="admin.admin.manageTeleplan"/></a></li>
-                    </oscar:oscarPropertiesCheck>
-                    <oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="no"
-                                                defaultVal="true">
-                        <li><a href="#"
-                               onclick='popupPage(600,800,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingTA");return false;'><fmt:message key="admin.admin.uploadRemittance"/></a></li>
-                    </oscar:oscarPropertiesCheck>
+
+                    <li><a href="#"
+                           onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/GenerateTeleplanFile");return false;'><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
+                    <li><a href="#"
+                           onclick='popupPage(800,720,"${pageContext.request.contextPath}/billing/CA/BC/SimulateTeleplanFile");return false;'><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
+                    <li><a href="#"
+                           onclick='popupPage(800,1000,"${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan");return false;'><fmt:message key="admin.admin.manageTeleplan"/></a></li>
+                    <li><a href="#"
+                           onclick='popupPage(600,800,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingTA");return false;'><fmt:message key="admin.admin.uploadRemittance"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(600,800,"${pageContext.request.contextPath}/billing/CA/BC/ViewReconcileReports");return false;'><fmt:message key="admin.admin.reconciliationReports"/></a></li>
                     <li><a href="#"

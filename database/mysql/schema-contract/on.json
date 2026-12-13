@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "24b600fecc480f98cd1086d624e0e3a35eeb9e477f91d8e062803471bd9e6d88",
+ "migration_sha256": "5cf90dfdaa5eb5e86bdf469939db45fe72e1291d4d69889d9c5782db6213e19c",
  "province": "on",
  "schema": {
   "checks": [
@@ -23,6 +23,11 @@
     "billing_filename_import",
     "billing_filename_reason",
     "`reason` in ('unchanged','collision')"
+   ],
+   [
+    "chartspace_layout",
+    "chk_chartspace_layout_owner",
+    "`scope` = 'clinic' and `provider_no` = '' or `scope` = 'provider' and `provider_no` <> ''"
    ],
    [
     "o19_imported_signature_owner",
@@ -17713,6 +17718,78 @@
     11
    ],
    [
+    "chartspace_layout",
+    "id",
+    "int(11)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "chartspace_layout",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
+    "chartspace_layout",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    5
+   ],
+   [
+    "chartspace_layout",
+    "layout_json",
+    "text",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "chartspace_layout",
+    "provider_no",
+    "varchar(6)",
+    "NO",
+    "''",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    3
+   ],
+   [
+    "chartspace_layout",
+    "scope",
+    "varchar(10)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    2
+   ],
+   [
     "client_image",
     "contents",
     "longblob",
@@ -21551,6 +21628,18 @@
     "utf8mb4_general_ci",
     null,
     38
+   ],
+   [
+    "demographic",
+    "program_id",
+    "int(11)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    61
    ],
    [
     "demographic",
@@ -29823,7 +29912,7 @@
    [
     "formAnnual",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -30831,7 +30920,7 @@
    [
     "formAnnual",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -31299,7 +31388,7 @@
    [
     "formAnnualV2",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -32907,7 +32996,7 @@
    [
     "formAnnualV2",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -46659,7 +46748,7 @@
    [
     "formImmunAllergy",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -46671,7 +46760,7 @@
    [
     "formImmunAllergy",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -57423,7 +57512,7 @@
    [
     "formMMSE",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -57687,7 +57776,7 @@
    [
     "formMMSE",
     "pName",
-    "varchar(50)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -60891,7 +60980,7 @@
    [
     "formPeriMenopausal",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -62787,7 +62876,7 @@
    [
     "formPeriMenopausal",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -122389,6 +122478,30 @@
     3
    ],
    [
+    "program_info",
+    "name",
+    "varchar(70)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    2
+   ],
+   [
+    "program_info",
+    "program_id",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
     "program_provider",
     "id",
     "bigint(20)",
@@ -124463,6 +124576,18 @@
     "utf8mb4_general_ci",
     null,
     10
+   ],
+   [
+    "relationships",
+    "reciprocal_pair_id",
+    "varchar(36)",
+    "YES",
+    "NULL",
+    "INVISIBLE",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    12
    ],
    [
     "relationships",
@@ -134024,6 +134149,39 @@
     "NO"
    ],
    [
+    "chartspace_layout",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "chartspace_layout",
+    "uq_chartspace_layout_owner",
+    0,
+    1,
+    "scope",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "chartspace_layout",
+    "uq_chartspace_layout_owner",
+    0,
+    2,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "client_image",
     "PRIMARY",
     0,
@@ -138732,6 +138890,17 @@
     "NO"
    ],
    [
+    "program_info",
+    "PRIMARY",
+    0,
+    1,
+    "program_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "program_provider",
     "FK3EFA2D4C60605436",
     1,
@@ -142704,6 +142873,33 @@
     null
    ],
    [
+    "chartspace_layout",
+    "PRIMARY",
+    1,
+    "id",
+    null,
+    null,
+    null
+   ],
+   [
+    "chartspace_layout",
+    "uq_chartspace_layout_owner",
+    1,
+    "scope",
+    null,
+    null,
+    null
+   ],
+   [
+    "chartspace_layout",
+    "uq_chartspace_layout_owner",
+    2,
+    "provider_no",
+    null,
+    null,
+    null
+   ],
+   [
     "client_image",
     "PRIMARY",
     1,
@@ -144886,6 +145082,15 @@
     "PRIMARY",
     1,
     "id",
+    null,
+    null,
+    null
+   ],
+   [
+    "program_info",
+    "PRIMARY",
+    1,
+    "program_id",
     null,
     null,
     null
@@ -147190,6 +147395,12 @@
     "utf8mb4_unicode_ci"
    ],
    [
+    "chartspace_layout",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
     "client_image",
     "InnoDB",
     "Dynamic",
@@ -148547,6 +148758,12 @@
    ],
    [
     "program_functional_user",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "program_info",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

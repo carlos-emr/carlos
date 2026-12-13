@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3d383a778f76f961e76c91b043efa995f2b2bec1",
+  "comparisonSha256": "09afc97fe3007245b0c1090432166aa295b680abe3e31964c0a3bba76050bc8a",
+  "baselineCommit": "9039b9ae27e43c07a522f1b3f83a6068397ba45a",
+  "baselineSourceTree": "3d383a778f76f961e76c91b043efa995f2b2bec1",
+  "baselineReportSha256": "3142e56bd9cd4c51e1a3540bec9e8924f36c6da108797f83368d9f69648a03d2",
+  "baselineLane": "Focused OpenJDK 25.0.2 JaCoCo 0.8.16 run. mvn test jacoco:report -Dtest='*ChartSpace*Test,ListBlockLoadersUnitTest,NoteMarkdownUnitTest,DocumentManagerImpl*Test,DocumentManagerUnitTest,EchartDisplayPreferenceResolverUnitTest,CaseManagementViewNoteAccessUnitTest,EctIncomingEncounter*Test,IncomingEncounter*Test,ChartViewRouteUnitTest' -Dgroups= -Dtest.forkCount=1 -Dcheckstyle.skip=true",
+  "baselineTestCounts": {
+    "tests": 689,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdownUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewNoteAccessUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceAssetVersionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlock2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlock2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlockResolverUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceHeaderViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceIssuedWidgetsUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayout2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutServiceUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutValidatorUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceNoteSearch2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceNoteSearchLoaderUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceParamsUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpacePhoto2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoPersisterUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceRequestValidatorUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceRoleChecksUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceSamplePatientUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceWidgetKeyUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceWidgetOptions2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceWidgetResolverUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceWidgetTypesUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartViewRouteUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ListBlockLoadersUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpace2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpace2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpaceTemplate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolverUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctIncomingEncounterDefaultIssuesUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.IncomingEncounterAppointmentOwnershipIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.IncomingEncounterAttachAccessUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.IncomingEncounterRequestIsolationUnitTest",
+    "io.github.carlos_emr.carlos.managers.DocumentManagerImplCreateDocumentAccessUnitTest",
+    "io.github.carlos_emr.carlos.managers.DocumentManagerImplDescriptionUnitTest",
+    "io.github.carlos_emr.carlos.managers.DocumentManagerImplFilenameValidationTest",
+    "io.github.carlos_emr.carlos.managers.DocumentManagerUnitTest"
+  ],
+  "baselineTestReportsSha256": "667bf01a472dcfd37ce46bcb47d22ce4cb0f903d7b620bed9cb427b6dbf4a901",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/NoteMarkdown.java": {
+      "lines": 99.14529914529915,
+      "instructions": 99.64285714285714,
+      "branches": 91.86046511627907,
+      "sourceBlob": "25725e09330db3890c8f3c57bada35f248c92435"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/FormBlockLoader.java": {
+      "lines": 89.04109589041096,
+      "instructions": 91.01123595505618,
+      "branches": 72.34042553191489,
+      "sourceBlob": "74040e7034f674a53bcaec4b081ae4ad482e534c"
+    }
+  }
+}

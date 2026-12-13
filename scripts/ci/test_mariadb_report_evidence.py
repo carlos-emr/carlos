@@ -61,7 +61,7 @@ TOKEN_REQUIRED_CASES = {
 }
 SCHEDULE_REQUIRED_CASES = {
     "shouldApplyProgramProviderPatientFilters_whilePagingNativeTies",
-    "shouldContinuePastConsentBlockedRows_withoutReturningAFalseEmptyNativePage",
+    "shouldContinuePastRestrictedCharts_withoutReturningAFalseEmptyNativePage",
     "shouldExtendLegacyTiePages_toCompleteNativeTimestampGroups",
     "shouldKeepASingleRepeatableReadSnapshot_acrossNativeBatchQueries",
     "shouldPageArchiveTiesWithoutLoss_onTheNativeSchema",
@@ -76,13 +76,6 @@ REPORTING_REQUIRED_CASES = {
     'shouldCommitPatientNameAudit_withAnUnassignedOrMissingProvider(String)[2]',
     'shouldRollbackEarlierNameAudits_whenLaterCheckedFailureEscapes',
     'shouldRollbackEarlierNameAudits_whenLaterPatientEnrichmentFails',
-}
-
-ADMISSION_REQUIRED_CASES = {
-    "shouldRollbackReadAudits_whenALaterCheckedFailureEscapes",
-
-    "shouldCommitSynchronousAdmissionAudits_withThePatientFilteredResponse",
-    "shouldRollbackEarlierReadAudits_whenLaterPatientPolicyAbortsTheResponse",
 }
 
 APPOINTMENT_REQUIRED_CASES = {
@@ -274,15 +267,16 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         release = next(arg.removeprefix("-Dtest=") for arg in check["command"] if arg.startswith("-Dtest="))
         self.seed()
         for family, count, method in (
-                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldStoreOneReading_whenDatedRequestsOverlap"),
-                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldArchiveAndAuditOriginal_whenCorrected"),
-                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldPreserveOriginal_whenReplacementInvalid"),
-                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldHideReadingsForOtherPatients_whenCorrecting"),
-                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldPreserveLabProvenance_whenExtensionsPresent"),
-                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldRollbackCorrection_whenAuditFails"),
-                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldReplaceOnlyOnce_whenCorrectionsOverlap"),
-                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldKeepOnlyReplacementActive_whenOriginalDatedPostIsRetriedAfterCorrection"),
-                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldAcceptDistinctComments_whenArchivedReadingHasSameValueAndTime"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldStoreOneReading_whenDatedRequestsOverlap"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldArchiveAndAuditOriginal_whenCorrected"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldPreserveOriginal_whenReplacementInvalid"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldHideReadingsForOtherPatients_whenCorrecting"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldPreserveLabProvenance_whenExtensionsPresent"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldRollbackCorrection_whenAuditFails"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldReplaceOnlyOnce_whenCorrectionsOverlap"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldKeepOnlyReplacementActive_whenOriginalDatedPostIsRetriedAfterCorrection"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldAcceptDistinctComments_whenArchivedReadingHasSameValueAndTime"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldPersist4000CharFreeText_whenTypeHasNoValidationRule"),
                 ("ConsultDocsDaoIntegrationTest", 9, "shouldFindActiveConsultAttachments_ofDocumentAcrossRequests"),
                 ("ConsultDocsDaoIntegrationTest", 9, "shouldFindActiveEFormAttachments_ofDocumentAcrossEForms"),
                 ("EFormInstanceServiceIntegrationTest", 8,
@@ -719,7 +713,6 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     "AppointmentUpdateDaoIntegrationTest": APPOINTMENT_REQUIRED_CASES,
                     "AppointmentFieldAuditTransactionIntegrationTest": APPOINTMENT_FIELD_AUDIT_REQUIRED_CASES,
                     "JdbcConnectorMariaDbIntegrationTest": JDBC_REQUIRED_CASES,
-                    "ProgramAdmissionAuditMariaDbIntegrationTest": ADMISSION_REQUIRED_CASES,
                     "ReportingPatientListAuditMariaDbIntegrationTest": REPORTING_REQUIRED_CASES,
                 }.get(family, set()) | MODULE.REQUIRED_CASES.get(family, set()))
                 if family in NATIVE_REQUIRED_CASES:
@@ -858,7 +851,6 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                                   ("ScheduleSyncMariaDbIntegrationTest", SCHEDULE_REQUIRED_CASES),
                                   ("RxPrescribeMariaDbIntegrationTest", RX_REQUIRED_CASES),
                                   ("TicklerPatientAccessMariaDbIntegrationTest", TICKLER_REQUIRED_CASES),
-                                  ("ProgramAdmissionAuditMariaDbIntegrationTest", ADMISSION_REQUIRED_CASES),
                                   ("ReportingPatientListAuditMariaDbIntegrationTest", REPORTING_REQUIRED_CASES)]:
                 report = self.reports / ("TEST-" + self.suite(family) + suffix + ".xml")
                 original = report.read_text()

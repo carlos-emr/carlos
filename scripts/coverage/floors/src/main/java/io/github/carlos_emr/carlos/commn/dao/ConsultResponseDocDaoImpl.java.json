@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultResponseDocDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "a87249e0ef781b65b3d15843d70ce77e60dc3b8d"
+  },
+  "evidenceSha256": "5a271bf5f1e243f5dfdc2175847cf9d7584af12bfb243f12a9e8161eb2f114a6"
+}

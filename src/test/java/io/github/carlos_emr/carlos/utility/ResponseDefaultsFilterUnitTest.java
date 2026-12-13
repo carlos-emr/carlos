@@ -382,4 +382,59 @@ class ResponseDefaultsFilterUnitTest {
                 .contains("<dispatcher>REQUEST</dispatcher>")
                 .contains("<dispatcher>ERROR</dispatcher>");
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "GET, /carlos, /carlos/encounter/chartspace, camera=(self)",
+            "GET, '', /encounter/chartspace, camera=(self)",
+            "POST, /carlos, /carlos/encounter/chartspace, camera=()",
+            "GET, /carlos, /carlos/encounter/chartspace/photo, camera=()",
+            "GET, /carlos, /carlos/encounter/chartspace/block, camera=()",
+            "GET, /carlos, /carlos/encounter/chartspaceX, camera=()",
+            "GET, /carlos, /carlos/demographic/search, camera=()",
+            "GET, /carlos, /carlos/x/encounter/chartspace, camera=()"})
+    @DisplayName("should allow the camera from this origin on the ChartSpace page only, before and after the chain")
+    void shouldAllowCamera_onChartSpacePageOnly(String method, String context, String uri, String camera) throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
+        request.setContextPath(context);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (servletRequest, servletResponse) ->
+                ((HttpServletResponse) servletResponse).setHeader("Permissions-Policy", "camera=*"));
+
+        assertThat(response.getHeader("Permissions-Policy")).isEqualTo(camera + ", microphone=(), geolocation=()");
+    }
+
+    @Test
+    @DisplayName("should set Cache-Control no-store for canonical and trailing-slash REST endpoints")
+    void shouldSetNoStoreCacheControl_forTrailingSlashRestEndpoints() throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        for (String uri : new String[]{
+                "/carlos/ws/services/eform/instance/5",
+                "/carlos/ws/services/eform/instance/5/",
+                "/carlos/ws/services/demographics/",
+                "/carlos/ws/rs/eform/instance/5//"}) {
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", uri);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            filter.doFilter(request, response, (req, res) -> {});
+
+            assertThat(response.getHeader("Cache-Control"))
+                    .as("Cache-Control for %s", uri)
+                    .isEqualTo("no-store, no-cache, must-revalidate");
+        }
+    }
+
+    @Test
+    @DisplayName("should not set Cache-Control no-store for static file extensions")
+    void shouldNotSetNoStoreCacheControl_forStaticAssetExtensions() throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/js/app.js");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {});
+
+        assertThat(response.getHeader("Cache-Control")).isNull();
+    }
 }

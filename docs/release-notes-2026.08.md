@@ -4,7 +4,7 @@
 
 - When editing a saved encounter note, CARLOS retrieves the complete text for that patient. A failed read leaves the current editor open. Cutting an appointment validates and keeps its patient and chart details before removing the source appointment.
 - Prescription renewals show when the interaction service is unavailable. Re-prescribing keeps the no-substitution instruction. Prevention reminders distinguish completed doses from refusals and ineligible entries and honor the patient's recorded follow-up date. A missing numeric measurement can no longer mark a flowsheet result as in range. The combined Framingham/UKPDS calculator has been retired.
-- Corrected lab messages retain their current results. Repeated result comments and critical flags remain visible in the affected feeds. BC PathNet debug logs record the segment count without copying patient information or results from uploaded lab messages. Lab forwarding waits for the selected report's receipt. Referral searches retain requests whose service has been removed.
+- Corrected lab messages retain their current results. Repeated result comments and critical flags remain visible in the affected feeds. BC PathNet uploads preserve the HL7 delimiters, apostrophes in names and backslashes in comments. PathNet debug logs record the segment count without copying patient information or results from uploaded lab messages. Lab forwarding waits for the selected report's receipt. Referral searches retain requests whose service has been removed.
 - Patient-specific restrictions apply to tickler counts. An open session picks up role revocations on its next chart request. The CMS4 received-reports export excludes deleted documents and retired links. Ontario invoice balances and BC negative payments use the corrected arithmetic. BC Teleplan writes whole-dollar and one-decimal claim amounts as exact cents. It keeps empty batches and ambiguous WCB claims out of the export.
 - In Inbox Hub, hospital-report searches by patient name include ordinary clinic patients without a shelter admission, and date searches include the entire last selected day. Printing preserves all TIFF pages and reports a failure if a requested attachment cannot be included. The original attachment remains available to download. Ontario MCEDT refreshes a resource list after one submit or delete and waits for the matching Ministry confirmation before treating a claim file as sent.
 - The OSCAR 19 importer preserves ambiguous vaccine names and longer billing and lab fields. It records the original values when it translates equivalent vaccine names. On migrations with affected consent rows, review the private consent report before accepting the decision. Review held administrative role assignments before granting clinic access. These migration changes require carlos-ctl 1.5.0. The prescribing change requires DrugRef 1.0.2.
@@ -53,6 +53,34 @@ domestic digits where an input previously had a leading 1. The conversion alone
 does not advance SOAP patient update timestamps. Review direct SQL filters and
 sort order, including Query by Example and Report by Template. The
 [phone guide](phone-numbers.md) includes examples and the operator checks.
+
+## Follow-up fixes for clinical and billing workflows
+
+- Acknowledging an HL7 result or filing it on behalf of another provider leaves reports
+  for other patients and newer corrections unread, even when they share an accession.
+- Prescriptions recognize written counts such as “twice daily” and “2 times a week”
+  and keep decimal course lengths when calculating quantities. Clearing a refill quantity
+  or duration under **More** removes that limit. A blank repeat count sets a recorded repeat count to zero.
+  If no repeat count was recorded, the staged count is preserved.
+  Imported medication strengths expressed per hour or per volume require reconciliation
+  before renewal when they cannot be represented safely.
+- In the modern chart, opening another note prompts you to save or discard a recovered
+  draft even if you have not typed since reopening it. Changing a patient's appointment
+  to another patient refreshes the chart number, phone number and roster status.
+- Mammography reminders consider the latest active record across merged charts. The
+  bundled DTaP-IPV rules use the corrected dose labels and dates. Locally customized
+  rules are unchanged.
+- A waiting fax can be claimed by one sender or cancelled before transmission. If
+  dispatch is interrupted or the service reply is unreadable, the status stays
+  **UNKNOWN**. Confirm that sending has stopped and check with the fax service.
+  In **Manage Faxes**, record **verify delivered** or, only if the fax was neither
+  delivered nor queued, **verify not delivered**. This records the outcome without
+  transmitting anything. Use **resend** separately if another attempt is needed.
+- Ontario batch billing checks that the latest applicable fee is active on the date of
+  service. In BC, correcting an invoice-linked WCB report preserves existing codes and
+  report details. Reopening a payment confirmation no longer posts the payment again.
+  Open a fresh **Receive Payment** form for each instalment, and reopen any payment
+  forms left open during the upgrade.
 
 ## Dose, strength and quantity numbers are written as plain decimals
 
@@ -176,9 +204,10 @@ each archived reading by its identifier. The lab page then shows how many readin
 archived, in a notice that closes itself. When the report is matched to a patient again,
 its current version is filed for that patient, as for a report matched after upload.
 
-Unlink still acts on the one report shown; other versions of the same accession keep their
-own patient and readings. It is not refused because of what the chart holds, and the
-routing change, the archive and their audit rows are saved together or not at all.
+Unlink acts on the report shown. Other versions of the same accession keep their own
+patient and readings. For a split Dynacare report, the archive count includes the old
+combined readings. CARLOS immediately refiles the parts still on the chart and updates
+the abnormal flags. The routing change, archive, refiling and audit rows are saved together.
 Readings left on a chart by an unlink made before this change, including charts migrated
 from OSCAR 19, are not changed by the upgrade: unlinking the same report again archives
 them. Unlink now accepts only POST, which is what the lab page sends, and needs the `_lab`
@@ -436,6 +465,9 @@ corrected by the upgrade.
   status; it used to show an error.
 - An Interior Health report from a department the parser does not list is filed as LAB
   instead of failing its whole upload file.
+- When a later part of a Dynacare report omits the collection date on the order, CARLOS
+  uses the message date to match the parts. Earlier readings and their abnormal flags
+  stay visible. Each reading keeps its own collection time.
 - A Dynacare upload rechecks the abnormal status of the labs it stored, not the clinic's
   oldest labs, and an old lab that no longer parses no longer fails the upload.
 - Normal and Abnormal filter one patient's inbox, as they do the provider's inbox.
@@ -497,8 +529,7 @@ corrected by the upgrade.
   substitute decision maker and emergency contact.
   [#6919](https://github.com/carlos-emr/carlos/issues/6919)
 - A fax the fax service took but did not answer in time is no longer sent again every
-  minute. It is marked as an error asking the user to check whether it arrived before using
-  Resend. [#6934](https://github.com/carlos-emr/carlos/issues/6934)
+  minute. It stays **UNKNOWN** until an operator verifies delivery with the service. [#6934](https://github.com/carlos-emr/carlos/issues/6934)
 - The document uploader's Remove button and the BC bill form's search buttons show their
   icons again.
 
@@ -832,15 +863,36 @@ report again. Downloads are never cached by the browser.
 - Administration ▸ Reports ▸ Usage Report works on British Columbia and other
   non-Ontario installs. Its Billing figure counts Ontario invoices, so there it shows
   "n/a" instead of the whole report failing with HTTP 500.
-- The legacy Teleplan group export (`NEW_BC_TELEPLAN=no`) sends the claim comment in
-  C02 field P58 again; the candidate sent it blank. Claims already exported blank by a
-  candidate build are not corrected.
+- BC now uses one Teleplan workflow for previews and claim files. The old
+  `NEW_BC_TELEPLAN` setting has no effect. Before switching from group exports,
+  use **Get Teleplan Sequence #** in Manage Teleplan to synchronize the counter
+  with MSP. A clinic with earlier claim logs and no saved sequence must do
+  this before generating its first file.
+- Preview and Generate list active providers with billing numbers, including
+  nurse practitioners. All Providers leaves claims for inactive practitioners
+  open. Check for outstanding claims before deactivating a provider.
+- Correcting a WorkSafeBC fee code updates the selected claim and report
+  together. It keeps the original billed amount. Check that amount before
+  submitting a recoded claim.
+- Generate writes one timestamped claim file and HTML report per selection.
+  Existing group files remain in the Activity List. Date filters apply only
+  to previews. Upload Remittance Files remains available alongside Manage
+  Teleplan. The writer includes claim comments in P58 and rounds WorkSafeBC
+  service units up in P20. Previously exported files remain unchanged.
+- When a single provider exceeds 9,000 Teleplan records, Generate stops
+  between invoices and prompts you to generate the remaining invoices.
+  Send the resulting files in sequence. For multiple providers, select
+  fewer providers. Correct invalid nonzero ICBC claim numbers before export.
+- A remittance filename conflict can also follow an interrupted import.
+  Verify posted payments before retrying. Before reverting to the group
+  exporter, [reconcile pending journals](testing/bc-teleplan-outgoing.md#recovering-an-interrupted-publication)
+  with the current writer. The older version cannot read the new filenames.
 - MSP remittance and remittance summary PDFs no longer answer HTTP 500 when a stored
   Teleplan amount is malformed. The row is printed, the field is shown as an unparsed
   Teleplan amount with its source text, and totals are marked as known amounts only
   with a count of the fields left out. Payments and Refunds reports no longer list
   held (S04) lines as $0.00 rows.
-- Teleplan batch files listed on the Teleplan group report are downloaded only
+- Teleplan batch files listed in the Activity List are downloaded only
   within the reader's billing scope. Each MSP claim file and HTML report generated by this
   release records the practitioners it covers (migration `common/V1.0.59.69`). A
   provider-scoped reader, or a billing administrator restricted by site or team privacy,

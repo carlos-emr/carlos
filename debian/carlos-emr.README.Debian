@@ -133,6 +133,7 @@ inputs, including how to skip the Maven compile with a prebuilt WAR).
   /usr/share/carlos-emr/webapp/carlos/   the exploded application, root-owned
                                          and read-only to the service account
   /usr/share/carlos-emr/webapp/drugref2/ DrugRef2 (carlos-emr-drugref)
+  /usr/share/carlos-emr/addresses.zip    read-only Canadian civic address index
   /usr/share/carlos-emr/schema/          the Flyway migration set, readable
   /usr/share/carlos-emr/o19-manifest/    the OSCAR 19 import manifests (JSON;
                                          read by carlos-ctl import-o19)

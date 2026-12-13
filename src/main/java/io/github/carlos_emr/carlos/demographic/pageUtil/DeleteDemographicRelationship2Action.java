@@ -30,136 +30,85 @@
 
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
-import java.util.List;
-import java.util.Map;
-
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
-
-/**
- * @author jay
- */
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
 
+/** Removes a legacy relationship from its authorized patient chart. */
+@Component("deleteDemographicRelationship2Action")
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class DeleteDemographicRelationship2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
-
-
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient DemographicRelationshipService relationships;
 
     /**
-     * Creates a new instance of DeleteDemographicRelationship2Action
+     * Creates the per-request action for legacy relationship removal.
+     *
+     * @param securityInfoManager the demographic module access policy
+     * @param relationships the service that validates and archives the relationship pair
      */
-    public DeleteDemographicRelationship2Action() {
+    public DeleteDemographicRelationship2Action(SecurityInfoManager securityInfoManager, DemographicRelationshipService relationships) {
+        this.securityInfoManager = securityInfoManager;
+        this.relationships = relationships;
     }
 
+    /**
+     * Processes a POST to remove a relationship owned by the selected chart.
+     *
+     * @return success to render the contact form or none after setting an HTTP error status
+     * @throws SecurityException when either chart denies the write or the relationship belongs elsewhere
+     */
+    @Override
     public String execute() {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "w", null)) {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (login == null || !securityInfoManager.hasPrivilege(login, "_demographic", "w", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
-        String origDemo = request.getParameter("origDemo");
-        String id = request.getParameter("id");
-        String idRel = getRelationID(id);
-
-        DemographicRelationship demo = new DemographicRelationship();
-        demo.deleteDemographicRelationship(id);
-        demo.deleteDemographicRelationship(idRel);
-
-        String ip = request.getRemoteAddr();
-        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.DELETE, LogConst.CON_DEMOGRAPHIC_RELATION, id, ip);
-        request.setAttribute("demo", origDemo);
-        return SUCCESS;
-    }
-
-    String getRelationID(String id) {
-        String relationID = "";
-        DemographicRelationship demo = new DemographicRelationship();
-        List<Map<String, String>> dr = demo.getDemographicRelationshipsByID(id);
-        for (int i = 0; i < dr.size(); i++) {
-            Map<String, String> h = dr.get(i);
-            String demo_no = h.get("demographic_no");
-            String demo_r = h.get("relation_demographic_no");
-            String rel = h.get("relation");
-            String[] relOf = getRelationOf(rel);
-
-            relationID = getRelationshipID(demo_r, demo_no, relOf);
+        Integer owner;
+        Integer id;
+        try {
+            owner = Integer.valueOf(request.getParameter("origDemo"));
+            id = Integer.valueOf(request.getParameter("id"));
+            if (owner <= 0 || id <= 0) throw new NumberFormatException();
+        } catch (NumberFormatException invalid) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
-        return relationID;
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    String getRelationshipID(String demo_no, String demo_r, String[] rel_of) {
-        String relationshipID = "";
-        DemographicRelationship demo = new DemographicRelationship();
-        List<Map<String, String>> dr = demo.getDemographicRelationships(demo_no);
-        for (int i = 0; i < dr.size(); i++) {
-            Map<String, String> h = dr.get(i);
-            String demoRel = h.get("demographic_no");
-            if (demo_r.trim().equalsIgnoreCase(demoRel.trim())) {
-                String rel = h.get("relation");
-                boolean matched = false;
-                if (rel_of != null) {
-                    for (int j = 0; j < rel_of.length; j++) {
-                        if (rel.trim().equalsIgnoreCase(rel_of[j])) matched = true;
-                    }
-                }
-                if (matched) {
-                    relationshipID = h.get("id");
-                    i = dr.size();
-                }
+        var result = relationships.delete(login, owner, id);
+        if (result == DemographicRelationshipService.Result.MISSING_PATIENT) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        if (result != DemographicRelationshipService.Result.SAVED) {
+            try {
+                RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                        "error.refusal.demographicRelationshipConflict", "Reconcile the relationship entries before retrying.");
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
             }
+            return NONE;
         }
-        return relationshipID;
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    String[] getRelationOf(String relation) {
-        relation = relation.trim().toLowerCase();
-        String[] relationOf = new String[3];
-
-        if (relation.equals("child") || relation.equals("son") || relation.equals("daughter")) {
-            relationOf[0] = "father";
-            relationOf[1] = "mother";
-            relationOf[2] = "parent";
-        } else if (relation.equals("spouse") || relation.equals("husband") || relation.equals("wife")) {
-            relationOf[0] = "husband";
-            relationOf[1] = "wife";
-            relationOf[2] = "spouse";
-        } else if (relation.equals("sibling") || relation.equals("brother") || relation.equals("sister")) {
-            relationOf[0] = "brother";
-            relationOf[1] = "sister";
-            relationOf[2] = "sibling";
-        } else if (relation.equals("parent") || relation.equals("father") || relation.equals("mother")) {
-            relationOf[0] = "son";
-            relationOf[1] = "daughter";
-            relationOf[2] = "child";
-        } else if (relation.equals("partner")) {
-            relationOf[0] = "partner";
-            relationOf[1] = "partner";
-            relationOf[2] = "partner";
-        } else {
-            relationOf = null;
-        }
-        return relationOf;
+        request.setAttribute("demo", owner.toString());
+        return SUCCESS;
     }
 }

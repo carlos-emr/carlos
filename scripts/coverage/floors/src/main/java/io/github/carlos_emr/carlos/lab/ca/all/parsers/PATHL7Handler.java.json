@@ -3,10 +3,18 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/PATHL7Handler.java",
   "kind": "floor",
   "floor": {
-    "lines": 85.71,
+    "lines": 88.88888888888889,
     "instructions": 88.4,
     "branches": 75.0,
-    "sourceBlob": "d370ddbe791bd5607a873a5532a1dec1b18ecf0f"
+    "missedLines": [
+      150
+    ],
+    "missedBranchLines": [
+      280,
+      748
+    ],
+    "executableLines": 9,
+    "sourceBlob": "e5f79db8a39b17fd33e04ff5e79380a609d70152"
   },
-  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
+  "evidenceSha256": "317ab43088bc4f60def0abfe9d6c31543a5eda9780a6af767d9efeac16fd3cbe"
 }

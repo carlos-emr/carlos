@@ -29,6 +29,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
@@ -157,6 +158,8 @@ public class MeasurementService extends AbstractServiceImpl {
     private static final Set<String> ACCEPTED_FIELDS =
             Set.of(FIELD_TYPE, FIELD_DATA, FIELD_COMMENTS, FIELD_INSTRUCTION, FIELD_DATE_OBSERVED);
     private static final int TYPE_MAX_LENGTH = 50;
+    // Live and archived readings use MEDIUMTEXT. Keep the native-entry limit unchanged.
+    static final int API_DATA_FIELD_MAX_LENGTH = 4_000;
     /** Width of the comments and measuringInstruction columns. */
     private static final int TEXT_COLUMN_MAX_LENGTH = 255;
     private static final String INVALID_DATE_OBSERVED = "INVALID_DATE_OBSERVED";
@@ -267,7 +270,7 @@ public class MeasurementService extends AbstractServiceImpl {
     /**
      * Records a new measurement for a patient without changing any existing measurement.
      *
-     * <p>{@code dataField} may be up to {@link Measurement#DATA_FIELD_MAX_LENGTH} characters, further
+     * <p>{@code dataField} may be up to {@value #API_DATA_FIELD_MAX_LENGTH} characters, further
      * limited by the type's configured validation rule; {@code comments} and
      * {@code measuringInstruction} are limited to 255, the width of their columns.</p>
      *
@@ -378,6 +381,20 @@ public class MeasurementService extends AbstractServiceImpl {
         return new CorrectionResponse(id.intValue(), EmbeddedRecordSnapshots.measurement(caller, saved));
     }
 
+    /** The id-in-path spelling uses the same correction transaction and permissions as PUT. */
+    @POST
+    @Path("/{demographicNo}/{measurementId}/correct")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Correction correctMeasurement(JsonNode body, @PathParam("demographicNo") Integer demoId,
+                                         @PathParam("measurementId") int originalId) {
+        ObjectNode fields = requireWellFormedRequest(body, demoId, false);
+        CorrectionResponse result = correctMeasurement(fields.deepCopy().put(FIELD_ID, originalId), demoId);
+        return new Correction(result.archivedId(), result.measurement());
+    }
+
+    public record Correction(int archivedMeasurementId, EmbeddedMeasurementTo1 measurement) { }
+
     private Measurement buildReading(int demoId, String providerNo, String type, String value,
                                      String instruction, String comments, Date observed) {
         MeasurementType configured = resolveType(type, instruction);
@@ -410,15 +427,21 @@ public class MeasurementService extends AbstractServiceImpl {
         if ((!correction || json.has(FIELD_TYPE)) && !isNonBlankText(json, FIELD_TYPE, TYPE_MAX_LENGTH)) {
             throw badRequest("INVALID_TYPE", "A valid measurement type is required");
         }
-        if (!isNonBlankText(json, FIELD_DATA, Measurement.DATA_FIELD_MAX_LENGTH)) {
+        if (!isNonBlankText(json, FIELD_DATA, API_DATA_FIELD_MAX_LENGTH)) {
             throw badRequest("INVALID_VALUE", "A valid measurement dataField is required");
         }
         return json;
     }
 
+    private static int characterCount(String text) {
+        return text.codePointCount(0, text.length());
+    }
+
     private static boolean isNonBlankText(ObjectNode json, String field, int maxLength) {
-        return json.has(field) && json.get(field).isTextual()
-                && !json.get(field).textValue().isBlank() && json.get(field).textValue().length() <= maxLength;
+        if (!json.has(field) || !json.get(field).isTextual()) return false;
+        String value = json.get(field).textValue();
+        // Legacy validation treats trim-empty input as optional and skips its rule.
+        return !value.trim().isBlank() && characterCount(value) <= maxLength;
     }
 
     /** The caller's dateObserved in epoch milliseconds, or {@code null} when it was left out. */
@@ -477,7 +500,7 @@ public class MeasurementService extends AbstractServiceImpl {
         if (!json.hasNonNull(field)) {
             return null;
         }
-        if (!json.get(field).isTextual() || json.get(field).textValue().length() > maxLength) {
+        if (!json.get(field).isTextual() || characterCount(json.get(field).textValue()) > maxLength) {
             throw badRequest("INVALID_" + Ascii.toUpperCase(field), "Invalid measurement " + field);
         }
         return json.get(field).textValue();
@@ -531,24 +554,18 @@ public class MeasurementService extends AbstractServiceImpl {
             throw new InternalServerErrorException("Measurement validation rule not found");
         }
 
-        Double maxValue = rule.getMaxValue() == null ? 0.0 : rule.getMaxValue();
-        Double minValue = rule.getMinValue() == null ? 0.0 : rule.getMinValue();
-        Integer maxLength = rule.getMaxLength() == null ? 0 : rule.getMaxLength();
-        Integer minLength = rule.getMinLength() == null ? 0 : rule.getMinLength();
+        int length = characterCount(value);
+        int maxLength = rule.getMaxLength() == null ? 0 : rule.getMaxLength();
+        int minLength = rule.getMinLength() == null ? 0 : rule.getMinLength();
         String regex = rule.getRegularExp();
-        Boolean numeric = rule.isNumeric();
         boolean dateOnly = Boolean.TRUE.equals(rule.isDate());
 
         try {
-            if (!ectValidation.isInRange(maxValue, minValue, value)
-                    || !ectValidation.maxLength(maxLength, value)
-                    || !ectValidation.minLength(minLength, value)
+            if (!meetsNumericRule(rule, value)
+                    || (maxLength != 0 && length > maxLength)
+                    || (minLength != 0 && length < minLength)
                     || !ectValidation.matchRegExp(regex, value)
-                    || (Ascii.equalsIgnoreCase("BP", configured.getType()) && !ectValidation.isValidBloodPressure(regex, value))
-                    || !ectValidation.isNumeric(numeric, value)
-                    // isNumeric is Double.valueOf, which also takes NaN, Infinity, hex ("0x1p3") and
-                    // type suffixes ("5d"). An API value must be a plain decimal number.
-                    || (Boolean.TRUE.equals(numeric) && !isPlainDecimal(value))
+                    || (isBloodPressureRule(configured, rule) && !ectValidation.isValidBloodPressure(regex, value))
                     // SimpleDateFormat.parse stops at the first unparsed character, so the shape is
                     // checked too: "2026-01-01x" must not pass as a date.
                     || (dateOnly && !(DATE_ONLY.matcher(value).matches() && ectValidation.isDate(value)))) {
@@ -559,8 +576,35 @@ public class MeasurementService extends AbstractServiceImpl {
         }
     }
 
-    private static boolean isPlainDecimal(String value) {
+    /**
+     * Whether the configured type is validated as a blood pressure: the BP type (as the form save
+     * path decides it) or any type using the seeded "Blood Pressure" rule.
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive match of a configured type code and rule name; not a security or authorization decision. See docs/static-analysis-workflows.md
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive match of a configured type code and rule name; not a security or authorization decision")
+    private static boolean isBloodPressureRule(MeasurementType configured, Validations rule) {
+        return "BP".equalsIgnoreCase(configured.getType())
+                || (rule.getName() != null && "Blood Pressure".equalsIgnoreCase(rule.getName().strip()));
+    }
+
+    private static boolean meetsNumericRule(Validations rule, String value) {
+        double min = rule.getMinValue() == null ? 0.0 : rule.getMinValue();
+        double max = rule.getMaxValue() == null ? 0.0 : rule.getMaxValue();
+        // A 0/0 pair disables the legacy range check. Some bounded rules omit the numeric flag.
+        boolean bounded = min != 0.0 || max != 0.0;
+        if (!bounded && !Boolean.TRUE.equals(rule.isNumeric())) return true;
+
         String trimmed = value.strip();
-        return PLAIN_DECIMAL.matcher(trimmed).matches() && Double.isFinite(Double.parseDouble(trimmed));
+        if (!PLAIN_DECIMAL.matcher(trimmed).matches() || !Double.isFinite(Double.parseDouble(trimmed))) {
+            return false;
+        }
+        // Compare the submitted decimal itself. A double can round an out-of-range
+        // value to a boundary, including a tiny negative value to negative zero.
+        BigDecimal decimal = new BigDecimal(trimmed);
+        if ("Numeric Value greater than or equal to 0".equals(rule.getName()) && decimal.signum() < 0) {
+            return false;
+        }
+        return !bounded || (decimal.compareTo(BigDecimal.valueOf(min)) >= 0
+                && decimal.compareTo(BigDecimal.valueOf(max)) <= 0);
     }
 }

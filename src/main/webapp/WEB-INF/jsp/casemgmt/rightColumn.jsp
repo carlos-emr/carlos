@@ -45,7 +45,7 @@
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/oscarClientManagement/profilePicture.js"></script>
+    <script type="text/javascript" src="${pageContext.request.contextPath}/js/oscarClientManagement/profilePicture.js" integrity="sha384-G4s7KFwLZN6BBdjuB+NQ37qAckXK0Rl20tZRv4nAbekzTH2V4teGFkqopvYgv/uE"></script>
 </head>
 <body>
     <!-- Sets the profile picture of a loaded case -->
@@ -57,13 +57,13 @@
                 <img style="cursor: pointer;" id="ci"
                     src="${pageContext.request.contextPath}/imageRenderingServlet?source=local_client&amp;clientId=${demographicNo}" alt="id_photo" height="100"
                     title="Click to upload a new photo."
-                    onerror="this.onerror=null;this.src='${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}/images/defaultR_img.jpg';"
-                onClick="popupUploadPage('${pageContext.request.contextPath}/casemgmt/ViewUploadimage', ${demographicNo}); return false;"/>
+                    data-fallback="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/defaultR_img.jpg"
+                data-upload-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/casemgmt/ViewUploadimage" data-patient="${carlos:forHtmlAttribute(demographicNo)}"/>
             </c:when>
             <c:otherwise>
                 <img style="cursor: pointer;" src="${pageContext.request.contextPath}/${ClientImage.imageMissingPlaceholderUrl}"
                     alt="No_Id_Photo" height="100" title="Click to upload a new photo."
-                    onClick="popupUploadPage('${pageContext.request.contextPath}/casemgmt/ViewUploadimage', ${demographicNo}); return false;"/>
+                    data-upload-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/casemgmt/ViewUploadimage" data-patient="${carlos:forHtmlAttribute(demographicNo)}"/>
             </c:otherwise>
         </c:choose>
     </security:oscarSec>

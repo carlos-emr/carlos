@@ -79,6 +79,8 @@ class SearchDemographicNextAppointmentUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(true);
         request.setParameter("term", "Synthetic");
         request.setParameter("jqueryJSON", "true");
+        // Keep this appointment contract independent of the site's program defaults.
+        request.setParameter("outofdomain", "true");
         ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
     }
 
@@ -98,13 +100,14 @@ class SearchDemographicNextAppointmentUnitTest extends CarlosUnitTestBase {
         for (int id = 1; id <= count; id++) {
             Demographic patient = new Demographic();
             patient.setDemographicNo(id);
+            patient.setChartNo("Chart-" + id);
             patient.setFirstName("Patient");
             patient.setLastName("Synthetic");
             patient.setDateOfBirth("1990-01-15");
             patients.add(patient);
             ids.add(id);
         }
-        when(demographics.searchDemographicByName("Synthetic", 100, 0, "999998", false))
+        when(demographics.searchDemographicByName("Synthetic", 100, 0, "999998", true))
                 .thenReturn(patients);
         return ids;
     }
@@ -118,6 +121,7 @@ class SearchDemographicNextAppointmentUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should resolve 100 patient rows in one appointment lookup and preserve aliases")
     void shouldBatchAppointments_whenSearchReturnsFullPage() throws Exception {
+        request.setParameter("includeChartNo", "true");
         List<Integer> ids = returnPatients(100);
         when(appointments.findNextAppointmentDates(anyCollection()))
                 .thenReturn(Map.of(1, Date.valueOf("2026-10-01"), 100, Date.valueOf("2026-11-02")));
@@ -125,8 +129,8 @@ class SearchDemographicNextAppointmentUnitTest extends CarlosUnitTestBase {
         List<Map<String, Object>> rows = search();
 
         assertThat(rows).hasSize(100);
-        assertThat(rows.get(0)).containsEntry("nextAppointment", "2026-10-01");
-        assertThat(rows.get(99)).containsEntry("nextAppointment", "2026-11-02");
+        assertThat(rows.get(0)).containsEntry("nextAppointment", "2026-10-01").containsEntry("chartNo", "Chart-1");
+        assertThat(rows.get(99)).containsEntry("nextAppointment", "2026-11-02").containsEntry("chartNo", "Chart-100");
         for (int i = 1; i < 99; i++) {
             assertThat(rows.get(i)).containsEntry("nextAppointment", "(none)");
         }

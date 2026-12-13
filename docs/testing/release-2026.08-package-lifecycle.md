@@ -9,11 +9,11 @@ creates clinical canaries through the UI, reopens them afterward, cleans its own
 graph, and independently compares all cells in eleven clinical tables and the
 document store. The beta5, beta6, beta8 and beta10 cells start on CLI versions
 1.3.0, 1.3.1, 1.3.5 and 1.3.7 respectively. Each checks that APT refuses the original CLI
-under the candidate's 1.5.0 minimum and resolves the reviewed 1.5.0 package
+under the candidate's 1.5.1 minimum and resolves the reviewed 1.5.1 package
 in a simulated transaction. The installed package state is compared before and after both simulations.
 
 The candidate pin names the reviewed source build on the companion branch.
-The release maintainer must publish `carlos-ctl` 1.5.0 from that exact commit
+The release maintainer must publish `carlos-ctl` 1.5.1 from that exact commit
 and verify the attested Debian asset against `candidateCli` before packaging a
 release. A local source build alone cannot satisfy the release attachment gate.
 
@@ -70,7 +70,7 @@ every entry, rather than trusting the package version or health endpoint.
     "target": {
       "emr": {"path": "/absolute/candidate-emr.deb", "sha256": "<sha256>"},
       "drugref": {"path": "/absolute/candidate-drugref.deb", "sha256": "<sha256>"},
-      "ctl": {"path": "/absolute/carlos-ctl_1.5.0_all.deb", "sha256": "<sha256>"},
+      "ctl": {"path": "/absolute/carlos-ctl_1.5.1_all.deb", "sha256": "<sha256>"},
       "libmodsecurity3t64": {"path": "/absolute/backport-library.deb", "sha256": "<sha256>"},
       "libmodsecurity-dev": {"path": "/absolute/backport-headers.deb", "sha256": "<sha256>"}
     },

@@ -85,6 +85,13 @@ public interface BillingServiceDao extends AbstractDao<BillingService> {
 
     BillingService searchBillingCode(String str, String region, Date billingDate);
 
+    /**
+     * Latest fee for one literal code and region at the service date, or null when none applies.
+     * Ties use the last inserted row. The caller checks termination on this row so an earlier fee
+     * cannot take its place after the code expires.
+     */
+    BillingService findLatestFee(String code, String region, Date serviceDate);
+
     BillingService searchPrivateBillingCode(String privateCode, Date billingDate);
 
     boolean editBillingCodeDesc(String desc, String val, Integer codeId);
@@ -110,9 +117,6 @@ public interface BillingServiceDao extends AbstractDao<BillingService> {
     List<BillingService> findAll();
 
     List<Object[]> findSomethingByBillingId(Integer billingNo);
-
-    /** Loads only the form, avoiding nullable primitive invoice fields in the legacy tuple query. */
-    List<io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb> findOpenWcbFormsByBillingId(Integer billingNo);
 
     List<BillingService> findGst(String code, Date date);
 
