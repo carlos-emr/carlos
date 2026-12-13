@@ -140,6 +140,8 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
         var request = new org.springframework.mock.web.MockHttpServletRequest();
         request.setParameter("pcontact.workPhone", "604=555-0100");
         request.setParameter("pcontact.fax", "604=555-0101");
+        request.setParameter("pcontact.residencePhone", "604=555-0102");
+        request.setParameter("pcontact.cellPhone", "604=555-0103");
         var form = DemographicContactCreator.specialistPhones(request, row);
         var checked = form.requireValid();
         createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
@@ -156,7 +158,9 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
         assertThat(records.getValue()).extracting(item -> item.field(), item -> item.after())
                 .containsExactlyInAnyOrder(
                         org.assertj.core.api.Assertions.tuple("phone", clearedByWriter ? null : "+16045550100"),
-                        org.assertj.core.api.Assertions.tuple("fax", clearedByWriter ? null : "+16045550101"));
+                        org.assertj.core.api.Assertions.tuple("fax", clearedByWriter ? null : "+16045550101"),
+                        org.assertj.core.api.Assertions.tuple("privatePhoneNumber", "+16045550102"),
+                        org.assertj.core.api.Assertions.tuple("cellPhoneNumber", "+16045550103"));
     }
 
     private static ProfessionalContact contact(Integer id) {
