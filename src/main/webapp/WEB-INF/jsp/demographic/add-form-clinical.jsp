@@ -76,6 +76,7 @@
     ProgramManager2 programManager2 = (ProgramManager2) request.getAttribute("programManager2");
     ProfessionalSpecialistDao professionalSpecialistDao = (ProfessionalSpecialistDao) request.getAttribute("professionalSpecialistDao");
 
+    boolean useReferralDoctorList = "true".equals(oscarProps.getProperty("isMRefDocSelectList", ""));
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     int nStrShowLen = 20;
@@ -165,10 +166,14 @@
 
                         <div class="row mb-2 align-items-center" id="rowWithReferralDoc">
                             <div class="col-sm-2 text-end" id="referralDocLbl">
+                                <% if (useReferralDoctorList) { %>
+                                <label for="r_doctor_list" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formReferalDoctor"/>:</label>
+                                <% } else { %>
                                 <label for="r_doctor" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formReferalDoctor"/>:</label>
+                                <% } %>
                             </div>
                             <div class="col-sm-4" id="referralDocCell">
-                                <% if ("true".equals(oscarProps.getProperty("isMRefDocSelectList", ""))) {
+                                <% if (useReferralDoctorList) {
                                     // drop down list
                                     Properties prop = null;
                                     Vector vecRef = new Vector();
@@ -184,7 +189,7 @@
                                         }
                                     }
                                 %>
-                                <select name="r_doctor" id="r_doctor" data-record-change="referral" class="form-select">
+                                <select name="r_doctor" id="r_doctor_list" data-record-change="referral" class="form-select">
                                     <option value=""></option>
                                     <% for (int k = 0; k < vecRef.size(); k++) {
                                         prop = (Properties) vecRef.get(k);
