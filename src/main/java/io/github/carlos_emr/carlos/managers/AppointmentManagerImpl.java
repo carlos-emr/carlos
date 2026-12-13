@@ -31,6 +31,7 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.VisitRow;
 import java.text.Format;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -371,13 +372,21 @@ public class AppointmentManagerImpl implements AppointmentManager {
 
 
     @Override
-    public List<Appointment> getOwnHistory(LoggedInInfo actor, int patient, Date from, Date through,
+    public List<VisitRow> getOwnHistory(LoggedInInfo actor, int patient, Date from, Date through,
                                           int offset, int limit) {
         if (!AppointmentPatientAccess.canReadStrict(actor, securityInfoManager, patient)) {
             throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
         }
         return appointmentDao.getProviderHistory(patient, actor.getLoggedInProviderNo(), actor.getCurrentFacility().getId(),
                 from, through, offset, limit);
+    }
+
+    @Override
+    public VisitRow getOwnVisit(LoggedInInfo actor, int patient, int id) {
+        if (!AppointmentPatientAccess.canReadStrict(actor, securityInfoManager, patient)) {
+            throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
+        }
+        return appointmentDao.getProviderVisit(actor.getLoggedInProviderNo(), patient, id);
     }
 
 }

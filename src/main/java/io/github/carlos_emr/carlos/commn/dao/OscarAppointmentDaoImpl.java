@@ -1144,17 +1144,43 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     }
 
 
+    // Entity hydration cannot represent SQL NULL in the legacy primitive programId.
+    // Project the import marker without returning the imported free text.
+    private static final String VISIT = """
+            select a.id, a.providerNo, a.demographicNo, a.appointmentDate, a.startTime, a.endTime,
+                   a.status, a.programId, p.facilityId, case when a.importedStatus is null then false else true end
+            from Appointment a left join Program p on p.id=a.programId
+            """;
+
     @Override
-    public List<Appointment> getProviderHistory(int patient, String provider, int facility,
+    public List<VisitRow> getProviderDay(String provider, Date day, int limit) {
+        if (limit < 1) throw new IllegalArgumentException("Invalid day limit");
+        return entityManager.createQuery(VISIT + """
+                where a.providerNo=:provider and a.appointmentDate=:day order by a.startTime, a.id
+                """, VisitRow.class)
+                .setParameter("provider", provider).setParameter("day", day)
+                .setMaxResults(limit).getResultList();
+    }
+
+    @Override
+    public VisitRow getProviderVisit(String provider, int patient, int id) {
+        return entityManager.createQuery(VISIT + """
+                where a.providerNo=:provider and a.demographicNo=:patient and a.id=:id
+                """, VisitRow.class)
+                .setParameter("provider", provider).setParameter("patient", patient).setParameter("id", id)
+                .getSingleResultOrNull();
+    }
+
+    @Override
+    public List<VisitRow> getProviderHistory(int patient, String provider, int facility,
                                                 Date from, Date through, int offset, int limit) {
         if (offset < 0 || limit < 1 || limit > 250) throw new IllegalArgumentException("Invalid history batch");
-        return entityManager.createQuery("""
-                select a from Appointment a left join Program p on p.id=a.programId
+        return entityManager.createQuery(VISIT + """
                 where a.demographicNo=:patient and a.providerNo=:provider
                   and a.appointmentDate between :start and :end
                   and (p.facilityId=:facility or p.facilityId is null or p.facilityId<=0)
                 order by a.appointmentDate desc, a.startTime desc, a.id desc
-                """, Appointment.class)
+                """, VisitRow.class)
                 .setParameter("patient", patient).setParameter("provider", provider)
                 .setParameter("facility", facility).setParameter("start", from).setParameter("end", through)
                 .setFirstResult(offset).setMaxResults(limit).getResultList();

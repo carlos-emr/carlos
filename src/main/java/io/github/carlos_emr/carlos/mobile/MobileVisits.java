@@ -4,12 +4,12 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
-import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.VisitRow;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.demographic.dto.DemographicHeaderDTO;
 
 import java.time.DateTimeException;
-import java.time.Duration;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsAppointmentSourceContract;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -38,17 +38,11 @@ final class MobileVisits {
     record Visit(int id, int patient, OffsetDateTime start, long duration, String status) {}
     static final Comparator<Visit> ORDER = Comparator.comparing((Visit v) -> v.start().toInstant())
             .thenComparingInt(Visit::id);
-    private final Map<String, String> mapped = new HashMap<>();
+    private final Map<String, String> mapped;
     private final Map<String, Boolean> active = new HashMap<>();
 
     MobileVisits(String mapping, List<AppointmentStatus> catalogue) {
-        for (String item : mapping.split(",", -1)) {
-            String[] pair = item.split(":", -1);
-            if (pair.length != 2 || pair[0].length() != 1
-                    || !("exclude".equals(pair[1]) || LABELS.containsKey(pair[1]))
-                    || EXCLUDED.contains(pair[0]) && !"exclude".equals(pair[1])
-                    || mapped.putIfAbsent(pair[0], pair[1]) != null) throw unavailable();
-        }
+        mapped = parse(mapping);
         for (var row : catalogue) {
             String code = row.getStatus();
             if (code == null || code.isEmpty() || active.putIfAbsent(code, row.getActive() == 1) != null) {
@@ -56,6 +50,27 @@ final class MobileVisits {
             }
         }
         if (mapped.keySet().stream().noneMatch(active::containsKey)) throw unavailable();
+    }
+
+    static boolean validMapping(String mapping) {
+        try {
+            parse(mapping);
+            return true;
+        } catch (MobileError invalid) {
+            return false;
+        }
+    }
+
+    private static Map<String, String> parse(String mapping) {
+        Map<String, String> result = new HashMap<>();
+        for (String item : mapping.split(",", -1)) {
+            String[] pair = item.split(":", -1);
+            if (pair.length != 2 || pair[0].length() != 1 || pair[0].isBlank()
+                    || !("exclude".equals(pair[1]) || LABELS.containsKey(pair[1]))
+                    || EXCLUDED.contains(pair[0]) && !"exclude".equals(pair[1])
+                    || result.putIfAbsent(pair[0], pair[1]) != null) throw unavailable();
+        }
+        return result;
     }
 
     List<Status> legend(Locale locale) {
@@ -95,15 +110,17 @@ final class MobileVisits {
         return value instanceof java.sql.Time time ? time.toLocalTime() : value.toInstant().atZone(zone).toLocalTime();
     }
 
-    static Visit project(Appointment appointment, ZoneId zone, String status) {
-        LocalDate day = day(appointment.getAppointmentDate(), zone);
-        LocalDateTime start = day.atTime(time(appointment.getStartTime(), zone));
-        LocalDateTime end = day.atTime(time(appointment.getEndTime(), zone));
-        if (end.isBefore(start)) end = end.plusDays(1);
-        var from = atClinic(start, zone);
-        long duration = Duration.between(from, atClinic(end, zone)).toMinutes();
-        if (duration <= 0 || appointment.getId() == null) throw new MobileError(503, "invalid_visit_time");
-        return new Visit(appointment.getId(), appointment.getDemographicNo(), from, duration, status);
+    static Visit project(VisitRow appointment, ZoneId zone, String status) {
+        LocalDate day = day(appointment.date(), zone);
+        LocalTime start = time(appointment.start(), zone);
+        LocalTime end = time(appointment.end(), zone);
+        int minutes = CdsAppointmentSourceContract.minutes(start, end, !appointment.imported());
+        var from = atClinic(day.atTime(start), zone);
+        var until = atClinic((end.isBefore(start) ? day.plusDays(1) : day).atTime(end), zone);
+        // Use the stored end for gap/fold validation. The native last minute may precede a DST gap.
+        long duration = minutes + (from.getOffset().getTotalSeconds() - until.getOffset().getTotalSeconds()) / 60L;
+        if (minutes <= 0 || duration <= 0 || appointment.id() == null) throw new MobileError(503, "invalid_visit_time");
+        return new Visit(appointment.id(), appointment.patient(), from, duration, status);
     }
 
     private static OffsetDateTime atClinic(LocalDateTime time, ZoneId zone) {

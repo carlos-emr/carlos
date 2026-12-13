@@ -1117,6 +1117,24 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldBatchChartAndAppointmentRightsAndPropagateOutages_whenReadingOneHundredPatients() {
+            privileges(List.of(createPrivilege(ROLE_DOCTOR, "_appointment", "r", 0),
+                    createPrivilege(ROLE_DOCTOR, "_appointment$2", "o", 5),
+                    createPrivilege(ROLE_DOCTOR, "_eChart$3", "o", 5)));
+            var patients = java.util.stream.IntStream.rangeClosed(1, 100).boxed().toList();
+            assertThat(securityInfoManager.getReadableAppointmentIds(mockLoggedInInfo, patients))
+                    .hasSize(98).doesNotContain(2, 3);
+            verify(mockSecuserroleDao).findActiveByProviderNo(TEST_PROVIDER_NO);
+            verify(mockSecObjPrivilegeDao).findByObjectNames(any());
+            verifyNoMoreInteractions(mockSecuserroleDao, mockSecObjPrivilegeDao);
+            org.mockito.Mockito.doThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic"))
+                    .when(mockSecObjPrivilegeDao).findByObjectNames(any());
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                    securityInfoManager.getReadableAppointmentIds(mockLoggedInInfo, patients))
+                    .isInstanceOf(org.springframework.dao.DataAccessResourceFailureException.class);
+        }
+
+        @Test
         void shouldReadRolesAndPrivilegesOnce_forManyPatients() {
             privileges(List.of(createPrivilege(ROLE_DOCTOR, "_demographic", "r", 0)));
             List<Integer> patients = java.util.stream.IntStream.rangeClosed(1, 100).boxed().toList();

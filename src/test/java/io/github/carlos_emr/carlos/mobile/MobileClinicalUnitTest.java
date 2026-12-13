@@ -4,6 +4,10 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import java.time.LocalDate;
+import org.mockito.Mockito;
+import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.VisitRow;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -64,18 +68,22 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
             }
             rows.sort(MobileVisits.ORDER.reversed());
             Function<MobileVisits.Visit, Integer> ids = MobileVisits.Visit::id;
-            var first = MobileClinical.page(rows, grant, link, Map.of(), null, ids);
+            LocalDate window = LocalDate.of(2026, 3, 9);
+            var first = MobileClinical.page(rows, grant, link, Map.of(), null, window, ids);
             String cursor = first.nextCursor();
             assertThat(first.items()).hasSize(25).isSortedAccordingTo(java.util.Comparator.reverseOrder());
             assertThat(first.items().getLast()).isEqualTo(2);
-            var last = MobileClinical.page(rows, grant, link, Map.of(), cursor, ids);
+            var last = MobileClinical.page(rows, grant, link, Map.of(), cursor, window, ids);
             assertThat(last.items()).containsExactly(1);
             assertThat(last.nextCursor()).isNull();
-            assertThrows(MobileError.class, () -> MobileClinical.page(rows, "other", link, Map.of(), cursor, ids));
-            assertThrows(MobileError.class, () -> MobileClinical.page(rows, grant, "other", Map.of(), cursor, ids));
+            assertThrows(MobileError.class, () -> MobileClinical.page(rows, "other", link, Map.of(), cursor, window, ids));
+            assertThrows(MobileError.class, () -> MobileClinical.page(rows, grant, "other", Map.of(), cursor, window, ids));
+            assertThat(assertThrows(MobileError.class,
+                    () -> MobileClinical.page(rows, grant, link, Map.of(), cursor, window.plusDays(1), ids)).status)
+                    .isEqualTo(409);
             rows.removeFirst();
             assertThat(assertThrows(MobileError.class,
-                    () -> MobileClinical.page(rows, grant, link, Map.of(), cursor, ids)).status).isEqualTo(409);
+                    () -> MobileClinical.page(rows, grant, link, Map.of(), cursor, window, ids)).status).isEqualTo(409);
         } finally {
             key.set(null, previous);
         }
@@ -133,19 +141,19 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         row.setAppointmentDate(Date.valueOf("2026-03-08"));
         row.setStartTime(Time.valueOf("02:00:00"));
         row.setEndTime(Time.valueOf("02:15:00"));
-        assertThat(assertThrows(MobileError.class, () -> MobileVisits.project(row, ZONE, "booked")).status).isEqualTo(503);
+        assertThat(assertThrows(MobileError.class, () -> MobileVisits.project(visit(row, false), ZONE, "booked")).status).isEqualTo(503);
         row.setStartTime(Time.valueOf("01:45:00"));
-        assertThrows(MobileError.class, () -> MobileVisits.project(row, ZONE, "booked"));
-        row.setEndTime(Time.valueOf("03:15:00"));
-        assertThat(MobileVisits.project(row, ZONE, "booked").duration()).isEqualTo(30);
+        assertThrows(MobileError.class, () -> MobileVisits.project(visit(row, false), ZONE, "booked"));
+        row.setEndTime(Time.valueOf("03:14:00"));
+        assertThat(MobileVisits.project(visit(row, false), ZONE, "booked").duration()).isEqualTo(30);
         row.setAppointmentDate(Date.valueOf("2026-11-01"));
-        assertThat(MobileVisits.project(row, ZONE, "booked").duration()).isEqualTo(150);
+        assertThat(MobileVisits.project(visit(row, false), ZONE, "booked").duration()).isEqualTo(150);
         row.setStartTime(Time.valueOf("01:00:00"));
         row.setEndTime(Time.valueOf("01:15:00"));
-        assertThat(MobileVisits.project(row, ZONE, "booked").start().toString()).isEqualTo("2026-11-01T01:00-04:00");
+        assertThat(MobileVisits.project(visit(row, false), ZONE, "booked").start().toString()).isEqualTo("2026-11-01T01:00-04:00");
         row.setStartTime(Time.valueOf("23:45:00"));
-        row.setEndTime(Time.valueOf("00:00:00"));
-        assertThat(MobileVisits.project(row, ZONE, "booked").duration()).isEqualTo(15);
+        row.setEndTime(Time.valueOf("23:59:00"));
+        assertThat(MobileVisits.project(visit(row, false), ZONE, "booked").duration()).isEqualTo(15);
     }
 
     @Test
@@ -156,6 +164,10 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
                 org.mockito.Mockito.CALLS_REAL_METHODS);
         var appointments = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.AppointmentManager.class,
                 org.mockito.Mockito.CALLS_REAL_METHODS);
+        assertThrows(UnsupportedOperationException.class, () -> schedule.getOwnDay(null, null, 10));
+        assertThrows(UnsupportedOperationException.class, () -> appointments.getOwnVisit(null, 1, 1));
+        assertThrows(UnsupportedOperationException.class, () -> dao.getProviderVisit("1", 1, 1));
+        assertThrows(UnsupportedOperationException.class, () -> dao.getProviderDay("1", null, 10));
         assertThrows(UnsupportedOperationException.class, () -> schedule.getStatusCatalogue(null, true));
         assertThrows(UnsupportedOperationException.class, () -> appointments.getOwnHistory(null, 1, null, null, 0, 100));
         assertThrows(UnsupportedOperationException.class, () -> dao.getProviderHistory(1, "1", 1, null, null, 0, 100));
@@ -172,7 +184,8 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         var schedule = org.mockito.Mockito.mock(ScheduleManager.class);
         var policy = org.mockito.Mockito.mock(SecurityInfoManager.class);
         var merged = org.mockito.Mockito.mock(DemographicMergedDao.class);
-        var clinical = new MobileClinical(schedule, null, null, policy, null, merged, new MobileSettings(props));
+        var clinical = new MobileClinical(schedule, null, null, policy, Mockito.mock(PlatformTransactionManager.class),
+                merged, new MobileSettings(props));
         var config = new MobileSettings.Config("https://example.test", "https://app.example.test", ZONE, true, true);
         var actor = new LoggedInInfo();
         var provider = new Provider();
@@ -192,21 +205,20 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         code.setActive(1);
         org.mockito.Mockito.when(schedule.getStatusCatalogue(actor, true)).thenReturn(List.of(code));
         var day = Date.valueOf(java.time.LocalDate.now(ZONE));
-        var slot = new Appointment();
-        slot.setProviderNo("720001");
-        slot.setDemographicNo(100);
-        slot.setStatus("CS");
-        org.mockito.Mockito.when(schedule.getDayAppointments(actor, "720001", day)).thenReturn(List.of(slot));
-        org.mockito.Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)).thenReturn(true);
-        org.mockito.Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", "100")).thenReturn(true);
-        org.mockito.Mockito.when(policy.isAllowedAccessToPatientRecord(actor, 100)).thenReturn(true);
+        var cancelled = new VisitRow(1, "720001", 100, day, null, null, "CS", null, null, false);
+        var unresolved = new VisitRow(2, "720001", 100, day, null, null, "H", null, null, false);
+        var unknown = new VisitRow(3, "720001", 100, day, null, null, null, 1, 7, false);
+        Mockito.when(schedule.getOwnDay(actor, day, 5000))
+                .thenReturn(List.of(cancelled)).thenReturn(List.of(unresolved)).thenReturn(List.of(unknown));
         java.util.function.Supplier<Object> read = () -> clinical.read(access, config, "schedule", null,
                 Map.of("date", day.toString()), Locale.ENGLISH);
         assertThat(((MobileClinical.Page<?>) read.get()).items()).isEmpty();
-        slot.setStatus("H");
+        Mockito.verify(merged).findCurrentMergedIds(Set.of(100));
         assertThat(assertThrows(MobileError.class, read::get).code).isEqualTo("facility_mapping_unavailable");
         assertThat(clinical.features(config, access.scopes())).containsExactly("schedule.read");
-        org.mockito.Mockito.when(policy.isAllowedAccessToPatientRecord(actor, 100)).thenReturn(false)
+        assertThat(assertThrows(MobileError.class, read::get).code).isEqualTo("status_mapping_unavailable");
+        assertThat(clinical.features(config, access.scopes())).containsExactly("schedule.read");
+        Mockito.when(merged.findCurrentMergedIds(Set.of(100))).thenReturn(Set.of(100))
                 .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic"));
         assertThat(((MobileClinical.Page<?>) read.get()).items()).isEmpty();
         assertThrows(org.springframework.dao.DataAccessResourceFailureException.class, read::get);
@@ -221,7 +233,16 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         props.setProperty("mobile.facilityMapping", "program");
         props.setProperty("mobile.statuses", "H:arrived");
         var schedule = org.mockito.Mockito.mock(ScheduleManager.class);
-        var clinical = new MobileClinical(schedule, null, null, null, null, null, new MobileSettings(props));
+        var transactions = Mockito.mock(PlatformTransactionManager.class);
+        var tx = new org.springframework.transaction.support.SimpleTransactionStatus();
+        Mockito.when(transactions.getTransaction(Mockito.any())).thenAnswer(invocation -> {
+            org.springframework.transaction.TransactionDefinition definition = invocation.getArgument(0);
+            assertThat(definition.isReadOnly()).isTrue();
+            assertThat(definition.getIsolationLevel()).isEqualTo(java.sql.Connection.TRANSACTION_REPEATABLE_READ);
+            return tx;
+        });
+        var clinical = new MobileClinical(schedule, null, null, null, transactions,
+                null, new MobileSettings(props));
         var config = new MobileSettings.Config("https://example.test", "https://app.example.test", ZONE, true, true);
         var actor = new LoggedInInfo();
         var facility = new Facility();
@@ -238,6 +259,11 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.card", "insufficient_scope",
                 MobileProof.digest("synthetic:test"), null, "login=1 facility=7"));
 
+        props.setProperty("mobile.statuses", "H:arrived,H:booked");
+        assertThat(clinical.features(config, Set.copyOf(MobileSettings.SCOPES))).containsExactly("profile.read");
+        assertThat(assertThrows(MobileError.class, () ->
+                clinical.read(access, config, "statuses", null, Map.of(), Locale.ENGLISH)).status).isEqualTo(503);
+        props.setProperty("mobile.statuses", "H:arrived");
         var paused = new MobileSettings.Config(config.issuer(), config.redirect(), ZONE, true, false);
         assertThat(assertThrows(MobileError.class, () ->
                 clinical.read(access, paused, "schedule", null, Map.of(), Locale.ENGLISH)).code).isEqualTo("clinical_suspended");
@@ -257,6 +283,14 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         code.setStatus("H");
         code.setActive(1);
         org.mockito.Mockito.when(schedule.getStatusCatalogue(actor, true)).thenReturn(List.of(code));
+        logActionMock.when(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.statuses", "authorized",
+                MobileProof.digest("synthetic:statuses"), null, "login=1 facility=7")).thenAnswer(ignored -> {
+                    Mockito.verify(transactions).commit(tx);
+                    return null;
+                });
+        clinical.read(access, config, "statuses", null, Map.of(), Locale.ENGLISH);
+        assertThat(clinical.features(config, access.scopes())).containsExactly("schedule.read");
+
         logActionMock.when(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.schedule", "invalid_date",
                 MobileProof.digest("synthetic:schedule"), null, "login=1 facility=7"))
                 .thenThrow(new IllegalStateException("unavailable"));
@@ -265,9 +299,6 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         assertThat(invalid.status).isEqualTo(503);
         assertThat(invalid.code).isEqualTo("audit_unavailable");
         assertThat(clinical.features(config, access.scopes())).isEmpty();
-        clinical.read(access, config, "statuses", null, Map.of(), Locale.ENGLISH);
-        assertThat(clinical.features(config, access.scopes())).containsExactly("schedule.read");
-
         logActionMock.when(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.statuses", "authorized",
                 MobileProof.digest("synthetic:statuses"), null, "login=1 facility=7"))
                 .thenThrow(new IllegalStateException("unavailable"));
@@ -277,4 +308,30 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         assertThat(failure.code).isEqualTo("audit_unavailable");
         assertThat(clinical.features(config, access.scopes())).isEmpty();
     }
+    private static VisitRow visit(Appointment row, boolean imported) {
+        return new VisitRow(row.getId(), row.getProviderNo(), row.getDemographicNo(), row.getAppointmentDate(),
+                row.getStartTime(), row.getEndTime(), row.getStatus(), row.getProgramId(), 7, imported);
+    }
+
+    @Test
+    void shouldCountTheNativeLastMinuteAndImportedExclusiveEnd_whenReadingDurations() {
+        var row = new Appointment();
+        row.setId(1);
+        row.setAppointmentDate(Date.valueOf("2026-03-08"));
+        row.setStartTime(Time.valueOf("09:30:00"));
+        row.setEndTime(Time.valueOf("09:30:00"));
+        assertThat(MobileVisits.project(visit(row, false), ZONE, "booked").duration()).isOne();
+        assertThrows(MobileError.class, () -> MobileVisits.project(visit(row, true), ZONE, "booked"));
+        row.setEndTime(Time.valueOf("09:44:00"));
+        assertThat(MobileVisits.project(visit(row, false), ZONE, "booked").duration()).isEqualTo(15);
+        row.setEndTime(Time.valueOf("09:45:00"));
+        assertThat(MobileVisits.project(visit(row, true), ZONE, "booked").duration()).isEqualTo(15);
+        row.setStartTime(Time.valueOf("01:45:00"));
+        row.setEndTime(Time.valueOf("03:15:00"));
+        assertThat(MobileVisits.project(visit(row, true), ZONE, "booked").duration()).isEqualTo(30);
+        row.setStartTime(Time.valueOf("23:45:00"));
+        row.setEndTime(Time.valueOf("00:14:00"));
+        assertThat(MobileVisits.project(visit(row, false), ZONE, "booked").duration()).isEqualTo(30);
+    }
+
 }

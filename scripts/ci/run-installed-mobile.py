@@ -395,6 +395,9 @@ def run(args):
             call(when(3), 503)
             assert "schedule.read" in call("/me", 200)["features"]
             assert call(when(4), 200)["items"] == []
+            call(when(5), 503)
+            assert call(when(6), 200)["items"][0]["durationMinutes"] == 1
+            assert call(when(7), 200)["items"][0]["durationMinutes"] == 15
             call(when(8), 400)
             call(when() + "&provider=999999", 400)
             call("/appointments/" + card["patientRef"] + "/patient", 404)

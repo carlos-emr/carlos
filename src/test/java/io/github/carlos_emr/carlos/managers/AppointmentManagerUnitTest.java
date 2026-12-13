@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.VisitRow;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
 import io.github.carlos_emr.carlos.commn.dao.LookupListDao;
@@ -1405,7 +1406,10 @@ public class AppointmentManagerUnitTest extends AppointmentUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r",
                 Integer.toString(TEST_DEMO_NO))).thenReturn(true);
         when(mockAppointmentDao.getProviderHistory(TEST_DEMO_NO, "7217", 3, start, end, 0, 100))
-                .thenReturn(java.util.List.of(new Appointment()));
+                .thenReturn(java.util.List.of(org.mockito.Mockito.mock(VisitRow.class)));
+        var visit = org.mockito.Mockito.mock(VisitRow.class);
+        when(mockAppointmentDao.getProviderVisit("7217", TEST_DEMO_NO, 17)).thenReturn(visit);
+        assertThat(appointmentManager.getOwnVisit(actor, TEST_DEMO_NO, 17)).isSameAs(visit);
         assertThat(appointmentManager.getOwnHistory(actor, TEST_DEMO_NO, start, end, 0, 100)).hasSize(1);
     }
 }

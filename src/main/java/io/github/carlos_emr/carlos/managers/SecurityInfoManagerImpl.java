@@ -426,4 +426,27 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
             return allowedAccessToPatientRecord(resolvedIdentity, this::rows, demographicNo);
         }
     }
+    /** Batch the same three checks as AppointmentPatientAccess.canReadStrict. Propagate lookup failures. */
+    @Override
+    public Set<Integer> getReadableAppointmentIds(LoggedInInfo info, Collection<Integer> patients) {
+        Set<Integer> permitted = new LinkedHashSet<>();
+        if (info == null || patients.isEmpty()) return permitted;
+        var identity = resolveIdentity(info);
+        List<String> objects = new ArrayList<>();
+        objects.add("_appointment");
+        for (int patient : patients) {
+            objects.add("_appointment$" + patient);
+            objects.add("_demographic$" + patient);
+            objects.add("_eChart$" + patient);
+        }
+        var privileges = OscarRoleObjectPrivilege.getPrivilegeProps(objects);
+        if (!evaluatePrivilege(info, "_appointment", READ, null, false, identity, privileges::get)) return permitted;
+        for (int patient : patients) {
+            if (patient > 0 && evaluatePrivilege(info, "_appointment", READ, Integer.toString(patient),
+                    false, identity, privileges::get)
+                    && allowedAccessToPatientRecord(identity, privileges::get, patient)) permitted.add(patient);
+        }
+        return permitted;
+    }
+
 }

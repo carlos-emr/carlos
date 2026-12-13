@@ -277,11 +277,30 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
     }
 
 
+    /** Minimal schedule fields. Keep nullable mappings intact until the caller excludes non-visits. */
+    record VisitRow(Integer id, String provider, Integer patient, Date date, Date start, Date end,
+                    String status, Integer program, Integer facility, boolean imported) {
+        @Override
+        public String toString() {
+            return "VisitRow[protected]";
+        }
+    }
+
+    /** Includes unknown statuses and unresolved programs. The caller applies patient policy. */
+    default List<VisitRow> getProviderDay(String provider, Date day, int limit) {
+        throw new UnsupportedOperationException("Provider day is unavailable");
+    }
+
+    /** Revalidate the booking, provider and patient together before opening the linked card. */
+    default VisitRow getProviderVisit(String provider, int patient, int id) {
+        throw new UnsupportedOperationException("Provider appointment is unavailable");
+    }
+
     /**
      * The legacy history pages all providers together. Constrain provider, date range and known
      * program facilities before paging. Unresolved programs must reach the caller for diagnosis.
      */
-    default List<Appointment> getProviderHistory(int patient, String provider, int facility,
+    default List<VisitRow> getProviderHistory(int patient, String provider, int facility,
                                                 Date from, Date through, int offset, int limit) {
         throw new UnsupportedOperationException("Provider and facility history is unavailable");
     }

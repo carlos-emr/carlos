@@ -16,20 +16,24 @@ INSERT INTO demographic(demographic_no,last_name,first_name,year_of_birth,month_
 VALUES (7217,'Example','Test','1984','02','','AC','CH7217','SYNTHETIC','999998',now()),(7218,'Other','Example','1991','','','AC','EXCLUDED','SYNTHETIC','999998',now());
 INSERT INTO appointment_status (status,description,active) SELECT lpad(seq,2,'0'),'unmapped synthetic',0 FROM seq_1_to_99;
 INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status,notes,reason,billing)
-SELECT '999998',@clinic_today-INTERVAL 1 DAY,'10:00:00','10:15:00',7217,if(seq%2=0,10032,10001),if(seq=1,'H','t'),'excluded','excluded','excluded' FROM seq_1_to_50;
+SELECT '999998',@clinic_today-INTERVAL 1 DAY,'10:00:00','10:14:00',7217,if(seq%2=0,10032,10001),if(seq=1,'H','t'),'excluded','excluded','excluded' FROM seq_1_to_50;
 INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status) VALUES
-('999998',@clinic_today,'09:30:00','09:45:00',7217,10001,'t'),
-('999998',@clinic_today,'09:30:00','09:45:00',7218,10032,'H'),
-('999998',@clinic_today,'09:30:00','09:45:00',0,0,'E'),
-('999998',@clinic_today,'09:30:00','09:45:00',7217,10001,'C'),
-('999998',@clinic_today,'09:30:00','09:45:00',7217,0,'CS'),
-('999998',@clinic_today,'09:30:00','09:45:00',7217,10001,'D'),
-('999998',@clinic_today,'09:30:00','09:45:00',7217,10001,'N'),
-('999999',@clinic_today,'09:30:00','09:45:00',7217,10001,'B'),
-('999998',@clinic_today+INTERVAL 2 DAY,'09:30:00','09:45:00',7217,0,'t'),
-('999998',@clinic_today+INTERVAL 3 DAY,'09:30:00','09:45:00',7217,10001,'z');
+('999998',@clinic_today,'09:30:00','09:44:00',7217,10001,'t'),
+('999998',@clinic_today,'09:30:00','09:44:00',7218,10032,'H'),
+('999998',@clinic_today,'09:30:00','09:44:00',0,0,'E'),
+('999998',@clinic_today,'09:30:00','09:44:00',7217,10001,'C'),
+('999998',@clinic_today,'09:30:00','09:44:00',7217,NULL,'CS'),
+('999998',@clinic_today,'09:30:00','09:44:00',7217,10001,'D'),
+('999998',@clinic_today,'09:30:00','09:44:00',7217,10001,'N'),
+('999999',@clinic_today,'09:30:00','09:44:00',7217,10001,'B'),
+('999998',@clinic_today+INTERVAL 2 DAY,'09:30:00','09:44:00',7217,0,'t'),
+('999998',@clinic_today+INTERVAL 3 DAY,'09:30:00','09:44:00',7217,10001,'z'),
+('999998',@clinic_today+INTERVAL 5 DAY,'09:30:00','09:44:00',7217,10001,NULL),
+('999998',@clinic_today+INTERVAL 6 DAY,'09:30:00','09:30:00',7217,10001,'t');
+INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status,imported_status)
+VALUES ('999998',@clinic_today+INTERVAL 7 DAY,'09:30:00','09:45:00',7217,10001,'t','synthetic');
 INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status)
-SELECT '999998',@clinic_today+INTERVAL 1 DAY,'10:00:00','10:15:00',7217,10001,'t' FROM seq_1_to_26;
+SELECT '999998',@clinic_today+INTERVAL 1 DAY,'10:00:00','10:14:00',7217,10001,'t' FROM seq_1_to_26;
 
 -- The legacy appointment page expects these display fields to be initialized.
 UPDATE appointment SET name=IF(demographic_no=0,'','Synthetic visit'), notes=IFNULL(notes,''),

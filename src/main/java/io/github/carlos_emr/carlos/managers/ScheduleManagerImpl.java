@@ -33,6 +33,7 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.VisitRow;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -660,6 +661,23 @@ public class ScheduleManagerImpl implements ScheduleManager {
             throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
         }
         return includeInactive ? appointmentStatusDao.findAll() : appointmentStatusDao.findActive();
+    }
+
+    @Override
+    public List<VisitRow> getOwnDay(LoggedInInfo actor, Date day, int limit) {
+        if (actor == null || !securityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)) {
+            throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
+        }
+        var rows = oscarAppointmentDao.getProviderDay(actor.getLoggedInProviderNo(), day, limit + 1);
+        if (rows.size() > limit) {
+            throw new org.springframework.dao.IncorrectResultSizeDataAccessException(limit, rows.size());
+        }
+        var patients = new java.util.LinkedHashSet<Integer>();
+        for (var visit : rows) {
+            if (visit.patient() != null && visit.patient() > 0) patients.add(visit.patient());
+        }
+        var allowed = securityInfoManager.getReadableAppointmentIds(actor, patients);
+        return rows.stream().filter(row -> row.patient() != null && allowed.contains(row.patient())).toList();
     }
 
 }

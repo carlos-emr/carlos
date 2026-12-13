@@ -1403,4 +1403,24 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
             assertThat(row[2]).isEqualTo("Smith");
         }
     }
+    @Test
+    void shouldProjectNullableFieldsBeforeFiltering_whenReadingOwnDayAndHistory() {
+        var unknown = createAndPersist(today, PROVIDER_NO, 7217, null);
+        var cancelled = createAndPersist(today, PROVIDER_NO, 7217, "CS");
+        var imported = createAndPersist(today, PROVIDER_NO, 7217, "t");
+        imported.setImportedStatus("synthetic");
+        entityManager.flush();
+        entityManager.createNativeQuery("update appointment set program_id=null where appointment_no=?1")
+                .setParameter(1, cancelled.getId()).executeUpdate();
+        entityManager.clear();
+        var day = oscarAppointmentDao.getProviderDay(PROVIDER_NO, today, 100);
+        assertThat(day).anyMatch(row -> row.id().equals(unknown.getId()) && row.status() == null)
+                .anyMatch(row -> row.id().equals(cancelled.getId()) && row.program() == null && "CS".equals(row.status()))
+                .anyMatch(row -> row.id().equals(imported.getId()) && row.imported());
+        var history = oscarAppointmentDao.getProviderHistory(7217, PROVIDER_NO, 7, today, today, 0, 100);
+        assertThat(history).anyMatch(row -> row.id().equals(cancelled.getId()) && row.program() == null);
+        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, 7217, cancelled.getId()).program()).isNull();
+        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO_2, 7217, cancelled.getId())).isNull();
+    }
+
 }

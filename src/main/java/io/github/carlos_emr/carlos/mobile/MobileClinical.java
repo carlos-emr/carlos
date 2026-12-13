@@ -5,9 +5,8 @@
 package io.github.carlos_emr.carlos.mobile;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.VisitRow;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
-import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
@@ -17,7 +16,10 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mobile.MobileVisits.Visit;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Date;
 import java.time.Instant;
@@ -26,7 +28,6 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -44,7 +45,7 @@ public class MobileClinical {
     private final AppointmentManager appointments;
     private final DemographicManager patients;
     private final SecurityInfoManager policy;
-    private final ProgramDao programs;
+    private final TransactionTemplate snapshot;
     private final DemographicMergedDao merged;
     private final MobileSettings settings;
     // Only shared dependency failures affect discovery. Expire the signal even if clients
@@ -53,12 +54,15 @@ public class MobileClinical {
 
     /** Uses the existing schedule, appointment, chart and access services with clinic-specific mappings. */
     public MobileClinical(ScheduleManager schedule, AppointmentManager appointments, DemographicManager patients,
-                          SecurityInfoManager policy, ProgramDao programs, DemographicMergedDao merged, MobileSettings settings) {
+                          SecurityInfoManager policy, PlatformTransactionManager transactions,
+                          DemographicMergedDao merged, MobileSettings settings) {
         this.schedule = schedule;
         this.appointments = appointments;
         this.patients = patients;
         this.policy = policy;
-        this.programs = programs;
+        snapshot = new TransactionTemplate(transactions);
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         this.merged = merged;
         this.settings = settings;
     }
@@ -87,7 +91,6 @@ public class MobileClinical {
      * independent read audit commits. A failed audit raises {@code audit_unavailable}, including
      * when recording a rejected request.
      */
-    @Transactional(readOnly = true)
     public Object read(MobileGrants.Access access, MobileSettings.Config config, String operation, String ref,
                        Map<String, String> parameters, Locale locale) {
         try {
@@ -98,15 +101,8 @@ public class MobileClinical {
             }
             if (!config.clinical()) throw new MobileError(503, "clinical_suspended");
             if (!settings.mappingConfigured()) throw new MobileError(503, "clinic_mapping_unavailable");
-            var codes = new MobileVisits(settings.statuses(), schedule.getStatusCatalogue(access.actor(), true));
-            var query = new Query(access, config.zone(), codes);
-            Object result = switch (operation) {
-                case "statuses" -> Map.of("items", codes.legend(locale));
-                case "schedule" -> query.schedule(parameters.get("date"), parameters.get("cursor"));
-                case "card" -> query.linked(ref, false, null);
-                case "history" -> query.linked(ref, true, parameters.get("cursor"));
-                default -> throw new MobileError(404, "not_found");
-            };
+            Object result = snapshot.execute(ignored -> query(access, config, operation, ref, parameters, locale));
+            // Release the read connection before the independent audit borrows from the same pool.
             audit(access, operation, ref, "authorized");
             unavailableUntil = Instant.EPOCH;
             return result;
@@ -118,11 +114,24 @@ public class MobileClinical {
         } catch (jakarta.ws.rs.ForbiddenException denied) {
             audit(access, operation, ref, "forbidden");
             throw new MobileError(403, "forbidden");
-        } catch (org.springframework.dao.DataAccessException error) {
+        } catch (org.springframework.dao.DataAccessException | TransactionException error) {
             unavailableUntil = Instant.now().plusSeconds(30);
             audit(access, operation, ref, "storage_unavailable");
             throw error;
         }
+    }
+
+    private Object query(MobileGrants.Access access, MobileSettings.Config config, String operation, String ref,
+                         Map<String, String> parameters, Locale locale) {
+        var codes = new MobileVisits(settings.statuses(), schedule.getStatusCatalogue(access.actor(), true));
+        var query = new Query(access, config.zone(), codes);
+        return switch (operation) {
+            case "statuses" -> Map.of("items", codes.legend(locale));
+            case "schedule" -> query.schedule(parameters.get("date"), parameters.get("cursor"));
+            case "card" -> query.linked(ref, false, null);
+            case "history" -> query.linked(ref, true, parameters.get("cursor"));
+            default -> throw new MobileError(404, "not_found");
+        };
     }
 
     void audit(MobileGrants.Access access, String operation, String ref, String result) {
@@ -146,8 +155,6 @@ public class MobileClinical {
         private final ZoneId zone;
         private final LocalDate today;
         private final MobileVisits codes;
-        private final Map<Integer, Integer> facilities = new HashMap<>();
-        private final Map<Integer, Boolean> permitted = new HashMap<>();
 
         Query(MobileGrants.Access access, ZoneId zone, MobileVisits codes) {
             this.access = access;
@@ -158,35 +165,20 @@ public class MobileClinical {
             this.codes = codes;
         }
 
-        private int facility(int programId) {
-            var program = programId > 0 ? programs.getProgram(programId) : null;
-            if (program == null || program.getFacilityId() == null || program.getFacilityId() <= 0) {
+        private boolean named() {
+            return access.scopes().contains("patient.basic.read")
+                    && policy.hasPrivilegeReadOnlyOrThrow(actor, "_demographic", "r", null);
+        }
+
+        private Visit eligible(VisitRow row, boolean historical) {
+            if (row == null) throw new MobileError(503, "invalid_appointment");
+            if (row.patient() == null || row.patient() <= 0 || !actor.getLoggedInProviderNo().equals(row.provider())
+                    || codes.excluded(row.status(), historical)) return null;
+            if (row.program() == null || row.program() <= 0 || row.facility() == null || row.facility() <= 0) {
                 throw new MobileError(503, "facility_mapping_unavailable");
             }
-            return program.getFacilityId();
-        }
-
-        private boolean visible(int patient) {
-            return AppointmentPatientAccess.canReadStrict(actor, policy, patient)
-                    && merged.findCurrentByDemographicNo(patient).isEmpty();
-        }
-
-        private boolean named(int patient) {
-            return access.scopes().contains("patient.basic.read")
-                    && policy.hasPrivilegeReadOnlyOrThrow(actor, "_demographic", "r", null)
-                    && policy.hasPrivilegeReadOnlyOrThrow(actor, "_demographic", "r", Integer.toString(patient));
-        }
-
-        private Visit eligible(Appointment row, boolean historical) {
-            if (row == null) throw new MobileError(503, "invalid_appointment");
-            int patient = row.getDemographicNo();
-            if (patient <= 0 || !actor.getLoggedInProviderNo().equals(row.getProviderNo())
-                    || !permitted.computeIfAbsent(patient, this::visible)) return null;
-            if (codes.excluded(row.getStatus(), historical)) return null;
-            if (!facilities.computeIfAbsent(row.getProgramId(), this::facility).equals(actor.getCurrentFacility().getId())) {
-                return null;
-            }
-            String status = codes.resolve(row.getStatus(), historical);
+            if (!row.facility().equals(actor.getCurrentFacility().getId())) return null;
+            String status = codes.resolve(row.status(), historical);
             return status == null ? null : MobileVisits.project(row, zone, status);
         }
 
@@ -203,23 +195,37 @@ public class MobileClinical {
                 throw new MobileError(400, "invalid_date");
             }
             if (!inRange(day)) throw new MobileError(400, "invalid_date");
-            var source = schedule.getDayAppointments(actor, actor.getLoggedInProviderNo(), Date.valueOf(day));
+            List<VisitRow> source;
+            try {
+                source = schedule.getOwnDay(actor, Date.valueOf(day), MAX_SCAN);
+            } catch (org.springframework.dao.IncorrectResultSizeDataAccessException tooMany) {
+                throw new MobileError(503, "schedule_unavailable");
+            }
             if (source == null || source.size() > MAX_SCAN) throw new MobileError(503, "schedule_unavailable");
             var visits = new ArrayList<Visit>();
-            var ids = new HashSet<Integer>();
+            var candidates = new HashSet<Integer>();
             for (var row : source) {
+                if (row == null) throw new MobileError(503, "invalid_appointment");
+                if (row.patient() != null && row.patient() > 0) candidates.add(row.patient());
+            }
+            var hidden = merged.findCurrentMergedIds(candidates);
+            var visible = new HashSet<Integer>();
+            for (var row : source) {
+                if (row.patient() == null || hidden.contains(row.patient())) continue;
                 var visit = eligible(row, false);
                 if (visit == null) continue;
                 if (!day.equals(visit.start().toLocalDate())) throw new MobileError(503, "invalid_visit_date");
                 visits.add(visit);
-                if (named(visit.patient())) ids.add(visit.patient());
+                visible.add(visit.patient());
             }
             visits.sort(MobileVisits.ORDER);
+            Set<Integer> ids = !visible.isEmpty() && named()
+                    ? policy.getReadableDemographicIds(actor, visible) : Set.of();
             Map<Integer, String> names = ids.isEmpty() ? Map.of() : patients.getReadableDemographicFormattedNames(actor, ids);
-            if (!names.keySet().containsAll(ids) || names.values().stream().anyMatch(v -> v == null || v.isBlank())) {
+            if (!names.keySet().equals(ids) || names.values().stream().anyMatch(v -> v == null || v.isBlank())) {
                 throw new MobileError(503, "patient_lookup_unavailable");
             }
-            return page(visits, grant, date, names, cursor, v -> new Scheduled(
+            return page(visits, grant, date, names, cursor, day, v -> new Scheduled(
                     MobileReferences.reference("visit", grant, v.id(), v.patient()), v.start().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
                     v.duration(), v.status(), names.get(v.patient())));
         }
@@ -227,14 +233,18 @@ public class MobileClinical {
         Object linked(String ref, boolean history, String cursor) {
             var link = MobileReferences.visit(history ? "patient" : "visit", grant, ref);
             int patient = link.patient();
-            if (!permitted.computeIfAbsent(patient, this::visible) || !named(patient)) throw absent();
-            Appointment source;
+            if (!AppointmentPatientAccess.canReadStrict(actor, policy, patient)
+                    || !merged.findCurrentByDemographicNo(patient).isEmpty() || !named()
+                    || !policy.hasPrivilegeReadOnlyOrThrow(actor, "_demographic", "r", Integer.toString(patient))) {
+                throw absent();
+            }
+            VisitRow source;
             try {
-                source = appointments.getAppointment(actor, link.visit());
+                source = appointments.getOwnVisit(actor, patient, link.visit());
             } catch (jakarta.ws.rs.ForbiddenException | jakarta.ws.rs.BadRequestException hidden) {
                 throw absent();
             }
-            if (source == null || source.getDemographicNo() != patient) throw absent();
+            if (source == null || !Integer.valueOf(patient).equals(source.patient())) throw absent();
             Visit visit = eligible(source, false);
             if (visit == null || !inRange(visit.start().toLocalDate())) throw absent();
             var header = patients.getDemographicHeader(actor, patient);
@@ -252,7 +262,7 @@ public class MobileClinical {
                     throw new MobileError(503, "history_unavailable");
                 }
                 for (var row : batch) {
-                    if (row == null || row.getDemographicNo() != patient) throw new MobileError(503, "history_unavailable");
+                    if (row == null || !Integer.valueOf(patient).equals(row.patient())) throw new MobileError(503, "history_unavailable");
                     var entry = eligible(row, true);
                     if (entry != null) {
                         LocalDate date = entry.start().toLocalDate();
@@ -263,7 +273,7 @@ public class MobileClinical {
                 if (batch.size() < BATCH) break;
             }
             visits.sort(MobileVisits.ORDER.reversed());
-            return page(visits, grant, ref + today, Map.of(), cursor, v -> new History(v.start().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), v.status()));
+            return page(visits, grant, ref, Map.of(), cursor, today, v -> new History(v.start().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), v.status()));
         }
     }
 
@@ -272,8 +282,8 @@ public class MobileClinical {
     }
 
     static <T> Page<T> page(List<Visit> rows, String grant, String query, Map<Integer, String> labels,
-                            String cursor, Function<Visit, T> transform) {
-        StringBuilder snapshot = new StringBuilder();
+                            String cursor, LocalDate window, Function<Visit, T> transform) {
+        StringBuilder snapshot = new StringBuilder().append(window).append('|');
         for (Visit row : rows) {
             snapshot.append(row.id()).append('/').append(row.patient()).append('/').append(row.start())
                     .append('/').append(row.duration()).append('/').append(row.status()).append('/')

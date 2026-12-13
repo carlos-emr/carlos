@@ -138,4 +138,13 @@ public interface SecurityInfoManager {
             }
         };
     }
+    /** Strict, read-only appointment and chart decisions for the current operation only. */
+    default java.util.Set<Integer> getReadableAppointmentIds(LoggedInInfo info, Collection<Integer> patients) {
+        java.util.Set<Integer> permitted = new LinkedHashSet<>();
+        for (int patient : patients) {
+            if (AppointmentPatientAccess.canReadStrict(info, this, patient)) permitted.add(patient);
+        }
+        return permitted;
+    }
+
 }

@@ -79,7 +79,7 @@ public class MobileSettings {
     }
 
     boolean mappingConfigured() {
-        return "program".equals(properties.getProperty("mobile.facilityMapping")) && !statuses().isBlank();
+        return "program".equals(properties.getProperty("mobile.facilityMapping")) && MobileVisits.validMapping(statuses());
     }
 
     String statuses() {

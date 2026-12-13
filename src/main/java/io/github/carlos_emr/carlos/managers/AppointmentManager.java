@@ -31,6 +31,7 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.VisitRow;
 import java.util.Date;
 import java.util.List;
 
@@ -89,9 +90,14 @@ public interface AppointmentManager {
     List<AppointmentListItemDTO> getDayAppointmentDTOs(LoggedInInfo loggedInInfo, Date date, String providerNo);
 
     /** History without billing enrichment, constrained to the caller before the DAO applies its limit. */
-    default List<Appointment> getOwnHistory(LoggedInInfo actor, int patient, Date from, Date through,
+    default List<VisitRow> getOwnHistory(LoggedInInfo actor, int patient, Date from, Date through,
                                             int offset, int limit) {
         throw new UnsupportedOperationException("Own appointment history is unavailable");
+    }
+
+    /** Recheck appointment and chart access before reading an own booking. */
+    default VisitRow getOwnVisit(LoggedInInfo actor, int patient, int id) {
+        throw new UnsupportedOperationException("Own appointment is unavailable");
     }
 
 }

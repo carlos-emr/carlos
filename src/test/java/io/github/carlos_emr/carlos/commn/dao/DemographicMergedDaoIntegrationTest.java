@@ -182,6 +182,9 @@ public class DemographicMergedDaoIntegrationTest extends CarlosTestBase {
             createMerged(demoId1, demoId1, 1);
 
             List<DemographicMerged> result = dao.findCurrentByDemographicNo(demoId1);
+            assertThat(dao.findCurrentMergedIds(java.util.Set.of(demoId1, demoId2)))
+                    .containsExactlyInAnyOrder(demoId1, demoId2);
+            assertThat(dao.findCurrentMergedIds(java.util.Set.of())).isEmpty();
 
             assertThat(result).hasSize(2);
             assertThat(result).extracting(DemographicMerged::getId)

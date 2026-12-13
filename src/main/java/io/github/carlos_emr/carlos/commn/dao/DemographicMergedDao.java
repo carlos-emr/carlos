@@ -58,4 +58,13 @@ public interface DemographicMergedDao extends AbstractDao<DemographicMerged>, Cd
      */
     List<io.github.carlos_emr.carlos.commn.dto.CdsExportMergeLinkRowDto> findCdsExportActiveMergeLinks(
             List<Integer> charts);
+    /** Active child records only, matching findCurrentByDemographicNo for each distinct ID. */
+    default java.util.Set<Integer> findCurrentMergedIds(java.util.Set<Integer> patients) {
+        java.util.Set<Integer> result = new java.util.HashSet<>();
+        for (int id : patients) {
+            if (!findCurrentByDemographicNo(id).isEmpty()) result.add(id);
+        }
+        return result;
+    }
+
 }

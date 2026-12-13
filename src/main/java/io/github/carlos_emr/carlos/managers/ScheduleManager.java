@@ -32,6 +32,7 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.VisitRow;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Calendar;
@@ -222,6 +223,11 @@ public interface ScheduleManager {
     /** The legacy status list stops at 100, which can hide inactive codes still used by older visits. */
     default List<AppointmentStatus> getStatusCatalogue(LoggedInInfo actor, boolean includeInactive) {
         throw new UnsupportedOperationException("Complete appointment catalogue is unavailable");
+    }
+
+    /** Own day with strict chart checks. Retains unknown statuses for explicit mapping. */
+    default List<VisitRow> getOwnDay(LoggedInInfo actor, Date day, int limit) {
+        throw new UnsupportedOperationException("Own day is unavailable");
     }
 
 }

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.VisitRow;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
@@ -1724,4 +1725,18 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         assertThat(scheduleManager.getStatusCatalogue(mockLoggedInInfo, false)).hasSize(1);
         assertThat(scheduleManager.getStatusCatalogue(mockLoggedInInfo, true)).hasSize(120);
     }
+    @Test
+    void shouldKeepUnknownStatusAndDeduplicatePatientChecks_whenReadingAnOwnDay() {
+        var day = java.sql.Date.valueOf("2026-08-03");
+        var row = new VisitRow(1, "7217", 100, day, null, null, null, 10, 7, false);
+        when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_appointment", "r", null))
+                .thenReturn(true);
+        when(mockOscarAppointmentDao.getProviderDay(mockLoggedInInfo.getLoggedInProviderNo(), day, 101))
+                .thenReturn(java.util.Collections.nCopies(100, row));
+        when(mockSecurityInfoManager.getReadableAppointmentIds(mockLoggedInInfo, java.util.Set.of(100)))
+                .thenReturn(java.util.Set.of(100));
+        assertThat(scheduleManager.getOwnDay(mockLoggedInInfo, day, 100)).hasSize(100);
+        verify(mockSecurityInfoManager).getReadableAppointmentIds(mockLoggedInInfo, java.util.Set.of(100));
+    }
+
 }

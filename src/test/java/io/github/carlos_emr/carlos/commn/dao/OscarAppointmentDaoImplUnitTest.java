@@ -5,6 +5,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.VisitRow;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -65,11 +66,11 @@ class OscarAppointmentDaoImplUnitTest {
     @Test
     @SuppressWarnings("unchecked")
     void shouldBindPatientProviderAndFacilityBeforePaging_whenReadingOwnHistory() {
-        TypedQuery<Appointment> history = mock(TypedQuery.class, org.mockito.Mockito.RETURNS_SELF);
+        TypedQuery<VisitRow> history = mock(TypedQuery.class, org.mockito.Mockito.RETURNS_SELF);
         var day = java.sql.Date.valueOf("2026-08-03");
-        var slot = new Appointment();
+        var slot = mock(VisitRow.class);
         var statement = org.mockito.ArgumentCaptor.forClass(String.class);
-        when(entityManager.createQuery(statement.capture(), eq(Appointment.class))).thenReturn(history);
+        when(entityManager.createQuery(statement.capture(), eq(VisitRow.class))).thenReturn(history);
         when(history.getResultList()).thenReturn(List.of(slot));
         assertThat(dao.getProviderHistory(101, "999001", 7, day, day, 100, 25)).containsExactly(slot);
         assertThat(statement.getValue()).contains("a.demographicNo=:patient", "a.providerNo=:provider",
@@ -79,6 +80,13 @@ class OscarAppointmentDaoImplUnitTest {
         verify(history).setParameter("facility", 7);
         verify(history).setFirstResult(100);
         verify(history).setMaxResults(25);
+        assertThat(dao.getProviderDay("999001", day, 101)).containsExactly(slot);
+        assertThat(statement.getValue()).contains("a.status, a.programId", "left join Program", "a.appointmentDate=:day")
+                .doesNotContain("a.status !=", "a.status <>");
+        verify(history).setMaxResults(101);
+        when(history.getSingleResultOrNull()).thenReturn(slot);
+        assertThat(dao.getProviderVisit("999001", 101, 77)).isSameAs(slot);
+        assertThat(statement.getValue()).contains("a.demographicNo=:patient", "a.providerNo=:provider", "a.id=:id");
     }
 
     @Test
