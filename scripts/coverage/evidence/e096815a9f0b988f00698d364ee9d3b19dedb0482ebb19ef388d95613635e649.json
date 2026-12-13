@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f3f58a95dea7a5c6158f24550c5a2d6fb6d074da",
+  "comparisonSha256": "0fb18085892dd34c284b7e689ee5199caae9e7b10f0d6f031c80d8da874026ea",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "7ae2db8d751caf77dd06026aefc097a2888e8c4f",
+  "baselineSourceTree": "f3f58a95dea7a5c6158f24550c5a2d6fb6d074da",
+  "baselineReportSha256": "869dfd705635c7100a36bca620a93826ad3ca7fbff9bcf12188d839d930d3863",
+  "baselineLane": "CARLOS #7217 Surefire and JaCoCo run for mobile and account revocation, including legacy appointment hydration, deleted charts, patient labels, registration drift, clinic switches and administration. Does not qualify the full release union.",
+  "baselineTestCounts": {
+    "tests": 3644,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "6b1fc669c2c37d407482f0a53a41a50aece90641cd2ec90a8070a1af63eed80e",
+  "baselineTestReportsHashFormat": "SHA-256 of lexically sorted Surefire XML report sha256sum lines, basename only, LF terminated.",
+  "baselineTestRunCommit": "7ae2db8d751caf77dd06026aefc097a2888e8c4f",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 54.6875,
+      "instructions": 51.351351351351354,
+      "branches": 52.77777777777778,
+      "sourceBlob": "baf76f28b2059317fe45637bdbf0eada7aeecce3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java": {
+      "lines": 100.0,
+      "instructions": 94.36619718309859,
+      "branches": 75.0,
+      "sourceBlob": "3674a26ea4f8d9bddd6ad1e94660da42983c7996"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DemographicManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "72f249ffb9f90056d094c9d732852e805e034a03"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DemographicManagerImpl.java": {
+      "lines": 94.78260869565217,
+      "instructions": 93.97106109324758,
+      "branches": 77.1604938271605,
+      "sourceBlob": "9ec3fd24a18969739e7ae196e6c3111d1a5c4729"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileAdministration.java": {
+      "lines": 84.6938775510204,
+      "instructions": 87.28323699421965,
+      "branches": 66.66666666666667,
+      "sourceBlob": "26c6beaa69165ce81ae47f9f8ab103287d4be2a7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileClinical.java": {
+      "lines": 62.732919254658384,
+      "instructions": 55.91586327782647,
+      "branches": 37.106918238993714,
+      "sourceBlob": "184f0b7a66d0b782b2389bd45b70a299068c3fb8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileDao.java": {
+      "lines": 100.0,
+      "instructions": 98.55907780979827,
+      "branches": 82.5,
+      "sourceBlob": "0edd427cd71f32bfb0cee2040ece7de4ef51ed09"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileGrants.java": {
+      "lines": 89.52380952380952,
+      "instructions": 82.5,
+      "branches": 54.76190476190476,
+      "sourceBlob": "9d781e689f7b8b872cbc416e26c5707045df27ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileProtocol.java": {
+      "lines": 69.5364238410596,
+      "instructions": 56.545654565456545,
+      "branches": 50.0,
+      "sourceBlob": "5b7f8efe9b94605e59643311e94d733cf4b73b4c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileSettings.java": {
+      "lines": 92.0,
+      "instructions": 90.9090909090909,
+      "branches": 65.11627906976744,
+      "sourceBlob": "dc920ec0edaf3ae8b3e8be180b4ced387bbb317f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileStaff.java": {
+      "lines": 35.43307086614173,
+      "instructions": 29.11208151382824,
+      "branches": 18.181818181818183,
+      "sourceBlob": "2681f895e53c638b73208e3f5ba160201de07c5c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileVisits.java": {
+      "lines": 98.6842105263158,
+      "instructions": 95.40034071550255,
+      "branches": 75.53191489361703,
+      "sourceBlob": "7c994d4ddcc8730194f66e45e5c35335e71c5b55"
+    }
+  }
+}
