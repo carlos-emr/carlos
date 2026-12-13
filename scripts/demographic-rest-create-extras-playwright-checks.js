@@ -16,6 +16,7 @@
  * Step 4: two extras with the same key violate uk_demo_ext_single_value. The request fails and
  * no patient or extension row survives because creation is one transaction.
  * Step 5: creating a patient with a retired admission fails before either row is written.
+ * Step 6: POST cannot use a patient number to change an existing patient or their extras.
  *
  * Use reserved telephone numbers with a run-specific numeric extension. The patient name carries
  * the full marker. This lets the check detect mislinked extras even after normalization.
@@ -33,8 +34,8 @@ async function workflow(s) {
   // A seven- or ten-digit suffix can be a second telephone number. Always use nine
   // digits so the phone parser retains this run's marker as an extension.
   const extension = 100_000_000 + (Number.parseInt(s.marker.slice(-8), 16) % 900_000_000);
-  const phones = Array.from({ length: 7 }, (_, i) => `+1416555010${i};ext=${extension}`);
-  const [cellA, cellB, victimValue, claimed, dupA, dupB, retired] = phones;
+  const phones = Array.from({ length: 8 }, (_, i) => `+1416555010${i};ext=${extension}`);
+  const [cellA, cellB, victimValue, claimed, dupA, dupB, retired, refused] = phones;
   const likeMarker = `${s.marker}%`;
   const patientIds = 'SELECT demographic_no FROM demographic WHERE last_name LIKE ? AND provider_no=?';
   const owners = [likeMarker, s.provider];
@@ -170,6 +171,35 @@ async function workflow(s) {
       'A retired admission request created a patient');
     h.assert(count('SELECT COUNT(*) FROM demographicExt WHERE value=?', [retired]) === 0,
       'A retired admission request created an extension');
+  });
+
+  await s.step('a create request cannot overwrite an existing patient by number', async () => {
+    const name = `${s.marker}-A`;
+    const lookup = 'SELECT demographic_no FROM demographic WHERE last_name=? AND provider_no=?';
+    const patient = Number(s.sql.value(lookup, [name, s.provider]));
+    h.assert(Number.isSafeInteger(patient) && patient > 0, 'The marked patient is missing');
+    const snapshot = () => JSON.stringify([
+      s.sql.rows('SELECT * FROM demographic WHERE demographic_no=?', [patient]),
+      s.sql.rows('SELECT * FROM demographicExt WHERE demographic_no=? ORDER BY id', [patient]),
+    ]);
+    const before = snapshot();
+    const lastName = `${s.marker}-P`;
+    const response = await s.context.request.post(endpoint, {
+      data: { ...body(lastName, [extra('demo_cell', refused, null)]), demographicNo: patient },
+      maxRedirects: 0,
+    });
+    try {
+      h.assert(response.status() === 400, `Create with a patient number returned HTTP ${response.status()}`);
+      const message = await response.text();
+      h.assert(message.includes('demographicNo') && message.includes('PUT') && !message.includes(s.marker),
+        'Expected create guidance without patient data');
+    } finally {
+      await response.dispose();
+    }
+    h.assert(snapshot() === before, 'The refused create changed the original patient or extensions');
+    h.assert(s.sql.rows(lookup, [lastName, s.provider]).length === 0, 'The refused create inserted a patient');
+    h.assert(count('SELECT COUNT(*) FROM demographicExt WHERE value=?', [refused]) === 0,
+      'The refused create inserted an extension');
   });
 }
 

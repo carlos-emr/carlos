@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -183,6 +184,18 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         return demo;
     }
 
+    @Test
+    void shouldDisplayCellPhone_whenSummaryHasStoredExtension() {
+        when(mockDemographicManager.getDemographic(any(), eq(42)))
+                .thenReturn(createTestDemographic(42, "FAKE", "Patient"));
+        when(mockDemographicManager.getDemographicExt(any(), eq(42), eq(DemographicExt.DemographicProperty.demo_cell)))
+                .thenReturn(new DemographicExt("999998", 42, "demo_cell", "+14165550100;ext=123"));
+        try (Response response = request().path("/demographics/summary/42").get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(responseJson(response).path("cellPhone").asText()).isEqualTo("416-555-0100 ext. 123");
+        }
+    }
+
     @Nested
     @DisplayName("Demographic write field lengths")
     class WriteFieldLengths {
@@ -202,6 +215,52 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             data.setDobMonth("06");
             data.setDobDay("15");
             return data;
+        }
+
+        @ParameterizedTest
+        @CsvSource({"42,application/json", "0,application/json", "-1,application/xml"})
+        void shouldRejectPatientNumber_beforeCreatingPatient(int number, String accept) {
+            var data = payload("POST");
+            data.setDemographicNo(number);
+            try (Response response = request().path("/demographics").replaceHeader("Accept", accept)
+                    .invoke("POST", data)) {
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(response.readEntity(String.class)).contains("demographicNo", "PUT")
+                        .doesNotContain("FAKE", "PATIENT");
+            }
+            verifyNoInteractions(mockDemographicManager, mockWaitingListDao, updateRecords);
+        }
+
+        @Test
+        void shouldAllowUnassignedPatient_whenRetiredAdmissionIsZero() {
+            var data = payload("POST");
+            data.setAdmissionProgramId(0);
+            try (Response response = request().path("/demographics").invoke("POST", data)) {
+                assertThat(response.getStatus()).isEqualTo(200);
+            }
+            verify(mockDemographicManager).createDemographic(any(), any(), eq(0));
+        }
+
+        @Test
+        void shouldAcceptBothPostmanExamples_whenCreatingPatients() throws Exception {
+            var items = createTestObjectMapper().readTree(java.nio.file.Files.readString(
+                    java.nio.file.Path.of("docs/postman-rest-collection.json"))).path("item");
+            int creates = 0;
+            for (var item : items) {
+                var post = item.path("request");
+                if (!"POST".equals(post.path("method").asText())
+                        || !post.path("url").path("raw").asText().endsWith("/demographics")) continue;
+                var body = post.path("body").path("raw").asText();
+                var data = createTestObjectMapper().readValue(body, DemographicTo1.class);
+                assertThat(data.getDemographicNo()).isNull();
+                assertThat(data.getAdmissionProgramId()).isNull();
+                try (Response response = request().path("/demographics").invoke("POST", body)) {
+                    assertThat(response.getStatus()).isEqualTo(200);
+                }
+                creates++;
+            }
+            assertThat(creates).isEqualTo(2);
+            verify(mockDemographicManager, org.mockito.Mockito.times(creates)).createDemographic(any(), any(), eq(null));
         }
 
         @Test

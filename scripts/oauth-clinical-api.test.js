@@ -426,7 +426,8 @@ test('PATHL7 batches preserve XML metacharacters and carriage returns in the req
       assert.ok(xml.startsWith('<HL7Messages><Message>MSH|^~\\&amp;'));
       assert.ok(xml.includes('&#13;PID|1||||FAKE-PWabcd^A&amp;B&lt;C&gt;|'));
       assert.ok(xml.endsWith('</Message></HL7Messages>'));
-      const fileName = `LabUpload.${body.fileName}.1`;
+      assert.equal(body.fileName, 'oauth-clinical-abcd.xml');
+      const fileName = 'LabUpload.oauth-clinical-abcd.xml.1';
       fs.writeFileSync(path.join(dir, fileName), xml);
       uploaded = true;
       return { status: () => 200, json: async () => ({ fileName }) };
