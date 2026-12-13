@@ -25,7 +25,7 @@ import uuid
 from junit_evidence import EvidenceError, read_surefire
 from java_discovery import reconcile, expected_families
 from modsecurity_packages import versions as modsecurity_versions
-from release_deployment import attest
+from release_deployment import attest, mobile_deployment
 from package_lifecycle import validate_inventory as validate_lifecycle_inventory, validate_config as validate_lifecycle_config
 from cds_war_manifest import build_manifest
 from command_evidence import validate_contract, results as command_results, relative_file
@@ -537,8 +537,13 @@ def run_check(plan_path, check_id, evidence: Path, profile, iteration, artifact=
                     read_json(Path(os.environ['CARLOS_PACKAGE_LIFECYCLE_CONFIG'])),
                     target_backports=modsecurity_versions(root))
                 receipt['targetPackageSha256'] = config['packages']['target']['emr']['sha256']
+            deployment = {"base_url": os.environ.get("BASE_URL", ""), "root": root}
+            clinic_environment = {}
+            if check_id == "installed-mobile":
+                installed, clinic_environment = mobile_deployment(profile, os.environ)
+                deployment.update(installed=installed, base_url=clinic_environment["BASE_URL"])
             if check.get("packaged") and not check.get('deploymentScope'):
-                receipt["deployment"] = attest(artifact, base_url=os.environ.get("BASE_URL", ""), root=root)
+                receipt["deployment"] = attest(artifact, **deployment)
             substitutions = {"run": str(run_dir.resolve()), "root": str(root.resolve()),
                              "runId": run_id,
                              "evidence": str(evidence.resolve()),
@@ -553,6 +558,7 @@ def run_check(plan_path, check_id, evidence: Path, profile, iteration, artifact=
             environment = separate_checkout_environment()
             environment.update(extra_environment or {})
             environment.update({key: value.format_map(substitutions) for key, value in check.get("environment", {}).items()})
+            environment.update(clinic_environment)
             if check.get('requireClassIdentity'):
                 # A clean Git checkout alone says nothing about ignored class files.
                 # Each lane must compile from this source before it can earn evidence.
@@ -587,7 +593,7 @@ def run_check(plan_path, check_id, evidence: Path, profile, iteration, artifact=
                 receipt['deployment'] = validate_lifecycle_inventory(read_json(run_dir / 'lifecycle.json'),
                     source, profile, receipt['artifactSha256'], run_dir, read_json, digest, check.get('lifecycleRoles'),
                     target_package_hash=receipt['targetPackageSha256'])
-            elif check.get("packaged") and attest(artifact, base_url=os.environ.get("BASE_URL", ""), root=root) != receipt["deployment"]:
+            elif check.get("packaged") and attest(artifact, **deployment) != receipt["deployment"]:
                 raise EvidenceError("Installed application changed during execution")
             receipt["outcome"] = "PASS" if receipt["summary"]["ready"] else "FAIL"
     except Exception as failure:

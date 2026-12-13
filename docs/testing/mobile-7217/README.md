@@ -10,7 +10,7 @@ The release updates in #7199 and #7156 reserved migration versions 1.0.59.74–7
 
 1. Build the release baseline and candidate with JDK 25. Use a separate empty MariaDB database with 32 KiB pages and utf8mb4_general_ci for each province. Run the common and provincial migrations. For upgrade coverage, migrate through the release baseline before applying the candidate. Validate and migrate a second time. Compare the schema with the matching contract. Do not run the fixture against the database used to calculate a fresh schema.
 2. In the disposable copy only, provision the synthetic staff login `mobilepilot` on the seeded Security ID 128 and provider 999998. Give the account the required staff, scheduling, demographic and administrative rights. Configure an active membership in facility 1. Use standard CARLOS credential hashing, complete password setup and register a synthetic authenticator through the normal staff workflow. Supply a private file containing the synthetic password, PIN and base32 authenticator secret on separate lines. Keep it outside the checkout. Disable any real outbound integrations.
-3. Run [fixture.sql](fixture.sql) with the MariaDB client. It checks the expected starting database and adds a second facility, two synthetic patients, 99 catalogue entries and 86 appointments. For a different server calendar day set the SQL session variable `@clinic_today` to the Toronto date before sourcing the fixture. Do not cross midnight during a run.
+3. Run [fixture.sql](fixture.sql) with the MariaDB client. It checks the expected starting database and adds a second facility, two synthetic patients, 99 catalogue entries and 89 appointments. For a different server calendar day set the SQL session variable `@clinic_today` to the Toronto date before sourcing the fixture. Do not cross midnight during a run.
 4. Apply the [operator example](../../mobile-oauth.md), including the program rule and example status mapping. Set all three switches and chart-number approval to true for this fixture. Use the external loopback URL for the issuer and `https://localhost:9444/callback` for the sole redirect. Start the WAR, enabling discovery through the trusted proxy. For a packaged clinic, confirm that nginx and the Tomcat connector agree on the exposed HTTPS port. Restrict any Docker-published port to loopback.
 5. Provide an isolated localhost TLS certificate with a localhost subject alternative name and the corresponding private key as `test.pem` and `test.key`. Keep both out of evidence. Set `MOBILE_TEST_CA_FILE` to the CA certificate for the clinic when it differs from the receiver certificate. The concurrent HTTPS exchanges verify the chain and hostname. Playwright accepts the lab's self-signed browser certificates.
 
@@ -27,6 +27,20 @@ python3 scripts/ci/run-installed-mobile.py --profile "$CARLOS_SUITE_PROVINCE" --
 ```
 
 Repeat for BC on a separate BC clinic. The release matrix entry is `installed-mobile`. Require a zero exit status and both JSON files from the current run. The command refuses optimized Python and mismatched profiles. A missing result, timeout or skipped run is missing evidence. Never upload browser storage, raw HTTP dumps, SQL logs, login files, callback queries, private keys or recordings.
+
+### Tagged qualification
+
+Seed two independent packaged clinics as above on the disposable qualification host. Use distinct local HTTPS endpoints and distinct installed webapp directories. Keep `CARLOS_DISPOSABLE_HOST=true`, `MOBILE_TEST_TLS_DIR` and `MOBILE_TEST_CHROMIUM` common to the sequential runs. Supply these values for each prefix, `CARLOS_MOBILE_ON_` and `CARLOS_MOBILE_BC_`.
+
+| Suffix | Value |
+| --- | --- |
+| `PROVINCE` | Province used to migrate and seed that database, ON or BC |
+| `BASE_URL` | Loopback HTTPS clinic URL, for example `https://localhost:19443/carlos` for ON and `https://localhost:19445/carlos` for BC |
+| `WEBAPP` | Absolute path to that clinic’s installed, expanded CARLOS webapp |
+| `CREDENTIALS` | Path to that clinic’s synthetic login fixture |
+| `CA_FILE` | Path to the CA file for that clinic’s HTTPS endpoint |
+
+The qualification runner verifies the selected installation against the WAR before and after each browser run. It rejects a mismatched province or a shared clinic. The direct single-clinic command above still uses the unprefixed variables.
 
 For the two-facility regression, start with a separate copy of the same fixture. Grant the synthetic provider active staff membership in facility 2 as well as 1. Keep device approval limited to facility 1. Repeat the command with `--test-facility-selection`. The browser must return an exact denial with the original state and issuer after choosing facility 2. A fresh attempt with facility 1 must reach consent and pass the full suite. The option fails if the selection page never appears. Returning to the app after a mismatched login or facility goes through a local denial page so the staff forms keep their same-origin policy.
 

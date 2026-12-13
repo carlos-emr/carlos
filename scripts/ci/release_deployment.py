@@ -29,6 +29,37 @@ def local_target(base_url):
         return False
 
 
+def mobile_deployment(profile, environment):
+    """Bind the selected clinic to its own installed webapp for both byte comparisons."""
+    clinics = {}
+    endpoints = set()
+    roots = set()
+    for province in ("ON", "BC"):
+        prefix = f"CARLOS_MOBILE_{province}_"
+        url = environment[prefix + "BASE_URL"].rstrip("/")
+        installed = Path(environment[prefix + "WEBAPP"])
+        try:
+            parsed = urlsplit(url)
+            port = parsed.port
+        except ValueError as exc:
+            raise EvidenceError("Invalid mobile clinic endpoint") from exc
+        if (environment[prefix + "PROVINCE"] != province or not local_target(url)
+                or parsed.scheme != "https" or parsed.hostname not in ("localhost", "127.0.0.1")
+                or port == 0 or not installed.is_absolute() or installed.is_symlink() or not installed.is_dir()):
+            raise EvidenceError("Expected a seeded loopback mobile deployment for each province")
+        endpoints.add((port or 443, parsed.path))
+        roots.add(installed.resolve())
+        clinics[province] = (installed, {
+            "BASE_URL": url,
+            "CARLOS_SUITE_PROVINCE": province,
+            "MOBILE_TEST_CREDENTIALS": environment[prefix + "CREDENTIALS"],
+            "MOBILE_TEST_CA_FILE": environment[prefix + "CA_FILE"],
+        })
+    if len(endpoints) != 2 or len(roots) != 2 or profile not in clinics:
+        raise EvidenceError("ON and BC require distinct mobile clinics and package trees")
+    return clinics[profile]
+
+
 def attest(war, installed=INSTALLED_WEBAPP, base_url="", root=SOURCE_ROOT):
     if not local_target(base_url):
         raise EvidenceError("Packaged qualification must run beside its loopback deployment")

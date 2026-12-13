@@ -149,6 +149,50 @@ if '--nonzero' in sys.argv: sys.exit(7)
         self.assertEqual(receipt['outcome'], 'BLOCKED')
         self.assertNotIn('command', receipt)
 
+    def test_mobile_profiles_use_distinct_clinics_for_execution_and_both_attestations(self):
+        build = self.run_check("build")
+        artifact = self.evidence / build["runId"] / "carlos.war"
+        plan = gate.load_plan()
+        check = next(row for row in plan["checks"] if row["id"] == "installed-mobile")
+        environment = {name: "synthetic" for name in check["requiresEnvironment"]}
+        for province, port in (("ON", 19443), ("BC", 19445)):
+            prefix = "CARLOS_MOBILE_" + province + "_"
+            (self.base / province).mkdir()
+            environment.update({prefix + "BASE_URL": f"https://localhost:{port}/carlos",
+                                prefix + "WEBAPP": str(self.base / province),
+                                prefix + "PROVINCE": province,
+                                prefix + "CREDENTIALS": province + "-credentials",
+                                prefix + "CA_FILE": province + "-ca"})
+        with patch.dict(os.environ, environment), patch.object(gate, "load_plan", return_value=plan), \
+                patch.object(gate, "summarize", return_value={"ready": True}), \
+                patch.object(gate, "run_process_group") as run, patch.object(gate, "attest", return_value={}) as attest:
+            run.return_value.returncode = 0
+            for province in ("ON", "BC"):
+                prefix = "CARLOS_MOBILE_" + province + "_"
+                receipt = gate.run_check(self.plan_path, "installed-mobile", self.evidence, province, 1,
+                                         artifact=artifact, root=self.root)
+                self.assertEqual(receipt["outcome"], "PASS", receipt)
+                command = run.call_args.args[0]
+                self.assertEqual(command[command.index("--profile") + 1], province)
+                env = run.call_args.kwargs["env"]
+                self.assertEqual(env["CARLOS_SUITE_PROVINCE"], province)
+                self.assertEqual(env["MOBILE_TEST_CREDENTIALS"], province + "-credentials")
+                self.assertEqual(env["MOBILE_TEST_CA_FILE"], province + "-ca")
+                self.assertEqual(env["BASE_URL"], environment[prefix + "BASE_URL"])
+                self.assertEqual(attest.call_count, 2)
+                for call in attest.call_args_list:
+                    self.assertEqual(call.kwargs["base_url"], env["BASE_URL"])
+                    self.assertEqual(call.kwargs["installed"], self.base / province)
+                attest.reset_mock()
+            run.reset_mock()
+            for key in ("BASE_URL", "PROVINCE", "WEBAPP"):
+                with patch.dict(os.environ, {"CARLOS_MOBILE_BC_" + key: environment["CARLOS_MOBILE_ON_" + key]}):
+                    receipt = gate.run_check(self.plan_path, "installed-mobile", self.evidence, "BC", 1,
+                                             artifact=artifact, root=self.root)
+                    self.assertEqual(receipt["outcome"], "FAIL")
+                    run.assert_not_called()
+                    attest.assert_not_called()
+
     def test_binary_artifact_binding_is_rechecked_at_final_verification(self):
         self.plan['checks'][1]['requiresArtifact'] = True
         self.save_plan(); self.commit()
