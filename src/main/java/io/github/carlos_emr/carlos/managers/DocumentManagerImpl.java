@@ -566,7 +566,8 @@ public class DocumentManagerImpl implements DocumentManager {
         File file;
         try {
             String normalizedFileName = PathValidationUtils.validateFileName(rawFileName);
-            file = createUniqueDocumentFile(normalizedFileName, new File(documentPath), documentData);
+            File directory = PathValidationUtils.resolveConfiguredDirectory(documentPath, "DOCUMENT_DIR");
+            file = createUniqueDocumentFile(normalizedFileName, directory, documentData);
         } catch (SecurityException e) {
             logger.error("Document filename failed path validation");
             throw new IOException("Document filename failed path validation", e);
@@ -632,7 +633,9 @@ public class DocumentManagerImpl implements DocumentManager {
         if (document.getNumberofpages() == null) {
             document.setNumberofpages(0);
         }
-        if ("application/pdf".equalsIgnoreCase(document.getContenttype()) && document.getNumberofpages() == 0) {
+        String mediaType = document.getContenttype();
+        if (mediaType != null && com.google.common.base.Ascii.equalsIgnoreCase("application/pdf", mediaType)
+                && document.getNumberofpages() == 0) {
             document.setNumberofpages(EDocUtil.getPDFPageCount(file.getName()));
         }
         saveDocument(loggedInInfo, document, ctlDocument);

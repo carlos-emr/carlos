@@ -174,7 +174,8 @@ public class CombinePDF2Action extends ActionSupport {
         for (String id : files) {
             String filename = docData.getDocumentName(id);
             if (filename == null || filename.isBlank()) return -1;
-            File file = PathValidationUtils.validateExistingPath(new File(directory, filename), directory);
+            File file = PathValidationUtils.validateExistingPath(
+                    directory.toPath().resolve(filename).toString(), directory);
             if (!file.isFile()) return -1;
             paths.add(file.getAbsolutePath());
         }
