@@ -40,7 +40,7 @@ class XforwardHeaderFilterUnitTest {
     }
 
     @Test
-    void shouldUseTheEntireChainAndCompareEquivalentIpv6Forms() {
+    void shouldUseTheEntireChain_withEquivalentIpv6Forms() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getRemoteAddr()).thenReturn("2001:0db8:0000:0000:0000:0000:0000:0001");
         forwarded(request, "192.0.2.10", "2001:db8:1::20, 2001:DB8::2");
@@ -52,12 +52,14 @@ class XforwardHeaderFilterUnitTest {
     }
 
     @Test
-    void shouldUseDirectPeerWhenTheLastFieldIsMissingOrMalformed() {
+    void shouldUseDirectPeer_whenTheLastFieldIsMissingOrMalformed() {
         var peer = "192.0.2.1";
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getRemoteAddr()).thenReturn(peer);
         var wrapped = new XforwardHeaderFilter.ModifyRemoteAddress(request, Set.of(peer), Set.of());
         assertThat(wrapped.getRemoteAddr()).isEqualTo(peer);
+        forwarded(request, "198.51.100.5", "192.0.2.1");
+        assertThat(wrapped.getRemoteAddr()).isEqualTo("198.51.100.5");
         forwarded(request, "198.51.100.5", "invalid");
         assertThat(wrapped.getRemoteAddr()).isEqualTo(peer);
         forwarded(request, "198.51.100.5", "");
