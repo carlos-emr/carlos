@@ -36,16 +36,11 @@
 --%>
 
 <%@page import="io.github.carlos_emr.carlos.prevention.*" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Property" %>
 <%@page import="io.github.carlos_emr.carlos.provider.model.PreventionManager" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.PropertyDao" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 
 <%@page import="java.util.ArrayList" %>
 <%@page import="java.util.List" %>
-<%@page import="java.util.regex.Matcher" %>
-<%@page import="java.util.regex.Pattern" %>
-<%@page import="java.util.regex.*" %>
 <%@page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig" %>
 

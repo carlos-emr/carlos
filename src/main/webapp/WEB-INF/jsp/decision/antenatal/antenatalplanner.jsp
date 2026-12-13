@@ -40,7 +40,7 @@
     String curUser_no = (String) session.getAttribute("user");
 
 %>
-<%@ page import="java.util.*, java.sql.*, io.github.carlos_emr.*, java.lang.*, java.io.*" %>
+<%@ page import="java.util.*, java.sql.*, io.github.carlos_emr.*, java.lang.*" %>
 <jsp:useBean id="riskDataBean" class="java.util.Properties" scope="page"/>
 <jsp:useBean id="risks" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerRisks_99_12" scope="page"/>
 <jsp:useBean id="checklist" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerChecklist_99_12" scope="page"/>
