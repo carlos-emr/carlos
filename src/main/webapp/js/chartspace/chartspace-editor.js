@@ -605,12 +605,15 @@
         if (!root.confirm(t.confirmClinic || '')) {
           return;
         }
-        var hadDirty = dirty;
-        if (dirty) {
+        // Only a queued chart preview can be replaced by the clinic answer. Preferences
+        // still owes a provider save, and an in-flight check finishes before this queued write.
+        var deferredPreview = forChart && dirty;
+        if (deferredPreview) {
           root.clearTimeout(saveTimer);
           dirty = false;
+          pending = false;
         }
-        var mine = ++revision;
+        var mine = revision;
         say(t.saving);
         var snapshot = JSON.stringify(page.layout());
         keeping++;
@@ -625,8 +628,9 @@
             return;
           }
           if (forChart && answer.source === 'CLINIC') {
+            saveFailed = false; // Done must not retry an older preview over the saved layout.
             tellChart(answer.layout, true);
-          } else if (forChart && hadDirty) {
+          } else if (deferredPreview) {
             save();
           }
           say(t.clinicSaved);

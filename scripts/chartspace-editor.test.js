@@ -892,3 +892,34 @@ test('from a chart, Save as clinic default cancels a pending debounced preview c
   assert.equal(page.requests.length, 1, 'cancelled debounce must not send a stale preview check');
   assert.deepEqual(page.told[page.told.length - 1], { layout: edited, saved: true });
 });
+
+test('saving a clinic default in Preferences preserves the pending provider autosave', async () => {
+  const page = attach({ template: { sample: 'some', from: 'preferences' },
+    buttons: ['cs-layout-save-clinic', 'cs-layout-done'] });
+  page.change();
+  const edited = page.layout();
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(0).scope, 'clinic');
+  page.requests[0].resolve(OK(START));
+  await page.tick();
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.equal(page.requests.length, 2);
+  assert.equal(page.sent(1).scope, 'provider');
+  assert.deepEqual(JSON.parse(page.sent(1).layout), edited);
+});
+
+test('a provider override preserves the chart preview check already in flight during a clinic save', async () => {
+  const page = chartEditor();
+  page.change();
+  await page.tick();
+  const edited = page.layout();
+  page.$('cs-layout-save-clinic').dispatch('click');
+  page.requests[0].resolve(OK(edited));
+  await settle();
+  assert.equal(page.sent(1).scope, 'clinic');
+  page.requests[1].resolve(OK(START));
+  await settle();
+  assert.deepEqual(page.told, [{ layout: edited, saved: false }]);
+});
