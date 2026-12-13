@@ -1995,7 +1995,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return -1L;
         }
 
-        NoteTimes times = readNoteTimes();
+        NoteTimes times = readNoteTimes(true);
         if (times == null) return -1L;
 
         bindNoteAppointment(note);
@@ -2398,6 +2398,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
     /** Preserve missing fields, clear explicit blanks, and validate every value before applying any. */
     private NoteTimes readNoteTimes() {
+        return readNoteTimes(false);
+    }
+
+    /** Preserve missing fields, clear explicit blanks, and validate encounter duration (enforcing mandatory duration on note saves). */
+    private NoteTimes readNoteTimes(boolean enforceMandatory) {
         String[] fields = {"hourOfEncounterTime", "minuteOfEncounterTime"};
         Integer[] values = new Integer[fields.length];
         boolean[] supplied = new boolean[fields.length];
@@ -2422,8 +2427,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                     || (values[1] != null && (values[1] < 0 || values[1] > 59))) {
                 throw new NumberFormatException("Out-of-range encounter duration");
             }
-            if ((supplied[0] || supplied[1])
-                    && CarlosProperties.getInstance().isPropertyActive("ENCOUNTER_TIME_MANDATORY")) {
+            if (enforceMandatory
+                    && CarlosProperties.getInstance().isPropertyActive("ENCOUNTER_TIME_MANDATORY")
+                    && isEncounterTimeEnabled()) {
                 int hours = values[0] != null ? values[0] : 0;
                 int minutes = values[1] != null ? values[1] : 0;
                 if (hours == 0 && minutes == 0) {
@@ -2436,6 +2442,17 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return null;
         }
         return new NoteTimes(values, supplied);
+    }
+
+    private boolean isEncounterTimeEnabled() {
+        try {
+            io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefDao =
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+            return prefDao != null && prefDao.isReadBooleanPreference(
+                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_encounter_time);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
     }
 
     private static final class NoteTimes {
@@ -2525,7 +2542,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return null;
         }
-        NoteTimes times = readNoteTimes();
+        NoteTimes times = readNoteTimes(true);
         if (times == null) return null;
         Date now = new Date();
         CaseManagementNote note = newNote ? new CaseManagementNote() : source.copyForRevision();

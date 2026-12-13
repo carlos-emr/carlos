@@ -25,13 +25,12 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.SuperRootRole;
 import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramStaffDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.ProviderData;
+import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -58,7 +57,7 @@ import java.util.Set;
 public class ProgramAccessService {
 
     private final SecurityInfoManager securityInfoManager;
-    private final ProviderDataDao providerDataDao;
+    private final ProviderSiteDao providerSiteDao;
     private final SiteDao siteDao;
     private final ClinicalProgramStaffDao staffDao;
     private ProviderDao providerDao;
@@ -67,11 +66,10 @@ public class ProgramAccessService {
     public ProgramAccessService(
             SecurityInfoManager securityInfoManager,
             ProviderSiteDao providerSiteDao,
-            ProviderDataDao providerDataDao,
             SiteDao siteDao,
             ClinicalProgramStaffDao staffDao) {
         this.securityInfoManager = securityInfoManager;
-        this.providerDataDao = providerDataDao;
+        this.providerSiteDao = providerSiteDao;
         this.siteDao = siteDao;
         this.staffDao = staffDao;
     }
@@ -134,14 +132,20 @@ public class ProgramAccessService {
         if (StringUtils.isBlank(callerProviderNo)) {
             return Collections.emptySet();
         }
-        List<ProviderData> coProviders = providerDataDao.findByProviderSite(callerProviderNo);
-        if (coProviders == null || coProviders.isEmpty()) {
+        Set<Integer> activeSiteIds = getProviderSiteIds(callerProviderNo);
+        if (activeSiteIds.isEmpty()) {
             return Collections.emptySet();
         }
         Set<String> result = new LinkedHashSet<>();
-        for (ProviderData pd : coProviders) {
-            if (pd != null && StringUtils.isNotBlank(pd.getId())) {
-                result.add(pd.getId().trim());
+        result.add(callerProviderNo.trim());
+        for (Integer siteId : activeSiteIds) {
+            List<ProviderSite> siteLinks = providerSiteDao.findBySiteId(siteId);
+            if (siteLinks != null) {
+                for (ProviderSite link : siteLinks) {
+                    if (link != null && link.getId() != null && StringUtils.isNotBlank(link.getId().getProviderNo())) {
+                        result.add(link.getId().getProviderNo().trim());
+                    }
+                }
             }
         }
         return result;
@@ -318,6 +322,34 @@ public class ProgramAccessService {
             LoggedInInfo loggedInInfo,
             Collection<Integer> demographicNos,
             String requiredProgramRight) {
+        return createPatientAccessContext(loggedInInfo, demographicNos, requiredProgramRight, true);
+    }
+
+    /**
+     * Builds a patient-access context for aggregate clinical-program reporting. Callers authorized
+     * via {@code _admin}, {@code _admin.programs}, or {@code _admin.reporting} still have per-patient
+     * record lockouts and multisite MRP scoping enforced without requiring clinical {@code _program:r}
+     * and {@code _demographic:r} rights on every chart.
+     *
+     * @param loggedInInfo LoggedInInfo current caller context
+     * @param demographicNos Collection of patient IDs referenced by candidate report referrals
+     * @return PatientAccessContext configured for aggregate reporting
+     */
+    public PatientAccessContext createReportPatientAccessContext(
+            LoggedInInfo loggedInInfo,
+            Collection<Integer> demographicNos) {
+        boolean hasAdminReportPrivilege = loggedInInfo != null
+                && (securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.programs", "r", null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", "r", null));
+        return createPatientAccessContext(loggedInInfo, demographicNos, "r", !hasAdminReportPrivilege);
+    }
+
+    private PatientAccessContext createPatientAccessContext(
+            LoggedInInfo loggedInInfo,
+            Collection<Integer> demographicNos,
+            String requiredProgramRight,
+            boolean requireClinicalPrivileges) {
         boolean siteRestricted = isSiteRestricted(loggedInInfo);
         Set<Integer> allowedSites = siteRestricted
                 ? getProviderSiteIds(loggedInInfo.getLoggedInProviderNo())
@@ -330,19 +362,30 @@ public class ProgramAccessService {
         SecurityInfoManager.PrivilegeSnapshot snapshot = null;
         if (loggedInInfo != null && demographicNos != null && !demographicNos.isEmpty()) {
             List<String> objects = new ArrayList<>(demographicNos.size() * 3 + 2);
-            objects.add("_demographic");
-            objects.add("_program");
+            if (requireClinicalPrivileges) {
+                objects.add("_demographic");
+                objects.add("_program");
+            }
             for (Integer demoNo : demographicNos) {
                 if (demoNo != null && demoNo > 0) {
                     objects.add("_eChart$" + demoNo);
-                    objects.add("_demographic$" + demoNo);
-                    objects.add("_program$" + demoNo);
+                    if (requireClinicalPrivileges) {
+                        objects.add("_demographic$" + demoNo);
+                        objects.add("_program$" + demoNo);
+                    }
                 }
             }
             snapshot = securityInfoManager.readOnlySnapshot(loggedInInfo, objects);
         }
         return new PatientAccessContext(
-                loggedInInfo, securityInfoManager, snapshot, siteRestricted, allowedSites, coProviders, effectiveRight);
+                loggedInInfo,
+                securityInfoManager,
+                snapshot,
+                siteRestricted,
+                allowedSites,
+                coProviders,
+                effectiveRight,
+                requireClinicalPrivileges);
     }
 
     public boolean canAccessPatient(
@@ -399,6 +442,7 @@ public class ProgramAccessService {
         private final Set<Integer> allowedSites;
         private final Set<String> siteCoProviders;
         private final String requiredProgramRight;
+        private final boolean requireClinicalPrivileges;
 
         PatientAccessContext(
                 LoggedInInfo loggedInInfo,
@@ -407,7 +451,8 @@ public class ProgramAccessService {
                 boolean siteRestricted,
                 Set<Integer> allowedSites,
                 Set<String> siteCoProviders,
-                String requiredProgramRight) {
+                String requiredProgramRight,
+                boolean requireClinicalPrivileges) {
             this.loggedInInfo = loggedInInfo;
             this.securityInfoManager = securityInfoManager;
             this.snapshot = snapshot;
@@ -415,6 +460,7 @@ public class ProgramAccessService {
             this.allowedSites = allowedSites;
             this.siteCoProviders = siteCoProviders;
             this.requiredProgramRight = requiredProgramRight;
+            this.requireClinicalPrivileges = requireClinicalPrivileges;
         }
 
         public boolean canAccess(Integer demographicNo, Demographic demographic) {
@@ -425,12 +471,14 @@ public class ProgramAccessService {
             boolean allowed;
             if (snapshot != null) {
                 allowed = snapshot.isAllowedAccessToPatientRecord(demographicNo)
-                        && snapshot.hasPrivilege("_program", requiredProgramRight, demoKey)
-                        && snapshot.hasPrivilege("_demographic", "r", demoKey);
+                        && (!requireClinicalPrivileges
+                        || (snapshot.hasPrivilege("_program", requiredProgramRight, demoKey)
+                        && snapshot.hasPrivilege("_demographic", "r", demoKey)));
             } else {
                 allowed = securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)
-                        && securityInfoManager.hasPrivilege(loggedInInfo, "_program", requiredProgramRight, demoKey)
-                        && securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", demoKey);
+                        && (!requireClinicalPrivileges
+                        || (securityInfoManager.hasPrivilege(loggedInInfo, "_program", requiredProgramRight, demoKey)
+                        && securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", demoKey)));
             }
             if (!allowed) {
                 return false;

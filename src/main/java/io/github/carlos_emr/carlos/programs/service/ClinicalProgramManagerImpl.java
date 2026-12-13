@@ -110,9 +110,9 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
         }
         ClinicalProgram program = programDao.find(programId);
         if (program == null) {
-            return null;
+            throw new SecurityException("Clinical program is not accessible.");
         }
-        accessService.verifyAdminSiteScope(loggedInInfo, program.getSiteId());
+        verifyAdminProgramAccessible(loggedInInfo, program.getSiteId());
         return program;
     }
 
@@ -148,9 +148,9 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
         if (isUpdate) {
             entity = programDao.find(form.getId());
             if (entity == null) {
-                throw new IllegalArgumentException("Clinical program was not found.");
+                throw new SecurityException("Clinical program is not accessible.");
             }
-            accessService.verifyAdminSiteScope(loggedInInfo, entity.getSiteId());
+            verifyAdminProgramAccessible(loggedInInfo, entity.getSiteId());
         }
 
         Integer effectiveSiteId = IsPropertiesOn.isMultisitesEnable() ? form.getSiteId() : null;
@@ -211,13 +211,13 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
     public boolean setActive(LoggedInInfo loggedInInfo, Integer programId, boolean active) {
         accessService.requireAdminPrivilege(loggedInInfo, "w");
         if (programId == null || programId <= 0) {
-            return false;
+            throw new SecurityException("Clinical program is not accessible.");
         }
         ClinicalProgram entity = programDao.find(programId);
         if (entity == null) {
-            return false;
+            throw new SecurityException("Clinical program is not accessible.");
         }
-        accessService.verifyAdminSiteScope(loggedInInfo, entity.getSiteId());
+        verifyAdminProgramAccessible(loggedInInfo, entity.getSiteId());
         entity.setActive(active);
         entity.setUpdatedAt(new Date());
         programDao.merge(entity);
@@ -237,9 +237,9 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
         }
         ClinicalProgram program = programDao.find(programId);
         if (program == null) {
-            return Collections.emptyList();
+            throw new SecurityException("Clinical program is not accessible.");
         }
-        accessService.verifyAdminSiteScope(loggedInInfo, program.getSiteId());
+        verifyAdminProgramAccessible(loggedInInfo, program.getSiteId());
         return staffDao.findActiveByProgramId(programId);
     }
 
@@ -256,9 +256,9 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
         // Serialize concurrent staff mutations for the same program on the parent row lock.
         ClinicalProgram program = programDao.findForUpdate(programId);
         if (program == null) {
-            throw new IllegalArgumentException("Clinical program was not found.");
+            throw new SecurityException("Clinical program is not accessible.");
         }
-        accessService.verifyAdminSiteScope(loggedInInfo, program.getSiteId());
+        verifyAdminProgramAccessible(loggedInInfo, program.getSiteId());
         accessService.validateActiveProviderInScope(loggedInInfo, cleanedProviderNo, program.getSiteId(), true);
 
         ClinicalProgramStaff existing = staffDao.findByProgramAndProvider(programId, cleanedProviderNo);
@@ -299,9 +299,9 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
         }
         ClinicalProgram program = programDao.findForUpdate(programId);
         if (program == null) {
-            return false;
+            throw new SecurityException("Clinical program is not accessible.");
         }
-        accessService.verifyAdminSiteScope(loggedInInfo, program.getSiteId());
+        verifyAdminProgramAccessible(loggedInInfo, program.getSiteId());
 
         String cleanedProviderNo = providerNo.trim();
         ClinicalProgramStaff existing = staffDao.findByProgramAndProvider(programId, cleanedProviderNo);
@@ -378,5 +378,13 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
     @Transactional(readOnly = true)
     public List<Provider> getSelectableProviders(LoggedInInfo loggedInInfo) {
         return accessService.getSelectableProviders(loggedInInfo);
+    }
+
+    private void verifyAdminProgramAccessible(LoggedInInfo loggedInInfo, Integer siteId) {
+        try {
+            accessService.verifyAdminSiteScope(loggedInInfo, siteId);
+        } catch (SecurityException ex) {
+            throw new SecurityException("Clinical program is not accessible.", ex);
+        }
     }
 }

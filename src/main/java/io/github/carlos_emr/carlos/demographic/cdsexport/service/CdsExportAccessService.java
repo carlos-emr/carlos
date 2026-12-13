@@ -1368,6 +1368,12 @@ public class CdsExportAccessService {
 
     private LoggedInInfo providerContext(String number, Integer facilityId, Security account) {
         shared();
+        if (facilityId != null
+                && (facilityId <= 0
+                        || !io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.isKnownLocalFacilityId(
+                                facilityId))) {
+            deny();
+        }
         Provider provider = providers.getProvider(number);
         if (provider == null
                 || !Objects.equals(number, provider.getProviderNo())

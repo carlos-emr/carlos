@@ -111,8 +111,8 @@
 
                 <div class="mb-4">
                     <label for="issueAdmin.role" class="form-label fw-semibold"><fmt:message key="issueAdmin.role"/></label>
-                    <select name="issueAdmin.role" id="issueAdmin.role" class="form-select">
-                        <option value=""></option>
+                    <select name="issueAdmin.role" id="issueAdmin.role" class="form-select" required>
+                        <option value="" disabled <c:if test="${empty issueForm.role}">selected</c:if>>-- Select Role --</option>
                         <c:forEach var="caisiRole" items="${caisiRoles}">
                             <option value="${carlos:forHtmlAttribute(caisiRole.name)}"
                                     <c:if test="${caisiRole.name == issueForm.role}">selected</c:if>>

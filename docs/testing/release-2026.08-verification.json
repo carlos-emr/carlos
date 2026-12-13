@@ -1763,7 +1763,7 @@
         "CalendarXmlStateUnitTest": 3,
         "AppointmentArchiveDateTimeContractUnitTest": 7,
         "PublishedXmlSchemaContractUnitTest": 28,
-        "JaxbGeneratedSchemaUnitTest": 336,
+        "JaxbGeneratedSchemaUnitTest": 313,
         "DemographicBirthDayTimezoneUnitTest": 27,
         "LabResultDataAcknowledgementCountUnitTest": 10,
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,

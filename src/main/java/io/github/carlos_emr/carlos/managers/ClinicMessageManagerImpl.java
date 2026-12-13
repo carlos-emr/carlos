@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
-import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
@@ -54,18 +53,15 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
 
     private final SystemMessageDao systemMessageDao;
     private final SiteDao siteDao;
-    private final ProviderSiteDao providerSiteDao;
     private final SecurityInfoManager securityInfoManager;
 
     @Autowired
     public ClinicMessageManagerImpl(
             SystemMessageDao systemMessageDao,
             SiteDao siteDao,
-            ProviderSiteDao providerSiteDao,
             SecurityInfoManager securityInfoManager) {
         this.systemMessageDao = systemMessageDao;
         this.siteDao = siteDao;
-        this.providerSiteDao = providerSiteDao;
         this.securityInfoManager = securityInfoManager;
     }
 
@@ -138,6 +134,9 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
     public SystemMessage saveMessage(LoggedInInfo loggedInInfo, Integer id, String text, Integer siteId, Date expiryDate) {
         requireAdminPrivilege(loggedInInfo, "w");
 
+        if (id != null && id <= 0) {
+            throw new IllegalArgumentException("Invalid clinic message ID.");
+        }
         String cleaned = StringUtils.trimToNull(text);
         if (cleaned == null) {
             throw new IllegalArgumentException("Message text is required.");
@@ -150,7 +149,7 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
         }
 
         SystemMessage entity = null;
-        boolean isUpdate = id != null && id > 0;
+        boolean isUpdate = id != null;
         if (isUpdate) {
             entity = systemMessageDao.find(id);
             if (entity == null) {
@@ -211,7 +210,8 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
             return false;
         }
         verifySiteOwnership(loggedInInfo, entity.getSiteId());
-        entity.setExpiryDate(new Date());
+        // Subtract 1 second so MariaDB DATETIME(0) half-up rounding never lands in the future.
+        entity.setExpiryDate(new Date(System.currentTimeMillis() - 1000L));
         systemMessageDao.merge(entity);
         LogAction.addLogSynchronous(loggedInInfo, "ClinicMessage.expire", "messageId=" + entity.getId());
         return true;

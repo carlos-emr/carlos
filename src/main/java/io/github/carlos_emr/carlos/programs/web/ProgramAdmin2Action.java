@@ -192,7 +192,7 @@ public class ProgramAdmin2Action extends ActionSupport {
             return "edit";
         } catch (IllegalArgumentException | IllegalStateException ex) {
             addActionError(ex.getMessage());
-            populateEditViewAttributes(loggedInInfo, request, programForm != null ? programForm.getId() : null, false);
+            populateEditViewAttributes(loggedInInfo, request, null, false);
             return "edit";
         }
     }

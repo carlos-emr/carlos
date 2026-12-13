@@ -101,6 +101,9 @@
         <action name="admin/ManageClinic" class="io.github.carlos_emr.carlos.commn.web.ClinicManage2Action" method="execute">
             <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/admin/clinicAdmin.jsp</result>
+            <result name="input" type="httpheader">
+                <param name="status">400</param>
+            </result>
         </action>
         <action name="admin/ManageSites" class="io.github.carlos_emr.carlos.commn.web.SitesManage2Action" method="execute">
             <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>

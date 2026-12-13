@@ -62,7 +62,7 @@ public class ClinicMessage2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private SiteDao siteDao = SpringUtils.getBean(SiteDao.class);
 
-    private ClinicMessageFormDto clinicMessage = ClinicMessageFormDto.withDefaults();
+    private ClinicMessageFormDto clinicMessage = new ClinicMessageFormDto();
 
     @Override
     public String execute() {
@@ -146,7 +146,7 @@ public class ClinicMessage2Action extends ActionSupport {
             return NONE;
         }
 
-        ClinicMessageFormDto dto = this.clinicMessage != null ? this.clinicMessage : ClinicMessageFormDto.withDefaults();
+        ClinicMessageFormDto dto = this.clinicMessage != null ? this.clinicMessage : new ClinicMessageFormDto();
         Date expiryDate;
         try {
             expiryDate = parseExpiry(dto.getExpiryDate(), dto.getExpiryTime());

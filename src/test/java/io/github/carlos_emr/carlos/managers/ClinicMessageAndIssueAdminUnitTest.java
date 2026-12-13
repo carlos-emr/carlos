@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
-import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemMessageDao;
@@ -77,7 +76,6 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
 
     private SystemMessageDao systemMessageDao;
     private SiteDao siteDao;
-    private ProviderSiteDao providerSiteDao;
     private SecurityInfoManager securityInfoManager;
     private IssueAdminManager issueAdminManager;
     private SecRoleDao secRoleDao;
@@ -88,13 +86,12 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
     void setUp() {
         systemMessageDao = mock(SystemMessageDao.class);
         siteDao = mock(SiteDao.class);
-        providerSiteDao = mock(ProviderSiteDao.class);
         securityInfoManager = mock(SecurityInfoManager.class);
         issueAdminManager = mock(IssueAdminManager.class);
         secRoleDao = mock(SecRoleDao.class);
 
         clinicMessageManager = new ClinicMessageManagerImpl(
-                systemMessageDao, siteDao, providerSiteDao, securityInfoManager);
+                systemMessageDao, siteDao, securityInfoManager);
 
         registerMock(ClinicMessageManager.class, clinicMessageManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
@@ -203,6 +200,34 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                         .doesNotContain("Sensitive clinic text");
             }
         }
+
+        @Test
+        @DisplayName("should reject non-positive message IDs and expire messages strictly before now")
+        void shouldRejectNonPositiveIdAndExpireStrictlyBeforeNow_whenManagingClinicMessages() {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+
+                assertThatThrownBy(() -> clinicMessageManager.saveMessage(
+                        loggedInInfo, 0, "Zero ID", null, new Date()))
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageContaining("Invalid clinic message ID");
+                assertThatThrownBy(() -> clinicMessageManager.saveMessage(
+                        loggedInInfo, -5, "Negative ID", null, new Date()))
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageContaining("Invalid clinic message ID");
+
+                SystemMessage existing = new SystemMessage();
+                existing.setId(99);
+                existing.setMessage("Banner");
+                when(systemMessageDao.find(Integer.valueOf(99))).thenReturn(existing);
+
+                long beforeExpire = System.currentTimeMillis();
+                assertThat(clinicMessageManager.expireMessage(loggedInInfo, 99)).isTrue();
+                assertThat(existing.getExpiryDate().getTime()).isLessThanOrEqualTo(beforeExpire - 500L);
+            }
+        }
     }
 
     @Nested
@@ -231,6 +256,31 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                     assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                     assertThat(response.getHeader("Allow")).isEqualTo("POST");
                 }
+            }
+        }
+
+        @Test
+        @DisplayName("should reject POST save when expiry date and time are omitted instead of applying defaults")
+        void shouldRejectSave_whenExpiryOmittedInPost() {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/admin/ClinicMessage");
+            request.setParameter("method", "save");
+            attachLoggedInInfo(request, loggedInInfo);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class);
+                 MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                sac.when(ServletActionContext::getRequest).thenReturn(request);
+                sac.when(ServletActionContext::getResponse).thenReturn(response);
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+
+                ClinicMessage2Action action = new ClinicMessage2Action();
+                action.getClinicMessage().setMessage("Notice without expiry");
+                String result = action.execute();
+
+                assertThat(result).isEqualTo("edit");
+                assertThat(action.getActionErrors()).anyMatch(err -> err.contains("Expiry date and time are required"));
             }
         }
     }
@@ -344,7 +394,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should reject missing row on delete, code collisions case-insensitively, and overlong codes")
+        @DisplayName("should reject missing row on delete, code collisions via indexed lookup, blank roles, and overlong codes")
         void shouldValidateMissingDeleteCodeCollisionAndLength_onIssueAdmin() {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.issueEditor", "w", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.issueEditor", "r", null)).thenReturn(true);
@@ -353,7 +403,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             existing.setId(10L);
             existing.setCode("Asthma");
             existing.setType(Issue.CUSTOM_ISSUE);
-            when(issueAdminManager.getIssueAdmins()).thenReturn(List.of(existing));
+            when(issueAdminManager.findCandidatesByCode("ASTHMA")).thenReturn(List.of(existing));
             when(issueAdminManager.getIssueAdmin("999")).thenReturn(null);
 
             MockHttpServletRequest deleteReq = new MockHttpServletRequest("POST", "/issueAdmin");
@@ -386,12 +436,22 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 };
                 dupAction.getIssueAdmin().setCode("ASTHMA");
                 dupAction.getIssueAdmin().setDescription("Duplicate case");
+                dupAction.getIssueAdmin().setRole("doctor");
                 assertThat(dupAction.execute()).isEqualTo("edit");
                 assertThat(dupAction.getActionErrors()).contains("issueAdmin.code.exist");
+                verify(issueAdminManager).findCandidatesByCode("ASTHMA");
+
+                IssueAdmin2Action blankRoleAction = new IssueAdmin2Action();
+                blankRoleAction.getIssueAdmin().setCode("ROLE_REQ");
+                blankRoleAction.getIssueAdmin().setDescription("Missing role");
+                blankRoleAction.getIssueAdmin().setRole("");
+                assertThat(blankRoleAction.execute()).isEqualTo("edit");
+                assertThat(blankRoleAction.getActionErrors()).contains("Issue role is required.");
 
                 IssueAdmin2Action longCodeAction = new IssueAdmin2Action();
                 longCodeAction.getIssueAdmin().setCode("A".repeat(21));
                 longCodeAction.getIssueAdmin().setDescription("Too long");
+                longCodeAction.getIssueAdmin().setRole("doctor");
                 assertThat(longCodeAction.execute()).isEqualTo("edit");
                 assertThat(longCodeAction.getActionErrors()).contains("Issue code must be 20 characters or fewer.");
             }
@@ -399,10 +459,10 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
 
         @Test
         @DisplayName("should treat legacy blank-type custom issues as editable and normalize type on save")
-        void shouldAllowEditingLegacyBlankTypeCustomIssue() {
+        void shouldAllowEditingLegacyBlankType_whenCustomIssueUpdated() {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.issueEditor", "w", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.issueEditor", "r", null)).thenReturn(true);
-            when(issueAdminManager.getIssueAdmins()).thenReturn(Collections.emptyList());
+            when(issueAdminManager.findCandidatesByCode("LEGACY_1")).thenReturn(Collections.emptyList());
 
             Issue legacy = new Issue();
             legacy.setId(42L);
@@ -425,7 +485,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 action.getIssueAdmin().setId(42L);
                 action.getIssueAdmin().setCode("LEGACY_1");
                 action.getIssueAdmin().setDescription("Updated Legacy Issue");
-                action.getIssueAdmin().setRole("");
+                action.getIssueAdmin().setRole("doctor");
 
                 assertThat(action.execute()).isEqualTo("list");
                 ArgumentCaptor<Issue> captor = ArgumentCaptor.forClass(Issue.class);
@@ -524,7 +584,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
 
         @Test
         @DisplayName("should enforce POST 405, clinic.id 409 conflict, and allowlisted updates on ClinicManage2Action")
-        void shouldEnforceClinicManage2ActionMethodConflictAndAllowlist() throws Exception {
+        void shouldEnforceMethodConflictAndAllowlist_onClinicManage2Action() throws Exception {
             var clinicDao = mock(io.github.carlos_emr.carlos.commn.dao.ClinicDAO.class);
             var sysPrefsDao = mock(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
             registerMock(io.github.carlos_emr.carlos.commn.dao.ClinicDAO.class, clinicDao);

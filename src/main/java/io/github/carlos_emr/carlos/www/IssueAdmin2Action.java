@@ -28,7 +28,6 @@
 package io.github.carlos_emr.carlos.www;
 
 import java.util.Date;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 
@@ -248,13 +247,18 @@ public class IssueAdmin2Action extends ActionSupport {
         }
 
         String normalizedRole = StringUtils.trimToEmpty(dto.getRole());
+        if (normalizedRole.isEmpty()) {
+            addActionError("Issue role is required.");
+            request.setAttribute("caisiRoles", secRoleDao.findAll());
+            return "edit";
+        }
         if (normalizedRole.length() > 100) {
             addActionError("Issue role must be 100 characters or fewer.");
             request.setAttribute("caisiRoles", secRoleDao.findAll());
             return "edit";
         }
         List<io.github.carlos_emr.carlos.commn.model.SecRole> allRoles = secRoleDao.findAll();
-        if (!normalizedRole.isEmpty() && allRoles != null && !allRoles.isEmpty()) {
+        if (allRoles != null && !allRoles.isEmpty()) {
             boolean roleValid = false;
             for (io.github.carlos_emr.carlos.commn.model.SecRole secRole : allRoles) {
                 if (secRole != null && normalizedRole.equals(secRole.getName())) {
@@ -271,10 +275,9 @@ public class IssueAdmin2Action extends ActionSupport {
 
         // issue code cannot be duplicated (case-insensitive to match MySQL utf8mb4_general_ci)
         Long currentId = entity.getId();
-        List<Issue> issueAdmins = mgr.getIssueAdmins();
-        if (issueAdmins != null) {
-            for (Iterator<Issue> it = issueAdmins.iterator(); it.hasNext(); ) {
-                Issue existing = it.next();
+        List<Issue> candidates = mgr.findCandidatesByCode(newCode);
+        if (candidates != null) {
+            for (Issue existing : candidates) {
                 if (existing != null
                         && newCode.equalsIgnoreCase(existing.getCode())
                         && !Objects.equals(existing.getId(), currentId)) {
