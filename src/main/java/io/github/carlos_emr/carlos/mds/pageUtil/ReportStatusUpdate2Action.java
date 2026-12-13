@@ -193,8 +193,12 @@ public class ReportStatusUpdate2Action extends ActionSupport {
 
         try {
 
-            if (!CommonLabResultData.commentOnReviewedReport(labNo,
-                    LoggedInInfo.getLoggedInInfoFromSession(request), status, comment, lab_type)) {
+            boolean saved = "DOC".equals(lab_type)
+                    ? withDocumentWriteLock(labNo, lab_type,
+                            () -> CommonLabResultData.updateReportStatus(labNo, providerNo, status, comment, lab_type))
+                    : CommonLabResultData.commentOnReviewedReport(labNo,
+                            LoggedInInfo.getLoggedInInfoFromSession(request), status, comment, lab_type);
+            if (!saved) {
                 throw new IllegalStateException("Comment was not saved");
             }
 
@@ -236,6 +240,13 @@ public class ReportStatusUpdate2Action extends ActionSupport {
             }
             io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(
                     securityInfoManager, info, id);
+            for (var queue : SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class)
+                    .getQueueFromDocument(document)) {
+                if (queue.getStatus() != null && !"I".equals(queue.getStatus())) {
+                    io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireQueueAccess(
+                            securityInfoManager, info, String.valueOf(queue.getQueueId()));
+                }
+            }
             return mutation.get();
         }), "Document status update did not return a result");
     }

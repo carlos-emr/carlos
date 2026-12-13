@@ -425,4 +425,15 @@ class HealthTrackerUpdate2ActionUnitTest {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt()))
                 .thenReturn(granted);
     }
+
+    @Test
+    void shouldUseTheApplicationSecurityServiceForTheDefaultSubmissionService() {
+        try (var spring = mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))
+                    .thenReturn(securityInfoManager);
+            var wired = new HealthTrackerUpdate2Action();
+            var service = org.springframework.test.util.ReflectionTestUtils.getField(wired, "submissionService");
+            assertThat(org.springframework.test.util.ReflectionTestUtils.getField(service, "security")).isSameAs(securityInfoManager);
+        }
+    }
 }
