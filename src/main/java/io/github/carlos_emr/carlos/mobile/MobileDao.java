@@ -207,8 +207,24 @@ public class MobileDao {
     }
 
     void clean(long now) {
-        db.update("DELETE FROM mobile_proof WHERE expires_at<=? LIMIT 5000", now);
-        db.update("DELETE FROM mobile_authorization WHERE expires_at<=? LIMIT 5000", now);
-        db.update("DELETE FROM mobile_device WHERE expires_at<=? LIMIT 500", now);
+        // InnoDB range deletes lock the expiry index before the primary row, including
+        // the next live grant. Consent updates take those locks in the opposite order.
+        // Discover candidates without locks and follow issuance order for the deletes.
+        deleteExpired("SELECT jkt FROM mobile_device WHERE expires_at<=? ORDER BY expires_at,jkt LIMIT 500",
+                "DELETE FROM mobile_device WHERE jkt=? AND expires_at<=?", now);
+        deleteExpired("SELECT flow_id FROM mobile_authorization WHERE expires_at<=? ORDER BY expires_at,flow_id LIMIT 5000",
+                "DELETE FROM mobile_authorization WHERE flow_id=? AND expires_at<=?", now);
+        deleteExpired("SELECT proof_hash FROM mobile_proof WHERE expires_at<=? ORDER BY expires_at,proof_hash LIMIT 5000",
+                "DELETE FROM mobile_proof WHERE proof_hash=? AND expires_at<=?", now);
+    }
+
+    private void deleteExpired(String select, String delete, long now) {
+        List<String> keys = db.queryForList(select, String.class, now);
+        if (keys.isEmpty()) return;
+        // Recheck expiry on the current row in case a grant advanced or a key was re-enrolled.
+        db.batchUpdate(delete, keys, 250, (statement, key) -> {
+            statement.setString(1, key);
+            statement.setLong(2, now);
+        });
     }
 }

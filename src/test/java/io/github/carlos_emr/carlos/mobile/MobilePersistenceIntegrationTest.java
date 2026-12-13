@@ -17,6 +17,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
@@ -96,6 +97,7 @@ class MobilePersistenceIntegrationTest {
                 admin.enrol(staff, second, 18, "720001", 3);
             });
             String id = tx.execute(s -> service.start(config, request, staff.getIp()));
+            exerciseExpiryDuringConsent(tx, sql, dao, key, id, url != null);
             var decision = tx.execute(s -> service.decide(id, config, staff, true));
             assertThat(decision.state()).isEqualTo(request.get("state"));
             var exchange = Map.of("client_id", MobileSettings.CLIENT, "redirect_uri", config.redirect(),
@@ -174,6 +176,31 @@ class MobilePersistenceIntegrationTest {
             assertThat(dao.lockDevice(key)).isNull();
             assertThat(clients.findById(MobileSettings.CLIENT)).isNull();
         }
+    }
+
+    /** Cleanup on a second connection must not take a range lock on the next, live grant. */
+    private static void exerciseExpiryDuringConsent(TransactionTemplate tx, JdbcTemplate sql, MobileDao dao,
+                                                    String key, String activeId, boolean mariaDb) {
+        long now = Instant.now().getEpochSecond();
+        String expiredId = MobileProof.random();
+        String expiredKey = MobileProof.random();
+        dao.enrol(new MobileDao.Device(expiredKey, 17, "720001", 3, now, false), 17, now - 600);
+        dao.begin(expiredId, key, MobileProof.random(), MobileProof.random(), "profile.read", now - 300);
+        dao.reserve(new MobileProof(key, MobileProof.random()), now - 90, 401, 17);
+        dao.reserve(new MobileProof(key, MobileProof.random()), now, 401, 17);
+        var other = new TransactionTemplate(tx.getTransactionManager());
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        tx.executeWithoutResult(outer -> {
+            assertThat(dao.flow(activeId)).isNotNull();
+            other.executeWithoutResult(inner -> {
+                if (mariaDb) sql.execute("SET SESSION innodb_lock_wait_timeout=2");
+                dao.clean(now);
+            });
+        });
+        assertThat(dao.flow(activeId)).isNotNull();
+        assertThat(dao.flow(expiredId)).isNull();
+        assertThat(dao.lockDevice(expiredKey)).isNull();
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM mobile_proof", Integer.class)).isEqualTo(1);
     }
 
     /** Use distinct logins and active grants so a provider-wide delete cannot pass the login test. */
