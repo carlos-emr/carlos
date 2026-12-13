@@ -62,16 +62,24 @@ widen: BEGIN
     DECLARE check_count INT DEFAULT 0;
     DECLARE extra_, comment_ TEXT CHARACTER SET utf8mb4;
     DECLARE problem VARCHAR(160);
-    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
-                    WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = LOWER(tbl) AND COLUMN_NAME = col) THEN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS c
+                     JOIN information_schema.TABLES t
+                       ON t.TABLE_SCHEMA = c.TABLE_SCHEMA
+                      AND CAST(t.TABLE_NAME AS BINARY) = CAST(c.TABLE_NAME AS BINARY)
+                    WHERE c.TABLE_SCHEMA = DATABASE() AND LOWER(c.TABLE_NAME) = LOWER(tbl)
+                      AND t.TABLE_TYPE = 'BASE TABLE' AND LOWER(c.COLUMN_NAME) = LOWER(col)) THEN
         LEAVE widen;
     END IF;
-    SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, CHARACTER_SET_NAME,
-           COLLATION_NAME, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, COLUMN_COMMENT
+    SELECT c.TABLE_NAME, c.COLUMN_NAME, c.DATA_TYPE, c.CHARACTER_MAXIMUM_LENGTH, c.CHARACTER_SET_NAME,
+           c.COLLATION_NAME, c.IS_NULLABLE, c.COLUMN_DEFAULT, c.EXTRA, c.COLUMN_COMMENT
       INTO table_name_, column_name_, kind, width_, charset_name, collation_name_, nullable,
            default_, extra_, comment_
-      FROM information_schema.COLUMNS
-     WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = LOWER(tbl) AND COLUMN_NAME = col;
+      FROM information_schema.COLUMNS c
+      JOIN information_schema.TABLES t
+        ON t.TABLE_SCHEMA = c.TABLE_SCHEMA
+       AND CAST(t.TABLE_NAME AS BINARY) = CAST(c.TABLE_NAME AS BINARY)
+     WHERE c.TABLE_SCHEMA = DATABASE() AND LOWER(c.TABLE_NAME) = LOWER(tbl)
+       AND t.TABLE_TYPE = 'BASE TABLE' AND LOWER(c.COLUMN_NAME) = LOWER(col);
     IF kind IN ('tinytext', 'text', 'mediumtext', 'longtext') OR
             (kind IN ('char', 'varchar') AND width_ >= target_width) THEN
         LEAVE widen;
@@ -156,6 +164,7 @@ CALL carlos_widen_phone_711('Contact', 'cellPhone', 32);
 CALL carlos_widen_phone_711('Contact', 'workPhoneExtension', 10);
 CALL carlos_widen_phone_711('Facility', 'contactPhone', 32);
 CALL carlos_widen_phone_711('program', 'phone', 32);
+CALL carlos_widen_phone_711('program', 'fax', 32);
 CALL carlos_widen_phone_711('demographicExt', 'value', 32);
 CALL carlos_widen_phone_711('property', 'value', 32);
 DROP PROCEDURE carlos_widen_phone_711;

@@ -131,7 +131,7 @@ public final class PhoneNumberConversion {
         try (var delete = db.prepareStatement("""
                 DELETE original FROM phone_number_original original
                 JOIN phone_number_original marker ON marker.id=original.run_id AND marker.kind='run'
-                WHERE BINARY original.table_name=BINARY ? AND original.kind<>'run'
+                WHERE CAST(original.table_name AS BINARY)=CAST(? AS BINARY) AND original.kind<>'run'
                 """)) {
             for (String table : options.staleArchiveTables) {
                 delete.setString(1, table);
@@ -511,7 +511,8 @@ public final class PhoneNumberConversion {
         var table = schema.table(tableName);
         String column = table.column(name);
         String sql = "UPDATE " + table.from() + " SET " + column + "=?" + table.holdStamps()
-                + " WHERE " + table.pk() + "=? AND " + column + "<=>? AND BINARY " + column + "<=>BINARY ?";
+                + " WHERE " + table.pk() + "=? AND " + column + "<=>? AND CAST(" + column
+                + " AS BINARY)<=>CAST(? AS BINARY)";
         try (var update = db.prepareStatement(sql)) {
             update.setString(1, after);
             update.setString(2, id);
@@ -581,7 +582,7 @@ public final class PhoneNumberConversion {
         }
         try (var query = db.prepareStatement("""
                 SELECT value_after FROM phone_number_original
-                WHERE table_name=? AND field_name=? AND row_key=? AND BINARY row_key=BINARY ?
+                WHERE table_name=? AND field_name=? AND row_key=? AND CAST(row_key AS BINARY)=CAST(? AS BINARY)
                 ORDER BY id DESC LIMIT 1
                 """)) {
             query.setString(1, value.field.table());

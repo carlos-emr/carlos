@@ -73,7 +73,7 @@ final class ConversionSchema {
                 SELECT c.TABLE_NAME,c.COLUMN_NAME,c.CHARACTER_MAXIMUM_LENGTH,c.CHARACTER_OCTET_LENGTH,
                        c.CHARACTER_SET_NAME,c.COLUMN_KEY,c.EXTRA,t.ENGINE
                 FROM information_schema.COLUMNS c JOIN information_schema.TABLES t
-                ON c.TABLE_SCHEMA=t.TABLE_SCHEMA AND BINARY c.TABLE_NAME=BINARY t.TABLE_NAME
+                ON c.TABLE_SCHEMA=t.TABLE_SCHEMA AND CAST(c.TABLE_NAME AS BINARY)=CAST(t.TABLE_NAME AS BINARY)
                 WHERE c.TABLE_SCHEMA=COALESCE(?,DATABASE())
                 """)) {
             query.setString(1, schema);

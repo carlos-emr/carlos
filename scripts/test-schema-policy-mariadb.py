@@ -123,19 +123,58 @@ class TestLegacyFormPatientDetails(DatabaseTest):
         rows = self.sql("SELECT c_surname,c_givenName FROM formImmunAllergy").stdout.splitlines()
         self.assertCountEqual(rows, ["X" * 125 + "\tJosé", "a" * 50 + "\t" + "b" * 50])
 
-    def test_stops_before_overwriting_a_custom_column_definition(self):
-        self.sql("ALTER TABLE formAnnual MODIFY age CHAR(3) COMMENT 'clinic field'")
+    def test_preserves_custom_column_definitions_when_widening(self):
+        self.sql("UPDATE formAnnual SET age = '0' WHERE age IS NULL;"
+                 "ALTER TABLE formAnnual MODIFY age CHAR(3) NOT NULL DEFAULT '0' COMMENT 'clinic field'")
+        self.sql(FORM_DETAILS)
+        row = self.sql("SELECT column_type,is_nullable,column_default,column_comment "
+                       "FROM information_schema.columns WHERE table_schema=DATABASE() "
+                       "AND table_name='formAnnual' AND column_name='age'").stdout.strip()
+        self.assertEqual(row, "varchar(32)\tNO\t'0'\tclinic field")
+
+    def test_stops_before_widening_a_non_string_column(self):
+        self.sql("ALTER TABLE formAnnual MODIFY age INT NULL")
         failed = self.sql(FORM_DETAILS, check=False)
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("formAnnual.age", failed.stderr)
-        self.assertIn("clinic field", self.sql("SHOW CREATE TABLE formAnnual").stdout)
 
-    def test_refuses_to_remove_an_inline_age_check(self):
+    def test_preserves_inline_age_check_when_widening(self):
         self.sql("ALTER TABLE formAnnual MODIFY age CHAR(3) CHECK (CHAR_LENGTH(age) > 0)")
-        failed = self.sql(FORM_DETAILS, check=False)
-        self.assertNotEqual(failed.returncode, 0)
-        self.assertIn("column CHECK before widening formAnnual.age", failed.stderr)
+        self.sql(FORM_DETAILS)
+        self.assertEqual(
+            self.sql("SELECT column_type FROM information_schema.columns WHERE table_schema=DATABASE() "
+                     "AND table_name='formAnnual' AND column_name='age'").stdout.strip(),
+            "varchar(32)",
+        )
         self.assertNotEqual(self.sql("INSERT INTO formAnnual(age) VALUES ('')", check=False).returncode, 0)
+        self.sql("INSERT INTO formAnnual(age) VALUES ('10 semaines')")
+
+    def test_skips_missing_legacy_form_tables_and_views(self):
+        self.sql("DROP TABLE formPeriMenopausal;"
+                 "DROP TABLE formMMSE;"
+                 "CREATE VIEW formMMSE AS SELECT 'Ana' AS pName, '10' AS age;")
+        self.sql(FORM_DETAILS)
+        self.assertEqual(
+            self.sql("SELECT column_type FROM information_schema.columns WHERE table_schema=DATABASE() "
+                     "AND table_name='formAnnual' AND column_name='age'").stdout.strip(),
+            "varchar(32)",
+        )
+        self.assertEqual(
+            self.sql("SELECT table_type FROM information_schema.tables WHERE table_schema=DATABASE() "
+                     "AND LOWER(table_name)='formmmse'").stdout.strip(),
+            "VIEW",
+        )
+
+    def test_widens_lowercase_adopted_legacy_form_table(self):
+        self.sql("DROP TABLE formAnnual;"
+                 "CREATE TABLE formannual(pName VARCHAR(50), age CHAR(3));"
+                 "INSERT INTO formannual VALUES ('García, Ana', '104');")
+        self.sql(FORM_DETAILS)
+        rows = self.sql("SELECT column_name,column_type FROM information_schema.columns "
+                        "WHERE table_schema=DATABASE() AND LOWER(table_name)='formannual' "
+                        "ORDER BY column_name").stdout.splitlines()
+        self.assertEqual(rows, ["age\tvarchar(32)", "pName\tvarchar(102)"])
+        self.assertEqual(self.sql("SELECT pName,age FROM formannual").stdout.strip(), "García, Ana\t104")
 
 
 class TestHistoricalRosterIndex(DatabaseTest):
