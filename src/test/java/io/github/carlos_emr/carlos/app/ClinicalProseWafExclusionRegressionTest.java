@@ -403,6 +403,25 @@ class ClinicalProseWafExclusionRegressionTest {
             assertThat(htmlRule).contains("ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:html");
         }
 
+        String pdfPagesRule = readExclusionRule("1079");
+        assertThat(pdfPagesRule)
+                .contains("SecRule REQUEST_URI \"@rx ^/carlos/ws/(?:rs|services)/eform/(?:[0-9]+/)?pdf-pages(?:[;?]|$)\"")
+                .contains("\"id:1079,phase:1,pass,nolog,chain\"")
+                .contains("SecRule REQUEST_METHOD \"@rx ^(?:POST|PUT)$\"")
+                .doesNotContain("ctl:ruleRemoveById=", "ctl:ruleRemoveByTag=")
+                .doesNotContain("attack-rfi;ARGS:json.formHtml")
+                .doesNotContain("attack-lfi;ARGS:json.pdfPages.pngs")
+                .doesNotContain("attack-rfi;ARGS:json.pdfPages.pngs")
+                .doesNotContain("attack-injection-php;ARGS:json.pdfPages.pngs")
+                .doesNotContain("attack-protocol;ARGS:json.pdfPages.pngs");
+        for (String tag : List.of("attack-sqli", "attack-xss", "attack-rce", "attack-injection-php",
+                "attack-protocol", "attack-lfi")) {
+            assertThat(pdfPagesRule).contains("ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:json.formHtml");
+        }
+        for (String tag : List.of("attack-sqli", "attack-xss", "attack-rce")) {
+            assertThat(pdfPagesRule).contains("ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:json.pdfPages.pngs");
+        }
+
         for (String[] spec : new String[][] {
                 {"1077", "^/carlos/Scratch(?:[;?]|$)", "POST"},
                 {"1078", "^/carlos/ws/rs/measurements/[0-9]+(?:[;?]|$)", "POST"}

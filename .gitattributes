@@ -67,3 +67,5 @@ database/** linguist-vendored
 # Shell scripts must stay LF even on Windows checkouts
 *.sh text eol=lf
 Makefile text eol=lf
+src/main/webapp/library/eforms/pdf/vendor/** -text -diff linguist-vendored
+src/main/webapp/library/eforms/pdf/vendor/manifest.json text diff -linguist-vendored
