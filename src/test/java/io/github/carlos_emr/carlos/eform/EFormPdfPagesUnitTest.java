@@ -38,8 +38,18 @@ class EFormPdfPagesUnitTest {
         return Base64.getEncoder().encodeToString(bytes.toByteArray());
     }
 
+    private static ObjectNode pages(String[] names, String... pngs) {
+        ObjectNode node = JsonNodeFactory.instance.objectNode();
+        var nameArray = node.putArray("names");
+        for (String name : names) {
+            nameArray.add(name);
+        }
+        node.put("pngs", String.join(",", pngs));
+        return node;
+    }
+
     private static ObjectNode pages() throws IOException {
-        return JsonNodeFactory.instance.objectNode().put(ONE, png(3)).put(TWO, png(4));
+        return pages(new String[] { ONE, TWO }, png(3), png(4));
     }
 
     @Test
@@ -102,8 +112,39 @@ class EFormPdfPagesUnitTest {
     @Test
     @DisplayName("should reject invalid names, bad images and oversized or unreferenced pages")
     void shouldRejectInvalidBatch_whenAnyPageInvalid() throws Exception {
-        for (var batch : java.util.List.of(pages().put("logo.png", png(3)), pages().put(TWO, "bad!"),
-                pages().put(TWO, png(2001)), pages().put(TWO, "AAAA"))) {
+        ObjectNode extraField = pages().put("extra", "nope");
+        ObjectNode nonArrayNames = JsonNodeFactory.instance.objectNode().put("names", ONE).put("pngs", png(3));
+        ObjectNode missingPngs = JsonNodeFactory.instance.objectNode();
+        missingPngs.putArray("names").add(ONE);
+        ObjectNode nullName = JsonNodeFactory.instance.objectNode();
+        nullName.putArray("names").addNull();
+        nullName.put("pngs", png(3));
+        ObjectNode tooMany = JsonNodeFactory.instance.objectNode();
+        var manyNames = tooMany.putArray("names");
+        var manyPngs = new StringBuilder();
+        String small = png(2);
+        for (int i = 0; i < 21; i++) {
+            manyNames.add(ONE);
+            if (i > 0) manyPngs.append(',');
+            manyPngs.append(small);
+        }
+        tooMany.put("pngs", manyPngs.toString());
+        for (var batch : java.util.List.of(
+                JsonNodeFactory.instance.arrayNode(),
+                JsonNodeFactory.instance.objectNode(),
+                extraField,
+                nonArrayNames,
+                missingPngs,
+                nullName,
+                tooMany,
+                pages(new String[] {}),
+                pages(new String[] { ONE, TWO }, png(3)),
+                pages(new String[] { ONE, ONE }, png(3), png(4)),
+                pages(new String[] { ONE, TWO }, png(3), ""),
+                pages(new String[] { ONE, "logo.png" }, png(3), png(4)),
+                pages(new String[] { ONE, TWO }, png(3), "bad!"),
+                pages(new String[] { ONE, TWO }, png(3), png(2001)),
+                pages(new String[] { ONE, TWO }, png(3), "AAAA"))) {
             assertThatThrownBy(() -> EFormPdfPages.publish(images.toFile(), batch, HTML, () -> fail()))
                     .isInstanceOf(IOException.class);
         }

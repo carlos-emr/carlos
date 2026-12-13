@@ -34,17 +34,23 @@ window.pdfEditor = {
         const images = pendingImages(root);
         if (!images.length) return root.innerHTML;
         const copy = root.cloneNode(true);
+        const names = [],
+            pngs = [];
         for (const img of images) {
             const { name, url } = pending.get(img);
-            payload[name] = url.slice(url.indexOf(',') + 1);
+            names.push(name);
+            pngs.push(url.slice(url.indexOf(',') + 1));
             copy.querySelector('#' + CSS.escape(img.id)).setAttribute('src', OSCAR_DISPLAY_IMG_SRC + name);
         }
+        payload.names = names;
+        payload.pngs = pngs.join(',');
         return copy.innerHTML;
     },
     saved(payload) {
+        const savedNames = new Set(payload.names || []);
         for (const img of pendingImages(byId('inputForm'))) {
             const { name } = pending.get(img);
-            if (!Object.hasOwn(payload, name)) continue;
+            if (!savedNames.has(name)) continue;
             img.src = OSCAR_DISPLAY_IMG_SRC + name;
             pending.delete(img);
             eFormImageList.push(name);

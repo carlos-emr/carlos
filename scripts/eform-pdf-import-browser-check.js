@@ -339,16 +339,21 @@ async function run() {
                       : [];
                 return route.fulfill({ json: { status: 'SUCCESS', body } });
             }
-            if (p === '/eform/displayImage' && saved?.pdfPages[url.searchParams.get('imagefile')])
-                return route.fulfill({
-                    contentType: 'image/png',
-                    body: Buffer.from(saved.pdfPages[url.searchParams.get('imagefile')], 'base64'),
-                });
+            if (p === '/eform/displayImage' && saved?.pdfPages?.names) {
+                const idx = saved.pdfPages.names.indexOf(url.searchParams.get('imagefile'));
+                if (idx >= 0) {
+                    return route.fulfill({
+                        contentType: 'image/png',
+                        body: Buffer.from(saved.pdfPages.pngs.split(',')[idx], 'base64'),
+                    });
+                }
+            }
             const file = path.resolve(web, '.' + p);
             if (file.startsWith(web + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile())
                 return route.fulfill({ path: file });
             return route.fulfill({ body: '' });
         });
+        // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- loopback-only ephemeral fixture server on 127.0.0.1
         await page.goto('http://' + host + '/eform/visualEformEditor');
         const data = await page.evaluate(() => {
             const c = document.createElement('canvas');
@@ -487,7 +492,8 @@ async function run() {
             updates[0].baseFingerprint,
             await page.evaluate((html) => eformFingerprint(html), saved.formHtml)
         );
-        assert.deepEqual(Object.keys(updates[0].pdfPages), Object.keys(updates[1].pdfPages));
+        assert.deepEqual(updates[0].pdfPages.names, updates[1].pdfPages.names);
+        assert.equal(updates[0].pdfPages.pngs, updates[1].pdfPages.pngs);
         await page.evaluate(() => saveToOscarEforms(false));
         assert.equal(updates[2].path, '/ws/rs/eform/42/json');
         assert.equal(updates[2].pdfPages, undefined);

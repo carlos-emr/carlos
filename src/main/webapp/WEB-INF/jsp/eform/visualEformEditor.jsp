@@ -2170,7 +2170,7 @@ var EFORM_I18N = {
             }
             var pdfPages = window.pdfEditor ? {} : null;
             var eformCode = generate_eform_source_html(false, include_fax, pdfPages);
-            var hasPages = pdfPages && Object.keys(pdfPages).length > 0;
+            var hasPages = pdfPages && Array.isArray(pdfPages.names) && pdfPages.names.length > 0;
             var url = OSCAR_EFORM_ENTITY_URL + ((eFormFid > 0) ? eFormFid + "/" : "") + (hasPages ? "pdf-pages" : "json");
             var type = (eFormFid > 0) ? "PUT" : "POST";
 

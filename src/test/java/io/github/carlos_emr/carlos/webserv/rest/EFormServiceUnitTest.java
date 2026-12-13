@@ -176,7 +176,9 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
                 .put("formName", "test").put("formHtml", "${oscar_image_path}" + name)
                 .put("baseFormName", "original name")
                 .put("baseFingerprint", EFormEditorResolver.fingerprint("old"));
-        json.putObject("pdfPages").put(name, Base64.getEncoder().encodeToString(png.toByteArray()));
+        var pdfPages = json.putObject("pdfPages");
+        pdfPages.putArray("names").add(name);
+        pdfPages.put("pngs", Base64.getEncoder().encodeToString(png.toByteArray()));
         when(mockEFormDao.updateActiveTemplate(7, "original name", EFormEditorResolver.fingerprint("old"), "test",
                 json.get("formHtml").asText())).thenReturn(false, true, true);
         assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.ERROR);
@@ -204,7 +206,9 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", png);
         var json = JsonNodeFactory.instance.objectNode()
                 .put("formName", "test").put("formHtml", "${oscar_image_path}" + name);
-        json.putObject("pdfPages").put(name, Base64.getEncoder().encodeToString(png.toByteArray()));
+        var pdfPages = json.putObject("pdfPages");
+        pdfPages.putArray("names").add(name);
+        pdfPages.put("pngs", Base64.getEncoder().encodeToString(png.toByteArray()));
         org.mockito.Mockito.doThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate"))
                 .when(mockEFormDao).persist(any(EForm.class));
 

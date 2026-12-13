@@ -65,7 +65,15 @@ public final class EFormPdfPages {
     }
 
     static void publish(File directory, JsonNode pages, String html, Runnable persist) throws IOException {
-        if (!pages.isObject() || pages.isEmpty() || pages.size() > MAX_PAGES) {
+        JsonNode names = pages.get("names");
+        String pngs = pages.path("pngs").textValue();
+        if (!pages.isObject() || pages.size() != 2 || names == null || !names.isArray()
+                || names.isEmpty() || names.size() > MAX_PAGES
+                || pngs == null || pngs.length() > MAX_ENCODED + names.size() - 1) {
+            throw new IOException("Invalid PDF page count");
+        }
+        String[] encodedPages = pngs.split(",", -1);
+        if (encodedPages.length != names.size()) {
             throw new IOException("Invalid PDF page count");
         }
         Path parent = PathValidationUtils.validateGeneratedChildPath("extractFolder", directory).toPath();
@@ -74,15 +82,18 @@ public final class EFormPdfPages {
         Map<Path, Path> staged = new LinkedHashMap<>();
         try {
             int remaining = MAX_ENCODED;
-            for (var entry : pages.properties()) {
-                String name = entry.getKey();
-                String encoded = entry.getValue().textValue();
-                if (!PAGE.matcher(name).matches() || !html.contains("${oscar_image_path}" + name)
-                        || encoded == null || encoded.length() > remaining) {
+            for (int i = 0; i < names.size(); i++) {
+                String name = names.get(i).textValue();
+                String encoded = encodedPages[i];
+                if (name == null || !PAGE.matcher(name).matches() || !html.contains("${oscar_image_path}" + name)
+                        || encoded.isEmpty() || encoded.length() > remaining) {
                     throw new IOException("Invalid PDF page");
                 }
                 remaining -= encoded.length();
                 Path target = PathValidationUtils.validateGeneratedChildPath(name, directory).toPath();
+                if (staged.containsKey(target)) {
+                    throw new IOException("Duplicate PDF page");
+                }
                 Path file = PathValidationUtils.validateGeneratedChildPath(name, staging.toFile()).toPath();
                 staged.put(target, file);
                 writePng(encoded, file);
