@@ -74,7 +74,7 @@ class EFormProseCarrierUnitTest {
                 EFormProseCarrier.REFERENCE_PREFIX + NONCE + ":1",
                 "carlos-eform-prose:0"
         ));
-        String[] carried = new String[] {PROSE, "http://10.0.0.5/pacs/study"};
+        String[] carried = {PROSE, "http://10.0.0.5/pacs/study"};
 
         int restored = EFormProseCarrier.restore(names, values, null, carried, NONCE);
 
@@ -91,7 +91,7 @@ class EFormProseCarrierUnitTest {
         submitted.put("MultiNotes", List.of(
                 EFormProseCarrier.REFERENCE_PREFIX + NONCE + ":0",
                 EFormProseCarrier.REFERENCE_PREFIX + NONCE + ":1"));
-        String[] carried = new String[] {PROSE, "head CT"};
+        String[] carried = {PROSE, "head CT"};
 
         EFormProseCarrier.restore(names, values, submitted, carried, NONCE);
 
@@ -133,7 +133,7 @@ class EFormProseCarrierUnitTest {
     @DisplayName("should reject malformed or out-of-range references without echoing PHI")
     void shouldReject_whenReferenceMalformedOrOutOfRange() {
         List<String> names = List.of("ClinicalNotes");
-        String[] carried = new String[] {"FAKE-Patient-PHI-Note"};
+        String[] carried = {"FAKE-Patient-PHI-Note"};
 
         for (String badRef : new String[] {"", "-1", "01", "1", "abc"}) {
             List<String> values = new ArrayList<>(List.of(EFormProseCarrier.REFERENCE_PREFIX + NONCE + ":" + badRef));
@@ -155,7 +155,7 @@ class EFormProseCarrierUnitTest {
                 .isInstanceOf(EFormProseCarrier.InvalidCarriedProseException.class)
                 .hasMessageContaining("too many");
 
-        String[] tooLong = new String[] {"x".repeat(EFormProseCarrier.MAX_VALUE_CHARS + 1)};
+        String[] tooLong = {"x".repeat(EFormProseCarrier.MAX_VALUE_CHARS + 1)};
         assertThatThrownBy(() -> EFormProseCarrier.restore(names, values, null, tooLong, NONCE))
                 .isInstanceOf(EFormProseCarrier.InvalidCarriedProseException.class)
                 .hasMessageContaining("size limit");

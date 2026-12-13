@@ -29,10 +29,13 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname,
   '../src/main/webapp/eform/eformFloatingToolbar/eform_floating_toolbar.js'), 'utf8');
+const factoryStart = source.indexOf('// <eform-field-carrier>');
+const factoryEnd = source.indexOf('// </eform-field-carrier>', factoryStart);
+assert.ok(factoryStart >= 0 && factoryEnd > factoryStart, 'shared carrier factory markers are present');
 const start = source.indexOf('// <eform-prose-carrier>');
 const end = source.indexOf('// </eform-prose-carrier>', start);
 assert.ok(start >= 0 && end > start, 'prose carrier section markers are present');
-const carrierSource = source.slice(start, end);
+const carrierSource = source.slice(factoryStart, factoryEnd) + '\n' + source.slice(start, end);
 const ORIGIN = 'https://emr.example.test';
 
 class FakeForm {

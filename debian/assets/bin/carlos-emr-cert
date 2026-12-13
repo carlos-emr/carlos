@@ -116,10 +116,12 @@ EOS
 # Strip optional brackets from an IPv6 literal ([fd00::1] -> fd00::1).
 strip_ip_brackets() {
     local v="$1"
-    if [[ "${v}" == \[*\] ]]; then
-        v="${v#[}"
-        v="${v%]}"
-    fi
+    case "${v}" in
+        '['*']')
+            v="${v#'['}"
+            v="${v%']'}"
+            ;;
+    esac
     printf '%s' "${v}"
 }
 
@@ -128,19 +130,32 @@ is_ip_literal() {
     local raw
     raw="$(strip_ip_brackets "$1")"
     [ -n "${raw}" ] || return 1
-    if [[ "${raw}" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
-        local IFS=. o1 o2 o3 o4
-        read -r o1 o2 o3 o4 <<< "${raw}"
-        (( 10#${o1} <= 255 && 10#${o2} <= 255 && 10#${o3} <= 255 && 10#${o4} <= 255 ))
-        return $?
-    fi
-    if [[ "${raw}" == *:* ]] && [[ "${raw}" =~ ^[0-9A-Fa-f:.]+$ ]]; then
-        if command -v python3 >/dev/null 2>&1; then
-            python3 -c 'import ipaddress, sys; ipaddress.IPv6Address(sys.argv[1])' "${raw}" >/dev/null 2>&1
-            return $?
-        fi
+    if printf '%s\n' "${raw}" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; then
+        local old_ifs="${IFS}" o
+        IFS=.
+        # shellcheck disable=SC2086
+        set -- ${raw}
+        IFS="${old_ifs}"
+        [ "$#" -eq 4 ] || return 1
+        for o in "$1" "$2" "$3" "$4"; do
+            while [ "${#o}" -gt 1 ] && [ "${o#0}" != "${o}" ]; do
+                o="${o#0}"
+            done
+            [ "${o}" -le 255 ] || return 1
+        done
         return 0
     fi
+    case "${raw}" in
+        *:*)
+            if printf '%s\n' "${raw}" | grep -Eq '^[0-9A-Fa-f:.]+$'; then
+                if command -v python3 >/dev/null 2>&1; then
+                    python3 -c 'import ipaddress, sys; ipaddress.IPv6Address(sys.argv[1])' "${raw}" >/dev/null 2>&1
+                    return $?
+                fi
+                return 0
+            fi
+            ;;
+    esac
     return 1
 }
 

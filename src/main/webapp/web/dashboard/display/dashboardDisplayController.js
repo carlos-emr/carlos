@@ -204,9 +204,9 @@ function buildIndicatorPanel(html, target, id) {
 function findCsrfToken() {
     if (typeof document.querySelectorAll === 'function') {
         var inputs = document.querySelectorAll('input[name="CSRF-TOKEN"]');
-        for (var i = 0; i < inputs.length; i++) {
-            if (inputs[i].value) {
-                return inputs[i].value;
+        for (const input of inputs) {
+            if (input.value) {
+                return input.value;
             }
         }
         return '';
@@ -214,7 +214,7 @@ function findCsrfToken() {
     var single = typeof document.querySelector === 'function'
         ? document.querySelector('input[name="CSRF-TOKEN"]')
         : null;
-    return (single && single.value) ? single.value : '';
+    return single?.value || '';
 }
 
 function resolveCsrfToken() {
@@ -226,20 +226,20 @@ function resolveCsrfToken() {
     var waitReady = (ready && typeof ready.then === 'function')
         ? ready.catch(function () { return null; })
         : Promise.resolve(null);
-    return waitReady.then(function () {
-        var token = findCsrfToken();
-        if (token) {
-            return token;
-        }
-        if (typeof fetchCsrfToken === 'function') {
-            return fetchCsrfToken(ctx).then(function () {
-                return findCsrfToken();
-            }).catch(function () {
-                return '';
-            });
-        }
-        return '';
-    });
+    return waitReady
+        .then(function () {
+            var token = findCsrfToken();
+            if (token || typeof fetchCsrfToken !== 'function') {
+                return token;
+            }
+            return fetchCsrfToken(ctx);
+        })
+        .then(function (resolved) {
+            return (typeof resolved === 'string' && resolved) ? resolved : findCsrfToken();
+        })
+        .catch(function () {
+            return '';
+        });
 }
 
 function sendData(path, param, target) {
