@@ -14,7 +14,7 @@ const pages = [
   'displayHealthCareTeam.jsp', 'manageHealthCareTeam.jsp', 'manageFirstNationsModule.jsp',
   'displayFirstNationsModule.jsp', 'zdemographicfulltitlesearch.jsp', 'demographicswipe.jsp',
   'zdemographicswipe.jsp', 'addnewdemographicswipe.jsp', 'demographicaddarecord.jsp',
-  'demographicupdatearecord.jsp', 'addEditContact.jsp', 'addEditProfessionalContact.jsp',
+  'demographicupdatearecord.jsp', 'addEditContact.jsp', 'addEditProfessionalContact.jsp', 'close.jsp',
   'record-calendar-language.jspf', 'record-policy.jspf', 'record-extension.jspf',
   '../includes/global-head.jspf', '../../jspf/carlos-phone-input.jspf',
   '../../jspf/demographic-field-length-limits.jspf',

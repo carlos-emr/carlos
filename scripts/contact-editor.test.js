@@ -53,3 +53,37 @@ test('contact focus tolerates an unavailable last-name control', () => {
   assert.doesNotThrow(() => s.context.setfocus());
   assert.deepEqual(s.events, []);
 });
+
+test('contact save waits for load and only closes after refreshing an accessible opener', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/demographic/record-actions.js'), 'utf8');
+  const result = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/demographic/close.jsp'), 'utf8');
+  assert.match(result, /data-record-load="contact-saved"/);
+  assert.match(result, /include file="record-policy.jspf"/);
+  for (const state of ['open', 'missing', 'closed', 'cross-origin']) {
+    const events = [];
+    const notice = {hidden: true};
+    const body = {};
+    const document = {
+      body,
+      querySelectorAll: selector => selector === '[data-record-load="contact-saved"]' ? [body] : [],
+      getElementById: id => id === 'contactRefreshUnavailable' ? notice : null,
+    };
+    let onLoad;
+    const window = {
+      addEventListener(name, callback) { assert.equal(name, 'load'); onLoad = callback; },
+      close() { events.push('close'); },
+      opener: state === 'missing' ? null : {
+        closed: state === 'closed',
+        get location() {
+          if (state === 'cross-origin') throw new DOMException('blocked', 'SecurityError');
+          return {reload() { events.push('reload'); }};
+        },
+      },
+    };
+    vm.runInNewContext(source, {window, document});
+    assert.deepEqual(events, []);
+    onLoad();
+    assert.deepEqual(events, state === 'open' ? ['reload', 'close'] : []);
+    assert.equal(notice.hidden, state === 'open');
+  }
+});

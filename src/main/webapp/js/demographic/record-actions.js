@@ -145,6 +145,24 @@
     bind('keyup', 'search-date', function () {
         if (document.titlesearch.search_mode.value === 'search_dob') formatDateInput(this);
     });
+    // A successful save returns a new document. Closing it during parsing aborts
+    // the shared logout script that the response filter appends to the document.
+    bind('load', 'contact-saved', function () {
+        const notice = document.getElementById('contactRefreshUnavailable');
+        try {
+            if (!window.opener || window.opener.closed) {
+                notice.hidden = false;
+                return;
+            }
+            window.opener.location.reload();
+        } catch (error) {
+            // The opener may have navigated to another origin while this form was open.
+            notice.hidden = false;
+            if (error.name !== 'SecurityError') throw error;
+            return;
+        }
+        window.close();
+    });
     bind('load', 'record', function () {
         setfocus();
         checkONReferralNo();
