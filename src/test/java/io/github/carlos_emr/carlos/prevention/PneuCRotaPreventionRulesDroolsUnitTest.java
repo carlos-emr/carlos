@@ -163,28 +163,28 @@ class PneuCRotaPreventionRulesDroolsUnitTest {
      * it: a dose given unless refused or "ineligible".
      */
     private static PreventionItem timedRotaRecord(String type, int daysAgo, int hour, boolean refused, boolean ineligible) {
-        io.github.carlos_emr.carlos.commn.model.Prevention record = new io.github.carlos_emr.carlos.commn.model.Prevention();
-        record.setPreventionType(type);
+        io.github.carlos_emr.carlos.commn.model.Prevention entry = new io.github.carlos_emr.carlos.commn.model.Prevention();
+        entry.setPreventionType(type);
         Calendar when = Calendar.getInstance();
         when.setTime(daysFromToday(-daysAgo));
         when.set(Calendar.HOUR_OF_DAY, hour);
-        record.setPreventionDate(when.getTime());
+        entry.setPreventionDate(when.getTime());
         if (refused) {
-            record.setRefused(true);
+            entry.setRefused(true);
         }
         if (ineligible) {
-            record.setIneligible(true);
+            entry.setIneligible(true);
         }
-        return new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null));
+        return new PreventionItem(entry, PreventionDateDTO.from(entry.getPreventionDate(), null));
     }
 
     /** A rotavirus record dated that many days ago, saved as "ineligible". */
     private static PreventionItem rotaIneligibleRecord(String type, int daysAgo) {
-        io.github.carlos_emr.carlos.commn.model.Prevention record = new io.github.carlos_emr.carlos.commn.model.Prevention();
-        record.setPreventionType(type);
-        record.setPreventionDate(daysFromToday(-daysAgo));
-        record.setIneligible(true);
-        return new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null));
+        io.github.carlos_emr.carlos.commn.model.Prevention entry = new io.github.carlos_emr.carlos.commn.model.Prevention();
+        entry.setPreventionType(type);
+        entry.setPreventionDate(daysFromToday(-daysAgo));
+        entry.setIneligible(true);
+        return new PreventionItem(entry, PreventionDateDTO.from(entry.getPreventionDate(), null));
     }
 
     /** An infant of the given age in months with the given rotavirus records, oldest first. */

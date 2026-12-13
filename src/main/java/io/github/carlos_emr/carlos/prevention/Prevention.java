@@ -525,9 +525,9 @@ public class Prevention {
     public int getAgeInMonthsAtLastRecord(String preventionType) {
         Date latest = null;
         for (Object item : getPreventionData(preventionType)) {
-            PreventionItem record = (PreventionItem) item;
-            if (record.requiresDateReview()) return -1;
-            Date recorded = record.getDatePreformed();
+            PreventionItem entry = (PreventionItem) item;
+            if (entry.requiresDateReview()) return -1;
+            Date recorded = entry.getDatePreformed();
             if (recorded != null && (latest == null || recorded.after(latest))) latest = recorded;
         }
         return getNumMonths(DOB, latest);

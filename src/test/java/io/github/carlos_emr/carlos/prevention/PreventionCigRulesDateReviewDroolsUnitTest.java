@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.prevention;
 
 import java.net.URL;
 import java.time.LocalDate;
+import java.time.Month;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -109,12 +110,12 @@ class PreventionCigRulesDateReviewDroolsUnitTest {
      * @return PreventionItem the rule fact for the record
      */
     private static PreventionItem imported(String type, int daysAgo, String format) {
-        io.github.carlos_emr.carlos.commn.model.Prevention record = new io.github.carlos_emr.carlos.commn.model.Prevention();
+        io.github.carlos_emr.carlos.commn.model.Prevention entry = new io.github.carlos_emr.carlos.commn.model.Prevention();
         io.github.carlos_emr.carlos.commn.model.PreventionExt provenance = new io.github.carlos_emr.carlos.commn.model.PreventionExt();
         provenance.setKeyval("cdsDatePrecision");
-        record.addPreventionExt(provenance);
-        record.setPreventionType(type);
-        record.setPreventionDate(java.sql.Date.valueOf(LocalDate.now().minusDays(daysAgo)));
+        entry.addPreventionExt(provenance);
+        entry.setPreventionType(type);
+        entry.setPreventionDate(java.sql.Date.valueOf(LocalDate.now().minusDays(daysAgo)));
         return new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), format));
     }
 
@@ -207,11 +208,11 @@ class PreventionCigRulesDateReviewDroolsUnitTest {
     void shouldTakeTheLatestRecordOfAnyOutcome_forAgeAtLastRecord() {
         // Out of date order, with an undated record: the refusal at 25 is the latest record, though not a dose given;
         // the latest dose given is the one at 14, not the one listed after it.
-        Prevention adult = new Prevention("F", java.sql.Date.valueOf(LocalDate.of(2000, 1, 15)));
-        adult.addPreventionItem(new PreventionItem("Tdap", java.sql.Date.valueOf(LocalDate.of(2025, 2, 15)), null, null, "1"));
-        adult.addPreventionItem(new PreventionItem("Tdap", java.sql.Date.valueOf(LocalDate.of(2014, 1, 15)), null, null, "0"));
+        Prevention adult = new Prevention("F", java.sql.Date.valueOf(LocalDate.of(2000, Month.JANUARY, 15)));
+        adult.addPreventionItem(new PreventionItem("Tdap", java.sql.Date.valueOf(LocalDate.of(2025, Month.FEBRUARY, 15)), null, null, "1"));
+        adult.addPreventionItem(new PreventionItem("Tdap", java.sql.Date.valueOf(LocalDate.of(2014, Month.JANUARY, 15)), null, null, "0"));
         adult.addPreventionItem(new PreventionItem("Tdap", null, null, null, "0"));
-        adult.addPreventionItem(new PreventionItem("Tdap", java.sql.Date.valueOf(LocalDate.of(2010, 1, 15)), null, null, "0"));
+        adult.addPreventionItem(new PreventionItem("Tdap", java.sql.Date.valueOf(LocalDate.of(2010, Month.JANUARY, 15)), null, null, "0"));
 
         assertThat(adult.getAgeInMonthsAtLastRecord("Tdap")).isEqualTo(301);
         assertThat(adult.getAgeInMonthsLastPreventionTypeGiven("Tdap")).isEqualTo(168);

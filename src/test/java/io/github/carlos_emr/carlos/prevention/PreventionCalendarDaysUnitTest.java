@@ -19,6 +19,7 @@ package io.github.carlos_emr.carlos.prevention;
 
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.Month;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Date;
@@ -89,25 +90,25 @@ class PreventionCalendarDaysUnitTest {
     @Test
     void shouldCountCalendarDays_acrossTheSpringForwardChange() {
         // Saved late on 7 March, 28 calendar days before 4 April: an elapsed-hours count loses the hour.
-        Date dose = inToronto(LocalDateTime.of(2026, 3, 7, 23, 30));
-        assertThat(Prevention.calendarDaysBetween(dose, LocalDate.of(2026, 4, 4), TORONTO)).isEqualTo(28);
-        assertThat(Prevention.calendarDaysBetween(dose, LocalDate.of(2026, 4, 3), TORONTO)).isEqualTo(27);
+        Date dose = inToronto(LocalDateTime.of(2026, Month.MARCH, 7, 23, 30));
+        assertThat(Prevention.calendarDaysBetween(dose, LocalDate.of(2026, Month.APRIL, 4), TORONTO)).isEqualTo(28);
+        assertThat(Prevention.calendarDaysBetween(dose, LocalDate.of(2026, Month.APRIL, 3), TORONTO)).isEqualTo(27);
     }
 
     @Test
     void shouldCountCalendarDays_acrossTheFallBackChange() {
         // Saved just after midnight on 31 October: the 25-hour day on 1 November adds no day.
-        Date dose = inToronto(LocalDateTime.of(2026, 10, 31, 0, 30));
-        assertThat(Prevention.calendarDaysBetween(dose, LocalDate.of(2026, 11, 28), TORONTO)).isEqualTo(28);
-        assertThat(Prevention.calendarDaysBetween(dose, LocalDate.of(2026, 11, 27), TORONTO)).isEqualTo(27);
+        Date dose = inToronto(LocalDateTime.of(2026, Month.OCTOBER, 31, 0, 30));
+        assertThat(Prevention.calendarDaysBetween(dose, LocalDate.of(2026, Month.NOVEMBER, 28), TORONTO)).isEqualTo(28);
+        assertThat(Prevention.calendarDaysBetween(dose, LocalDate.of(2026, Month.NOVEMBER, 27), TORONTO)).isEqualTo(27);
     }
 
     @Test
     void shouldReadTheDoseInTheGivenZone_notInUtc() {
         // 03:30 UTC on 8 March is still the evening of 7 March in Toronto.
         Date dose = Date.from(java.time.Instant.parse("2026-03-08T03:30:00Z"));
-        assertThat(Prevention.calendarDaysBetween(dose, LocalDate.of(2026, 3, 8), TORONTO)).isEqualTo(1);
-        assertThat(Prevention.calendarDaysBetween(dose, LocalDate.of(2026, 3, 8), ZoneId.of("UTC"))).isEqualTo(0);
+        assertThat(Prevention.calendarDaysBetween(dose, LocalDate.of(2026, Month.MARCH, 8), TORONTO)).isEqualTo(1);
+        assertThat(Prevention.calendarDaysBetween(dose, LocalDate.of(2026, Month.MARCH, 8), ZoneId.of("UTC"))).isEqualTo(0);
     }
 
     @Test
