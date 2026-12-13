@@ -1399,6 +1399,7 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Nested
+    @Tag("search")
     @DisplayName("Current patient search ordering and pagination")
     class PatientListPages {
         private Demographic first;
@@ -1682,15 +1683,92 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
-        void shouldBindAllSearchValues_whenInputLooksLikeSql() {
+        void shouldMatchTheStoredNumber_whenAPatientPhoneHasOnePreferenceMark() {
             first.setPhone("416-555-0111");
             demographicDao.save(first);
-            hibernateTemplate.flush();
+            patientEntityManager.flush();
+            var request = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest();
+            request.setMode(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest.SEARCHMODE.Phone);
+            request.setOutOfDomain(true);
+            request.setActive(true);
+            for (String term : List.of("*416-555-0111", "416-555-0111*")) {
+                assertThat(search("search_phone", term, null, false, 0, 10))
+                        .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+                assertThat(demographicDao.findLabPatientChoices("search_phone", term, "last_name", 0, 10))
+                        .extracting(row -> row.id()).contains(first.getDemographicNo().toString());
+                assertThat(demographicDao.searchDemographicByPhone(term, 10, 0, null, true))
+                        .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+                request.setKeyword(term);
+                assertThat(demographicDao.searchPatientCount(null, request)).isPositive();
+            }
+            for (String term : List.of("416*555-0111", "*416-555-0111*", "*room 416", "*")) {
+                assertThat(search("search_phone", term, null, false, 0, 10)).as(term).isEmpty();
+            }
+        }
+
+        @Test
+        void shouldMatchCompleteLabeledPhoneNumbers_andRejectIncidentalLabels() {
+            first.setPhone("+16045550123");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+            var request = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest();
+            request.setMode(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest.SEARCHMODE.Phone);
+            request.setOutOfDomain(true);
+            request.setActive(true);
+            for (String term : List.of("Phone: 604-555-0123", "Tel: 604-555-0123", "Ph: 604-555-0123",
+                    "T: 604-555-0123", "*Phone: 604-555-0123", "Phone: 604-555-0123*")) {
+                assertThat(search("search_phone", term, null, false, 0, 10)).as(term)
+                        .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+                assertThat(demographicDao.findLabPatientChoices("search_phone", term, "last_name", 0, 10)).as(term)
+                        .extracting(row -> row.id()).contains(first.getDemographicNo().toString());
+                assertThat(demographicDao.searchDemographicByPhone(term, 10, 0, null, true)).as(term)
+                        .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+                request.setKeyword(term);
+                assertThat(demographicDao.searchPatientCount(null, request)).as(term).isPositive();
+            }
+            for (String term : List.of("room 604", "room 604-555-0123", "Phone: 604",
+                    "Fax: 604-555-0123", "*Phone: 604-555-0123*", "604=555-0123")) {
+                assertThat(search("search_phone", term, null, false, 0, 10)).as(term).isEmpty();
+                assertThat(demographicDao.findLabPatientChoices("search_phone", term, "last_name", 0, 10)).as(term).isEmpty();
+                request.setKeyword(term);
+                assertThat(demographicDao.searchPatientCount(null, request)).as(term).isZero();
+            }
+        }
+
+        @Test
+        void shouldRejectIncidentalDigits_whenSearchingForPatientsByPhone() {
+            first.setPhone("416-555-0111");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+
+            assertThat(search("search_phone", "555-0111", null, false, 0, 10))
+                    .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+            assertThat(search("search_phone", "416-555-0111 ext. 23", null, false, 0, 10))
+                    .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+            String note = "room 416";
+            assertThat(search("search_phone", note, null, false, 0, 10)).isEmpty();
+            assertThat(demographicDao.findLabPatientChoices("search_phone", note, "last_name", 0, 10)).isEmpty();
+            assertThat(demographicDao.searchDemographicByPhoneAndStatus(note, null, 10, 0,
+                    null, null, true, false, false)).isEmpty();
+            var request = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest();
+            request.setMode(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest.SEARCHMODE.Phone);
+            request.setKeyword(note);
+            request.setOutOfDomain(true);
+            request.setActive(true);
+            assertThat(demographicDao.searchPatientCount(null, request)).isZero();
+            assertThat(demographicDao.searchPatients(null, request, 0, 10)).isEmpty();
+        }
+
+        @Test
+        void shouldBindAllSearchValues_whenInputLooksLikeSql() {
+            // The incidental digits must match a stored phone regardless of the generated prefix.
+            first.setPhone("416-555-0111");
+            demographicDao.save(first);
+            patientEntityManager.flush();
             for (String mode : List.of("search_name", "search_phone", "search_hin", "search_chart_no", "search_address",
                     "search_dob", "search_demographic_no", "search_band_number", "unknown")) {
                 assertThat(search(mode, "' OR 1=1 --", null, false, 0, 10)).as(mode).isEmpty();
             }
-            assertThat(search("search_phone", "room 416", null, false, 0, 10)).isEmpty();
         }
 
         @Test

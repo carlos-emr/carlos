@@ -160,7 +160,12 @@ const MODES = [
     // Unknown statuses stay eligible. The MERGED exclusion applies only
     // to the cell branch, matching the DAO.
     columns: ['phone'],
-    seedValue: (row) => row[0],
+    // Pick a positive control from ordinary dial strings. Free-text notes and
+    // extension labels are not part of the substring used for this comparison.
+    seedValue: (row) => {
+      const base = String(row[0]).trim().replace(/;ext=\d+$/i, '');
+      return /^[+0-9 ()./-]+$/.test(base) ? base : '';
+    },
     predicate: (alias, value) => {
       const term = String(value).trim();
       let digits = term.replace(/[^0-9]/g, '');
@@ -411,6 +416,18 @@ async function checkMode(page, sql, mode, inactive, timeout) {
     `Searching by ${mode.title} did not show ${missing.length} patient(s) it should have. `
     + 'The one legitimate cause is the Caisi program-domain '
     + 'restriction, which narrows results to the provider\'s own programs; anything else is a defect.');
+
+  if (mode.name === 'search_phone') {
+    // Reuse digits known to match an active patient. The same digits in a note
+    // must yield an empty results table, even when the fragment is short.
+    const note = 'room ' + String(seed.value).replace(/[^0-9]/g, '').slice(-4);
+    await runSearch(page, mode.name, note, timeout);
+    await page.locator('#patientResults').waitFor({ state: 'visible', timeout });
+    assert(await page.locator('#search-page input[name="keyword"]').inputValue() === note,
+      'The results page did not receive the typed note');
+    assert((await shownDemographicNumbers(page)).length === 0,
+      'Phone search returned patients for incidental digits in free text');
+  }
 
   return { mode: mode.name, title: mode.title, matched: shown.length };
 }

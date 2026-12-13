@@ -2,10 +2,12 @@
 #
 # Description:
 # This workflow automates the build and testing for the CARLOS EMR Maven project.
-# Build, font/cache and JSP-compilation jobs compile independently. The Java
-# test job requires the font/cache result so its established required status
-# includes that matrix; it still compiles from a clean tree. The build job is the fail-fast signal and the only
-# job that saves the shared Maven dependency cache.
+# Build, H2 Java tests (`tests-h2`), font/cache matrix (`report-fonts`), MariaDB
+# DAO tests and JSP-compilation jobs compile and run independently in parallel.
+# A lightweight `tests` gate job requires both `tests-h2` and `report-fonts` so
+# the established required `tests` status covers the font/cache matrix without
+# delaying `tests-h2`. The build job is the fail-fast signal and the only job
+# that saves the shared Maven dependency cache.
 #
 # Container Images:
 # Every Maven job starts the dev container through the local composite action
@@ -27,9 +29,11 @@
 #   - Runs `make install` to verify the project builds successfully
 #   - The only job that SAVES the Maven dependency cache (the others restore)
 #
-# - tests (gates font/cache success, does not wait for build):
+# - tests-h2 (parallel, does not wait for build or report-fonts):
 #   - Restores Maven dependencies from cache (graceful fallback if miss)
 #   - Runs tests (JUnit 5) using H2 in-memory database
+# - tests (gate):
+#   - Requires both `tests-h2` and `report-fonts` to succeed under the required `tests` status
 # - mariadb-dao-tests (parallel):
 #   - Runs existing Spring DAO suites and patient-match regressions on MariaDB
 #   - Uses the production dialect with the existing generated test schema
@@ -166,26 +170,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  tests:
-    # Run the font/cache gate after a failed prerequisite and let superseded runs cancel.
-    needs: [report-fonts]
-    if: ${{ !cancelled() }}
-    # No dependency on the build job: make install --run-tests compiles from
-    # scratch itself, and the Maven cache it restores has a prefix fallback, so
-    # waiting for build only added its ~4.5 min to the critical path.
+  tests-h2:
+    # Runs in parallel with build and report-fonts; the lightweight `tests` gate
+    # job below requires both `tests-h2` and `report-fonts` under the established
+    # `tests` check name.
+    name: H2 unit and integration tests
     runs-on: ubuntu-24.04
-    # Includes the full suite, permission/compatibility/time-zone retakes,
-    # the renderer font matrix and retained PDF evidence.
+    # Includes the full H2 suite plus synthetic billing, permission, compatibility
+    # and time-zone retakes.
     timeout-minutes: 60
     permissions:
       contents: read
       packages: read
     steps:
-      - name: Require successful report font and cache qualification
-        env:
-          FONT_RESULT: ${{ needs.report-fonts.result }}
-        run: test "$FONT_RESULT" = "success"
-
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -203,10 +200,13 @@ jobs:
           # Native-file unit contracts need ancestry owned by the process or root;
           # the host checkout is runner-owned. Keep the real trust checks intact.
           docker exec carlos-tomcat-dev install -d -m 0700 /opt/cds-export-test-documents
-          docker exec -e JAVA_TOOL_OPTIONS=-Dcds.export.test.documentRoot=/opt/cds-export-test-documents carlos-tomcat-dev bash -c '
-            export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
+          docker exec -e JAVA_TOOL_OPTIONS=-Dcds.export.test.documentRoot=/opt/cds-export-test-documents carlos-tomcat-dev bash -euc '
+            # Match make install bootstrap without building an unused WAR or starting Tomcat.
+            if [ -f src/test/resources/over_ride_config.properties.template ] && [ ! -f src/test/resources/over_ride_config.properties ]; then
+              cp src/test/resources/over_ride_config.properties.template src/test/resources/over_ride_config.properties
+            fi
             echo "Running Tests (JUnit 5 with H2)"
-            make install --run-tests
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp test
           '
 
       - name: Validate CARLOS EMR Ontario outgoing files from 10,000 fictional H2 claims
@@ -255,7 +255,7 @@ jobs:
             for artifact in com.eatthepath:java-otp:0.4.0 org.apache.ant:ant:1.10.18 com.google.zxing:javase:3.5.4 org.apache.velocity.tools:velocity-tools-generic:3.1; do
               /workspace/.github/actions/dev-container/bin/mvn -B -ntp dependency:get -Dartifact="$artifact" -Dtransitive=false
             done
-            /workspace/.github/actions/dev-container/bin/mvn -B -ntp test -Dtest=LegacyDependencyCompatibilityUnitTest -Dtest.forkCount=1 \
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp jacoco:prepare-agent surefire:test -Dtest=LegacyDependencyCompatibilityUnitTest -Dtest.forkCount=1 \
               -Dlegacy.compatibility.repo=/root/.m2/repository -Dtest.reportsDirectory=target/ci-legacy-reports
           '
           "$RUNNER_TEMP/h2-report-venv/bin/python" scripts/ci/verify-h2-reports.py --legacy-reports target/ci-legacy-reports
@@ -264,7 +264,7 @@ jobs:
         run: |
           for timezone in America/Toronto Asia/Tokyo; do
             docker exec -e JAVA_TOOL_OPTIONS="-Duser.timezone=$timezone" carlos-tomcat-dev \
-              /workspace/.github/actions/dev-container/bin/mvn --batch-mode test -Dtest.forkCount=1 \
+              /workspace/.github/actions/dev-container/bin/mvn --batch-mode --no-transfer-progress jacoco:prepare-agent surefire:test -Dtest.forkCount=1 \
               -Dtest=DemographicBirthDayTimezoneUnitTest,DemographicBirthDayPropertyUnitTest,DemographicServiceEndpointTest,DemographicConverterUnitTest,SmartDateModuleRoundTripUnitTest,RestBirthDateMapperConfigurationUnitTest
           done
 
@@ -333,9 +333,8 @@ jobs:
           retention-days: 14
 
       - name: Generate and require the successful Java run's coverage counters
-        # make install packages before running tests; the prepare-package report
-        # goal therefore runs before any execution data exists on a clean CI tree.
-        # Render the counters explicitly after the successful tests and retakes.
+        # Render the coverage counters explicitly after the full H2 suite and
+        # follow-up retakes have appended to target/jacoco.exec.
         run: |
           docker exec carlos-tomcat-dev test -s target/jacoco.exec
           docker exec carlos-tomcat-dev test -s target/ci-permission-reports/jacoco.exec
@@ -356,6 +355,24 @@ jobs:
             target/ci-permission-reports/coverage/jacoco.xml
           if-no-files-found: error
           retention-days: 14
+
+  tests:
+    # Gate both parallel Java verification jobs under the established required
+    # `tests` check name while letting superseded PR runs cancel cleanly.
+    needs: [tests-h2, report-fonts]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Require successful H2 suite and report font matrix
+        env:
+          TESTS_H2_RESULT: ${{ needs.tests-h2.result }}
+          FONT_RESULT: ${{ needs.report-fonts.result }}
+        run: |
+          test "$TESTS_H2_RESULT" = "success"
+          test "$FONT_RESULT" = "success"
 
   report-fonts:
     # The complete Java suite and six fresh-JVM font scenarios exceeded the
