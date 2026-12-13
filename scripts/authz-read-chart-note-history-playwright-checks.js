@@ -76,7 +76,7 @@ async function workflow(s) {
     await expectValue(sql, `SELECT note FROM casemgmt_note WHERE demographic_no=${patient} ORDER BY note_id DESC LIMIT 1`, text,
       'The note text did not reach casemgmt_note');
     noteId = sql.value(`SELECT MAX(note_id) FROM casemgmt_note WHERE demographic_no=${patient}`);
-    const rev = chart.locator('#encMainDiv a[onclick^="return showHistory("]').first();
+    const rev = chart.locator('#encMainDiv a[data-note-action="history"]').first();
     const history = await s.popup(chart, rev, 'note-history');
     h.assert(new URL(history.url()).searchParams.get('method') === 'notehistory'
       && new URL(history.url()).searchParams.get('noteId') === noteId, 'The rev link opened the history of another note');

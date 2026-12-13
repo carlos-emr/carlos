@@ -109,7 +109,8 @@ public class Contact2Action extends ActionSupport {
         }
     }
 
-    private record ContactUpdate(int associationId, int type, ContactFields fields, String reverseRole) {}
+    private record ContactUpdate(int associationId, int type, ContactFields fields, String reverseRole,
+                                 DemographicContact lockedAssociation) {}
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -248,6 +249,9 @@ public class Contact2Action extends ActionSupport {
         }
         try {
             return contactTransaction().execute(status -> saveManagedContacts());
+        } catch (org.springframework.dao.OptimisticLockingFailureException changed) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return NONE;
         } catch (NumberFormatException ex) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -344,10 +348,30 @@ public class Contact2Action extends ActionSupport {
         return ContactConsentParser.parse(value);
     }
 
+    /** Both the editor and its AJAX callback operate on the association locked during preflight. */
+    private static void updateTeamRole(DemographicContact member, int patient, String contactId, String role) {
+        String storedId = member.getContactId();
+        int type = member.getType();
+        boolean directory = type == DemographicContact.TYPE_CONTACT || type == DemographicContact.TYPE_PROFESSIONALSPECIALIST;
+        // A provider number is an opaque string. Only directory IDs can lose leading zeroes.
+        if (!contactId.equals(storedId) && (!directory || positiveContactId(contactId) != positiveContactId(storedId))) {
+            throw new org.springframework.dao.OptimisticLockingFailureException("Professional association changed");
+        }
+        demographicContactDao.updateTeamRole(member.getId(), patient, storedId, type, role);
+        // Match the locked row by its stored spelling first, then keep the editor and team list in sync.
+        member.setContactId(contactId);
+    }
+
     private void saveContactRows(List<ContactUpdate> updates, String category, int demographicNo, LoggedInInfo loggedInInfo) {
         for (ContactUpdate update : updates) {
             ContactFields fields = update.fields();
             String contactId = fields.contactId();
+            // The team popup only edits the role. Preserve every field it does not present.
+            if (DemographicContact.CATEGORY_PROFESSIONAL.equals(category) && update.associationId() > 0
+                    && "ajax".equals(request.getParameter("postMethod"))) {
+                updateTeamRole(update.lockedAssociation(), demographicNo, contactId, fields.role());
+                continue;
+            }
             linkContactToDemographic(contactId, update.associationId(), demographicNo, fields.role(),
                     Integer.toString(update.type()), fields.note(), category, fields.sdm(), fields.ec(),
                     fields.consent(), fields.active(), loggedInInfo);
@@ -506,7 +530,7 @@ public class Contact2Action extends ActionSupport {
             } else if (type != DemographicContact.TYPE_PROVIDER) {
                 positiveContactId(contactId);
             }
-            updates.add(new ContactUpdate(associationId, type, fields, reverseRole));
+            updates.add(new ContactUpdate(associationId, type, fields, reverseRole, existing));
         }
         return updates;
     }
@@ -767,8 +791,9 @@ public class Contact2Action extends ActionSupport {
         boolean editing = id != null && !id.isEmpty() && !"0".equals(id);
         Contact row = editing ? contactDao.find(Integer.parseInt(id)) : new Contact();
         if (row == null) return missingDirectoryContact();
+        if (row.isDeleted()) return unavailableDirectoryContact(false);
         String error = saveDirectoryContact("contact.", contact, row, () -> {
-            if (editing) contactDao.merge(row);
+            if (editing) contactDao.mergeActive(row);
             else contactDao.persist(row);
         });
         if (error != null) return error;
@@ -821,6 +846,8 @@ public class Contact2Action extends ActionSupport {
         }
         try {
             return contactTransaction().execute(status -> saveProfessionalContact(loggedInInfo, status));
+        } catch (org.springframework.dao.OptimisticLockingFailureException changed) {
+            return unavailableDirectoryContact(true);
         } catch (PhoneColumnForm.Refused refused) {
             // Finish the rollback requested by the specialist writer before redisplaying the form.
             return refused.respond(response);
@@ -834,11 +861,6 @@ public class Contact2Action extends ActionSupport {
         //DynaValidatorForm dform = (DynaValidatorForm) form;
         ProfessionalContact contact = pcontact;
         String demographic_no = request.getParameter("demographic_no");
-        String ec = null;
-        String sdm = null;
-        Boolean consentToContact = Boolean.TRUE;
-        Boolean active = Boolean.TRUE;
-
         String demographicContactId = request.getParameter("demographicContactId");
         DemographicContact demographicContact = null;
         int contactType = DemographicContact.TYPE_CONTACT;
@@ -869,6 +891,7 @@ public class Contact2Action extends ActionSupport {
         }
         if (!demographicContactId.isEmpty() && !"0".equals(demographicContactId)) {
             demographicContact = demographicContactDao.findForUpdate(positiveContactId(demographicContactId));
+            if (demographicContact == null || demographicContact.isDeleted()) return unavailableDirectoryContact(true);
             String owner = requireStoredOwnerWrite(loggedInInfo, demographicContact);
             requireContactCategory(demographicContact, DemographicContact.CATEGORY_PROFESSIONAL);
             if ((!demographic_no.isEmpty() && !demographic_no.equals(owner))
@@ -889,15 +912,7 @@ public class Contact2Action extends ActionSupport {
             // changes for the DemographicContact table
             // when a demographicContactId is provided this means that the linked information needs to
             // be changed as well.
-            if (demographicContact != null) {
-                // Stored flags are "true" or "" (unset). linkContactToDemographic treats any
-                // non-null value as ticked, so pass the stored flag on only when it is "true":
-                // editing a contact's details made every one of them an SDM and EC (#6919).
-                ec = "true".equals(demographicContact.getEc()) ? "true" : null;
-                sdm = "true".equals(demographicContact.getSdm()) ? "true" : null;
-                consentToContact = demographicContact.getConsentToContact();
-                active = demographicContact.isActive();
-            } else {
+            if (demographicContact == null) {
                 // this is an indicator that this contact is being edited before
                 // being linked with a demographic in the DemographicContact table.
                 demographicContactId = "0";
@@ -930,8 +945,9 @@ public class Contact2Action extends ActionSupport {
 
                 ProfessionalContact savedContact = proContactDao.find(contactId);
                 if (savedContact == null) return missingDirectoryContact();
+                if (savedContact.isDeleted()) return unavailableDirectoryContact(true);
                 String error = saveDirectoryContact("pcontact.", contact, savedContact,
-                        () -> proContactDao.merge(savedContact));
+                        () -> contactDao.mergeActive(savedContact));
                 if (error != null) return error;
                 contactRole = savedContact.getSpecialty();
             }
@@ -953,14 +969,19 @@ public class Contact2Action extends ActionSupport {
                         professionalSpecialistDao.persist(professionalSpecialist);
                     }, professionalSpecialist::getId);
                     contactId = professionalSpecialist.getId();
+                    contact.setId(contactId);
+                    request.setAttribute("specialistEditVersion",
+                            io.github.carlos_emr.carlos.utility.SpecialistContactEditVersion.of(professionalSpecialist));
 
                     logger.info("Saved a new Professional Specialist with id " + contactId);
 
                 } else {
-                    // return a message.
+                    // A duplicate is a correction form, never a successful hand-off.
+                    request.setAttribute("contactType", contactType);
                     request.setAttribute("existing_contact_found", DemographicContactCreator.buildContact(specialists.get(0)));
                     request.setAttribute("contact_submitted", contact);
                     request.setAttribute("specialties", contactSpecialtyDao.findAll());
+                    return "pForm";
                 }
 
             } else {
@@ -986,9 +1007,13 @@ public class Contact2Action extends ActionSupport {
         // When a demographic number is provided and the demographicContactId is > 0: this demographicContact should be edited.
         if ((!demographic_no.isEmpty()) && (contactId > 0) && (!demographicContactId.isEmpty())) {
 
-            demographicContact = linkContactToDemographic(contactId + "", Integer.parseInt(demographicContactId),
-                    Integer.parseInt(demographic_no), contactRole, contactType + "", contact.getNote(), DemographicContact.CATEGORY_PROFESSIONAL,
-                    sdm, ec, consentToContact, active, loggedInInfo);
+            if (demographicContact != null) {
+                updateTeamRole(demographicContact, Integer.parseInt(demographic_no), contactId.toString(), contactRole);
+            } else {
+                demographicContact = linkContactToDemographic(contactId.toString(), 0, Integer.parseInt(demographic_no),
+                        contactRole, Integer.toString(contactType), contact.getNote(), DemographicContact.CATEGORY_PROFESSIONAL,
+                        null, null, Boolean.TRUE, Boolean.TRUE, loggedInInfo);
+            }
 
             demographicContactId = demographicContact.getId() + "";
 
@@ -1009,6 +1034,15 @@ public class Contact2Action extends ActionSupport {
         return "pForm";
     }
 
+
+    private String unavailableDirectoryContact(boolean professional) {
+        response.setStatus(HttpServletResponse.SC_CONFLICT);
+        request.setAttribute("contactUnavailable", Boolean.TRUE);
+        if (!professional) return "cForm";
+        request.setAttribute("specialties", contactSpecialtyDao.findAll());
+        request.setAttribute("contactType", request.getParameter("contactType"));
+        return "pForm";
+    }
 
     private String missingDirectoryContact() {
         // Do not return a successful popup result or link an association to a missing row.
@@ -1034,13 +1068,19 @@ public class Contact2Action extends ActionSupport {
         phones.add("fax", prefix + "fax", label + "fax", row.getFax(), row::setFax, () -> row.faxAsNumber().stored());
         var checked = phones.check();
         if (checked.refused()) return phones.refuse(checked, response);
-        phones.save(checked, () -> {
-            // The phone alias writes residencePhone, and the professional organizationName alias writes firstName.
-            BeanUtils.copyProperties(bound, row, "id", "organizationName", "phone", "residencePhone",
-                    "cellPhone", "workPhone", "workPhoneExtension", "fax");
-            write.run();
-        }, row::getId);
-        // An editor that stays open posts the bound contact's ID again on the next save.
+        try {
+            phones.save(checked, () -> {
+                // The phone alias writes residencePhone, and the professional organizationName alias writes firstName.
+                BeanUtils.copyProperties(bound, row, "id", "deleted", "organizationName", "phone", "residencePhone",
+                        "cellPhone", "workPhone", "workPhoneExtension", "fax");
+                write.run();
+            }, row::getId);
+        } catch (org.springframework.dao.OptimisticLockingFailureException removed) {
+            if (bound instanceof ProfessionalContact) throw removed;
+            return unavailableDirectoryContact(false);
+        }
+        // The returned editor is bound to the submitted object, not the persisted copy.
+        // Its next save must update this same directory row.
         bound.setId(row.getId());
         return null;
     }

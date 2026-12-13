@@ -16,7 +16,7 @@ function professionalControls(contactType) {
     const controls = Array.from(jsp.matchAll(/<input\s[^>]*>/gi), match => match[0])
         .filter(tag => /\bname="pcontact\.workPhone(?:Extension)?"/.test(tag));
     assert.equal(controls.length, 2);
-    const save = jsp.match(/name="submitbtn"[\s\S]*?(onpointerdown="[^"]*")/);
+    const save = jsp.match(/name="submitbtn"[\s\S]*?(data-record-pointerdown="check-phone")/);
     assert.ok(save);
     return controls.join('').replace(/\bvalue="[^"]*"/g, 'value=""')
         .replace("${phoneContactType eq 3 ? 'pcontact.workPhone' : ''}", contactType === 3 ? 'pcontact.workPhone' : '')
@@ -274,6 +274,8 @@ async function main() {
             window.confirmations = 0;
             document.addEventListener('submit', () => { window.confirmations++; });
         }, {specialist: professionalControls(3), contact: professionalControls(2)});
+        // Install the same pointer listener after both controls exist, as the deferred JSP script does.
+        await page.addScriptTag({path: path.join(__dirname, '../src/main/webapp/js/demographic/record-actions.js')});
         const number = joined.locator('[name="pcontact.workPhone"]');
         const extension = joined.locator('[name="pcontact.workPhoneExtension"]');
         const check = form => form.evaluate(node => carlosPhoneInput.check(node));

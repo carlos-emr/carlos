@@ -59,6 +59,7 @@
  * finds are recorded in docs/ui-tests/app-findings-log.md, not worked around.
  */
 
+const { checkDemographicLayout } = require('./lib/demographic-layout');
 const {
   assert, assertStrictPage, createSqlRunner, createRecorder, launchBrowser, login, newContext, readConfig,
   runCheck, sqlString,
@@ -95,7 +96,7 @@ const UNTOUCHED_COLUMN = 'last_name';
  * Put the Master Record into edit mode.
  *
  * It is a BUTTON that toggles in place, not a link that navigates: edit.jsp
- * renders <button id="editBtn" onclick="showHideDetail()">, and showHideDetail()
+ * renders the editBtn button. Its handler invokes showHideDetail(), which
  * reveals #editDemographic and #updateButton without a request. Waiting for a
  * navigation here would wait out the whole timeout and then type into inputs
  * that are still display:none.
@@ -111,6 +112,7 @@ async function openEditForm(masterPage, timeout) {
   // it every fill() below would fail one at a time with a less useful message.
   await masterPage.locator('#editDemographic').waitFor({ state: 'visible', timeout });
   await masterPage.locator('#updateButton').waitFor({ state: 'visible', timeout });
+  await checkDemographicLayout(masterPage, '#updatedelete');
   return masterPage;
 }
 
@@ -207,6 +209,16 @@ async function main() {
     assert(provider, 'The configured test login has no provider');
     // Recorded before anything else can fail, so the finally below always finds it.
     ownedPatient = createOwnedPatient(sql, { marker: ownedMarker, provider });
+    // A record can move between clinics with different settings. A phone or address
+    // correction must not erase stored values for controls the clinic does not show.
+    const identity = {
+      aboriginal: 'Yes', ethnicity: '6', statusNum: '1234567801', labelfNationCom: 'FAKE community',
+      fNationFamilyNumber: '45678', fNationFamilyPosition: '01',
+    };
+    for (const [key, value] of Object.entries(identity)) {
+      sql.execute(`INSERT INTO demographicExt (demographic_no,provider_no,key_val,value,date_time,hidden)
+        VALUES (${Number(ownedPatient)},${sqlString(provider)},${sqlString(key)},${sqlString(value)},now(),'0')`);
+    }
     const context = await newContext(browser, config);
     const schedulePage = await login(context, config, recorder);
     const { masterPage } = await openMasterRecord(context, schedulePage, recorder, {
@@ -226,6 +238,22 @@ async function main() {
     const auditBefore = await auditRows(context, masterPage, recorder, timeout);
 
     await openEditForm(masterPage, timeout);
+    if (await masterPage.locator('#fNationFamilyPosition').isVisible()) {
+      const position = masterPage.getByLabel('Family Position:', { exact: true });
+      assert(await position.inputValue() === identity.fNationFamilyPosition, 'Edit lost the stored family position');
+      identity.fNationFamilyPosition = '02';
+      await position.fill(identity.fNationFamilyPosition);
+    }
+    const calendar = masterPage.locator('#dob_cal');
+    if (await calendar.isVisible()) {
+      for (const key of ['Enter', 'Space']) {
+        await calendar.press(key, { timeout });
+        const picker = masterPage.locator('.flatpickr-calendar.open');
+        await picker.waitFor({ state: 'visible', timeout });
+        await masterPage.keyboard.press('Escape');
+        await picker.waitFor({ state: 'hidden', timeout });
+      }
+    }
     fields = await presentFields(masterPage);
 
     // Capture the originals from the DATABASE, not the form: a form that renders
@@ -276,6 +304,12 @@ async function main() {
       `Update Record was refused with HTTP ${update.status()}; no patient changes were saved`);
 
     // 1. The write reached the database.
+    for (const [key, value] of Object.entries(identity)) {
+      assert(sql.value(`SELECT COUNT(*) FROM demographicExt WHERE demographic_no=${Number(ownedPatient)}
+        AND key_val=${sqlString(key)} AND value=${sqlString(value)}`) === '1',
+      `Update Record lost the stored or corrected ${key} value`);
+    }
+
     const [after] = sql.rows(
       `SELECT ${columns.map((column) => `\`${column}\``).join(', ')} FROM demographic WHERE demographic_no = ${Number(demographicNo)}`,
     );

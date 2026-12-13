@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "70f2f4754fa059bb7826fad7a576be8189d982a0e3ecf21100b98718d9330a6b"
+      "physicalContractSha256": "5548e5d2ef74497a1e1b155b70b8b9608140476b6f6be2e3e31052995636395c"
     },
     "bc": {
-      "physicalContractSha256": "02cd27821e31d0885210f14344bf825581753a18f6c9a9c808343779f79f4785"
+      "physicalContractSha256": "611705ea958a1f73cf1ccf41277d36325f3e7a95df0e43e91307f5d06799b6d1"
     }
   },
   "tables": {
@@ -174,6 +174,7 @@
     "cds_import_unit": "MAPPED_SOURCE",
     "cds_import_upload": "OPERATIONAL",
     "cds_laboratory_result": "MAPPED_SOURCE",
+    "chartspace_layout": "OPERATIONAL",
     "client_image": "DOCUMENT",
     "client_referral": "DOCUMENT",
     "clinic": "REFERENCE",
@@ -1322,6 +1323,7 @@
     "facility_message": "System announcement text, no patient key.",
     "messagelisttbl": "PATIENT-LINKED via message: read/deleted state per provider; recipients are already in messagetbl.sentto.",
     "casemgmt_tmpsave": "maintainer decision \u2014 autosaved drafts are not part of the signed record.",
+    "chartspace_layout": "ChartSpace layout configuration (box ids and display settings) for the clinic and per provider; no patient data, not a patient clinical occurrence.",
     "dx_associations": "Clinic-wide code crosswalk, no patient data.",
     "Consent_migration_audit": "Superseded version or audit history; the current record is exported. Prior flag values superseded by the current Consent row; migration audit, not chart content.",
     "demographicSets": "report cohort membership (set name, eligibility flag), no clinical content.",

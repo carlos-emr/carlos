@@ -115,8 +115,7 @@ Calendar.setup = function (params) {
         Calendar._pendingSetups.push(params);
         var url = Calendar._pendingLocaleUrl;
         Calendar._pendingLocaleUrl = null;
-        var js = document.createElement("script");
-        js.src = url;
+        var js = Calendar._localeScript(url);
         js.onload = function () { Calendar._flushPending(); };
         js.onerror = function () {
             if (typeof console !== "undefined") {

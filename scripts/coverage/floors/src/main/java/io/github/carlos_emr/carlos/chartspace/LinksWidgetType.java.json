@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/LinksWidgetType.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 86.95652173913044,
+    "instructions": 89.2116182572614,
+    "branches": 79.16666666666667,
+    "sourceBlob": "f1d151544fb6c9a0a596d358212a2b4dd1e7a553"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}

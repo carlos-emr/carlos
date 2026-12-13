@@ -35,9 +35,9 @@
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
 %>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing,_admin" rights="w" reverse="<%=true%>">
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing,_billing" rights="r" reverse="<%=true%>">
     <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.billing");%>
+    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_billing&type=_admin.billing");%>
 </security:oscarSec>
 <%
     if (!authed) {
@@ -53,6 +53,7 @@
 <%@ page
         import="java.util.*, java.sql.*, io.github.carlos_emr.carlos.providers.data.ProviderData, io.github.carlos_emr.carlos.entities.*" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReport2Action" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator" %>
 <%@ page import="io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao" %>
@@ -321,10 +322,15 @@
     </div>
 
 
-    <h4>Teleplan Group Report - <carlos:encode value='<%= thisyear %>' context="html"/>
+    <h4>Teleplan Report - <carlos:encode value='<%= thisyear %>' context="html"/>
     </h4>
     <c:if test="${!empty error}">${carlos:forHtml(error)}</c:if>
+    <c:if test="${requestScope.teleplanMoreInvoices}">
+        <div class="alert alert-info" role="status"><fmt:message key="billing.bc.teleplan.moreInvoices"/></div>
+    </c:if>
 
+    <% if (generateScope.unrestricted() || !generateScope.allowedOhipNos().isEmpty()) { %>
+    <p class="form-text"><fmt:message key="billing.bc.teleplan.batchHint"/></p>
     <form action="${pageContext.request.contextPath}/billing/CA/BC/GenerateTeleplanFile" method="post" onsubmit="return checkSubmit();"
                class="d-flex flex-wrap align-items-center gap-2">
 
@@ -334,10 +340,7 @@
             <option value="all">All Providers</option>
             <% } %>
             <%
-                ProviderData pd = new ProviderData();
-                List<String> list = pd.getProviderListWithInsuranceNo();
-                for (String provNo : list) {
-                    ProviderData provider = new ProviderData(provNo);
+                for (ProviderData provider : GenerateTeleplanFile2Action.selectedProviders("all")) {
                     // Offer only practitioner numbers the generator accepts for this caller.
                     if (!generateScope.permitsOhipNo(provider.getOhip_no())) {
                         continue;
@@ -349,6 +352,7 @@
         </select>
         <input class="btn btn-primary" type="submit" name="Submit" value="Create Report">
     </form>
+    <% } %>
 
     Activity List | <a href="#" onClick="showHideLayers('Layer2','','show');">Show Archive</a>
     <button class="btn float-end" type="button" value="Print" onclick="window.print()"/>

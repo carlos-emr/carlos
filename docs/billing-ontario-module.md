@@ -1,5 +1,7 @@
 # Ontario Billing Module (`billings/ca/on`)
 
+For the web pattern shared with ChartSpace, see the [CARLOS MVC standard](architecture/mvc.md).
+
 > **Audience**: developers extending or maintaining the Ontario MOH/OHIP billing
 > workflow in CARLOS EMR. Frontend (JSP) details for the bill-entry form
 > itself are out of scope here — see the JSP layer notes below.

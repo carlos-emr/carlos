@@ -137,3 +137,4 @@ common/V1.0.59.73__record_eform_replacements.sql
 common/V1.0.59.74__record_reciprocal_relationships.sql
 common/V1.0.59.75__default_patient_program.sql
 common/V1.0.59.76__preserve_legacy_form_patient_details.sql
+common/V1.0.59.77__chartspace_layout.sql

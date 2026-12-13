@@ -370,7 +370,7 @@ async function runSearch(page, mode, value, timeout, submit = 'active') {
   await keyword.type(String(value), { delay: 15 });
   const control = submit === 'active'
     ? form.locator('input[type="submit"]').first()
-    : form.locator(`input[type="button"][onclick^="search${submit}"]`).first();
+    : form.locator(`input[type="button"][data-record-click="search-${submit.toLowerCase()}"]`).first();
   await clickAndAwaitReload(page, control, { timeout, label: `the ${mode} search` });
 }
 
