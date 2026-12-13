@@ -736,12 +736,133 @@
           "skipped": 0,
           "failures": 0
         }
+      },
+      {
+        "test": "FlywayRunner fresh and upgrade, validate and migrate again",
+        "build": "65d93fa3994e7bb5ed9235f62fac9be90cd31873",
+        "configuration": "ON on MariaDB 11.8.8, 32 KiB pages",
+        "expected": "The fresh contract matches. Only mobile follows ChartSpace on upgrade. No further changes in either database.",
+        "observed": {
+          "freshApplied": 115,
+          "baseApplied": 114,
+          "upgradeApplied": 1,
+          "validatedEach": 115,
+          "secondPassEach": 0,
+          "contractSha256": "3e90189654172b6a841b40f8298ec852e1519bcba5eacb518775f75de16e8e4f"
+        }
+      },
+      {
+        "test": "FlywayRunner fresh and upgrade, validate and migrate again",
+        "build": "65d93fa3994e7bb5ed9235f62fac9be90cd31873",
+        "configuration": "BC on MariaDB 11.8.8, 32 KiB pages",
+        "expected": "The fresh contract matches. Only mobile follows ChartSpace on upgrade. No further changes in either database.",
+        "observed": {
+          "freshApplied": 113,
+          "baseApplied": 112,
+          "upgradeApplied": 1,
+          "validatedEach": 113,
+          "secondPassEach": 0,
+          "contractSha256": "7b6c4cfb4cab245c42a4da863b030a7e3a06c362308ef4df13228004a953288e"
+        }
+      },
+      {
+        "test": "Surface comparison and OAuth 1.0a epoch dates",
+        "build": "65d93fa3994e7bb5ed9235f62fac9be90cd31873",
+        "configuration": "Same synthetic ON clinic before and after upgrade. No mobile settings. Browser login with MFA and signed calls.",
+        "expected": "Preserve website login, REST, SOAP and the WSDL. No new mobile routes available.",
+        "observed": {
+          "matched": [
+            "login",
+            "wsdl",
+            "protectedSession",
+            "unsigned",
+            "soap"
+          ],
+          "oauthDateFields": [
+            "DemographicTo1.lastUpdateDate",
+            "AllergyTo1.lastUpdateDate",
+            "MeasurementTo1.dateObserved",
+            "MeasurementTo1.createDate"
+          ],
+          "mobileResponses": [
+            404,
+            404,
+            404
+          ],
+          "retry": "Repeated baseline after a cold MFA navigation timed out."
+        }
+      },
+      {
+        "test": "Installed Playwright pilot",
+        "build": "65d93fa3994e7bb5ed9235f62fac9be90cd31873",
+        "configuration": "Installed ON package through nginx on Ubuntu 26.04.1. Synthetic data with real MFA and scoped OAuth 1.0a.",
+        "expected": "Authenticated, consented, read-only access. One successful exchange. Denial and revocation leave the browser usable.",
+        "observed": {
+          "authorized-clinical-pages": true,
+          "denial-and-issuer": true,
+          "exchange-and-proof": true,
+          "logout-and-session": true,
+          "metadata": true,
+          "mfa-and-consent": true,
+          "scope-narrowing": true,
+          "single-use-code": true,
+          "withdrawal": true
+        }
+      },
+      {
+        "test": "Additional facility and login cases",
+        "build": "65d93fa3994e7bb5ed9235f62fac9be90cd31873",
+        "configuration": "Installed ON package through nginx on Ubuntu 26.04.1. Synthetic data with real MFA and scoped OAuth 1.0a.",
+        "expected": "Only an approved login and facility can proceed. Forced password reset cancels the attempt.",
+        "observed": {
+          "approved-facility-selection": true,
+          "forced-reset-cancels-flow": true,
+          "metadata": true,
+          "same-provider-other-login-denied": true,
+          "unapproved-facility-denied": true,
+          "unassigned-at-login-no-consent": true
+        }
+      },
+      {
+        "test": "OAuth 1.0a eForm instance workflow",
+        "build": "65d93fa3994e7bb5ed9235f62fac9be90cd31873",
+        "configuration": "Installed ON. Chrome used the default HTTPS port of the packaged nginx site.",
+        "expected": "Create, revise and retire a synthetic eForm. Require successful provider views without console errors.",
+        "observed": "Passed. A previous nonstandard test port conflicted with the generated image origin. An independent clinical run timed out on the prevention panel. Later results are on the PR."
       }
     ],
     "packages": {
       "carlos-ctl_1.5.1_all.deb": "223f47ac4f033a1a0e7f722752654b95a70478517bba474e708e520cf62b3395",
       "carlos-emr-drugref_2026.09.0~snapshot33_all.deb": "2c04fd85b0089b9bab53d93a54cfe9941ddbd18bdc7c3c43db63996bbc11e806",
       "carlos-emr_2026.09.0~snapshot33_amd64.deb": "029de6336701fe53cd1d9990113897f5df5872a25c9687d6ff8b2d0e588040fd"
-    }
+    },
+    "releaseWarSha256": "2e2371b643d0f094f52e539bc08833f8d1b21a6b10a5c373e38d9780a3739877"
+  },
+  "recoveryAndExpiry": {
+    "base": "5891fb7417507f8c715008f2c52931c8ce9bed2e",
+    "candidate": "7821c49496952815c0043caa0dd4e388c38317b7",
+    "checks": [
+      {
+        "test": "Package lifecycle and MariaDB report evidence",
+        "build": "52395297e174bdcaa01d99094a929cf68d37542a",
+        "configuration": "Python on the integrated #7207 sources",
+        "expected": "Match the two published beta 10 recovery records to canonical .78 contract digests. Reject incomplete database test reports.",
+        "observed": "82 passed. The earlier raw file digests failed both recovery pair comparisons. The correction affects the packaged recovery manifest only."
+      },
+      {
+        "test": "OSCAR 19 BC seed, text capacity and manifest integrity",
+        "build": "52395297e174bdcaa01d99094a929cf68d37542a",
+        "configuration": "MariaDB with both fresh .78 schemas, CLI 1.5.1 and the packaged manifest",
+        "expected": "Check reference seed and physical inventory, including the BC and ON import paths.",
+        "observed": "159 tests passed."
+      },
+      {
+        "test": "MobilePersistenceIntegrationTest and mobile and account revocation regressions",
+        "build": "7821c49496952815c0043caa0dd4e388c38317b7",
+        "configuration": "Two independent transactions on MariaDB, repeated with H2. One holds an active consent row while the other removes expired entries.",
+        "expected": "Cleanup must complete without locking the next live grant. Preserve live proof and assignment. Single code exchange, withdrawal and redelivery still work.",
+        "observed": "The original range delete timed out on a live authorization in MariaDB. The primary key deletes passed the MariaDB repeat. All 48 focused cases passed without skips, including the H2 run."
+      }
+    ]
   }
 }
