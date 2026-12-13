@@ -107,6 +107,25 @@ public class DemographicMergedDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("bulk and legacy merge reads agree on active children and propagate lookup failures")
+    void currentMergedIdsMatchSingleChartLookups() throws Exception {
+        createMerged(demoId2, demoId1, 0);
+        createMerged(demoId1, demoId2, 1);
+        var ids = java.util.Set.of(demoId1, demoId2);
+        var legacy = org.mockito.Mockito.mock(DemographicMergedDao.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        org.mockito.Mockito.when(legacy.findCurrentByDemographicNo(demoId1))
+                .thenReturn(dao.findCurrentByDemographicNo(demoId1));
+        org.mockito.Mockito.when(legacy.findCurrentByDemographicNo(demoId2))
+                .thenReturn(dao.findCurrentByDemographicNo(demoId2));
+
+        assertThat(legacy.findCurrentMergedIds(ids)).containsExactly(demoId2);
+        assertThat(dao.findCurrentMergedIds(ids)).isEqualTo(legacy.findCurrentMergedIds(ids));
+        org.mockito.Mockito.when(legacy.findCurrentByDemographicNo(demoId1))
+                .thenThrow(new IllegalStateException("merge lookup unavailable"));
+        assertThatThrownBy(() -> legacy.findCurrentMergedIds(ids)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     @Tag("create")
     @DisplayName("should persist merged record with generated ID")
     void shouldPersistMergedRecord_whenValidDataProvided() throws Exception {
