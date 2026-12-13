@@ -47,7 +47,7 @@ class FakeForm {
   querySelector() { return null; }
 }
 
-function load({ formDataEvent = true } = {}) {
+function load({ formDataEvent = true, FormData } = {}) {
   const listeners = [];
   const alerts = [];
   let nativeSubmits = 0;
@@ -55,6 +55,7 @@ function load({ formDataEvent = true } = {}) {
   let hiddenSpins = 0;
   FakeForm.prototype.submit = function () { nativeSubmits++; };
   const context = {
+    FormData,
     eformFormDataEventSupported: formDataEvent,
     HTMLFormElement: FakeForm,
     document: {
@@ -174,7 +175,7 @@ test('rejects submissions with a clear error when a prose field exceeds 256 KiB 
     tagName: 'SELECT',
     name: 'DiagnosisPick',
     matches: () => false,
-    selectedOptions: [{ selected: true, disabled: false, value: 'Follow up; head CT ordered' }],
+    selectedOptions: [{ selected: true, matches: () => false, value: 'Follow up; head CT ordered' }],
   });
   mixedControls.push({
     tagName: 'INPUT',
@@ -192,6 +193,34 @@ test('rejects submissions with a clear error when a prose field exceeds 256 KiB 
     preventDefault() { mixedPrevented = true; },
   });
   assert.equal(mixedPrevented, true, 'select and checked checkbox prose values are counted before submission');
+
+  const option = mixedControls[511].selectedOptions[0];
+  option.disabled = false;
+  option.matches = (selector) => selector === ':disabled'; // inherited from optgroup
+  assert.equal(carrier.checkFormLimits(mixedForm, null), null, 'disabled group leaves exactly 512 values');
+  option.matches = () => false;
+
+  // A hard wrap adds a newline during browser serialization, then CRLF on the wire.
+  const note = 'a'.repeat(256 * 1024 - 1);
+  const wrapped = new FakeForm({ elements: [{ name: 'Notes', tagName: 'TEXTAREA', value: note, wrap: 'hard' }] });
+  const browser = load({ FormData: class {
+    constructor(target) {
+      assert.equal(target, wrapped);
+      this.data = new FormData();
+      this.data.append('Notes', note.slice(0, 80) + '\n' + note.slice(80));
+      browser.listeners.find(l => l.type === 'formdata').listener({ target, formData: this.data });
+    }
+    entries() { return this.data.entries(); }
+  } });
+  assert.equal(browser.carrier.checkFormLimits(wrapped, null), null);
+  wrapped.submit();
+  assert.equal(browser.nativeSubmits(), 0);
+  let cancelled = false;
+  browser.listeners.find(l => l.type === 'submit' && !l.capture).listener({
+    target: wrapped, preventDefault() { cancelled = true; },
+  });
+  assert.equal(cancelled, true);
+  assert.equal(browser.alerts.length, 2, 'one warning per attempt');
 
   // Existing carrier parameter must not bypass prose limit checks.
   const preCarried = new FormData();

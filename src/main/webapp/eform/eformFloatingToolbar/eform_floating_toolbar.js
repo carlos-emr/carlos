@@ -350,10 +350,13 @@ function newEFormCarrierNonce() {
     return Array.from(bytes, function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join("");
 }
 
+// A preflight FormData must expose the original values to validation, before either carrier rewrites them.
+const eformPreflights = new WeakSet();
+
 function appendEFormSelectEntries(entries, control) {
     const options = control.selectedOptions || control.options || [];
     for (const opt of options) {
-        if (opt.selected && !opt.disabled) {
+        if (opt.selected && !opt.matches(":disabled")) {
             entries.push([control.name, opt.value]);
         }
     }
@@ -486,6 +489,24 @@ function createEFormFieldCarrier(options) {
         return checkEntriesLimit(collectEFormSubmittableEntries(form, submitter));
     }
 
+    // Let the browser apply textarea hard wrapping and template formdata listeners while
+    // cancellation is still possible. Older FormData constructors ignore a second argument,
+    // so include the active button separately.
+    function checkSubmissionLimits(form, submitter) {
+        if (typeof findLimitViolation !== "function") return null;
+        if (typeof FormData !== "function") return checkFormLimits(form, submitter);
+        eformPreflights.add(form);
+        try {
+            const entries = Array.from(new FormData(form).entries());
+            if (submitter && submitter.form === form && submitter.name && !submitter.matches(":disabled")) {
+                appendEFormControlEntries(entries, submitter, submitter);
+            }
+            return checkEntriesLimit(entries);
+        } finally {
+            eformPreflights.delete(form);
+        }
+    }
+
     /**
      * Plans one submission: for [name, value] entries in posting order, returns the replacement value
      * for each carried entry (by entry index), the carried values (an identical value carried once)
@@ -586,7 +607,7 @@ function createEFormFieldCarrier(options) {
                 const submitter = event.submitter || submitters.get(event.target) || null;
                 if (!event.defaultPrevented
                         && postsToEFormSave(event.target, submitter)
-                        && checkFormLimits(event.target, submitter)) {
+                        && checkSubmissionLimits(event.target, submitter)) {
                     event.preventDefault();
                 }
             });
@@ -595,13 +616,13 @@ function createEFormFieldCarrier(options) {
         // while the clicked button's submission is still being dispatched.
         HTMLFormElement.prototype.submit = function () {
             submitters.delete(this);
-            if (postsToEFormSave(this, null) && checkFormLimits(this, null)) {
+            if (postsToEFormSave(this, null) && checkSubmissionLimits(this, null)) {
                 return undefined;
             }
             return nativeSubmit.apply(this, arguments);
         };
         document.addEventListener("formdata", function (event) {
-            if (event.formData && postsToEFormSave(event.target, submitters.get(event.target))) {
+            if (event.formData && !eformPreflights.has(event.target) && postsToEFormSave(event.target, submitters.get(event.target))) {
                 carryFormData(event.formData);
             }
         }, true);
@@ -774,7 +795,9 @@ const eformProseCarrier = (function () {
             if (!isProseCandidate(name, value)) {
                 continue;
             }
-            if (value.length > MAX_VALUE_CHARS) {
+            // Native encoders expand lone line breaks to CRLF after the formdata event.
+            if (value.length > MAX_VALUE_CHARS || (value.length > MAX_VALUE_CHARS / 2
+                    && value.replace(/\r\n|[\r\n]/g, "\r\n").length > MAX_VALUE_CHARS)) {
                 return "value-too-large";
             }
             distinct.add(value);
