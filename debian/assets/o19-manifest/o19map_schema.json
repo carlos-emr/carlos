@@ -2,7 +2,7 @@
  "format": 5,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-9+dfcf5d33",
+ "SCHEMA_MAP_VERSION": "o19map-9+72e5f131",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "TABLES": {
@@ -24137,8 +24137,7 @@
    "demographic_no"
   ],
   "appointmentArchive": [
-   "demographic_no",
-   "program_id"
+   "demographic_no"
   ],
   "appointmentType": [
    "duration"
@@ -26012,7 +26011,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-9+016b365b",
+   "SCHEMA_MAP_VERSION": "o19map-9+f7fce13e",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -59624,8 +59623,7 @@
      "demographic_no"
     ],
     "appointmentArchive": [
-     "demographic_no",
-     "program_id"
+     "demographic_no"
     ],
     "appointmentType": [
      "duration"
