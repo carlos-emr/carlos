@@ -167,4 +167,29 @@ test('rejects submissions with a clear error when a prose field exceeds 256 KiB 
     preventDefault() { prevented = true; },
   });
   assert.equal(prevented, true, 'native submit event is cancelled when prose carrier limit is exceeded');
+
+  // Select options and checked checkbox/radio values count toward the 512-value limit before submit.
+  const mixedControls = controls.slice(0, 511);
+  mixedControls.push({
+    tagName: 'SELECT',
+    name: 'DiagnosisPick',
+    matches: () => false,
+    selectedOptions: [{ selected: true, disabled: false, value: 'Follow up; head CT ordered' }],
+  });
+  mixedControls.push({
+    tagName: 'INPUT',
+    type: 'checkbox',
+    name: 'ConsentCheck',
+    checked: true,
+    value: 'Patient consented; find attached notes',
+    matches: () => false,
+  });
+  const mixedForm = new FakeForm({ elements: mixedControls });
+  let mixedPrevented = false;
+  bubbleSubmit.listener({
+    target: mixedForm,
+    defaultPrevented: false,
+    preventDefault() { mixedPrevented = true; },
+  });
+  assert.equal(mixedPrevented, true, 'select and checked checkbox prose values are counted before submission');
 });

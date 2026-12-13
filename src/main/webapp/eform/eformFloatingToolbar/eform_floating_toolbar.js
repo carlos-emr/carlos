@@ -350,6 +350,61 @@ function newEFormCarrierNonce() {
     return Array.from(bytes, function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join("");
 }
 
+function appendEFormSelectEntries(entries, control) {
+    const options = control.selectedOptions || control.options || [];
+    for (const opt of options) {
+        if (opt.selected && !opt.disabled) {
+            entries.push([control.name, opt.value]);
+        }
+    }
+}
+
+function appendEFormInputEntry(entries, control, submitter) {
+    const type = String(control.type || "text").toLowerCase();
+    if (type === "checkbox" || type === "radio") {
+        if (control.checked) {
+            entries.push([control.name, control.value]);
+        }
+        return;
+    }
+    if (type === "submit") {
+        if (control === submitter) {
+            entries.push([control.name, control.value]);
+        }
+        return;
+    }
+    if (!/^(?:button|file|image|reset)$/.test(type)) {
+        entries.push([control.name, control.value]);
+    }
+}
+
+/** Appends all successful [name, value] entries contributed by one enabled form control. */
+function appendEFormControlEntries(entries, control, submitter) {
+    const tag = control.tagName;
+    if (tag === "TEXTAREA") {
+        entries.push([control.name, control.value]);
+    } else if (tag === "SELECT") {
+        appendEFormSelectEntries(entries, control);
+    } else if (tag === "BUTTON") {
+        if (control === submitter) {
+            entries.push([control.name, control.value]);
+        }
+    } else if (tag === "INPUT") {
+        appendEFormInputEntry(entries, control, submitter);
+    }
+}
+
+/** Collects all successful [name, value] entries that an eForm submission will post. */
+function collectEFormSubmittableEntries(form, submitter) {
+    const entries = [];
+    for (const control of form.elements || []) {
+        if (control.name && !(typeof control.matches === "function" && control.matches(":disabled"))) {
+            appendEFormControlEntries(entries, control, submitter);
+        }
+    }
+    return entries;
+}
+
 /** Collects enabled text/non-button controls and their [name, value] pairs from an eForm. */
 function collectEFormCarrierControls(form) {
     const controls = Array.prototype.filter.call(form.elements || [], function (control) {
@@ -426,9 +481,9 @@ function createEFormFieldCarrier(options) {
         return violation;
     }
 
-    function checkFormLimits(form) {
+    function checkFormLimits(form, submitter) {
         if (typeof findLimitViolation !== "function") return null;
-        return checkEntriesLimit(collectEFormCarrierControls(form).entries);
+        return checkEntriesLimit(collectEFormSubmittableEntries(form, submitter));
     }
 
     /**
@@ -482,10 +537,10 @@ function createEFormFieldCarrier(options) {
      * reference and the carried values from temporary hidden inputs, all undone on the next task (the
      * browser has built the request by then). A cancelled submission is undone the same way.
      */
-    function carryControls(form) {
+    function carryControls(form, submitter) {
         if (form.querySelector('input[name="' + PARAMETER + '"]:not(:disabled)')) return 0;
+        if (checkFormLimits(form, submitter || null)) return -1;
         const collected = collectEFormCarrierControls(form);
-        if (checkEntriesLimit(collected.entries)) return -1;
         const controls = collected.controls;
         const result = plan(collected.entries, newEFormCarrierNonce());
         if (result.carried.length === 0) return 0;
@@ -528,9 +583,10 @@ function createEFormFieldCarrier(options) {
         }, true);
         if (typeof findLimitViolation === "function") {
             document.addEventListener("submit", function (event) {
+                const submitter = event.submitter || submitters.get(event.target) || null;
                 if (!event.defaultPrevented
-                        && postsToEFormSave(event.target, submitters.get(event.target))
-                        && checkFormLimits(event.target)) {
+                        && postsToEFormSave(event.target, submitter)
+                        && checkFormLimits(event.target, submitter)) {
                     event.preventDefault();
                 }
             });
@@ -539,7 +595,7 @@ function createEFormFieldCarrier(options) {
         // while the clicked button's submission is still being dispatched.
         HTMLFormElement.prototype.submit = function () {
             submitters.delete(this);
-            if (postsToEFormSave(this, null) && checkFormLimits(this)) {
+            if (postsToEFormSave(this, null) && checkFormLimits(this, null)) {
                 return undefined;
             }
             return nativeSubmit.apply(this, arguments);
@@ -551,7 +607,7 @@ function createEFormFieldCarrier(options) {
         }, true);
     } else {
         HTMLFormElement.prototype.submit = function () {
-            if (postsToEFormSave(this, null) && carryControls(this) < 0) {
+            if (postsToEFormSave(this, null) && carryControls(this, null) < 0) {
                 return undefined;
             }
             return nativeSubmit.apply(this, arguments);
@@ -570,7 +626,7 @@ function createEFormFieldCarrier(options) {
         document.addEventListener("submit", function (event) {
             const submitter = event.submitter || (clicked?.form === event.target ? clicked : null);
             if (!event.defaultPrevented && postsToEFormSave(event.target, submitter)
-                    && carryControls(event.target) < 0) {
+                    && carryControls(event.target, submitter) < 0) {
                 event.preventDefault();
             }
         });
