@@ -2088,6 +2088,35 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"yes,disabled,true,programLocation", "no,enabled,false,provider"})
+    void shouldUseProgramLocationOnlyWhenEnabledAndPmmIsNotPreferred(
+            String caisi, String pmm, String location, String result) throws Exception {
+        String originalCaisi = CarlosProperties.getInstance().getProperty("caisi");
+        String originalLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        ProviderPreference preference = new ProviderPreference();
+        preference.setDefaultCaisiPmm(pmm);
+        stagePendingMfa(security);
+        stubSuccessfulProviderLogin(preference);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        try {
+            CarlosProperties.getInstance().setProperty("caisi", caisi);
+            CarlosProperties.getInstance().setProperty("useProgramLocation", location);
+            try (var enabled = simulateFuturePrograms();
+                    MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+                Login2Action action = newAction(null, null, null);
+                submitMfaCode(action, "123456");
+                assertThat(action.execute()).isEqualTo(result);
+                verify(serviceRequestTokenDao, never()).merge(any());
+            }
+        } finally {
+            restoreProperty("caisi", originalCaisi);
+            restoreProperty("useProgramLocation", originalLocation);
+        }
+    }
+
     private static MockedStatic<CarlosProperties> simulateFuturePrograms() {
         CarlosProperties properties = org.mockito.Mockito.spy(CarlosProperties.getInstance());
         org.mockito.Mockito.doReturn(true).when(properties).isProgramsEnabled();
