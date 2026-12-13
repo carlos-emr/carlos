@@ -31,6 +31,8 @@ import java.util.function.Function;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -45,7 +47,7 @@ abstract class ConcurrentLabUploadTestBase extends LabMeasurementFilingTestBase 
     @Autowired
     protected MeasurementDao measurementDao;
     @Autowired
-    private LabMeasurementFilingService filingService;
+    protected LabMeasurementFilingService filingService;
 
     @Override
     protected int fixturePatient() {
@@ -71,6 +73,46 @@ abstract class ConcurrentLabUploadTestBase extends LabMeasurementFilingTestBase 
     }
 
     /**
+     * Inspect the actual JDBC connection in a transaction before starting the upload workers.
+     *
+     * @return true when H2's snapshot semantics require a post-commit rendezvous
+     */
+    protected boolean usesH2() {
+        return new TransactionTemplate(transactions).execute(status -> entityManager
+                .unwrap(org.hibernate.Session.class).doReturningWork(connection ->
+                        "H2".equals(connection.getMetaData().getDatabaseProductName())));
+    }
+
+    /**
+     * Wait for an upload milestone, retaining the interrupt flag when interrupted.
+     *
+     * @param latch signalled by the other upload
+     * @throws AssertionError on interruption or a timeout after 30 seconds
+     */
+    protected static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(30, TimeUnit.SECONDS)).as("upload rendezvous").isTrue();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("Interrupted waiting for upload", interrupted);
+        }
+    }
+
+    /**
+     * Register a synchronization inside the active upload transaction.
+     *
+     * @param action runs only on commit, before executeWithFiling dispatches the queued filing
+     */
+    protected static void afterCommit(Runnable action) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
+    }
+
+    /**
      * Runs two uploads for the same patient and accession in independent READ_COMMITTED transactions.
      * Both store their reports before either commits. After filing finishes, the earlier report must
      * have no measurements, the correction must have exactly its new value, and neither may be queued.
@@ -82,6 +124,10 @@ abstract class ConcurrentLabUploadTestBase extends LabMeasurementFilingTestBase 
      */
     protected List<Integer> verifyConcurrentUploads(String accession, Function<String, Hl7TextInfo> storeReport) throws Exception {
         CountDownLatch bothStored = new CountDownLatch(2);
+        // H2 fixes the snapshot before a locking read waits. Start its two concurrent filings
+        // with both reports committed. Keep the uncoordinated MariaDB schedule, and exercise
+        // a real pre-commit lock wait separately on both engines (#6947).
+        CountDownLatch bothCommitted = usesH2() ? new CountDownLatch(2) : null;
         int[] labs = new int[2];
         ExecutorService threads = Executors.newFixedThreadPool(2);
         try {
@@ -96,11 +142,12 @@ abstract class ConcurrentLabUploadTestBase extends LabMeasurementFilingTestBase 
                         Hl7TextInfo info = storeReport.apply(accession);
                         labs[index] = info.getLabNumber();
                         bothStored.countDown();
-                        try {
-                            assertThat(bothStored.await(30, TimeUnit.SECONDS)).isTrue();
-                        } catch (InterruptedException _) {
-                            Thread.currentThread().interrupt();
-                            throw new AssertionError("Interrupted while waiting for the other upload");
+                        await(bothStored);
+                        if (bothCommitted != null) {
+                            afterCommit(() -> {
+                                bothCommitted.countDown();
+                                await(bothCommitted);
+                            });
                         }
                         // Resolve only reports visible to the filing transaction after this upload commits.
                         filingService.fileAfterCommit(filing(info.getLabNumber(), accession, "v" + info.getLabNumber()));
@@ -119,6 +166,18 @@ abstract class ConcurrentLabUploadTestBase extends LabMeasurementFilingTestBase 
 
         int low = Math.min(labs[0], labs[1]);
         int high = Math.max(labs[0], labs[1]);
+        return assertCorrectionFiled(low, high);
+    }
+
+    /**
+     * Read committed chart and queue state in a new transaction. Call outside a transaction
+     * once both uploads have returned.
+     *
+     * @param low original report that must have no active measurements
+     * @param high correction that must have exactly its own value
+     * @return the ordered report IDs after verifying neither report is queued
+     */
+    protected List<Integer> assertCorrectionFiled(int low, int high) {
         List<Integer> reports = List.of(low, high);
         record FilingState(int earlierMeasurements, List<String> correctedValues, List<Integer> queuedReports) {}
         FilingState state = new TransactionTemplate(transactions).execute(status -> new FilingState(

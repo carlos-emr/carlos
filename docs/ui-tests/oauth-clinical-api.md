@@ -35,6 +35,9 @@ together.
   `/ws/services/eform/instance`, with results checked in `eform_data` and `eform_values`.
   The check rejects a disabled option, then removes IV from the template and verifies that
   an unchanged PUT returns 409. The original still shows IV in the provider’s browser.
+  The template edit also removes the first selected option (blank) from a multi-select
+  and changes the default. After revision, GET must still report a blank first answer
+  and the browser must show both remaining selections without the new default.
   With an active consultation response linked to the form, a revision with only
   `eform.write` returns HTTP 403 and leaves the form and attachment unchanged.
   With both `eform.write` and `consultation.write`, two concurrent PUTs send the
@@ -47,7 +50,8 @@ together.
   in the browser (values, cleared fields, template defaults, and submitted
   markup staying text), and the deleted-eForms list.
 - HL7 lab message listing and malformed-upload rejection. A valid synthetic
-  PATHL7 ORU upload and patient-specific read-after-upload are also tested when
+  PATHL7 ORU upload in the case-sensitive `HL7Messages` / `Message` envelope and
+  patient-specific read-after-upload are also tested when
   `LAB_UPLOAD_DOCUMENT_STORE` points to the running server's `DOCUMENT_DIR`. The runner reads the deployment's
   `CARLOS_PROPERTIES_FILE` (default `/etc/carlos-emr/carlos.properties`) and verifies that
   the configured directory and the writable archive mount identify the same directory before upload.

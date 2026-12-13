@@ -42,10 +42,8 @@ async function workflow(s) {
   h.assert(String(original.demographicNo) === s.patient, 'REST returned another patient');
   const update = {...original};
   for (const key of ['alert', 'nurse', 'resident', 'midwife', 'notes', 'waitingListID', 'waitingListNote']) delete update[key];
-  const program = s.sql.value('SELECT id FROM program ORDER BY id LIMIT 1');
-  h.assert(/^[1-9]\d*$/.test(program), 'No admission program is available');
   const create = {firstName: 'FAKE', lastName: createdName, sex: 'F', dobYear: '2000', dobMonth: '01', dobDay: '01',
-    hcType: s.config.province || 'ON', providerNo: s.provider, admissionProgramId: Number(program),
+    hcType: s.config.province || 'ON', providerNo: s.provider,
     address: {address: '1 Test Street', city: 'Fixture', province: s.config.province || 'ON', postal: 'A1A 1A1'}, extras: []};
   const state = () => JSON.stringify([
     s.sql.rows(`SELECT ${fields.map(field => field[1]).join(',')} FROM demographic WHERE demographic_no=?`, [Number(s.patient)]),

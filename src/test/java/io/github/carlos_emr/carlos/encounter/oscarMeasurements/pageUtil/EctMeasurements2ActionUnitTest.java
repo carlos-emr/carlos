@@ -16,6 +16,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -373,8 +375,8 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         io.github.carlos_emr.carlos.commn.dao.ValidationsDao validationsDao =
                 mock(io.github.carlos_emr.carlos.commn.dao.ValidationsDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.ValidationsDao.class, validationsDao);
-        var saved = mock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class, saved);
+        var saved = mock(MeasurementDao.class);
+        registerMock(MeasurementDao.class, saved);
         io.github.carlos_emr.carlos.commn.model.MeasurementType numericType =
                 new io.github.carlos_emr.carlos.commn.model.MeasurementType();
         numericType.setValidation("14");
@@ -394,10 +396,13 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
         action.execute();
 
-        org.mockito.Mockito.verify(saved).persist(org.mockito.ArgumentMatchers.argThat(
-                (io.github.carlos_emr.carlos.commn.model.Measurement value) ->
-                "ECGT".equals(value.getType()) && Integer.valueOf(123).equals(value.getDemographicId())
-                        && "FAKE sinus rhythm, rate 72 bpm, no acute ST changes".equals(value.getDataField())));
+        verify(validationsDao).find((Object) 14);
+        var readings = org.mockito.ArgumentCaptor.forClass(Measurement.class);
+        verify(saved, times(2)).persist(readings.capture());
+        assertThat(readings.getAllValues()).extracting(Measurement::getType, Measurement::getDemographicId,
+                Measurement::getDataField).containsExactly(
+                org.assertj.core.api.Assertions.tuple("TEMP", 123, "37.1"),
+                org.assertj.core.api.Assertions.tuple("ECGT", 123, "FAKE sinus rhythm, rate 72 bpm, no acute ST changes"));
         // A refused submission answers {"errors":[...]}; a saved one names the patient.
         assertThat(response.getContentAsString()).doesNotContain("errors.numeric")
                 .contains("\"demographicNo\":\"123\"");
