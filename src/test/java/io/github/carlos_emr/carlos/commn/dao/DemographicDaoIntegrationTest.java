@@ -1683,10 +1683,29 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         void shouldBindAllSearchValues_whenInputLooksLikeSql() {
-            for (String mode : List.of("search_name", "search_phone", "search_hin", "search_chart_no", "search_address",
+            for (String mode : List.of("search_name", "search_hin", "search_chart_no", "search_address",
                     "search_dob", "search_demographic_no", "search_band_number", "unknown")) {
                 assertThat(search(mode, "' OR 1=1 --", null, false, 0, 10)).as(mode).isEmpty();
             }
+        }
+
+        @Test
+        void shouldSearchOnlyTheDigits_whenPhoneQueryContainsOtherCharacters() {
+            // The query reduces to 11, which also occurs in some time-based fixture numbers.
+            // Give one patient a known match and another an explicit non-match.
+            first.setPhone("416-555-0112");
+            second.setPhone("416-555-0123");
+            second.setPhone2("416-555-0124");
+            demographicDao.save(first);
+            demographicDao.save(second);
+            hibernateTemplate.flush();
+
+            var literal = search("search_phone", "11", null, false, 0, 100);
+            assertThat(literal).extracting(Demographic::getDemographicNo)
+                    .contains(first.getDemographicNo()).doesNotContain(second.getDemographicNo());
+            assertThat(search("search_phone", "' OR 1=1 --", null, false, 0, 100))
+                    .extracting(Demographic::getDemographicNo)
+                    .containsExactlyElementsOf(literal.stream().map(Demographic::getDemographicNo).toList());
         }
 
         @Test

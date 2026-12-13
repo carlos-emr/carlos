@@ -459,6 +459,33 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             assertThat(note.getValue().getListId()).isEqualTo(7);
         }
 
+        @Test
+        void shouldRefuseUpdate_whenWaitingListEntryDisappeared() {
+            registerMock(WaitingListDao.class, mockWaitingListDao);
+            when(mockWaitingListDao.findByWaitingListIdForUpdate(7)).thenReturn(List.of());
+            var data = payload("PUT");
+            data.setWaitingListID(7);
+            data.setWaitingListNote("FAKE note");
+            try (Response response = request().path("/demographics").invoke("PUT", data)) {
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(response.readEntity(String.class)).contains("WAITING_LIST_ENTRY_NOT_FOUND")
+                        .doesNotContain("FAKE note");
+            }
+            verify(mockDemographicManager, never()).updateDemographic(any(), any());
+        }
+
+        @Test
+        void shouldReturnConflict_whenPatientExtensionNoLongerExists() {
+            doThrow(new io.github.carlos_emr.carlos.managers.DemographicExtensionNotFoundException())
+                    .when(mockDemographicManager).updateDemographic(any(), any());
+            try (Response response = request().path("/demographics").invoke("PUT", payload("PUT"))) {
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(response.readEntity(String.class)).contains("DEMOGRAPHIC_EXTENSION_NOT_FOUND")
+                        .doesNotContain("FAKE");
+            }
+            verify(mockDemographicManager, never()).createDemographic(any(), any(), any());
+        }
+
         @ParameterizedTest
         @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
         void shouldReportOnlyWaitingListLockConflicts_asRetryable(boolean lockConflict) {
