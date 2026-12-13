@@ -110,6 +110,9 @@ public class LabManagerUnitTest extends LabUnitTestBase {
         lenient().when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), any()))
             .thenReturn(true);
 
+        lenient().when(mockPatientLabRoutingDao.findByLabNoAndLabType(anyInt(),
+                org.mockito.ArgumentMatchers.eq(PatientLabRoutingDao.HL7))).thenAnswer(call ->
+                List.of(createTestPatientLabRouting(call.getArgument(0), TEST_DEMO_NO)));
         // Create manager instance
         labManager = new LabManagerImpl();
 
@@ -787,5 +790,13 @@ public class LabManagerUnitTest extends LabUnitTestBase {
             // Then - note: the implementation always calls findByLabIdList, even with empty list
             verify(mockHl7TextInfoDao).findByLabIdList(Collections.emptyList());
         }
+    }
+
+    @Test
+    void shouldRefuseStandaloneLabRead_whenThereIsNoOwner() {
+        when(mockPatientLabRoutingDao.findByLabNoAndLabType(TEST_LAB_ID, PatientLabRoutingDao.HL7)).thenReturn(List.of());
+        assertThatThrownBy(() -> labManager.getHl7Message(mockLoggedInInfo, TEST_LAB_ID))
+                .isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(mockHl7TextMessageDao);
     }
 }

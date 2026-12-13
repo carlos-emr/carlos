@@ -22,7 +22,7 @@ import static org.mockito.Mockito.*;
 @Tag("security")
 class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
     @Mock private InboxManager inbox;
-    @Mock private io.github.carlos_emr.carlos.lab.service.InboxReportAccess access;
+    @Mock private io.github.carlos_emr.carlos.lab.service.InboxReportAccessService access;
 
     @Override protected Object getServiceBean() {
         var service = new InboxService() {
@@ -71,5 +71,32 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
         }
         verify(inbox).getInboxResults(eq(mockLoggedInInfo), argThat(query -> "41".equals(query.getProviderNo())
                 && "41".equals(query.getSearchProviderNo()) && query.getPage() == 0 && query.getPageSize() == 20));
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldFillOnlyTheRequestedLimit_whenTheFirstPageIsRestricted() {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("41");
+        var rows = new java.util.ArrayList<LabResultData>();
+        for (int i = 1; i <= 22; i++) {
+            var item = mock(LabResultData.class);
+            when(item.getSegmentID()).thenReturn(String.valueOf(i));
+            when(item.getLabType()).thenReturn("HL7");
+            when(item.getLabPatientId()).thenReturn("42");
+            rows.add(item);
+        }
+        when(access.canRead(mockLoggedInInfo, 21, "HL7", 42)).thenReturn(true);
+        when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenAnswer(call -> {
+            int pageNumber = call.<InboxManagerQuery>getArgument(1).getPage();
+            assertThat(pageNumber).isIn(0, 2);
+            var page = new InboxManagerResponse();
+            page.setLabdocs(pageNumber == 0 ? rows.subList(0, 20) : rows.subList(20, 22));
+            return page;
+        });
+        try (Response response = request().path("/inbox/mine").query("limit", 1).get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(responseJson(response).path("inbox")).hasSize(1);
+        }
+        verify(access).requireInbox(mockLoggedInInfo);
+        org.mockito.Mockito.verify(access, org.mockito.Mockito.never()).canRead(mockLoggedInInfo, 22, "HL7", 42);
     }
 }

@@ -570,14 +570,14 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"famhx", "medhx", "ongoingconcerns", "othermeds", "reminders", "riskfactors", "allergies", "preventions"})
-    void shouldRejectEveryClinicalSummaryWhenChartAccessAloneIsGranted(String code) {
+    void shouldRejectEveryClinicalSummary_whenChartAccessAloneIsGranted(String code) {
         when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", DEMOGRAPHIC_NO)).thenReturn(true);
         assertThatThrownBy(() -> service.getFullSummmary(DEMOGRAPHIC_NO, code)).isInstanceOf(SecurityException.class);
         springUtilsMock.verify(() -> SpringUtils.getBean(anyString()), org.mockito.Mockito.never());
     }
 
     @Test
-    void shouldRequirePatientAccessBeforeLoadingAnySummarySection() {
+    void shouldRequirePatientAccess_beforeLoadingAnySummarySection() {
         when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", DEMOGRAPHIC_NO)).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
         assertThatThrownBy(() -> service.getFamilyHistory(DEMOGRAPHIC_NO)).isInstanceOf(jakarta.ws.rs.ForbiddenException.class);

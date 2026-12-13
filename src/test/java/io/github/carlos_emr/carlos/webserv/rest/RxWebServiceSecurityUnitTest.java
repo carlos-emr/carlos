@@ -132,7 +132,7 @@ class RxWebServiceSecurityUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseRecordingPrintWithReadOnlyAccess() {
+    void shouldRefuseRecordingPrint_withReadOnlyAccess() {
         when(service.securityInfoManager.hasPrivilege(info, "_rx", "r", 42)).thenReturn(true);
         assertThatThrownBy(() -> service.recordPrescriptionPrint(7)).isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
         verify(service.prescriptionManager, never()).print(any(), anyInt());

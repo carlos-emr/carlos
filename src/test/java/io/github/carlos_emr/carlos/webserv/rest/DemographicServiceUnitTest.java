@@ -239,7 +239,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldEnforceRecordRestrictionsEvenWhenNoOptionalCategoriesAreIncluded() {
+        void shouldEnforceRecordRestrictions_evenWhenNoOptionalCategoriesAreIncluded() {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", 42)).thenReturn(true);
             when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(false);
             assertClinicalAuthorizationDenied(List.of());

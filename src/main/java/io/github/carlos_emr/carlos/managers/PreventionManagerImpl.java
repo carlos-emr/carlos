@@ -266,7 +266,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
         if (demographicNo == null || demographicNo <= 0
                 || !securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", SecurityInfoManager.READ, demographicNo)
                 || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
-            throw new RuntimeException("missing required sec object (_prevention)");
+            throw new SecurityException("missing required sec object (_prevention)");
         }
 
         List<Prevention> results = preventionDao.findUniqueByDemographicId(demographicNo);

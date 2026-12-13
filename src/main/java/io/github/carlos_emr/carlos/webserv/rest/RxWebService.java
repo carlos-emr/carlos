@@ -921,7 +921,7 @@ public class RxWebService extends AbstractServiceImpl {
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
                 info, securityInfoManager, "_rx", "w", patient);
         prescriptionManager.print(info, scriptNo);
-        return prescriptionConverter.getAsTransferObject(info, requirePrescription(info, scriptNo, patient));
+        return prescriptionConverter.getAsTransferObject(info, prescription);
     }
 
     @Path("/favorites")

@@ -211,6 +211,8 @@ public class ConsultationManagerImpl implements ConsultationManager {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public VisiblePage<ConsultationRequestSearchResult> searchPage(LoggedInInfo actor, ConsultationRequestSearchFilter filter) {
         checkPrivilege(actor, SecurityInfoManager.READ);
         var visible = visibility(actor, consultationRequestDao.countsByPatient(filter));
@@ -243,6 +245,8 @@ public class ConsultationManagerImpl implements ConsultationManager {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public VisiblePage<ConsultationResponseSearchResult> searchPage(LoggedInInfo actor, ConsultationResponseSearchFilter filter) {
         checkPrivilege(actor, SecurityInfoManager.READ);
         var visible = visibility(actor, consultationResponseDao.countsByPatient(filter));

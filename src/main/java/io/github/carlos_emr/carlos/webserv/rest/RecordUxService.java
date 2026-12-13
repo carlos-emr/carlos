@@ -379,15 +379,17 @@ public class RecordUxService extends AbstractServiceImpl {
             case "allergies" -> List.of("_allergy");
             case "preventions" -> List.of("_prevention");
             case "meds" -> List.of("_rx");
-            case "assessments", "outgoing" -> List.of("_form", "_eform");
-            case "incoming" -> List.of("_lab", "_edoc");
-            case "dssupport" -> List.of("_form");
+            case "assessments", "outgoing" -> List.of("_eform");
+            case "incoming" -> List.of("_lab", "_edoc", "_newCasemgmt.labResult", "_newCasemgmt.documents");
+            case "dssupport" -> List.of("_newCasemgmt.decisionSupportAlerts");
             case "ongoingconcerns" -> List.of("_casemgmt.notes", "_newCasemgmt.DxRegistry");
             case "othermeds" -> List.of("_casemgmt.notes", "_newCasemgmt.otherMeds");
             case "medhx" -> List.of("_casemgmt.notes", "_newCasemgmt.medicalHistory");
             case "famhx", "socfamhx" -> List.of("_casemgmt.notes", "_newCasemgmt.familyHistory");
             case "riskfactors" -> List.of("_casemgmt.notes", "_newCasemgmt.riskFactors");
-            default -> List.of("_casemgmt.notes");
+            // The supported security catalogue has no separate social-history or reminder object.
+            case "reminders", "sochx" -> List.of("_casemgmt.notes");
+            default -> throw new jakarta.ws.rs.BadRequestException("Unknown summary");
         };
         for (String module : required) {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, module, "r", demographicNo.toString())) {

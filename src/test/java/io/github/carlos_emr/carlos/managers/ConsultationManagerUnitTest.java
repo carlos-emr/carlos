@@ -1993,7 +1993,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExcludeRestrictedPatientsFromBothConsultationSearches() {
+    void shouldExcludeRestrictedPatients_fromBothConsultationSearches() {
         var requestFilter = new ConsultationRequestSearchFilter();
         var responseFilter = new ConsultationResponseSearchFilter();
         when(mockConsultRequestDao.search(requestFilter))

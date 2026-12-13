@@ -183,9 +183,12 @@ public class LabManagerImpl implements LabManager {
     private void requireLabRead(LoggedInInfo loggedInInfo, Integer segmentId) {
         checkPrivilege(loggedInInfo, "r", null);
         if (segmentId == null || segmentId <= 0) throw new SecurityException("Invalid lab identifier");
-        for (PatientLabRouting owner : patientLabRoutingDao.findByLabNoAndLabType(segmentId, PatientLabRoutingDao.HL7)) {
+        var owners = patientLabRoutingDao.findByLabNoAndLabType(segmentId, PatientLabRoutingDao.HL7);
+        if (owners.isEmpty()) throw new SecurityException("Lab is not linked to a patient");
+        for (PatientLabRouting owner : owners) {
             Integer patient = owner.getDemographicNo();
-            if (patient != null && patient > 0) checkPrivilege(loggedInInfo, "r", patient);
+            if (patient == null || patient <= 0) throw new SecurityException("Lab is not linked to a patient");
+            checkPrivilege(loggedInInfo, "r", patient);
         }
     }
 
