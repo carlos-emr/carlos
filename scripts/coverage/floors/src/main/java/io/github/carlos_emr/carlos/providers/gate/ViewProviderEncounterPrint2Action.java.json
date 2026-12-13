@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderEncounterPrint2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 1,
+    "sourceBlob": "f90558a0d14944e495e0c86f5c119642238dac6f"
+  },
+  "evidenceSha256": "2ef0e439238b8853fb10b18e5174527f0f937b26c4ba1747a64c9c577b1db397"
+}
