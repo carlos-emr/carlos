@@ -1971,6 +1971,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet p.o. for high blood pressure twice daily for 7 days | BID | 14",
             "Take 1 tablet to control BP daily for 7 days | OD | 7",
             "Take 1 tablet for your high blood pressure daily for 7 days | OD | 7",
+            "For high blood pressure daily | OD | 0",
             "Take 1 tablet for elevated BP twice daily for 7 days | BID | 14",
             "Take 1 tablet to control your blood pressure twice daily for 7 days | BID | 14",
             "Take 1 tablet for low BP OD for 7 days | OD | 7",

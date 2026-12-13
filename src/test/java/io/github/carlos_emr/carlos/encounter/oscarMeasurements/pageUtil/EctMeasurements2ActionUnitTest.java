@@ -16,6 +16,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -394,9 +396,9 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
         action.execute();
 
-        org.mockito.Mockito.verify(validationsDao).find((Object) 14);
+        verify(validationsDao).find((Object) 14);
         var readings = org.mockito.ArgumentCaptor.forClass(Measurement.class);
-        org.mockito.Mockito.verify(saved, org.mockito.Mockito.times(2)).persist(readings.capture());
+        verify(saved, times(2)).persist(readings.capture());
         assertThat(readings.getAllValues()).extracting(Measurement::getType, Measurement::getDemographicId,
                 Measurement::getDataField).containsExactly(
                 org.assertj.core.api.Assertions.tuple("TEMP", 123, "37.1"),

@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
@@ -260,7 +261,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
                 creates++;
             }
             assertThat(creates).isEqualTo(2);
-            verify(mockDemographicManager, org.mockito.Mockito.times(creates)).createDemographic(any(), any(), eq(null));
+            verify(mockDemographicManager, times(creates)).createDemographic(any(), any(), eq(null));
         }
 
         @Test

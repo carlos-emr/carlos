@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -114,12 +115,11 @@ class StoredLabUploadIntegrationTest extends ConcurrentLabUploadTestBase {
             if (((Number) entityManager.createNativeQuery(sql).getSingleResult()).longValue() > 0) {
                 return;
             }
-            try {
-                // InnoDB refreshes this information at most ten times per second.
-                Thread.sleep(150);
-            } catch (InterruptedException interrupted) {
+            // InnoDB refreshes this information at most ten times per second.
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(150));
+            if (Thread.interrupted()) {
                 Thread.currentThread().interrupt();
-                throw new AssertionError("Interrupted observing the filing lock", interrupted);
+                throw new AssertionError("Interrupted observing the filing lock");
             }
         }
         throw new AssertionError("No original filing was seen waiting for the correction lock");
