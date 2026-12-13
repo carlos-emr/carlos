@@ -149,53 +149,115 @@ public final class EFormProseCarrier {
                               Map<String, List<String>> submittedValues,
                               String[] carried, String nonce)
             throws InvalidCarriedProseException {
-        if (carried == null || carried.length == 0) {
-            return 0;
-        }
         if (fieldNames.size() != fieldValues.size()) {
             throw new InvalidCarriedProseException("field name and value lists differ in size");
         }
+        if (carried == null || carried.length == 0) {
+            rejectUncarriedReferences(fieldValues, submittedValues, nonce);
+            return 0;
+        }
         requireValidCarrier(carried, nonce);
         String bound = REFERENCE_PREFIX + nonce + ":";
+        int restored = restoreFieldValues(fieldNames, fieldValues, carried, bound);
+        restoreSubmittedValues(submittedValues, carried, bound);
+        return restored;
+    }
+
+    private static void rejectUncarriedReferences(List<String> fieldValues,
+                                                  Map<String, List<String>> submittedValues,
+                                                  String nonce)
+            throws InvalidCarriedProseException {
+        if (nonce != null && !nonce.isEmpty()) {
+            throw new InvalidCarriedProseException("prose carrier nonce supplied without carried values");
+        }
+        for (String value : fieldValues) {
+            if (isProseReference(value)) {
+                throw new InvalidCarriedProseException("prose carrier reference missing carried values");
+            }
+        }
+        if (submittedValues == null) {
+            return;
+        }
+        for (List<String> values : submittedValues.values()) {
+            rejectUncarriedValueList(values);
+        }
+    }
+
+    private static void rejectUncarriedValueList(List<String> values) throws InvalidCarriedProseException {
+        if (values == null) {
+            return;
+        }
+        for (String value : values) {
+            if (isProseReference(value)) {
+                throw new InvalidCarriedProseException("prose carrier reference missing carried values");
+            }
+        }
+    }
+
+    private static int restoreFieldValues(List<String> fieldNames, List<String> fieldValues,
+                                          String[] carried, String bound)
+            throws InvalidCarriedProseException {
         int restored = 0;
         for (int i = 0; i < fieldValues.size(); i++) {
             String value = fieldValues.get(i);
-            if (value == null || !value.startsWith(bound)) {
+            if (!isProseReference(value)) {
                 continue;
             }
-            String fieldName = fieldNames.get(i);
-            if (isReservedParameter(fieldName)) {
-                throw new InvalidCarriedProseException("reserved parameter cannot carry prose reference");
-            }
-            fieldValues.set(i, resolveReference(value.substring(bound.length()), carried));
+            fieldValues.set(i, resolveBoundReference(fieldNames.get(i), value, carried, bound));
             restored++;
         }
-        if (submittedValues != null && !submittedValues.isEmpty()) {
-            for (Map.Entry<String, List<String>> entry : submittedValues.entrySet()) {
-                List<String> values = entry.getValue();
-                if (values == null) {
-                    continue;
-                }
-                List<String> updated = null;
-                for (int i = 0; i < values.size(); i++) {
-                    String value = values.get(i);
-                    if (value == null || !value.startsWith(bound)) {
-                        continue;
-                    }
-                    if (isReservedParameter(entry.getKey())) {
-                        throw new InvalidCarriedProseException("reserved parameter cannot carry prose reference");
-                    }
-                    if (updated == null) {
-                        updated = new ArrayList<>(values);
-                    }
-                    updated.set(i, resolveReference(value.substring(bound.length()), carried));
-                }
-                if (updated != null) {
-                    entry.setValue(List.copyOf(updated));
-                }
+        return restored;
+    }
+
+    private static void restoreSubmittedValues(Map<String, List<String>> submittedValues,
+                                               String[] carried, String bound)
+            throws InvalidCarriedProseException {
+        if (submittedValues == null) {
+            return;
+        }
+        for (Map.Entry<String, List<String>> entry : submittedValues.entrySet()) {
+            List<String> values = entry.getValue();
+            if (values == null) {
+                continue;
+            }
+            List<String> updated = restoreValueList(entry.getKey(), values, carried, bound);
+            if (updated != null) {
+                entry.setValue(updated);
             }
         }
-        return restored;
+    }
+
+    private static List<String> restoreValueList(String fieldName, List<String> values,
+                                                 String[] carried, String bound)
+            throws InvalidCarriedProseException {
+        List<String> updated = null;
+        for (int i = 0; i < values.size(); i++) {
+            String value = values.get(i);
+            if (!isProseReference(value)) {
+                continue;
+            }
+            if (updated == null) {
+                updated = new ArrayList<>(values);
+            }
+            updated.set(i, resolveBoundReference(fieldName, value, carried, bound));
+        }
+        return updated == null ? null : List.copyOf(updated);
+    }
+
+    private static boolean isProseReference(String value) {
+        return value != null && value.startsWith(REFERENCE_PREFIX);
+    }
+
+    private static String resolveBoundReference(String fieldName, String value,
+                                                String[] carried, String bound)
+            throws InvalidCarriedProseException {
+        if (!value.startsWith(bound)) {
+            throw new InvalidCarriedProseException("prose carrier reference nonce mismatch");
+        }
+        if (isReservedParameter(fieldName)) {
+            throw new InvalidCarriedProseException("reserved parameter cannot carry prose reference");
+        }
+        return resolveReference(value.substring(bound.length()), carried);
     }
 
     private static void requireValidCarrier(String[] carried, String nonce) throws InvalidCarriedProseException {

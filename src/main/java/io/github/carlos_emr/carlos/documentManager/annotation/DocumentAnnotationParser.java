@@ -328,7 +328,7 @@ public class DocumentAnnotationParser {
         double value;
         try {
             value = Double.parseDouble(encoded.substring(start, end));
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             throw new IllegalArgumentException("A freehand point is not an [x, y] pair.");
         }
         if (!Double.isFinite(value) || value < 0d || value > 1d) {
