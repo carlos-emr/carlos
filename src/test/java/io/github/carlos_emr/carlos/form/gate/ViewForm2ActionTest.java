@@ -86,6 +86,7 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
                 .thenReturn(mockLoggedInInfo);
 
         when(mockRequest.getServletContext()).thenReturn(mockServletContext);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
         when(mockRequest.getParameter("demographic_no")).thenReturn("123");
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123")))
                 .thenReturn(true);

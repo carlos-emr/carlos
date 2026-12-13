@@ -199,6 +199,8 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
 
         mockRequest.setParameter("efmfid", "1");
         mockRequest.setParameter("efmdemographic_no", "123");
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), eq("123"))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(Integer.valueOf("123")))).thenReturn(true);
         mockRequest.setParameter(EFormSubmissionGuard.PARAMETER,
                 EFormSubmissionGuard.issue(mockRequest.getSession(), "1", "123"));
     }
