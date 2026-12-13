@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b93de486957bee91452f272df81f21f8c590a74d",
+  "comparisonSha256": "6aacde0b7ecdb91cf2168145e06d6439217288f068ca464f07aa4e00473510ec",
+  "baselineCommit": "ff55117d45376692524258b6a0832cdcb9cedcea",
+  "baselineSourceTree": "b93de486957bee91452f272df81f21f8c590a74d",
+  "baselineReportSha256": "603b539e0d9fca754a36a14ac7afa531b8cdbfc398ac6c0202ad50fe963499cc",
+  "baselineLane": "Focused lab filing, review, patient-match, HL7 handler and lab display checks (unit and H2 integration). Temurin 25.0.5+8, JaCoCo 0.8.16, one Surefire fork. The complete release lane is separate.",
+  "baselineTestCounts": {
+    "tests": 1191,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestRunCommit": "ff55117d45376692524258b6a0832cdcb9cedcea",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted Surefire manifest, one <sha256>  <filename> line per report",
+  "baselineTestReportsSha256": "97503ee0f34cf09cf3321bb9bdc5b26b6a2b1505198d50e8c583dd8eba528aa1",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 100.0,
+      "instructions": 98.72,
+      "branches": 94.33,
+      "missedLines": [],
+      "missedBranchLines": [
+        238,
+        645,
+        650,
+        653,
+        654,
+        657,
+        659,
+        669,
+        689,
+        693,
+        697,
+        699,
+        704,
+        743
+      ],
+      "executableLines": 258,
+      "sourceBlob": "e92abef9633311ba010ea0c62b48fda191d98d04"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}
