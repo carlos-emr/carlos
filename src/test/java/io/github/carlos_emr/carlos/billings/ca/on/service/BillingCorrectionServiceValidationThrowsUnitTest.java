@@ -106,7 +106,7 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
     private BillingCorrectionService newService() {
         return new BillingCorrectionService(
                 bPaymentDao, bCh1Dao, billExtDao, billingPaymentTypeDao,
-                billRepoDao, providerDao, billingServiceDao);
+                billRepoDao, providerDao, billingServiceDao, org.mockito.Mockito.mock(BillingCorrectionAccess.class));
     }
 
     @BeforeEach
@@ -189,6 +189,7 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
         BillingONCHeader1 bill = new BillingONCHeader1();
         when(bCh1Dao.findForUpdate(Integer.valueOf(42))).thenReturn(bill);
         when(bCh1Dao.findWithItems(Integer.valueOf(42))).thenReturn(bill);
+        mockRequest.setParameter("correctionVersion", BillingOnCorrectionVersion.of(bill, null, null, null));
 
         assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, mockRequest))
                 .isInstanceOf(BillingValidationException.class)

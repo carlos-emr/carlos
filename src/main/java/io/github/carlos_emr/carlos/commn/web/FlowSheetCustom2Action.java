@@ -666,7 +666,10 @@ public class FlowSheetCustom2Action extends ActionSupport {
         if (cust != null) {
             String currentProviderNo = "clinic".equals(scope) ? "" : loggedInInfo.getLoggedInProviderNo();
 
-            // Check if trying to archive a customization from a higher scope
+            if (flowsheet == null || !flowsheet.equals(cust.getFlowsheet())) {
+                throw new SecurityException("Customization does not belong to this flowsheet");
+            }
+            // Scope and ownership are determined by the stored customization.
             CascadeCheckResult canArchive = flowSheetCustomizationService.checkCanArchive(
                 cust, scope, currentProviderNo, demographicNo);
 
@@ -679,6 +682,12 @@ public class FlowSheetCustom2Action extends ActionSupport {
                 return ERROR;
             }
 
+            String storedScope = flowSheetCustomizationService.getScopeLevelName(cust);
+            flowSheetCustomizationService.validateScopePermission(loggedInInfo, storedScope);
+            if ("patient".equals(storedScope)) {
+                io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                        securityInfoManager, loggedInInfo, cust.getDemographicNo(), "_demographic", "w");
+            }
             cust.setArchived(true);
             cust.setArchivedDate(new Date());
             flowSheetCustomizationDao.merge(cust);

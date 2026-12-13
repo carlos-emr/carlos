@@ -220,6 +220,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("demographicNo", "123");
             mockRequest.setParameter("waitingListNote", "Needs evening slot");
             mockRequest.setParameter("onListSince", "2026-04-14");
+            grantRowWrite(123, true);
             when(mockWaitingListAvailability.isSelectable(providerPreference, 7)).thenReturn(true);
 
             String result = new WLAdd2WaitingList2Action().execute();
@@ -242,6 +243,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("demographicNo", "123");
             mockRequest.setParameter("waitingListNote", "Needs evening slot");
             mockRequest.setParameter("onListSince", "2026-04-14");
+            grantRowWrite(123, true);
             when(mockWaitingListAvailability.isSelectable(providerPreference, 7)).thenReturn(false);
 
             String result = new WLAdd2WaitingList2Action().execute();
@@ -330,11 +332,40 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldRefuseLockedPatientBeforeCheckingAvailabilityOrChangingEitherList() throws Exception {
+            mockRequest.setMethod("POST");
+            mockRequest.setParameter("listId", "9");
+            mockRequest.setParameter("demographicNo", "42");
+            grantRowWrite(42, false);
+            assertThat(new WLRemoveFromWaitingList2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(403);
+            mockResponse = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+            assertThat(new WLAdd2WaitingList2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(403);
+            waitingListUtilMock.verifyNoInteractions();
+        }
+
+        @Test
+        void shouldRefuseRemovalWhenListIsNoLongerAvailable() throws Exception {
+            mockRequest.setMethod("POST");
+            mockRequest.setParameter("listId", "9");
+            mockRequest.setParameter("demographicNo", "42");
+            grantRowWrite(42, true);
+            assertThat(new WLRemoveFromWaitingList2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(409);
+            waitingListUtilMock.verifyNoInteractions();
+        }
+
+        @Test
         @DisplayName("should remove from waiting list when valid POST")
         void shouldRemoveFromWaitingList_whenValidPost() throws Exception {
             mockRequest.setMethod("POST");
             mockRequest.setParameter("listId", "9");
             mockRequest.setParameter("demographicNo", "321");
+            grantRowWrite(321, true);
+            mockRequest.getSession().setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, providerPreference);
+            when(mockWaitingListAvailability.isSelectable(providerPreference, 9)).thenReturn(true);
 
             String result = new WLRemoveFromWaitingList2Action().execute();
 

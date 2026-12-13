@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,9 +36,9 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingMultisiteContext;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModel;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccess;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnRaService;
-import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
@@ -49,11 +48,9 @@ import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.RaDetail;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
-import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -89,9 +86,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
 @org.springframework.stereotype.Service
 public class BillingOnCorrectionViewModelAssembler {
 
-    private final SecurityInfoManager securityInfoManager;
+    private final BillingCorrectionAccess correctionAccess;
     private final ProviderDao providerDao;
-    private final ProviderSiteDao providerSiteDao;
     private final SiteDao siteDao;
     private final BillingONCHeader1Dao bCh1Dao;
     private final RaDetailDao raDetailDao;
@@ -110,9 +106,8 @@ public class BillingOnCorrectionViewModelAssembler {
                                      BillingOnLookupService lookupService,
                                      BillingOnRaService raService,
                                      BillingOnCorrectionRenderComposer renderContextComposer) {
-        this.securityInfoManager = securityInfoManager;
+        this.correctionAccess = new BillingCorrectionAccess(securityInfoManager, providerDao, providerSiteDao, siteDao);
         this.providerDao = providerDao;
-        this.providerSiteDao = providerSiteDao;
         this.siteDao = siteDao;
         this.bCh1Dao = bCh1Dao;
         this.raDetailDao = raDetailDao;
@@ -128,49 +123,13 @@ public class BillingOnCorrectionViewModelAssembler {
      * present on the request, the bill-record fields too.
      */
     public BillingOnCorrectionViewModel assemble(HttpServletRequest request, LoggedInInfo loggedInInfo) {
-        String providerNo = loggedInInfo != null && loggedInInfo.getLoggedInProviderNo() != null
-                ? loggedInInfo.getLoggedInProviderNo()
-                : "";
-
-        Provider userProvider = providerNo.isEmpty() ? null : providerDao.getProvider(providerNo);
-
-        boolean siteAccessPrivacy = SiteChoice.isSiteAccessRestricted(securityInfoManager, loggedInInfo);
-        boolean teamAccessPrivacy = loggedInInfo != null
-                && securityInfoManager.hasPrivilege(loggedInInfo, "_team_access_privacy", "r", null);
-        boolean teamBillingOnly = loggedInInfo != null
-                && securityInfoManager.hasPrivilege(loggedInInfo, "_team_billing_only", "r", null);
-
-        Set<String> providerAccessList = new HashSet<>();
-        if (siteAccessPrivacy) {
-            // Expand to every provider that shares a site with the logged-in
-            // user: first resolve the user's site memberships, then for each
-            // site pull every provider attached to it. The earlier shape only
-            // looped findByProviderNo(providerNo), which re-added the user
-            // themselves and silently hid bills from co-located providers.
-            for (ProviderSite userSite : providerSiteDao.findByProviderNo(providerNo)) {
-                int siteId = userSite.getId().getSiteId();
-                for (ProviderSite siteMember : providerSiteDao.findBySiteId(siteId)) {
-                    providerAccessList.add(siteMember.getId().getProviderNo());
-                }
-            }
-        }
-        if (teamAccessPrivacy && userProvider != null) {
-            for (Provider p : providerDao.getBillableProvidersOnTeam(userProvider)) {
-                providerAccessList.add(p.getProviderNo());
-            }
-        } else if (teamBillingOnly && !siteAccessPrivacy) {
-            for (Provider p : providerDao.getCurrentTeamProviders(providerNo)) {
-                providerAccessList.add(p.getProviderNo());
-            }
-        }
-
-        boolean multisites = IsPropertiesOn.isMultisitesEnable();
-        List<String> mgrSites = new ArrayList<>();
-        if (multisites) {
-            for (Site s : siteDao.getActiveSitesByProviderNo(providerNo)) {
-                mgrSites.add(s.getName());
-            }
-        }
+        BillingCorrectionAccess.Scope access = correctionAccess.resolve(loggedInInfo);
+        String providerNo = access.providerNo();
+        Provider userProvider = access.userProvider();
+        boolean siteAccessPrivacy = access.siteAccessPrivacy();
+        boolean teamAccessPrivacy = access.teamAccessPrivacy();
+        boolean teamBillingOnly = access.teamBillingOnly();
+        boolean multisites = access.multisites();
 
         BillingOnCorrectionViewModel.Builder builder = BillingOnCorrectionViewModel.builder()
                 .userProviderNo(providerNo)
@@ -180,11 +139,10 @@ public class BillingOnCorrectionViewModelAssembler {
                 .teamAccessPrivacy(teamAccessPrivacy)
                 .teamBillingOnly(teamBillingOnly)
                 .multisites(multisites)
-                .providerAccessList(providerAccessList)
-                .mgrSites(mgrSites);
+                .providerAccessList(access.providerAccessList())
+                .mgrSites(access.mgrSites());
 
-        BillRecordContext billCtx = loadBillRecord(loggedInInfo, request, builder, providerAccessList, mgrSites,
-                siteAccessPrivacy || teamAccessPrivacy || teamBillingOnly, multisites);
+        BillRecordContext billCtx = loadBillRecord(loggedInInfo, request, builder, access);
 
         if (renderContextComposer != null) {
             renderContextComposer.compose(builder, request, loggedInInfo,
@@ -331,10 +289,8 @@ public class BillingOnCorrectionViewModelAssembler {
     private BillRecordContext loadBillRecord(LoggedInInfo loggedInInfo,
                                              HttpServletRequest request,
                                              BillingOnCorrectionViewModel.Builder b,
-                                             Set<String> providerAccessList,
-                                             List<String> mgrSites,
-                                             boolean restrictProviders,
-                                             boolean multisites) {
+                                             BillingCorrectionAccess.Scope access) {
+
         String billNoParam = request.getParameter("billing_no");
         String claimNoParam = request.getParameter("claim_no");
         if (claimNoParam != null && claimNoParam.equals("null")) {
@@ -381,13 +337,7 @@ public class BillingOnCorrectionViewModelAssembler {
         b.clinicSite(clinicSite);
 
         // Multisite / team-billing access guard
-        boolean multiSiteProvider = true;
-        if (restrictProviders && !providerAccessList.contains(bCh1.getProviderNo())) {
-            multiSiteProvider = false;
-        }
-        if (multisites && !mgrSites.contains(clinicSite)) {
-            multiSiteProvider = false;
-        }
+        boolean multiSiteProvider = access.permits(bCh1.getProviderNo(), clinicSite);
         b.multiSiteProvider(multiSiteProvider);
         b.manReview(bCh1.getManReview() == null ? "" : bCh1.getManReview());
 

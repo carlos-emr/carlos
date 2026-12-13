@@ -31,6 +31,7 @@ import org.apache.struts2.ServletActionContext;
 import org.owasp.encoder.Encode;
 
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
@@ -83,6 +84,12 @@ public final class WLAdd2WaitingList2Action extends ActionSupport {
             return NONE;
         }
 
+        if (ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+                .filterAllowedDemographics(loggedInInfo, java.util.List.of(Integer.valueOf(demographicNo)),
+                        "_demographic", SecurityInfoManager.WRITE).isEmpty()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
+        }
         ProviderPreference providerPreference = (ProviderPreference) request.getSession()
                 .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
         if (!SpringUtils.getBean(WaitingListAvailabilityService.class)

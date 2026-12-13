@@ -1,0 +1,109 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+package io.github.carlos_emr.carlos.billings.ca.on.service;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
+import io.github.carlos_emr.carlos.commn.SiteChoice;
+import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.ProviderSite;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Site;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.springframework.stereotype.Component;
+
+/** Resolves the same site and team restrictions for correction display and locked writes. */
+@Component
+public class BillingCorrectionAccess {
+    private final SecurityInfoManager securityInfoManager;
+    private final ProviderDao providerDao;
+    private final ProviderSiteDao providerSiteDao;
+    private final SiteDao siteDao;
+
+    /** Uses the active memberships of the signed-in provider. */
+    public BillingCorrectionAccess(SecurityInfoManager securityInfoManager, ProviderDao providerDao,
+                                   ProviderSiteDao providerSiteDao, SiteDao siteDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.providerDao = providerDao;
+        this.providerSiteDao = providerSiteDao;
+        this.siteDao = siteDao;
+    }
+
+    /** Snapshot for a single display or write. */
+    public record Scope(String providerNo, Provider userProvider, boolean siteAccessPrivacy,
+                        boolean teamAccessPrivacy, boolean teamBillingOnly, boolean multisites,
+                        Set<String> providerAccessList, List<String> mgrSites) {
+        /** The site restriction applies in addition to any provider restrictions. */
+        public boolean permits(String provider, String clinic) {
+            return providerNo != null && !providerNo.isBlank()
+                    && (!(siteAccessPrivacy || teamAccessPrivacy || teamBillingOnly)
+                        || providerAccessList.contains(provider))
+                    && (!multisites || mgrSites.contains(clinic == null ? "" : clinic));
+        }
+    }
+
+    /** Resolve access once per operation, including all providers sharing a site. */
+    public Scope resolve(LoggedInInfo loggedInInfo) {
+        String providerNo = loggedInInfo != null && loggedInInfo.getLoggedInProviderNo() != null
+                ? loggedInInfo.getLoggedInProviderNo()
+                : "";
+
+        Provider userProvider = providerNo.isEmpty() ? null : providerDao.getProvider(providerNo);
+
+        boolean siteAccessPrivacy = SiteChoice.isSiteAccessRestricted(securityInfoManager, loggedInInfo);
+        boolean teamAccessPrivacy = loggedInInfo != null
+                && securityInfoManager.hasPrivilege(loggedInInfo, "_team_access_privacy", "r", null);
+        boolean teamBillingOnly = loggedInInfo != null
+                && securityInfoManager.hasPrivilege(loggedInInfo, "_team_billing_only", "r", null);
+
+        Set<String> providerAccessList = new HashSet<>();
+        if (siteAccessPrivacy) {
+            // Expand to every provider that shares a site with the logged-in
+            // user: first resolve the user's site memberships, then for each
+            // site pull every provider attached to it. The earlier shape only
+            // looped findByProviderNo(providerNo), which re-added the user
+            // themselves and silently hid bills from co-located providers.
+            for (ProviderSite userSite : providerSiteDao.findByProviderNo(providerNo)) {
+                int siteId = userSite.getId().getSiteId();
+                for (ProviderSite siteMember : providerSiteDao.findBySiteId(siteId)) {
+                    providerAccessList.add(siteMember.getId().getProviderNo());
+                }
+            }
+        }
+        if (teamAccessPrivacy && userProvider != null) {
+            for (Provider p : providerDao.getBillableProvidersOnTeam(userProvider)) {
+                providerAccessList.add(p.getProviderNo());
+            }
+        } else if (teamBillingOnly && !siteAccessPrivacy) {
+            for (Provider p : providerDao.getCurrentTeamProviders(providerNo)) {
+                providerAccessList.add(p.getProviderNo());
+            }
+        }
+
+        boolean multisites = IsPropertiesOn.isMultisitesEnable();
+        List<String> mgrSites = new ArrayList<>();
+        if (multisites) {
+            for (Site s : siteDao.getActiveSitesByProviderNo(providerNo)) {
+                mgrSites.add(s.getName());
+            }
+        }
+
+        return new Scope(providerNo, userProvider, siteAccessPrivacy, teamAccessPrivacy, teamBillingOnly,
+                multisites, providerAccessList, mgrSites);
+    }
+
+    /** Reject an inaccessible invoice or a move outside the operator's permissions. */
+    public void require(LoggedInInfo actor, BillingONCHeader1 header, String targetProvider, String targetClinic) {
+        Scope scope = resolve(actor);
+        if (!scope.permits(header.getProviderNo(), header.getClinic())
+                || !scope.permits(targetProvider, targetClinic)) {
+            throw new SecurityException("Invoice outside billing access");
+        }
+    }
+}
