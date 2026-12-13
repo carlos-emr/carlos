@@ -237,8 +237,21 @@ def run(args):
         p.goto(
             base + "/oauth2/authorize?" + urlencode(auth), wait_until="domcontentloaded"
         )
+        # A second signed-out request shares the cookie but must not replace the first
+        # tab's scopes or callback state when the first finishes login and MFA.
+        other_tab = p.context.new_page()
+        other_tab.goto(
+            base + "/oauth2/authorize?"
+            + urlencode(dict(auth, state=secrets.token_urlsafe(24), scope="profile.read")),
+            wait_until="domcontentloaded",
+        )
+        first_id = p.locator("[name=mobileRequest]").input_value()
+        second_id = other_tab.locator("[name=mobileRequest]").input_value()
+        assert first_id and second_id and first_id != second_id
         login(p)
         assert p.locator("[value=approve]").is_visible()
+        assert p.locator("[name=request]").input_value() == first_id
+        other_tab.close()
         p.locator("[value=approve]").click()
         p.wait_for_url(lambda u: urlsplit(u).path == "/callback", timeout=25000)
         cb = callback[-1]

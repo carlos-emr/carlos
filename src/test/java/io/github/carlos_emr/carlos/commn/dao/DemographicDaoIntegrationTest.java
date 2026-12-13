@@ -1407,6 +1407,9 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
 
         @BeforeEach
         void preparePatients() {
+            // The phone search extracts the two digits in the literal-value test. A
+            // generated phone containing that sequence is a legitimate substring match.
+            uniquePrefix = uniquePrefix.replace("11", "18");
             first = createDemographic("Same", uniquePrefix, "ON", uniquePrefix + "P1", "AC");
             second = createDemographic("Same", uniquePrefix, "ON", uniquePrefix + "P2", "AC");
             inactive = createDemographic("Zulu", uniquePrefix, "ON", uniquePrefix + "P3", "IN");
