@@ -175,7 +175,12 @@ test('the completion JSP encodes each request attribute once in JavaScript conte
 
 test('the form popup waits for appended scripts before updating and closing once', () => {
   const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form/formSaveAndExit.jsp'), 'utf8');
-  const script = jsp.match(/<script>([\s\S]+?)<\/script>/)[1]
+  const openTag = '<script>';
+  const closeTag = '</script>';
+  const start = jsp.indexOf(openTag);
+  const end = jsp.indexOf(closeTag, start + openTag.length);
+  assert.ok(start >= 0 && end > start, 'expected inline script block in formSaveAndExit.jsp');
+  const script = jsp.slice(start + openTag.length, end)
     .replace('${carlos:forJavaScript(requestScope.demographicNo)}', '123')
     .replace('${carlos:forJavaScript(requestScope.diagnosisVT)}', 'See Vascular Tracker Template');
   const f = fixture();
