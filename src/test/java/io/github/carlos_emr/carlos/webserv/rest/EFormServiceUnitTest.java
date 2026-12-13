@@ -158,7 +158,7 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         saved.setFormId(7);
         saved.setDemographicId(123);
         saved.setCurrent(true);
-        when(instances.create(loggedInInfo, 7, 123, null, null, "", true)).thenReturn(saved);
+        when(instances.create(loggedInInfo, 7, 123, null, null, "", (java.util.Set<String>) null)).thenReturn(saved);
 
         try (var chain = mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
             if (hasMessage) {
@@ -169,7 +169,7 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
 
             assertThat(result.getFdid()).isEqualTo(81);
             assertThat(result.getValues()).isNull();
-            verify(instances).create(loggedInInfo, 7, 123, null, null, "", true);
+            verify(instances).create(loggedInInfo, 7, 123, null, null, "", (java.util.Set<String>) null);
         }
     }
 

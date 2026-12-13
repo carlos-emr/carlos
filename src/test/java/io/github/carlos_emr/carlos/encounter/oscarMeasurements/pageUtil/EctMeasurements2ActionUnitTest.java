@@ -60,6 +60,9 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
+    private SecurityInfoManager securityInfoManager;
+    private MeasurementTypeDao measurementTypeDao;
+    private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private EctMeasurements2Action action;
@@ -69,9 +72,10 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/encounter/Measurements");
         response = new MockHttpServletResponse();
 
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        MeasurementTypeDao measurementTypeDao = mock(MeasurementTypeDao.class);
-        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        securityInfoManager = mock(SecurityInfoManager.class);
+        measurementTypeDao = mock(MeasurementTypeDao.class);
+        loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(PlatformTransactionManager.class, new RecordingTransactionManager());
         registerMock(MeasurementTypeDao.class, measurementTypeDao);
@@ -412,6 +416,112 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         // A refused submission answers {"errors":[...]}; a saved one names the patient.
         assertThat(response.getContentAsString()).doesNotContain("errors.numeric")
                 .contains("\"demographicNo\":\"123\"");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "501", "2147483647"})
+    @DisplayName("should reject negative or excessive numType with HTTP 400 before looping")
+    void shouldRejectOutOfBoundsNumType_whenNegativeOrAboveMaximum(String numType) throws Exception {
+        MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
+        request.getSession().setAttribute("user", "999998");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", numType);
+        request.setParameter("ajax", "true");
+
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
+        org.mockito.Mockito.verifyNoInteractions(measurementTypeDao, measurements);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_eChart", "_casemgmt.notes"})
+    @DisplayName("should reject standalone note submission with HTTP 403 when note write privilege is missing")
+    void shouldRejectStandaloneNote_whenNoteWritePrivilegeMissing(String deniedObject) throws Exception {
+        MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
+        var caseManagementManager = createAndRegisterMock(
+                io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "w", "123"))
+                .thenReturn(!"_eChart".equals(deniedObject));
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "w", "123"))
+                .thenReturn(!"_casemgmt.notes".equals(deniedObject));
+        request.getSession().setAttribute("user", "999998");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "1");
+        request.setParameter("ajax", "true");
+        postReading(0, "TEMP", "37.1", "");
+
+        try (var programs = org.mockito.Mockito.mockConstruction(
+                io.github.carlos_emr.carlos.encounter.data.EctProgram.class,
+                (mock, context) -> when(mock.getProgram("999998")).thenReturn("1001"))) {
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
+            org.mockito.Mockito.verifyNoInteractions(measurements, caseManagementManager);
+        }
+    }
+
+    @Test
+    @DisplayName("should reject standalone note submission with HTTP 403 when program is note-read-only")
+    void shouldRejectStandaloneNote_whenProgramIsNoteReadOnly() throws Exception {
+        MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
+        var caseManagementManager = createAndRegisterMock(
+                io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "w", "123")).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "w", "123")).thenReturn(true);
+        when(caseManagementManager.hasAccessRight("note-read-only", "access", "999998", "123", "1001"))
+                .thenReturn(true);
+        request.getSession().setAttribute("user", "999998");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "1");
+        request.setParameter("ajax", "true");
+        postReading(0, "TEMP", "37.1", "");
+
+        try (var programs = org.mockito.Mockito.mockConstruction(
+                io.github.carlos_emr.carlos.encounter.data.EctProgram.class,
+                (mock, context) -> when(mock.getProgram("999998")).thenReturn("1001"))) {
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
+            org.mockito.Mockito.verifyNoInteractions(measurements);
+            org.mockito.Mockito.verify(caseManagementManager, org.mockito.Mockito.never()).saveNoteSimple(any());
+        }
+    }
+
+    @Test
+    @DisplayName("should persist standalone note and measurement when note write access is granted")
+    void shouldPersistStandaloneNote_whenNoteWriteAccessGranted() throws Exception {
+        MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
+        var caseManagementManager = createAndRegisterMock(
+                io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+        var secRoleDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecRoleDao.class);
+        var doctorRole = mock(io.github.carlos_emr.carlos.commn.model.SecRole.class);
+        when(doctorRole.getId()).thenReturn(2);
+        when(secRoleDao.findByName("doctor")).thenReturn(doctorRole);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "w", "123")).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "w", "123")).thenReturn(true);
+        when(caseManagementManager.hasAccessRight("note-read-only", "access", "999998", "123", "1001"))
+                .thenReturn(false);
+        request.getSession().setAttribute("user", "999998");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "1");
+        request.setParameter("ajax", "true");
+        postReading(0, "TEMP", "37.1", "");
+
+        try (var programs = org.mockito.Mockito.mockConstruction(
+                io.github.carlos_emr.carlos.encounter.data.EctProgram.class,
+                (mock, context) -> when(mock.getProgram("999998")).thenReturn("1001"))) {
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(200);
+            org.mockito.Mockito.verify(measurements).persist(any(Measurement.class));
+            org.mockito.Mockito.verify(caseManagementManager).saveNoteSimple(
+                    any(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote.class));
+        }
     }
 
     private static final class TestableEctMeasurements2Action extends EctMeasurements2Action {

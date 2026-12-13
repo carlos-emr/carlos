@@ -3977,6 +3977,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         Integer selection = openedDraftId();
         return text -> {
             Integer savedDraft;
+            boolean syncActive = org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive();
             if (editor == null || selection == null) {
                 savedDraft = selection == null
                         ? caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text)
@@ -3985,11 +3986,29 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 synchronized (editor) {
                     int previous = editor.get() > 0 ? editor.get() : selection;
                     savedDraft = caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text, previous);
-                    if (savedDraft != null) editor.set(savedDraft);
+                    if (savedDraft != null && !syncActive) {
+                        editor.set(savedDraft);
+                    }
                 }
             }
             if (savedDraft != null) {
-                response.setHeader(DRAFT_ID_HEADER, savedDraft.toString());
+                int committedDraft = savedDraft;
+                if (syncActive) {
+                    org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                            new org.springframework.transaction.support.TransactionSynchronization() {
+                                @Override
+                                public void afterCommit() {
+                                    if (editor != null && selection != null) {
+                                        synchronized (editor) {
+                                            editor.set(committedDraft);
+                                        }
+                                    }
+                                    response.setHeader(DRAFT_ID_HEADER, Integer.toString(committedDraft));
+                                }
+                            });
+                } else {
+                    response.setHeader(DRAFT_ID_HEADER, Integer.toString(committedDraft));
+                }
                 return true;
             }
             if (matchesAutosaveSelection(demographicNo, reference, null)) {

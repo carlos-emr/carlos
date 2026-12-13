@@ -540,8 +540,17 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             throw new OAuth1Exception(403, "insufficient_scope");
         }
         if ("eform.write".equals(requiredScope)) {
-            // Only the transaction can tell whether the saved instance has active consultation links.
-            req.setAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED, OAuthScopes.isSatisfiedBy("consultation.write", granted));
+            // Only the transaction can tell whether the saved instance has active consultation links
+            // or template chart-write directives.
+            req.setAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED,
+                    OAuthScopes.isSatisfiedBy("consultation.write", granted));
+            Set<String> grantedChartWrites = new java.util.HashSet<>();
+            for (String chartScope : OAuthScopes.EFORM_CHART_WRITE_SCOPES) {
+                if (OAuthScopes.isSatisfiedBy(chartScope, granted)) {
+                    grantedChartWrites.add(chartScope);
+                }
+            }
+            req.setAttribute(OAuthScopes.GRANTED_CHART_WRITE_SCOPES, Set.copyOf(grantedChartWrites));
         }
     }
 

@@ -78,6 +78,19 @@ public final class OAuthScopes {
     /** Request-local decision for a scoped eForm revision that also updates a consultation. */
     public static final String CONSULTATION_WRITE_GRANTED = OAuthScopes.class.getName() + ".consultationWrite";
 
+    /** Request-local set of granted chart-write OAuth scopes for a scoped {@code eform.write} request. */
+    public static final String GRANTED_CHART_WRITE_SCOPES = OAuthScopes.class.getName() + ".grantedChartWriteScopes";
+
+    /** OAuth write scopes corresponding to eForm template chart-write directives. */
+    public static final Set<String> EFORM_CHART_WRITE_SCOPES = Set.of(
+        "consultation.write",
+        "document.write",
+        "tickler.write",
+        "prevention.write",
+        "messaging.write",
+        "note.write"
+    );
+
     /**
      * Roots that deliberately need no scope. {@code oauth} is {@code OAuthStatusService}
      * ({@code /services/oauth/info}): it describes the token's own provider and is how a client confirms its

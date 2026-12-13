@@ -55,8 +55,11 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.persistence.PersistenceException;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Set;
 import java.util.function.Supplier;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * REST service for managing individual eForms in CARLOS EMR.
@@ -438,10 +441,11 @@ public class EFormService extends AbstractServiceImpl {
 		}
 		try {
 			EFormData saved = eFormInstanceService.create(getLoggedInInfo(), request.getFid(),
-					request.getDemographicNo(), request.getSubject(), request.getValues(), applicationUrl(), consultationWriteGranted());
+					request.getDemographicNo(), request.getSubject(), request.getValues(), applicationUrl(),
+					grantedChartWriteScopes());
 			return RestResponse.successResponse(toSavedInstanceTransferObject(saved, request));
-		} catch (EFormInstanceService.ConsultationScopeRequiredException e) {
-			throw insufficientConsultationScope();
+		} catch (EFormInstanceService.ChartWriteScopeRequiredException e) {
+			throw insufficientChartWriteScope();
 		} catch (SecurityException _) {
 			return RestResponse.errorResponse("Access Denied");
 		} catch (EFormInstanceException e) {
@@ -487,7 +491,7 @@ public class EFormService extends AbstractServiceImpl {
 		}
 		return existingInstanceResponse(() -> {
 			EFormData saved = eFormInstanceService.revise(getLoggedInInfo(), fdid, request.getSubject(),
-					request.getValues(), applicationUrl(), consultationWriteGranted());
+					request.getValues(), applicationUrl(), grantedChartWriteScopes());
 			return RestResponse.successResponse(toSavedInstanceTransferObject(saved, request));
 		});
 	}
@@ -519,28 +523,57 @@ public class EFormService extends AbstractServiceImpl {
 		});
 	}
 
-	private static jakarta.ws.rs.WebApplicationException insufficientConsultationScope() {
+	private static jakarta.ws.rs.WebApplicationException insufficientChartWriteScope() {
 		return new jakarta.ws.rs.WebApplicationException(Response.status(Response.Status.FORBIDDEN)
 				.type(MediaType.TEXT_PLAIN).entity("insufficient_scope").build());
 	}
 
-	/** The OAuth interceptor records a decision on scoped writes. Session and legacy calls retain provider checks. */
-	private boolean consultationWriteGranted() {
-		if (org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage() == null) return true;
+	/**
+	 * Returns the delegated OAuth chart-write scopes recorded by {@code OAuthInterceptor} on
+	 * scoped {@code eform.write} requests, or {@code null} for session and legacy calls where
+	 * provider RBAC alone applies.
+	 */
+	private Set<String> grantedChartWriteScopes() {
+		if (org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage() == null) {
+			return null;
+		}
 		var request = getHttpServletRequest();
-		return request == null || !Boolean.FALSE.equals(request.getAttribute(
-				io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.CONSULTATION_WRITE_GRANTED));
+		if (request == null) {
+			return null;
+		}
+		Object scopesAttr = request.getAttribute(
+				io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.GRANTED_CHART_WRITE_SCOPES);
+		if (scopesAttr instanceof Set<?> scopes) {
+			Set<String> result = new HashSet<>();
+			for (Object item : scopes) {
+				if (item instanceof String scope) {
+					result.add(scope);
+				}
+			}
+			return Set.copyOf(result);
+		}
+		if (Boolean.FALSE.equals(request.getAttribute(
+				io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.CONSULTATION_WRITE_GRANTED))) {
+			Set<String> allExceptConsultation = new HashSet<>(
+					io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.EFORM_CHART_WRITE_SCOPES);
+			allExceptConsultation.remove("consultation.write");
+			return Set.copyOf(allExceptConsultation);
+		}
+		return null;
 	}
 
-	/** The application base URL used in links added to patient notes. */
+	/**
+	 * The origin-relative application context path used in links added to patient notes.
+	 * Uses {@code request.getContextPath()} rather than {@code request.getRequestURL()} so an
+	 * unvalidated {@code Host} header cannot be persisted into stored chart URLs.
+	 */
 	private String applicationUrl() {
 		// No current CXF message outside a REST request; getHttpServletRequest() assumes one.
 		if (org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage() == null) {
 			return "";
 		}
 		jakarta.servlet.http.HttpServletRequest request = getHttpServletRequest();
-		return request == null ? "" : jakarta.ws.rs.core.UriBuilder.fromUri(request.getRequestURL().toString())
-				.replacePath(request.getContextPath()).build().toString();
+		return request == null ? "" : StringUtils.defaultString(request.getContextPath());
 	}
 
 	private static EFormInstanceTo1 toInstanceTransferObject(EFormData data) {
@@ -574,8 +607,8 @@ public class EFormService extends AbstractServiceImpl {
 	private static <T> RestResponse<T> existingInstanceResponse(Supplier<RestResponse<T>> operation) {
 		try {
 			return operation.get();
-		} catch (EFormInstanceService.ConsultationScopeRequiredException e) {
-			throw insufficientConsultationScope();
+		} catch (EFormInstanceService.ChartWriteScopeRequiredException e) {
+			throw insufficientChartWriteScope();
 		} catch (EFormInstanceService.InstanceAccessDeniedException e) {
 			throw instanceHttpError(Response.Status.NOT_FOUND, EFormInstanceException.Reason.NOT_FOUND);
 		} catch (SecurityException e) {

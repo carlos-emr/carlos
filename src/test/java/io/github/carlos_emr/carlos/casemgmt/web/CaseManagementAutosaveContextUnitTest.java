@@ -654,6 +654,63 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(locks, manager);
     }
 
+    @Test
+    void shouldLeaveEditorDraftUnchanged_whenEnclosingTransactionRollsBack() {
+        String editor = java.util.UUID.randomUUID().toString();
+        request.setParameter("encounterDraftId", "41");
+        request.setParameter("encounterDraftEditor", editor);
+        when(manager.replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Updated draft", 41))
+                .thenReturn(42);
+        var transactions = new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager();
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        @SuppressWarnings("unchecked")
+        java.util.function.Predicate<String> writer =
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(action, "authorizedDraftWriter");
+        assertThat(writer).isNotNull();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+            assertThat(writer.test("Updated draft")).isTrue();
+            assertThat((Integer) org.springframework.test.util.ReflectionTestUtils.invokeMethod(action, "openedDraftId"))
+                    .isEqualTo(41);
+            assertThat(response.getHeader(CaseManagementEntry2Action.DRAFT_ID_HEADER)).isNull();
+            throw new IllegalStateException("Synthetic failure after draft write");
+        })).isInstanceOf(IllegalStateException.class);
+
+        assertThat(transactions.rollbacks).isOne();
+        assertThat(transactions.commits).isZero();
+        assertThat((Integer) org.springframework.test.util.ReflectionTestUtils.invokeMethod(action, "openedDraftId"))
+                .isEqualTo(41);
+        assertThat(response.getHeader(CaseManagementEntry2Action.DRAFT_ID_HEADER)).isNull();
+    }
+
+    @Test
+    void shouldUpdateEditorDraft_afterEnclosingTransactionCommits() {
+        String editor = java.util.UUID.randomUUID().toString();
+        request.setParameter("encounterDraftId", "41");
+        request.setParameter("encounterDraftEditor", editor);
+        when(manager.replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Committed draft", 41))
+                .thenReturn(42);
+        var transactions = new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager();
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        @SuppressWarnings("unchecked")
+        java.util.function.Predicate<String> writer =
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(action, "authorizedDraftWriter");
+        assertThat(writer).isNotNull();
+
+        tx.executeWithoutResult(status -> {
+            assertThat(writer.test("Committed draft")).isTrue();
+            assertThat((Integer) org.springframework.test.util.ReflectionTestUtils.invokeMethod(action, "openedDraftId"))
+                    .isEqualTo(41);
+            assertThat(response.getHeader(CaseManagementEntry2Action.DRAFT_ID_HEADER)).isNull();
+        });
+
+        assertThat(transactions.commits).isOne();
+        assertThat(transactions.rollbacks).isZero();
+        assertThat((Integer) org.springframework.test.util.ReflectionTestUtils.invokeMethod(action, "openedDraftId"))
+                .isEqualTo(42);
+        assertThat(response.getHeader(CaseManagementEntry2Action.DRAFT_ID_HEADER)).isEqualTo("42");
+    }
+
     private void verifyOnlyProgramAuthorization(String program) {
         verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", program);
         verifyNoMoreInteractions(manager);
