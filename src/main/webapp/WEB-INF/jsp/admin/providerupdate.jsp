@@ -241,12 +241,13 @@
                         final String updatedProviderNo = p.getProviderNo();
                         final String updatedStatus = p.getStatus();
                         final LoggedInInfo actingAdmin = LoggedInInfo.getLoggedInInfoFromSession(request);
+                        final jakarta.servlet.http.HttpSession currentSession = session;
                         phoneForm.save(() -> SpringUtils.getBean(AccountAccessRevocationService.class).revokeIfDeactivated(
                                 actingAdmin,
                                 updatedProviderNo,
                                 priorStatus,
                                 updatedStatus,
-                                session));
+                                currentSession));
                     } catch (RuntimeException updateFailure) {
                         providerUpdated = false;
                         MiscUtils.getLogger().error("Provider update rolled back because access revocation failed", updateFailure);
