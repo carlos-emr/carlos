@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f1a71dd773ac16d9f508d76f03265426df015c29",
+  "comparisonSha256": "c42abaf62472b0916bd9d1118f301ce362f467e82b6d1c37b98b9a122e8c3b3e",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "615d515a36db2086e93fd1d5fe2168415bc4333a",
+  "baselineSourceTree": "f1a71dd773ac16d9f508d76f03265426df015c29",
+  "baselineReportSha256": "3ae202d0f720d94d1c28c8c3c349961df65b9fce7354a01e18aa26b2986b4303",
+  "baselineLane": "CARLOS #7217 focused Surefire and JaCoCo run for ResponseDefaultsFilter, RateLimitFilter, CdsImportMaintenanceFilter, Mobile*Test, OscarAppointmentDao, DemographicMergedDao, Manager unit tests, CdsExportSourceCatalogueUnitTest and JspOutputEncodingPolicyUnitTest on OpenJDK 25 after PR #7219 review fixes. Does not qualify the full release union.",
+  "baselineTestCounts": {
+    "tests": 647,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "552804f6f56ad24a3ec7e868a3977601a359b6505b2c5c6e36f86ad60a919927",
+  "baselineTestReportsHashFormat": "SHA-256 of lexically sorted Surefire XML report sha256sum lines, basename only, LF terminated.",
+  "baselineTestRunCommit": "615d515a36db2086e93fd1d5fe2168415bc4333a",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/RateLimitFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cec7055bb49f9b913052a8cd80c4a871afe5f7b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicMergedDaoImpl.java": {
+      "lines": 55.172413793103445,
+      "instructions": 51.93370165745856,
+      "branches": 100.0,
+      "sourceBlob": "1c49a71ced4cd9c0c28eccdb19f3e35a075fb912"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 27.941176470588236,
+      "instructions": 33.08270676691729,
+      "branches": 100.0,
+      "sourceBlob": "22947daed3e17f9811ba0d34d0063fe5c42255eb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/CdsImportMaintenanceFilter.java": {
+      "lines": 92.45283018867924,
+      "instructions": 96.90140845070422,
+      "branches": 100.0,
+      "sourceBlob": "17491c35eae405472f999abc4e33c16c4b9654d3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentManagerImpl.java": {
+      "lines": 92.3076923076923,
+      "instructions": 94.68085106382979,
+      "branches": 100.0,
+      "sourceBlob": "651320531df52d28e32d51b56bc357f144b5a1bb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DemographicManagerImpl.java": {
+      "lines": 94.87179487179488,
+      "instructions": 94.12225705329153,
+      "branches": 100.0,
+      "sourceBlob": "bbecdc33fd5cb9ae5816024bcb16c623bdf1ec3c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "lines": 85.71428571428571,
+      "instructions": 86.84516880093132,
+      "branches": 100.0,
+      "sourceBlob": "bfd0803de3d5bf7beba7081b9453345072824ce6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManagerImpl.java": {
+      "lines": 81.14285714285714,
+      "instructions": 82.28915662650603,
+      "branches": 100.0,
+      "sourceBlob": "1cef4afaa9e1d7ecc068aeb41a0dc6ba7422cb29"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileClinicalService.java": {
+      "lines": 72.22222222222223,
+      "instructions": 68.67371847030105,
+      "branches": 100.0,
+      "sourceBlob": "f43d7863230f86b771a54591d386b57f96910b40"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileProtocol.java": {
+      "lines": 74.85714285714286,
+      "instructions": 64.66535433070867,
+      "branches": 100.0,
+      "sourceBlob": "faaf253699c33a8fd3201e9b3cf312bf62bc5247"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileStaff.java": {
+      "lines": 53.284671532846716,
+      "instructions": 45.079787234042556,
+      "branches": 100.0,
+      "sourceBlob": "3c53a88a9c0cf703f6409ad1a14d6c8d371e4b11"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3ded3156fdb848b189da8828f1bd37d99abb7567"
+    }
+  }
+}
