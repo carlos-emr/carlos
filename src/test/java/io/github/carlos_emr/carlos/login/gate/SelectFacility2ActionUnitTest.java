@@ -304,8 +304,8 @@ class SelectFacility2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should keep the consent nonce when the facility choice is refused")
-    void shouldKeepConsentNonce_whenFacilityIsUnauthorized() throws Exception {
+    @DisplayName("should discard the consent nonce with the session when the facility choice is refused")
+    void shouldDiscardConsentNonce_whenFacilityIsUnauthorized() throws Exception {
         request.addParameter(Login2Action.SELECTED_FACILITY_ID, "12");
         request.addParameter("nextPage", "provider");
         String nonce = OAuthAuthorizationSessionState.stageNonce(request.getSession(false), "requestToken123");
@@ -314,7 +314,8 @@ class SelectFacility2ActionUnitTest extends CarlosUnitTestBase {
         String result = action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
-        assertThat(OAuthAuthorizationSessionState.consumeNonce(request.getSession(false), "requestToken123", nonce)).isTrue();
+        assertThat(request.getSession(false)).isNull();
+        assertThat(OAuthAuthorizationSessionState.consumeNonce(request.getSession(false), "requestToken123", nonce)).isFalse();
     }
 
     @Test
