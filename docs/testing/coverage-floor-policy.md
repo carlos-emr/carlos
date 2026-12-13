@@ -1274,3 +1274,14 @@ blobs without lowering any floor or adding any zero-floor waiver. This focused
 measurement does not qualify full release coverage.
 [Measured evidence](../../scripts/coverage/evidence/ba99ca4fe262051c33463dc9b62dfd7939601e103eef43fda027567d6afdbc4d.json)
 
+`e9965454da` retains internal DST overlap-offset extensions on archived
+corrections (`originalId`) and restores them during archived-retry detection in
+`MeasurementManagerImpl`. It was measured at `e9965454da` on OpenJDK 25 in a
+focused run of the 7 measurement unit and integration test classes: 345 tests,
+with zero failures, errors, or skips. `MeasurementManagerImpl` measures 100% on
+lines, instructions, and branches (295 changed executable lines, zero missed
+lines or branches). The importer binds `MeasurementManagerImpl`'s per-source
+floor record to its new blob without lowering any floor or adding any
+zero-floor waiver. This focused measurement does not qualify full release
+coverage.
+[Measured evidence](../../scripts/coverage/evidence/56d6140bdc65add6055232fcdd70f4aff887e4e68a850ad14fc4afcbc4b5a03c.json)
