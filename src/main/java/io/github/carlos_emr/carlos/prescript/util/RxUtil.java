@@ -244,18 +244,28 @@ public class RxUtil {
     private static final String MEASUREMENT = "(?:BP|INR|SpO2|O2\\h++sats?|temperature|glucose|blood\\h++(?:pressure|glucose|sugars?|work|tests?))\\b";
     // Require a check or a rate even after punctuation or "and". A threshold such as
     // "and BP >100" can introduce further restrictions on the dose.
-    private static final String MEASUREMENT_CHECK = "(?:checks?|readings?|monitoring|testing|in\\h++[0-9]++|at\\h++home"
-            + "|every\\h++(?:morning|evening|night)|(?:(?:is|(?:to|should|must|will)\\h++be)\\h++)?"
-            + "(?:checked|monitored|measured|tested|repeated|drawn|recorded))\\b";
+    private static final String MEASUREMENT_CHECK = "(?:checks?|readings?|measurements?|monitoring|testing|in\\h++[0-9]++"
+            + "|every\\h++(?:morning|evening|night)|(?:is\\h++)?(?:(?:to|should|must|will)\\h++be\\h++)?"
+            + "(?:(?:re-?)?checked|monitored|measured|tested|repeated|drawn|recorded|taken|done))\\b";
+    private static final String CHECK_QUALIFIER = "(?:at\\h++(?:home|(?:the\\h++)?lab)|in\\h++clinic"
+            + "|\\(?(?:sitting|standing)(?:\\h++and\\h++standing)?\\)?|and\\h++(?:pulse|CBC|HR))\\s++";
+    private static final String MEASUREMENT_RANGE = "[0-9.]++\\h*+[-–]\\h*+[0-9.]++\\s++";
+    // A line wrap between the observation and its rate must not move its course to the medication.
     private static final Pattern MEASUREMENT_SCHEDULE = Pattern.compile(
-            "(?i)\\b" + MEASUREMENT + "(?=(?:\\h*+[:,]\\h*+|\\h++)(?:" + MEASUREMENT_CHECK
-            + "|(?:(?<range>[0-9.]++[-–][0-9.]++\\h++)|x\\h*+)?(?<rate>" + FREQUENCY_PHRASE + "|" + OD_ABBREVIATION.pattern() + ")))");
+            "(?i)\\b" + MEASUREMENT + "(?=(?:\\h*+[:,–—-]\\s*+|\\s++)(?:" + MEASUREMENT_CHECK
+            + "|(?:(?<range>" + MEASUREMENT_RANGE + ")|" + CHECK_QUALIFIER + "|x\\h*+)?\\(?"
+            + "(?<rate>" + FREQUENCY_PHRASE + "|" + OD_ABBREVIATION.pattern() + ")))");
+    private static final String DETERMINER = "(?:(?:your|the)\\h++)?";
     private static final Pattern DOSE_INDICATION = Pattern.compile(
-            "(?i)\\b(?:for(?:\\h++(?:high|low))?|to\\h++(?:control|lower|manage|reduce|treat))\\h++\\z");
+            "(?i)\\b(?:for|to\\h++(?:control|lower|manage|reduce|treat))\\h++" + DETERMINER
+            + "(?:(?:high|low|elevated)\\h++)?\\z");
     private static final Set<String> CONDITION_WORDS = Set.of("if", "when", "unless");
+    private static final String CONDITION_PREFIX = "(?:if|when|unless)\\h++" + DETERMINER
+            + "(?:(?:home|systolic|diastolic|fasting)\\h++)?";
+    private static final Pattern DOSE_CONDITION = Pattern.compile("(?i)\\b" + CONDITION_PREFIX + "\\z");
     private static final Pattern MEASUREMENT_CONDITION = Pattern.compile(
-            "(?i)\\b(?:(?:if|when|unless)\\h++(?:" + MEASUREMENT + "|(?:high|low)(?:er)?\\b)|" + MEASUREMENT
-            + "\\h*+(?:[<>=≤≥]|above\\b|below\\b|over\\b|under\\b|high\\b|low\\b))");
+            "(?i)\\b(?:" + CONDITION_PREFIX + "(?:" + MEASUREMENT + "|(?:high|low)(?:er)?\\b)|" + MEASUREMENT
+            + "(?:\\h++readings?)?\\h*+(?:[<>=≤≥]|above\\b|below\\b|over\\b|under\\b|high\\b|low\\b))");
     private static final Pattern MEASUREMENT_INTERVAL = Pattern.compile(
             "(?i)(\\b" + MEASUREMENT + "\\h++in\\h++[0-9]++\\h++(?:hours?|days?|weeks?))\\h++then(?="
             + EXPLICIT_FREQUENCY.pattern() + ")");
@@ -263,7 +273,7 @@ public class RxUtil {
             "(?i)\\(\\h*+(?:" + FOLLOW_UP + "|" + MEASUREMENT + ")");
     // The glucose check is the use of the strip or lancet, even when separated by a comma.
     private static final String TEST_SUPPLY = "(?i)\\b(strips?|lancets?)\\b\\h*+(?:[,;:–—-]\\h*+)?(?:(?:to|for|and)\\h++)?"
-            + "(?:(?:your|the)\\h++)?(?:(?:fasting|capillary)\\h++)?";
+            + DETERMINER + "(?:(?:fasting|post-?prandial)\\h++)?(?:(?:capillary|urine)\\h++)?";
     private static final Pattern TEST_SUPPLY_PREFIX = Pattern.compile(TEST_SUPPLY + "\\z");
     private static final Pattern TEST_SUPPLY_USE = Pattern.compile(
             TEST_SUPPLY + "(?:" + MEASUREMENT + "\\h++)?(?:test(?:ing)?|check(?:ing)?|monitor(?:ing)?|measur(?:e|ing))\\b");
@@ -278,6 +288,9 @@ public class RxUtil {
     // "Take with food" and "take your blood pressure" do not introduce another dose.
     private static final Pattern ADDITIONAL_DOSE = Pattern.compile(
             "(?i)\\b(?:" + ADMINISTRATION_VERB + "|(?:increase|decrease)\\h++to)\\h++(?:" + DOSE_AMOUNT + "|an?\\h++extra\\b)"
+            + "|\\b(?:increase|decrease|reduce|change|switch)(?:\\h++(?:the\\h++)?dose)?\\h++to\\h++"
+            + "(?:" + FREQUENCY_PHRASE + "|" + OD_ABBREVIATION.pattern() + ")"
+            + "|\\b(?:hold|skip|omit)\\b"
             + "|" + STEP_JOIN + "\\s*+" + DOSE_AMOUNT + "(?!\\h*+(?:times?|x)\\b)"
             + "|(?:[,;:.\\r\\n]|\\b(?:and|plus|or|otherwise)\\b)\\s*+" + DOSE_AMOUNT
             + "(?:/\\d++)?\\h++(?:extra\\h++)?(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|drops?|gtts?|units?|mg|ml)\\b"
@@ -1635,12 +1648,11 @@ public class RxUtil {
     }
 
     private static boolean describesDose(String instructions, Matcher measurement) {
-        String before = lowerCase(wordBefore(instructions, measurement.start()));
-        if (CONDITION_WORDS.contains(before)) return true;
         String prefix = instructions.substring(0, measurement.start());
+        if (DOSE_CONDITION.matcher(prefix).find()) return true;
         // Distinguish "if pulse >60 and BP 100-110" from a separate "and INR 2.0-3.0 twice weekly".
-        if ("and".equals(before) && measurement.group("range") != null) {
-            return wordsOf(prefix).stream().anyMatch(CONDITION_WORDS::contains);
+        if (measurement.group("range") != null && "and".equalsIgnoreCase(wordBefore(instructions, measurement.start()))) {
+            return hasSchedule(prefix) && wordsOf(prefix).stream().anyMatch(CONDITION_WORDS::contains);
         }
         // A measurement attached to a strip or lancet describes use of that supply.
         if (TEST_SUPPLY_PREFIX.matcher(prefix).find()) return true;
@@ -1655,7 +1667,7 @@ public class RxUtil {
             instructions = PARENTHETICAL_SUPPLY.matcher(instructions).replaceAll(match -> " ".repeat(match.end() - match.start()));
         }
         // Monitoring can be the only recognized rate. Never borrow it for the medication.
-        Matcher measurement = MEASUREMENT_SCHEDULE.matcher(instructions).region(start, instructions.length());
+        Matcher measurement = MEASUREMENT_SCHEDULE.matcher(instructions.replace('×', 'x')).region(start, instructions.length());
         while (measurement.find()) {
             if (!describesDose(instructions, measurement)) {
                 instructions = instructions.substring(0, measurement.start());
