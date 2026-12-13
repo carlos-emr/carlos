@@ -460,7 +460,7 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         var service = new TestBookingWs(caller, security);
         var searches = mock(io.github.carlos_emr.carlos.managers.AppointmentSearchManager.class);
         ReflectionTestUtils.setField(service, "appointmentSearchManager", searches);
-        assertThat(service.getExternalAppointmentTypes(42)).isNull();
+        org.assertj.core.api.Assertions.assertThat(service.getExternalAppointmentTypes(42)).isNull();
         verify(searches).getProviderSearchConfig("101");
         org.mockito.Mockito.verifyNoMoreInteractions(searches);
     }
