@@ -87,8 +87,8 @@
         "scripts/eform-toolbar-browser-check.js"
       ],
       "source": "scripts/eform-toolbar-browser-check.js",
-      "sourceSha256": "1551624cfc4b9d739937e603f363dfa6cdda294809981b4dd38588352d238ce8",
-      "minimumAssertions": 1398
+      "sourceSha256": "32e5bb39ec561ac666e6d6c21190b200b126195ec7cfef9914fc4a1db8a9ff1c",
+      "minimumAssertions": 1402
     },
     {
       "id": "eform-select-prefill-fixture-check",
