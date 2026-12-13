@@ -53,9 +53,13 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             session.when(() -> io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            if (persistenceFails) data.when(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReportStatus(
-                    169, "999998", 'F', "PRIVATE_CLINICAL_COMMENT", "HL7"))
+            if (persistenceFails) data.when(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.commentOnReviewedReport(
+                    169, info, 'F', "PRIVATE_CLINICAL_COMMENT", "HL7"))
                     .thenThrow(new IllegalStateException("PRIVATE_PERSISTENCE_MESSAGE", new IllegalArgumentException("PRIVATE_PERSISTENCE_CAUSE")));
+            if (!persistenceFails && !operation.equals("ack-response")) {
+                data.when(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.commentOnReviewedReport(
+                        169, info, 'F', "PRIVATE_CLINICAL_COMMENT", "HL7")).thenReturn(true);
+            }
             if (operation.equals("ack-response")) data.when(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReviewedReportStatus(
                     169, info, 'F', "PRIVATE_CLINICAL_COMMENT", "HL7", false, null))
                     .thenReturn(new io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate(
@@ -67,8 +71,8 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                 data.verify(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReviewedReportStatus(
                         169, info, 'F', "PRIVATE_CLINICAL_COMMENT", "HL7", false, null));
             } else {
-                data.verify(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReportStatus(
-                        169, "999998", 'F', "PRIVATE_CLINICAL_COMMENT", "HL7"));
+                data.verify(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.commentOnReviewedReport(
+                        169, info, 'F', "PRIVATE_CLINICAL_COMMENT", "HL7"));
             }
             assertThat(logs.messages()).anyMatch(message -> message.contains(persistenceFails ? "IllegalStateException" : "IOException"));
             assertThat(logs.messages().toString()).doesNotContain("PRIVATE_");
