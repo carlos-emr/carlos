@@ -106,6 +106,16 @@ class PortalBookingOfferReplayUnitTest {
     }
 
     @Test
+    void shouldLockTheProviderBeforeReadingTheOperation_soConcurrentCopiesReplayOneSlotSet() {
+        offerTwoTimes(clinic("phone", true), null);
+        // The lock comes first: a concurrent copy of the request waits on it, then finds these slots and replays
+        // them instead of recording a second set under the same operation.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(offers);
+        order.verify(offers).lockProvider("101");
+        order.verify(offers).findByOperation(OPERATION);
+    }
+
+    @Test
     void shouldReplayTheModeItWasOfferedIn_whenTheClinicDefaultChangesBeforeTheRetry() {
         // Offered with no mode of its own while the clinic default is phone ...
         List<PatientPortalOfferedSlot> first = offerTwoTimes(clinic("phone", true, "video"), null);

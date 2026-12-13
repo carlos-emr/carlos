@@ -209,8 +209,13 @@ public class PortalOfferedSlotLoader {
         }
         int slotMinutes = schedule.getTimeSlotDurationMin();
         Map<Character, Integer> durations = new HashMap<>();
-        List<Appointment> booked = appointmentDao.findByProviderAndDayandNotStatus(
-                providerNo, Date.from(day.atStartOfDay(zone).toInstant()), CANCELLED);
+        // Every appointment of the day except a cancelled one occupies its time. appointment.status may be NULL
+        // (DEFAULT NULL; imported and legacy rows), and SQL's "status != 'C'" would drop such a row and offer
+        // its time, so the cancelled ones are left out here instead.
+        List<Appointment> booked = appointmentDao.findByDateAndProvider(
+                        Date.from(day.atStartOfDay(zone).toInstant()), providerNo).stream()
+                .filter(appointment -> !CANCELLED.equals(appointment.getStatus()))
+                .toList();
         List<OpenTime> open = new ArrayList<>();
         for (Map.Entry<Calendar, Character> slot : schedule.getTimeSlots().entrySet()) {
             Character code = slot.getValue();

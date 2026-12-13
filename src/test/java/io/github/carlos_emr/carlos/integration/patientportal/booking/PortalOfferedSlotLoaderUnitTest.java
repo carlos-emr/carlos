@@ -73,7 +73,7 @@ class PortalOfferedSlotLoaderUnitTest {
         ScheduleTemplateCode code = new ScheduleTemplateCode();
         code.setDuration("15");
         when(codes.getByCode(anyChar())).thenReturn(code);
-        when(appointments.findByProviderAndDayandNotStatus(any(), any(), eq("C"))).thenReturn(List.of());
+        when(appointments.findByDateAndProvider(any(), any())).thenReturn(List.of());
     }
 
     /** A day template from "HH:mm" to code, in 15-minute template slots. */
@@ -119,8 +119,21 @@ class PortalOfferedSlotLoaderUnitTest {
     void shouldSkipTimes_whenAnAppointmentOverlaps() {
         template(MONDAY, Map.of("09:00", 'B', "09:15", 'B', "09:30", 'B'));
         // CARLOS ends a 15-minute 09:15 visit at 09:29.
-        when(appointments.findByProviderAndDayandNotStatus(eq("101"), any(), eq("C")))
+        when(appointments.findByDateAndProvider(any(), eq("101")))
                 .thenReturn(List.of(booked(MONDAY, "09:15", "09:29")));
+        assertThat(starts(loader.load("101", MONDAY, MONDAY, 8, Set.of(), SETTINGS, NOW)))
+                .containsExactly("09:00", "09:30");
+    }
+
+    @Test
+    void shouldSkipTimes_whenAnOverlappingAppointmentHasNoStatus() {
+        template(MONDAY, Map.of("09:00", 'B', "09:15", 'B', "09:30", 'B'));
+        // appointment.status is nullable: a NULL-status visit still occupies 09:15, a cancelled one frees 09:30.
+        Appointment cancelled = booked(MONDAY, "09:30", "09:44");
+        cancelled.setStatus("C");
+        Appointment noStatus = booked(MONDAY, "09:15", "09:29");
+        noStatus.setStatus(null);
+        when(appointments.findByDateAndProvider(any(), eq("101"))).thenReturn(List.of(noStatus, cancelled));
         assertThat(starts(loader.load("101", MONDAY, MONDAY, 8, Set.of(), SETTINGS, NOW)))
                 .containsExactly("09:00", "09:30");
     }
@@ -181,11 +194,11 @@ class PortalOfferedSlotLoaderUnitTest {
         assertThat(loader.hasOpenTime("101", MONDAY, MONDAY, SETTINGS, NOW)).isFalse();
         // The one bookable time is taken.
         template(MONDAY, Map.of("09:00", 'B'));
-        when(appointments.findByProviderAndDayandNotStatus(eq("101"), any(), eq("C")))
+        when(appointments.findByDateAndProvider(any(), eq("101")))
                 .thenReturn(List.of(booked(MONDAY, "09:00", "09:14")));
         assertThat(loader.hasOpenTime("101", MONDAY, MONDAY, SETTINGS, NOW)).isFalse();
         // A bookable time inside the lead time (24 hours) is not offerable, so it does not count.
-        when(appointments.findByProviderAndDayandNotStatus(eq("101"), any(), eq("C"))).thenReturn(List.of());
+        when(appointments.findByDateAndProvider(any(), eq("101"))).thenReturn(List.of());
         ZonedDateTime tooLate = MONDAY.atTime(8, 0).atZone(ZONE);
         assertThat(loader.hasOpenTime("101", MONDAY, MONDAY, SETTINGS, tooLate)).isFalse();
         // And a window that ends before it starts has none.
@@ -334,7 +347,7 @@ class PortalOfferedSlotLoaderUnitTest {
         assertThat(loader.isOpen("101", nine, 15, SETTINGS, NOW)).isTrue();
         assertThat(loader.isOpen("101", nine, 30, SETTINGS, NOW)).isFalse();
         assertThat(loader.isOpen("101", nine, 15, SETTINGS, nine)).isFalse();
-        when(appointments.findByProviderAndDayandNotStatus(eq("101"), any(), eq("C")))
+        when(appointments.findByDateAndProvider(any(), eq("101")))
                 .thenReturn(List.of(booked(MONDAY, "09:00", "09:14")));
         assertThat(loader.isOpen("101", nine, 15, SETTINGS, NOW)).isFalse();
     }

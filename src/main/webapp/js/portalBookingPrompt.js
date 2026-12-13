@@ -490,7 +490,10 @@
             // What to say when the action refused before anything reached the portal.
             let refusalKey = 'notSent';
             try {
-                const body = await post(Object.assign({ method: 'create' }, createParams(pending)));
+                // createParams copies named fields only, so nothing else in the stored request is posted.
+                const createRequest = createParams(pending);
+                createRequest.method = 'create';
+                const body = await post(createRequest);
                 if (!validPrompt(body.prompt) || typeof body.created !== 'boolean'
                         || body.prompt.urgency !== pending.urgency
                         || body.prompt.appointmentType !== pending.appointmentType) {

@@ -123,6 +123,11 @@ public class PortalBookingOfferService {
     public List<PatientPortalOfferedSlot> offer(String operationId, int demographicNo, String providerNo,
             LocalDate from, LocalDate to, int count, String offeredBy, PortalBookingSettings settings,
             String visitMode) {
+        // Two copies of one request (a double click, a retry while the first is still running) must not both
+        // find no rows and each record their own slot set. Locking the provider first serialises them: the second
+        // waits, then reads the first's committed slots and replays them. It must come before any read of this
+        // transaction (see lockProvider). A missing provider is refused below, as before.
+        if (providerNo != null) offers.lockProvider(providerNo);
         List<PortalBookingOffer> existing = offers.findByOperation(operationId);
         if (!existing.isEmpty()) {
             if (existing.stream().anyMatch(offer -> offer.getDemographicNo() != demographicNo)) {
