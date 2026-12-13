@@ -560,6 +560,9 @@ public class CommonLabResultData {
         // chain write locks in numeric order, including when callers reviewed different versions.
         java.util.SortedSet<Integer> versions = new java.util.TreeSet<>(olderLabNos);
         versions.add(labNo);
+        if (LabResultData.DOCUMENT.equals(labType)) {
+            versions.forEach(CommonLabResultData::lockStoredDocument);
+        }
         for (Integer version : versions) {
             providerLabRoutingDao.lockRoutingReport(version);
         }
@@ -991,6 +994,10 @@ public class CommonLabResultData {
             boolean[] routed = {false};
             try {
                 transaction.executeWithoutResult(status -> {
+                    // Filing and acknowledgement lock the stored document before its routing row.
+                    // Lock every selected document first, even for mixed document and lab forwards.
+                    versions.stream().filter(version -> LabResultData.DOCUMENT.equals(version.type()))
+                            .map(ForwardVersion::id).distinct().sorted().forEach(CommonLabResultData::lockStoredDocument);
                     // Hospital reports have their own numbers and their own routing table, so they
                     // take the report lock of that table and never the lab routing lock.
                     versions.stream().filter(version -> !LabResultData.HRM.equals(version.type()))
@@ -1176,15 +1183,18 @@ public class CommonLabResultData {
         }
     }
 
+    private static void lockStoredDocument(int id) {
+        if (SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class).findForPageMutation(id) == null) {
+            throw new SecurityException("Document is not available");
+        }
+    }
+
     /** Recheck all stored owners while the caller holds the routing lock. */
     private static void requireReportWrite(LoggedInInfo actor, int id, String type, Integer expectedPatient) {
         if (actor == null) {
             throw new SecurityException("Authenticated report context required");
         }
         if (LabResultData.DOCUMENT.equals(type)) {
-            if (SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class).findForPageMutation(id) == null) {
-                throw new SecurityException("Document is not available");
-            }
             requireDocumentFilingAccess(actor, id);
             if (expectedPatient != null && !io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
                     .mayChangeFiledPatient(securityInfoManager, actor, String.valueOf(id), expectedPatient.toString())) {
@@ -1220,6 +1230,7 @@ public class CommonLabResultData {
         var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
         transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
         return Boolean.TRUE.equals(transaction.execute(tx -> {
+            if (LabResultData.DOCUMENT.equals(type)) lockStoredDocument(id);
             if (!LabResultData.HRM.equals(type)) providerLabRoutingDao.lockRoutingReport(id);
             requireReportWrite(actor, id, type, null);
             return updateReportStatus(id, actor.getLoggedInProviderNo(), status, comment, type);
