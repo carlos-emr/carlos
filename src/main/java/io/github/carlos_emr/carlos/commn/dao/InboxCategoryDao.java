@@ -169,6 +169,21 @@ public class InboxCategoryDao {
      * @throws IllegalArgumentException if LAB_DEMOGRAPHIC has a blank demographicNo
      */
     public Counts count(Filter filter, Operation operation, String demographicNo) throws SQLException {
+        return count(filter, operation, demographicNo, null);
+    }
+
+    /**
+     * Retains report identifiers until the caller's visibility check, before aggregating by patient.
+     *
+     * @param filter request search and date bounds
+     * @param operation category to count
+     * @param demographicNo patient filter for a single-chart query
+     * @param visible optional predicate receiving patient number and report number
+     * @return counts grouped by visible patient
+     * @throws SQLException when the category query fails
+     */
+    public Counts count(Filter filter, Operation operation, String demographicNo,
+                        java.util.function.BiPredicate<Integer, Integer> visible) throws SQLException {
         QueryState state = new QueryState(entityManager, filter.dateSearchType(), filter.lastName(), filter.firstName(),
                 filter.healthNumber(), filter.patientSearch(), filter.providerSearch(), filter.providerNo(),
                 filter.status(), filter.abnormalStatus(), filter.startDate(), filter.endDate());
@@ -177,9 +192,9 @@ public class InboxCategoryDao {
             case ABNORMAL -> state.getAbnormalCount(true);
             case NORMAL -> state.getAbnormalCount(false);
             case DOCUMENT_UNMATCHED -> state.getDocumentCountForUnmatched();
-            case LAB_PATIENT -> state.getLabCountForPatientSearch();
+            case LAB_PATIENT -> state.getLabCountForPatientSearch(visible);
             case LAB_DEMOGRAPHIC -> state.getLabCountForDemographic(demographicNo);
-            case DOCUMENT_PATIENT -> state.getDocumentCountForPatientSearch();
+            case DOCUMENT_PATIENT -> state.getDocumentCountForPatientSearch(visible);
             case HRM_PATIENT -> state.getHRMDocumentCountForPatient();
             case HRM_UNMATCHED -> state.getHRMDocumentCountForUnmatched();
         };
@@ -419,8 +434,9 @@ public class InboxCategoryDao {
         }
 
         /** Accumulates one patient summary per patient, counting each matching raw report once. */
-        public int getLabCountForPatientSearch() throws SQLException {
+        public int getLabCountForPatientSearch(java.util.function.BiPredicate<Integer, Integer> visible) throws SQLException {
             String sql = " SELECT HIGH_PRIORITY d.demographic_no, d.last_name, d.first_name, COUNT(DISTINCT info.lab_no) as count "
+                    + (visible == null ? "" : ", info.lab_no AS report_no ")
                     + " FROM patientLabRouting cd"
                     + " LEFT JOIN demographic d ON cd.demographic_no = d.demographic_no"
                     + " LEFT JOIN providerLabRouting plr ON cd.lab_no = plr.lab_no"
@@ -437,7 +453,7 @@ public class InboxCategoryDao {
                     // Qualified: both patientLabRouting (cd) and demographic (d) carry demographic_no.
                     // MariaDB resolves the bare name to the select-list d.demographic_no, but H2 and
                     // stricter SQL engines reject it as ambiguous; d. states the intended column.
-                    + " GROUP BY d.demographic_no, d.last_name, d.first_name ";
+                    + " GROUP BY d.demographic_no, d.last_name, d.first_name " + (visible == null ? "" : ", info.lab_no ");
 
             List<Object> params = new ArrayList<>();
             addPatientSearchParams(params);
@@ -446,6 +462,7 @@ public class InboxCategoryDao {
             params.addAll(labDateParams);
 
             List<Tuple> rows = queryRows(sql, params);
+            if (visible != null) return countVisible(rows, visible, true);
             int totalCount = 0;
             for (Tuple row : rows) {
                 int count = number(row.get(COUNT_COLUMN));
@@ -498,8 +515,9 @@ public class InboxCategoryDao {
         }
 
         /** Counts matched patient documents and records one document summary per patient. */
-        public int getDocumentCountForPatientSearch() throws SQLException {
+        public int getDocumentCountForPatientSearch(java.util.function.BiPredicate<Integer, Integer> visible) throws SQLException {
             String sql = " SELECT HIGH_PRIORITY demographic_no, last_name, first_name, COUNT( distinct cd.document_no) as count "
+                    + (visible == null ? "" : ", cd.document_no AS report_no ")
                     + " FROM ctl_document cd "
                     + "LEFT JOIN demographic d  ON cd.module_id = d.demographic_no "
                     + "LEFT JOIN providerLabRouting plr ON cd.document_no = plr.lab_no "
@@ -512,7 +530,8 @@ public class InboxCategoryDao {
                     + (providerSearch ? "AND plr.provider_no = ? " : "")
                     + documentAbnormalSql
                     + documentDateSql
-                    + " GROUP BY demographic_no ";
+                    + (visible == null ? " GROUP BY demographic_no "
+                            : " AND cd.module = 'demographic' GROUP BY demographic_no, last_name, first_name, cd.document_no ");
             List<Object> params = new ArrayList<>();
             if (!StringUtils.isEmpty(patientLastName)) params.add("%" + patientLastName + "%");
             if (!StringUtils.isEmpty(patientHealthNumber)) params.add("%" + patientHealthNumber + "%");
@@ -522,6 +541,7 @@ public class InboxCategoryDao {
             params.addAll(documentDateParams);
 
             List<Tuple> rows = queryRows(sql, params);
+            if (visible != null) return countVisible(rows, visible, false);
             int count = 0;
             for (Tuple row : rows) {
                 int documents = number(row.get(COUNT_COLUMN));
@@ -530,6 +550,23 @@ public class InboxCategoryDao {
                 count += documents;
             }
             return count;
+        }
+
+        private int countVisible(List<Tuple> rows, java.util.function.BiPredicate<Integer, Integer> visible, boolean labs) {
+            var byPatient = new java.util.LinkedHashMap<Integer, PatientCount>();
+            int total = 0;
+            for (Tuple row : rows) {
+                int patient = number(row.get("demographic_no"));
+                int report = number(row.get("report_no"));
+                if (patient <= 0 || report <= 0 || !visible.test(patient, report)) continue;
+                var previous = byPatient.get(patient);
+                int count = previous == null ? 1 : previous.labs() + previous.documents() + 1;
+                byPatient.put(patient, new PatientCount(patient, row.get("first_name", String.class),
+                        row.get("last_name", String.class), labs ? count : 0, labs ? 0 : count, 0));
+                total++;
+            }
+            patients.addAll(byPatient.values());
+            return total;
         }
 
         private int queryTrustedCount(String sql, List<Object> params) {

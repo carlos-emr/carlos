@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.lang3.time.DateUtils;
@@ -217,6 +218,7 @@ public class EditTickler2Action extends ActionSupport {
             return "failure";
         }
 
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, t.getDemographicNo().toString(), "_tickler", "u");
         if (TicklerEditVersion.isPresent(renderedVersion) && !renderedVersion.trim().equals(TicklerEditVersion.of(t))) {
             // Someone else completed, deleted, reassigned or commented on the task after this
             // popup was opened. Its fields would overwrite that change (a completed task went back

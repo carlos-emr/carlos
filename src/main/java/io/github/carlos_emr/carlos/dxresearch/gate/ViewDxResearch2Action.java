@@ -28,6 +28,7 @@ import org.apache.struts2.ServletActionContext;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
@@ -49,6 +50,12 @@ public final class ViewDxResearch2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !sim.hasPrivilege(loggedInInfo, "_dxresearch", "r", null)) {
             throw new SecurityException("missing required sec object (_dxresearch r)");
+        }
+        // Customization and quick-list setup are patient-free. Code lists use demographicNo.
+        String patient = request.getParameter("demographicNo");
+        String action = org.apache.struts2.ActionContext.getContext().getActionName();
+        if (patient != null || action != null && action.endsWith("CodeList")) {
+            PatientRecordAccess.require(sim, loggedInInfo, patient, "_dxresearch", "r");
         }
         return SUCCESS;
     }

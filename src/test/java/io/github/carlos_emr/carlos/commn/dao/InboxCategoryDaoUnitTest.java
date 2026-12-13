@@ -54,6 +54,31 @@ class InboxCategoryDaoUnitTest extends CarlosUnitTestBase {
         return new Filter("", "", "", false, false, "", "", "", startDate, endDate, mode);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"LAB_PATIENT", "DOCUMENT_PATIENT"})
+    void shouldCountOnlyVisibleReportsPerPatient(String operation) throws Exception {
+        var dao = dao();
+        var rows = List.of(report(42, 10), report(42, 11), report(43, 12));
+        when(query.getResultList()).thenReturn(rows);
+        var result = dao.count(filter("", "", DateSearchType.SERVICE_OBSERVATION),
+                Operation.valueOf(operation), null, (patient, id) -> patient == 42 && id == 10);
+
+        assertThat(onlyStatement()).contains("AS report_no");
+        assertThat(result.total()).isOne();
+        assertThat(result.patients()).singleElement().satisfies(patient -> {
+            assertThat(patient.id()).isEqualTo(42);
+            assertThat(patient.labs()).isEqualTo(operation.equals("LAB_PATIENT") ? 1 : 0);
+            assertThat(patient.documents()).isEqualTo(operation.equals("DOCUMENT_PATIENT") ? 1 : 0);
+        });
+    }
+
+    private Tuple report(int patient, int id) {
+        Tuple row = mock(Tuple.class);
+        when(row.get("demographic_no")).thenReturn(patient);
+        when(row.get("report_no")).thenReturn(id);
+        return row;
+    }
+
     private String onlyStatement() {
         var sql = ArgumentCaptor.forClass(String.class);
         verify(em).createNativeQuery(sql.capture(), eq(Tuple.class));

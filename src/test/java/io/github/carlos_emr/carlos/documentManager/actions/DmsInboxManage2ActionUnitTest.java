@@ -492,7 +492,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
             case "data-access" -> new org.springframework.dao.DataAccessResourceFailureException("synthetic count failure");
             default -> new IllegalStateException("synthetic incomplete counts");
         };
-        when(counts.count(any(), any(), isNull())).thenThrow(failure);
+        when(counts.count(any(), any(), isNull(), any())).thenThrow(failure);
 
         assertThat(new DmsInboxManage2Action().prepareForIndexPage()).isEqualTo("error");
         assertThat(response.getStatus()).isEqualTo(500);

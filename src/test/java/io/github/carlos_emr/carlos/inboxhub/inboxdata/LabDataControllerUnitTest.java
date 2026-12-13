@@ -111,13 +111,38 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
                 .singleElement().asString().contains("segmentID=10", "showLatest=false");
     }
 
+    @Test
+    void shouldExcludeReportWhenOneStoredPatientIsLockedOrTheDisplayedPatientIsMissing() {
+        var links = createAndRegisterMock(PatientLabRoutingDao.class);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        var actor = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        when(security.hasPrivilegeReadOnly(actor, "_lab", "r", null)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(actor, "_lab", "r", "42")).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(actor, "_lab", "r", "43")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
+        var owner = mock(io.github.carlos_emr.carlos.commn.model.PatientLabRouting.class);
+        var locked = mock(io.github.carlos_emr.carlos.commn.model.PatientLabRouting.class);
+        when(owner.getDemographicNo()).thenReturn(42);
+        when(locked.getDemographicNo()).thenReturn(43);
+        when(links.findByLabNoAndLabType(10, "HL7")).thenReturn(List.of(owner, locked));
+        when(links.findByLabNoAndLabType(11, "HL7")).thenReturn(List.of(owner));
+        var filter = new InboxPatientFilter(security, actor);
+        assertThat(filter.lab(10, "HL7", 42)).isFalse();
+        assertThat(filter.lab(10, "HL7", null)).isFalse();
+        assertThat(filter.lab(11, "HL7", 42)).isTrue();
+        assertThat(filter.lab(12, "HL7", 42)).isFalse();
+        assertThat(new InboxPatientFilter(security, null).document(40)).isFalse();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "N", "A", "F"})
     void shouldPreserveEverySelectedReport_withSharedAccessionNumbers(String status) {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
-        createAndRegisterMock(SecurityInfoManager.class);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        var actor = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        when(security.hasPrivilegeReadOnly(actor, "_lab", "r", null)).thenReturn(true);
         LabResultData first = report("10", "Patient A", "N");
         LabResultData second = report("11", "Patient A", "F");
         LabResultData unrelated = report("12", "Patient B", "N");
@@ -134,7 +159,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
             query.setPage(1);
             query.setPageSize(20);
             query.setStatus(status);
-            assertThat(new LabDataController().getLabData(null, query)).containsExactlyElementsOf(selected);
+            assertThat(new LabDataController().getLabData(actor, query)).containsExactlyElementsOf(selected);
         }
     }
 
@@ -241,7 +266,8 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
 
         org.springframework.mock.web.MockHttpServletRequest request =
                 new org.springframework.mock.web.MockHttpServletRequest();
-        try (var servletContext = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class)) {
+        try (var servletContext = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class);
+             var permission = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.class)) {
             servletContext.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
 
             InboxhubQuery query = new InboxhubQuery();
@@ -250,7 +276,8 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
             query.setPage(1);
             query.setPageSize(20);
 
-            ArrayList<LabResultData> result = new LabDataController().getLabData(null, query);
+            ArrayList<LabResultData> result = new LabDataController().getLabData(
+                    mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class), query);
             assertThat(result).containsExactly(doc);
             assertThat(request.getAttribute("inboxDocumentsIncomplete")).isEqualTo(Boolean.TRUE);
         }

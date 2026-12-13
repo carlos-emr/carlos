@@ -78,6 +78,7 @@ public class CategoryData {
     private int matchedHRMCount = 0;
 
     private HashMap<Integer, PatientInfo> patients;
+    private io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter patientFilter;
     private java.util.function.IntPredicate hrmPatientReadable = patient -> true;
 
     public int getTotalDocs() {
@@ -228,10 +229,21 @@ public class CategoryData {
         return filter;
     }
 
+    /** Applies current document queues and chart restrictions when constructing patient summaries. */
+    public void setPatientFilter(io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter visibility) {
+        patientFilter = Objects.requireNonNull(visibility);
+    }
+
     private int count(Operation operation, String demographicNo) throws SQLException {
         InboxCategoryDao.Counts result;
         try {
-            result = dao.count(filter(), operation, demographicNo);
+            if (patientFilter != null && operation == Operation.DOCUMENT_PATIENT) {
+                result = dao.count(filter(), operation, demographicNo, (patient, document) -> patientFilter.document(document));
+            } else if (patientFilter != null && operation == Operation.LAB_PATIENT) {
+                result = dao.count(filter(), operation, demographicNo, (patient, report) -> patientFilter.lab(report, "HL7", patient));
+            } else {
+                result = dao.count(filter(), operation, demographicNo);
+            }
         } catch (org.springframework.dao.DataAccessException | jakarta.persistence.PersistenceException
                  | org.springframework.transaction.TransactionException failure) {
             // Inbox controllers retain their checked-SQL failure path after the DAO migration. This
