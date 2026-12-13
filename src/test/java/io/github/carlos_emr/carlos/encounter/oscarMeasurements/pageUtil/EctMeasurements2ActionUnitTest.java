@@ -319,7 +319,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectOversizeCommentBeforeFiling() throws Exception {
+    void shouldRejectOversizeComment_beforeFiling() throws Exception {
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", "1");
         request.setParameter("ajax", "true");

@@ -252,7 +252,7 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.api.Test
-    void shouldCountFiveAdministrationsInThirtySixHours() {
+    void shouldCountFiveAdministrations_inThirtySixHours() {
         var rx = prescription("Take 2 tablets PO every 8 hours for 1.5 days.", "100 mg", "TABLET");
         RxUtil.instrucParser(rx);
         assertThat(rx.getQuantity()).isEqualTo("10");

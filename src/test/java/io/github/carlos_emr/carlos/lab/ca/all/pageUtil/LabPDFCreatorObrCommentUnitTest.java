@@ -36,7 +36,7 @@ import static org.mockito.Mockito.when;
 @Tag("report")
 class LabPDFCreatorObrCommentUnitTest {
     @Test
-    void shouldStyleRepeatedFlagsUsingTheSameClassificationAsTheChart() {
+    void shouldStyleRepeatedFlags_usingTheSameClassificationAsTheChart() {
         var handler = mock(MessageHandler.class);
         when(handler.getOBXAbnormalFlag(0, 0)).thenReturn("A~AA", "N~LL", "N");
         org.junit.jupiter.api.Assertions.assertEquals(java.awt.Color.RED, LabPDFCreator.getTextColor(handler, 0, 0));

@@ -532,7 +532,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectActiveDownloaderForInboxAlreadyUsedOnAnotherLine() throws Exception {
+    void shouldRejectActiveDownloader_forInboxAlreadyUsedOnAnotherLine() throws Exception {
         setUpCommonMocks();
         grantConfigureWrite(true);
         var first = storedSrfaxAccount(1, "123456", "4165550100");

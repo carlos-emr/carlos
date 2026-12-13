@@ -39,7 +39,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class NoteMarkdownUnitTest {
 
     @Test
-    void shouldRetainClinicalSignsBeforeHeadingsAndNestedLists() {
+    void shouldRetainClinicalSigns_beforeHeadingsAndNestedLists() {
         for (String item : java.util.List.of("# L femur", "1) dyspnea")) {
             assertThat(NoteMarkdown.toHtml("- " + item)).contains("<li>- ");
             assertThat(NoteMarkdown.toHtml("+ " + item)).contains("<li>+ ");

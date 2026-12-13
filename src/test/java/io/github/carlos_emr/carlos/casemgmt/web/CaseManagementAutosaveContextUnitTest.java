@@ -130,7 +130,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReconcileLostAutosaveResponsesOnlyWithinTheSameEditor() {
+    void shouldReconcileLostAutosaveResponses_onlyWithinTheSameEditor() {
         String editor = java.util.UUID.randomUUID().toString();
         request.setParameter("encounterDraftId", "");
         request.setParameter("encounterDraftEditor", editor);

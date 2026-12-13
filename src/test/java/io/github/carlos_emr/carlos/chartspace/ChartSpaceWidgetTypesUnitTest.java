@@ -282,7 +282,7 @@ class ChartSpaceWidgetTypesUnitTest {
         }
 
         @Test
-        void shouldIncludeOnlyThePatientsOwnVisit() {
+        void shouldIncludeOnlyThePatientsOwnVisit_whenLaunchingLinkedForms() {
             var visit = new io.github.carlos_emr.carlos.commn.model.Appointment();
             visit.setDemographicNo(2);
             when(appointments.find(17)).thenReturn(visit);

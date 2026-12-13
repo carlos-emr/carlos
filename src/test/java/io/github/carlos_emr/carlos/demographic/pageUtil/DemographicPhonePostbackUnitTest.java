@@ -44,7 +44,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class DemographicPhonePostbackUnitTest {
     @Test
-    void shouldSeedEmptyIsoListsAndExplicitClears() {
+    void shouldSeedEmptyIsoLists_andRestoreExplicitClears() {
         var request = new MockHttpServletRequest();
         request.setParameter("province", "CA-BC");
         request.setParameter("residentialProvince", "");

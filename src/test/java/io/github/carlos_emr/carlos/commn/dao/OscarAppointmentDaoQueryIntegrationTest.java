@@ -147,7 +147,7 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldRespectLegacyDoNotBookBlocksForSingleAndRecurringVisits() {
+    void shouldRespectLegacyDoNotBookBlocks_forSingleAndRecurringVisits() {
         Appointment block = createAndPersistWithTimes(today, PROVIDER_NO, 1, "A", time0900, time1000);
         block.setName("Do_Not_Book");
         block.setProgramId(57);
@@ -162,7 +162,7 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldIgnoreDeletedBookingsButRetainCustomStatuses() {
+    void shouldIgnoreDeletedBookings_butRetainCustomStatuses() {
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "D", time0900, time1000);
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "d", time1100, time1200);
         entityManager.clear();

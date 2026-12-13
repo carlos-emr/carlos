@@ -626,7 +626,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldPreserveBothCellRowsOnUnchangedRoundTrip() throws Exception {
+        void shouldPreserveBothCellRows_onUnchangedRoundTrip() throws Exception {
             var patient = new Demographic();
             patient.setDemographicNo(42);
             var first = new DemographicExt("p", 42, "demo_cell", "+14165550100");
