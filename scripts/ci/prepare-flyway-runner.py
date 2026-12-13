@@ -17,6 +17,20 @@ ARTIFACTS = {
 }
 
 
+def download(path, target):
+    """Use the build container's Central mirror only on HTTP 429, before running any tests."""
+    command = ["curl", "--fail", "--silent", "--show-error", "--retry", "4",
+               "--max-time", "90", "--output", str(target)]
+    response = subprocess.run([*command, "--write-out", "%{http_code}",
+                               "https://repo.maven.apache.org/maven2/" + path],
+                              stdout=subprocess.PIPE, text=True, check=False)
+    if response.returncode == 22 and response.stdout == "429":
+        print("Central rate limited the Flyway dependency fetch. Retrying via the Google Cloud mirror.")
+        subprocess.run([*command, "https://storage.googleapis.com/maven-central/maven2/" + path], check=True)
+    else:
+        response.check_returncode()
+
+
 def libraries(destination, repository):
     """Use the same dependency versions and integrity checks as the application."""
     dependencies = json.loads((ROOT / "dependencies-lock.json").read_text())["dependencies"]
@@ -32,9 +46,7 @@ def libraries(destination, repository):
         if repository:
             shutil.copyfile(repository / path, target)
         else:
-            subprocess.run(["curl", "--fail", "--silent", "--show-error", "--retry", "4",
-                            "--max-time", "90", "--output", str(target),
-                            "https://repo.maven.apache.org/maven2/" + path], check=True)
+            download(path, target)
         digest = base64.b64encode(hashlib.sha512(target.read_bytes()).digest()).decode()
         if row["integrity"] != "sha512:" + digest:
             raise ValueError("Flyway dependency checksum mismatch: " + file)

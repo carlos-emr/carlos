@@ -105,6 +105,7 @@ public class ValidateSwipeCard2Action extends ActionSupport {
         HCValidationResult validationResult = validator.validate(hcMagneticStripe.getHealthNumber(), hcMagneticStripe.getCardVersion());
 
         request.setAttribute("hcMagneticStripe", hcMagneticStripe);
+        request.setAttribute("localCardCheck", validator instanceof SimpleHCValidator);
         request.setAttribute("validationResult", validationResult);
         return SUCCESS;
     }
