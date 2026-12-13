@@ -231,6 +231,28 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldPassExplicitConsultationRestriction_whenCreatingAnInstance() {
+        EFormInstanceService instances = mock(EFormInstanceService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "eFormInstanceService", instances);
+        EFormInstanceTo1 input = new EFormInstanceTo1();
+        input.setFid(7);
+        input.setDemographicNo(123);
+        var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/carlos/ws/rs/eform/instance");
+        request.setContextPath("/carlos");
+        request.setAttribute(io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.CONSULTATION_WRITE_GRANTED, false);
+        var message = new org.apache.cxf.message.MessageImpl();
+        message.put(org.apache.cxf.transport.http.AbstractHTTPDestination.HTTP_REQUEST, request);
+        when(instances.create(loggedInInfo, 7, 123, null, null, "http://localhost/carlos", false))
+                .thenThrow(new EFormInstanceService.ConsultationScopeRequiredException());
+
+        try (var chain = mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            WebApplicationException denied = assertThrows(WebApplicationException.class, () -> service.createEFormInstance(input));
+            assertThat(denied.getResponse().getStatus()).isEqualTo(403);
+        }
+    }
+
     @Nested
     class LibraryWriteAuthorization {
 
@@ -465,6 +487,16 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldReportUpdateFailure_whenTypedMergeFails() {
+            EFormTo1 to = buildValidEFormTo1("Updated Form", "<html>updated</html>");
+            to.setId(5);
+            org.mockito.Mockito.doThrow(new jakarta.persistence.PersistenceException())
+                    .when(mockEFormDao).merge(any(EForm.class));
+
+            assertThat(service.updateEForm(5, to).getError().getMessage()).isEqualTo("Failed to update EForm");
+        }
+
+        @Test
         @DisplayName("should merge and return success when path and body ids match and data is valid")
         void shouldMergeAndReturnSuccess_whenPathAndBodyIdsMatchAndDataIsValid() {
             EFormTo1 to = buildValidEFormTo1("Updated Form", "<html>updated</html>");
@@ -519,6 +551,18 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(ResponseStatus.ERROR);
             verify(mockEFormDao, never()).merge(any());
+        }
+
+        @Test
+        void shouldReportUpdateFailure_whenJsonMergeFails() {
+            EForm existing = buildValidEForm(7, "Old Name", "<html>old</html>");
+            when(mockEFormDao.findById(7)).thenReturn(existing);
+            org.mockito.Mockito.doThrow(new jakarta.persistence.PersistenceException()).when(mockEFormDao).merge(existing);
+            String json = """
+                    {"formName":"New Name","formHtml":"<html>new</html>"}
+                    """;
+
+            assertThat(service.updateEFormJson(7, json).getError().getMessage()).isEqualTo("Failed to update EForm");
         }
 
         @Test
