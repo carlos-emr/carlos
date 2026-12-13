@@ -39,16 +39,23 @@ const carrierSource = source.slice(factoryStart, factoryEnd) + '\n' + source.sli
 const ORIGIN = 'https://emr.example.test';
 
 class FakeForm {
-  constructor({ action = '../eform/addEForm?efmfid=1', method = 'post' } = {}) {
+  constructor({ action = '../eform/addEForm?efmfid=1', method = 'post', elements = [] } = {}) {
     this.attributes = { action, method };
+    this.elements = elements;
   }
   getAttribute(name) { return Object.hasOwn(this.attributes, name) ? this.attributes[name] : null; }
+  querySelector() { return null; }
 }
 
-function load({ formDataEvent = true } = {}) {
+function load({ formDataEvent = true, FormData } = {}) {
   const listeners = [];
-  FakeForm.prototype.submit = function () {};
+  const alerts = [];
+  let nativeSubmits = 0;
+  let clearedFlags = 0;
+  let hiddenSpins = 0;
+  FakeForm.prototype.submit = function () { nativeSubmits++; };
   const context = {
+    FormData,
     eformFormDataEventSupported: formDataEvent,
     HTMLFormElement: FakeForm,
     document: {
@@ -56,11 +63,21 @@ function load({ formDataEvent = true } = {}) {
       addEventListener: (type, listener, capture) => listeners.push({ type, listener, capture }),
     },
     window: { location: { origin: ORIGIN } },
-    URL, Map, Set, WeakMap, Array, Uint8Array, crypto, Element: class {},
+    alert: (msg) => alerts.push(msg),
+    clearWorkflowFlags: () => { clearedFlags++; },
+    HideSpin: () => { hiddenSpins++; },
+    URL, Map, Set, WeakMap, Array, Uint8Array, RangeError, crypto, Element: class {},
     setTimeout: () => {},
   };
   vm.runInNewContext(carrierSource + '\nthis.carrier = eformProseCarrier;', context);
-  return { carrier: context.carrier, listeners };
+  return {
+    carrier: context.carrier,
+    listeners,
+    alerts,
+    nativeSubmits: () => nativeSubmits,
+    clearedFlags: () => clearedFlags,
+    hiddenSpins: () => hiddenSpins,
+  };
 }
 
 test('carries clinical prose in author-named fields while leaving structural, numeric, and data-URI fields untouched', () => {
@@ -112,4 +129,107 @@ test('does not rewrite submissions to routes other than POST /eform/addEForm', (
   assert.equal(carrier.postsToEFormSave(new FakeForm({ action: '../eform/addEForm?efmfid=1', method: 'post' }), null), true);
   assert.equal(carrier.postsToEFormSave(new FakeForm({ action: '../eform/addEForm', method: 'get' }), null), false);
   assert.equal(carrier.postsToEFormSave(new FakeForm({ action: '../other/action', method: 'post' }), null), false);
+});
+
+test('rejects submissions with a clear error when a prose field exceeds 256 KiB or exceeds 512 distinct values', () => {
+  const { carrier, listeners, alerts, nativeSubmits, clearedFlags, hiddenSpins } = load();
+  const oversized = 'day 3 post op ' + 'a'.repeat(256 * 1024);
+
+  assert.equal(carrier.findLimitViolation([['ClinicalNotes', oversized]]), 'value-too-large');
+  const overData = new FormData();
+  overData.append('ClinicalNotes', oversized);
+  assert.throws(() => carrier.carryFormData(overData), /value-too-large/);
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0], /256 KB/);
+  assert.equal(clearedFlags(), 1);
+  assert.equal(hiddenSpins(), 1);
+
+  const manyEntries = [];
+  for (let i = 0; i < 513; i++) {
+    manyEntries.push(['Note' + i, 'Clinical prose note #' + i + '; follow up']);
+  }
+  assert.equal(carrier.findLimitViolation(manyEntries), 'too-many-values');
+
+  const controls = manyEntries.map(([name, value]) => ({
+    tagName: 'TEXTAREA', name, value, type: 'textarea', matches: () => false,
+  }));
+  const form = new FakeForm({ elements: controls });
+  form.submit();
+  assert.equal(nativeSubmits(), 0, 'programmatic submit is blocked when >512 distinct prose values');
+  assert.equal(alerts.length, 2);
+  assert.match(alerts[1], /512/);
+
+  const bubbleSubmit = listeners.find((l) => l.type === 'submit' && !l.capture);
+  assert.ok(bubbleSubmit, 'bubble-phase submit listener enforces prose carrier limits');
+  let prevented = false;
+  bubbleSubmit.listener({
+    target: form,
+    defaultPrevented: false,
+    preventDefault() { prevented = true; },
+  });
+  assert.equal(prevented, true, 'native submit event is cancelled when prose carrier limit is exceeded');
+
+  // Select options and checked checkbox/radio values count toward the 512-value limit before submit.
+  const mixedControls = controls.slice(0, 511);
+  mixedControls.push({
+    tagName: 'SELECT',
+    name: 'DiagnosisPick',
+    matches: () => false,
+    selectedOptions: [{ selected: true, matches: () => false, value: 'Follow up; head CT ordered' }],
+  });
+  mixedControls.push({
+    tagName: 'INPUT',
+    type: 'checkbox',
+    name: 'ConsentCheck',
+    checked: true,
+    value: 'Patient consented; find attached notes',
+    matches: () => false,
+  });
+  const mixedForm = new FakeForm({ elements: mixedControls });
+  let mixedPrevented = false;
+  bubbleSubmit.listener({
+    target: mixedForm,
+    defaultPrevented: false,
+    preventDefault() { mixedPrevented = true; },
+  });
+  assert.equal(mixedPrevented, true, 'select and checked checkbox prose values are counted before submission');
+
+  const option = mixedControls[511].selectedOptions[0];
+  option.disabled = false;
+  option.matches = (selector) => selector === ':disabled'; // inherited from optgroup
+  assert.equal(carrier.checkFormLimits(mixedForm, null), null, 'disabled group leaves exactly 512 values');
+  option.matches = () => false;
+
+  // A hard wrap adds a newline during browser serialization, then CRLF on the wire.
+  const note = 'a'.repeat(256 * 1024 - 1);
+  const wrapped = new FakeForm({ elements: [{ name: 'Notes', tagName: 'TEXTAREA', value: note, wrap: 'hard' }] });
+  const browser = load({ FormData: class {
+    constructor(target) {
+      assert.equal(target, wrapped);
+      this.data = new FormData();
+      this.data.append('Notes', note.slice(0, 80) + '\n' + note.slice(80));
+      browser.listeners.find(l => l.type === 'formdata').listener({ target, formData: this.data });
+    }
+    entries() { return this.data.entries(); }
+  } });
+  assert.equal(browser.carrier.checkFormLimits(wrapped, null), null);
+  wrapped.submit();
+  assert.equal(browser.nativeSubmits(), 0);
+  let cancelled = false;
+  browser.listeners.find(l => l.type === 'submit' && !l.capture).listener({
+    target: wrapped, preventDefault() { cancelled = true; },
+  });
+  assert.equal(cancelled, true);
+  assert.equal(browser.alerts.length, 2, 'one warning per attempt');
+
+  // Existing carrier parameter must not bypass prose limit checks.
+  const preCarried = new FormData();
+  preCarried.append('carlos-eform-prose', 'existing note');
+  preCarried.append('ClinicalNotes', oversized);
+  assert.throws(() => carrier.carryFormData(preCarried), /value-too-large/);
+
+  const preCarriedForm = new FakeForm({ elements: controls });
+  preCarriedForm.querySelector = () => ({ name: 'carlos-eform-prose' });
+  assert.equal(carrier.carryControls(preCarriedForm), -1, 'carryControls rejects over-limit forms even when carrier input exists');
+  assert.equal(carrier.checkFormLimits(mixedForm, null), 'too-many-values');
 });

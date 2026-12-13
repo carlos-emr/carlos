@@ -55,31 +55,75 @@ class EFormProseCarrierUnitTest {
     private static final String PROSE = "Wound clean, day 3 post op\nPt <?>; find attached";
 
     @Test
-    @DisplayName("should leave values untouched when no carried prose was posted")
+    @DisplayName("should leave plain values untouched when no carried prose was posted")
     void shouldLeaveValuesUntouched_whenCarriedIsNullOrEmpty() throws Exception {
-        List<String> names = List.of("ClinicalNotes");
-        List<String> values = new ArrayList<>(List.of("carlos-eform-prose:" + NONCE + ":0"));
+        List<String> names = List.of("ClinicalNotes", "NullNote");
+        List<String> values = new ArrayList<>();
+        values.add("Routine follow up.");
+        values.add(null);
+        Map<String, List<String>> submitted = new HashMap<>();
+        submitted.put("NullList", null);
+        List<String> plainList = new ArrayList<>();
+        plainList.add(null);
+        plainList.add("Plain text");
+        submitted.put("MultiNotes", plainList);
 
-        assertThat(EFormProseCarrier.restore(names, values, null, null, NONCE)).isZero();
-        assertThat(EFormProseCarrier.restore(names, values, null, new String[0], NONCE)).isZero();
-        assertThat(values).containsExactly("carlos-eform-prose:" + NONCE + ":0");
+        assertThat(EFormProseCarrier.restore(names, values, null, null, null)).isZero();
+        assertThat(EFormProseCarrier.restore(names, values, submitted, new String[0], "")).isZero();
+        assertThat(values).containsExactly("Routine follow up.", null);
     }
 
     @Test
-    @DisplayName("should restore author-named prose references and preserve non-matching text")
+    @DisplayName("should reject prose references or stray nonce when carried values are absent")
+    void shouldRejectReferencesAndStrayNonce_whenCarriedIsNullOrEmpty() {
+        List<String> names = List.of("ClinicalNotes");
+        List<String> refValues = new ArrayList<>(List.of(EFormProseCarrier.REFERENCE_PREFIX + NONCE + ":0"));
+
+        assertThatThrownBy(() -> EFormProseCarrier.restore(names, refValues, null, null, null))
+                .isInstanceOf(EFormProseCarrier.InvalidCarriedProseException.class)
+                .hasMessageContaining("missing carried values");
+        assertThatThrownBy(() -> EFormProseCarrier.restore(names, refValues, null, new String[0], null))
+                .isInstanceOf(EFormProseCarrier.InvalidCarriedProseException.class)
+                .hasMessageContaining("missing carried values");
+
+        List<String> plainValues = new ArrayList<>(List.of("plain"));
+        assertThatThrownBy(() -> EFormProseCarrier.restore(names, plainValues, null, null, NONCE))
+                .isInstanceOf(EFormProseCarrier.InvalidCarriedProseException.class)
+                .hasMessageContaining("without carried values");
+
+        Map<String, List<String>> submittedWithRef = new HashMap<>();
+        submittedWithRef.put("MultiNotes", List.of("plain", EFormProseCarrier.REFERENCE_PREFIX + NONCE + ":0"));
+        assertThatThrownBy(() -> EFormProseCarrier.restore(names, plainValues, submittedWithRef, null, null))
+                .isInstanceOf(EFormProseCarrier.InvalidCarriedProseException.class)
+                .hasMessageContaining("missing carried values");
+    }
+
+    @Test
+    @DisplayName("should restore author-named prose references and reject mismatched-nonce references")
     void shouldRestoreProseReferences_whenValidNonceAndIndex() throws Exception {
-        List<String> names = List.of("ClinicalNotes", "OtherNotes", "LiteralPrefix");
+        List<String> names = List.of("ClinicalNotes", "OtherNotes", "PlainText");
         List<String> values = new ArrayList<>(List.of(
                 EFormProseCarrier.REFERENCE_PREFIX + NONCE + ":0",
                 EFormProseCarrier.REFERENCE_PREFIX + NONCE + ":1",
-                "carlos-eform-prose:0"
+                "Routine follow up."
         ));
         String[] carried = {PROSE, "http://10.0.0.5/pacs/study"};
 
         int restored = EFormProseCarrier.restore(names, values, null, carried, NONCE);
 
         assertThat(restored).isEqualTo(2);
-        assertThat(values).containsExactly(PROSE, "http://10.0.0.5/pacs/study", "carlos-eform-prose:0");
+        assertThat(values).containsExactly(PROSE, "http://10.0.0.5/pacs/study", "Routine follow up.");
+
+        String otherNonce = "fedcba9876543210fedcba9876543210";
+        List<String> mismatch = new ArrayList<>(List.of(EFormProseCarrier.REFERENCE_PREFIX + otherNonce + ":0"));
+        assertThatThrownBy(() -> EFormProseCarrier.restore(List.of("ClinicalNotes"), mismatch, null, carried, NONCE))
+                .isInstanceOf(EFormProseCarrier.InvalidCarriedProseException.class)
+                .hasMessageContaining("nonce mismatch");
+
+        List<String> unnonced = new ArrayList<>(List.of("carlos-eform-prose:0"));
+        assertThatThrownBy(() -> EFormProseCarrier.restore(List.of("ClinicalNotes"), unnonced, null, carried, NONCE))
+                .isInstanceOf(EFormProseCarrier.InvalidCarriedProseException.class)
+                .hasMessageContaining("nonce mismatch");
     }
 
     @Test
