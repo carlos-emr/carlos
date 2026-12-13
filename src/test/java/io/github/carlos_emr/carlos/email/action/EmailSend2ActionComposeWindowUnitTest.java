@@ -81,12 +81,15 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
         emailManager = mock(EmailManager.class);
         eformDataManager = mock(EformDataManager.class);
         ownership = mock(AttachmentOwnershipService.class);
-        registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
+        var policy = createAndRegisterMock(SecurityInfoManager.class);
+        when(policy.hasPrivilege(any(), eq("_eform"), eq(SecurityInfoManager.DELETE), (String) any())).thenReturn(true);
+        when(policy.isAllowedAccessToPatientRecord(any(), eq(10001))).thenReturn(true);
         registerMock(EmailManager.class, emailManager);
         registerMock(EformDataManager.class, eformDataManager);
         registerMock(AttachmentOwnershipService.class, ownership);
-        registerMock(io.github.carlos_emr.carlos.managers.EmailComposeManager.class,
-                mock(io.github.carlos_emr.carlos.managers.EmailComposeManager.class));
+        var compose = createAndRegisterMock(io.github.carlos_emr.carlos.managers.EmailComposeManager.class);
+        when(compose.getRecipients(any(), eq(10001))).thenReturn(new List<?>[]{
+                List.of("fake-10001@example.com"), List.of()});
         registerMock(io.github.carlos_emr.carlos.managers.DemographicManager.class,
                 mock(io.github.carlos_emr.carlos.managers.DemographicManager.class));
         EmailLog sent = new EmailLog();
@@ -169,9 +172,41 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldIgnorePostedDeletionWhenThisWindowNeverRequestedIt() {
+        var key = EmailAttachmentStaging.stage(session, 10001, List.of(), 501, false).key();
+        sendFrom(key, "10001").sendEFormEmail();
+        verify(ownership).allBelongToDemographic(Map.of(DocumentType.EFORM, List.of(501)), 10001);
+        verify(emailManager).sendEmail(any(), any());
+        verifyNoInteractions(eformDataManager);
+    }
+
+    @Test
+    void shouldRefuseAnyUnlistedRecipientForBothSendPaths() {
+        for (boolean direct : List.of(true, false)) {
+            var key = EmailAttachmentStaging.stage(session, 10001, List.of()).key();
+            var action = sendFrom(key, "10001");
+            var request = (MockHttpServletRequest) action.request;
+            request.setParameter("receiverEmailAddress", "fake-10001@example.com", "other@example.com");
+            assertRefused(action, direct ? action.sendDirectEmail() : action.sendEFormEmail());
+        }
+    }
+
+    @Test
+    void shouldKeepTheStagedFormAfterDeliveryFailure() {
+        var failed = new EmailLog();
+        failed.setStatus(EmailStatus.FAILED);
+        when(emailManager.sendEmail(any(), any())).thenReturn(failed);
+        var key = EmailAttachmentStaging.stage(session, 10001, List.of(), 501, true).key();
+        var action = sendFrom(key, "10001");
+        action.sendEFormEmail();
+        assertThat(action.request.getAttribute("isEmailSuccessful")).isEqualTo(false);
+        verifyNoInteractions(eformDataManager);
+    }
+
+    @Test
     @DisplayName("should send X's own eForm from X's window after Y's window composed")
     void shouldSendOwnWindowsAttachments_whenAnotherPatientsWindowComposedLater() {
-        String windowX = EmailAttachmentStaging.stage(session, 10001, List.of(attachment(DocumentType.EFORM, 501))).key();
+        String windowX = EmailAttachmentStaging.stage(session, 10001, List.of(attachment(DocumentType.EFORM, 501)), 501, true).key();
         EmailAttachmentStaging.stage(session, 10002, List.of(attachment(DocumentType.EFORM, 502)));
 
         String result = sendFrom(windowX, "10001").sendEFormEmail();
@@ -181,7 +216,7 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
         assertThat(sent.getDemographicNo()).isEqualTo(10001);
         assertThat(sent.getAttachments()).extracting(EmailAttachment::getDocumentId).containsExactly(501);
         verify(ownership).allBelongToDemographic(Map.of(DocumentType.EFORM, List.of(501)), 10001);
-        verify(eformDataManager).removeEFormData(any(), eq("20001"));
+        verify(eformDataManager).removeEFormData(any(), eq(501), eq(10001));
     }
 
     @Test

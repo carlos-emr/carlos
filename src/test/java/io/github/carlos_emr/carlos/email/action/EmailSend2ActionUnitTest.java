@@ -85,7 +85,11 @@ class EmailSend2ActionUnitTest extends CarlosUnitTestBase {
         ownership = mock(AttachmentOwnershipService.class);
         registerMock(AttachmentOwnershipService.class, ownership);
         when(ownership.allBelongToDemographic(any(), any())).thenReturn(true);
-        registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
+        var policy = createAndRegisterMock(SecurityInfoManager.class);
+        when(policy.hasPrivilege(any(), eq("_eform"), eq(SecurityInfoManager.DELETE), (String) any())).thenReturn(true);
+        when(policy.isAllowedAccessToPatientRecord(any(), eq(7))).thenReturn(true);
+        when(emailComposeManager.getRecipients(any(), eq(7))).thenReturn(
+                new List<?>[]{List.of("a@example.com", "b@example.com"), List.of()});
         registerMock(EmailManager.class, emailManager);
         registerMock(EformDataManager.class, eformDataManager);
         registerMock(EmailComposeManager.class, emailComposeManager);
@@ -130,9 +134,14 @@ class EmailSend2ActionUnitTest extends CarlosUnitTestBase {
         if (request.getParameter("demographicId") == null) {
             request.setParameter("demographicId", "7");
         }
+        if (request.getParameter("receiverEmailAddress") == null) {
+            request.setParameter("receiverEmailAddress", "a@example.com");
+        }
         if (request.getParameter(EmailAttachmentStaging.KEY_PARAMETER) == null) {
             request.setParameter(EmailAttachmentStaging.KEY_PARAMETER,
-                    EmailAttachmentStaging.stage(request.getSession(), 7, List.of()).key());
+                    EmailAttachmentStaging.stage(request.getSession(), 7, List.of(),
+                            "42".equals(request.getParameter("fdid")) ? 42 : null,
+                            "true".equals(request.getParameter("deleteEFormAfterEmail"))).key());
         }
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         List<EmailFieldLengthValidator.Violation> violations = EmailFieldLengthValidator.validate(overLengthSubject());
@@ -229,6 +238,7 @@ class EmailSend2ActionUnitTest extends CarlosUnitTestBase {
         retry.setParameter("transactionType", "EFORM");
         retry.setParameter("demographicId", "7");
         retry.setParameter("subjectEmail", "Corrected subject");
+        retry.setParameter("receiverEmailAddress", "a@example.com");
         retry.setParameter(EmailAttachmentStaging.KEY_PARAMETER, retryKey);
         action.request = retry;
         assertThat(action.sendEFormEmail()).isEqualTo("success");
@@ -361,6 +371,7 @@ class EmailSend2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("transactionType", "DIRECT");
         request.setParameter("method", "sendDirectEmail");
+        request.setParameter("receiverEmailAddress", "a@example.com");
         request.setParameter("demographicId", "7");
         request.setParameter(EmailAttachmentStaging.KEY_PARAMETER,
                 EmailAttachmentStaging.stage(request.getSession(), 7, List.of()).key());

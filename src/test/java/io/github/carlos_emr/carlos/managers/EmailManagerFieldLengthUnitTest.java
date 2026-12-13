@@ -85,6 +85,18 @@ class EmailManagerFieldLengthUnitTest {
         return data;
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "      ", " 1234 ", "12\r\n34"})
+    void shouldRequireFivePasswordCharactersBeforeCreatingAnEncryptedOutboxEntry(String password) {
+        EmailData data = emailData();
+        data.setIsEncrypted(true);
+        data.setEncryptedMessage("synthetic");
+        data.setPassword(password);
+        assertThatThrownBy(() -> emailManager.sendEmail(loggedInInfo, data))
+                .isInstanceOf(EmailFieldLengthException.class);
+        verifyNoInteractions(emailConfigDao, emailLogDao);
+    }
+
     @Test
     @DisplayName("should reject an over-length subject before persisting the email log")
     void shouldThrowBeforePersisting_whenSubjectTooLong() {

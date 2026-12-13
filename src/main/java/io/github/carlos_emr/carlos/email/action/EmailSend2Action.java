@@ -181,10 +181,8 @@ public class EmailSend2Action extends ActionSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String sendEFormEmail() {
-        boolean deleteEFormAfterEmail = request.getParameter("deleteEFormAfterEmail") != null && "true".equalsIgnoreCase(request.getParameter("deleteEFormAfterEmail"));
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        Optional<List<EmailAttachment>> attachments = takeVerifiedAttachments(request);
+        Optional<EmailAttachmentStaging.Prepared> attachments = takeVerifiedAttachments(request);
         if (attachments.isEmpty()) {
             return refuseSend();
         }
@@ -197,11 +195,12 @@ public class EmailSend2Action extends ActionSupport {
 
         boolean isEmailSuccessful = emailLog.getStatus() == EmailStatus.SUCCESS;
         request.setAttribute("isEmailSuccessful", isEmailSuccessful);
-        if (isEmailSuccessful && deleteEFormAfterEmail) {
-            eformDataManager.removeEFormData(loggedInInfo, request.getParameter("fdid"));
+        var prepared = attachments.get();
+        if (isEmailSuccessful && prepared.deleteAfterSend()) {
+            eformDataManager.removeEFormData(loggedInInfo, prepared.formDataId(), prepared.demographicNo());
         }
         request.setAttribute("isOpenEForm", request.getParameter("openEFormAfterEmail"));
-        request.setAttribute("fdid", request.getParameter("fdid"));
+        request.setAttribute("fdid", prepared.formDataId() == null ? null : prepared.formDataId().toString());
         request.setAttribute("emailLog", emailLog);
         return SUCCESS;
     }
@@ -222,7 +221,7 @@ public class EmailSend2Action extends ActionSupport {
      * @return String Struts2 SUCCESS result for rendering the email result page
      */
     public String sendDirectEmail() {
-        Optional<List<EmailAttachment>> attachments = takeVerifiedAttachments(request);
+        Optional<EmailAttachmentStaging.Prepared> attachments = takeVerifiedAttachments(request);
         if (attachments.isEmpty()) {
             return refuseSend();
         }
@@ -278,10 +277,8 @@ public class EmailSend2Action extends ActionSupport {
         Integer demographicNo = parseDemographicId(request.getParameter("demographicId"));
         String demographicId = demographicNo == null ? null : demographicNo.toString();
         request.setAttribute("demographicId", demographicId);
-        request.setAttribute("fdid", numericOrNull(request.getParameter("fdid")));
         request.setAttribute("fid", numericOrNull(request.getParameter("fid")));
         request.setAttribute("openEFormAfterEmail", "true".equals(request.getParameter("openEFormAfterEmail")));
-        request.setAttribute("deleteEFormAfterEmail", "true".equals(request.getParameter("deleteEFormAfterEmail")));
         // Never auto-send the retry: the provider has to see and fix the reported fields. The
         // explicit false also stops the page picking up a session-scoped value by EL scope lookup.
         request.setAttribute("isEmailAutoSend", false);
@@ -416,16 +413,19 @@ public class EmailSend2Action extends ActionSupport {
      * @return EmailLog entity containing the result of the email send operation including
      *         status (SUCCESS/FAILURE), timestamps, and any error messages
      */
-    private EmailLog sendEmail(HttpServletRequest request, List<EmailAttachment> attachments) {
+    private EmailLog sendEmail(HttpServletRequest request, EmailAttachmentStaging.Prepared attachments) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        EmailData emailData = prepareEmailFields(request, attachments);
+        EmailData emailData = prepareEmailFields(request, new ArrayList<>(attachments.attachments()));
         try {
             return emailManager.sendEmail(loggedInInfo, emailData);
         } catch (EmailFieldLengthException e) {
             // Validation consumed the original key. Give this window a fresh key even when it
             // has no attachments, so a corrected retry can send exactly once.
             EmailAttachmentStaging.Staged retry = EmailAttachmentStaging.stage(
-                    request.getSession(), emailData.getDemographicNo(), attachments);
+                    request.getSession(), attachments.demographicNo(), attachments.attachments(),
+                    attachments.formDataId(), attachments.deleteAfterSend());
+            request.setAttribute("fdid", attachments.formDataId() == null ? null : attachments.formDataId().toString());
+            request.setAttribute("deleteEFormAfterEmail", attachments.deleteAfterSend());
             request.setAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE, retry.key());
             request.setAttribute("emailAttachmentList", retry.prepared().attachments());
             throw e;
@@ -454,7 +454,7 @@ public class EmailSend2Action extends ActionSupport {
      * @return a mutable copy of the verified attachments (an empty list when the window staged
      *         none), or an empty {@code Optional} to refuse the send
      */
-    Optional<List<EmailAttachment>> takeVerifiedAttachments(HttpServletRequest request) {
+    Optional<EmailAttachmentStaging.Prepared> takeVerifiedAttachments(HttpServletRequest request) {
         EmailAttachmentStaging.Prepared prepared = EmailAttachmentStaging.take(
                 request.getSession(), request.getParameter(EmailAttachmentStaging.KEY_PARAMETER));
         if (prepared == null) {
@@ -477,11 +477,34 @@ public class EmailSend2Action extends ActionSupport {
                 idsByType.computeIfAbsent(type, t -> new ArrayList<>()).add(attachment.getDocumentId());
             }
         }
+        if (prepared.formDataId() != null) {
+            var ids = idsByType.computeIfAbsent(DocumentType.EFORM, type -> new ArrayList<>());
+            if (!ids.contains(prepared.formDataId())) ids.add(prepared.formDataId());
+        }
         if (!attachmentOwnershipService.allBelongToDemographic(idsByType, demographicNo)) {
             logger.warn("Email send refused: an attachment does not belong to the email's patient");
             return Optional.empty();
         }
-        return Optional.of(new ArrayList<>(prepared.attachments()));
+        var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (prepared.deleteAfterSend() && (!securityInfoManager.hasPrivilege(actor, "_eform", SecurityInfoManager.DELETE, null)
+                || !securityInfoManager.hasPrivilege(actor, "_eform", SecurityInfoManager.DELETE, demographicNo.toString())
+                || !securityInfoManager.isAllowedAccessToPatientRecord(actor, demographicNo))) {
+            return Optional.empty();
+        }
+        if (!currentRecipients(request, demographicNo)) return Optional.empty();
+        return Optional.of(prepared);
+    }
+
+    private boolean currentRecipients(HttpServletRequest request, Integer patient) {
+        String[] requested = request.getParameterValues("receiverEmailAddress");
+        if (requested == null || requested.length == 0) return false;
+        var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        List<?>[] recipients = emailComposeManager.getRecipients(actor, patient);
+        if (recipients == null || recipients.length == 0 || recipients[0] == null) return false;
+        for (String address : requested) {
+            if (address == null || address.isBlank() || !recipients[0].contains(address)) return false;
+        }
+        return true;
     }
 
     /** Reports a refused send on the compose page, which alerts and closes the window. */
