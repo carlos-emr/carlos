@@ -20,7 +20,8 @@ function toolbar(loaded, validity = {ok: true}) {
     const context = {
         window: {__carlosEformSubmissionGuard: {isSubmitting: () => false}},
         document: {getElementById: id => id === 'remoteFaxNumber' ? fax : null, getElementsByName: () => []},
-        getEForm: () => form, editorStillLoading: () => false, eFormValidationBlocked: () => false,
+        getEForm: () => form, editorStillLoading: () => false, isAdminPreview: () => false,
+        eFormValidationBlocked: () => false,
         HideSpin() {}, clearWorkflowFlags() {}, setHiddenFormInput(id, name, value) {calls.push([name, value]);},
         jQuery: () => ({on() {}}), appendImageInputs() {}, moveSubject() {},
         submitEForm() { calls.push('submit'); return true; }

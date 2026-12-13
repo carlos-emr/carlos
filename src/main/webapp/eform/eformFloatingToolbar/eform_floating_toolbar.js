@@ -1322,7 +1322,9 @@ function remotePrint() {
     }
     // Same reason as remoteSaveOnly above: Print saves, and must not inherit a cancelled Fax's intent.
     clearWorkflowFlags();
-    if (!checkEFormPhoneInputs()) return;
+    if (!isAdminPreview() && (!checkEFormPhoneInputs() || eFormValidationBlocked())) {
+        return;
+    }
 
     if (typeof formPrint === "function") {
         try {

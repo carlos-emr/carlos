@@ -499,15 +499,18 @@
         }
         var mine = revision;
         say(t.saving);
+        keeping++;
         queue(function () {
-          return post({ method: 'reset', scope: 'clinic' });
+          return post({ method: 'reset', scope: 'clinic' }).then(function (answer) {
+            if (forChart) {
+              // The provider's saved layout, which Discard goes back to: the clinic's new one when
+              // they have none of their own. Checks never change it, so this answer is the latest.
+              savedLayout = answer.layout;
+              showSource(answer.source, answer.customised);
+            }
+            return answer;
+          });
         }, 'clinic').then(function (answer) {
-          if (forChart) {
-            // The provider's saved layout, which Discard goes back to: the clinic's new one when
-            // they have none of their own. Checks never change it, so this answer is the latest.
-            savedLayout = answer.layout;
-            showSource(answer.source, answer.customised);
-          }
           if (mine !== revision) {
             return;
           }
@@ -533,6 +536,8 @@
           if (mine === revision) {
             say(t.saveFailed);
           }
+        }).finally(function () {
+          keeping--;
         });
       });
     }
@@ -600,6 +605,7 @@
         if (!root.confirm(t.confirmClinic || '')) {
           return;
         }
+        var mine = revision;
         say(t.saving);
         var snapshot = JSON.stringify(page.layout());
         keeping++;
@@ -607,8 +613,12 @@
           return post({ method: 'save', scope: 'clinic', layout: snapshot }).then(function (answer) {
             savedLayout = answer.layout;
             showSource(answer.source, answer.customised);
+            return answer;
           });
-        }, 'clinic').then(function () {
+        }, 'clinic').then(function (answer) {
+          if (forChart && answer.source === 'CLINIC' && mine === revision) {
+            tellChart(answer.layout, true);
+          }
           say(t.clinicSaved);
         }).catch(function () {
           say(t.saveFailed);

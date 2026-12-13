@@ -18,7 +18,11 @@ const previewStart = source.indexOf('function isAdminPreview() {');
 const previewEnd = source.indexOf('function hideAdminPreviewSaveButton() {');
 assert.ok(previewStart > 0 && previewEnd > previewStart, 'isAdminPreview slice must exist');
 const phoneCheck = source.slice(source.indexOf('function checkEFormPhoneInputs()'), source.indexOf('function remoteSave()'));
-const printCode = phoneCheck + source.slice(previewStart, previewEnd) + source.slice(start, end);
+const printOnlyStart = source.indexOf('function remotePrintOnly() {');
+const printOnlyEnd = source.indexOf('function remoteFax() {');
+assert.ok(printOnlyStart > 0 && printOnlyEnd > printOnlyStart, 'remotePrintOnly slice must exist');
+const printCode = phoneCheck + source.slice(previewStart, previewEnd)
+  + source.slice(printOnlyStart, printOnlyEnd) + source.slice(start, end);
 
 const FALLBACK = "You haven't manually edited this eForm. Would you like to save a copy to the patient's chart anyway?";
 
@@ -26,13 +30,27 @@ const FALLBACK = "You haven't manually edited this eForm. Would you like to save
  * Runs the real remotePrint()/print-save helpers against stubs.
  * dirtyDeclaration: JS declaring the eForm's dirty flag, or '' for a form without dirty detection.
  */
-function setup({dirtyDeclaration = '', confirmAnswer = true, toolbarMessage, demographicNo = '42'} = {}) {
+function setup({
+  dirtyDeclaration = '', confirmAnswer = true, toolbarMessage, demographicNo = '42',
+  validationBlocked = false, phoneValid = true,
+} = {}) {
   const events = [];
+  let validationChecks = 0;
+  let phoneChecks = 0;
   const toolbar = toolbarMessage === undefined ? null : {
     getAttribute: (name) => (name === 'data-print-save-unedited-confirm' ? toolbarMessage : null),
   };
+  const win = {
+    focus: () => events.push(['windowFocus']),
+    print: () => events.push(['windowPrint']),
+  };
+  if (!phoneValid) {
+    win.carlosPhoneInput = {
+      check: () => { phoneChecks++; return false; },
+    };
+  }
   const context = vm.createContext({
-    window: {},
+    window: win,
     console: {log() {}},
     document: {
       getElementById: (id) => {
@@ -43,14 +61,22 @@ function setup({dirtyDeclaration = '', confirmAnswer = true, toolbarMessage, dem
       getElementsByName: () => [],
     },
     confirm: (message) => { events.push(['confirm', message]); return confirmAnswer; },
+    getEForm: () => ({}),
     editorStillLoading: () => false,
+    eFormValidationBlocked: () => { validationChecks++; return validationBlocked; },
     clearWorkflowFlags: () => events.push(['clearWorkflowFlags']),
     formPrint: () => events.push(['print']),
     hailMary: () => events.push(['hailMary']),
     remoteSave: () => { events.push(['save']); return true; },
   });
   vm.runInContext(dirtyDeclaration + '\n' + printCode, context);
-  return {context, events, kinds: () => events.map((e) => e[0])};
+  return {
+    context,
+    events,
+    kinds: () => events.map((e) => e[0]),
+    validationChecks: () => validationChecks,
+    phoneChecks: () => phoneChecks,
+  };
 }
 
 test('printSaveDecision saves edited forms and forms without dirty detection, confirms clean ones', () => {
@@ -160,4 +186,40 @@ test('remoteSaveOnly refuses the manager preview and saves a patient form', () =
   const chart = setup();
   assert.equal(chart.context.remoteSaveOnly(), true);
   assert.deepEqual(chart.kinds(), ['clearWorkflowFlags', 'save']);
+});
+
+test('live chart remotePrint aborts before printing or saving when eFormValidationBlocked returns true', () => {
+  const f = setup({dirtyDeclaration: 'var needToConfirm = true;', validationBlocked: true});
+  f.context.remotePrint();
+  assert.equal(f.validationChecks(), 1);
+  assert.deepEqual(f.kinds(), ['clearWorkflowFlags']);
+});
+
+test('live chart remotePrint aborts before printing or saving when phone inputs are invalid', () => {
+  const f = setup({dirtyDeclaration: 'var needToConfirm = true;', phoneValid: false});
+  f.context.remotePrint();
+  assert.equal(f.phoneChecks(), 1);
+  assert.equal(f.validationChecks(), 0);
+  assert.deepEqual(f.kinds(), ['clearWorkflowFlags']);
+});
+
+test('admin preview remotePrint stays unblocked even when validation or phone checks would fail', () => {
+  const f = setup({
+    dirtyDeclaration: 'var needToConfirm = true;',
+    demographicNo: '-1',
+    validationBlocked: true,
+    phoneValid: false,
+  });
+  f.context.remotePrint();
+  assert.equal(f.phoneChecks(), 0);
+  assert.equal(f.validationChecks(), 0);
+  assert.deepEqual(f.kinds(), ['clearWorkflowFlags', 'print']);
+});
+
+test('remotePrintOnly prints without running form validation or phone checks', () => {
+  const f = setup({validationBlocked: true, phoneValid: false});
+  f.context.remotePrintOnly();
+  assert.equal(f.phoneChecks(), 0);
+  assert.equal(f.validationChecks(), 0);
+  assert.deepEqual(f.kinds(), ['windowFocus', 'windowPrint']);
 });

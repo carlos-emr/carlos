@@ -15,6 +15,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Tag("unit")
 @Tag("prescription")
@@ -300,5 +302,58 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getPrn()).isEqualTo(asNeeded);
         assertThat(rx.getQuantity()).isEqualTo("28");
         assertThat(rx.getSpecial()).isEqualTo(text);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Take 1 tablet PO every 8 hours for 7 days. Mitte 7 tablets.",
+            "Take 1 tablet PO every 8 hours for 7 days. Disp 7 tablets.",
+            "Take 1 tablet PO every 8 hours for 7 days. Disp. 7 tablets.",
+            "Take 1 tablet PO every 8 hours for 7 days. Qty 7 tablets.",
+            "Take 1 tablet PO every 8 hours for 7 days. Quantity 7 tablets.",
+            "Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets (no refills)."
+    })
+    void shouldFlagConflictingDispenseCount_forAlternativeDispensingKeywordsAndParenthesizedRefills(String text) {
+        var rx = prescription(text, "100 mg", "TABLET");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getSpecial()).isEqualTo(text);
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+        assertThat(rx.getPolicyViolations()).anyMatch(message -> message.contains("dispensing quantity"));
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(text, "21", null, 0))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThatCode(() -> PrescriptionDispensingFooter.requireConsistentDispensing(text, "7", null, 0))
+                .doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Take 1 tablet PO every 8 hours for 7 days. Mitte 7 tablets weekly.",
+            "Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets per week."
+    })
+    void shouldAllowPartialFillDispensingNotes_whenFullCourseQuantityIsCalculated(String text) {
+        var rx = prescription(text, "100 mg", "TABLET");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getSpecial()).isEqualTo(text);
+        assertThat(rx.getQuantity()).isEqualTo("21");
+        assertThatCode(() -> PrescriptionDispensingFooter.requireConsistentDispensing(text, "21", null, 0))
+                .doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Take 2 tablets PO Q4-6H for 1.25 days. | Q4-6H | 16",
+            "Take 2 tablets PO Q3-4H for 1.05 days. | Q3-4H | 18",
+            "Take 2 tablets PO Q1-2H for 0.1 days.  | Q1-2H | 6"
+    })
+    void shouldRoundHourlyRangeAdministrationsUpToWholeDoses_whenCourseHasFractionalDays(
+            String text, String frequency, String quantity) {
+        var rx = prescription(text, "100 mg", "TABLET");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
     }
 }

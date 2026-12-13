@@ -714,6 +714,21 @@
       var fits = typeof root.innerHeight === 'number' && typeof root.matchMedia === 'function'
         && !root.matchMedia(PHONE_QUERY).matches;
       if (fits) {
+        // Release stale row clipping before measuring cards that now use natural height
+        // (for example, a block that reloaded into a partial result with incomplete=true).
+        ids.forEach(function (id) {
+          if (!resizable(id) && (statuses[id] !== 'OK' || rowsForSizing(bodies[id]) === 0)) {
+            var card = cards[id];
+            if (/\bis-sized\b/.test(card.className)) {
+              card.className = card.className.replace(/\s*\bis-sized\b/g, '').trim();
+            }
+            if (card.style && typeof card.style.removeProperty === 'function') {
+              card.style.removeProperty('--rows');
+            } else {
+              card.removeAttribute('style');
+            }
+          }
+        });
         // Above the notes first: its height decides where the side columns' room is measured from
         // only through the page's own flow, which the side columns do not share.
         fitTop(regions.top);

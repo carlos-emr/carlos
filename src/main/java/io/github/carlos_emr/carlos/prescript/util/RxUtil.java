@@ -238,7 +238,7 @@ public class RxUtil {
             + "|return\\h++(?:in|to\\h++clinic|for)|discard|dispose|refrigerate|store|keep\\h++refrigerated"
             + "|replace\\h++(?:the\\h++)?bottle|use\\h++within|do\\h++not\\h++(?:keep|use\\h++after))\\b";
     private static final String STEP_JOIN = "\\b(?:then|followed by)\\b";
-    private static final String SUPPLY = "(?:dispensed?|disp|qty|quantity|supply|mitte)\\b";
+    private static final String SUPPLY = "(?:dispensed?\\b|disp(?:\\.|\\b)|qty(?:\\.|\\b)|quantity\\b|supply\\b|mitte\\b)";
     private static final String MEASUREMENT = "(?:BP|INR|SpO2|O2\\h++sats?|temperature|glucose|blood\\h++(?:pressure|glucose|sugars?|work|tests?))\\b";
     // A measurement has its own schedule. A condition such as "if BP high" does not.
     private static final Pattern MEASUREMENT_SCHEDULE = Pattern.compile(
@@ -269,7 +269,7 @@ public class RxUtil {
     private static final Pattern ADDITIONAL_DOSE = Pattern.compile(
             "(?i)\\b(?:" + ADMINISTRATION_VERB + "|(?:increase|decrease)\\h++to)\\h++(?:" + DOSE_AMOUNT + "|an?\\h++extra\\b)"
             + "|" + STEP_JOIN + "\\s*+" + DOSE_AMOUNT + "(?!\\h*+(?:times?|x)\\b)"
-            + "|(?:[,;:.\\r\\n]|\\b(?:and|plus|or|otherwise)\\b)\\s*+" + DOSE_AMOUNT
+            + "|(?:[,;:\\r\\n]|(?<!\\b(?:disp|qty))\\.|\\b(?:and|plus|or|otherwise)\\b)\\s*+" + DOSE_AMOUNT
             + "(?:/\\d++)?\\h++(?:extra\\h++)?(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|drops?|gtts?|units?|mg|ml)\\b"
             + "|" + EXPLICIT_FREQUENCY.pattern() + "\\h++(?:instead|otherwise)\\b");
     // A dispensing cadence may share an explicit course with the administration.
@@ -280,8 +280,10 @@ public class RxUtil {
             "(?i)\\bdispensed?\\h++(?:" + WRITTEN_FREQUENCY.pattern() + "|weekly|monthly|daily|" + DISPENSE_COUNT + ")"
             + "(?=\\h++for\\h++[0-9])");
     private static final Pattern WRITTEN_DISPENSE_COUNT = Pattern.compile(
-            "(?i)\\bdispensed?\\h++" + DISPENSE_COUNT + "(?=\\h++for\\h++[0-9]|\\h++total\\b"
-            + "|\\h++with\\h++(?:no|[0-9]++)\\h++(?:repeats?|refills?)\\b|\\h*+(?:[).;\\r\\n]|$"
+            "(?i)\\b(?:dispensed?|disp\\.?|mitte|qty\\.?|quantity)\\h++" + DISPENSE_COUNT + "(?=\\h++for\\h++[0-9]|\\h++total\\b"
+            + "|\\h++with\\h++(?:no|[0-9]++)\\h++(?:repeats?|refills?)\\b"
+            + "|\\h*+\\(\\h*+(?:no|[0-9]++)\\h++(?:repeats?|refills?)\\h*+\\)"
+            + "|\\h*+(?:[).;\\r\\n]|$"
             + "|,\\h*+(?:no|[0-9]++)\\h++(?:repeats?|refills?)\\b))");
     private static final String CLARIFY_DISPENSING = "Check the written dispensing quantity against the dose and course duration.";
     // In "dispense 30 tabs PO TID" the count precedes the administration route and schedule.
@@ -1654,7 +1656,11 @@ public class RxUtil {
         return INTERVAL_WORDS.contains(lowerCase(wordBefore(directions, start)));
     }
 
-    private record EyeDoseClause(String text, String courseCount) {}
+    private record EyeDoseClause(String text, String courseCount, int courseStart, int courseEnd) {
+        String withoutCourseCount(String original) {
+            return courseCount == null ? original : original.substring(0, courseStart) + original.substring(courseEnd);
+        }
+    }
 
     /** Keep a course summary for validation, outside the individual dose and site counts. */
     private static EyeDoseClause eyeDoseClause(String instructions) {
@@ -1668,8 +1674,9 @@ public class RxUtil {
             if (treatsOppositeEye(dose, warning.group(1))) dosing = dose;
         }
         Matcher course = COURSE_DROP_COUNT.matcher(dosing);
-        return course.find() ? new EyeDoseClause(dosing.substring(0, course.start(1)), course.group(2))
-                : new EyeDoseClause(dosing, null);
+        return course.find()
+                ? new EyeDoseClause(dosing.substring(0, course.start(1)), course.group(2), course.start(1), course.end(1))
+                : new EyeDoseClause(dosing, null, -1, -1);
     }
 
     /** A warning can be set aside only for a single dose directed at the opposite eye. */
@@ -2284,7 +2291,9 @@ public class RxUtil {
         if (eyeContext) {
             EyeDoseClause closing = eyeDoseClause(segments[segmentCount - 1]);
             statedDrops = closing.courseCount();
-            if (statedDrops != null) segments[segmentCount - 1] = closing.text();
+            if (statedDrops != null) {
+                segments[segmentCount - 1] = closing.withoutCourseCount(segments[segmentCount - 1]);
+            }
         }
         ExactAmount courseTotal = ExactAmount.ZERO;
         BigDecimal totalDays = BigDecimal.ZERO;
@@ -2465,7 +2474,7 @@ public class RxUtil {
                 ? days.multiply(BigDecimal.valueOf(findNPerDay(code)))
                 : days.multiply(BigDecimal.valueOf(period.doses()))
                         .divide(BigDecimal.valueOf(period.days()), 0, RoundingMode.CEILING);
-        if (code.matches("(?i)Q(?:1|2|4|6|8|12)H")) {
+        if (code.matches("(?i)Q(?:1|2|1-2|3-4|4|4-6|6|8|12)H")) {
             administrations = administrations.setScale(0, RoundingMode.CEILING);
         }
         return new ExactAmount(maximumDose.numerator().multiply(administrations), maximumDose.denominator());

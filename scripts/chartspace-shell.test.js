@@ -931,6 +931,110 @@ test('a partial result uses natural height and still counts its records in More 
   assert.deepEqual(byText(chip, 'cs-chip-n'), ['1']);
 });
 
+test('refreshing a sized box into a partial result clears stale row clipping before fitRegion measures it', async () => {
+  const manyItems = (label) => Array.from({ length: 10 }, (_, i) => ({
+    title: `${label}-${i}`, value: String(100 + i), date: '2026-12-01', flags: []
+  }));
+  const responses = {
+    [KEY_BP]: { status: 'OK', widget: { type: BP.type, settings: BP.settings }, items: manyItems('FAKE-BP') },
+    [KEY_WT]: { status: 'OK', widget: { type: WT.type, settings: WT.settings }, items: manyItems('FAKE-WT') }
+  };
+  const server = keyedServer(responses);
+  const win = refreshWindow();
+  const layout = {
+    version: 2,
+    left: ['w1', 'w2'],
+    widgets: { w1: BP, w2: WT }
+  };
+  let measuredClipped = false;
+  const shell = await startKeyedChart(
+    server,
+    { layout, widgetKeys: { w1: KEY_BP, w2: KEY_WT }, legacyBoxes: { measurements: 'measurements' } },
+    Object.assign({
+      sessionStorage: fakeStorage(),
+      innerHeight: 400,
+      scrollY: 0,
+      matchMedia: () => ({ matches: false }),
+      getComputedStyle: () => ({ marginBottom: '0px', getPropertyValue: () => '' })
+    }, win.props),
+    (doc) => {
+      const attachStyle = (node) => {
+        const props = new Map();
+        node.style = {
+          setProperty(name, value) {
+            props.set(name, String(value));
+            node.setAttribute('style', `${name}: ${value}`);
+          },
+          removeProperty(name) {
+            props.delete(name);
+            if (props.size === 0) {
+              node.removeAttribute('style');
+            }
+          },
+          getPropertyValue(name) {
+            return props.get(name) || '';
+          }
+        };
+      };
+      const origCreate = doc.createElement.bind(doc);
+      doc.createElement = (tag) => {
+        const node = origCreate(tag);
+        attachStyle(node);
+        node.querySelector = (selector) => {
+          if (selector === '.cs-block-head') {
+            const head = byClass(node, 'cs-block-head')[0] || null;
+            if (head) head.getBoundingClientRect = () => ({ height: 30, top: 0, bottom: 30 });
+            return head;
+          }
+          if (selector === '.cs-block-body > ul > li') {
+            return { getBoundingClientRect: () => ({ height: 20, top: 0, bottom: 20 }) };
+          }
+          return null;
+        };
+        node.getBoundingClientRect = () => {
+          if (node.getAttribute('data-block') === 'w1') {
+            const clipped = /\bis-sized\b/.test(node.className) || node.style.getPropertyValue('--rows') !== '';
+            if (clipped) {
+              measuredClipped = true;
+              return { height: 50, top: 0, bottom: 50 };
+            }
+            return { height: 230, top: 0, bottom: 230 };
+          }
+          return { height: 30, top: 0, bottom: 30 };
+        };
+        return node;
+      };
+      const left = doc.getElementById('cs-left');
+      left.offsetParent = doc.body;
+      left.getBoundingClientRect = () => ({ top: 0, bottom: 400, height: 400 });
+      left.querySelector = (selector) => {
+        if (selector === '.cs-block-body > ul > li') {
+          return { getBoundingClientRect: () => ({ height: 20, top: 0, bottom: 20 }) };
+        }
+        return null;
+      };
+    }
+  );
+
+  const w1 = widgetBox(shell, 'w1').card;
+  const w2 = widgetBox(shell, 'w2').card;
+  assert.match(w1.className, /\bis-sized\b/);
+  assert.notEqual(w1.style.getPropertyValue('--rows'), '');
+
+  // Now reload w1 as an incomplete partial result; fitRegion must measure w1 unclipped.
+  measuredClipped = false;
+  responses[KEY_BP] = { ...responses[KEY_BP], incomplete: true };
+  win.channels.carlos_chart_refresh_2.onmessage({ data: { nav: 'measurements' } });
+  win.flush();
+  await settleAll();
+
+  assert.equal(measuredClipped, false, 'fitRegion must not measure stale is-sized/--rows clipping on w1');
+  assert.doesNotMatch(w1.className, /\bis-sized\b/);
+  assert.equal(w1.style.getPropertyValue('--rows'), '');
+  // Room 400 - 10 (half row) - 230 (w1 natural height) - 30 (w2 head) = 130 => floor(130 / 20) = 6 rows.
+  assert.equal(w2.style.getPropertyValue('--rows'), '6');
+});
+
 test('a reused widget id kept for this chart only shows that widget\'s label and value after the reload', async () => {
   const server = keyedServer(ROWS);
   const storage = fakeStorage();

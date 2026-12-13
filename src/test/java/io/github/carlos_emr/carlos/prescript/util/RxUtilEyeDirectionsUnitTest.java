@@ -302,4 +302,27 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getTakeMax()).isEqualTo(1f);
         assertThat(rx.isDurationSpecifiedByUser()).isEqualTo(!course.isEmpty());
     }
+
+    @Test
+    void shouldRefuseTaperQuantity_whenClosingDropCountPrecedesDailyLimitAfterMonitoringNote() {
+        String text = "Instill 1 drop in each eye BID for 7 days then 1 drop in each eye QID for 7 days "
+                + "(84 drops total). Monitor IOP weekly. Maximum 2 drops daily.";
+        var rx = parse(text);
+
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(RxUtil.eyeDirectionClarification(text, FORM)).isNotBlank();
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+    }
+
+    @Test
+    void shouldCalculateTaperQuantity_whenClosingDropCountPrecedesBenignMonitoringNote() {
+        String text = "Instill 1 drop in each eye BID for 7 days then 1 drop in each eye QID for 7 days "
+                + "(84 drops total). Monitor IOP weekly.";
+        var rx = parse(text);
+
+        assertThat(rx.getQuantity()).isEqualTo("84");
+        assertThat(rx.getDuration()).isEqualTo("14");
+        assertThat(rx.getDurationUnit()).isEqualTo("D");
+        assertThat(RxUtil.eyeDirectionClarification(text, FORM)).isNull();
+    }
 }

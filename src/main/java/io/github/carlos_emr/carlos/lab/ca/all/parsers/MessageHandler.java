@@ -175,7 +175,7 @@ public interface MessageHandler {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     static boolean isAbnormalFlag(String value) {
         return switch (org.apache.commons.lang3.StringUtils.trimToEmpty(value).toUpperCase(java.util.Locale.ROOT)) {
-            case "A", "AA", "C", "H", "HH", "L", "LL", ">", "<" -> true;
+            case "A", "AA", "C", "H", "HH", "HIGH", "L", "LL", "LOW", ">", "<" -> true;
             default -> false;
         };
     }

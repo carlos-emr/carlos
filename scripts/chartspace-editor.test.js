@@ -801,3 +801,70 @@ test('an incompatible layout response leaves the current configuration in the ed
   assert.deepEqual(page.layout(), current);
   assert.equal(page.$('cs-layout-status').textContent, 'Not saved');
 });
+
+test('from a chart, Discard waits for an in-flight clinic reset and restores the reset clinic layout', async () => {
+  const page = chartEditor();
+  page.change();
+  await page.tick();
+  page.requests[0].resolve(OK(JSON.parse(page.sent(0).layout)));
+  await settle();
+  const toldBefore = page.told.length;
+
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(1).method, 'reset');
+  assert.equal(page.sent(1).scope, 'clinic');
+
+  // Press Discard while the clinic reset is still in flight.
+  page.$('cs-layout-discard').dispatch('click');
+  await settle();
+  assert.equal(page.told.length, toldBefore, 'Discard waits for the in-flight clinic reset before restoring');
+
+  const clinic = { version: 2, right: ['allergies'], sizes: { topRows: 8 } };
+  page.requests[1].resolve({
+    ok: true,
+    headers: { get: () => 'application/json' },
+    json: () => Promise.resolve({ layout: clinic, source: 'CLINIC', customised: false })
+  });
+  await settle();
+  assert.deepEqual(page.told[page.told.length - 1], { layout: clinic, saved: true });
+  assert.deepEqual(page.layout(), clinic);
+});
+
+test('from a chart, Save as clinic default tells the chart saved when the server answers with CLINIC source', async () => {
+  const page = chartEditor();
+  page.change();
+  await page.tick();
+  const edited = JSON.parse(page.sent(0).layout);
+  page.requests[0].resolve(OK(edited));
+  await settle();
+  assert.deepEqual(page.told[page.told.length - 1], { layout: edited, saved: false });
+
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(1).method, 'save');
+  assert.equal(page.sent(1).scope, 'clinic');
+  page.requests[1].resolve({
+    ok: true,
+    headers: { get: () => 'application/json' },
+    json: () => Promise.resolve({ layout: edited, source: 'CLINIC', customised: false })
+  });
+  await settle();
+  assert.deepEqual(page.told[page.told.length - 1], { layout: edited, saved: true });
+});
+
+test('from a chart, Save as clinic default does not clear the preview when the provider still has a PROVIDER layout', async () => {
+  const page = chartEditor();
+  page.change();
+  await page.tick();
+  const edited = JSON.parse(page.sent(0).layout);
+  page.requests[0].resolve(OK(edited));
+  await settle();
+  const toldBefore = page.told.length;
+
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  page.requests[1].resolve(OK(START));
+  await settle();
+  assert.equal(page.told.length, toldBefore, 'chart keeps its temporary preview while provider layout overrides clinic');
+});
