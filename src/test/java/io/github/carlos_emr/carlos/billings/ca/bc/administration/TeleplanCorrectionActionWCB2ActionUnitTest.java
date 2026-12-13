@@ -30,6 +30,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -632,30 +633,14 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         claim.setBp("020");
         claim.setNoi("012");
         claim.setExtraFeeItem("12345");
-        var archived = archivedClaim();
         when(mockWcbDao.find(43)).thenReturn(claim);
-        when(mockWcbDao.findByBillingNo(40)).thenReturn(List.of(claim, archived));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getRedirectedUrl()).endsWith("?billing_no=41");
+        verify(mockWcbDao).find(43);
         verify(mockWcbDao).merge(claim);
-        verify(mockWcbDao, never()).merge(archived);
-        assertThat(archived).usingRecursiveComparison().isEqualTo(archivedClaim());
+        verifyNoMoreInteractions(mockWcbDao);
         return claim;
-    }
-
-    private static Wcb archivedClaim() {
-        var archived = new Wcb();
-        archived.setId(44);
-        archived.setBillingNo(40);
-        archived.setStatus("C");
-        archived.setFeeItem("19951");
-        archived.setReportType("P");
-        archived.setIcd9("999");
-        archived.setBp("021");
-        archived.setNoi("013");
-        archived.setEstimateDate(java.sql.Date.valueOf("2026-05-10"));
-        return archived;
     }
 
     @Test
