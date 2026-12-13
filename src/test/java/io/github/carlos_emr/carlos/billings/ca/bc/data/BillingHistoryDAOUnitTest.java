@@ -41,14 +41,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -156,6 +152,38 @@ class BillingHistoryDAOUnitTest extends CarlosUnitTestBase {
         assertThat(archived.getValue().getBillingMasterNo()).isEqualTo(41);
         assertThat(archived.getValue().getAmountReceived()).isEqualTo("12.5");
         assertThat(archived.getValue().getPaymentTypeId()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("should keep the invoice amount distinct from the signed refund on readback")
+    void shouldPreserveInvoiceAmount_whenReadingRefundHistory() {
+        BillingHistory history = new BillingHistory();
+        history.setId(19);
+        history.setBillingMasterNo(41);
+        history.setAmount("27.90");
+        history.setAmountReceived("-12.50");
+        BillingPaymentType method = new BillingPaymentType();
+        method.setId(3);
+        org.mockito.Mockito.when(mockBillingHistoryDao.findByBillingMasterNo(41))
+                .thenReturn(List.<Object[]>of(new Object[]{history, method}));
+
+        assertThat(new BillingHistoryDAO().getBillHistory("41")).singleElement().satisfies(row -> {
+            assertThat(row.getAmountText()).isEqualTo("27.90");
+            assertThat(row.getAmountReceived()).isEqualTo(-12.50);
+            assertThat(row.getPaymentTypeId()).isEqualTo("3");
+        });
+    }
+
+    @Test
+    @DisplayName("should fail a payment if the line disappears before archiving")
+    void shouldRefusePayment_whenLineDisappearsBeforeArchiving() {
+        org.mockito.Mockito.when(mockBillingmasterDao.findCurrentBillState("41")).thenReturn(null);
+        BillingHistoryDAO dao = new BillingHistoryDAO();
+
+        assertThatThrownBy(() -> dao.createBillingHistoryArchive("41", 12.5, "3"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Archive Not Created");
+        verify(mockBillingHistoryDao, never()).persist(ArgumentMatchers.any());
     }
 
     @Test

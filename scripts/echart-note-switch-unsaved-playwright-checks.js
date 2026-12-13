@@ -50,6 +50,8 @@
  *      held back, and the save arrives: refused (409). The page checks the lock, takes it again
  *      and sends the save once more, which is stored. No "lock lost" alert, and the editor can
  *      still save.
+ *   8. Reopen an autosaved draft and click Edit on a saved note without typing. Cancel keeps
+ *      the draft. Accepting the next switch saves it once and opens the selected note.
  *
  * Fixtures: the owned synthetic patient from lib/workflow-session.js, and one planted note lock
  * standing for the provider's other window (removed with the patient's locks). Its notes and their
@@ -65,6 +67,8 @@
  * checked, step 7 fails: the refused save says the lock was lost and the editor stops saving.
  */
 const h = require('./lib/playwright-harness');
+const { failureMark } = require('./lib/concurrency-support');
+const { consumeUnloadBeacons } = require('./echart-note-draft-recovery-playwright-checks');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 
 const TIMEOUT = 30000;
@@ -127,7 +131,7 @@ async function workflow(s) {
   const locks = () => sql.value(`SELECT COALESCE(GROUP_CONCAT(CONCAT(note_id, ':', provider_no) ORDER BY note_id), '')
     FROM casemgmt_note_lock WHERE demographic_no=${patient}`);
 
-  const chart = await s.chart();
+  let chart = await s.chart();
   const editor = chart.locator(EDITOR);
   const waitIssues = () => chart.waitForFunction(() => typeof issueUpdatesPending === 'undefined'
     || issueUpdatesPending === 0, null, { timeout: TIMEOUT });
@@ -648,6 +652,50 @@ async function workflow(s) {
     h.assert(await chart.evaluate(() => lostNoteLock === false), 'The editor was left unable to save (lost lock)');
     await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
       AND LOCATE(${q(textH)}, note) > 0`, '1', 'Note B was not stored with the text typed after the late release');
+  });
+
+  await s.step('switching away from a recovered draft asks before saving even without further typing', async () => {
+    const draft = `${tag} recovered draft for a new note`;
+    const latestA = latestHolding(addedA);
+    await waitIssues();
+    await chart.locator('#newNoteImg').click({ timeout: TIMEOUT });
+    await waitVisible(editor.first(), 'new draft editor');
+    const autosave = chart.waitForResponse(r => isEntry('autosave')(r)
+      && new URLSearchParams(r.request().postData()).get('note')?.includes(draft), { timeout: TIMEOUT });
+    autosave.catch(() => {});
+    await editor.click();
+    await editor.fill(draft);
+    h.assert((await autosave).status() === 200, 'Autosave failed before reopening the draft');
+    const mark = failureMark(s.recorder);
+    const exit = chart.locator('input[title="Exit"][onclick*="closeEnc("]');
+    const [questions] = await Promise.all([
+      h.withExpectedDialogs(chart, () => exit.click({ timeout: TIMEOUT }).catch(error => {
+        if (!chart.isClosed()) throw error;
+      }), { accept: true }),
+      chart.waitForEvent('close', { timeout: TIMEOUT }),
+    ]);
+    h.assert(questions.length === 1 && /unsaved data/i.test(questions[0].text), 'Exit did not confirm leaving a draft');
+    await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note_lock WHERE demographic_no=${patient}
+      AND provider_no=${q(provider)}`, '0', 'Exit left the draft locked');
+    consumeUnloadBeacons(s.recorder, mark);
+
+    chart = await s.chart();
+    const restored = chart.locator(EDITOR);
+    await waitVisible(restored, 'recovered editor');
+    h.assert((await restored.inputValue()).includes(draft), 'The draft was not restored');
+    const release = nextEntry('releaseNoteLock');
+    const cancelled = await editWithAnswer(latestA, false, () => release);
+    h.assert(cancelled.length === 1 && UNSAVED.test(cancelled[0].text), 'Switching skipped the save question');
+    h.assert((await restored.inputValue()).includes(draft) && !latestHolding(draft), 'Cancel lost or saved the draft');
+    const saving = nextEntry('ajaxsave');
+    const accepted = await editWithAnswer(latestA, true, () => saving);
+    h.assert(accepted.length === 1 && UNSAVED.test(accepted[0].text), 'Retry skipped the save question');
+    h.assert((await saving).status() === 200, 'Saving the recovered draft failed');
+    await waitVisible(chart.locator(`#n${latestA} textarea[name="caseNote_note"]`), 'selected note editor');
+    await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
+      AND LOCATE(${q(draft)}, note) > 0`, '1', 'The recovered draft was not saved exactly once');
+    await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_tmpsave WHERE demographic_no=${patient}
+      AND provider_no=${q(provider)}`, '0', 'Saving left a stale draft');
   });
 }
 

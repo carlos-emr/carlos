@@ -144,9 +144,14 @@ function initializeNoteBatch(container) {
     if (data.initial !== 'true') return;
 
     caseNote = "caseNote_note" + data.savedId;
-    //save initial note to determine whether save is necessary
-    if (document.getElementById(caseNote)) {
-        origCaseNote = document.getElementById(caseNote).value;
+    const editor = document.getElementById(caseNote);
+    if (editor) {
+        origCaseNote = editor.value;
+        if (data.restoredDraftPending === 'true') {
+            // Recovery already has a backup. Switching notes still requires an explicit save.
+            acknowledgedDrafts.set(editor, {noteId: data.savedId, text: editor.value, needsRetry: false});
+            origCaseNote = null;
+        }
     }
 
     if (data.locked === 'true') {
@@ -178,7 +183,7 @@ function initializeNoteBatch(container) {
             data: params,
             success: function () {
                 //force save when exiting chart in case we loaded edited note in other chart
-                origCaseNote += ".";
+                origCaseNote = null;
                 tmpSaveNeeded = true;
             }
         });

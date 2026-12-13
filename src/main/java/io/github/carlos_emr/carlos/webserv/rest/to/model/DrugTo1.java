@@ -46,7 +46,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 @XmlType(propOrder = {
         "drugId", "rowVersion", "brandName", "genericName", "customName", "atc", "regionalIdentifier",
         "demographicNo", "providerNo", "takeMin", "takeMax", "rxDate", "endDate", "writtenDate", "frequency",
-        "duration", "durationUnit", "route", "form", "method", "prn", "repeats", "quantity", "instructions",
+        "duration", "durationText", "durationUnit", "route", "form", "method", "prn", "repeats", "quantity", "instructions",
         "additionalInstructions", "archived", "archivedReason", "archivedDate", "strength", "strengthUnit",
         "externalProvider", "longTerm", "noSubstitutions", "dispenseIntervalNumber", "refillDuration",
         "refillQuantity", "medicationDetails"
@@ -93,6 +93,10 @@ public class DrugTo1 implements Serializable {
     private String frequency;
 
     private Integer duration;
+
+    /** Exact parsed course when the legacy integer duration cannot represent it. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String durationText;
 
     private String durationUnit;
 
@@ -336,6 +340,14 @@ public class DrugTo1 implements Serializable {
 
     public void setPrn(Boolean prn) {
         this.prn = prn;
+    }
+
+    public String getDurationText() {
+        return durationText;
+    }
+
+    public void setDurationText(String durationText) {
+        this.durationText = durationText;
     }
 
     public String getDurationUnit() {
