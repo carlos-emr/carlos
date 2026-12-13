@@ -43,6 +43,15 @@ class EFormPdfPagesUnitTest {
     }
 
     @Test
+    void shouldRecognizeReservedNames_whenLibraryUsesDifferentCase() {
+        String upper = "PDF-" + "A".repeat(32) + ".PNG";
+        assertThat(EFormPdfPages.canonicalPageName(upper)).isEqualTo("pdf-" + "a".repeat(32) + ".png");
+        assertThat(EFormPdfPages.isPageName(upper)).isTrue();
+        assertThat(EFormPdfPages.isPageName("ordinary.png")).isFalse();
+        assertThat(EFormPdfPages.canonicalPageName(upper + ".bak")).isNull();
+    }
+
+    @Test
     @DisplayName("should publish both images before saving the template")
     void shouldPublishBothImages_whenSavingTemplate() throws Exception {
         EFormPdfPages.publish(images.toFile(), pages(), HTML, () -> {

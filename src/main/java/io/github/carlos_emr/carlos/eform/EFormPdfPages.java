@@ -36,7 +36,13 @@ public final class EFormPdfPages {
 
     /** Recognizes names reserved for generated pages, including case-insensitive filesystem matches. */
     public static boolean isPageName(String filename) {
-        return PAGE.matcher(filename.toLowerCase(java.util.Locale.ROOT)).matches();
+        return canonicalPageName(filename) != null;
+    }
+
+    /** Return the exact ASCII name used in template HTML, or null for an ordinary library image. */
+    public static String canonicalPageName(String filename) {
+        String canonical = filename.toLowerCase(java.util.Locale.ROOT);
+        return PAGE.matcher(canonical).matches() ? canonical : null;
     }
 
     /** Whether the visual editor may import PDFs. The eform.pdf_import.enabled property defaults to true. */
@@ -89,28 +95,38 @@ public final class EFormPdfPages {
     }
 
     private static void commit(File directory, Map<Path, Path> staged, Runnable persist) throws IOException {
-        Map<Path, Path> published = new LinkedHashMap<>();
         try (var _ = EFormImagePublicationLock.acquire(directory)) {
-            try {
-                for (var entry : staged.entrySet()) {
-                    try {
-                        Files.createLink(entry.getKey(), entry.getValue());
-                    } catch (FileAlreadyExistsException conflict) {
-                        // A retry after a lost response can reuse exactly the same published
-                        // bytes. Never replace or roll back a file from a previous request.
-                        if (Files.isRegularFile(entry.getKey(), LinkOption.NOFOLLOW_LINKS)
-                                && Files.mismatch(entry.getKey(), entry.getValue()) == -1) {
-                            continue;
-                        }
-                        throw conflict;
-                    }
+            publishAndPersist(staged, persist);
+        }
+    }
+
+    private static void publishAndPersist(Map<Path, Path> staged, Runnable persist) throws IOException {
+        Map<Path, Path> published = new LinkedHashMap<>();
+        try {
+            for (var entry : staged.entrySet()) {
+                if (linkPage(entry.getKey(), entry.getValue())) {
                     published.put(entry.getKey(), entry.getValue());
                 }
-                persist.run();
-            } catch (IOException | RuntimeException | Error failure) {
-                EFormExportZip.rollbackPublishedAssets(published, failure);
-                throw failure;
             }
+            persist.run();
+        } catch (IOException | RuntimeException | Error failure) {
+            // Roll back under the publication lock, then propagate the original failure unchanged.
+            EFormExportZip.rollbackPublishedAssets(published, failure);
+            throw failure;
+        }
+    }
+
+    private static boolean linkPage(Path target, Path staged) throws IOException {
+        try {
+            Files.createLink(target, staged);
+            return true;
+        } catch (FileAlreadyExistsException conflict) {
+            // A retry after a lost response can reuse exactly the same published
+            // bytes. Never replace or roll back a file from a previous request.
+            if (Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) && Files.mismatch(target, staged) == -1) {
+                return false;
+            }
+            throw conflict;
         }
     }
 

@@ -99,14 +99,13 @@ public class DelImage2Action extends ActionSupport {
         // nosemgrep: carlos.httpservlet-path-traversal
         File image = new File(imageDir, sanitizedFilename);
         
-        boolean pdfPage = EFormPdfPages.isPageName(sanitizedFilename);
-        try (var _ = pdfPage ? EFormImagePublicationLock.acquire(imageDir) : null) {
+        String pdfPage = EFormPdfPages.canonicalPageName(sanitizedFilename);
+        try (var _ = pdfPage != null ? EFormImagePublicationLock.acquire(imageDir) : null) {
             // Validate using PathValidationUtils to ensure the path is within the expected directory
             image = PathValidationUtils.validateExistingPath(image, imageDir);
 
             // A PDF save holds the same lock until the database commit or rollback.
-            if (pdfPage && SpringUtils.getBean(EFormDao.class)
-                    .referencesImage(sanitizedFilename.toLowerCase(java.util.Locale.ROOT))) {
+            if (pdfPage != null && SpringUtils.getBean(EFormDao.class).referencesImage(pdfPage)) {
                 response.sendError(HttpServletResponse.SC_CONFLICT, "A template still uses this PDF page");
                 return NONE;
             }
