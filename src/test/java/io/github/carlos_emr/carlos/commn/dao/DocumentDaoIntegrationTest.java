@@ -155,6 +155,15 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
         return doc;
     }
 
+    @Test
+    void shouldFetchOnlyRequestedInboxDocuments() {
+        Document first = createAndPersist("lab", PROVIDER_NO, 'A');
+        Document second = createAndPersist("lab", PROVIDER_NO, 'A');
+        assertThat(documentDao.findInboxDocuments(List.of(second.getId()))).extracting(Document::getId)
+                .containsExactly(second.getId()).doesNotContain(first.getId());
+        assertThat(documentDao.findInboxDocuments(List.of())).isEmpty();
+    }
+
     private Document createAndPersist(String doctype, String creator, char status) {
         Document doc = createDocument(doctype, creator, status);
         entityManager.persist(doc);

@@ -120,26 +120,30 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilegeReadOnly(actor, "_lab", "r", "42")).thenReturn(true);
         when(security.hasPrivilegeReadOnly(actor, "_lab", "r", "43")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
-        var owner = mock(io.github.carlos_emr.carlos.commn.model.PatientLabRouting.class);
-        var locked = mock(io.github.carlos_emr.carlos.commn.model.PatientLabRouting.class);
-        when(owner.getDemographicNo()).thenReturn(42);
-        when(locked.getDemographicNo()).thenReturn(43);
-        when(links.findByLabNoAndLabType(10, "HL7")).thenReturn(List.of(owner, locked));
-        when(links.findByLabNoAndLabType(11, "HL7")).thenReturn(List.of(owner));
-        var filter = new InboxPatientFilter(security, actor);
+        var ids = List.of(10, 11, 12, 13, 14);
+        when(links.findRoutesByLabNos(ids)).thenReturn(List.of(
+                route(10, 42), route(10, 43), route(11, 42), route(13, 0), route(14, 0), route(14, 43)));
+        var filter = new InboxPatientFilter(security, actor, links::findRoutesByLabNos, ignored -> List.of());
+        filter.prepareLabs(ids);
         assertThat(filter.lab(10, "HL7", 42)).isFalse();
         assertThat(filter.lab(10, "HL7", null)).isFalse();
         assertThat(filter.lab(11, "HL7", 42)).isTrue();
         assertThat(filter.lab(12, "HL7", 42)).isFalse();
-        var unlinked = mock(io.github.carlos_emr.carlos.commn.model.PatientLabRouting.class);
-        when(unlinked.getDemographicNo()).thenReturn(PatientLabRoutingDao.UNMATCHED);
-        when(links.findByLabNoAndLabType(13, "HL7")).thenReturn(List.of(unlinked));
-        when(links.findByLabNoAndLabType(14, "HL7")).thenReturn(List.of(unlinked, locked));
         assertThat(filter.lab(13, "HL7", 0)).isTrue();
         assertThat(filter.lab(13, "HL7", null)).isTrue();
         assertThat(filter.lab(13, "HL7", 42)).isFalse();
         assertThat(filter.lab(14, "HL7", 0)).isFalse();
-        assertThat(new InboxPatientFilter(security, null).document(40)).isFalse();
+        verify(links).findRoutesByLabNos(ids);
+        org.mockito.Mockito.verifyNoMoreInteractions(links);
+        assertThat(filter.document(40)).isFalse();
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.PatientLabRouting route(int id, int patient) {
+        var link = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        link.setLabNo(id);
+        link.setLabType("HL7");
+        link.setDemographicNo(patient);
+        return link;
     }
 
     @ParameterizedTest
@@ -298,7 +302,11 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
-        createAndRegisterMock(SecurityInfoManager.class);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilegeReadOnly(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
+        var reader = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class);
+        var stored = new io.github.carlos_emr.carlos.commn.model.Document(99);
+        when(reader.findInboxDocuments(List.of(99))).thenReturn(List.of(stored));
         InboxResultsDao documents = mock(InboxResultsDao.class);
         LabResultData doc = report("99", "Patient A", "N");
         when(documents.readDocumentResults(anyString(), any(), anyString(), anyString(), anyString(),
@@ -310,7 +318,9 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         org.springframework.mock.web.MockHttpServletRequest request =
                 new org.springframework.mock.web.MockHttpServletRequest();
         try (var servletContext = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class);
-             var permission = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.class)) {
+             var permission = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.DocumentListAccess.class)) {
+            permission.when(() -> io.github.carlos_emr.carlos.documentManager.DocumentListAccess
+                    .readableStoredDocuments(any(), eq(security), eq(List.of(stored)))).thenReturn(List.of(stored));
             servletContext.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
 
             InboxhubQuery query = new InboxhubQuery();

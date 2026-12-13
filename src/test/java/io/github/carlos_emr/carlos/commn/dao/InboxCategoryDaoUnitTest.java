@@ -61,7 +61,10 @@ class InboxCategoryDaoUnitTest extends CarlosUnitTestBase {
         var rows = List.of(report(42, 10), report(42, 11), report(43, 12));
         when(query.getResultList()).thenReturn(rows);
         var result = dao.count(filter("", "", DateSearchType.SERVICE_OBSERVATION),
-                Operation.valueOf(operation), null, (patient, id) -> patient == 42 && id == 10);
+                Operation.valueOf(operation), null, ids -> {
+                    assertThat(ids).containsExactly(10, 11, 12);
+                    return (patient, id) -> patient == 42 && id == 10;
+                });
 
         assertThat(onlyStatement()).contains("AS report_no");
         assertThat(result.total()).isOne();

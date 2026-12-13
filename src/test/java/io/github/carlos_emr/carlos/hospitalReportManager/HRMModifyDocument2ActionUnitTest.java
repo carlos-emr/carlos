@@ -1079,11 +1079,15 @@ class HRMModifyDocument2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectReassignment_whenTheTargetChartIsLocked() throws Exception {
+        org.mockito.Mockito.lenient().when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", "123")).thenReturn(true);
+        org.mockito.Mockito.lenient().when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", "123")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(false);
         request.addParameter("method", "assignDemographic");
         request.addParameter("reportId", "42");
         request.addParameter("demographicNo", "123");
         new HRMModifyDocument2Action().execute();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        verify(securityInfoManager).isAllowedAccessToPatientRecord(loggedInInfo, 123);
         verify(hrmDocumentToDemographicDao, never()).deleteByHrmDocumentId(anyInt());
         verify(hrmDocumentToDemographicDao, never()).merge(any(HRMDocumentToDemographic.class));
     }

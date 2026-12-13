@@ -74,11 +74,15 @@ public final class ViewLabBcReport2Action extends ActionSupport {
         }
         var link = SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao.class)
                 .find(Integer.parseInt(pid));
-        if (link == null || link.getDemographicNo() <= 0) {
+        if (link == null || link.getDemographicNo() < 0) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(link.getDemographicNo()), "_lab", "w");
+        // PathNet creates a link with patient zero until matching. The global lab
+        // write check above applies to that queue.
+        if (link.getDemographicNo() > 0) {
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(link.getDemographicNo()), "_lab", "w");
+        }
         return SUCCESS;
     }
 }

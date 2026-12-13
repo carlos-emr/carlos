@@ -58,6 +58,12 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @Repository
 @Transactional(readOnly = true)
 public class InboxCategoryDao {
+    /** Load visibility for a group of report ids before evaluating its patient/report pairs. */
+    @FunctionalInterface
+    public interface ReportVisibility {
+        java.util.function.BiPredicate<Integer, Integer> prepare(List<Integer> ids);
+    }
+
     private static final java.time.format.DateTimeFormatter INBOX_DATE =
             java.time.format.DateTimeFormatter.ofPattern("uuuu-M-d")
                     .withResolverStyle(java.time.format.ResolverStyle.STRICT);
@@ -183,7 +189,7 @@ public class InboxCategoryDao {
      * @throws SQLException when the category query fails
      */
     public Counts count(Filter filter, Operation operation, String demographicNo,
-                        java.util.function.BiPredicate<Integer, Integer> visible) throws SQLException {
+                        ReportVisibility visible) throws SQLException {
         QueryState state = new QueryState(entityManager, filter.dateSearchType(), filter.lastName(), filter.firstName(),
                 filter.healthNumber(), filter.patientSearch(), filter.providerSearch(), filter.providerNo(),
                 filter.status(), filter.abnormalStatus(), filter.startDate(), filter.endDate());
@@ -434,7 +440,7 @@ public class InboxCategoryDao {
         }
 
         /** Accumulates one patient summary per patient, counting each matching raw report once. */
-        public int getLabCountForPatientSearch(java.util.function.BiPredicate<Integer, Integer> visible) throws SQLException {
+        public int getLabCountForPatientSearch(ReportVisibility visible) throws SQLException {
             String sql = " SELECT HIGH_PRIORITY d.demographic_no, d.last_name, d.first_name, COUNT(DISTINCT info.lab_no) as count "
                     + (visible == null ? "" : ", info.lab_no AS report_no ")
                     + " FROM patientLabRouting cd"
@@ -515,7 +521,7 @@ public class InboxCategoryDao {
         }
 
         /** Counts matched patient documents and records one document summary per patient. */
-        public int getDocumentCountForPatientSearch(java.util.function.BiPredicate<Integer, Integer> visible) throws SQLException {
+        public int getDocumentCountForPatientSearch(ReportVisibility visible) throws SQLException {
             String sql = " SELECT HIGH_PRIORITY demographic_no, last_name, first_name, COUNT( distinct cd.document_no) as count "
                     + (visible == null ? "" : ", cd.document_no AS report_no ")
                     + " FROM ctl_document cd "
@@ -552,18 +558,22 @@ public class InboxCategoryDao {
             return count;
         }
 
-        private int countVisible(List<Tuple> rows, java.util.function.BiPredicate<Integer, Integer> visible, boolean labs) {
+        private int countVisible(List<Tuple> rows, ReportVisibility visible, boolean labs) {
             var byPatient = new java.util.LinkedHashMap<Integer, PatientCount>();
             int total = 0;
-            for (Tuple row : rows) {
-                int patient = number(row.get("demographic_no"));
-                int report = number(row.get("report_no"));
-                if (patient <= 0 || report <= 0 || !visible.test(patient, report)) continue;
-                var previous = byPatient.get(patient);
-                int count = previous == null ? 1 : previous.labs() + previous.documents() + 1;
-                byPatient.put(patient, new PatientCount(patient, row.get("first_name", String.class),
-                        row.get("last_name", String.class), labs ? count : 0, labs ? 0 : count, 0));
-                total++;
+            for (List<Tuple> batch : com.google.common.collect.Lists.partition(rows, 500)) {
+                var allowed = visible.prepare(batch.stream().map(row -> number(row.get("report_no")))
+                        .filter(id -> id > 0).distinct().toList());
+                for (Tuple row : rows) {
+                    int patient = number(row.get("demographic_no"));
+                    int report = number(row.get("report_no"));
+                    if (patient <= 0 || report <= 0 || !allowed.test(patient, report)) continue;
+                    var previous = byPatient.get(patient);
+                    int count = previous == null ? 1 : previous.labs() + previous.documents() + 1;
+                    byPatient.put(patient, new PatientCount(patient, row.get("first_name", String.class),
+                            row.get("last_name", String.class), labs ? count : 0, labs ? 0 : count, 0));
+                    total++;
+                }
             }
             patients.addAll(byPatient.values());
             return total;

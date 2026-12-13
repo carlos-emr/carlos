@@ -229,6 +229,15 @@ public class CategoryData {
         return filter;
     }
 
+    /** Create lazy batch readers so an HRM-only request never queries laboratory or document storage. */
+    public static io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter visibilityFor(
+            io.github.carlos_emr.carlos.managers.SecurityInfoManager security,
+            io.github.carlos_emr.carlos.utility.LoggedInInfo actor) {
+        return new io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter(security, actor,
+                ids -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class).findRoutesByLabNos(ids),
+                ids -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class).findInboxDocuments(ids));
+    }
+
     /** Applies current document queues and chart restrictions when constructing patient summaries. */
     public void setPatientFilter(io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter visibility) {
         patientFilter = Objects.requireNonNull(visibility);
@@ -238,9 +247,9 @@ public class CategoryData {
         InboxCategoryDao.Counts result;
         try {
             if (patientFilter != null && operation == Operation.DOCUMENT_PATIENT) {
-                result = dao.count(filter(), operation, demographicNo, (patient, document) -> patientFilter.document(document));
+                result = dao.count(filter(), operation, demographicNo, patientFilter::prepareDocuments);
             } else if (patientFilter != null && operation == Operation.LAB_PATIENT) {
-                result = dao.count(filter(), operation, demographicNo, (patient, report) -> patientFilter.lab(report, "HL7", patient));
+                result = dao.count(filter(), operation, demographicNo, patientFilter::prepareLabs);
             } else {
                 result = dao.count(filter(), operation, demographicNo);
             }

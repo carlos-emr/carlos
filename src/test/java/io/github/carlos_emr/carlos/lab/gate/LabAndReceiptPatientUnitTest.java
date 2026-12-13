@@ -56,6 +56,10 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
             };
             assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+            if ("pid".equals(parameter)) {
+                link.setDemographicNo(0);
+                assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            }
             link.setDemographicNo(43);
             if (!"pid".equals(parameter)) request.setParameter(parameter, "43");
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
@@ -96,6 +100,16 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
             verifyNoInteractions(patients);
             assertThat(response.getContentAsByteArray()).isEmpty();
         }
+    }
+
+    @Test
+    void shouldCompileBundledReceiptWithoutSettingGlobalJasperClasspath() throws Exception {
+        String before = System.getProperty("jasper.reports.compile.class.path");
+        try (var template = getClass().getResourceAsStream("/oscar/oscarDemographic/AppointmentReceipt.xml")) {
+            assertThat(template).isNotNull();
+            assertThat(new io.github.carlos_emr.OscarDocumentCreator().getJasperReport(template)).isNotNull();
+        }
+        assertThat(System.getProperty("jasper.reports.compile.class.path")).isEqualTo(before);
     }
 
     @Test
@@ -141,7 +155,9 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
             assertThat(new PrintAppointmentReceipt2Action().execute()).isEqualTo(ActionSupport.NONE);
-            assertThat(scripts).singleElement().asString().contains("printerName").doesNotContain("Doctor's printer");
+            String encoded = io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript("Doctor's printer");
+            assertThat(scripts).singleElement().asString().contains("params.printerName='" + encoded + "';")
+                    .doesNotContain("Doctor's printer");
             assertThat(System.getProperty("jasper.reports.compile.class.path")).isEqualTo(original);
         }
     }

@@ -295,7 +295,7 @@ public class LabDataController {
 
         CategoryData categoryData = new CategoryData(query.getPatientLastName(), query.getPatientFirstName(), query.getPatientHealthNumber(), patientSearch, providerSearch, query.getSearchProviderNo(), query.getStatusFilter().getValue(), query.getAbnormalFilter().getValue(), query.getStartDate(), query.getEndDate());
         if (loggedInInfo != null) {
-            categoryData.setPatientFilter(new InboxPatientFilter(
+            categoryData.setPatientFilter(CategoryData.visibilityFor(
                     SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), loggedInInfo));
             categoryData.setHrmPatientReadable(io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess
                     .inboxPatientFilter(SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), loggedInInfo));
@@ -363,7 +363,7 @@ public class LabDataController {
         ArrayList<LabResultData> labDocs = new ArrayList<LabResultData>();
 
         boolean sourcePageOccupied = false;
-        var visibility = new InboxPatientFilter(
+        var visibility = CategoryData.visibilityFor(
                 SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), loggedInInfo);
         Boolean all = (!query.getDoc() && !query.getLab() && !query.getHrm());
         mixLabsAndDocs = query.getDoc() && query.getLab();
@@ -372,9 +372,14 @@ public class LabDataController {
             var documents = inboxResultsDao.readDocumentResults(query.getSearchProviderNo(), query.getDemographicNo(), query.getPatientFirstName(),
                 query.getPatientLastName(), query.getPatientHealthNumber(), query.getStatusFilter().getValue(), isPaged, page, pageSize, mixLabsAndDocs, query.getAbnormalBool(), startDate, endDate, acknowledgedSince);
             sourcePageOccupied = !documents.items().isEmpty();
-            for (var row : documents.items()) {
-                var id = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getSegmentID());
-                if (id != null && visibility.document(id)) labDocs.add(row);
+            for (var batch : com.google.common.collect.Lists.partition(documents.items(), 500)) {
+                visibility.prepareDocuments(batch.stream()
+                        .map(row -> io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getSegmentID()))
+                        .filter(id -> id != null && id > 0).distinct().toList());
+                for (var row : batch) {
+                    var id = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getSegmentID());
+                    if (id != null && visibility.document(id)) labDocs.add(row);
+                }
             }
             if (documents.omittedRows() != 0) org.apache.struts2.ServletActionContext.getRequest()
                     .setAttribute("inboxDocumentsIncomplete", true);
@@ -388,10 +393,15 @@ public class LabDataController {
             // database counts. Version history belongs in the lab viewer, not in a
             // second lossy filter over one page of an already-filtered result set.
             sourcePageOccupied |= !labs.isEmpty();
-            for (var row : labs) {
-                var id = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getSegmentID());
-                var patient = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getLabPatientId());
-                if (id != null && visibility.lab(id, row.getLabType(), patient)) labDocs.add(row);
+            for (var batch : com.google.common.collect.Lists.partition(labs, 500)) {
+                visibility.prepareLabs(batch.stream()
+                        .map(row -> io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getSegmentID()))
+                        .filter(id -> id != null && id > 0).distinct().toList());
+                for (var row : batch) {
+                    var id = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getSegmentID());
+                    var patient = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getLabPatientId());
+                    if (id != null && visibility.lab(id, row.getLabType(), patient)) labDocs.add(row);
+                }
             }
         }
         if ((query.getHrm() || all) && (query.getAbnormalBool() == null || !query.getAbnormalBool())) {

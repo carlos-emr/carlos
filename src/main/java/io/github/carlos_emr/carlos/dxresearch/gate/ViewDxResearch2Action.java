@@ -54,7 +54,11 @@ public final class ViewDxResearch2Action extends ActionSupport {
         // Customization and quick-list setup are patient-free. Code lists use demographicNo.
         String patient = request.getParameter("demographicNo");
         String action = org.apache.struts2.ActionContext.getContext().getActionName();
-        if (patient != null || action != null && action.endsWith("CodeList")) {
+        if (action != null && action.endsWith("CodeList") && (patient == null || patient.isBlank())) {
+            // An empty billing selection has no code list to render.
+            return NONE;
+        }
+        if (patient != null) {
             PatientRecordAccess.require(sim, loggedInInfo, patient, "_dxresearch", "r");
         }
         return SUCCESS;

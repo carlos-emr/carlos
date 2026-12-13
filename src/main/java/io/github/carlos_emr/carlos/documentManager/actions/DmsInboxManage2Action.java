@@ -320,7 +320,7 @@ public class DmsInboxManage2Action extends ActionSupport {
                     patientSearch, providerSearch, searchProviderNo, status, abnormalStatus, startDate, endDate);
             // The HRM rows of the list leave out a patient the user may not open; so must the sidebar.
             // Always set: without a signed-in user the filter keeps no patient's reports.
-            cData.setPatientFilter(new io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter(
+            cData.setPatientFilter(CategoryData.visibilityFor(
                     securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request)));
             cData.setHrmPatientReadable(io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess
                     .inboxPatientFilter(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request)));

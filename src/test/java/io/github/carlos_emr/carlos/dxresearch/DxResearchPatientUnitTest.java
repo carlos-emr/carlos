@@ -53,7 +53,9 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
         assertEquals("success", action.execute());
         request.removeParameter("demographicNo");
-        assertThrows(NumberFormatException.class, action::execute);
+        assertEquals("none", action.execute());
+        request.setParameter("demographicNo", "");
+        assertEquals("none", action.execute());
     }
 
     @Test

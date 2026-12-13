@@ -220,6 +220,8 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", "42")).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(true);
         var prior = new io.github.carlos_emr.carlos.commn.model.EFormData();
+        org.mockito.Mockito.lenient().when(form.getFid()).thenReturn("5");
+        prior.setFormId(5);
         prior.setDemographicId(43);
         when(eFormDataDao.find(Integer.valueOf(901))).thenReturn(prior);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> manager.saveEformData(loggedInInfo, form))
