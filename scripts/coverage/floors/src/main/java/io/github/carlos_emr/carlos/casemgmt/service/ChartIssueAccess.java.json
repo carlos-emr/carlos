@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/ChartIssueAccess.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 5,
+    "sourceBlob": "0b5d0182bdcc9446b395554b4da074e4343d1f6a"
+  },
+  "evidenceSha256": "81ba8bf42709295fe054491640190bdcbdb466b65bf0a5f96587c65780d04266"
+}
