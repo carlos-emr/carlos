@@ -26,7 +26,7 @@ import io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService.InvalidCo
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class AnnualReviewConfigUnitTest {
+class AnnualReviewConfigUnitTest extends io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase {
     @TempDir
     Path directory;
 
@@ -61,7 +61,36 @@ class AnnualReviewConfigUnitTest {
         String html = new DesAnnualReviewPlannerChecklist().doStuff(checklist.toUri().toString(), risks);
         assertThat(html).contains("checklist_one_done", "&lt;clinical&gt;", "color='red'")
                 .doesNotContain("unrecognized", "unsupported:example", "<clinical>");
-        assertThat(PlannerMarkup.link("https://example.org/resource")).contains("https://example.org/resource");
-        assertThat(PlannerMarkup.link("relative.html")).contains("relative.html");
+        String href = "https://example.org/resource?a=1&b=2";
+        assertThat(PlannerMarkup.link(href)).isEqualTo("<a href='"
+                + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(href)
+                + "' onclick=\"popupPage(400,500,this.href);return false;\">");
+        assertThat(PlannerMarkup.link("relative.html")).startsWith("<a href='relative.html'");
+    }
+
+    @Test
+    void shouldRejectOversizedInputBeforeRenderingPartialXml() {
+        var input = new java.io.ByteArrayInputStream(new byte[AntenatalRiskConfigService.MAX_XML_BYTES + 2]);
+        assertThatThrownBy(() -> AnnualReviewConfig.readComplete(input)).isInstanceOf(java.io.IOException.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(AnnualReviewConfig.class)
+    void shouldPreserveFirstSaveWhenAnotherAdministratorSubmitsAnOldCopy(AnnualReviewConfig config) throws Exception {
+        String name = config == AnnualReviewConfig.RISK ? "desannualreviewplannerrisk.xml" : "desannualreviewplannerriskchecklist.xml";
+        var properties = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+        org.mockito.Mockito.when(properties.getProperty("DOCUMENT_DIR")).thenReturn(directory.toString());
+        var context = new org.springframework.mock.web.MockServletContext("src/main/webapp",
+                new org.springframework.core.io.FileSystemResourceLoader());
+        try (var mocked = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+            mocked.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
+            String xml = config.read(context);
+            String revision = AnnualReviewConfig.revision(xml);
+            assertThat(config.saveIfCurrent(context, revision, xml.replaceFirst("<section_title>", "<section_title>First "))).isTrue();
+            String saved = Files.readString(directory.resolve(name));
+            assertThat(saved).contains("First ");
+            assertThat(config.saveIfCurrent(context, revision, xml)).isFalse();
+            assertThat(Files.readString(directory.resolve(name))).isEqualTo(saved);
+        }
     }
 }

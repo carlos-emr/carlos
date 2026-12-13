@@ -1156,4 +1156,31 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
              .hasMessageContaining("missing required sec object");
         }
     }
+
+    @Test
+    void shouldReloadAfterExpiryWhenAnotherNodeUpdatedSettings() {
+        Property original = new Property();
+        original.setValue("[Td]");
+        Property changed = new Property();
+        changed.setValue("[Flu]");
+        when(mockPropertyDao.findByName("hide_prevention_stop_signs")).thenReturn(List.of(original)).thenReturn(List.of(changed));
+        assertThat(preventionManager.getPreventionStopSigns()).containsExactly("Td");
+        org.springframework.test.util.ReflectionTestUtils.setField(preventionManager, "publishedAt",
+                System.nanoTime() - java.util.concurrent.TimeUnit.MINUTES.toNanos(1));
+        assertThat(preventionManager.getPreventionStopSigns()).containsExactly("Flu");
+    }
+
+    @Test
+    void shouldRefuseStaleSelectionBeforeDeletingLockedRows() {
+        Property changed = new Property();
+        changed.setValue("[Flu]");
+        String key = "hide_prevention_stop_signs";
+        when(mockPropertyDao.findByNameForUpdate(key)).thenReturn(List.of(changed));
+        assertThat(preventionManager.updateDisabledPreventions(List.of("master"),
+                PreventionManager.selectionRevision(List.of("Td")))).isFalse();
+        verify(mockPropertyDao, never()).removeByName(key);
+        assertThat(preventionManager.updateDisabledPreventions(List.of("master"),
+                PreventionManager.selectionRevision(List.of("Flu")))).isTrue();
+        verify(mockPropertyDao).removeByName(key);
+    }
 }

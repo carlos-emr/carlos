@@ -10,11 +10,18 @@
 package io.github.carlos_emr.carlos.decision.gate;
 
 import java.io.IOException;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.decision.AnnualReviewConfig;
 
 /** POST endpoint for the shared annual review risk document. */
 public final class SaveAnnualReviewRisk2Action extends AnnualReviewEditor2Action {
+    /** Creates a save action with the shared privilege service. */
+    public SaveAnnualReviewRisk2Action(SecurityInfoManager security) {
+        super(security);
+    }
+
+    /** Accepts an authorized POST for the annual review risk document. */
     @Override
     public String execute() throws IOException {
         return save(AnnualReviewConfig.RISK);

@@ -123,9 +123,9 @@ class ViewDecision2ActionTest extends CarlosUnitTestBase {
     void shouldRefuseBothEditors_whenOnlyFormPrivilegesAreGranted() {
         mockRequest.setMethod("POST");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "w", null)).thenReturn(true);
-        assertThatThrownBy(new AnnualReviewEditor2Action()::execute).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(new SaveAnnualReviewRisk2Action()::execute).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(new SaveAnnualReviewChecklist2Action()::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(new AnnualReviewEditor2Action(mockSecurityInfoManager)::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(new SaveAnnualReviewRisk2Action(mockSecurityInfoManager)::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(new SaveAnnualReviewChecklist2Action(mockSecurityInfoManager)::execute).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -133,9 +133,25 @@ class ViewDecision2ActionTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "w", null)).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.misc", "w", null)).thenReturn(true);
-        assertThat(new AnnualReviewEditor2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(new SaveAnnualReviewRisk2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new AnnualReviewEditor2Action(mockSecurityInfoManager).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new SaveAnnualReviewRisk2Action(mockSecurityInfoManager).execute()).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
+        assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
+        mockResponse = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        assertThat(new SaveAnnualReviewChecklist2Action(mockSecurityInfoManager).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(405);
+        assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
+        assertThat(mockRequest.getAttribute("annualReviewError")).isNull();
+    }
+
+    @Test
+    void shouldRefuseSavingWithoutAnEditorRevision() throws Exception {
+        mockRequest.setMethod("POST");
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "w", null)).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin", "w", null)).thenReturn(true);
+        assertThat(new SaveAnnualReviewChecklist2Action(mockSecurityInfoManager).execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
     }
 
     @Nested

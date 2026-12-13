@@ -24,7 +24,7 @@ import io.github.carlos_emr.carlos.commn.dao.AntenatalReportDao;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
-class AntenatalPlannerUnitTest {
+class AntenatalPlannerUnitTest extends io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({"48,1.70,16.6,97", "62,1.70,21.5,98", "85,1.70,29.4,99", "57.80,1.70,20.0,98",
             "78,2,19.5,97", "80,2,20.0,98", "100,2,25.0,98", "102,2,25.5,99",

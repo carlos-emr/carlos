@@ -146,12 +146,13 @@
                     selection.add("false");
                 }
             }
-            if (!preventionManager.setDisabledPreventions(selection)) {
-                response.sendError(400);
+            if (!preventionManager.updateDisabledPreventions(selection, request.getParameter("revision"))) {
+                response.sendError(409, "The settings have changed. Reload the form before saving.");
                 return;
             }
         }
         List<String> listMatches = preventionManager.getDisabledPreventions();
+        String revision = io.github.carlos_emr.carlos.managers.PreventionManager.selectionRevision(listMatches);
         String getStatus = listMatches.contains("master") ? "master" : "false";
 
         String masterOff;
@@ -184,6 +185,7 @@
                 These settings will set the "stop sign" notifications you see displayed on the appointment screen.
 
                 <form name="masterForm" action="<%=request.getContextPath()%>/prevention/ViewPreventionManager?formAction=update" method="post">
+                    <input type="hidden" name="revision" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(revision) %>">
                     <table bgcolor="#666666" cellspacing="0" cellpadding="0" border="0" width="530">
                         <td>
                             <table cellspacing="1" cellpadding="6" border="0" width="530">
@@ -225,6 +227,7 @@
                 To customize the notifications below, "Display on Appointment Screen" must be enabled.
 
                 <form name="prevForm" action="<%=request.getContextPath()%>/prevention/ViewPreventionManager?formAction=custom" method="post">
+                    <input type="hidden" name="revision" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(revision) %>">
                     <table bgcolor="#666666" cellspacing="0" cellpadding="0" border="0" width="530">
                         <td>
 

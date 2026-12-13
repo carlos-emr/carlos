@@ -14,7 +14,12 @@ package io.github.carlos_emr.carlos.decision;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.LinkOption;
+import org.apache.commons.codec.digest.DigestUtils;
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -41,19 +46,54 @@ public enum AnnualReviewConfig {
         this.root = root;
     }
 
+    /** Resolves the clinic override or its bundled fallback for a planner reader. */
     public String location(ServletContext context) throws IOException {
         return AntenatalConfigLocation.readableResourceLocation(filename,
                 context.getResource("/decision/annualreview/" + filename));
     }
 
+    /** Reads a complete editor document or fails before exposing a partial copy. */
     public String read(ServletContext context) throws IOException {
         try (InputStream input = java.net.URI.create(location(context)).toURL().openStream()) {
-            return new String(input.readNBytes(AntenatalRiskConfigService.MAX_XML_BYTES + 1), StandardCharsets.UTF_8);
+            return readComplete(input);
         }
     }
 
-    public void save(String xml) throws InvalidConfigurationException, IOException {
-        save(xml, AntenatalConfigLocation.configuredPath(filename));
+    static String readComplete(InputStream input) throws IOException {
+        byte[] bytes = input.readNBytes(AntenatalRiskConfigService.MAX_XML_BYTES + 1);
+        if (bytes.length > AntenatalRiskConfigService.MAX_XML_BYTES) {
+            throw new IOException("Annual review configuration exceeds the editor limit");
+        }
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    /** Identifies exactly the XML used to populate an editor, including bundled defaults. */
+    public static String revision(String xml) {
+        return DigestUtils.sha256Hex(xml);
+    }
+
+    /**
+     * Validates and atomically replaces the configuration if the displayed revision is current.
+     * Serializes editors in this JVM and locks a stable sibling file across shared storage nodes.
+     *
+     * @return false if another editor has saved a different revision, or the revision is absent
+     */
+    public synchronized boolean saveIfCurrent(ServletContext context, String expected, String xml)
+            throws InvalidConfigurationException, IOException {
+        if (expected == null || expected.isBlank()) {
+            return false;
+        }
+        Path target = AntenatalConfigLocation.configuredPath(filename);
+        Path lockPath = target.resolveSibling(filename + ".lock");
+        try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE,
+                StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+                FileLock lock = channel.lock()) {
+            if (!lock.isValid() || !revision(read(context)).equals(expected)) {
+                return false;
+            }
+            save(xml, target);
+            return true;
+        }
     }
 
     void save(String xml, Path target) throws InvalidConfigurationException, IOException {

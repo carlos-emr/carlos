@@ -86,6 +86,9 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
      * sees a set that is still being filled, or the field cleared mid-read (#6894).
      */
     private final AtomicReference<Set<String>> listMatches = new AtomicReference<>();
+    // A write on another application node cannot signal this JVM. Bound remote staleness.
+    private static final long MAX_CACHE_AGE = java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+    private volatile long publishedAt;
 
     /**
      * Held while the setting is read and published, so the set published last is always the one read from
@@ -361,7 +364,8 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     @Override
     public Set<String> getPreventionStopSigns() {
         Set<String> published = this.listMatches.get();
-        return published != null ? published : readAndPublishStopSigns();
+        return published != null && System.nanoTime() - publishedAt < MAX_CACHE_AGE
+                ? published : readAndPublishStopSigns();
     }
 
     /**
@@ -375,6 +379,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
         try {
             Set<String> read = loadPreventionStopSigns();
             listMatches.set(read);
+            publishedAt = System.nanoTime();
             return read;
         } finally {
             stopSignRead.unlock();
@@ -407,8 +412,12 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
 
     @Override
     public List<String> getDisabledPreventions() {
+        return disabledNames(propertyDao.findByName(STOP_SIGNS));
+    }
+
+    private static List<String> disabledNames(List<Property> rows) {
         List<String> disabled = new ArrayList<>();
-        for (Property row : propertyDao.findByName(STOP_SIGNS)) {
+        for (Property row : rows) {
             String value = row.getValue();
             if (value == null || value.isBlank()) {
                 continue;
@@ -427,6 +436,16 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     @Override
     @Transactional
     public boolean setDisabledPreventions(List<String> names) {
+        return replaceDisabledPreventions(names, null);
+    }
+
+    @Override
+    @Transactional
+    public boolean updateDisabledPreventions(List<String> names, String revision) {
+        return revision != null && replaceDisabledPreventions(names, revision);
+    }
+
+    private boolean replaceDisabledPreventions(List<String> names, String revision) {
         if (names == null || names.isEmpty()) {
             return false;
         }
@@ -452,6 +471,10 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
         }
         if (!row.isEmpty()) {
             values.add(row.toString());
+        }
+        List<Property> current = propertyDao.findByNameForUpdate(STOP_SIGNS);
+        if (revision != null && !revision.equals(PreventionManager.selectionRevision(disabledNames(current)))) {
+            return false;
         }
         propertyDao.removeByName(STOP_SIGNS);
         for (String value : values) {

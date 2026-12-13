@@ -54,13 +54,22 @@
 <form name="checklistedit" action="<%= SafeEncode.forHtmlAttribute(request.getContextPath()) %>/decision/annualreview/SaveAnnualReviewChecklist" method="POST">
     <%
         String editorXml = (String) request.getAttribute("annualReviewXml");
+        String revision = request.getParameter("revision");
         if (editorXml == null) {
-            editorXml = AnnualReviewConfig.CHECKLIST.read(application);
+            try {
+                editorXml = AnnualReviewConfig.CHECKLIST.read(application);
+                revision = AnnualReviewConfig.revision(editorXml);
+            } catch (java.io.IOException unavailable) {
+                response.setStatus(500);
+                %><p role="alert">Cannot read the configuration. Check storage and the 1 MiB editor limit.</p></form></body></html><%
+                return;
+            }
         }
         if (request.getAttribute("annualReviewError") != null) {
     %>
         <p role="alert"><%= SafeEncode.forHtmlContent((String) request.getAttribute("annualReviewError")) %></p>
     <% } %>
+    <input type="hidden" name="revision" value="<%= SafeEncode.forHtmlAttribute(revision == null ? "" : revision) %>">
     <table border="0" cellspacing="0" cellpadding="0" width="100%">
         <tr bgcolor="#486ebd">
             <th align=CENTER><font face="Arial, Helvetica, sans-serif"

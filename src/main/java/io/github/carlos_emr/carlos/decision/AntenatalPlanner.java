@@ -26,8 +26,10 @@ public final class AntenatalPlanner {
     private AntenatalPlanner() {
     }
 
+    /** Rounded BMI for display and the risk flag calculated from the unrounded measurements. */
     public record Bmi(BigDecimal display, String flag) { }
 
+    /** Returns the requested patient's matching form, or null for an absent or invalid pair. */
     public static AntenatalReportDao.PlannerRow find(AntenatalReportDao dao, int formId, int patientId) {
         return formId > 0 && patientId > 0 ? dao.findPlanner(formId, patientId) : null;
     }

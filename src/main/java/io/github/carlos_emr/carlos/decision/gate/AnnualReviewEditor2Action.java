@@ -22,11 +22,17 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /** The editor and its separate save action share the same administrator check. */
 public class AnnualReviewEditor2Action extends ActionSupport {
-    private final transient SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager security;
+
+    /** Creates an editor using the application privilege service. */
+    public AnnualReviewEditor2Action(SecurityInfoManager security) {
+        this.security = security;
+    }
+
+    /** Authorizes the editor before rendering either shared document. */
 
     @Override
     public String execute() throws IOException {
@@ -37,10 +43,12 @@ public class AnnualReviewEditor2Action extends ActionSupport {
     private LoggedInInfo requireAdministrator(HttpServletRequest request) {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (login == null || !security.hasPrivilege(login, "_form", "r", null)
-                || !security.hasPrivilege(login, "_form", "w", null)
-                || !(security.hasPrivilege(login, "_admin", "w", null)
-                || security.hasPrivilege(login, "_admin.misc", "w", null))) {
-            throw new SecurityException("Annual review configuration access denied");
+                || !security.hasPrivilege(login, "_form", "w", null)) {
+            throw new SecurityException("missing required sec object (_form)");
+        }
+        if (!security.hasPrivilege(login, "_admin", "w", null)
+                && !security.hasPrivilege(login, "_admin.misc", "w", null)) {
+            throw new SecurityException("missing required sec object (_admin)");
         }
         return login;
     }
@@ -56,7 +64,12 @@ public class AnnualReviewEditor2Action extends ActionSupport {
         LoggedInInfo login = requireAdministrator(request);
         String xml = request.getParameter("checklist");
         try {
-            config.save(xml);
+            if (!config.saveIfCurrent(request.getServletContext(), request.getParameter("revision"), xml)) {
+                ServletActionContext.getResponse().setStatus(HttpServletResponse.SC_CONFLICT);
+                request.setAttribute("annualReviewError", "Configuration changed. Reopen the editor before saving.");
+                request.setAttribute("annualReviewXml", xml == null ? "" : xml);
+                return INPUT;
+            }
         } catch (InvalidConfigurationException | IOException e) {
             request.setAttribute("annualReviewError", "Unable to save the configuration. Check the XML and storage settings.");
             request.setAttribute("annualReviewXml", xml == null ? "" : xml);

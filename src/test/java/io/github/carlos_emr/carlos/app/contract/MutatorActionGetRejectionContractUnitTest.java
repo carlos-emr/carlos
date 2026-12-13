@@ -739,6 +739,8 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.decision.gate.SaveAntenatalRiskConfig2Action",
                         "_form",
                         "w"),
+                Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewRisk2Action", "_form", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklist2Action", "_form", "w"),
                 // --- prescription ---
                 // Clears the named patient's staged prescriptions. Unconditional: it rejects
                 // non-POST
@@ -1244,6 +1246,7 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> NON_MUTATOR_GATES =
             Set.of(
+                    "io.github.carlos_emr.carlos.decision.gate.AnnualReviewEditor2Action",
                     // CDS reads retain GET/HEAD; only the three upload/control/submission actions
                     // mutate.
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportReport2Action",
@@ -2260,6 +2263,8 @@ class MutatorActionGetRejectionContractUnitTest {
             return new SecurityUpdate2Action(methodSecurity, securityRecords, targetValidator);
         }
         if (Set.of(
+                        "io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewRisk2Action",
+                        "io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklist2Action",
                         CHARTSPACE_LAYOUT,
                         CHARTSPACE_PHOTO,
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",

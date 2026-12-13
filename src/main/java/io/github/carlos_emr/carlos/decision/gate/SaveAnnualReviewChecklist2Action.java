@@ -10,11 +10,18 @@
 package io.github.carlos_emr.carlos.decision.gate;
 
 import java.io.IOException;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.decision.AnnualReviewConfig;
 
 /** POST endpoint for the shared annual review checklist document. */
 public final class SaveAnnualReviewChecklist2Action extends AnnualReviewEditor2Action {
+    /** Creates a save action with the shared privilege service. */
+    public SaveAnnualReviewChecklist2Action(SecurityInfoManager security) {
+        super(security);
+    }
+
+    /** Accepts an authorized POST for the annual review checklist document. */
     @Override
     public String execute() throws IOException {
         return save(AnnualReviewConfig.CHECKLIST);
