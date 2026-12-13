@@ -70,6 +70,7 @@ public class DemographicMergedDaoIntegrationTest extends CarlosTestBase {
         Demographic demo = new Demographic();
         demo.setDemographicNo(null);
         demo.setFirstName("Test");
+        demo.setPrefName("");
         demo.setLastName("Patient");
         demo.setSex("M");
         demo.setMonthOfBirth("01");
