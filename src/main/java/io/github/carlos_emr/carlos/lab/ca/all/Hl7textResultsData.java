@@ -224,7 +224,8 @@ public class Hl7textResultsData {
     }
 
     private static boolean usesFirstDelivery(String feed) {
-        return "ExcellerisON".equals(feed) || "GDML".equals(feed);
+        return "ExcellerisON".equals(feed) || "GDML".equals(feed)
+                || ("EPSILON".equals(feed) && io.github.carlos_emr.carlos.temporal.TemporalRehearsal.enabled());
     }
 
     /**
@@ -255,7 +256,7 @@ public class Hl7textResultsData {
     }
 
     /**
-     * What makes two Ontario or Dynacare deliveries the same report: the message with its transmission fields
+     * Two deliveries represent the same report when their messages match with the transmission fields
      * cleared. A laboratory resends a report with a new message time (MSH-7) and control ID
      * (MSH-10); counted as a new version, that resend would become current and put the original
      * results back over a later correction. Every other byte, results and statuses included,

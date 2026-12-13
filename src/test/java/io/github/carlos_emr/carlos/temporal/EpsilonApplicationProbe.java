@@ -215,6 +215,8 @@ final class EpsilonApplicationProbe {
         }
         String filed = report(new Sample("PROBE-1", PATIENT, 1, 1, "20250701123456-0400"), "9.7");
         String held = report(new Sample("PROBE-2", PATIENT, 1, 1, "20250701123456.1250-0400"), "9.7");
+        var replay = new Sample("REPLAY", 2, 1, 1, "20250701123456-0400");
+        String original = report(replay, "9.7");
         // Reject the second message after the first has already been routed in the same transaction.
         String rejected = filed + held.replace("|F|||", "|F||R|");
         assertThatThrownBy(() -> store(documents, rejected)).isInstanceOf(IllegalStateException.class)
@@ -223,7 +225,7 @@ final class EpsilonApplicationProbe {
             var start = new CyclicBarrier(2);
             java.util.concurrent.Callable<FileUploadCheck.StoreOutcome> upload = () -> {
                 start.await(15, TimeUnit.SECONDS);
-                return store(documents, filed + held + matrix);
+                return store(documents, filed + held + matrix + original);
             };
             var first = workers.submit(upload);
             var second = workers.submit(upload);
@@ -234,6 +236,13 @@ final class EpsilonApplicationProbe {
         try (var files = Files.list(documents)) {
             assertThat(files.filter(path -> path.toString().endsWith(".hl7"))).hasSize(1);
         }
+        // A different file checksum can cover an old report. Exercise a standalone copy
+        // and a new transmission of the same original after a successful correction.
+        assertThat(store(documents, report(replay, "8.1"))).isEqualTo(FileUploadCheck.StoreOutcome.STORED);
+        assertThat(store(documents, original)).isEqualTo(FileUploadCheck.StoreOutcome.STORED);
+        String resent = original.replace("20250703120000", "20250704120000")
+                .replace("ORU^R01|EPS-REPLAY|", "ORU^R01|RESEND|");
+        assertThat(store(documents, resent)).isEqualTo(FileUploadCheck.StoreOutcome.STORED);
         // Separate commits for two replacements of the already filed accession. The first
         // observation is valid in each. The second has either zero or two destinations.
         for (String code : List.of("EPS-NONE", "EPS-MIX")) {
@@ -261,15 +270,18 @@ final class EpsilonApplicationProbe {
     static List<String> verify(TemporalPilotDao read, List<Sample> cases, List<TemporalPilotDao.Source> delivered)
             throws SQLException {
         boolean controls = read.settings.sender().isEmpty();
-        assertThat(delivered).hasSize(cases.size() + (controls ? 4 : 0));
-        var batch = controls ? delivered.subList(0, delivered.size() - 2) : delivered;
+        assertThat(delivered).hasSize(cases.size() + (controls ? 8 : 0));
+        var batch = controls ? delivered.subList(0, cases.size() + 3) : delivered;
         assertThat(batch).extracting(TemporalPilotDao.Source::file).containsOnly(delivered.getFirst().file());
-        assertThat(delivered.stream().map(TemporalPilotDao.Source::file).distinct()).hasSize(controls ? 3 : 1);
+        assertThat(delivered.stream().map(TemporalPilotDao.Source::file).distinct()).hasSize(controls ? 6 : 1);
         assertThat(read.<Integer>one(jdbc -> jdbc.prepareStatement(
                 "SELECT COUNT(*) FROM fileUploadCheck WHERE provider_no=?"), r -> r.getInt(1), PROVIDER))
-                .isEqualTo(controls ? 4 : 1);
+                .isEqualTo(controls ? 7 : 1);
         assertThat(read.rows(jdbc -> jdbc.prepareStatement("SELECT lab_no FROM labMeasurementFilingQueue"), r -> r.getInt(1))).isEmpty();
-        if (controls) verifyControls(read);
+        if (controls) {
+            verifyControls(read);
+            verifyReplay(read, delivered.subList(batch.size() - 1, batch.size() + 3));
+        }
         var rows = new ArrayList<String>();
         for (int i = 0; i < cases.size(); i++) {
             var sample = cases.get(i);
@@ -316,6 +328,27 @@ final class EpsilonApplicationProbe {
                     instant.map(Object::toString).orElse("-"),
                     instant.map(time -> time.atZone(read.settings.clinic().zone()).toLocalDate().toString()).orElse("-"));
         }, read.run, lab);
+    }
+
+    private static void verifyReplay(TemporalPilotDao read, List<TemporalPilotDao.Source> deliveries) throws SQLException {
+        var labs = deliveries.stream().map(TemporalPilotDao.Source::lab).toList();
+        assertThat(read.rows(jdbc -> jdbc.prepareStatement("""
+                SELECT a.lab_no,a.disposition FROM lab_temporal_attempt a JOIN hl7TextInfo i ON i.lab_no=a.lab_no
+                WHERE a.run_id=? AND a.patient_no=2 AND i.accessionNum='EPS-REPLAY' ORDER BY a.lab_no
+                """), row -> List.of(row.getInt(1), row.getString(2)), read.run))
+                .containsExactly(List.of(labs.getFirst(), "FILED"), List.of(labs.get(1), "FILED"),
+                        List.of(labs.get(2), "NOT_CURRENT"), List.of(labs.getLast(), "NOT_CURRENT"));
+        assertThat(read.rows(jdbc -> jdbc.prepareStatement("""
+                SELECT t.lab_no,m.dataField,d.dataField FROM lab_measurement_time t
+                JOIN hl7TextInfo i ON i.lab_no=t.lab_no
+                LEFT JOIN measurements m ON m.id=t.measurement_id
+                LEFT JOIN measurementsDeleted d ON d.id=t.archive_id
+                WHERE t.run_id=? AND t.patient_no=2 AND i.accessionNum='EPS-REPLAY' ORDER BY t.lab_no
+                """), row -> java.util.Arrays.asList(row.getInt(1), row.getString(2), row.getString(3)), read.run))
+                .containsExactly(java.util.Arrays.asList(labs.getFirst(), null, "9.7"),
+                        java.util.Arrays.asList(labs.get(1), "8.1", null));
+        assertThat(read.observations(2, Set.copyOf(labs)).unambiguousLatest(true))
+                .map(TemporalObservationHistory.Observation::lab).contains(labs.get(1));
     }
 
     private static void verifyControls(TemporalPilotDao read) throws SQLException {

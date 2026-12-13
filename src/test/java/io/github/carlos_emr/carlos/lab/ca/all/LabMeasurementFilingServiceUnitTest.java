@@ -873,16 +873,31 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         }
 
         private void prepareEvidence(String body) throws Exception {
+            var original = body.replace("||7|mg", "||6|mg");
+            var reports = List.of(delivery(100, original), delivery(101, body),
+                    delivery(102, original.replace("20240701120000", "20240702120000").replace("|ABC|", "|RESEND|")));
+            when(messageDao.findByIds(anyList())).thenAnswer(call -> {
+                List<Integer> ids = call.getArgument(0);
+                return reports.stream().filter(report -> ids.contains(report.getId())).toList();
+            });
+            when(messageDao.find(102)).thenReturn(reports.getLast());
+            evidence = dao.verify(dao.source(101));
+        }
+
+        private Hl7TextMessage delivery(int report, String body) throws Exception {
             var file = EpsilonEnvelope.parse(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            evidence = new TemporalPilotDao.Evidence(file.fragments().getFirst(), "CANDIDATE", Optional.of(clinic));
-            for (int report : List.of(100, 101)) {
-                var source = new TemporalPilotDao.Source(report, report, 7, 1, file.bytes());
-                when(dao.tracked(report)).thenReturn(true);
-                when(dao.capturedFor(report, 7)).thenReturn(true);
-                when(dao.immediate(report, 7)).thenReturn(42L);
-                when(dao.source(report)).thenReturn(source);
-                when(dao.verify(source)).thenReturn(evidence);
-            }
+            var source = new TemporalPilotDao.Source(report, report, 7, 1, file.bytes());
+            when(dao.tracked(report)).thenReturn(true);
+            when(dao.capturedFor(report, 7)).thenReturn(true);
+            when(dao.immediate(report, 7)).thenReturn(42L);
+            when(dao.source(report)).thenReturn(source);
+            when(dao.verify(source)).thenReturn(new TemporalPilotDao.Evidence(
+                    file.fragments().getFirst(), "CANDIDATE", Optional.of(clinic)));
+            var message = new Hl7TextMessage();
+            org.springframework.test.util.ReflectionTestUtils.setField(message, "id", report);
+            message.setType("EPSILON");
+            message.setBase64EncodedeMessage(java.util.Base64.getEncoder().encodeToString(file.bytes()));
+            return message;
         }
 
         @AfterEach
@@ -891,8 +906,34 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         }
 
         private LabMeasurementFilingDto epsilon(String lab) {
-            var row = new FiledMeasurementDto(stored(7), Map.of("lab_no", lab, "identifier", "A", "other_id", "0-0"));
+            var measurement = stored(7);
+            if (!"101".equals(lab)) measurement.setDataField("6");
+            var row = new FiledMeasurementDto(measurement, Map.of("lab_no", lab, "identifier", "A", "other_id", "0-0"));
             return new LabMeasurementFilingDto(lab, 7, false, "ACC-1", "FILL-1", List.of(row)).withAttempt(0);
+        }
+
+        @Test
+        void shouldKeepTheCorrection_whenTheOriginalIsResentBeforeEitherCallback() throws Exception {
+            var filing = service("102,100,101");
+            when(dao.pending(102, 7)).thenReturn(12L);
+            when(dao.pending(101, 7)).thenReturn(11L);
+            filing.filedAfterCommit(epsilon("102").withAttempt(12));
+            verify(dao).finish(12, "NOT_CURRENT");
+            verifyNoInteractions(measurementDao, measurementsDeletedDao, measurementsExtDao);
+
+            filing.filedAfterCommit(epsilon("101").withAttempt(11));
+            verify(dao).finish(11, "FILED");
+            var filed = org.mockito.ArgumentCaptor.forClass(Measurement.class);
+            verify(measurementDao).persist(filed.capture());
+            assertThat(filed.getValue().getDataField()).isEqualTo("7");
+        }
+
+        @Test
+        void shouldRankEpsilonByFirstDeliveryOnlyDuringRehearsal_whenRematchingThePatient() {
+            String[] chain = {"102", "100", "101"};
+            assertThat(Hl7textResultsData.currentMeasurementVersion(chain)).isEqualTo("101");
+            switchboard.when(TemporalRehearsal::enabled).thenReturn(false);
+            assertThat(Hl7textResultsData.currentMeasurementVersion(chain)).isEqualTo("102");
         }
 
         private Measurement linkedPriorReading() throws Exception {
@@ -1086,7 +1127,7 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
                 data.when(() -> Hl7textResultsData.readMeasurementFiling("101", "7")).thenReturn(source)
                         .thenThrow(new IllegalStateException("no source"));
                 data.when(() -> Hl7textResultsData.filterMatchingLabs(eq("101"), any())).thenReturn("101");
-                data.when(() -> Hl7textResultsData.currentVersion(any(), eq(false), eq(false))).thenReturn("101");
+                data.when(() -> Hl7textResultsData.currentVersion(any(), eq(false), eq(true))).thenReturn("101");
                 filing.recoverPendingFilings();
                 verify(dao).finish(12, "FILED");
                 when(filingQueue.discardIfReportInfoMissing(101, 7)).thenReturn(true);

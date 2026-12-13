@@ -473,14 +473,24 @@ public class LabMeasurementFilingService {
         if (!Arrays.asList(patientChain).contains(labNo)) {
             throw new IllegalStateException("The incoming lab is absent from its resolved version chain");
         }
-        String current = Hl7textResultsData.currentVersion(patientChain, dto.revisionOrdered(), dto.ontario() || dto.gdml()).trim();
         if (revision != null) {
-            if (!filingQueue.rehearsal(dao -> dao.capturedFor(report, dto.routedPatient()))) {
-                return finish(revision, Result.HELD);
+            // Check the rehearsal boundary before comparing messages from a reused accession.
+            if (!filingQueue.rehearsal(dao -> {
+                if (!dao.capturedFor(report, dto.routedPatient())) return false;
+                for (String version : patientChain) {
+                    int prior = reportNumber(version);
+                    if (prior != report && !dao.tracked(prior)) return false;
+                }
+                return true;
+            })) return finish(revision, Result.HELD);
+            // A different upload can contain the same patient fragment. Rank each distinct
+            // report by its first delivery, even if the resend's callback runs first.
+            if (!labNo.equals(Hl7textResultsData.currentVersion(patientChain, false, true))) {
+                return finish(revision, Result.NOT_CURRENT);
             }
-            if (!labNo.equals(current)) return finish(revision, Result.NOT_CURRENT);
             return fileEpsilon(dto, report, revision, new LinkedHashSet<>(Arrays.asList(patientChain)));
         }
+        String current = Hl7textResultsData.currentVersion(patientChain, dto.revisionOrdered(), dto.ontario() || dto.gdml()).trim();
         if (TemporalRehearsal.enabled() && filingQueue.rehearsal(dao -> {
             for (String version : patientChain) {
                 if (dao.tracked(reportNumber(version))) return true;
@@ -538,7 +548,6 @@ public class LabMeasurementFilingService {
         for (String version : versions) {
             int prior = reportNumber(version);
             if (prior != report && !filingQueue.rehearsal(dao -> {
-                if (!dao.tracked(prior)) return false;
                 var source = dao.source(prior);
                 return source.patient() == dto.routedPatient()
                         && "CANDIDATE".equals(dao.verify(source).disposition());
