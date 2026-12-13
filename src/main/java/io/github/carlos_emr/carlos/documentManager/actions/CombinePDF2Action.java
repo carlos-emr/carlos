@@ -92,7 +92,7 @@ public class CombinePDF2Action extends ActionSupport {
         }
 
         String[] files = request.getParameterValues("docNo");
-        String ContentDisposition = request.getParameter("ContentDisposition");
+        String contentDisposition = request.getParameter("ContentDisposition");
         if (files == null || files.length == 0) return SUCCESS;
         for (String id : files) {
             if (!IncomingDocumentCapacityResponse.positiveId(id)) {
@@ -115,7 +115,7 @@ public class CombinePDF2Action extends ActionSupport {
             }
             response.setHeader("Cache-Control", "private, no-store");
             response.setContentType("application/pdf");
-            if (ContentDisposition != null && ContentDisposition.equals("inline")) {
+            if ("inline".equals(contentDisposition)) {
                 // No manual Transfer-Encoding: Tomcat frames the body itself, and a second
                 // "Transfer-Encoding: chunked" header made nginx reject the inline preview
                 // (502, "duplicate header line"). The length is set below from the merged file.
@@ -126,8 +126,7 @@ public class CombinePDF2Action extends ActionSupport {
             }
             if (skipped > 0) {
                 // Some documents could not be included: refuse to serve a truncated PDF.
-                MiscUtils.getLogger().error("Combine PDF: {} of {} document(s) could not be included",
-                        skipped, files.length);
+                MiscUtils.getLogger().error("Combined PDF refused because a document could not be included");
                 if (!response.isCommitted()) {
                     response.reset();
                     response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
@@ -142,7 +141,7 @@ public class CombinePDF2Action extends ActionSupport {
         } catch (IOException | RuntimeException ex) {
             // RuntimeException covers ConcatPDF's merge failure; own the error rather than letting
             // Struts write an HTML error page into the application/pdf download.
-            MiscUtils.getLogger().error("Combine PDF failed", ex);
+            MiscUtils.getLogger().error("Combine PDF failed ({})", ex.getClass().getSimpleName());
             if (!response.isCommitted()) {
                 try {
                     response.reset();
