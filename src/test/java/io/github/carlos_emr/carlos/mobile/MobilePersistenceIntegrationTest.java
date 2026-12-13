@@ -98,6 +98,14 @@ class MobilePersistenceIntegrationTest {
                 admin.enrol(staff, second, 18, "720001", 3);
             });
             assertThat(dao.deliveries()).isEmpty();
+            tx.executeWithoutResult(locked -> {
+                assertThat(dao.lockClient()).isTrue();
+                var other = new TransactionTemplate(tx.getTransactionManager());
+                other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                other.setTimeout(5);
+                assertThrows(org.springframework.dao.DataAccessException.class,
+                        () -> other.execute(startup -> dao.invalidateRegistration()));
+            });
             var pending = dao.list(0).stream().filter(d -> d.key().equals(key)).findFirst().orElseThrow();
             assertThat(pending.status()).isEqualTo("Pending");
             log.verify(() -> LogAction.addLogStrict(staff, "Mobile.enrol", "device",
@@ -237,6 +245,12 @@ class MobilePersistenceIntegrationTest {
                             && Provider.SYSTEM_PROVIDER_NO.equals(e.actor()));
             tx.executeWithoutResult(s -> admin.revoke(staff, "client", MobileSettings.CLIENT));
             assertThat(dao.deliveries()).isEqualTo(before);
+            dao.enrol(new MobileDao.Device(key, 17, "720001", 3, Instant.now().getEpochSecond() + 60, false),
+                    17, Instant.now().getEpochSecond());
+            tx.executeWithoutResult(s -> admin.revoke(staff, "client", MobileSettings.CLIENT));
+            assertThat(dao.list(0)).hasSize(1);
+            assertThat(tx.execute(s -> dao.invalidateRegistration()).intValue()).isOne();
+            assertThat(dao.list(0)).isEmpty();
         }
     }
 

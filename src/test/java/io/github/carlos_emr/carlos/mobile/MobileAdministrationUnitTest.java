@@ -45,7 +45,11 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldWithdrawAndQueueAudit_whenDisabledWithoutDocumentDirectory() {
         var manager = mock(PlatformTransactionManager.class);
-        when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(manager.getTransaction(any())).thenAnswer(call -> {
+            org.springframework.transaction.TransactionDefinition definition = call.getArgument(0);
+            assertThat(definition.getTimeout()).isBetween(1, 5);
+            return new SimpleTransactionStatus();
+        });
         var dao = mock(MobileDao.class);
         when(dao.invalidateRegistration()).thenReturn(1);
         var service = new MobileAdministration(dao, null, null, new MobileSettings(new Properties()), manager);

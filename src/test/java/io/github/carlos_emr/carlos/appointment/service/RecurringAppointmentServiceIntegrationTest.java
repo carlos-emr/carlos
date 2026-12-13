@@ -311,4 +311,53 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("second insert");
         new TransactionTemplate(transactions).executeWithoutResult(status -> assertThat(rows()).isEmpty());
     }
+    private void prepareUnassignedAnchor() {
+        values.put("endDate", "31/01/2027");
+        assertThat(service.apply(user, values, 0)).isOne();
+        var anchor = rows().getFirst();
+        em.createNativeQuery("update appointment set program_id=null where appointment_no=?1")
+                .setParameter(1, anchor.getId()).executeUpdate();
+        em.clear();
+        values.put("appointment_no", anchor.getId().toString());
+        values.put("endDate", "14/02/2027");
+    }
+
+    @Test
+    void shouldKeepTheAnchorAndCopiesTogether_whenExtendingUnassignedSeries() {
+        prepareUnassignedAnchor();
+        assertThat(service.apply(user, values, 0)).isEqualTo(2);
+        em.flush();
+        em.clear();
+        assertThat(service.apply(user, values, 0)).isZero();
+        assertThat(rows()).extracting(a -> a.getAppointmentDate().toString())
+                .containsExactly("2027-01-31", "2027-02-07", "2027-02-14");
+        values.put("groupappt", "Group Cancel");
+        assertThat(service.apply(user, values, 0)).isEqualTo(3);
+        em.flush();
+        em.clear();
+        assertThat(rows()).hasSize(3).allSatisfy(a -> {
+            assertThat(a.storedProgramId()).isNull();
+            assertThat(a.getStatus()).isEqualTo("C");
+        });
+    }
+
+    @Test
+    void shouldRejectBlockedDate_whenBothAnchorAndBlockHaveNullPrograms() {
+        prepareUnassignedAnchor();
+        var block = new Appointment();
+        block.setProviderNo("999998");
+        block.setAppointmentDate(Date.valueOf("2027-02-07"));
+        block.setStartTime(java.sql.Time.valueOf("10:05:00"));
+        block.setEndTime(java.sql.Time.valueOf("10:30:00"));
+        block.setName("Do_Not_Book");
+        block.setStatus("t");
+        block.copyProgramFrom(rows().getFirst());
+        appointments.persist(block);
+        em.flush();
+        em.clear();
+        assertThatThrownBy(() -> service.apply(user, values, 0))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Do Not Book");
+        assertThat(rows()).hasSize(1);
+    }
+
 }

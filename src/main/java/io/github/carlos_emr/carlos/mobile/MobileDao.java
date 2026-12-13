@@ -229,7 +229,10 @@ public class MobileDao {
 
     // Only startup reconciliation may purge stale assignments on an already inactive client.
     int invalidateRegistration() {
-        lockClient();
+        // A busy client at startup must leave mobile suspended without holding
+        // the rest of the root context open for the database lock timeout.
+        one("SELECT client_id FROM mobile_client WHERE client_id=? FOR UPDATE NOWAIT",
+                (row, index) -> row.getString(1), MobileSettings.CLIENT);
         return disable("system", true);
     }
 

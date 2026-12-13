@@ -39,6 +39,8 @@ public class MobileAdministration {
         this.identity = identity;
         this.settings = settings;
         this.transactions = new TransactionTemplate(tm);
+        this.transactions.setTimeout(5);
+        this.transactions.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
     }
 
     /** Lists assignments and unexpired grants for a staff member with administrative read access. */
