@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -66,6 +67,18 @@ public final class ViewLabBcReport2Action extends ActionSupport {
             return NONE;
         }
 
+        String pid = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("pid"));
+        if (pid == null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        var link = SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao.class)
+                .find(Integer.parseInt(pid));
+        if (link == null || link.getDemographicNo() <= 0) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(link.getDemographicNo()), "_lab", "w");
         return SUCCESS;
     }
 }
