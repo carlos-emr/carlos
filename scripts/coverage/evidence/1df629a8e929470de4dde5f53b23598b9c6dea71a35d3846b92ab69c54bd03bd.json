@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b710f4491d4e502e9bd1c3ea1aa158fe4d8c2cb6",
+  "comparisonSha256": "e66393cd6a8755fb2b4842a507eabcca00de8b92702f636a4dcc5551f41677e4",
+  "baselineCommit": "a29818cd8e68d2ab22aacc170e409e43e3361256",
+  "baselineSourceTree": "b710f4491d4e502e9bd1c3ea1aa158fe4d8c2cb6",
+  "baselineReportSha256": "e88097451ee282d9e8b12986a4870ea49dac58938bc49d782a0ebb73760dd793",
+  "baselineLane": "Focused JDK 25.0.5.1, Maven Surefire and JaCoCo 0.8.16 run for #7208. Covers EPSILON replay, lab filing, patient matching, temporal parsing, upload, queue recovery and H2 lab version integration tests. Higher prior thresholds retained. Native MariaDB checks run separately.",
+  "baselineTestCounts": {
+    "tests": 661,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "90bdb4ada9d48a58de2ee447e468d59f11363df968113d393a6be43dd4d5ef20",
+  "baselineTestReportsHashFormat": "SHA-256 of a report-relative-name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.service.FieldNoteDateRangeUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.CmlCorrectedVersionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.EpsilonFilingProjectionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsDataUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.InboxAcknowledgeNotificationRegressionTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.EpsilonUploadRoutesUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandlerMergedMessagesUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploaderProviderRoutingUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.EpsilonUploadHandlerUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.util.LabVersionChainUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultDataAcknowledgeUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.on.LegacyLabVersionLookupUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.CmlVersionFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.ExcellerisOntarioCorrectionFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.GenericLabVersionFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.LabFilingServiceUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkServiceUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.MrpRoutingServiceUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.PatientLabMatchTransactionUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.PatientMatchMeasurementsUnitTest",
+    "io.github.carlos_emr.carlos.temporal.ClinicZoneUnitTest",
+    "io.github.carlos_emr.carlos.temporal.ClinicalDateUnitTest",
+    "io.github.carlos_emr.carlos.temporal.EpsilonEnvelopeUnitTest",
+    "io.github.carlos_emr.carlos.temporal.EpsilonReaderBaselineUnitTest",
+    "io.github.carlos_emr.carlos.temporal.EpsilonTimestampParserUnitTest",
+    "io.github.carlos_emr.carlos.temporal.ScheduledTimeUnitTest",
+    "io.github.carlos_emr.carlos.temporal.TemporalFieldsContractUnitTest",
+    "io.github.carlos_emr.carlos.temporal.TemporalObservationHistoryUnitTest",
+    "io.github.carlos_emr.carlos.temporal.UtcDateTimeUnitTest",
+    "io.github.carlos_emr.carlos.utility.TemporalSessionValidatorUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 98.9051094890511,
+      "instructions": 96.89781021897811,
+      "branches": 87.09677419354838,
+      "sourceBlob": "8b3aeb04fc48effc5462b046bab18fed0c3864d1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java": {
+      "lines": 99.71428571428571,
+      "instructions": 99.95240361732509,
+      "branches": 100.0,
+      "sourceBlob": "2117fd095bc4ffdcd4067a4ced99af1ee2380926"
+    }
+  }
+}
