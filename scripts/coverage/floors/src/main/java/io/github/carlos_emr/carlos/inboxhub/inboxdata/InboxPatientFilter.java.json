@@ -3,9 +3,9 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/InboxPatientFilter.java",
   "kind": "floor",
   "floor": {
-    "lines": 92.3076923076923,
-    "instructions": 95.29411764705883,
-    "branches": 72.5,
+    "lines": 92.5925925925926,
+    "instructions": 96.64804469273743,
+    "branches": 77.27272727272727,
     "missedLines": [
       32,
       33
@@ -16,12 +16,12 @@
       41,
       42,
       43,
-      47,
-      54,
-      55
+      50,
+      57,
+      58
     ],
-    "executableLines": 26,
-    "sourceBlob": "8e31ae0e2cfb9dec01af74c58049b662bee751b2"
+    "executableLines": 27,
+    "sourceBlob": "ec36789cc246d16852ea59ee261c2de075d97174"
   },
-  "evidenceSha256": "b5e215dd257911e2d26376fb1f049efb37db218d88f1fd1bf8a864555c40c2b0"
+  "evidenceSha256": "9406af0a120554d168aeeec023bc480cd76f9424861170aaf0bc7c0619dfd483"
 }
