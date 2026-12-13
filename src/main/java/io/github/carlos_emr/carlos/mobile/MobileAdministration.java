@@ -159,9 +159,9 @@ public class MobileAdministration {
     }
 
     void reconcile() throws IOException {
-        var marker = settings.marker();
         if (!settings.enabled()) {
             try {
+                var marker = settings.marker();
                 if (!Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) {
                     // An interrupted unlink must not look like an ordinary restart.
                     Files.writeString(marker, "disabled", LinkOption.NOFOLLOW_LINKS,
@@ -176,6 +176,7 @@ public class MobileAdministration {
             return;
         }
         settings.configuration();
+        var marker = settings.marker();
         if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)
                 || !active(marker)) {
             invalidate();

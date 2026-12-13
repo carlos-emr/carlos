@@ -27,6 +27,21 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class MobileAdministrationUnitTest extends CarlosUnitTestBase {
     @Test
+    void shouldWithdrawAndQueueAudit_whenDisabledWithoutDocumentDirectory() {
+        var manager = mock(PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        var dao = mock(MobileDao.class);
+        when(dao.disable("system")).thenReturn(1);
+        var service = new MobileAdministration(dao, null, null, new MobileSettings(new Properties()), manager);
+
+        assertThrows(SecurityException.class, service::reconcile);
+
+        verify(dao).disable("system");
+        verify(dao).enqueue(any());
+        verify(manager).commit(any());
+    }
+
+    @Test
     void shouldStillInvalidateDatabase_whenMarkerCannotBeRemoved(@TempDir Path directory) throws Exception {
         var properties = new Properties();
         properties.setProperty("BASE_DOCUMENT_DIR", directory.toString());
