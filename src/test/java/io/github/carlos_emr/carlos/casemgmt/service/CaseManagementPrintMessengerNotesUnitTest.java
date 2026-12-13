@@ -337,6 +337,9 @@ class CaseManagementPrintMessengerNotesUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldSupplyAnEmptyListToThePdfRendererForDeniedSections() throws Exception {
+        MockHttpServletRequest chart = new MockHttpServletRequest();
+        chart.setParameter("demographicNo", Integer.toString(PATIENT));
+        ChartProgramContext.remember(chart, PROGRAM);
         when(security.hasPrivilege(login, "_newCasemgmt.otherMeds", "r", String.valueOf(PATIENT))).thenReturn(false);
         MockHttpServletRequest messenger = new MockHttpServletRequest("POST", "/messenger/Doc2PDF");
         messenger.setSession(chart.getSession());
