@@ -252,6 +252,11 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
 
     private void cleanup(TransactionTemplate tx) {
         tx.executeWithoutResult(status -> {
+            entityManager.createQuery("delete from MeasurementsExt e where e.measurementId in ("
+                            + "select m.id from Measurement m where m.demographicId=:patient) "
+                            + "or e.measurementId in ("
+                            + "select d.originalId from MeasurementsDeleted d where d.demographicNo=:patient)")
+                    .setParameter("patient", patient).executeUpdate();
             entityManager.createQuery("delete from MeasurementsDeleted d where d.demographicNo=:patient")
                     .setParameter("patient", patient).executeUpdate();
             entityManager.createQuery("delete from OscarLog l where l.demographicId=:patient and l.content='measurement'")
@@ -332,6 +337,69 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
             });
         } finally {
             cleanup(tx);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should retain archived DST overlap offset and allow a distinct reading in the repeated hour")
+    void shouldPreserveOverlapOffsetAndAllowLaterHour_whenOverlapReadingCorrected() {
+        String type = "Q743";
+        java.util.TimeZone previousZone = java.util.TimeZone.getDefault();
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Toronto"));
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status -> prepareReading(type));
+        org.mockito.Mockito.doReturn(java.util.TimeZone.getTimeZone("America/Toronto"))
+                .when(targetManager).getDatabaseTimeZone();
+        try {
+            long edtOverlap = java.time.ZonedDateTime.of(
+                    2025, 11, 2, 1, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
+                    .withEarlierOffsetAtOverlap().toInstant().toEpochMilli();
+            long estOverlap = java.time.ZonedDateTime.of(
+                    2025, 11, 2, 1, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
+                    .withLaterOffsetAtOverlap().toInstant().toEpochMilli();
+
+            ObjectNode edtBody = mapper.createObjectNode().put("type", type).put("dataField", "122/80")
+                    .put("measuringInstruction", "sitting position").put("comments", "FAKE overlap")
+                    .put("dateObserved", edtOverlap);
+            int originalId = service.addMeasurement(edtBody, patient).getId();
+
+            var replacement = service.correctMeasurement(correction(originalId), patient).measurement();
+            assertThat(replacement.getDateObserved().getTime()).isEqualTo(edtOverlap);
+
+            // Retrying the archived 01:30 EDT reading still conflicts with 409 MEASUREMENT_ARCHIVED.
+            var conflict = catchThrowableOfType(() -> service.addMeasurement(edtBody, patient),
+                    WebApplicationException.class);
+            assertThat(conflict).isNotNull();
+            assertThat(conflict.getResponse().getStatus()).isEqualTo(409);
+
+            // Recording an otherwise identical reading an hour later at 01:30 EST succeeds.
+            ObjectNode estBody = edtBody.deepCopy().put("dateObserved", estOverlap);
+            var laterHour = service.addMeasurement(estBody, patient);
+            assertThat(laterHour.getId()).isNotIn(originalId, replacement.getId());
+            assertThat(laterHour.getDateObserved().getTime()).isEqualTo(estOverlap);
+
+            MeasurementsExtDao extDao = getBean(MeasurementsExtDao.class);
+            tx.executeWithoutResult(status -> {
+                assertThat(extDao.findByMeasurementIdsAndKey(List.of(originalId), "carlos.obsOffset"))
+                        .singleElement().extracting(e -> e.getVal()).isEqualTo("-04:00");
+                assertThat(extDao.findByMeasurementIdsAndKey(List.of(replacement.getId()), "carlos.obsOffset"))
+                        .singleElement().extracting(e -> e.getVal()).isEqualTo("-04:00");
+                assertThat(extDao.findByMeasurementIdsAndKey(List.of(laterHour.getId()), "carlos.obsOffset"))
+                        .singleElement().extracting(e -> e.getVal()).isEqualTo("-05:00");
+            });
+
+            var readBack = service.getMeasurements(
+                    mapper.createObjectNode().set("types", mapper.createArrayNode().add(type)), patient);
+            assertThat(readBack.getMeasurements().get(type))
+                    .extracting(m -> m.getDateObserved().getTime())
+                    .containsExactly(estOverlap, edtOverlap);
+        } finally {
+            try {
+                cleanup(tx);
+            } finally {
+                java.util.TimeZone.setDefault(previousZone);
+            }
         }
     }
 
@@ -599,12 +667,13 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
             assertThat(row.getCreateDate().getTime()).isEqualTo(earlyEntry ? first : ordinary);
         }
         // Correcting an overlap-hour reading must succeed (internal offset extensions do not block correction),
-        // clean up the archived original's offset rows, and preserve the exact observed instant on the replacement.
+        // retain the archived original's offset row (keyed by originalId), and preserve the exact observed instant
+        // on the replacement.
         var corrected = service.correctMeasurement(correction(earlier.getId()), patient);
         entityManager.flush();
         entityManager.clear();
-        assertThat(jdbc.queryForList("SELECT keyval FROM measurementsExt WHERE measurement_id = ?", String.class,
-                earlier.getId())).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT val FROM measurementsExt WHERE measurement_id = ? AND keyval = ?",
+                String.class, earlier.getId(), "carlos.obsOffset")).isEqualTo("-04:00");
         assertThat(jdbc.queryForObject("SELECT val FROM measurementsExt WHERE measurement_id = ? AND keyval = ?",
                 String.class, corrected.measurement().getId(), "carlos.obsOffset")).isEqualTo("-04:00");
         assertThat(corrected.measurement().getDateObserved().getTime()).isEqualTo(first);

@@ -263,15 +263,19 @@ public class MeasurementManagerImpl implements MeasurementManager {
         }
         // A correction locks the same patient and moves the original out of the active table.
         // Prefer an active match, but never recreate an archived reading on a delayed retry.
+        ZoneId zoneId = zone.toZoneId();
         List<MeasurementsDeleted> archivedRows = measurementDao.findArchivedForRetry(measurement);
         if (archivedRows != null) {
+            Map<Integer, ZoneOffset> archivedOffsets = overlapOffsets(
+                    archivedRows, zoneId, OBSERVED_OFFSET,
+                    MeasurementsDeleted::getOriginalId, MeasurementsDeleted::getDateObserved);
             for (MeasurementsDeleted archived : archivedRows) {
-                if (matchesArchivedIdentity(archived, measurement)) {
+                if (matchesArchivedIdentity(archived, measurement, archivedOffsets, zoneId)) {
                     throw new ArchivedReadingConflict();
                 }
             }
         }
-        return persistAndAudit(loggedInInfo, measurement, zone.toZoneId());
+        return persistAndAudit(loggedInInfo, measurement, zoneId);
     }
 
     @Override
@@ -283,7 +287,9 @@ public class MeasurementManagerImpl implements MeasurementManager {
         if (measurementDao.isArchived(patient, id)) throw new CorrectionConflict();
         if (original == null) return null;
         // The native archive has no place for lab provenance or other external extension fields;
-        // internal DST overlap-offset extensions do not block clinician corrections.
+        // internal DST overlap-offset extensions stay keyed by originalId (matching EctDeleteData2Action
+        // and CdsExportPatientTableReadSupport.Plan.MEASUREMENTS_EXT) so archived readings keep their
+        // exact UTC instant and archived-retry detection can still tell repeated autumn hours apart.
         List<MeasurementsExt> extensions = measurementsExtDao == null
                 ? List.of() : measurementsExtDao.getMeasurementsExtByMeasurementId(id);
         if (extensions != null && extensions.stream().anyMatch(ext -> !isInternalOffsetExtension(ext))) {
@@ -292,7 +298,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
         java.util.TimeZone zone = getDatabaseTimeZone();
         ZoneId zoneId = zone.toZoneId();
         Measurement restoredOriginal = restoreOverlapOffsets(List.of(original), zoneId).get(0);
-        MeasurementsDeleted archive = new MeasurementsDeleted(original);
+        MeasurementsDeleted archive = new MeasurementsDeleted(restoredOriginal);
         Measurement replacement = prepare.apply(restoredOriginal);
         String callerProviderNo = caller.getLoggedInProviderNo() == null
                 ? null : caller.getLoggedInProviderNo().trim();
@@ -309,13 +315,6 @@ public class MeasurementManagerImpl implements MeasurementManager {
         }
         replacement.setAppointmentNo(original.getAppointmentNo());
         measurementsDeletedDao.persist(archive);
-        if (extensions != null && measurementsExtDao != null) {
-            for (MeasurementsExt ext : extensions) {
-                if (ext.getId() != null) {
-                    measurementsExtDao.remove(ext.getId());
-                }
-            }
-        }
         measurementDao.remove(original);
         // A correction has its own identity, even when the same value occurs in another reading.
         measurementDao.persist(replacement);
@@ -436,14 +435,16 @@ public class MeasurementManagerImpl implements MeasurementManager {
         }
     }
 
-    private Map<Integer, ZoneOffset> overlapOffsets(List<Measurement> rows, ZoneId zone, String key,
-            java.util.function.Function<Measurement, Date> timestamp) {
+    private <T> Map<Integer, ZoneOffset> overlapOffsets(
+            List<T> rows, ZoneId zone, String key,
+            java.util.function.Function<T, Integer> idExtractor,
+            java.util.function.Function<T, Date> timestamp) {
         if (measurementsExtDao == null) {
             return Map.of();
         }
         List<Integer> ids = rows.stream().filter(Objects::nonNull)
-                .filter(row -> row.getId() != null && isOverlap(timestamp.apply(row), zone))
-                .map(Measurement::getId).toList();
+                .filter(row -> idExtractor.apply(row) != null && isOverlap(timestamp.apply(row), zone))
+                .map(idExtractor).toList();
         if (ids.isEmpty()) {
             return Map.of();
         }
@@ -467,8 +468,10 @@ public class MeasurementManagerImpl implements MeasurementManager {
     }
 
     private List<Measurement> restoreOverlapOffsets(List<Measurement> rows, ZoneId zone) {
-        Map<Integer, ZoneOffset> observed = overlapOffsets(rows, zone, OBSERVED_OFFSET, Measurement::getDateObserved);
-        Map<Integer, ZoneOffset> entered = overlapOffsets(rows, zone, ENTERED_OFFSET, Measurement::getCreateDate);
+        Map<Integer, ZoneOffset> observed = overlapOffsets(
+                rows, zone, OBSERVED_OFFSET, Measurement::getId, Measurement::getDateObserved);
+        Map<Integer, ZoneOffset> entered = overlapOffsets(
+                rows, zone, ENTERED_OFFSET, Measurement::getId, Measurement::getCreateDate);
         if (observed.isEmpty() && entered.isEmpty()) {
             return rows;
         }
@@ -720,14 +723,20 @@ public class MeasurementManagerImpl implements MeasurementManager {
     }
 
     private static boolean matchesArchivedIdentity(
-            MeasurementsDeleted archived, Measurement candidate) {
-        return archived != null
-                && Objects.equals(archived.getDemographicNo(), candidate.getDemographicId())
+            MeasurementsDeleted archived, Measurement candidate,
+            Map<Integer, ZoneOffset> archivedOffsets, ZoneId zone) {
+        if (archived == null) {
+            return false;
+        }
+        ZoneOffset offset = archived.getOriginalId() == null ? null : archivedOffsets.get(archived.getOriginalId());
+        Date archivedObserved = restoreOffset(archived.getDateObserved(), offset, zone);
+        return Objects.equals(archived.getDemographicNo(), candidate.getDemographicId())
                 && Objects.equals(archived.getProviderNo(), candidate.getProviderNo())
                 && Objects.equals(archived.getType(), candidate.getType())
                 && Objects.equals(archived.getDataField(), candidate.getDataField())
                 && Objects.equals(archived.getMeasuringInstruction(), candidate.getMeasuringInstruction())
-                && Objects.equals(archived.getComments(), candidate.getComments());
+                && Objects.equals(archived.getComments(), candidate.getComments())
+                && sameTimestamp(archivedObserved, candidate.getDateObserved());
     }
 
     private static boolean sameTimestamp(Date existing, Date candidate) {

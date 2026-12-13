@@ -212,12 +212,88 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
 
             assertThat(saved).isNotNull();
             assertThat(saved.getDateObserved().getTime()).isEqualTo(edtOverlap);
-            verify(mockMeasurementsExtDao).remove(501);
+            verify(deleted).persist(argThat((io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted archive) ->
+                    archive != null
+                            && Integer.valueOf(61).equals(archive.getOriginalId())
+                            && archive.getDateObserved() != null
+                            && archive.getDateObserved().getTime() == edtOverlap));
+            verify(mockMeasurementsExtDao, never()).remove(any());
             verify(mockMeasurementsExtDao).persist(argThat((MeasurementsExt ext) ->
                     ext != null
                             && Integer.valueOf(62).equals(ext.getMeasurementId())
                             && MeasurementManagerImpl.OBSERVED_OFFSET.equals(ext.getKeyVal())
                             && "-04:00".equals(ext.getVal())));
+        }
+
+        @Test
+        @DisplayName("should distinguish archived DST overlap retries from the other occurrence of the repeated hour")
+        void shouldDisambiguateArchivedRetry_whenOverlapOffsetDiffers() {
+            when(mockDemographicDao.lockForMerge(123)).thenReturn(true);
+            when(mockMeasurementDao.getDatabaseTimeZone()).thenReturn(TimeZone.getTimeZone("America/Toronto"));
+            when(mockMeasurementDao.findForDeduplication(any(Measurement.class))).thenReturn(List.of());
+
+            long edtOverlap = java.time.ZonedDateTime.of(
+                    2026, 11, 1, 1, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
+                    .withEarlierOffsetAtOverlap().toInstant().toEpochMilli();
+            long estOverlap = java.time.ZonedDateTime.of(
+                    2026, 11, 1, 1, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
+                    .withLaterOffsetAtOverlap().toInstant().toEpochMilli();
+
+            Measurement archivedSource = new Measurement(61);
+            archivedSource.setDemographicId(123);
+            archivedSource.setProviderNo("999998");
+            archivedSource.setType("BP");
+            archivedSource.setDataField("120/80");
+            archivedSource.setMeasuringInstruction("sitting position");
+            archivedSource.setComments("overlap");
+            // Simulate JDBC hydrating the DATETIME wall clock at the later EST offset.
+            archivedSource.setDateObserved(new Date(estOverlap));
+            var archived = new io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted(archivedSource);
+
+            MeasurementsExt archivedObsOffset = new MeasurementsExt(61);
+            archivedObsOffset.setKeyVal(MeasurementManagerImpl.OBSERVED_OFFSET);
+            archivedObsOffset.setVal("-04:00");
+            when(mockMeasurementDao.findArchivedForRetry(any(Measurement.class))).thenReturn(List.of(archived));
+            when(mockMeasurementsExtDao.findByMeasurementIdsAndKey(List.of(61), MeasurementManagerImpl.OBSERVED_OFFSET))
+                    .thenReturn(List.of(archivedObsOffset));
+
+            // 1. Retrying the archived EDT (-04:00) reading must still fail with ArchivedReadingConflict.
+            Measurement edtRetry = new Measurement();
+            edtRetry.setDemographicId(123);
+            edtRetry.setProviderNo("999998");
+            edtRetry.setType("BP");
+            edtRetry.setDataField("120/80");
+            edtRetry.setMeasuringInstruction("sitting position");
+            edtRetry.setComments("overlap");
+            edtRetry.setDateObserved(new Date(edtOverlap));
+            assertThatThrownBy(() -> measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, edtRetry))
+                    .isInstanceOf(MeasurementManager.ArchivedReadingConflict.class);
+            verify(mockMeasurementDao, never()).persist(any(Measurement.class));
+
+            // 2. A distinct reading taken an hour later at EST (-05:00) must succeed and store its -05:00 offset.
+            doAnswer(invocation -> {
+                org.springframework.test.util.ReflectionTestUtils.setField(
+                        invocation.getArgument(0, Measurement.class), "id", 63);
+                return null;
+            }).when(mockMeasurementDao).persist(any(Measurement.class));
+
+            Measurement estReading = new Measurement();
+            estReading.setDemographicId(123);
+            estReading.setProviderNo("999998");
+            estReading.setType("BP");
+            estReading.setDataField("120/80");
+            estReading.setMeasuringInstruction("sitting position");
+            estReading.setComments("overlap");
+            estReading.setDateObserved(new Date(estOverlap));
+
+            Measurement saved = measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, estReading);
+            assertThat(saved.getId()).isEqualTo(63);
+            assertThat(saved.getDateObserved().getTime()).isEqualTo(estOverlap);
+            verify(mockMeasurementsExtDao).persist(argThat((MeasurementsExt ext) ->
+                    ext != null
+                            && Integer.valueOf(63).equals(ext.getMeasurementId())
+                            && MeasurementManagerImpl.OBSERVED_OFFSET.equals(ext.getKeyVal())
+                            && "-05:00".equals(ext.getVal())));
         }
 
         @Test
@@ -329,14 +405,16 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             when(mockMeasurementDao.findArchivedForRetry(any(Measurement.class))).thenReturn(null);
             assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, candidate)).isSameAs(candidate);
 
-            var diffDemo = archivedCopy(124, "999998", "BP", "120/80", "sitting position", "note");
-            var diffProv = archivedCopy(123, "888888", "BP", "120/80", "sitting position", "note");
-            var diffType = archivedCopy(123, "999998", "WT", "120/80", "sitting position", "note");
-            var diffData = archivedCopy(123, "999998", "BP", "130/85", "sitting position", "note");
-            var diffInst = archivedCopy(123, "999998", "BP", "120/80", "standing", "note");
-            var diffComm = archivedCopy(123, "999998", "BP", "120/80", "sitting position", "other");
+            var diffDemo = archivedCopy(999, 124, "999998", "BP", "120/80", "sitting position", "note", 1770000000000L);
+            var diffProv = archivedCopy(999, 123, "888888", "BP", "120/80", "sitting position", "note", 1770000000000L);
+            var diffType = archivedCopy(999, 123, "999998", "WT", "120/80", "sitting position", "note", 1770000000000L);
+            var diffData = archivedCopy(999, 123, "999998", "BP", "130/85", "sitting position", "note", 1770000000000L);
+            var diffInst = archivedCopy(999, 123, "999998", "BP", "120/80", "standing", "note", 1770000000000L);
+            var diffComm = archivedCopy(999, 123, "999998", "BP", "120/80", "sitting position", "other", 1770000000000L);
+            var diffDate = archivedCopy(999, 123, "999998", "BP", "120/80", "sitting position", "note", 1770000005000L);
+            var noOriginalId = archivedCopy(null, 123, "999998", "BP", "120/80", "sitting position", "note", 1770000005000L);
             when(mockMeasurementDao.findArchivedForRetry(any(Measurement.class))).thenReturn(
-                    java.util.Arrays.asList(null, diffDemo, diffProv, diffType, diffData, diffInst, diffComm));
+                    java.util.Arrays.asList(null, diffDemo, diffProv, diffType, diffData, diffInst, diffComm, diffDate, noOriginalId));
             Measurement candidate2 = new Measurement();
             candidate2.setDemographicId(123);
             candidate2.setProviderNo("999998");
@@ -347,7 +425,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             candidate2.setDateObserved(new Date(1770000000000L));
             assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, candidate2)).isSameAs(candidate2);
 
-            // 3. correctMeasurement with ENTERED_OFFSET having null id, null extensions list, null replacement dates, null caller providerNo, and null measurementsExtDao
+            // 3. correctMeasurement with ENTERED_OFFSET, null extensions list, null replacement dates, null caller providerNo, and null measurementsExtDao
             Measurement orig = new Measurement(70);
             orig.setDemographicId(123);
             orig.setType("BP");
@@ -415,14 +493,16 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
         }
 
         private io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted archivedCopy(
-                Integer demo, String prov, String type, String data, String inst, String comments) {
-            Measurement m = new Measurement(999);
+                Integer originalId, Integer demo, String prov, String type, String data, String inst,
+                String comments, long observedMillis) {
+            Measurement m = originalId == null ? new Measurement() : new Measurement(originalId);
             m.setDemographicId(demo);
             m.setProviderNo(prov);
             m.setType(type);
             m.setDataField(data);
             m.setMeasuringInstruction(inst);
             m.setComments(comments);
+            m.setDateObserved(new Date(observedMillis));
             return new io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted(m);
         }
     }
