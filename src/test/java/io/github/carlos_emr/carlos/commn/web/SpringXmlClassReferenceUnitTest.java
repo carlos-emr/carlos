@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
@@ -206,7 +207,7 @@ class SpringXmlClassReferenceUnitTest {
     }
 
     @Test
-    @DisplayName("should run Oscar jobs and idle CSV expiry while lab recovery is busy and stop both registrations on shutdown")
+    @DisplayName("should run Oscar jobs and report expiry during lab recovery and mobile maintenance and stop all registrations")
     void shouldRunConfiguredJobsWhileLabRecoveryIsBusy() throws Exception {
         String taskNamespace = "http://www.springframework.org/schema/task";
         Document document = parse(RESOURCES.resolve("applicationContext.xml"));
@@ -219,23 +220,34 @@ class SpringXmlClassReferenceUnitTest {
             if (!taskNamespace.equals(child.getNamespaceURI()) && !expiryFactory) root.removeChild(child);
             child = next;
         }
-        // Start the actual fixed-delay registration immediately to hold a recovery batch in flight.
-        Element task = (Element) document.getElementsByTagNameNS(taskNamespace, "scheduled").item(0);
-        assertThat(task.getAttribute("method")).isEqualTo("recoverPendingFilings");
-        task.setAttribute("initial-delay", "0");
-        Element expiry = (Element) document.getElementsByTagNameNS(taskNamespace, "scheduled").item(1);
-        assertThat(expiry).as("idle CSV expiry is registered").isNotNull();
-        assertThat(expiry.getAttribute("ref")).isEqualTo("reportCsvExpiry");
-        assertThat(expiry.getAttribute("fixed-delay")).isEqualTo("60000");
-        expiry.setAttribute("initial-delay", "0");
-        expiry.setAttribute("fixed-delay", "10");
-        Element scopedExpiry = (Element) document.getElementsByTagNameNS(taskNamespace, "scheduled").item(2);
-        assertThat(scopedExpiry).as("idle scoped export draft expiry is registered").isNotNull();
-        assertThat(scopedExpiry.getAttribute("ref")).isEqualTo("scopedExportDraftsExpiry");
-        assertThat(scopedExpiry.getAttribute("fixed-delay")).isEqualTo("60000");
-        scopedExpiry.setAttribute("initial-delay", "0");
-        scopedExpiry.setAttribute("fixed-delay", "10");
-        var started = new CountDownLatch(1);
+        // Identify the production registrations by bean, independent of XML declaration order.
+        var tasks = new HashMap<String, Element>();
+        NodeList scheduledTasks = document.getElementsByTagNameNS(taskNamespace, "scheduled");
+        for (int i = 0; i < scheduledTasks.getLength(); i++) {
+            Element task = (Element) scheduledTasks.item(i);
+            String ref = task.getAttribute("ref");
+            assertThat(tasks.put(ref, task)).as("one registration for %s", ref).isNull();
+        }
+        assertThat(tasks).containsOnlyKeys("labMeasurementFilingService", "mobileAdministration",
+                "reportCsvExpiry", "scopedExportDraftsExpiry");
+
+        // Hold both background workers in flight while the real stores expire their idle payloads.
+        Element recovery = tasks.get("labMeasurementFilingService");
+        assertThat(recovery.getAttribute("method")).isEqualTo("recoverPendingFilings");
+        recovery.setAttribute("initial-delay", "0");
+        Element maintenance = tasks.get("mobileAdministration");
+        assertThat(maintenance.getAttribute("method")).isEqualTo("maintain");
+        assertThat(maintenance.getAttribute("initial-delay")).isEqualTo("15000");
+        assertThat(maintenance.getAttribute("fixed-delay")).isEqualTo("30000");
+        maintenance.setAttribute("initial-delay", "0");
+        for (String ref : List.of("reportCsvExpiry", "scopedExportDraftsExpiry")) {
+            Element expiry = tasks.get(ref);
+            assertThat(expiry.getAttribute("method")).isEqualTo("run");
+            assertThat(expiry.getAttribute("fixed-delay")).isEqualTo("60000");
+            expiry.setAttribute("initial-delay", "0");
+            expiry.setAttribute("fixed-delay", "10");
+        }
+        var started = new CountDownLatch(2);
         var release = new CountDownLatch(1);
         var oscarJobRan = new CountDownLatch(1);
         var csvSwept = new CountDownLatch(1);
@@ -268,6 +280,12 @@ class SpringXmlClassReferenceUnitTest {
                     release.await();
                 }
             });
+            context.getBeanFactory().registerSingleton("mobileAdministration", new Object() {
+                public void maintain() throws InterruptedException {
+                    started.countDown();
+                    release.await();
+                }
+            });
             context.getBeanFactory().addBeanPostProcessor(new BeanPostProcessor() {
                 @Override
                 public Object postProcessAfterInitialization(Object bean, String name) {
@@ -291,11 +309,11 @@ class SpringXmlClassReferenceUnitTest {
             new XmlBeanDefinitionReader(context).registerBeanDefinitions(document, null);
             context.refresh();
             try {
-                assertThat(started.await(5, TimeUnit.SECONDS)).as("recovery began").isTrue();
+                assertThat(started.await(5, TimeUnit.SECONDS)).as("lab recovery and mobile maintenance started independently").isTrue();
                 context.getBean(TaskScheduler.class).schedule(oscarJobRan::countDown, Instant.now());
-                assertThat(oscarJobRan.await(5, TimeUnit.SECONDS)).as("Oscar job ran during recovery").isTrue();
-                assertThat(csvSwept.await(5, TimeUnit.SECONDS)).as("real report store swept during recovery").isTrue();
-                assertThat(scopedSwept.await(5, TimeUnit.SECONDS)).as("real scoped export store swept during recovery").isTrue();
+                assertThat(oscarJobRan.await(5, TimeUnit.SECONDS)).as("Oscar job ran while both workers were busy").isTrue();
+                assertThat(csvSwept.await(5, TimeUnit.SECONDS)).as("real report store swept while both workers were busy").isTrue();
+                assertThat(scopedSwept.await(5, TimeUnit.SECONDS)).as("real scoped export store swept while both workers were busy").isTrue();
                 assertThat(ReflectionTestUtils.getField(sessionResults, "bytes")).as("scheduled removal of idle bytes").isEqualTo(0L);
                 assertThat(ReflectionTestUtils.getField(scopedSessionDrafts, "bytes")).as("scheduled removal of idle scoped draft bytes").isEqualTo(0L);
                 context.getBeansOfType(ScheduledTaskRegistrar.class).values()
@@ -306,7 +324,7 @@ class SpringXmlClassReferenceUnitTest {
         } finally {
             idleSession.invalidate();
         }
-        assertThat(registered).hasSize(3).allMatch(scheduled -> scheduled.nextExecution() == null);
+        assertThat(registered).hasSize(4).allMatch(scheduled -> scheduled.nextExecution() == null);
     }
 
     @Test
