@@ -70,6 +70,7 @@ public final class FlywayRunnerNotesTest {
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_contact_engine_711_clinic"),
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_711_clinic"),
                 FORM_PROCEDURE.replace("form_76", "form_760"),
+                FORM_PROCEDURE.replace("form_76", "form_76_clinic"),
                 FORM_PROCEDURE.replace("1305", "1304"),
                 PROCEDURE.replace("1305", "1304"), INDEX.replace("State:  ", "State: 01000 "),
                 COLUMN.replace("1060", "1062"),

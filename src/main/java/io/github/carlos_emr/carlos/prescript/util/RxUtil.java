@@ -240,9 +240,11 @@ public class RxUtil {
     private static final String STEP_JOIN = "\\b(?:then|followed by)\\b";
     private static final String SUPPLY = "(?:dispensed?|disp|qty|quantity|supply|mitte)\\b";
     private static final String MEASUREMENT = "(?:BP|INR|SpO2|O2\\h++sats?|temperature|glucose|blood\\h++(?:pressure|glucose|sugars?|work|tests?))\\b";
-    // A measurement has its own schedule. A condition such as "if BP high" does not.
+    // A separate measurement clause may contain intervening words ("INR is checked twice weekly").
+    // Within a dose, distinguish a scheduled check from a condition such as "if BP high".
     private static final Pattern MEASUREMENT_SCHEDULE = Pattern.compile(
-            "(?i)\\b" + MEASUREMENT + "(?=\\h++(?:checks?|monitoring|testing|in\\h++[0-9]++)\\b|"
+            "(?i)(?:[,;.\\r\\n]\\h*+|\\b(?:and|with)\\h++)" + MEASUREMENT
+            + "|\\b" + MEASUREMENT + "(?=\\h++(?:checks?|monitoring|testing|in\\h++[0-9]++)\\b|"
             + "(?:\\h++[0-9.]++[-–][0-9.]++)?" + EXPLICIT_FREQUENCY.pattern() + ")");
     private static final Set<String> CONDITION_WORDS = Set.of("if", "when", "unless");
     private static final Pattern MEASUREMENT_CONDITION = Pattern.compile(
@@ -254,9 +256,10 @@ public class RxUtil {
     private static final Pattern MONITORING_ASIDE_START = Pattern.compile(
             "(?i)\\(\\h*+(?:" + FOLLOW_UP + "|" + MEASUREMENT + ")");
     // The glucose check is the use of the strip or lancet, even when separated by a comma.
+    private static final String TEST_SUPPLY = "(?i)\\b(strips?|lancets?)\\b\\h*+(?:[,;:–—-]\\h*+)?(?:(?:to|for|and)\\h++)?";
+    private static final Pattern TEST_SUPPLY_PREFIX = Pattern.compile(TEST_SUPPLY + "\\z");
     private static final Pattern TEST_SUPPLY_USE = Pattern.compile(
-            "(?i)\\b(strips?|lancets?)\\b\\h*+(?:[,;:–—-]\\h*+)?(?:(?:to|for|and)\\h++)?"
-            + "(?:" + MEASUREMENT + "\\h++)?(?:test(?:ing)?|check(?:ing)?|monitor(?:ing)?|measur(?:e|ing))\\b");
+            TEST_SUPPLY + "(?:" + MEASUREMENT + "\\h++)?(?:test(?:ing)?|check(?:ing)?|monitor(?:ing)?|measur(?:e|ing))\\b");
     private static final Pattern LEADING_NOTE = Pattern.compile(
             "(?i)(?:^|[,;.])\\h*+(?:" + MEASUREMENT + "|" + FOLLOW_UP + "|" + SUPPLY + ")");
     private static final String ADMINISTRATION_VERB = "(?:take|use|apply|instill|inhale|inject|insert|give)";
@@ -1625,22 +1628,26 @@ public class RxUtil {
         return false;
     }
 
+    private static boolean describesDose(String instructions, Matcher measurement) {
+        String before = lowerCase(wordBefore(instructions, measurement.start()));
+        if (CONDITION_WORDS.contains(before)) return true;
+        String prefix = instructions.substring(0, measurement.start());
+        // A measurement attached to a strip or lancet describes use of that supply.
+        if (TEST_SUPPLY_PREFIX.matcher(prefix).find()) return true;
+        // In "take 1 tablet for BP daily", BP is the indication for the dose.
+        return "for".equals(before) && !hasSchedule(prefix)
+                && EXPLICIT_FREQUENCY.matcher(instructions).region(measurement.end(), instructions.length()).lookingAt();
+    }
+
     private static String dosingClause(String instructions, int start) {
         if (instructions.indexOf('(') >= 0) {
             // Both the dose scanner and the duration scanner use offsets into the original text.
             instructions = PARENTHETICAL_SUPPLY.matcher(instructions).replaceAll(match -> " ".repeat(match.end() - match.start()));
         }
-        Matcher measurement = MEASUREMENT_SCHEDULE.matcher(instructions);
-        if (measurement.find(start)) {
-            // A strip's first measurement may be the purpose of the dose. Only a measurement
-            // after the administration rate can open a separate monitoring schedule.
-            Matcher rate = EXPLICIT_FREQUENCY.matcher(instructions);
-            Matcher od = OD_ABBREVIATION.matcher(instructions);
-            int afterRate = Math.min(rate.find() ? rate.end() : instructions.length(),
-                    od.find() ? od.end() : instructions.length());
-            measurement.region(Math.max(start, afterRate), instructions.length());
-            while (measurement.find()) {
-                if (CONDITION_WORDS.contains(lowerCase(wordBefore(instructions, measurement.start())))) continue;
+        // Monitoring can be the only recognized rate. Never borrow it for the medication.
+        Matcher measurement = MEASUREMENT_SCHEDULE.matcher(instructions).region(start, instructions.length());
+        while (measurement.find()) {
+            if (!describesDose(instructions, measurement)) {
                 instructions = instructions.substring(0, measurement.start());
                 break;
             }

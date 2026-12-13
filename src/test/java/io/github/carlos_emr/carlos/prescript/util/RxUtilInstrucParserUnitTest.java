@@ -1742,6 +1742,31 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
     class FrequencyPhrases {
 
         @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet once only. INR 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet now, BP twice daily for 7 days | 0",
+            "Take 1 tablet now. BP:  5 times daily for 7 days | 0",
+            "Take 1 tablet tonight. INR, 3 times weekly for 4 weeks | 0",
+            "Take 1 tablet once only. Blood pressure OD for 3 days | 0",
+            "Take 1 tablet once. INR is checked 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet every morning for 7 days. BP x 5 times daily. | 7",
+            "Take 1 tablet once only INR 3 times weekly for 2 weeks | 0",
+            "Take 1 tablet now for BP monitoring twice daily for 1 week | 0",
+            "Take 1 tablet as needed with glucose checks 4 times daily for 2 weeks | 0",
+            "Take 1 tablet every morning for 7 days. BP 5 times daily. | 7"
+        })
+        void shouldExcludeMonitoringSchedule_whenMedicationHasNoRecognizedFrequency(String instructions, String duration) {
+            var rx = prescriptionWithSpecial(instructions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(instructions);
+            assertThat(rx.getFrequencyCode()).isEmpty();
+            assertThat(rx.getDuration()).isEqualTo(duration);
+            assertThat(rx.getDurationUnit()).isEqualTo("0".equals(duration) ? "" : "D");
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+        }
+
+        @ParameterizedTest
         @ValueSource(strings = {"0 times weekly", "100 times daily", "1.5 times weekly"})
         void shouldRejectInvalidDoseCountsInBothDirections(String rate) {
             var rx = prescriptionWithSpecial("Take 1 tablet " + rate + " for 4 weeks");
@@ -1908,6 +1933,8 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet QHS. Take your blood pressure twice daily. | QHS | 0",
             "Take 1 tablet BID, for 7 days. BP checks 4 times daily | BID | 14",
             "Take 1 tablet if BP high BID for 7 days. INR twice weekly | BID | 14",
+            "Take 1 tablet for BP daily x 7 days | OD | 7",
+            "Take 1 tablet BID x 7 days for BP monitoring twice weekly | BID | 14",
             "Take 1 tablet BID x 7 days INR twice weekly | BID | 14",
             "Take 1 tablet BID x 7 days (INR twice weekly) | BID | 14",
             "Take 1 tablet QHS for 7 days BP checks 4 times daily | QHS | 7",
@@ -1992,6 +2019,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {
             "1 test strip, check glucose BID x 7 days",
+            "1 strip for glucose BID x 7 days. BP twice weekly",
             "1 test strip, check glucose twice daily x 7 days",
             "1 strip - check glucose BID x 7 days",
             "1 lancet to test blood glucose BID x 7 days",

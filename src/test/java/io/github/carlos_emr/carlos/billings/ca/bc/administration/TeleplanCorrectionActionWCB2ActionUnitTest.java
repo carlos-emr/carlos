@@ -622,6 +622,9 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("correctionFormId", "43");
         lockedClaim.setBillingCode("19950");
         var claim = new Wcb();
+        claim.setId(43);
+        claim.setBillingNo(40);
+        claim.setStatus("O");
         claim.setFeeItem("19950");
         claim.setReportType("P");
         claim.setEstimateDate(java.sql.Date.valueOf("2026-05-17"));
@@ -629,11 +632,22 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         claim.setBp("020");
         claim.setNoi("012");
         claim.setExtraFeeItem("12345");
+        var archived = new Wcb();
+        archived.setId(44);
+        archived.setBillingNo(40);
+        archived.setStatus("C");
+        archived.setReportType("P");
+        archived.setIcd9("999");
         when(mockWcbDao.find(43)).thenReturn(claim);
+        when(mockWcbDao.findByBillingNo(40)).thenReturn(List.of(claim, archived));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getRedirectedUrl()).endsWith("?billing_no=41");
         verify(mockWcbDao).merge(claim);
+        verify(mockWcbDao, never()).merge(archived);
+        assertThat(archived.getStatus()).isEqualTo("C");
+        assertThat(archived.getReportType()).isEqualTo("P");
+        assertThat(archived.getIcd9()).isEqualTo("999");
         return claim;
     }
 

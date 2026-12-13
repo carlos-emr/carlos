@@ -305,8 +305,8 @@ async function runScenario(s) {
     // A historical report can share this invoice. The claim still points to the active form.
     sql.execute(`UPDATE billingmaster m JOIN wcb w ON w.billing_no=m.billing_no
         SET m.wcb_id=w.ID WHERE m.billingmaster_no=${claim.billingmasterNo} AND w.demographic_no=${patient};
-        INSERT INTO wcb (billing_no,demographic_no,provider_no,formCreated,formEdited,status,w_clinicinfo)
-        VALUES (${claim.billingNo},${patient},${q(physician.providerNo)},NOW(),NOW(),'C','Archived report')`);
+        INSERT INTO wcb (billing_no,demographic_no,provider_no,formCreated,formEdited,status,w_clinicinfo,w_reporttype,w_icd9)
+        VALUES (${claim.billingNo},${patient},${q(physician.providerNo)},NOW(),NOW(),'C','Archived report','P','999')`);
     const link = await preview();
     const row = await link.locator('xpath=ancestor::tr[1]').innerText();
     h.assert(row.includes(WCB_FEE_ITEM) && row.includes(phn + '00'),
@@ -414,7 +414,7 @@ async function runScenario(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=${claim.billingmasterNo}`) === '1',
       'Settle Bill did not record the claim\'s history');
     h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE billing_no=${claim.billingNo} AND demographic_no=${patient}
-        AND status='C' AND BINARY w_clinicinfo='Archived report'`) === '1',
+        AND status='C' AND BINARY w_clinicinfo='Archived report' AND w_reporttype='P' AND w_icd9='999'`) === '1',
     'Settlement reopened or replaced another report on the same invoice');
     h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE ID=${openedForm} AND w_icd9='780' AND w_bp='12345'
         AND w_noi='54321' AND w_mname='Q' AND w_extrafeeitem='19951'`) === '1',
