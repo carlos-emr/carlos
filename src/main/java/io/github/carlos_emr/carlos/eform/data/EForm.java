@@ -1801,15 +1801,14 @@ public class EForm extends EFormBase {
     // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
     public void setSignatureCode(String contextPath, String userAgent, String demographicNo, String providerId, HttpSession session) {
-        String signatureRequestId = DigitalSignatureUtils.issue(session, providerId,
-                io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType.E_FORM, Integer.parseInt(demographicNo));
-        String imageUrl = contextPath + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_preview.name() + "&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
-        String storedImgUrl = contextPath + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_stored.name() + "&digitalSignatureId=";
-
         StringBuilder html = new StringBuilder(this.formHtml);
         int signatureLoc = StringBuilderUtils.indexOfIgnoreCase(html, signatureMarker, 0);
 
         if (signatureLoc > -1) {
+            String signatureRequestId = DigitalSignatureUtils.issue(session, providerId,
+                    io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType.E_FORM, Integer.parseInt(demographicNo));
+            String imageUrl = contextPath + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_preview.name() + "&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
+            String storedImgUrl = contextPath + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_stored.name() + "&digitalSignatureId=";
             String browserType = "";
             if (userAgent != null) {
                 if (userAgent.toLowerCase().indexOf("ipad") > -1) {

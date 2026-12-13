@@ -85,4 +85,23 @@ class EFormConstructorsUnitTest extends CarlosUnitTestBase {
         assertThat(form.getDemographicNo()).isNull();
         assertThat(form.getProviderNo()).isNull();
     }
+    @Test
+    void shouldIssueSessionOwnedCapture_onlyWhenSignatureMarkerIsPresent() {
+        var form = new EForm();
+        var session = new org.springframework.mock.web.MockHttpSession();
+        try {
+            form.setFormHtml("<form></form>");
+            form.setSignatureCode("/carlos", null, "7", "99", session);
+            assertThat(session.getAttributeNames().hasMoreElements()).isFalse();
+            form.setFormHtml("<form>${oscar_signature_code}</form>");
+            form.setSignatureCode("/carlos", "iPad", "7", "99", session);
+            var matcher = java.util.regex.Pattern.compile("_signatureRequestId = '([0-9a-f]{32})'").matcher(form.getFormHtml());
+            assertThat(matcher.find()).isTrue();
+            var capture = io.github.carlos_emr.carlos.utility.DigitalSignatureUtils.find(session, "99", matcher.group(1));
+            assertThat(capture.patient()).isEqualTo(7);
+            assertThat(capture.module().name()).isEqualTo("E_FORM");
+        } finally {
+            session.invalidate();
+        }
+    }
 }
