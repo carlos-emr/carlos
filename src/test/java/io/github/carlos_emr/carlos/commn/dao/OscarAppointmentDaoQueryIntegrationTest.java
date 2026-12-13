@@ -240,6 +240,7 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         Demographic demo = new Demographic();
         demo.setFirstName(firstName);
         demo.setLastName(lastName);
+        demo.setPrefName("");
         demo.setHcType(hcType);
         demo.setHin(hin);
         demo.setPatientStatus("AC");
@@ -511,7 +512,7 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         @DisplayName("should return appointment matching exact criteria")
         void shouldReturnAppointment_whenExactMatchExists() {
             // Given
-            Date createDt = new Date();
+            Date createDt = today; // MariaDB stores createdatetime to whole seconds.
             Appointment appt = createTestAppointment(today, PROVIDER_NO, 100, "A");
             appt.setStartTime(time0900);
             appt.setEndTime(time1000);
@@ -544,7 +545,7 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         @DisplayName("should return most recent appointment when multiple match")
         void shouldReturnMostRecent_whenMultipleMatch() {
             // Given - two appointments with same criteria but different IDs
-            Date createDt = new Date();
+            Date createDt = today; // MariaDB stores createdatetime to whole seconds.
             Appointment first = createTestAppointment(today, PROVIDER_NO, 100, "A");
             first.setCreateDateTime(createDt);
             first.setCreator("testuser");
@@ -585,7 +586,7 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         void shouldReturnPair_whenMatchingCriteriaExist() {
             // Given
             createAndPersistProvider(PROVIDER_NO, "John", "Smith");
-            Date createDt = new Date();
+            Date createDt = today; // MariaDB stores createdatetime to whole seconds.
             Appointment appt = createTestAppointment(today, PROVIDER_NO, 100, "A");
             appt.setCreateDateTime(createDt);
             appt.setCreator("testuser");

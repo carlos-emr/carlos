@@ -71,6 +71,23 @@ public class BillingNotesDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("read")
+    void shouldSelectTheSameLatestNoteForPreviewAndExport_whenTimestampsTie() {
+        Date created = new Date();
+        var first = new BillingNotes(5081, created, "999999", "original", 1);
+        var next = new BillingNotes(5081, created, "999999", "correction", 1);
+        dao.persist(first);
+        dao.persist(next);
+        dao.persist(new BillingNotes(5081, created, "999999", "different type", 2));
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+
+        assertThat(next.getId()).isGreaterThan(first.getId());
+        assertThat(dao.findSingleNote(5081, 1).getNote()).isEqualTo("correction");
+        assertThat(dao.lockSingleNote(5081, 1).getNote()).isEqualTo("correction");
+    }
+
+    @Test
+    @Tag("read")
     @DisplayName("should find notes by billing master number and note type")
     void shouldReturnNotes_byBillingMasterNoAndNoteType() {
         int masterNo = 5001;

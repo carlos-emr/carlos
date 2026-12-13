@@ -25,8 +25,12 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingHistory;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import org.junit.jupiter.api.AfterEach;
@@ -37,14 +41,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -87,6 +87,41 @@ class BillingHistoryDAOUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUsePreviousSequence_whenArchivingOutsideAnImport() {
+        org.mockito.Mockito.when(mockBillingmasterDao.findCurrentBillState("41"))
+                .thenReturn(new BillingmasterDAO.BillStateRow("999998", "MSP", "O", "27.90", "1"));
+        var refusals = createAndRegisterMock(TeleplanC12Dao.class);
+        createAndRegisterMock(TeleplanS00Dao.class);
+        var refusal = new TeleplanC12();
+        refusal.setDataSeq("0000042");
+        org.mockito.Mockito.when(refusals.findByLocalClaimNo("0000041")).thenReturn(List.of(refusal));
+
+        new BillingHistoryDAO().createBillingHistoryArchive("41");
+
+        var archived = ArgumentCaptor.forClass(BillingHistory.class);
+        verify(mockBillingHistoryDao).persist(archived.capture());
+        assertThat(archived.getValue().getSeqNum()).isEqualTo("0000042");
+    }
+
+    @Test
+    void shouldKeepTheRecordedSequenceAndAmount_whenReadingHistory() {
+        var history = new BillingHistory();
+        history.setId(1);
+        history.setBillingMasterNo(41);
+        history.setSeqNum("0000045");
+        history.setAmount("27.90");
+        history.setAmountReceived("0.00");
+        var payment = new BillingPaymentType();
+        payment.setId(1);
+        org.mockito.Mockito.when(mockBillingHistoryDao.findByBillingMasterNo(41))
+                .thenReturn(List.<Object[]>of(new Object[]{history, payment}));
+
+        var result = new BillingHistoryDAO().getBillHistory("41").getFirst();
+        assertThat(result.getSeqNum()).isEqualTo("0000045");
+        assertThat(result.getAmountText()).isEqualTo("27.90");
+    }
+
+    @Test
     @DisplayName("should look the bill up by a bound ? parameter and archive its current state")
     void shouldArchiveCurrentState_byBoundBillingmasterNo() {
         // A private bill skips the Teleplan sequence-number lookup, which is not under test here.
@@ -117,6 +152,38 @@ class BillingHistoryDAOUnitTest extends CarlosUnitTestBase {
         assertThat(archived.getValue().getBillingMasterNo()).isEqualTo(41);
         assertThat(archived.getValue().getAmountReceived()).isEqualTo("12.5");
         assertThat(archived.getValue().getPaymentTypeId()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("should keep the invoice amount distinct from the signed refund on readback")
+    void shouldPreserveInvoiceAmount_whenReadingRefundHistory() {
+        BillingHistory history = new BillingHistory();
+        history.setId(19);
+        history.setBillingMasterNo(41);
+        history.setAmount("27.90");
+        history.setAmountReceived("-12.50");
+        BillingPaymentType method = new BillingPaymentType();
+        method.setId(3);
+        org.mockito.Mockito.when(mockBillingHistoryDao.findByBillingMasterNo(41))
+                .thenReturn(List.<Object[]>of(new Object[]{history, method}));
+
+        assertThat(new BillingHistoryDAO().getBillHistory("41")).singleElement().satisfies(row -> {
+            assertThat(row.getAmountText()).isEqualTo("27.90");
+            assertThat(row.getAmountReceived()).isEqualTo(-12.50);
+            assertThat(row.getPaymentTypeId()).isEqualTo("3");
+        });
+    }
+
+    @Test
+    @DisplayName("should fail a payment if the line disappears before archiving")
+    void shouldRefusePayment_whenLineDisappearsBeforeArchiving() {
+        org.mockito.Mockito.when(mockBillingmasterDao.findCurrentBillState("41")).thenReturn(null);
+        BillingHistoryDAO dao = new BillingHistoryDAO();
+
+        assertThatThrownBy(() -> dao.createBillingHistoryArchive("41", 12.5, "3"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Archive Not Created");
+        verify(mockBillingHistoryDao, never()).persist(ArgumentMatchers.any());
     }
 
     @Test

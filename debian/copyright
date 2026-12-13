@@ -97,3 +97,17 @@ Comment:
  package in the archive is a transitional shim for the chromium snap, and a
  confined snap cannot read the renderer's working directories under
  /var/lib/carlos-emr.
+
+Files: debian/build/addresses.zip
+Copyright: Statistics Canada and its data suppliers
+License: Statistics-Canada-Open-Licence and OGL-Yukon-2.0
+ Adapted from Statistics Canada, National Address Register, June 2026.
+ This does not constitute an endorsement by Statistics Canada of this product.
+ Contains information licensed under the Open Government Licence – Yukon.
+ .
+ https://www.statcan.gc.ca/en/reference/licence
+ https://open.yukon.ca/open-government-licence-yukon
+ .
+ Use only as a reference for entering addresses. Do not link or merge the
+ data with other databases to attempt to identify a person, business or
+ organization. Third-party rights remain with their respective owners.

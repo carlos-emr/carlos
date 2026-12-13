@@ -22,6 +22,7 @@ final class FaxDocumentEntity extends AbstractHttpEntity {
     private final byte[] prefix;
     private final Path file;
     private final String legacyDocument;
+    private boolean writeStarted;
 
     FaxDocumentEntity(String prefix, Path file, String legacyDocument) throws FaxProviderException {
         super(ContentType.APPLICATION_FORM_URLENCODED, null, true);
@@ -51,8 +52,14 @@ final class FaxDocumentEntity extends AbstractHttpEntity {
         throw new UnsupportedOperationException("Use writeTo for a streaming fax request");
     }
 
+    /** Once the upload begins, losing the connection cannot rule out a queued fax. */
+    boolean hasStartedWriting() {
+        return writeStarted;
+    }
+
     @Override
     public void writeTo(OutputStream destination) throws IOException {
+        writeStarted = true;
         destination.write(prefix);
         // Closing the base64 encoder emits padding; it must not close the HTTP stream.
         OutputStream shield = new FilterOutputStream(destination) {

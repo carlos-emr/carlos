@@ -480,7 +480,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
             <fmt:message key="WriteScript.msgPrescribedRefillDuration"/>
             <input type="text" size="6" id="refillDuration_<%=rand%>" name="refillDuration_<%=rand%>"
                    value="<carlos:encode value='<%= String.valueOf(refillDuration) %>' context="htmlAttribute"/>"
-                   onchange="var errEl=document.getElementById('refillDurationError_<%=rand%>');if(this.value.trim()===''){errEl.classList.remove('d-none');this.focus();return false;}var v=Number(this.value);if(Number.isNaN(v)||v<0){errEl.classList.remove('d-none');this.focus();return false;}errEl.classList.add('d-none');"/><fmt:message key="WriteScript.msgPrescribedRefillDurationDays"/>
+                   onchange="var errEl=document.getElementById('refillDurationError_<%=rand%>');if(!/^\d*$/.test(this.value.trim())){errEl.classList.remove('d-none');this.focus();return false;}errEl.classList.add('d-none');"/><fmt:message key="WriteScript.msgPrescribedRefillDurationDays"/>
             <div id="refillDurationError_<%=rand%>" class="alert alert-danger d-none" role="alert" style="margin-top:4px;padding:6px 10px;">
                 <button type="button" class="btn-close float-end" style="font-size:0.75rem;" onclick="document.getElementById('refillDurationError_<%=rand%>').classList.add('d-none');" aria-label="${i18nClose}"></button>
                 ${i18nRefillDurationError}

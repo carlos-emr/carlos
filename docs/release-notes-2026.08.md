@@ -54,6 +54,34 @@ does not advance SOAP patient update timestamps. Review direct SQL filters and
 sort order, including Query by Example and Report by Template. The
 [phone guide](phone-numbers.md) includes examples and the operator checks.
 
+## Follow-up fixes for clinical and billing workflows
+
+- Acknowledging an HL7 result or filing it on behalf of another provider leaves reports
+  for other patients and newer corrections unread, even when they share an accession.
+- Prescriptions recognize written counts such as “twice daily” and “2 times a week”
+  and keep decimal course lengths when calculating quantities. Clearing a refill quantity
+  or duration under **More** removes that limit. A blank repeat count sets a recorded repeat count to zero.
+  If no repeat count was recorded, the staged count is preserved.
+  Imported medication strengths expressed per hour or per volume require reconciliation
+  before renewal when they cannot be represented safely.
+- In the modern chart, opening another note prompts you to save or discard a recovered
+  draft even if you have not typed since reopening it. Changing a patient's appointment
+  to another patient refreshes the chart number, phone number and roster status.
+- Mammography reminders consider the latest active record across merged charts. The
+  bundled DTaP-IPV rules use the corrected dose labels and dates. Locally customized
+  rules are unchanged.
+- A waiting fax can be claimed by one sender or cancelled before transmission. If
+  dispatch is interrupted or the service reply is unreadable, the status stays
+  **UNKNOWN**. Confirm that sending has stopped and check with the fax service.
+  In **Manage Faxes**, record **verify delivered** or, only if the fax was neither
+  delivered nor queued, **verify not delivered**. This records the outcome without
+  transmitting anything. Use **resend** separately if another attempt is needed.
+- Ontario batch billing checks that the latest applicable fee is active on the date of
+  service. In BC, correcting an invoice-linked WCB report preserves existing codes and
+  report details. Reopening a payment confirmation no longer posts the payment again.
+  Open a fresh **Receive Payment** form for each instalment, and reopen any payment
+  forms left open during the upgrade.
+
 ## Dose, strength and quantity numbers are written as plain decimals
 
 ISMP Canada's *Do Not Use* list bans a trailing zero ("1.0 mg" is read as 10 mg) and a
@@ -501,8 +529,7 @@ corrected by the upgrade.
   substitute decision maker and emergency contact.
   [#6919](https://github.com/carlos-emr/carlos/issues/6919)
 - A fax the fax service took but did not answer in time is no longer sent again every
-  minute. It is marked as an error asking the user to check whether it arrived before using
-  Resend. [#6934](https://github.com/carlos-emr/carlos/issues/6934)
+  minute. It stays **UNKNOWN** until an operator verifies delivery with the service. [#6934](https://github.com/carlos-emr/carlos/issues/6934)
 - The document uploader's Remove button and the BC bill form's search buttons show their
   icons again.
 
@@ -836,15 +863,36 @@ report again. Downloads are never cached by the browser.
 - Administration ▸ Reports ▸ Usage Report works on British Columbia and other
   non-Ontario installs. Its Billing figure counts Ontario invoices, so there it shows
   "n/a" instead of the whole report failing with HTTP 500.
-- The legacy Teleplan group export (`NEW_BC_TELEPLAN=no`) sends the claim comment in
-  C02 field P58 again; the candidate sent it blank. Claims already exported blank by a
-  candidate build are not corrected.
+- BC now uses one Teleplan workflow for previews and claim files. The old
+  `NEW_BC_TELEPLAN` setting has no effect. Before switching from group exports,
+  use **Get Teleplan Sequence #** in Manage Teleplan to synchronize the counter
+  with MSP. A clinic with earlier claim logs and no saved sequence must do
+  this before generating its first file.
+- Preview and Generate list active providers with billing numbers, including
+  nurse practitioners. All Providers leaves claims for inactive practitioners
+  open. Check for outstanding claims before deactivating a provider.
+- Correcting a WorkSafeBC fee code updates the selected claim and report
+  together. It keeps the original billed amount. Check that amount before
+  submitting a recoded claim.
+- Generate writes one timestamped claim file and HTML report per selection.
+  Existing group files remain in the Activity List. Date filters apply only
+  to previews. Upload Remittance Files remains available alongside Manage
+  Teleplan. The writer includes claim comments in P58 and rounds WorkSafeBC
+  service units up in P20. Previously exported files remain unchanged.
+- When a single provider exceeds 9,000 Teleplan records, Generate stops
+  between invoices and prompts you to generate the remaining invoices.
+  Send the resulting files in sequence. For multiple providers, select
+  fewer providers. Correct invalid nonzero ICBC claim numbers before export.
+- A remittance filename conflict can also follow an interrupted import.
+  Verify posted payments before retrying. Before reverting to the group
+  exporter, [reconcile pending journals](testing/bc-teleplan-outgoing.md#recovering-an-interrupted-publication)
+  with the current writer. The older version cannot read the new filenames.
 - MSP remittance and remittance summary PDFs no longer answer HTTP 500 when a stored
   Teleplan amount is malformed. The row is printed, the field is shown as an unparsed
   Teleplan amount with its source text, and totals are marked as known amounts only
   with a count of the fields left out. Payments and Refunds reports no longer list
   held (S04) lines as $0.00 rows.
-- Teleplan batch files listed on the Teleplan group report are downloaded only
+- Teleplan batch files listed in the Activity List are downloaded only
   within the reader's billing scope. Each MSP claim file and HTML report generated by this
   release records the practitioners it covers (migration `common/V1.0.59.69`). A
   provider-scoped reader, or a billing administrator restricted by site or team privacy,

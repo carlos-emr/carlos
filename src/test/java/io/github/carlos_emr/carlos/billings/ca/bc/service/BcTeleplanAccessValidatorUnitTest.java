@@ -32,12 +32,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReport2Action;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewGenTeleplanGroupReport2Action;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -50,18 +48,14 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for {@link BcTeleplanAccessValidator}, {@link ViewBillingTeleplanGroupReport2Action},
- * and {@link ViewGenTeleplanGroupReport2Action}.
+ * and the archive bookmark.
  *
  * @since 2026-12-06
  */
@@ -75,7 +69,6 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
     private ProviderDataDao providerDataDao;
     private SiteDao siteDao;
     private ProviderDao providerDao;
-    private LegacyBcTeleplanExportService exportService;
     private LoggedInInfo login;
 
     @BeforeEach
@@ -84,7 +77,6 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         providerDataDao = createAndRegisterMock(ProviderDataDao.class);
         siteDao = createAndRegisterMock(SiteDao.class);
         providerDao = createAndRegisterMock(ProviderDao.class);
-        exportService = createAndRegisterMock(LegacyBcTeleplanExportService.class);
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("100001");
         ProviderData ownProvider = provider("100001", "11111");
@@ -92,6 +84,18 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         when(providerDataDao.findByProviderNo("200002")).thenReturn(provider("200002", "22222"));
         when(providerDao.getBillableProvidersByOHIPNo("11111")).thenReturn(List.of(billableProvider("100001", "11111")));
         when(providerDao.getBillableProvidersByOHIPNo("22222")).thenReturn(List.of(billableProvider("200002", "22222")));
+    }
+
+    @Test
+    void shouldRequireBillingWriteAndAnIdentifiedProvider_whenGeneratingFromTheArchive() {
+        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, null, "11111", providerDataDao))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "11111", providerDataDao))
+                .isInstanceOf(SecurityException.class);
+        when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
+        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "%", providerDataDao))
+                .isInstanceOf(SecurityException.class);
+        BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "11111", providerDataDao);
     }
 
     @ParameterizedTest
@@ -147,66 +151,6 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         assertThat(generate.unrestricted()).isFalse();
         assertThat(generate.permitsOhipNo("11111")).isTrue();
         assertThat(generate.permitsOhipNo("22222")).isFalse();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"all", "22222,00|0000"})
-    @DisplayName("should refuse ViewGenTeleplanGroupReport for all or another provider without _admin.billing w")
-    void shouldRefuseCrossProviderGeneration_whenCallerOnlyHasBillingWrite(String providersParam) {
-        when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
-        var request = new MockHttpServletRequest("POST", "/billing/CA/BC/ViewGenTeleplanGroupReport");
-        request.setParameter("providers", providersParam);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
-
-            assertThatThrownBy(() -> new ViewGenTeleplanGroupReport2Action().execute())
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin.billing)");
-            verifyNoInteractions(exportService);
-        }
-    }
-
-    @Test
-    @DisplayName("should refuse ViewGenTeleplanGroupReport when session has no LoggedInInfo")
-    void shouldRefuseGeneration_whenSessionHasNoLoggedInInfo() {
-        var request = new MockHttpServletRequest("POST", "/billing/CA/BC/ViewGenTeleplanGroupReport");
-        request.setParameter("providers", "11111,00|0000");
-
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
-
-            assertThatThrownBy(() -> new ViewGenTeleplanGroupReport2Action().execute())
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin.billing)");
-            verifyNoInteractions(exportService);
-        }
-    }
-
-    @Test
-    @DisplayName("should permit ViewGenTeleplanGroupReport for caller's own provider with _billing w")
-    void shouldPermitOwnProviderGeneration_whenCallerHasBillingWrite() throws Exception {
-        when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
-        var request = new MockHttpServletRequest("POST", "/billing/CA/BC/ViewGenTeleplanGroupReport");
-        request.setParameter("providers", "11111,00|0000");
-        request.setParameter("monthCode", "A");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
-
-            assertThat(new ViewGenTeleplanGroupReport2Action().execute()).isEqualTo("success");
-            var scope = org.mockito.ArgumentCaptor.forClass(BcTeleplanAccessValidator.Scope.class);
-            verify(exportService).generate(any(), eq("100001"), scope.capture());
-            // The generator checks every claim line against the caller's own practitioner identity.
-            assertThat(scope.getValue().unrestricted()).isFalse();
-            assertThat(scope.getValue().permitsOhipNo("11111")).isTrue();
-            assertThat(scope.getValue().permitsOhipNo("22222")).isFalse();
-        }
     }
 
     @Test
