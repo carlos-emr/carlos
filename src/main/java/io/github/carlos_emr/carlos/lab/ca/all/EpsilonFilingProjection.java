@@ -29,6 +29,7 @@ final class EpsilonFilingProjection {
             if (ext.containsKey("blocked") || !filing.labNo().equals(ext.get("lab_no"))
                     || !coordinate.equals(ext.get("other_id")) || !result.identifier().equals(ext.get("identifier"))
                     || !filing.patient().equals(measurement.getDemographicId())
+                    || measurement.getType().isBlank() || measurement.getMeasuringInstruction() == null
                     || !result.singleFinalValue()
                     || !result.values().getFirst().equals(measurement.getDataField())) return List.of();
 

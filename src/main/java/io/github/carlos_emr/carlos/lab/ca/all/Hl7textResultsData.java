@@ -185,7 +185,7 @@ public class Hl7textResultsData {
                 gdml && MessageHandler.hasCurrentAbnormalResult(h),
                 own.getAccessionNumber(),
                 own.getFillerOrderNum(),
-                buildFiledMeasurements(h, labNo, demographicNo), rehearsal ? 0L : null);
+                buildFiledMeasurements(h, labNo, demographicNo, rehearsal), rehearsal ? 0L : null);
     }
 
     /** The matched patient's number, or {@code null} when the caller supplied none that can be compared. */
@@ -327,11 +327,14 @@ public class Hl7textResultsData {
         return newest;
     }
 
+    private record FlowsheetTarget(String type, String instruction) {}
+
     /**
      * Builds every viewable result of one report as a measurement to file, with its extension
      * values. Reads the report and the measurement map only; nothing is stored here.
      */
-    static List<FiledMeasurementDto> buildFiledMeasurements(MessageHandler h, String lab_no, String demographic_no) {
+    private static List<FiledMeasurementDto> buildFiledMeasurements(MessageHandler h, String lab_no,
+                                                                    String demographic_no, boolean rehearsal) {
         SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         Calendar calender = Calendar.getInstance();
         String day = Integer.toString(calender.get(Calendar.DAY_OF_MONTH));
@@ -413,9 +416,17 @@ public class Hl7textResultsData {
                     }
                 } else if (!identifier.isEmpty()) {
                     List<Object[]> measurements = currentMeasurementMapDao().findMeasurements("FLOWSHEET", identifier, isSearchName ? name : "%");
+                    FlowsheetTarget target = null;
                     for (Object[] row : measurements) {
-                        measType = ((MeasurementMap) row[1]).getIdentCode();
-                        measInst = ((MeasurementType) row[2]).getMeasuringInstruction();
+                        var next = new FlowsheetTarget(((MeasurementMap) row[1]).getIdentCode(),
+                                ((MeasurementType) row[2]).getMeasuringInstruction());
+                        // Aliases can share a destination. Conflicting destinations hold the entire rehearsal.
+                        if (rehearsal && target != null && !target.equals(next)) return List.of();
+                        target = next;
+                    }
+                    if (target != null) {
+                        measType = target.type();
+                        measInst = target.instruction();
                     }
                 }
 
@@ -438,10 +449,8 @@ public class Hl7textResultsData {
                      */
                     // The rehearsal derives the clock from authenticated OBX-14 under the
                     // filing locks. A formatted date cannot supply missing seconds or offsets.
-                    boolean pendingClock = io.github.carlos_emr.carlos.temporal.TemporalRehearsal.enabled()
-                            && h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonHandler;
-                    Date observed = pendingClock ? null : parseObservationDate(observationDate);
-                    if (!pendingClock && observed == null) {
+                    Date observed = rehearsal ? null : parseObservationDate(observationDate);
+                    if (!rehearsal && observed == null) {
                         logger.warn("Unparseable HL7 observation time for lab " + LogSafe.sanitize(lab_no)
                                 + "; filing the measurement as observed now");
                         observed = new Date();

@@ -18,6 +18,7 @@ class EpsilonFilingProjectionUnitTest {
 
     private static FiledMeasurementDto value(int patient, String coordinate, String value) {
         var m = new Measurement();
+        m.setType("A1C");
         m.setDemographicId(patient);
         m.setDataField(value);
         m.setDateObserved(null);
@@ -70,6 +71,20 @@ class EpsilonFilingProjectionUnitTest {
                 assertThat(EpsilonFilingProjection.project(filing(second), source, CLINIC)).isEmpty();
             }
         }
+    }
+
+    @Test
+    void shouldHoldTheWholeSetWhenADestinationIsIncomplete() throws Exception {
+        var source = evidence("20240701110000-0400");
+        var second = value(22, "0-1", "8");
+        var measurement = second.newTransientMeasurement();
+        measurement.setType(" ");
+        assertThat(EpsilonFilingProjection.project(filing(new FiledMeasurementDto(measurement, second.extensions())),
+                source, CLINIC)).isEmpty();
+        measurement.setType("A1C");
+        measurement.setMeasuringInstruction(null);
+        assertThat(EpsilonFilingProjection.project(filing(new FiledMeasurementDto(measurement, second.extensions())),
+                source, CLINIC)).isEmpty();
     }
 
     @Test

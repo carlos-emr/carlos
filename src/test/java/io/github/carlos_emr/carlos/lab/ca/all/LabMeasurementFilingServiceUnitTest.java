@@ -47,6 +47,8 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.springframework.dao.CannotAcquireLockException;
@@ -54,18 +56,26 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.PendingLabMeasurementFiling;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.temporal.ClinicZone;
 import io.github.carlos_emr.carlos.temporal.EpsilonEnvelope;
 import io.github.carlos_emr.carlos.temporal.TemporalPilotDao;
@@ -100,7 +110,7 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         // loads it first in a JVM must have them registered, or the class fails for every later user.
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        createAndRegisterMock(Hl7TextInfoDao.class);
         messageDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
         patientRoutings = createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class);
@@ -859,6 +869,10 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
             var body = "MSH|^~\\&|SYNTHETIC||||20240701120000||ORU^R01|ABC|P|2.3\rPID|1||7\r"
                     + "OBR|1|||||20240701110000|20240701090000\r"
                     + "OBX|1|NM|A^Test||7|mg|||||F|||20240701100000-0400\r";
+            prepareEvidence(body);
+        }
+
+        private void prepareEvidence(String body) throws Exception {
             var file = EpsilonEnvelope.parse(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             evidence = new TemporalPilotDao.Evidence(file.fragments().getFirst(), "CANDIDATE", Optional.of(clinic));
             for (int report : List.of(100, 101)) {
@@ -881,8 +895,7 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
             return new LabMeasurementFilingDto(lab, 7, false, "ACC-1", "FILL-1", List.of(row)).withAttempt(0);
         }
 
-        @Test
-        void shouldArchiveOnlyTheLinkedPriorReadingAndBindItsReplacement() throws Exception {
+        private Measurement linkedPriorReading() throws Exception {
             var prior = stored(7);
             org.springframework.test.util.ReflectionTestUtils.setField(prior, "id", 68);
             when(measurementDao.findByValue("lab_no", "100")).thenReturn(List.of(prior));
@@ -892,13 +905,88 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
                 org.springframework.test.util.ReflectionTestUtils.setField(rows.getFirst(), "id", 91);
                 return null;
             }).when(measurementsDeletedDao).batchPersistAtomically(anyList());
+            return prior;
+        }
 
+        @Test
+        void shouldArchiveOnlyTheLinkedPriorReadingAndBindItsReplacement() throws Exception {
+            var prior = linkedPriorReading();
             assertThat(service("100,101").file(epsilon("101"))).isEqualTo(LabMeasurementFilingService.Result.FILED);
             var order = inOrder(dao, measurementDao);
             order.verify(dao).archive(68, 7, 91);
             order.verify(measurementDao).batchRemoveAtomically(List.of(prior));
             order.verify(dao).link(42, 101, 7, 1, 1, 1, 1);
             order.verify(dao).finish(42, "FILED");
+        }
+
+        private static Object[] destination(String code, String instruction) {
+            var mapping = new MeasurementMap();
+            mapping.setIdentCode(code);
+            var type = new MeasurementType();
+            type.setMeasuringInstruction(instruction);
+            return new Object[]{null, mapping, type};
+        }
+
+        private LabMeasurementFilingDto readTwoResults(List<Object[]> secondMappings) throws Exception {
+            prepareEvidence(evidence.group().body() + "OBX|2|NM|B^Other||8|mg|||||F|||20240701110000-0400\r");
+            var handler = new EpsilonHandler();
+            handler.init(evidence.group().body());
+            var report = new Hl7TextInfo();
+            report.setAccessionNumber("ACC-1");
+            report.setFillerOrderNum("FILL-1");
+            when(((Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class)).findLabId(101)).thenReturn(report);
+            var message = new Hl7TextMessage();
+            message.setType("EPSILON");
+            when(messageDao.find(101)).thenReturn(message);
+            var maps = createAndRegisterMock(MeasurementMapDao.class);
+            when(maps.findMeasurements("FLOWSHEET", "A", "%")).thenReturn(List.<Object[]>of(destination("A1C", "Lab")));
+            when(maps.findMeasurements("FLOWSHEET", "B", "%")).thenReturn(secondMappings);
+            var properties = mock(CarlosProperties.class);
+            when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).thenReturn(".*");
+            try (var factory = Mockito.mockStatic(Factory.class); var config = Mockito.mockStatic(CarlosProperties.class)) {
+                factory.when(() -> Factory.getHandler("101")).thenReturn(handler);
+                config.when(CarlosProperties::getInstance).thenReturn(properties);
+                var filing = Hl7textResultsData.readMeasurementFiling("101", "7");
+                verify(maps).findMeasurements("FLOWSHEET", "B", "%");
+                return filing;
+            }
+        }
+
+        static List<Arguments> invalidMappings() {
+            return List.of(
+                    Arguments.of("no match", List.of()),
+                    Arguments.of("blank type", List.<Object[]>of(destination(" ", "Lab"))),
+                    Arguments.of("different types", List.of(destination("GLU", "Lab"), destination("A1C", "Lab"))),
+                    Arguments.of("different instructions", List.of(destination("GLU", "Lab"), destination("GLU", "Home"))));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("invalidMappings")
+        void shouldHoldBothResultsAndKeepThePriorReading(String reason, List<Object[]> mappings) throws Exception {
+            linkedPriorReading();
+            var filing = readTwoResults(mappings);
+
+            assertThat(service("100,101").file(filing)).isEqualTo(LabMeasurementFilingService.Result.HELD);
+            verify(dao).finish(42, "HELD");
+            verifyNoInteractions(measurementDao, measurementsDeletedDao, measurementsExtDao);
+        }
+
+        @Test
+        void shouldFileBothResultsWhenAliasesResolveToOneDestination() throws Exception {
+            var filing = readTwoResults(List.of(destination("GLU", ""), destination("GLU", "")));
+
+            assertThat(service("100,101").file(filing)).isEqualTo(LabMeasurementFilingService.Result.FILED);
+            verify(measurementDao, times(2)).persist(any(Measurement.class));
+            verify(dao).finish(42, "FILED");
+        }
+
+        @Test
+        void shouldPreserveLegacyEpsilonMappingWhenRehearsalIsDisabled() throws Exception {
+            switchboard.when(TemporalRehearsal::enabled).thenReturn(false);
+            var filing = readTwoResults(List.of(destination("GLU", "Lab"), destination("A1C", "Lab")));
+
+            assertThat(filing.temporalAttempt()).isNull();
+            assertThat(filing.measurements()).extracting(row -> row.measurement().getType()).containsExactly("A1C", "A1C");
         }
 
         @Test

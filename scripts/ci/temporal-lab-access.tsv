@@ -61,7 +61,7 @@ src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/ReportsRecei
 src/main/java/io/github/carlos_emr/carlos/lab/LabRequestReportLink.java	8	d1664b04a5667e2209ba176c960fa5c1a9020b9923a5f2ca69973e533ab50f99
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/EpsilonFilingProjection.java	1	7b17e92816c70ea0eef985ff09a3c7deca8c62507518c43c1b3600c2f8e3a6cd
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/FiledMeasurementDto.java	2	5aa20cb122a36847db6bb74e5fcd8aa3b79383fafbbc499d06ac33efad7dff81
-src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java	19	bf9371e90b189c8c02363e521056d95329ece2be24d60c30b2edfd3f41723b95
+src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java	19	e65cca723f943a35056b25a956f832e2e6586a8dffbc08e85ede6f22d01ad0c4
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/SpireResultsData.java	1	f737d42e163ce204af4fca174ea286c668d6526b3d0534005bd094874af940a8
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabPDFCreator.java	6	c70680ddb96cebff8376adfd735fade8104ac84ccc628507626fcb3efe7f9cb8
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/AlphaHandler.java	29	faa8e3e9e843975cf5b9bc009cb55e5ed494dea398b1bea07b593f760c0f501b
