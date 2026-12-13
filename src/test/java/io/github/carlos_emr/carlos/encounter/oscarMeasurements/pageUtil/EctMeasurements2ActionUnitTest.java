@@ -319,6 +319,17 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectOversizeCommentBeforeFiling() throws Exception {
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "1");
+        request.setParameter("ajax", "true");
+        postReading(0, "TEMP", "37.1", "x".repeat(256));
+        action.execute();
+        assertThat(response.getContentAsString()).contains("errors.maxlength");
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
     @DisplayName("should not audit a reading when validation refuses the submission")
     void shouldNotAudit_whenTheSubmissionIsInvalid() throws Exception {
         request.setParameter("demographicNo", "123");
