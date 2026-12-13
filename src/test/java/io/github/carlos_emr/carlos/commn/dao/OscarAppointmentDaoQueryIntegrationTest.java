@@ -192,6 +192,60 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Tag("read")
+    @Tag("query")
+    void shouldIncludeLowercaseDAndNullStatusAppointments_whileExcludingDeletedInDayView() {
+        Appointment nullStatus = createAndPersistWithTimes(today, PROVIDER_NO, 110, null, time0900, time1000);
+        Appointment lowerD = createAndPersistWithTimes(today, PROVIDER_NO, 111, "d", time1000, time1100);
+        Appointment upperD = createAndPersistWithTimes(today, PROVIDER_NO, 112, "D", time1100, time1200);
+        Appointment active = createAndPersistWithTimes(today, PROVIDER_NO, 113, "t", time1300, time1400);
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Appointment> dayView = oscarAppointmentDao.searchAppointmentDaySite(PROVIDER_NO, today, PROGRAM_ID, null);
+
+        assertThat(dayView).extracting(Appointment::getId)
+                .containsExactlyInAnyOrder(nullStatus.getId(), lowerD.getId(), active.getId())
+                .doesNotContain(upperD.getId());
+    }
+
+    @Test
+    @Tag("read")
+    @Tag("query")
+    void shouldMatchNullProgramIdAppointments_whenProgramsIsEnabled() {
+        Appointment nullProgBlock = createAndPersistWithTimes(today, PROVIDER_NO, 120, "A", time0900, time1000);
+        nullProgBlock.setName("Do_Not_Book");
+        Appointment otherProg = createAndPersistWithTimes(today, PROVIDER_NO, 121, "A", time0900, time1000);
+        otherProg.setName("Do_Not_Book");
+        otherProg.setProgramId(99);
+        entityManager.flush();
+        entityManager.createQuery("UPDATE Appointment a SET a.programId = NULL WHERE a.id = :id")
+                .setParameter("id", nullProgBlock.getId())
+                .executeUpdate();
+        entityManager.clear();
+
+        Appointment template = createTestAppointment(today, PROVIDER_NO, 122, "A");
+        template.setStartTime(time0900);
+        template.setEndTime(time1000);
+        template.setProgramId(0);
+
+        io.github.carlos_emr.CarlosProperties props = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+        org.mockito.Mockito.when(props.isProgramsEnabled()).thenReturn(true);
+        try (var mockedProps = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+            mockedProps.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(props);
+
+            assertThat(oscarAppointmentDao.findDoNotBookDates(template, List.of(today))).hasSize(1);
+            assertThat(oscarAppointmentDao.search_appt(
+                    today, PROVIDER_NO, time0900, time1000, time0900, time1000, time0900, time1000, null))
+                    .extracting(Appointment::getId)
+                    .containsExactly(nullProgBlock.getId());
+            assertThat(oscarAppointmentDao.searchAppointmentDaySite(PROVIDER_NO, today, null, null))
+                    .extracting(Appointment::getId)
+                    .containsExactly(nullProgBlock.getId());
+        }
+    }
+
+    @Test
     void shouldIgnoreDeletedBookings_butRetainCustomStatuses() {
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "D", time0900, time1000);
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "d", time1100, time1200);

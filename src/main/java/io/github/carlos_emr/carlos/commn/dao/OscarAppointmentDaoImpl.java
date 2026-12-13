@@ -363,7 +363,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
         var query = entityManager.createQuery("SELECT DISTINCT a.appointmentDate FROM Appointment a "
                         + "WHERE a.providerNo = :provider "
-                        + (byProgram ? "AND a.programId = :program " : "")
+                        + (byProgram ? "AND COALESCE(a.programId, 0) = :program " : "")
                         + "AND a.appointmentDate IN :dates AND LOWER(a.name) = 'do_not_book' "
                         + "AND " + ACTIVE_STATUS_PREDICATE
                         + "AND a.startTime <= :endTime AND a.endTime >= :startTime", Date.class)
@@ -747,7 +747,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                 + "(a.endTime >= :endTime1 and a.endTime <= :endTime2) or "
                 + "(a.startTime <= :startTime3 and a.endTime >= :endTime3))";
         boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
-        if (byProgram) sql += " and a.programId = :programId";
+        if (byProgram) sql += " and COALESCE(a.programId, 0) = :programId";
         TypedQuery<Appointment> query = entityManager.createQuery(sql, Appointment.class);
         query.setParameter("appointmentDate", date);
         query.setParameter("providerNo", providerNo);
@@ -758,7 +758,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         query.setParameter("endTime2", endTime2);
         query.setParameter("startTime3", startTime3);
         query.setParameter("endTime3", endTime3);
-        if (byProgram) query.setParameter("programId", programId);
+        if (byProgram) query.setParameter("programId", programId == null ? 0 : programId);
 
         return query.getResultList();
     }
@@ -896,13 +896,14 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         boolean bySite = selectedSiteId != null && !"none".equalsIgnoreCase(selectedSiteId);
         boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
         Query query = createQuery("appt",
-                "appt.providerNo = :provider AND appt.appointmentDate = :day AND (appt.status IS NULL OR appt.status <> 'D')"
-                + (byProgram ? " AND appt.programId = :program" : "")
+                "appt.providerNo = :provider AND appt.appointmentDate = :day"
+                + " AND (appt.status IS NULL OR LENGTH(appt.status) <> 1 OR ASCII(appt.status) <> ASCII('D'))"
+                + (byProgram ? " AND COALESCE(appt.programId, 0) = :program" : "")
                 + (bySite ? " AND appt.location = :site" : "")
                 + " ORDER BY appt.startTime, appt.status DESC");
         query.setParameter("provider", providerNo);
         query.setParameter("day", appointmentDate);
-        if (byProgram) query.setParameter("program", programId);
+        if (byProgram) query.setParameter("program", programId == null ? 0 : programId);
         if (bySite) query.setParameter("site", selectedSiteId);
         return query.getResultList();
     }
