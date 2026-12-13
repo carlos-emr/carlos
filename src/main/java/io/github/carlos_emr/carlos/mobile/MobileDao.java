@@ -180,21 +180,27 @@ public class MobileDao {
     }
 
     Device assignment(String id) {
+        // Serializes secondary-index withdrawal with a consent lookup before it opens
+        // a snapshot to locate the device. This also works inside an inherited repeatable read.
+        lockClient();
         return one("SELECT d.*, expires_at device_expiry FROM mobile_device d WHERE assignment_id=? FOR UPDATE",
                 (r, i) -> device(r), id);
     }
 
     boolean withdraw(String id) {
+        lockClient();
         return db.update("DELETE FROM mobile_device WHERE assignment_id=?", id) == 1;
     }
 
     /** Deletes assignments for one login inside the account transaction and returns the number withdrawn. */
     public int withdrawLogin(int login) {
+        lockClient();
         return db.update("DELETE FROM mobile_device WHERE security_no=?", login);
     }
 
     /** Deletes assignments across all logins of the provider and returns the number withdrawn. */
     public int withdrawProvider(String provider) {
+        lockClient();
         return db.update("DELETE FROM mobile_device WHERE provider_no=?", provider);
     }
 
