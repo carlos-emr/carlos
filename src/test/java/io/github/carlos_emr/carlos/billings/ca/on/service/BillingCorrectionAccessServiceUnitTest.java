@@ -14,7 +14,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 class BillingCorrectionAccessServiceUnitTest {
     @Test
-    void shouldAuthorizeBothStoredAndRequestedSiteAndProvider() {
+    void shouldAuthorizeSiteAndProvider_forStoredAndRequestedValues() {
         var actor = mock(LoggedInInfo.class);
         var policy = mock(BillingCorrectionAccessService.class, CALLS_REAL_METHODS);
         var scope = new BillingCorrectionAccessService.Scope("1", null, false, true, false, true,

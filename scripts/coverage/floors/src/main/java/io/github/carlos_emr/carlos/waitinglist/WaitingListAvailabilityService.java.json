@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/waitinglist/WaitingListAvailabilityService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 95.0,
+    "branches": 62.5,
+    "missedLines": [],
+    "missedBranchLines": [
+      126,
+      127,
+      129
+    ],
+    "executableLines": 7,
+    "sourceBlob": "1c7138944420f63ec4cfbd31a98f91dfcaa87f72"
+  },
+  "evidenceSha256": "5c50657744acf5bb59e740e3f47cee9a7b9770cd1c72535de5c0b200febd2cdb"
+}

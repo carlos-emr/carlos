@@ -1446,7 +1446,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.NullAndEmptySource
     @org.junit.jupiter.params.provider.ValueSource(strings = {" "})
-    void shouldRefuseUnversionedCorrectionBeforeWriting(String version) {
+    void shouldRefuseUnversionedCorrection_beforeWriting(String version) {
         persistItem("A007A", "1", "30.00");
         prepareCorrection("HCP");
         postVersionedCorrection(version);
