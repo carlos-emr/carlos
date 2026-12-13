@@ -1535,6 +1535,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             String second = switch (key) {
                 case "id" -> "2";
                 case "faxNumber" -> "4165550101";
+                case "faxUser" -> "654321";
                 default -> first;
             };
             request.setParameter(key, new String[]{first, second});
@@ -1686,7 +1687,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         grantConfigureWrite(true);
         submitTwoSrfaxAccounts();
         FaxConfig first = storedSrfaxAccount(1, "123456", "4165550100");
-        FaxConfig second = storedSrfaxAccount(2, "123456", "14165550101");
+        FaxConfig second = storedSrfaxAccount(2, "654321", "14165550101");
         when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(first, second));
         request.setParameter("faxNumber", new String[]{"4165550100", "14165550101"});
         switch (mode) {
