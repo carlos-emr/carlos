@@ -38,6 +38,7 @@ public enum AnnualReviewConfig {
 
     private static final Pattern IDENTIFIER = Pattern.compile("[a-zA-Z0-9_-]{1,64}");
     private static final Set<String> INLINE = Set.of("b", "i", "font", "a");
+    private final Object saveLock = new Object();
     private final String filename;
     private final String root;
 
@@ -84,21 +85,23 @@ public enum AnnualReviewConfig {
      *
      * @return false if another editor has saved a different revision, or the revision is absent
      */
-    public synchronized boolean saveIfCurrent(ServletContext context, String expected, String xml)
+    public boolean saveIfCurrent(ServletContext context, String expected, String xml)
             throws InvalidConfigurationException, IOException {
         if (expected == null || expected.isBlank()) {
             return false;
         }
-        Path target = AntenatalConfigLocation.configuredPath(filename);
-        Path lockPath = target.resolveSibling(filename + ".lock");
-        try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE,
-                StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
-                FileLock lock = channel.lock()) {
-            if (!lock.isValid() || !revision(read(context)).equals(expected)) {
-                return false;
+        synchronized (saveLock) {
+            Path target = AntenatalConfigLocation.configuredPath(filename);
+            Path lockPath = target.resolveSibling(filename + ".lock");
+            try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE,
+                    StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+                    FileLock lock = channel.lock()) {
+                if (!lock.isValid() || !revision(read(context)).equals(expected)) {
+                    return false;
+                }
+                save(xml, target);
+                return true;
             }
-            save(xml, target);
-            return true;
         }
     }
 

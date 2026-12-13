@@ -117,4 +117,10 @@ class AnnualReviewConfigUnitTest extends io.github.carlos_emr.carlos.test.unit.C
         String rendered = new DesAntenatalPlannerChecklist_99_12().doStuff(checklist.toUri().toString(), fields);
         assertThat(rendered).contains("A &lt; B", "color='red'", "<a href=");
     }
+
+    @Test
+    void shouldRejectAnAbsentBundledConfiguration() {
+        var context = org.mockito.Mockito.mock(jakarta.servlet.ServletContext.class);
+        assertThatThrownBy(() -> AnnualReviewConfig.CHECKLIST.read(context)).isInstanceOf(java.io.IOException.class);
+    }
 }
