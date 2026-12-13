@@ -401,7 +401,7 @@ public class DesAntenatalPlannerChecklistHandler_99_12 extends DefaultHandler {
             now.setTime(df.parse(savedar1params.getProperty("finalEDB")));
         } catch (java.text.ParseException pe) {
             // If parsing fails, calendar remains at current date
-            MiscUtils.getLogger().debug("Failed to parse finalEDB date: " + savedar1params.getProperty("finalEDB"));
+            MiscUtils.getLogger().debug("Invalid or missing planner date");
         }
 
         // Calculate conception date by subtracting 280 days (40 weeks) from EDD

@@ -93,4 +93,28 @@ class AnnualReviewConfigUnitTest extends io.github.carlos_emr.carlos.test.unit.C
             assertThat(Files.readString(directory.resolve(name))).isEqualTo(saved);
         }
     }
+
+    @Test
+    void shouldEscapePlannerFieldNamesAndLabelsForExistingRiskFiles() throws Exception {
+        Path risk = directory.resolve("risk.xml");
+        Files.writeString(risk, """
+                <riskFactors><section>
+                  <risk name="x&quot;" href="https://example.org/">A &lt; B</risk>
+                  <entry name="entry">Label</entry>
+                </section></riskFactors>
+                """);
+        String html = new DesAnnualReviewPlannerRisk().doStuff(risk.toUri().toString());
+        assertThat(html).contains("risk_entry", "A &lt; B", "<a href=").doesNotContain("risk_x\"\"");
+
+        Path checklist = directory.resolve("antenatal.xml");
+        Files.writeString(checklist, """
+                <recommendations><item name="choice" checkbox="yes">
+                  <font color="red"><a href="https://example.org/">A &lt; B</a></font>
+                </item></recommendations>
+                """);
+        Properties fields = new Properties();
+        fields.setProperty("finalEDB", "2026-03-01");
+        String rendered = new DesAntenatalPlannerChecklist_99_12().doStuff(checklist.toUri().toString(), fields);
+        assertThat(rendered).contains("A &lt; B", "color='red'", "<a href=");
+    }
 }
