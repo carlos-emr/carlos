@@ -372,6 +372,16 @@ public class Contact2Action extends ActionSupport {
                 updateTeamRole(update.lockedAssociation(), demographicNo, contactId, fields.role());
                 continue;
             }
+            if (DemographicContact.CATEGORY_PROFESSIONAL.equals(category) && update.associationId() == 0
+                    && "ajax".equals(request.getParameter("postMethod"))) {
+                // A retry after a lost acknowledgement still carries zero. Reuse the existing
+                // team link without overwriting consent or reactivating an inactive member.
+                demographicDao.findForUpdate(demographicNo);
+                boolean linked = demographicContactDao.findByDemographicNoAndCategory(demographicNo, category)
+                        .stream().anyMatch(link -> link.getType() == update.type()
+                                && contactId.equals(link.getContactId()));
+                if (linked) continue;
+            }
             linkContactToDemographic(contactId, update.associationId(), demographicNo, fields.role(),
                     Integer.toString(update.type()), fields.note(), category, fields.sdm(), fields.ec(),
                     fields.consent(), fields.active(), loggedInInfo);
@@ -1038,6 +1048,7 @@ public class Contact2Action extends ActionSupport {
     private String unavailableDirectoryContact(boolean professional) {
         response.setStatus(HttpServletResponse.SC_CONFLICT);
         request.setAttribute("contactUnavailable", Boolean.TRUE);
+        request.setAttribute("demographicContactId", request.getParameter("demographicContactId"));
         if (!professional) return "cForm";
         request.setAttribute("specialties", contactSpecialtyDao.findAll());
         request.setAttribute("contactType", request.getParameter("contactType"));

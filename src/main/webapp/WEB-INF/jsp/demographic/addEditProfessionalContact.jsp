@@ -112,7 +112,7 @@
         </c:if>
 
         <input type="hidden" name="method" value="saveProContact"/>
-        <input type="hidden" name="demographicContactId" value="${ demographicContactId }"/>
+        <input type="hidden" name="demographicContactId" value="${carlos:forHtmlAttribute(requestScope.demographicContactId)}"/>
         <input type="hidden" name="keywordFirstName" id="keywordFirstName" value=""/>
         <input type="hidden" name="keywordLastName" id="keywordLastName" value=""/>
         <c:set var="phoneContactType" value="${not empty requestScope.contactType ? requestScope.contactType : param.contactType}"/>

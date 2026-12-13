@@ -467,6 +467,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
                 assertThat(action.execute()).isEqualTo("pForm");
                 assertThat(mockResponse.getStatus()).isEqualTo(409);
                 assertThat(mockRequest.getAttribute("contactUnavailable")).isEqualTo(true);
+                assertThat(mockRequest.getAttribute("demographicContactId")).isEqualTo("71");
             } else {
                 assertThatThrownBy(action::saveProContact).isInstanceOf(SecurityException.class);
             }
@@ -1546,6 +1547,26 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter(prefix + ".contactId", contactId);
         addRequestParameter(prefix + ".type", type);
         addRequestParameter(prefix + ".role", "Parent");
+    }
+
+    @Test
+    void shouldReuseCommittedProfessionalLink_whenAjaxResponseWasLost() {
+        prepareSave("0", "1");
+        addRequestParameter("postMethod", "ajax");
+        addSaveRow("procontact_1", "0", "67890", "3");
+        var link = new DemographicContact();
+        link.setType(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+        link.setContactId("67890");
+        link.setConsentToContact(false);
+        when(mockDemographicContactDao.findByDemographicNoAndCategory(DEMOGRAPHIC_NUMBER,
+                DemographicContact.CATEGORY_PROFESSIONAL)).thenReturn(java.util.List.of(link));
+        withContactDao(() -> {
+            assertThat(new Contact2Action().saveManage()).isEqualTo("ajax");
+            verify(mockDemographicDao).findForUpdate(DEMOGRAPHIC_NUMBER);
+            verify(mockDemographicContactDao, never()).persist(any());
+            verify(mockDemographicContactDao, never()).merge(any());
+            assertThat(link.getConsentToContact()).isFalse();
+        });
     }
 
     @ParameterizedTest

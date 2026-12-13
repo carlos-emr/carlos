@@ -75,17 +75,19 @@ async function workflow(s) {
 
   await s.step('a new external professional is saved and put on the team with its specialty, listed with an edit control', async () => {
     const editor = await newEditor(plainName, first[0]);
-    // Return the old table once, without writing a link. A 200 with no new row
-    // must leave the editor open, bound to the already saved specialist.
-    const oldTable = await list.evaluate(table => table.outerHTML);
+    // Lose the response only after the server has committed the new association.
     const path = /\/demographic\/Contact(?:\?|$)/;
-    const once = route => route.fulfill({contentType: 'text/html', body: oldTable});
+    const once = async route => {
+      const response = await route.fetch();
+      h.assert(response.ok(), 'The first team link was not committed');
+      await route.abort();
+    };
     await master.route(path, once, {times: 1});
     try {
       await editor.locator('input[name="submitbtn"]').click();
       await editor.locator('#contactReturnError').waitFor({state: 'visible', timeout: TIMEOUT});
       const saved = specialist(plainName);
-      h.assert(saved.length === 1 && team(saved[0][0]).length === 0, 'The unconfirmed team handoff changed the wrong rows');
+      h.assert(saved.length === 1 && team(saved[0][0]).length === 1, 'The team handoff did not commit before the response was lost');
       h.assert(await editor.locator('[name="pcontact.id"]').inputValue() === saved[0][0]
         && await editor.locator('[name="specialistEditVersion"]').inputValue(), 'The saved specialist lost its retry identity');
     } finally {
