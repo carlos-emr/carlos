@@ -57,22 +57,26 @@ test('tag suggestions use the installed catalogue and respect subject and date f
     assert.equal(suggest('Patient Name', new Set()), '');
 });
 
-test('a numbered dependent in a PDF field path takes precedence over the tooltip', async () => {
+test('numbered contacts and dependents in PDF paths prevent patient tag suggestions', async () => {
     const { widgets, suggest } = await detector;
-    const [field] = widgets(
-        [
-            {
-                subtype: 'Widget',
-                fieldType: 'Tx',
-                rect: [1, 2, 40, 20],
-                fieldName: 'Dependent2.PHN',
-                alternativeText: 'Health Number',
-            },
-        ],
-        { width: 100, height: 100, convertToViewportPoint: (x, y) => [x, y] }
-    );
-    assert.equal(field.label, 'Dependent2 Health Number');
-    assert.equal(suggest(field.label, new Set(['hin'])), '');
+    const tags = new Set(['hin', 'dobc2']);
+    const viewport = { width: 100, height: 100, convertToViewportPoint: (x, y) => [x, y] };
+    for (const [fieldName, alternativeText, label, tag] of [
+        ['Dependent2.PHN', 'Health Number', 'Dependent2 Health Number', ''],
+        ['Guardian1.DOB', undefined, 'Guardian1 DOB', ''],
+        ['Guardian1.PHN', undefined, 'Guardian1 PHN', ''],
+        ['EmergencyContact1.DOB', undefined, 'EmergencyContact1 DOB', ''],
+        ['EmergencyContact2.DOB', 'Date of Birth', 'EmergencyContact2 Date of Birth', ''],
+        ['Patient.DOB', undefined, 'DOB', 'dobc2'],
+        ['Patient.PHN', undefined, 'PHN', 'hin'],
+    ]) {
+        const [field] = widgets(
+            [{ subtype: 'Widget', fieldType: 'Tx', rect: [1, 2, 40, 20], fieldName, alternativeText }],
+            viewport
+        );
+        assert.equal(field.label, label, fieldName);
+        assert.equal(suggest(field.label, tags), tag, fieldName);
+    }
 });
 
 test('PDF widgets preserve groups and choices, ignore hidden fields, values and buttons and rotate to the raster', async () => {
