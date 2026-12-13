@@ -102,22 +102,34 @@ class TdPreventionRulesDroolsUnitTest {
         return prev;
     }
 
-    /** A person of the given age in months with doses of one type given at the given ages in months. */
-    private static Prevention personWithDosesAtAgeInMonthsOld(int ageInMonths, String type, int... monthsOfAge) {
-        Calendar birth = Calendar.getInstance();
-        birth.setTime(yearsAgo(0));
-        birth.add(Calendar.MONTH, -ageInMonths);
-        Prevention prev = new Prevention("M", birth.getTime());
-        for (int months : monthsOfAge) {
+    /** A person of the given age with doses of one type given at the given ages in months. */
+    /**
+     * A person born on {@code birth} with doses at the given months of age, the last one recording a next date of
+     * yesterday. The DTaP-IPV next-date overrides ("DTaP-IPV 2.1", "3.1") fire only for an explicit, passed next
+     * date (#7210), so the tests of their 7-year limit (#5048) give one.
+     */
+    private static Prevention personWithOverdueFollowUp(Date birth, String type, int... monthsOfAge) {
+        Prevention prev = new Prevention("M", birth);
+        Calendar yesterday = Calendar.getInstance();
+        yesterday.add(Calendar.DAY_OF_MONTH, -1);
+        for (int index = 0; index < monthsOfAge.length; index++) {
             Calendar given = Calendar.getInstance();
-            given.setTime(birth.getTime());
-            given.add(Calendar.MONTH, months);
-            prev.addPreventionItem(new PreventionItem(type, given.getTime()));
+            given.setTime(birth);
+            given.add(Calendar.MONTH, monthsOfAge[index]);
+            Date next = index == monthsOfAge.length - 1 ? yesterday.getTime() : null;
+            prev.addPreventionItem(new PreventionItem(type, given.getTime(), "0", next));
         }
         return prev;
     }
 
-    /** A person of the given age with doses of one type given at the given ages in months. */
+    /** A birth date the given whole months before today. */
+    private static Date bornMonthsAgo(int ageInMonths) {
+        Calendar birth = Calendar.getInstance();
+        birth.setTime(yearsAgo(0));
+        birth.add(Calendar.MONTH, -ageInMonths);
+        return birth.getTime();
+    }
+
     private static Prevention personWithDosesAtAgeInMonths(int ageInYears, String type, int... monthsOfAge) {
         Date birth = yearsAgo(ageInYears);
         Prevention prev = new Prevention("M", birth);
@@ -554,28 +566,30 @@ class TdPreventionRulesDroolsUnitTest {
 
     @Test
     void shouldStillAskForTheSecondDtapIpv_whenASixYearOldHasOneDose() {
-        assertThat(fireRules(personWithDosesAtAgeInMonths(6, "DTaP-IPV", 2)).getWarnings()).contains(SECOND_DTAP_IPV);
+        assertThat(fireRules(personWithOverdueFollowUp(yearsAgo(6), "DTaP-IPV", 2)).getWarnings()).contains(SECOND_DTAP_IPV);
     }
 
     @Test
     void shouldNotAskForTheSecondDtapIpv_whenASevenYearOldHasOneDose() {
-        assertThat(fireRules(personWithDosesAtAgeInMonths(7, "DTaP-IPV", 2)).getWarnings()).doesNotContain(SECOND_DTAP_IPV);
+        assertThat(fireRules(personWithOverdueFollowUp(yearsAgo(7), "DTaP-IPV", 2)).getWarnings()).doesNotContain(SECOND_DTAP_IPV);
     }
 
     @Test
     void shouldStillAskForTheSecondDtapIpv_atEightyThreeMonths() {
-        assertThat(fireRules(personWithDosesAtAgeInMonthsOld(83, "DTaP-IPV", 2)).getWarnings()).contains(SECOND_DTAP_IPV);
+        assertThat(fireRules(personWithOverdueFollowUp(bornMonthsAgo(83), "DTaP-IPV", 2)).getWarnings()).contains(SECOND_DTAP_IPV);
     }
 
     @Test
     void shouldStillAskForTheThirdDtapIpv_whenASixYearOldHasTwoDoses() {
-        assertThat(fireRules(personWithDosesAtAgeInMonths(6, "DTaP-IPV", 2, 4)).getWarnings()).contains(THIRD_DTAP_IPV);
+        assertThat(fireRules(personWithOverdueFollowUp(yearsAgo(6), "DTaP-IPV", 2, 4)).getWarnings()).contains(THIRD_DTAP_IPV);
     }
 
     @Test
     void shouldNotAskForADtapIpvDose_whenTheBirthDateIsUnknown() {
         Prevention unknown = new Prevention("M", null);
-        unknown.addPreventionItem(new PreventionItem("DTaP-IPV", yearsAgo(5)));
+        Calendar yesterday = Calendar.getInstance();
+        yesterday.add(Calendar.DAY_OF_MONTH, -1);
+        unknown.addPreventionItem(new PreventionItem("DTaP-IPV", yearsAgo(5), "0", yesterday.getTime()));
         assertThat(fireRules(unknown).getWarnings()).doesNotContain(SECOND_DTAP_IPV, THIRD_DTAP_IPV);
     }
 
