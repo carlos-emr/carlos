@@ -108,7 +108,9 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
 
         TransactionSynchronizationManager.initSynchronization();
         try {
-            assertThat(service.updateOwnCredentials(actor, verified, "FAKE-new", "0000", request)).isTrue();
+            assertThat(service.updateOwnCredentials(actor, verified, "FAKE-new", "0000", request)).isFalse();
+            String hashedPin = new io.github.carlos_emr.carlos.managers.SecurityManager().encodePassword("0000");
+            assertThat(service.updateOwnCredentials(actor, verified, "FAKE-new", hashedPin, request)).isTrue();
             assertThat(verified.getPassword()).isEqualTo("FAKE-new");
             verify(securityArchives).archiveRecord(verified);
             verify(accessTokens).deleteByProviderNo("999998");
@@ -524,5 +526,48 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(new Revoked(1, 0, 0));
         verify(sessions).invalidateUserSessions(42, keep);
+    }
+
+    @Test
+    void shouldKeepPasswordHistory_whenOnlyTheProviderPinChanges() {
+        Security verified = actor.getLoggedInSecurity();
+        verified.setPassword("FAKE-old");
+        verified.setPin("525043");
+        when(securityDao.findForUpdate(99)).thenReturn(verified);
+        var passwords = org.mockito.Mockito.spy(new io.github.carlos_emr.carlos.managers.SecurityManager());
+        var changes = new SelfServiceCredentialService(securityDao, passwords, service);
+        var request = new MockHttpServletRequest();
+        request.getSession();
+        request.setParameter("pin", "525043");
+        request.setParameter("newpin", "752817");
+        request.setParameter("confirmpin", "752817");
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(changes.change(actor, request)).isTrue();
+            assertThat(verified.getPassword()).isEqualTo("FAKE-old");
+            assertThat(passwords.matchesPassword("752817", verified.getPin())).isTrue();
+            verify(passwords, never()).checkPasswordAgainstPrevious(any(), any());
+            verify(securityArchives, never()).archiveRecord(any());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void shouldShareAttemptLimit_acrossSelfServiceRequestsForOneLogin() {
+        Security verified = actor.getLoggedInSecurity();
+        verified.setPin("525043");
+        when(securityDao.findForUpdate(99)).thenReturn(verified);
+        var changes = new SelfServiceCredentialService(securityDao,
+                new io.github.carlos_emr.carlos.managers.SecurityManager(), service);
+        for (int i = 0; i < 6; i++) {
+            var request = new MockHttpServletRequest();
+            request.setParameter("pin", i == 5 ? "525043" : "510700");
+            request.setParameter("newpin", "752817");
+            request.setParameter("confirmpin", "752817");
+            assertThat(changes.change(actor, request)).isFalse();
+        }
+        assertThat(verified.getPin()).isEqualTo("525043");
+        verify(securityArchives, never()).archiveRecord(any());
     }
 }

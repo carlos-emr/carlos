@@ -5,7 +5,8 @@
 package io.github.carlos_emr.carlos.www.admin;
 
 import java.util.Date;
-import io.github.carlos_emr.Misc;
+import io.github.carlos_emr.carlos.security.PinCredentials;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.commn.model.Security;
 
 /** Applies explicit PIN edits without changing credentials omitted by disabled form controls. */
@@ -14,15 +15,15 @@ public final class SecurityUpdatePinHandler {
 
     /**
      * Preserves the PIN and its update date for omitted inputs and the edit-form sentinel.
-     * Explicit edits retain the existing configurable legacy encoding behavior.
+     * Explicit edits always use the current password encoder.
      *
      * @param security the already-authorized record being edited
      * @param submittedPin the raw form value, or null when the control was omitted
-     * @param legacyEncoding whether the existing PIN encoding setting is enabled
+     * @param manager password encoder for a new PIN
      */
-    public static void apply(Security security, String submittedPin, boolean legacyEncoding) {
+    public static void apply(Security security, String submittedPin, SecurityManager manager) {
         if (keepsStoredPin(submittedPin)) return;
-        security.setPin(legacyEncoding ? Misc.encryptPIN(submittedPin) : submittedPin);
+        security.setPin(PinCredentials.encode(manager, submittedPin));
         security.setPinUpdateDate(new Date());
     }
 

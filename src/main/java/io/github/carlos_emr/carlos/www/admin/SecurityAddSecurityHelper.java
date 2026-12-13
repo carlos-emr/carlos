@@ -120,7 +120,7 @@ public class SecurityAddSecurityHelper {
         s.setUserName(userName);
         s.setPassword(securityManager.encodePassword(password));
         s.setProviderNo(providerNo);
-        s.setPin(request.getParameter("pin"));
+        s.setPin(io.github.carlos_emr.carlos.security.PinCredentials.encode(securityManager, request.getParameter("pin")));
         s.setBExpireset(request.getParameter("b_ExpireSet") == null ? 0 : Integer.parseInt(request.getParameter("b_ExpireSet")));
         s.setDateExpiredate(MyDateFormat.getSysDate(request.getParameter("date_ExpireDate")));
         s.setBLocallockset(request.getParameter("b_LocalLockSet") == null ? 0 : Integer.parseInt(request.getParameter("b_LocalLockSet")));

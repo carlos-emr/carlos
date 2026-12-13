@@ -360,6 +360,20 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldMigratePinOnlyAfterAuthentication_andAcceptTheTaggedHashOnNextLogin() {
+            account.setBRemotelockset(1);
+            when(securityManager.matchesPassword(PASSWORD, account.getPassword())).thenReturn(false, true);
+            when(securityManager.upgradeVerifiedPin(account, "1234")).thenReturn(true);
+            assertThat(login("1234", WAN_IP)).isNull();
+            verify(securityManager, never()).upgradeVerifiedPin(any(), any());
+            assertThat(login("1234", WAN_IP)).isNotNull();
+            account.setPin("{bcrypt}tagged");
+            when(securityManager.matchesPassword("1234", account.getPin())).thenReturn(true);
+            assertThat(login("1234", WAN_IP)).isNotNull();
+            verify(securityManager).upgradeVerifiedPin(account, "1234");
+        }
+
+        @Test
         @DisplayName("should go on to the real password check when the required PIN matches")
         void shouldCheckRealPassword_whenRequiredPinMatches() {
             account.setBRemotelockset(1);

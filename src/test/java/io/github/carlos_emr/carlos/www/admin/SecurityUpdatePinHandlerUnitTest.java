@@ -5,19 +5,18 @@
 package io.github.carlos_emr.carlos.www.admin;
 
 import java.util.Date;
-import io.github.carlos_emr.Misc;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Credential-state regressions for absent, unchanged and explicit administrator PIN edits. */
 @Tag("unit")
 class SecurityUpdatePinHandlerUnitTest extends CarlosUnitTestBase {
+    private final SecurityManager passwords = new SecurityManager();
     private Security record() {
         Security security = new Security();
         security.setPin("stored-credential-marker");
@@ -29,32 +28,30 @@ class SecurityUpdatePinHandlerUnitTest extends CarlosUnitTestBase {
         return security;
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldPreservePinAndDate_whenDisabledControlIsOmitted(boolean legacyEncoding) {
+    @Test
+    void shouldPreservePinAndDate_whenDisabledControlIsOmitted() {
         Security security = record();
-        SecurityUpdatePinHandler.apply(security, null, legacyEncoding);
+        SecurityUpdatePinHandler.apply(security, null, passwords);
         assertThat(security.getPin()).isEqualTo("stored-credential-marker");
         assertThat(security.getPinUpdateDate()).isEqualTo(new Date(1234));
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldPreservePinAndDate_whenUnchangedSentinelIsPosted(boolean legacyEncoding) {
+    @Test
+    void shouldPreservePinAndDate_whenUnchangedSentinelIsPosted() {
         Security security = record();
-        SecurityUpdatePinHandler.apply(security, "****", legacyEncoding);
+        SecurityUpdatePinHandler.apply(security, "****", passwords);
         assertThat(security.getPin()).isEqualTo("stored-credential-marker");
         assertThat(security.getPinUpdateDate()).isEqualTo(new Date(1234));
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldApplyExplicitPinEdit_withoutChangingOtherCredentials(boolean legacyEncoding) {
+    @Test
+    void shouldApplyExplicitPinEdit_withoutChangingOtherCredentials() {
         Security security = record();
         String pin = "617204";
         Date before = new Date();
-        SecurityUpdatePinHandler.apply(security, pin, legacyEncoding);
-        assertThat(security.getPin()).isEqualTo(legacyEncoding ? Misc.encryptPIN(pin) : pin);
+        SecurityUpdatePinHandler.apply(security, pin, passwords);
+        assertThat(security.getPin()).startsWith("{bcrypt}");
+        assertThat(passwords.matchesPassword(pin, security.getPin())).isTrue();
         assertThat(security.getPinUpdateDate()).isAfterOrEqualTo(before).isBeforeOrEqualTo(new Date());
         assertThat(security.getPassword()).isEqualTo("stored-password-marker");
         assertThat(security.getPasswordUpdateDate()).isEqualTo(new Date(5678));
@@ -62,12 +59,11 @@ class SecurityUpdatePinHandlerUnitTest extends CarlosUnitTestBase {
         assertThat(security.getMfaSecret()).isEqualTo("encrypted-fixture-marker");
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldRetainExplicitBlankPinEditBehavior(boolean legacyEncoding) {
+    @Test
+    void shouldClearPin_whenExplicitBlankSubmitted() {
         Security security = record();
         Date before = new Date();
-        SecurityUpdatePinHandler.apply(security, "", legacyEncoding);
+        SecurityUpdatePinHandler.apply(security, "", passwords);
         assertThat(security.getPin()).isEmpty();
         assertThat(security.getPinUpdateDate()).isAfterOrEqualTo(before).isBeforeOrEqualTo(new Date());
     }
