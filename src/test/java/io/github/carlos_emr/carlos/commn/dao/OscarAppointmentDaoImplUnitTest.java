@@ -5,6 +5,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -20,11 +21,13 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -63,6 +66,25 @@ class OscarAppointmentDaoImplUnitTest {
         entityManager = mock(EntityManager.class);
         query = mock(Query.class);
         dao.entityManager = entityManager;
+    }
+
+    @Test
+    void shouldBindProgramAndSiteTogether_whenProgramFilteringIsEnabled() {
+        // Programs are disabled in the release. Exercise the legacy query without changing global settings.
+        var properties = mock(CarlosProperties.class);
+        when(properties.isProgramsEnabled()).thenReturn(true);
+        var day = java.sql.Date.valueOf("2026-08-03");
+        when(entityManager.createQuery(contains("appt.programId = :program AND appt.location = :site")))
+                .thenReturn(query);
+        try (var settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            dao.searchAppointmentDaySite("999001", day, 57, "SITE1");
+        }
+        verify(query).setParameter("provider", "999001");
+        verify(query).setParameter("day", day);
+        verify(query).setParameter("program", 57);
+        verify(query).setParameter("site", "SITE1");
+        verify(query).getResultList();
     }
 
     @Test
