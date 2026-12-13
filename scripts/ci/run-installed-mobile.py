@@ -21,11 +21,62 @@ import zoneinfo
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
+from xml.sax.saxutils import escape
 
 import release_verification as gate
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils
+from defusedxml import ElementTree
 from playwright.sync_api import sync_playwright
+
+
+def book_fixture_visit(base, tls, booking_id, password, start):
+    """Use the existing SOAP scheduling integration on the synthetic loopback clinic."""
+    target = urlsplit(base)
+    conn = http.client.HTTPSConnection(
+        target.hostname,
+        target.port,
+        context=ssl.create_default_context(
+            cafile=os.environ.get("MOBILE_TEST_CA_FILE", tls / "test.pem")
+        ),
+        timeout=60,
+    )
+    end = start + datetime.timedelta(minutes=15)
+    message = f"""<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
+        xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
+        xmlns:ws="http://ws.oscarehr.org/">
+        <s:Header><wsse:Security s:mustUnderstand="1"><wsse:UsernameToken>
+        <wsse:Username>{booking_id}</wsse:Username>
+        <wsse:Password Type="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordText">{escape(password)}</wsse:Password>
+        </wsse:UsernameToken></wsse:Security></s:Header>
+        <s:Body><ws:addAppointment><arg0>
+        <appointmentEndDateTime>{end.isoformat()}</appointmentEndDateTime>
+        <appointmentStartDateTime>{start.isoformat()}</appointmentStartDateTime>
+        <billing/><demographicNo>7217</demographicNo><location/>
+        <name>Synthetic visit</name><notes/><programId>10001</programId>
+        <providerNo>999998</providerNo><reason/><resources/><status>t</status>
+        <style/><type/>
+        </arg0></ws:addAppointment></s:Body></s:Envelope>"""
+    try:
+        conn.request(
+            "POST",
+            target.path + "/ws/ScheduleService",
+            message.encode(),
+            {"Content-Type": "text/xml; charset=utf-8", "SOAPAction": '""'},
+        )
+        response = conn.getresponse()
+        assert response.status == 200
+        result = ElementTree.fromstring(response.read(65536))
+        assert (
+            int(
+                result.findtext(
+                    ".//{http://ws.oscarehr.org/}addAppointmentResponse/return"
+                )
+            )
+            > 0
+        )
+    finally:
+        conn.close()
 
 
 def run(args):
@@ -48,9 +99,12 @@ def run(args):
     failed_pages = []
 
     redirect = "https://localhost:9444/callback"
-    password, pin, secret = (
+    password, pin, secret, booking_id, booking_password = (
         Path(os.environ["MOBILE_TEST_CREDENTIALS"]).read_text().splitlines()
     )
+
+    assert booking_id.isascii() and booking_id.isdecimal() and int(booking_id) > 0
+    assert int(booking_id) != 128 and booking_password
 
     def b64(b):
         return base64.urlsafe_b64encode(b).decode().rstrip("=")
@@ -208,6 +262,7 @@ def run(args):
             assert jkt in admin.locator("body").inner_text()
 
         enrol(admin)
+        admin.context.close()
         p = tab()
         verifier = secrets.token_urlsafe(40)
         state = secrets.token_urlsafe(24)
@@ -240,7 +295,7 @@ def run(args):
                 "iss": [base],
                 "error": ["access_denied"],
             }
-            wrong.close()
+            wrong.context.close()
         p.goto(
             base + "/oauth2/authorize?" + urlencode(auth), wait_until="domcontentloaded"
         )
@@ -343,6 +398,7 @@ def run(args):
             if expected >= 400:
                 assert set(r.json()) == {"error", "correlationId"}
                 assert r.json()["correlationId"] == r.headers["x-correlation-id"]
+                return r.json()
             if expected == 200:
                 return r.json()
 
@@ -371,7 +427,8 @@ def run(args):
             and p.request.get(u, headers=h).status == 401
         )
         checks["exchange-and-proof"] = True
-        today = datetime.datetime.now(zoneinfo.ZoneInfo("America/Toronto")).date()
+        clinic = zoneinfo.ZoneInfo("America/Toronto")
+        today = datetime.datetime.now(clinic).date()
 
         def when(delta=0):
             return "/schedule?date=" + str(today + datetime.timedelta(days=delta))
@@ -398,6 +455,9 @@ def run(args):
                 "patientLabel",
             }
             assert a["status"] == "booked" and a["durationMinutes"] == 15
+            assert a["patientLabel"] == "Example, Test"
+            current = datetime.datetime.combine(today, datetime.time(9, 30), clinic)
+            assert a["start"] == current.isoformat()
             card = call("/appointments/" + a["appointmentRef"] + "/patient", 200)
             assert set(card) == {
                 "patientRef",
@@ -406,7 +466,8 @@ def run(args):
                 "secondaryIdentifier",
             }
             assert (
-                card["birthDate"] == "1984-02"
+                card["name"] == "Example, Test"
+                and card["birthDate"] == "1984-02"
                 and card["secondaryIdentifier"] == "CH7217"
             )
             path = "/patients/" + card["patientRef"] + "/appointments"
@@ -418,22 +479,56 @@ def run(args):
                 and len(last["items"]) == 1
                 and not last["nextCursor"]
             )
-            assert all(set(x) == {"start", "status"} for x in history["items"])
+            yesterday = datetime.datetime.combine(
+                today - datetime.timedelta(days=1), datetime.time(10, 0), clinic
+            )
+            assert history["items"] == [
+                {"start": current.isoformat(), "status": "booked"},
+                *[
+                    {"start": yesterday.isoformat(), "status": "booked"}
+                    for _ in range(24)
+                ],
+            ]
+            assert last["items"] == [
+                {"start": yesterday.isoformat(), "status": "arrived"}
+            ]
+            assert last["nextCursor"] is None
             first = call(when(1), 200)
             assert len(first["items"]) == 25 and first["nextCursor"]
             assert all(row["status"] == "booked" for row in first["items"])
             second = call(when(1) + "&cursor=" + first["nextCursor"], 200)
             assert second["nextCursor"] is None and len(second["items"]) == 1
             assert second["items"][0]["status"] == "arrived"
+            first_slot = datetime.datetime.combine(
+                today + datetime.timedelta(days=1), datetime.time(8, 0), clinic
+            )
+            assert [r["start"] for r in first["items"] + second["items"]] == [
+                (first_slot + datetime.timedelta(minutes=15 * index)).isoformat()
+                for index in range(26)
+            ]
             assert (
                 len({row["appointmentRef"] for row in first["items"] + second["items"]})
                 == 26
             )
-            call(when(2), 503)
-            call(when(3), 503)
+            assert call(when(2), 503)["error"] == "facility_mapping_unavailable"
+            assert call(when(3), 503)["error"] == "status_mapping_unavailable"
+            assert call(when(-3), 503)["error"] == "status_mapping_unavailable"
             assert "schedule.read" in call("/me", 200)["features"]
             assert call(when(4), 200)["items"] == []
-            call(when(5), 503)
+            # This fixture write uses a separate synthetic SOAP integration account.
+            # The mobile grant only reads the day before and after the booking.
+            start = datetime.datetime.combine(
+                today + datetime.timedelta(days=4), datetime.time(13, 30), clinic
+            )
+            book_fixture_visit(base, tls, booking_id, booking_password, start)
+            booked = call(when(4), 200)["items"]
+            assert len(booked) == 1
+            assert booked[0]["start"] == start.isoformat()
+            assert (
+                booked[0]["durationMinutes"] == 15 and booked[0]["status"] == "booked"
+            )
+            assert booked[0]["patientLabel"] == a["patientLabel"]
+            assert call(when(5), 503)["error"] == "status_mapping_unavailable"
             assert call(when(6), 200)["items"][0]["durationMinutes"] == 1
             assert call(when(7), 200)["items"][0]["durationMinutes"] == 15
             call(when(8), 400)
@@ -509,6 +604,7 @@ def run(args):
         if failed_pages:
             print("Unexpected navigation status", sorted(failed_pages), flush=True)
         assert not failed_pages
+        p.context.close()
         browser.close()
     server.shutdown()
     server.server_close()

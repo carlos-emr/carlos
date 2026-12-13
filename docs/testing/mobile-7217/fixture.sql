@@ -34,9 +34,13 @@ INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demogra
 ('999998',@clinic_today+INTERVAL 5 DAY,'09:30:00','09:44:00',7217,10001,NULL),
 ('999998',@clinic_today+INTERVAL 6 DAY,'09:30:00','09:30:00',7217,10001,'t');
 INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status,imported_status)
-VALUES ('999998',@clinic_today+INTERVAL 7 DAY,'09:30:00','09:45:00',7217,10001,'t','synthetic');
+-- A new CDS import keeps sender text separately until the clinic assigns a local code.
+VALUES ('999998',@clinic_today-INTERVAL 3 DAY,'09:30:00','09:45:00',7218,10001,'','synthetic'),
+       ('999998',@clinic_today+INTERVAL 7 DAY,'09:30:00','09:45:00',7217,10001,'t','synthetic');
 INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status)
-SELECT '999998',@clinic_today+INTERVAL 1 DAY,'10:00:00','10:14:00',7217,10001,IF(seq=26,'H','t') FROM seq_1_to_26 ORDER BY seq;
+SELECT '999998',@clinic_today+INTERVAL 1 DAY,
+       ADDTIME('08:00:00',SEC_TO_TIME((seq-1)*900)),ADDTIME('08:14:00',SEC_TO_TIME((seq-1)*900)),
+       7217,10001,IF(seq=26,'H','t') FROM seq_1_to_26 ORDER BY seq;
 
 -- The legacy appointment page expects these display fields to be initialized.
 UPDATE appointment SET name=IF(demographic_no=0,'','Synthetic visit'), notes=IFNULL(notes,''),

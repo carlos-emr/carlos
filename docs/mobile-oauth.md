@@ -1,5 +1,7 @@
 # CARLOS Mobile server pilot
 
+Before replacing a WAR or migrating a database, follow the [CDS upgrade checks](cds-import-operator-guide.md#completion-reports-and-recovery). Complete or reconcile every unfinished import on the original build first. A WAR change can invalidate the import ruleset fingerprint and prevent resumption even when mobile is disabled. Direct WAR deployments need this check before shutdown.
+
 The [OpenAPI document](carlos-mobile.openapi.yaml) describes the read-only API. The installation starts with all three switches off. The client is the public client `carlos-mobileapp`. This change covers the WAR, clinic administration and a synthetic HTTPS receiver. There are no app binaries, device keys, domain association files, photography or clinical write permissions in this release.
 
 ## Prepare one clinic
@@ -28,6 +30,10 @@ Release 2026.08 assigns patient program index 0 by default and retires legacy pr
 
 Only clinics that reliably record a program on every eligible booking path can opt in. Check single, recurring, imported, rescheduled and externally booked appointments separately against the site's authoritative records. Verify that the appointment program resolves through `ProgramDao.getProgram` to the intended facility. Keep clinical reads suspended for sites with uncertain provenance. Do not fill gaps with scheduling locations or a default facility.
 
+The installed test uses the existing SOAP `ScheduleService.addAppointment` integration with an explicit `AppointmentTransfer.programId`. The standard day view and REST new-appointment converter can record zero. Sites using those paths must leave clinical access off until they can reliably record the actual program. Test all enabled integrations with a synthetic clinic first. The mobile API has no booking operation.
+
+Fresh CDS imports store the sender’s status separately and initially leave the local status empty. Review each imported visit against the source, confirm its program and use the clinic scheduling workflow to assign the correct local status before enabling reads. An empty or unknown local code on an eligible visit returns `status_mapping_unavailable`. Never infer a local code from the sender’s free text.
+
 A synthetic clinic with matching local status definitions can add these settings and restart.
 
 ```properties
@@ -48,7 +54,7 @@ Map each local first-character code explicitly. The exact catalogue row determin
 
 Existing interface implementations retain their existing signatures. Default methods throw explicitly when the new operation is unsupported. A mobile scope grants no CARLOS role. The four scopes are `profile.read`, `schedule.read`, `patient.basic.read` and `appointment.history.read`. Names and cards require both schedule and basic access. History also needs its own scope. The API exposes no provider directory. OAuth 1.0a, SOAP and website credentials remain separate.
 
-The day query excludes charts marked `DE` even for a schedule without names. This happens before the row limit and snapshot. The schedule window spans seven clinic dates on either side of today. History covers the preceding 12 months through today. Starts include the offset. Durations include the last stored minute for native bookings. Bookings marked by an imported status use an exclusive end. The server accounts for elapsed time across clock changes, uses the first occurrence of an ambiguous time and rejects nonexistent wall times. Pages contain up to 25 authorized visits. A history batch contains up to 100 source visits. The scan ceiling is 5,000 rows. Oversized results fail instead of truncating. Opaque cursors bind the grant, query and snapshot. On 409 discard all pages and restart the query. Cards and history require a current link to the original patient and visit.
+The day query excludes missing charts and charts marked `DE` even for a schedule without names. This happens before the row limit and snapshot. The schedule window spans seven clinic dates on either side of today. History covers the preceding 12 months through today. Starts include the offset. Durations include the last stored minute for native bookings. An imported visit uses an exclusive end until the scheduler archives a change to its clock times. Status-only edits preserve the convention. A historical entry can show its valid start and status when its duration was never stated. A day view still requires a valid duration. The server accounts for elapsed time across clock changes, uses the first occurrence of an ambiguous time and rejects nonexistent wall times. Pages contain up to 25 authorized visits. A history batch contains up to 100 source visits. The scan ceiling is 5,000 rows. Oversized results fail instead of truncating. Opaque cursors bind the grant, query and snapshot. On 409 discard all pages and restart the query. Cards and history require a current link to the original patient and visit.
 
 ## Protocol and operations
 
@@ -77,7 +83,9 @@ SELECT COUNT(*) AS assignments FROM mobile_device;
 SELECT COUNT(*) AS authorizations FROM mobile_authorization;
 ```
 
-While enabled, bounded cleanup removes expired proofs, requests, grants and assignments every 30 seconds. Expiry checks also run on requests. Treat a growing queue, cleanup error, database error, missing key or activation warning as an operator incident. Use the correlation ID and numeric database error in the application logs. For mapping errors check the status catalogue and program relationships locally. Shared storage or audit errors briefly suppress clinical features in discovery. A single unresolved appointment affects only that read. A failed required audit must withhold the response.
+Administrative withdrawals retain the initiating login and the original event time through delivery. Successful card and history reads identify the chart in the patient audit report. No patient number is returned in the API or written to diagnostic messages.
+
+While enabled, bounded cleanup checks expired proofs, requests, grants and assignments every 30 seconds. It drains up to 5,000 expired authorizations before deleting up to 500 empty expired devices. A busy client is retried on the next pass. Delivery and cleanup each have a five-second transaction timeout. Expiry checks also run on requests. Treat a growing queue, cleanup error, database error, missing key or activation warning as an operator incident. Use the correlation ID and numeric database error in the application logs. For mapping errors check the status catalogue and program relationships locally. Shared storage or audit errors briefly suppress clinical features in discovery. A single unresolved appointment affects only that read. A failed required audit must withhold the response.
 
 If mobile storage prevents an account change, keep the change uncommitted. Drain traffic and disable the feature, check the activation marker and retry the account operation through CARLOS. Keep mobile off while storage is repaired. Restart CARLOS with mobile still off to complete any interrupted withdrawal. Verify zero assignments and grants and a drained audit queue before enabling again. Confirm the old token fails. Preserve the additive schema and Flyway history. A binary downgrade needs an independent compatibility check of the older package, configuration, Flyway validation, report grants and export catalogue. Do not remove migration records or drop the tables to force a rollback.
 

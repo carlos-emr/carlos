@@ -192,6 +192,9 @@ if '--nonzero' in sys.argv: sys.exit(7)
         for province, port in (("ON", 19443), ("BC", 19445)):
             prefix = "CARLOS_MOBILE_" + province + "_"
             (self.base / province).mkdir()
+            properties = self.base / province / "carlos.properties"
+            properties.write_text(f"billregion = {province}\n")
+            environment[prefix + "PROPERTIES"] = str(properties)
             environment.update({prefix + "BASE_URL": f"https://localhost:{port}/carlos",
                                 prefix + "WEBAPP": str(self.base / province),
                                 prefix + "PROVINCE": province,
@@ -219,13 +222,29 @@ if '--nonzero' in sys.argv: sys.exit(7)
                     self.assertEqual(call.kwargs["installed"], self.base / province)
                 attest.reset_mock()
             run.reset_mock()
-            for key in ("BASE_URL", "PROVINCE", "WEBAPP"):
+            for key in ("BASE_URL", "PROVINCE", "WEBAPP", "PROPERTIES"):
                 with patch.dict(os.environ, {"CARLOS_MOBILE_BC_" + key: environment["CARLOS_MOBILE_ON_" + key]}):
                     receipt = gate.run_check(self.plan_path, "installed-mobile", self.evidence, "BC", 1,
                                              artifact=artifact, root=self.root)
                     self.assertEqual(receipt["outcome"], "FAIL")
                     run.assert_not_called()
                     attest.assert_not_called()
+            properties = self.base / "BC" / "carlos.properties"
+            for body in ("billregion=ON\n", "billregion=BC\nbillregion=ON\n", "# billregion=BC\n"):
+                properties.write_text(body)
+                receipt = gate.run_check(self.plan_path, "installed-mobile", self.evidence, "BC", 1,
+                                         artifact=artifact, root=self.root)
+                self.assertEqual(receipt["outcome"], "FAIL")
+                run.assert_not_called()
+            properties.write_text("billregion=BC\n")
+            def change_region(*args, **kwargs):
+                properties.write_text("billregion=ON\n")
+                return run.return_value
+            run.side_effect = change_region
+            receipt = gate.run_check(self.plan_path, "installed-mobile", self.evidence, "BC", 1,
+                                     artifact=artifact, root=self.root)
+            self.assertEqual(receipt["outcome"], "FAIL")
+            run.assert_called_once()
 
     def test_binary_artifact_binding_is_rechecked_at_final_verification(self):
         self.plan['checks'][1]['requiresArtifact'] = True

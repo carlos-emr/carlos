@@ -44,8 +44,17 @@ jobs:
         env:
           DISPATCH_REF: ${{ github.ref }}
         run: test "$DISPATCH_REF" = "refs/tags/$RELEASE_TAG"
-      - name: Install the hash-pinned evidence parser
-        run: python3 -m pip install --require-hashes -r scripts/ci/requirements.txt
+      - name: Set up Node.js for the locked Playwright browser check
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install the locked browser metadata
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install the hash-pinned qualification dependencies and check the mobile runner
+        run: |
+          python3 -m pip install --require-hashes --only-binary=:all: -r scripts/ci/requirements-mobile.txt
+          python3 scripts/ci/run-installed-mobile.py --help
       - name: Execute and reverify the full reviewed qualification matrix
         run: |
           python3 scripts/ci/run-release-qualification.py --repo "$REPO" --tag "$RELEASE_TAG" \

@@ -38,6 +38,12 @@ def mobile_deployment(profile, environment):
         prefix = f"CARLOS_MOBILE_{province}_"
         url = environment[prefix + "BASE_URL"].rstrip("/")
         installed = Path(environment[prefix + "WEBAPP"])
+        properties = Path(environment[prefix + "PROPERTIES"])
+        if not properties.is_absolute() or properties.is_symlink() or not properties.is_file():
+            raise EvidenceError("Missing installed mobile clinic properties")
+        regions = re.findall(r"^[ \t]*billregion[ \t]*[=:][ \t]*([^\r\n]*)$", properties.read_text(), re.MULTILINE)
+        if regions != [province]:
+            raise EvidenceError("Installed billing region does not uniquely match the mobile clinic")
         try:
             parsed = urlsplit(url)
             port = parsed.port

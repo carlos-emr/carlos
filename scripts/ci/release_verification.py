@@ -604,6 +604,8 @@ def run_check(plan_path, check_id, evidence: Path, profile, iteration, artifact=
                 raise EvidenceError("Source or plan changed during execution")
             if artifact is not None and digest(artifact) != receipt["artifactSha256"]:
                 raise EvidenceError("Packaged bytes changed during execution")
+            if check_id == "installed-mobile":
+                mobile_deployment(profile, os.environ)
             if check.get('deploymentScope'):
                 receipt['deployment'] = validate_lifecycle_inventory(read_json(run_dir / 'lifecycle.json'),
                     source, profile, receipt['artifactSha256'], run_dir, read_json, digest, check.get('lifecycleRoles'),
