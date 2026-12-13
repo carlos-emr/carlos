@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "5cf90dfdaa5eb5e86bdf469939db45fe72e1291d4d69889d9c5782db6213e19c",
+ "migration_sha256": "b1e61b4b641b90dee5d941525021970d71f15d2c308fe4b2f97a7e2bde0e51cc",
  "province": "on",
  "schema": {
   "checks": [
@@ -126859,6 +126859,18 @@
    ],
    [
     "security",
+    "last_used_totp_step",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    20
+   ],
+   [
+    "security",
     "mfaSecret",
     "varchar(255)",
     "YES",
@@ -126868,6 +126880,30 @@
     "utf8mb4_general_ci",
     null,
     19
+   ],
+   [
+    "security",
+    "mfa_failure_count",
+    "int(11)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    21
+   ],
+   [
+    "security",
+    "mfa_last_failure_ms",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    22
    ],
    [
     "security",
