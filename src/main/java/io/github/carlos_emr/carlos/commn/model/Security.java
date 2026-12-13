@@ -115,6 +115,31 @@ public class Security extends AbstractModel<Integer> {
 
 	private String mfaSecret;
 
+    // Only SecurityDao.recordMfaAttempt may change these columns. Ordinary account
+    // edits can merge a detached Security and must never restore an earlier step.
+    @Column(name = "last_used_totp_step", insertable = false, updatable = false)
+    private Long lastUsedTotpStep;
+
+    @Column(name = "mfa_failure_count", insertable = false, updatable = false)
+    private Integer mfaFailureCount;
+
+    @Column(name = "mfa_last_failure_ms", insertable = false, updatable = false)
+    private Long mfaLastFailureMs;
+
+    public static final int MFA_ATTEMPT_LIMIT = 5;
+    private static final long MFA_BACKOFF_MS = java.time.Duration.ofMinutes(5).toMillis();
+
+    public boolean canUseTotpStep(Long step) {
+        return step != null && (lastUsedTotpStep == null || step > lastUsedTotpStep);
+    }
+
+    public int recentMfaFailures(long now) {
+        if (mfaLastFailureMs == null || now - mfaLastFailureMs >= MFA_BACKOFF_MS) {
+            return 0;
+        }
+        return mfaFailureCount == null ? 0 : mfaFailureCount;
+    }
+
 
     /**
      * default constructor

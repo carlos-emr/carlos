@@ -37,6 +37,14 @@ import java.util.List;
 import io.github.carlos_emr.carlos.commn.model.Security;
 
 public interface SecurityDao extends AbstractDao<Security> {
+
+    enum MfaAttempt { ACCEPTED, INVALID, BLOCKED }
+
+    /**
+     * Consume the matched step or count an invalid submission (null step) for the
+     * current credential version. The account row serializes concurrent challenges.
+     */
+    MfaAttempt recordMfaAttempt(Security expected, Long matchedStep);
     List<Security> findAllOrderBy(String columnName);
 
     List<Security> findByProviderNo(String providerNo);

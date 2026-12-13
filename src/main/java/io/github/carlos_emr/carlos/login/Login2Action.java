@@ -217,7 +217,7 @@ public final class Login2Action extends ActionSupport {
     private static final String PENDING_MFA_ATTEMPTS_ATTR = PendingMfaChallenges.ATTEMPTS_ATTR;
 
     /** Maximum invalid OTP submissions allowed before pending MFA state is cleared. */
-    private static final int MAX_PENDING_MFA_ATTEMPTS = 5;
+    private static final int MAX_PENDING_MFA_ATTEMPTS = Security.MFA_ATTEMPT_LIMIT;
 
     /**
      * Session key for the provider number associated with the pending MFA challenge.
@@ -825,6 +825,10 @@ public final class Login2Action extends ActionSupport {
         session = request.getSession();
         OAuthAuthorizationSessionState.restoreNonces(session, oauthAuthorizationNonces);
         session.setMaxInactiveInterval(300);
+        if (security.recentMfaFailures(System.currentTimeMillis()) >= MAX_PENDING_MFA_ATTEMPTS) {
+            session.invalidate();
+            return loginFailureResult(message("login.errorUnableToProcess"));
+        }
         String registrationSecret = null;
         try {
             if (this.mfaManager.isMfaRegistrationRequired(security.getId())) {
@@ -848,6 +852,10 @@ public final class Login2Action extends ActionSupport {
                         security.getSecurityNo(), security.getProviderNo(), strAuth, registrationSecret,
                         verifiedPasswordHash, pendingUpgradeExpectedHash, pendingUpgradeNewHash, authStartEpoch);
         String challengeToken = PendingMfaChallengeCache.getInstance().store(challenge);
+        if (challengeToken == null) {
+            session.invalidate();
+            return loginFailureResult(message("login.errorUnableToProcess"));
+        }
         PendingMfaChallenges.stage(session, security.getProviderNo(), challengeToken, 0);
         request.setAttribute("securityId", String.valueOf(security.getSecurityNo()));
         return "mfaHandler";
@@ -956,10 +964,11 @@ public final class Login2Action extends ActionSupport {
             }
         }
 
-        boolean validCode;
+        SecurityDao.MfaAttempt attempt;
         try {
-            validCode = isValidTotpCode(mfaSecret, this.code);
-        } catch (InvalidKeyException e) {
+            Long step = matchingTotpStep(mfaSecret, this.code);
+            attempt = securityDao.recordMfaAttempt(security, step);
+        } catch (InvalidKeyException | RuntimeException e) {
             logger.error("Unable to validate MFA code: providerNo={}, securityId={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(security.getProviderNo()),
                     LogSafe.sanitize(String.valueOf(security.getSecurityNo())),
@@ -969,10 +978,10 @@ public final class Login2Action extends ActionSupport {
             return loginFailureResult(message("login.errorUnableToProcess"));
         }
 
-        if (!validCode) {
+        if (attempt != SecurityDao.MfaAttempt.ACCEPTED) {
             LogAction.addLog(security.getProviderNo(), "login", "mfa_failed", "mfa", ip);
             int failedAttempts = incrementPendingMfaAttempts(session);
-            if (failedAttempts >= MAX_PENDING_MFA_ATTEMPTS) {
+            if (attempt != SecurityDao.MfaAttempt.INVALID || failedAttempts >= MAX_PENDING_MFA_ATTEMPTS) {
                 LogAction.addLog(security.getProviderNo(), "login", "mfa_locked", "mfa", ip);
                 logger.warn("MFA challenge exhausted retry limit: providerNo={}, securityId={}, remote={}, attempts={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         LogSafe.sanitize(security.getProviderNo()),
@@ -1100,11 +1109,11 @@ public final class Login2Action extends ActionSupport {
      * @param mfaSecret Base32-encoded MFA secret
      * @param submittedCode user-submitted TOTP code; length validation is performed by the TOTP
      *        comparison rather than this helper
-     * @return true when the submitted code matches the current, previous, or next time step
+     * @return the matching time step, or null for an invalid code
      * @throws InvalidKeyException when the Base32 secret is null, empty, malformed, or cannot
      *         create a valid TOTP key
      */
-    private boolean isValidTotpCode(String mfaSecret, String submittedCode) throws InvalidKeyException {
+    private Long matchingTotpStep(String mfaSecret, String submittedCode) throws InvalidKeyException {
         TotpGenerator totpGenerator = new TotpGenerator();
         SecretKeySpec key;
         try {
@@ -1119,9 +1128,13 @@ public final class Login2Action extends ActionSupport {
         java.time.Instant now = java.time.Instant.now();
         java.time.Duration timeStep = totpGenerator.getTimeStep();
 
-        return constantTimeEquals(totpGenerator.generateOneTimePasswordString(key, now), submittedCode)
-                || constantTimeEquals(totpGenerator.generateOneTimePasswordString(key, now.minus(timeStep)), submittedCode)
-                || constantTimeEquals(totpGenerator.generateOneTimePasswordString(key, now.plus(timeStep)), submittedCode);
+        for (int offset : new int[]{0, -1, 1}) {
+            java.time.Instant candidate = now.plus(timeStep.multipliedBy(offset));
+            if (constantTimeEquals(totpGenerator.generateOneTimePasswordString(key, candidate), submittedCode)) {
+                return candidate.getEpochSecond() / timeStep.toSeconds();
+            }
+        }
+        return null;
     }
 
     private static boolean constantTimeEquals(String expected, String actual) {

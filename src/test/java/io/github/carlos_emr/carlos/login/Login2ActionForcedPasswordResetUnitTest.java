@@ -167,6 +167,9 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         registerMock(ServiceRequestTokenDao.class, serviceRequestTokenDao);
         registerMock(SecurityManager.class, securityManager);
         registerMock(SecurityDao.class, securityDao);
+        when(securityDao.recordMfaAttempt(org.mockito.ArgumentMatchers.any(Security.class),
+                org.mockito.ArgumentMatchers.nullable(Long.class))).thenAnswer(call ->
+                call.getArgument(1) == null ? SecurityDao.MfaAttempt.INVALID : SecurityDao.MfaAttempt.ACCEPTED);
         registerMock(UserSessionManager.class, userSessionManager);
         registerMock(MfaManager.class, mfaManager);
         registerMock(AccountAccessRevocationService.class, accountAccessRevocationService);
