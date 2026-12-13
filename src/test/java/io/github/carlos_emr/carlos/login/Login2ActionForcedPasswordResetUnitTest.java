@@ -1318,7 +1318,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             Login2Action action = newAction(null, null, null);
             submitMfaCode(action, "123456");
 
-            action.execute();
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/select_facility?nextPage=provider");
 
             verifyNoInteractions(serviceRequestTokenDao);
         }

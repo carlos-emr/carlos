@@ -191,6 +191,23 @@ class AuthorizeResourceUnitTest {
     }
 
     @Test
+    void shouldSkipRendering_whenAnotherTabApprovesDuringPagePreparation() throws Exception {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken approved = requestToken("request-token");
+        approved.setVerifier("other-tab");
+        when(provider.getRequestToken("request-token")).thenReturn(requestToken("request-token"), approved);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        resource(request, response, provider).showConsent("request-token");
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(request.getSession(false)).isNull();
+        assertThat(request.getAttribute("oauthData")).isNull();
+    }
+
+    @Test
     @DisplayName("should leave the CXF exchange alone when the request token is unknown")
     void shouldNotMarkResponseWritten_whenRequestTokenUnknown() throws Exception {
         // The 400 is an ordinary error response, which CXF must finish as usual.
@@ -711,6 +728,7 @@ class AuthorizeResourceUnitTest {
                 .approve("req-done", nonce1, "allow");
         assertThat(res1.getStatus()).isEqualTo(409);
         assertThat(res1.getEntity()).isEqualTo("request_token_already_authorized");
+        assertThat(req1.getSession().getAttribute("oauth.authorize.nonce.req-done")).isEqualTo(nonce1);
         verify(provider, never()).finalizeAuthorization(alreadyFinalized, "999");
 
         RequestToken racing = requestToken("req-race");

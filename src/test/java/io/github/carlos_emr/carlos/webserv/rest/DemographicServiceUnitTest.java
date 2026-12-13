@@ -488,7 +488,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldRefuseMissingGrantsBeforeReadingAnyPartOfTheRecord() {
+        void shouldRefuseMissingGrants_beforeReadingAnyPartOfTheRecord() {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", 42)).thenReturn(true);
             for (boolean restricted : List.of(true, false)) {
                 request.setAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS,

@@ -495,7 +495,7 @@ class OAuthInterceptorScopeEnforcementUnitTest {
     @org.junit.jupiter.params.provider.CsvSource({
         "allergies,allergy.read", "measurements,measurement.read", "notes,note.read", "medications,rx.read"
     })
-    void shouldRequireEachClinicalGrantForDemographicReads(String include, String scope) {
+    void shouldRequireEachClinicalGrant_whenReadingDemographicDetails(String include, String scope) {
         legacyMode("restricted");
         assertIncludeRefused("demographic.read " + scope, "restricted_endpoint", include);
         enableEnforcement();
@@ -504,16 +504,21 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         var request = servletRequest("GET", "/services/demographics/42");
         request.addParameter("includes[]", include);
         interceptorWith(authenticatedTokenGranting("demographic.read " + scope)).handleMessage(messageWith(request));
-        assertThat(request.getAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS)).isInstanceOf(OAuthScopes.DemographicAccess.class);
+        var access = (OAuthScopes.DemographicAccess) request.getAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS);
+        assertThat(access.denialReason(java.util.List.of(include))).isNull();
+        assertThat(access.granted()).containsExactlyInAnyOrder("demographic.read", scope);
     }
 
     @Test
-    void shouldRequireAllClinicalGrantsForMixedRequests() {
+    void shouldRequireAllClinicalGrants_whenReadingMixedCategories() {
         enableEnforcement();
         assertIncludeRefused("demographic.read note.read", "insufficient_scope", "notes", "medications");
         var request = servletRequest("GET", "/services/demographics/42");
         request.addParameter("includes[]", "contacts", "notes", "medications");
         interceptorWith(authenticatedTokenGranting("demographic.write note.write rx.read")).handleMessage(messageWith(request));
+        var access = (OAuthScopes.DemographicAccess) request.getAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS);
+        assertThat(access.denialReason(java.util.List.of("contacts", "notes", "medications"))).isNull();
+        assertThat(access.denialReason(java.util.List.of("allergies"))).isEqualTo("insufficient_scope");
         assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isInstanceOf(LoggedInInfo.class);
     }
 
