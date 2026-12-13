@@ -78,11 +78,11 @@ final class RestPatientPhones {
             if (row.getId() == null && !input.changed()) empty.add(row);
         }
         extras.removeAll(empty);
-        if (cell == null && (changedTop || oldCell != null && !renamed(oldCell))) {
+        if (cell == null && top != null && (changedTop || oldCell != null && !renamed(oldCell))) {
             cell = newCompanion(CELL);
             applyExtra(cell, oldCell, top);
         }
-        patient.setCellPhone(cell == null ? "" : cell.getValue());
+        patient.setCellPhone(cell != null ? cell.getValue() : (oldCell != null && !renamed(oldCell) ? oldCell.getValue() : ""));
         notes = submitted(COMMENT);
         var oldComment = stored.get(COMMENT);
         String previousComment = oldComment == null || renamed(oldComment) ? null : oldComment.getValue();

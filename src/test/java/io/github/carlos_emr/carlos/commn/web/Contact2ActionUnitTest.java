@@ -1059,6 +1059,18 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         });
     }
 
+    @Test
+    void shouldNormalizeMixedCaseAjaxResult_whenRemovingContact() {
+        registerContactActionBeans();
+        addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
+        addRequestParameter("postMethod", "AJAX");
+        addRequestParameter("contactId", "0");
+        withContactDao(() -> {
+            assertThat(new Contact2Action().removeContact()).isEqualTo("ajax");
+            verifyNoInteractions(mockDemographicContactDao);
+        });
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE"})
     void shouldRejectUnsupportedMethods_whenRemovingOrSavingContacts(String method) {

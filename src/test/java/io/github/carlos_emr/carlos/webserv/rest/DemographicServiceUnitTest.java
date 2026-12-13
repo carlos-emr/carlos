@@ -752,6 +752,45 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldPreserveStoredCellAndPreference_whenRestPutOmitsCellPhone() {
+            Demographic patient = new Demographic();
+            patient.setDemographicNo(42);
+            patient.setPhone("+16045550100");
+            var storedCell = new DemographicExt("p", 42, "demo_cell", "+16045551234");
+            storedCell.setId(31);
+            var storedPref = new DemographicExt("p", 42, "phone_preference", "cell");
+            storedPref.setId(32);
+
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter();
+
+            // Omitting cellPhone (null) must preserve the stored cell number and preference.
+            var omitted = new DemographicTo1();
+            omitted.setDemographicNo(42);
+            omitted.setPhone("604-555-0100");
+            omitted.setCellPhone(null);
+            var omittedRow = converter.getAsDomainObject(loggedInInfo, omitted);
+            new RestPatientPhones(omittedRow, "p", List.of(storedCell, storedPref)).apply(patient, omitted);
+            assertThat(omittedRow.getCellPhone()).isEqualTo("604-555-1234");
+            assertThat(omittedRow.getExtras()).filteredOn(e -> "demo_cell".equals(e.getKey())).isEmpty();
+            assertThat(omittedRow.getExtras()).filteredOn(e -> "phone_preference".equals(e.getKey())).isEmpty();
+
+            // Sending an explicit empty cellPhone ("") still clears both demo_cell and phone_preference.
+            var cleared = new DemographicTo1();
+            cleared.setDemographicNo(42);
+            cleared.setPhone("604-555-0100");
+            cleared.setCellPhone("");
+            var clearedRow = converter.getAsDomainObject(loggedInInfo, cleared);
+            new RestPatientPhones(clearedRow, "p", List.of(storedCell, storedPref)).apply(patient, cleared);
+            assertThat(clearedRow.getCellPhone()).isEmpty();
+            assertThat(clearedRow.getExtras()).filteredOn(e -> "demo_cell".equals(e.getKey()))
+                    .extracting(DemographicExt::getId, DemographicExt::getValue)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple(31, ""));
+            assertThat(clearedRow.getExtras()).filteredOn(e -> "phone_preference".equals(e.getKey()))
+                    .extracting(DemographicExt::getId, DemographicExt::getValue)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple(32, ""));
+        }
+
+        @Test
         void shouldPreserveLegacyPhoneBytes_whenWholeRecordEditDoesNotChangeThem() throws Exception {
             Demographic stored = new Demographic();
             ReflectionTestUtils.setField(stored, "phone", "416-555-0100");

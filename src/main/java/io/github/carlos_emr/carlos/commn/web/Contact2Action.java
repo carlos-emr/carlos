@@ -489,7 +489,7 @@ public class Contact2Action extends ActionSupport {
             return NONE;
         }
         String postMethod = request.getParameter("postMethod");
-        return "ajax".equalsIgnoreCase(postMethod) ? postMethod : null;
+        return "ajax".equalsIgnoreCase(postMethod) ? "ajax" : null;
     }
 
     private static void deleteContactAssociations(List<DemographicContact> removals) {
@@ -543,7 +543,7 @@ public class Contact2Action extends ActionSupport {
             ContactFields fields = contactFields(field, contactId, existing);
             // The form resubmits retained rows. The locked owner row is authoritative for
             // determining whether the linked patient's information is being used or changed.
-            if (existing != null && fields.matches(existing)) continue;
+            if (existing != null && !existing.isDeleted() && fields.matches(existing)) continue;
 
             int type = effectiveContactType(field, existing);
             if (existing == null) requireNewContactType(category, type);
