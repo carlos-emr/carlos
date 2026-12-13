@@ -2456,15 +2456,16 @@ public class RxUtil {
     }
 
     private static ExactAmount exactDispenseTotal(ExactAmount maximumDose, BigDecimal days, String frequency) {
-        PeriodicFrequency period = periodicFrequency(frequency);
+        String code = Objects.toString(frequency, "").strip();
+        PeriodicFrequency period = periodicFrequency(code);
         // Weekly and monthly schedules start with a complete administration. A seven-day
         // course at one drop per eye every fourteen days still needs both drops on day one.
         // Keep the dose itself exact through summation of all taper steps.
         BigDecimal administrations = period == null
-                ? days.multiply(BigDecimal.valueOf(findNPerDay(frequency)))
+                ? days.multiply(BigDecimal.valueOf(findNPerDay(code)))
                 : days.multiply(BigDecimal.valueOf(period.doses()))
                         .divide(BigDecimal.valueOf(period.days()), 0, RoundingMode.CEILING);
-        if (frequency.matches("(?i)Q(?:1|2|4|6|8|12)H")) {
+        if (code.matches("(?i)Q(?:1|2|4|6|8|12)H")) {
             administrations = administrations.setScale(0, RoundingMode.CEILING);
         }
         return new ExactAmount(maximumDose.numerator().multiply(administrations), maximumDose.denominator());
