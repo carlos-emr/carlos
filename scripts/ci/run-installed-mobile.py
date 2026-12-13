@@ -7,7 +7,6 @@ import base64
 import datetime
 import hashlib
 import hmac
-import http.client
 import http.server
 import json
 import os
@@ -21,6 +20,13 @@ import zoneinfo
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.request import (
+    HTTPErrorProcessor,
+    HTTPSHandler,
+    ProxyHandler,
+    Request,
+    build_opener,
+)
 from xml.sax.saxutils import escape
 
 import release_verification as gate
@@ -30,17 +36,31 @@ from defusedxml import ElementTree
 from playwright.sync_api import sync_playwright
 
 
+class ClinicResponse(HTTPErrorProcessor):
+    """Inspect the original response, including redirects and expected error statuses."""
+
+    def https_response(self, request, response):
+        return response
+
+
+def post_to_clinic(url, tls, body, headers):
+    """Use one fresh HTTPS connection, trust only the clinic CA and never forward the POST."""
+    target = urlsplit(url)
+    if target.scheme != "https" or target.hostname not in ("localhost", "127.0.0.1"):
+        raise ValueError("A loopback HTTPS endpoint is required")
+    context = ssl.create_default_context(
+        cafile=os.environ.get("MOBILE_TEST_CA_FILE", tls / "test.pem")
+    )
+    opener = build_opener(
+        ProxyHandler({}), HTTPSHandler(context=context), ClinicResponse()
+    )
+    return opener.open(
+        Request(url, data=body, headers=headers, method="POST"), timeout=60
+    )
+
+
 def book_fixture_visit(base, tls, booking_id, password, start):
     """Use the existing SOAP scheduling integration on the synthetic loopback clinic."""
-    target = urlsplit(base)
-    conn = http.client.HTTPSConnection(
-        target.hostname,
-        target.port,
-        context=ssl.create_default_context(
-            cafile=os.environ.get("MOBILE_TEST_CA_FILE", tls / "test.pem")
-        ),
-        timeout=60,
-    )
     end = start + datetime.timedelta(minutes=15)
     message = f"""<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
         xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
@@ -57,14 +77,12 @@ def book_fixture_visit(base, tls, booking_id, password, start):
         <providerNo>999998</providerNo><reason/><resources/><status>t</status>
         <style/><type/>
         </arg0></ws:addAppointment></s:Body></s:Envelope>"""
-    try:
-        conn.request(
-            "POST",
-            target.path + "/ws/ScheduleService",
-            message.encode(),
-            {"Content-Type": "text/xml; charset=utf-8", "SOAPAction": '""'},
-        )
-        response = conn.getresponse()
+    with post_to_clinic(
+        base + "/ws/ScheduleService",
+        tls,
+        message.encode(),
+        {"Content-Type": "text/xml; charset=utf-8", "SOAPAction": '""'},
+    ) as response:
         assert response.status == 200
         result = ElementTree.fromstring(response.read(65536))
         assert (
@@ -75,8 +93,6 @@ def book_fixture_visit(base, tls, booking_id, password, start):
             )
             > 0
         )
-    finally:
-        conn.close()
 
 
 def run(args):
@@ -204,8 +220,10 @@ def run(args):
         gate.require_locked_chromium({version})
         checks["locked-chromium"] = True
 
-        def tab(context=None):
-            context = context or browser.new_context(ignore_https_errors=True)
+        def tab(context=None, locale="en-CA"):
+            context = context or browser.new_context(
+                ignore_https_errors=True, locale=locale
+            )
             p = context.new_page()
             p.set_default_timeout(90000)
             p.on(
@@ -250,6 +268,8 @@ def run(args):
         login(admin)
         admin.goto(base + "/admin/mobile")
         status(admin, "admin")
+        assert admin.locator("html").get_attribute("lang") == "en"
+        assert admin.locator("#mobile-issuance").inner_text() == "Issuance is enabled."
 
         def enrol(admin):
             admin.locator("[name=login]").fill("128")
@@ -268,11 +288,14 @@ def run(args):
             "input => input.validity.patternMismatch && !input.reportValidity()"
         )
         enrol(admin)
+        assert admin.locator("#mobile-registration").inner_text() == (
+            "The client is registered and enabled."
+        )
         assert (
             admin.get_by_role("button", name="Revoke device " + jkt[:12]).count() == 1
         )
         admin.context.close()
-        p = tab()
+        p = tab(locale="fr-CA")
         verifier = secrets.token_urlsafe(40)
         state = secrets.token_urlsafe(24)
         common = {"client_id": "carlos-mobileapp", "redirect_uri": redirect}
@@ -324,6 +347,12 @@ def run(args):
         assert first_id and second_id and first_id != second_id
         login(p)
         assert p.locator("[value=approve]").is_visible()
+        assert p.locator("html").get_attribute("lang") == "fr"
+        assert p.locator("[value=approve]").inner_text() == "Approuver"
+        assert p.locator("[value=deny]").inner_text() == "Refuser"
+        assert sorted(p.locator("main li").all_text_contents()) == sorted(
+            auth["scope"].split()
+        )
         assert p.locator("[name=request]").input_value() == first_id
         checks["initiating-tab"] = True
         checks["facility-mode"] = True
@@ -353,30 +382,17 @@ def run(args):
         # Independent HTTPS connections exercise actual database serialization.
         # The harness accepts a self-signed certificate only on the disposable loopback clinic.
         def exchange(_):
-            target = urlsplit(url)
-            conn = http.client.HTTPSConnection(
-                target.hostname,
-                target.port,
-                context=ssl.create_default_context(
-                    cafile=os.environ.get("MOBILE_TEST_CA_FILE", tls / "test.pem")
-                ),
-                timeout=60,
-            )
-            try:
-                conn.request(
-                    "POST",
-                    target.path,
-                    urlencode(form),
-                    {
-                        "Content-Type": "application/x-www-form-urlencoded",
-                        "DPoP": proof(url, "POST"),
-                    },
-                )
-                result = conn.getresponse()
+            with post_to_clinic(
+                url,
+                tls,
+                urlencode(form).encode(),
+                {
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "DPoP": proof(url, "POST"),
+                },
+            ) as result:
                 assert "no-store" in result.getheader("Cache-Control")
                 return result.status, json.loads(result.read())
-            finally:
-                conn.close()
 
         with ThreadPoolExecutor(2) as pool:
             exchanges = list(pool.map(exchange, range(2)))
@@ -411,13 +427,24 @@ def run(args):
             if expected == 200:
                 return r.json()
 
-        assert set(call("/me", 200)) == {
-            "facility",
-            "displayName",
-            "timeZone",
-            "features",
-            "expiresAt",
-        }
+        def verified_clinic():
+            profile = call("/me", 200)
+            assert set(profile) == {
+                "facility",
+                "displayName",
+                "timeZone",
+                "features",
+                "expiresAt",
+            }
+            for field in ("displayName", "facility"):
+                assert isinstance(profile[field], str) and profile[field].strip()
+            assert profile["features"] == auth["scope"].split()
+            assert profile["timeZone"] == "America/Toronto"
+            expiry = datetime.datetime.fromisoformat(profile["expiresAt"])
+            assert expiry > datetime.datetime.now(datetime.UTC)
+            return zoneinfo.ZoneInfo(profile["timeZone"])
+
+        clinic = verified_clinic()
         assert (
             p.request.post(url, form=form, headers={"DPoP": proof(url, "POST")}).status
             == 400
@@ -436,7 +463,6 @@ def run(args):
             and p.request.get(u, headers=h).status == 401
         )
         checks["exchange-and-proof"] = True
-        clinic = zoneinfo.ZoneInfo("America/Toronto")
         today = datetime.datetime.now(clinic).date()
 
         def when(delta=0):
@@ -522,7 +548,7 @@ def run(args):
             assert call(when(2), 503)["error"] == "facility_mapping_unavailable"
             assert call(when(3), 503)["error"] == "status_mapping_unavailable"
             assert call(when(-3), 503)["error"] == "status_mapping_unavailable"
-            assert "schedule.read" in call("/me", 200)["features"]
+            verified_clinic()
             assert call(when(4), 200)["items"] == []
             # This fixture write uses a separate synthetic SOAP integration account.
             # The mobile grant only reads the day before and after the booking.
@@ -585,6 +611,7 @@ def run(args):
             resp = p.request.post(url, form=form, headers={"DPoP": proof(url, "POST")})
             assert resp.status == 200
             token = resp.json()["access_token"]
+            verified_clinic()
             if "schedule.read" not in scopes:
                 call(when(), 403)
             else:
@@ -598,7 +625,6 @@ def run(args):
                     call("/patients/" + patient + "/appointments", 403)
             if "patient.basic.read" not in scopes:
                 call("/logout", 204, "POST")
-        call("/me", 200)
         checks["scope-narrowing"] = True
         p.goto(base + "/admin/mobile")
         device = p.locator("section").filter(has_text=jkt)
@@ -609,6 +635,9 @@ def run(args):
         p.locator("[value=client]").click()
         assert jkt not in p.locator("body").inner_text()
         assert p.locator("[name=login]").is_visible()
+        assert (
+            p.locator("#mobile-registration").inner_text() == "Le client est désactivé."
+        )
         checks["withdrawal"] = True
         if failed_pages:
             print("Unexpected navigation status", sorted(failed_pages), flush=True)

@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.utility.DtoFormatUtils;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
@@ -33,7 +34,8 @@ class MobileIdentity {
 
     LoggedInInfo resolve(MobileDao.Device device, String ip) {
         var login = logins.find(device.login());
-        if (!AccountLivenessResolver.isSecurityLive(login) || !device.provider().equals(login.getProviderNo())) {
+        if (!AccountLivenessResolver.isSecurityLive(login) || !device.provider().equals(login.getProviderNo())
+                || !MfaManager.isOscarMfaEnabled() || !login.isUsingMfa() || login.isMfaRegistrationNeeded()) {
             throw new MobileError(401, "invalid_token");
         }
         var provider = providers.getProvider(device.provider());

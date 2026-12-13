@@ -24,19 +24,19 @@ import java.util.Set;
 import static io.github.carlos_emr.carlos.mobile.MobileSettings.CLIENT;
 
 /** Write transactions return only after code, token or invalidation and required audit have committed. */
-@Service
+@Service("mobileGrants")
 @Transactional(isolation = Isolation.READ_COMMITTED)
-public class MobileGrants {
+public class MobileGrantsService {
     private final MobileDao dao;
     private final MobileClients clients;
     private final MobileConsents consents;
     private final MobileAuthorizations authorizations;
     private final MobileIdentity identity;
-    private final MobileAdministration administration;
+    private final MobileAdministrationService administration;
 
     /** Combines the persistent Spring adapters with live CARLOS identity and withdrawal checks. */
-    public MobileGrants(MobileDao dao, MobileClients clients, MobileConsents consents,
-                         MobileAuthorizations authorizations, MobileIdentity identity, MobileAdministration administration) {
+    public MobileGrantsService(MobileDao dao, MobileClients clients, MobileConsents consents,
+                         MobileAuthorizations authorizations, MobileIdentity identity, MobileAdministrationService administration) {
         this.dao = dao;
         this.clients = clients;
         this.consents = consents;
@@ -109,7 +109,7 @@ public class MobileGrants {
      */
     public Decision decide(String id, MobileSettings.Config config, LoggedInInfo staff, boolean approve) {
         var flow = pending(id, config);
-        if (!approve || !MobileIdentity.matches(flow.device(), staff)) {
+        if (!approve || !MobileIdentity.matches(flow.device(), staff) || !MobileBrowser.verified(staff)) {
             dao.remove(id);
             audit(staff, "denied", id);
             return new Decision(flow.state(), Set.of(), null);
@@ -197,6 +197,17 @@ public class MobileGrants {
             return null;
         }
         return new Access(actor, grant, identity.allowed(actor, grant.getAuthorizedScopes()));
+    }
+
+    /**
+     * Final authorization boundary after the clinical snapshot and its independent audit.
+     * A fresh committed read checks the same grant and assignment without holding a lock
+     * across clinical work, audit delivery or response I/O.
+     */
+    public void confirmRead(Access access) {
+        var grant = access.grant();
+        var current = authorizations.findByToken(grant.getAccessToken().getToken().getTokenValue(), OAuth2TokenType.ACCESS_TOKEN);
+        if (current == null || !grant.getId().equals(current.getId())) throw new MobileError(401, "invalid_token");
     }
 
     private static void audit(LoggedInInfo actor, String action, String id) {

@@ -75,12 +75,14 @@ class MobileClients implements RegisteredClientRepository {
         var row = dao.client();
         if (row == null || !row.enabled()) return null;
         var config = settings.read();
-        if (!config.issuer().equals(row.issuer()) || !config.audience().equals(row.audience())
-                || !config.redirect().equals(row.redirect())
-                || !Arrays.asList(row.scopes().split(" ")).equals(MobileSettings.SCOPES)) {
-            throw new MobileError(503, "registration_mismatch");
-        }
+        if (!matches(row, config)) throw new MobileError(503, "registration_mismatch");
         return registration(config);
+    }
+
+    static boolean matches(MobileDao.Client row, MobileSettings.Config config) {
+        return config.issuer().equals(row.issuer()) && config.audience().equals(row.audience())
+                && config.redirect().equals(row.redirect())
+                && Arrays.asList(row.scopes().split(" ")).equals(MobileSettings.SCOPES);
     }
 }
 

@@ -35,13 +35,13 @@ public class MobileProtocol extends OncePerRequestFilter {
             "code_challenge", "code_challenge_method", "dpop_jkt");
     private static final Set<String> TOKEN = Set.of("client_id", "redirect_uri", "code", "grant_type", "code_verifier");
     private final MobileSettings settings;
-    private final MobileGrants grants;
+    private final MobileGrantsService grants;
 
-    private final MobileClinical clinical;
+    private final MobileClinicalService clinical;
     private final CdsImportMaintenanceFilter maintenance = new CdsImportMaintenanceFilter();
 
     /** Handles the isolated mobile protocol routes using the clinic configuration and current grant policy. */
-    public MobileProtocol(MobileSettings settings, MobileGrants grants, MobileClinical clinical) {
+    public MobileProtocol(MobileSettings settings, MobileGrantsService grants, MobileClinicalService clinical) {
         this.clinical = clinical;
         this.settings = settings;
         this.grants = grants;
@@ -60,7 +60,11 @@ public class MobileProtocol extends OncePerRequestFilter {
             var config = settings.read();
             config.requireContext(request.getContextPath());
             if (!request.isSecure()) throw new MobileError(400, "https_required");
+            // Servlet parameter parsing can otherwise consume an unbounded HTTP/2 form
+            // without a Content-Length. Require a declared length before any form lookup.
             if (request.getContentLengthLong() > 4096 || request.getHeader("Transfer-Encoding") != null
+                    || "POST".equals(request.getMethod()) && request.getContentLengthLong() < 0
+                    && ("/oauth2/token".equals(path) || formEncoded(request.getContentType()))
                     || request.getQueryString() != null && request.getQueryString().length() > 4096) {
                 throw new MobileError(400, "invalid_request");
             }
@@ -120,7 +124,7 @@ public class MobileProtocol extends OncePerRequestFilter {
         }
         if (get && "/oauth2/authorize".equals(path)) {
             var parameters = params(req, AUTH);
-            MobileGrants.checkClient(config, parameters);
+            MobileGrantsService.checkClient(config, parameters);
             String state = parameters.get("state");
             if (!MobileRedirect.validState(state)) throw new MobileError(400, "invalid_request");
             // The staff consent page is unavailable during import maintenance. Use
@@ -168,6 +172,13 @@ public class MobileProtocol extends OncePerRequestFilter {
             res.setStatus(204);
             return null;
         }
+        Object result = read(req, res, path, config, access);
+        grants.confirmRead(access);
+        return result;
+    }
+
+    private Object read(HttpServletRequest req, HttpServletResponse res, String path, MobileSettings.Config config,
+                        MobileGrantsService.Access access) {
         var actor = access.actor();
         LoggedInInfo.setLoggedInInfoIntoRequest(req, actor);
         if ("/mobile/v1/me".equals(path)) {

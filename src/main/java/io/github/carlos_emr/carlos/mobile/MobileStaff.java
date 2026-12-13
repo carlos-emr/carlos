@@ -35,11 +35,11 @@ import java.util.Set;
 @Component("mobileStaff")
 public class MobileStaff extends OncePerRequestFilter {
     private final MobileSettings settings;
-    private final MobileGrants grants;
-    private final MobileAdministration admin;
+    private final MobileGrantsService grants;
+    private final MobileAdministrationService admin;
 
     /** Connects the staff-only consent and administration pages to their transactional services. */
-    public MobileStaff(MobileSettings settings, MobileGrants grants, MobileAdministration admin) {
+    public MobileStaff(MobileSettings settings, MobileGrantsService grants, MobileAdministrationService admin) {
         this.settings = settings;
         this.grants = grants;
         this.admin = admin;
@@ -73,16 +73,24 @@ public class MobileStaff extends OncePerRequestFilter {
         } catch (MobileError failure) {
             res.setStatus(failure.status);
             String message = "invalid_assignment".equals(failure.code)
-                    ? "Check the login, provider and active facility membership, then retry enrolment."
+                    ? message(req, "mobile.admin.msgInvalid")
                     : failure.code;
             res.getWriter().write(SafeEncode.forHtmlContent(message));
         } catch (DuplicateKeyException duplicate) {
             res.setStatus(409);
-            res.getWriter().write("Device already enrolled. Revoke the old assignment first.");
+            res.getWriter().write(SafeEncode.forHtmlContent(message(req, "mobile.admin.msgDuplicate")));
         } catch (RuntimeException failure) {
             LogManager.getLogger(MobileStaff.class).error("Mobile staff operation failed ({})", failure.getClass().getName());
             res.setStatus(503);
-            res.getWriter().write("Mobile service unavailable. Check configuration, storage and audit.");
+            res.getWriter().write(SafeEncode.forHtmlContent(message(req, "mobile.admin.msgUnavailable")));
+        }
+    }
+
+    private static String message(HttpServletRequest request, String key) {
+        try {
+            return java.util.ResourceBundle.getBundle("oscarResources", request.getLocale()).getString(key);
+        } catch (java.util.MissingResourceException missing) {
+            return java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH).getString(key);
         }
     }
 
@@ -122,7 +130,7 @@ public class MobileStaff extends OncePerRequestFilter {
         String id = MobileBrowser.handle(req, "request");
         if (id == null) throw new MobileError(400, "invalid_request");
         var flow = grants.pending(id, config);
-        boolean same = MobileIdentity.matches(flow.device(), staff);
+        boolean same = MobileIdentity.matches(flow.device(), staff) && MobileBrowser.verified(staff);
         String displayName = same ? MobileIdentity.displayName(staff) : null;
         if (!post && displayName != null) {
             // Chromium applies this form's policy to the POST's 303 destination as well.
@@ -173,7 +181,11 @@ public class MobileStaff extends OncePerRequestFilter {
             res.setHeader("Location", ContainerRequestPath.localPath(req, "/admin/mobile"));
             return false;
         }
-        var rows = admin.list(staff).stream().map(row -> {
+        var dashboard = admin.dashboard(staff, req.getContextPath());
+        req.setAttribute("mobileRegistration", dashboard.registration().name());
+        req.setAttribute("mobileIssuance", dashboard.issuance());
+        req.setAttribute("mobileEnrolment", dashboard.enrolmentAllowed());
+        var rows = dashboard.rows().stream().map(row -> {
             Map<String, Object> fields = new LinkedHashMap<>();
             fields.put("login", row.login());
             fields.put("provider", row.provider());

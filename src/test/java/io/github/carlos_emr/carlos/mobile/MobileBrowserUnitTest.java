@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
@@ -92,7 +93,7 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnOriginalStateViaTheLocalDenialPage_whenStaffHaveNoFacility() throws Exception {
         var settings = mock(MobileSettings.class);
-        var grants = mock(MobileGrants.class);
+        var grants = mock(MobileGrantsService.class);
         var config = new MobileSettings.Config("https://clinic.example", "https://app.example/callback",
                 ZoneId.of("America/Toronto"), true, false);
         var request = new MockHttpServletRequest("POST", "/login");
@@ -102,7 +103,7 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         request.setParameter("mobileRequest", id);
         var staff = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
         when(settings.read()).thenReturn(config);
-        when(grants.decide(id, config, staff, false)).thenReturn(new MobileGrants.Decision("state-A", Set.of(), null));
+        when(grants.decide(id, config, staff, false)).thenReturn(new MobileGrantsService.Decision("state-A", Set.of(), null));
         new MobileStaff(settings, grants, null).denyMissingFacility(request, response, staff);
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mobile/denied.jsp");
         assertThat(request.getAttribute("mobileDeniedReturn")).isEqualTo(
@@ -171,16 +172,32 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         when(providers.getProvider("771")).thenReturn(provider);
         when(facilities.find(5)).thenReturn(facility);
         when(providers.getFacilityIds("771")).thenReturn(List.of(5));
-        var actor = identity.resolve(device, "127.0.0.1");
-        assertThat(MobileIdentity.matches(device, actor)).isTrue();
-        assertThat(identity.allowed(actor, Set.copyOf(MobileSettings.SCOPES))).containsExactly("profile.read");
-        when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)).thenReturn(true);
-        assertThat(identity.allowed(actor, Set.copyOf(MobileSettings.SCOPES))).containsExactlyInAnyOrder("profile.read", "schedule.read");
-        when(providers.getFacilityIds("771")).thenReturn(List.of(6));
-        assertThat(assertThrows(MobileError.class, () -> identity.resolve(device, "127.0.0.1")).status).isEqualTo(401);
-        when(providers.getFacilityIds("771")).thenReturn(List.of(5));
-        login.setProviderNo("772");
-        assertThrows(MobileError.class, () -> identity.resolve(device, "127.0.0.1"));
+        try (var mfa = org.mockito.Mockito.mockStatic(MfaManager.class)) {
+            login.setUsingMfa(true);
+            assertThrows(MobileError.class, () -> identity.resolve(device, "127.0.0.1"));
+            mfa.when(MfaManager::isOscarMfaEnabled).thenReturn(true);
+            assertThrows(MobileError.class, () -> identity.resolve(device, "127.0.0.1"));
+            login.setMfaSecret("synthetic");
+            login.setUsingMfa(false);
+            assertThrows(MobileError.class, () -> identity.resolve(device, "127.0.0.1"));
+            login.setUsingMfa(true);
+            var actor = identity.resolve(device, "127.0.0.1");
+            assertThat(MobileIdentity.matches(device, actor)).isTrue();
+            actor.setSession(new MockHttpSession());
+            assertThat(MobileBrowser.verified(actor)).isFalse();
+            MobileBrowser.recordMfa(actor.getSession(), 18);
+            assertThat(MobileBrowser.verified(actor)).isFalse();
+            MobileBrowser.recordMfa(actor.getSession(), 17);
+            assertThat(MobileBrowser.verified(actor)).isTrue();
+            assertThat(identity.allowed(actor, Set.copyOf(MobileSettings.SCOPES))).containsExactly("profile.read");
+            when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)).thenReturn(true);
+            assertThat(identity.allowed(actor, Set.copyOf(MobileSettings.SCOPES))).containsExactlyInAnyOrder("profile.read", "schedule.read");
+            when(providers.getFacilityIds("771")).thenReturn(List.of(6));
+            assertThat(assertThrows(MobileError.class, () -> identity.resolve(device, "127.0.0.1")).status).isEqualTo(401);
+            when(providers.getFacilityIds("771")).thenReturn(List.of(5));
+            login.setProviderNo("772");
+            assertThrows(MobileError.class, () -> identity.resolve(device, "127.0.0.1"));
+        }
     }
 
     @Test

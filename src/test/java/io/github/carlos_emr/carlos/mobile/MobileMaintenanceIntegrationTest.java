@@ -110,17 +110,17 @@ public class MobileMaintenanceIntegrationTest {
         actor.setLoggedInProvider(provider);
         when(identity.resolve(any(), any())).thenReturn(actor);
         when(identity.allowed(any(), any())).thenReturn(Set.of("schedule.read"));
-        var target = new MobileGrants(dao, clients, new MobileConsents(dao),
+        var target = new MobileGrantsService(dao, clients, new MobileConsents(dao),
                 new MobileAuthorizations(dao, clients, settings), identity,
-                new MobileAdministration(dao, clients, identity, settings, tx));
+                new MobileAdministrationService(dao, clients, identity, settings, tx));
         try (var context = new AnnotationConfigApplicationContext()) {
             context.register(Transactions.class);
             context.registerBean("transactionManager", DataSourceTransactionManager.class, () -> tx);
-            context.registerBean(MobileGrants.class, () -> target);
+            context.registerBean(MobileGrantsService.class, () -> target);
             context.refresh();
-            var grants = context.getBean(MobileGrants.class);
+            var grants = context.getBean(MobileGrantsService.class);
             assertThat(org.springframework.aop.support.AopUtils.isAopProxy(grants)).isTrue();
-            var clinical = mock(MobileClinical.class);
+            var clinical = mock(MobileClinicalService.class);
             var filter = new MobileProtocol(settings, grants, clinical);
             var hold = mock(CdsImportMaintenanceService.class);
             when(hold.isClinicalAccessBlocked()).thenReturn(true);

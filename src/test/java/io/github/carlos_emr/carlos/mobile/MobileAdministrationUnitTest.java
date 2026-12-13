@@ -52,7 +52,7 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
         });
         var dao = mock(MobileDao.class);
         when(dao.invalidateRegistration()).thenReturn(1);
-        var service = new MobileAdministration(dao, null, null, new MobileSettings(new Properties()), manager);
+        var service = new MobileAdministrationService(dao, null, null, new MobileSettings(new Properties()), manager);
 
         assertThrows(SecurityException.class, service::reconcile);
 
@@ -69,7 +69,7 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
         var manager = mock(PlatformTransactionManager.class);
         when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         var dao = mock(MobileDao.class);
-        var service = new MobileAdministration(dao, null, null, settings, manager);
+        var service = new MobileAdministrationService(dao, null, null, settings, manager);
         Files.createDirectory(settings.marker());
         assertThrows(java.io.IOException.class, service::reconcile);
         verify(dao).invalidateRegistration();
@@ -86,10 +86,10 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
         Files.writeString(settings.marker(), "active");
         when(dao.invalidateRegistration()).thenThrow(new DataAccessResourceFailureException("offline"))
                 .thenReturn(1).thenReturn(0);
-        var first = new MobileAdministration(dao, null, null, settings, manager);
+        var first = new MobileAdministrationService(dao, null, null, settings, manager);
         assertThrows(DataAccessResourceFailureException.class, first::reconcile);
         assertThat(Files.exists(settings.marker())).isFalse();
-        var restarted = new MobileAdministration(dao, null, null, new MobileSettings(properties), manager);
+        var restarted = new MobileAdministrationService(dao, null, null, new MobileSettings(properties), manager);
         restarted.reconcile();
         restarted.reconcile();
         verify(dao, times(3)).invalidateRegistration();
@@ -108,7 +108,7 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
         when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
         var dao = mock(MobileDao.class);
         var settings = new MobileSettings(properties);
-        var admin = new MobileAdministration(dao, null, null, settings, manager);
+        var admin = new MobileAdministrationService(dao, null, null, settings, manager);
         Files.createFile(settings.marker());
         var outage = new DataAccessResourceFailureException("synthetic storage outage");
         when(dao.invalidateRegistration()).thenThrow(outage).thenThrow(outage).thenReturn(1);
@@ -135,7 +135,7 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
         when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
         var dao = mock(MobileDao.class);
         var settings = new MobileSettings(properties);
-        var admin = new MobileAdministration(dao, null, null, settings, manager);
+        var admin = new MobileAdministrationService(dao, null, null, settings, manager);
         Files.writeString(settings.marker(), "active");
         Files.writeString(settings.witness(), "active");
         Path old = Files.move(settings.marker(), root.resolve("offline"));
@@ -148,7 +148,7 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
         Files.move(old, settings.marker());
         properties.setProperty("mobile.enabled", "true");
         var fresh = new MobileSettings(properties);
-        var restart = new MobileAdministration(dao, null, null, fresh, manager);
+        var restart = new MobileAdministrationService(dao, null, null, fresh, manager);
         assertThrows(DataAccessResourceFailureException.class, restart::reconcile);
         assertThat(assertThrows(MobileError.class, fresh::read).code).isEqualTo("activation_incomplete");
         restart.reconcile();
@@ -170,7 +170,7 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
         Files.writeString(settings.witness(), "active");
         var manager = mock(PlatformTransactionManager.class);
         var dao = mock(MobileDao.class);
-        var admin = new MobileAdministration(dao, null, null, settings, manager);
+        var admin = new MobileAdministrationService(dao, null, null, settings, manager);
         for (String value : java.util.List.of("true ", " TRUE", "TrUe")) {
             properties.setProperty("mobile.enabled", value);
             admin.reconcile();
@@ -227,7 +227,7 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
         assertThat(Files.readString(settings.witness())).isEqualTo("active");
         var dao = mock(MobileDao.class);
         var manager = mock(PlatformTransactionManager.class);
-        var admin = new MobileAdministration(dao, null, null, settings, manager);
+        var admin = new MobileAdministrationService(dao, null, null, settings, manager);
         admin.reconcile();
         assertThat(settings.read().issuer()).isEqualTo("https://clinic.example");
         org.mockito.Mockito.verifyNoInteractions(dao);
@@ -271,7 +271,7 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
         var actor = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
         var clients = mock(MobileClients.class);
         var dao = mock(MobileDao.class);
-        var admin = new MobileAdministration(dao, clients, identity, settings, mock(PlatformTransactionManager.class));
+        var admin = new MobileAdministrationService(dao, clients, identity, settings, mock(PlatformTransactionManager.class));
         var registration = MobileClients.registration(settings.read());
         when(clients.findById(MobileSettings.CLIENT)).thenReturn(registration);
         when(identity.resolve(any(), any())).thenThrow(new MobileError(401, "invalid_token"))
@@ -303,7 +303,7 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
             return java.util.List.of(new MobileDao.Event("test", "system", "login", "digest", null, 1, null));
         });
         try {
-            new MobileAdministration(dao, null, null, settings, manager).maintain();
+            new MobileAdministrationService(dao, null, null, settings, manager).maintain();
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
         } finally {
             Thread.interrupted();

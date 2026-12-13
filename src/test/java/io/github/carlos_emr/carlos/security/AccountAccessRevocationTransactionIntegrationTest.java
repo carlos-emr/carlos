@@ -14,7 +14,7 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
 import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
-import io.github.carlos_emr.carlos.mobile.MobileAdministration;
+import io.github.carlos_emr.carlos.mobile.MobileAdministrationService;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.SoapTokenService;
@@ -163,7 +163,7 @@ class AccountAccessRevocationTransactionIntegrationTest extends CarlosTestBase {
         Integer loginId = persistLogin("txmobileuser", "FAKE-mobile-secret");
         Integer other = persistLogin("txseconduser", "FAKE-second-secret");
         persistGrants();
-        MobileAdministration mobile = mock(MobileAdministration.class);
+        MobileAdministrationService mobile = mock(MobileAdministrationService.class);
         service.setMobileAdministration(mobile);
         org.mockito.Mockito.doThrow(new IllegalStateException("synthetic mobile storage failure"))
                 .when(mobile).withdrawLogin(loginId);

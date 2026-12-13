@@ -12,7 +12,7 @@ import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.mobile.MobileAdministration;
+import io.github.carlos_emr.carlos.mobile.MobileAdministrationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import io.github.carlos_emr.carlos.login.PendingMfaChallengeCache;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
@@ -82,12 +82,12 @@ public class AccountAccessRevocationService {
     private final SecurityArchiveDao securityArchives;
     private final CasemgmtNoteLockDao noteLocks;
 
-    private MobileAdministration mobile;
+    private MobileAdministrationService mobile;
 
     // Preserve the published constructor for legacy callers. The Spring-managed
     // service always requires the mobile revocation participant, even when disabled.
     @Autowired
-    void setMobileAdministration(MobileAdministration mobile) {
+    void setMobileAdministration(MobileAdministrationService mobile) {
         this.mobile = Objects.requireNonNull(mobile);
     }
 

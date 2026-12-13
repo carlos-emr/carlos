@@ -39,7 +39,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
     private final Properties properties = new Properties();
     private final MockHttpServletRequest request = new MockHttpServletRequest();
 
-    private final MobileGrants registration = mock(MobileGrants.class);
+    private final MobileGrantsService registration = mock(MobileGrantsService.class);
 
     private MockHttpServletResponse invoke(String path) throws Exception {
         request.setMethod("GET");
@@ -54,6 +54,30 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(request.getSession(false)).isNull();
         return response;
+    }
+
+    @Test
+    void shouldRejectUnboundedFormsBeforeParsing_whenHttp2OmitsTheLength() throws Exception {
+        properties.setProperty("mobile.enabled", "true");
+        properties.setProperty("mobile.issuer", "https://clinic.example");
+        properties.setProperty("mobile.redirect", "https://app.example/return");
+        properties.setProperty("mobile.zone", "America/Toronto");
+        var settings = new MobileSettings(properties);
+        settings.initialized();
+        request.setSecure(true);
+        request.setMethod("POST");
+        request.setProtocol("HTTP/2.0");
+        request.setContentType("application/x-www-form-urlencoded");
+        for (String path : java.util.List.of("/oauth2/token", "/mobile/v1/logout")) {
+            request.setServletPath(path);
+            request.setRequestURI(path);
+            assertThat(request.getContentLengthLong()).isNegative();
+            var response = new MockHttpServletResponse();
+            new MobileProtocol(settings, registration, null).doFilter(request, response, (req, res) -> fail());
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("invalid_request");
+        }
+        org.mockito.Mockito.verifyNoInteractions(registration);
     }
 
     @Test
@@ -76,9 +100,9 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         properties.setProperty("mobile.zone", "America/Toronto");
         var settings = new MobileSettings(properties);
         settings.initialized();
-        var grants = mock(MobileGrants.class);
-        var clinical = mock(MobileClinical.class);
-        var access = new MobileGrants.Access(new LoggedInInfo(), null, Set.of("schedule.read"));
+        var grants = mock(MobileGrantsService.class);
+        var clinical = mock(MobileClinicalService.class);
+        var access = new MobileGrantsService.Access(new LoggedInInfo(), null, Set.of("schedule.read"));
         String token = MobileProof.random();
         when(grants.authenticate(eq(settings.read()), eq(token), any(MobileProof.class), eq(request.getRemoteAddr()), eq(false)))
                 .thenReturn(access);

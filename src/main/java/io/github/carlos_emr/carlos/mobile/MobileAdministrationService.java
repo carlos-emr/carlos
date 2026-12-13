@@ -23,8 +23,8 @@ import java.time.Instant;
 import java.util.List;
 
 /** Controls device enrolment, durable withdrawal and audit delivery for the public mobile client. */
-@Service
-public class MobileAdministration {
+@Service("mobileAdministration")
+public class MobileAdministrationService {
     private final MobileDao dao;
     private final MobileClients clients;
     private final MobileIdentity identity;
@@ -32,7 +32,7 @@ public class MobileAdministration {
     private final TransactionTemplate transactions;
 
     /** Uses the application transaction manager for both startup reconciliation and scheduled maintenance. */
-    public MobileAdministration(MobileDao dao, MobileClients clients, MobileIdentity identity,
+    public MobileAdministrationService(MobileDao dao, MobileClients clients, MobileIdentity identity,
                                 MobileSettings settings, org.springframework.transaction.PlatformTransactionManager tm) {
         this.dao = dao;
         this.clients = clients;
@@ -43,11 +43,34 @@ public class MobileAdministration {
         this.transactions.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
     }
 
-    /** Lists assignments and unexpired grants for a staff member with administrative read access. */
-    @Transactional
-    public List<MobileDao.Listing> list(LoggedInInfo actor) {
+    enum Registration { Unregistered, Disabled, Registered, Mismatch, Unavailable }
+
+    record Dashboard(Registration registration, boolean issuance, List<MobileDao.Listing> rows) {
+        boolean enrolmentAllowed() {
+            return issuance && registration != Registration.Mismatch && registration != Registration.Unavailable;
+        }
+    }
+
+    /** Read the registration and the list together, even when withdrawal is the only available action. */
+    @Transactional(readOnly = true)
+    public Dashboard dashboard(LoggedInInfo actor, String contextPath) {
         identity.admin(actor, "r");
-        return dao.list(now());
+        var client = dao.client();
+        var rows = dao.list(now());
+        MobileSettings.Config config;
+        try {
+            config = settings.read();
+            config.requireContext(contextPath);
+        } catch (MobileError invalid) {
+            // Preserve administrative access for withdrawal during a configuration or activation incident.
+            return new Dashboard(Registration.Unavailable, false, rows);
+        }
+        Registration state;
+        if (client == null) state = Registration.Unregistered;
+        else if (!client.enabled()) state = Registration.Disabled;
+        else if (!MobileClients.matches(client, config)) state = Registration.Mismatch;
+        else state = Registration.Registered;
+        return new Dashboard(state, config.issuance(), rows);
     }
 
     /**

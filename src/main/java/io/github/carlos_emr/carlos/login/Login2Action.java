@@ -780,7 +780,7 @@ public final class Login2Action extends ActionSupport {
             }
 
             return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType,
-                    ajaxResponse, authStartEpoch);
+                    ajaxResponse, authStartEpoch, false);
 
         }
         // Authentication failure handling.
@@ -1071,7 +1071,7 @@ public final class Login2Action extends ActionSupport {
         // when the OTP was correct but the new secret could not be stored.
         LogAction.addLog(security.getProviderNo(), "login", "mfa_success", "mfa", ip);
         return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType,
-                ajaxResponse, terminalChallenge.authStartEpoch());
+                ajaxResponse, terminalChallenge.authStartEpoch(), true);
     }
 
     /**
@@ -1298,16 +1298,17 @@ public final class Login2Action extends ActionSupport {
      * @param isMobileOptimized whether mobile session flags should be applied
      * @param submitType mobile/full-site submit mode
      * @param ajaxResponse whether to write the final provider JSON response directly
+     * @param mfaVerified whether the staff challenge succeeded in this login
      * @param authStartEpoch revocation epoch captured before password verification
      * @return the result of {@link #populateAuthenticatedSession}
      * @throws IOException if redirecting or writing the response fails
      */
     private String completeAuthenticatedLogin(Security security, String[] strAuth, String ip,
                                               boolean isMobileOptimized, String submitType,
-                                              boolean ajaxResponse, long authStartEpoch) throws IOException {
+                                              boolean ajaxResponse, long authStartEpoch, boolean mfaVerified) throws IOException {
         try {
             return populateAuthenticatedSession(security, strAuth, ip, isMobileOptimized, submitType,
-                    ajaxResponse, authStartEpoch);
+                    ajaxResponse, authStartEpoch, mfaVerified);
         } catch (RuntimeException | IOException failure) {
             if (!signInAudited) {
                 try {
@@ -1347,6 +1348,7 @@ public final class Login2Action extends ActionSupport {
      * @param isMobileOptimized whether mobile session flags should be applied
      * @param submitType mobile/full-site submit mode
      * @param ajaxResponse whether to write the final provider JSON response directly
+     * @param mfaVerified whether the staff challenge succeeded in this login
      * @param authStartEpoch revocation epoch captured before password verification
      * @return Struts result name, {@link #NONE} after redirect, {@code error}, or null for AJAX
      * @throws IOException if redirecting or writing the response fails
@@ -1356,7 +1358,7 @@ public final class Login2Action extends ActionSupport {
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     private String populateAuthenticatedSession(Security security, String[] strAuth, String ip,
                                                 boolean isMobileOptimized, String submitType,
-                                                boolean ajaxResponse, long authStartEpoch) throws IOException {
+                                                boolean ajaxResponse, long authStartEpoch, boolean mfaVerified) throws IOException {
         HttpSession session = rotateStaffSession();
         session.setMaxInactiveInterval(7200);
 
@@ -1470,6 +1472,7 @@ public final class Login2Action extends ActionSupport {
         session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER, provider); // nosemgrep: tainted-session-from-http-request -- provider entity is DAO-loaded after successful authentication
         session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, security); // nosemgrep: tainted-session-from-http-request -- security entity is DAO-loaded after successful authentication
 
+        if (mfaVerified) MobileBrowser.recordMfa(session, security.getId());
         List<Integer> facilityIds = providerDao.getFacilityIds(provider.getProviderNo());
         String mobileRequest = MobileBrowser.current(request);
         mobileLoginCompleted = true;

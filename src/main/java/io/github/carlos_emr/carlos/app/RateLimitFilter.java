@@ -398,7 +398,7 @@ public final class RateLimitFilter implements Filter {
         }
         if (!response.isCommitted()) {
             response.setHeader("Retry-After", String.valueOf(counter.retryAfterSeconds()));
-            if (path.startsWith("/mobile/v1/") || "/oauth2/token".equals(path)) {
+            if (path.startsWith("/mobile/v1/") || "/oauth2/token".equals(path) || "/oauth2/authorize".equals(path)) {
                 String id = java.util.UUID.randomUUID().toString();
                 response.setHeader("Cache-Control", "no-store");
                 response.setHeader("X-Correlation-ID", id);

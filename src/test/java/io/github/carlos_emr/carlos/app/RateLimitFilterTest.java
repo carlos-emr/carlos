@@ -313,6 +313,18 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldPreventCaching_whenMobileAuthorizationIsThrottled() throws Exception {
+            initFilter(true, 1, 60);
+            when(request.getRequestURI()).thenReturn("/carlos/oauth2/authorize");
+            when(request.getServletPath()).thenReturn("/oauth2/authorize");
+            when(response.getWriter()).thenReturn(new java.io.PrintWriter(new java.io.StringWriter()));
+            filter.doFilter(request, response, chain);
+            filter.doFilter(request, response, chain);
+            verify(response).setHeader("Cache-Control", "no-store");
+            verify(response).setStatus(429);
+        }
+
+        @Test
         @DisplayName("should block with 429 when global limit exceeded in enforce mode")
         void shouldBlock429_whenGlobalLimitExceeded() throws Exception {
             initFilter(true, 5, 60); // limit of 5

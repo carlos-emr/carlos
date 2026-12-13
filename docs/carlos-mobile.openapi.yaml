@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: CARLOS Mobile
+  title: CARLOS EMR mobile access
   version: 1.0.0
   description: Synthetic clinic. Use HTTPS. All mobile and exchange responses are no-store. Each protected request
     needs a new ES256 proof with htu, htm, iat, jti and ath. Never send patient identifiers.

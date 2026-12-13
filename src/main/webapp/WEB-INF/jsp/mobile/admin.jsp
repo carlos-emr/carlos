@@ -1,68 +1,102 @@
-<%-- SPDX-License-Identifier: GPL-2.0-or-later --%>
+<%--
+  SPDX-License-Identifier: GPL-2.0-or-later
+  Copyright (C) 2026 CARLOS Contributors
+--%>
+<%--
+  Manage access to CARLOS EMR for the registered mobile client.
+  Display registration and issuance state. Support verified enrolment and withdrawal.
+  MobileStaff supplies mobileRegistration, mobileIssuance, mobileEnrolment and mobileRows as request attributes.
+  @since 2026.08
+--%>
 <%@ page contentType="text/html; charset=UTF-8" session="false" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <!doctype html>
-<html>
+<html lang="${pageContext.request.locale.language}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>CARLOS Mobile administration</title>
+    <title><fmt:message key="mobile.admin.title"/></title>
     <link rel="stylesheet" href="<c:url value='/library/bootstrap/5.3.8/css/bootstrap.min.css'/>">
 </head>
 <body>
 <main class="container py-4">
-    <h1>CARLOS Mobile</h1>
-    <h2>Enrol a device</h2>
-    <p>Verify the clinician and compare the device thumbprint in person.
-        The assignment expires after 90 days. Enrolling enables the registered public client.</p>
-    <form method="post" class="row g-3 mb-5">
-        <label class="col-md-4">Login ID <input class="form-control" name="login" required></label>
-        <label class="col-md-4">Provider number <input class="form-control" name="provider" required></label>
-        <label class="col-md-4">Facility ID <input class="form-control" name="facility" required></label>
-        <label>SHA-256 public key thumbprint (43 unpadded base64url characters)
-            <input class="form-control" name="key" required pattern="[A-Za-z0-9_\-]{43}"
-                   title="Enter exactly 43 unpadded base64url characters. Do not paste a hexadecimal digest.">
-        </label>
-        <label><input type="checkbox" name="verified" value="verified" required> I verified this key</label>
-        <div><button class="btn btn-primary" name="operation" value="enrol">Enrol</button></div>
-    </form>
-    <h2>Device assignments and grants</h2>
+    <h1><fmt:message key="mobile.admin.title"/></h1>
+    <p id="mobile-registration"><fmt:message key="mobile.admin.state${mobileRegistration}"/></p>
+    <p id="mobile-issuance">
+        <c:choose>
+            <c:when test="${mobileIssuance}"><fmt:message key="mobile.admin.msgIssuing"/></c:when>
+            <c:otherwise><fmt:message key="mobile.admin.msgPaused"/></c:otherwise>
+        </c:choose>
+    </p>
+    <c:if test="${mobileEnrolment}">
+        <h2><fmt:message key="mobile.admin.sectionEnrol"/></h2>
+        <p><fmt:message key="mobile.admin.msgVerify"/></p>
+        <fmt:message key="mobile.admin.tooltipKey" var="keyHint"/>
+        <form method="post" class="row g-3 mb-5">
+            <label class="col-md-4"><fmt:message key="mobile.admin.labelLogin"/> <input class="form-control" name="login" required></label>
+            <label class="col-md-4"><fmt:message key="mobile.admin.labelProvider"/> <input class="form-control" name="provider" required></label>
+            <label class="col-md-4"><fmt:message key="mobile.admin.labelFacility"/> <input class="form-control" name="facility" required></label>
+            <label><fmt:message key="mobile.admin.labelKey"/>
+                <input class="form-control" name="key" required pattern="[A-Za-z0-9_\-]{43}"
+                       title="${carlos:forHtmlAttribute(keyHint)}">
+            </label>
+            <label><input type="checkbox" name="verified" value="verified" required> <fmt:message key="mobile.admin.labelVerified"/></label>
+            <div><button class="btn btn-primary" name="operation" value="enrol"><fmt:message key="mobile.admin.btnEnrol"/></button></div>
+        </form>
+    </c:if>
+    <h2><fmt:message key="mobile.admin.sectionAssignments"/></h2>
+    <c:if test="${empty mobileRows}"><p><fmt:message key="mobile.admin.msgEmpty"/></p></c:if>
     <c:forEach items="${mobileRows}" var="row">
         <section class="border-bottom py-3">
-            <p>Login <carlos:encode value="${row.login}"/> / provider <carlos:encode value="${row.provider}"/> /
-                facility <carlos:encode value="${row.facility}"/> / <carlos:encode value="${row.status}"/> / expiry
-                <carlos:encode value="${row.expires}"/></p>
+            <fmt:message key="mobile.admin.status${row.status}" var="deviceStatus"/>
+            <p><fmt:message key="mobile.admin.labelAssignment">
+                <fmt:param value="${carlos:forHtml(row.login)}"/>
+                <fmt:param value="${carlos:forHtml(row.provider)}"/>
+                <fmt:param value="${carlos:forHtml(row.facility)}"/>
+                <fmt:param value="${carlos:forHtml(deviceStatus)}"/>
+                <fmt:param value="${carlos:forHtml(row.expires)}"/>
+            </fmt:message></p>
             <code><carlos:encode value="${row.key}"/></code>
             <form method="post">
                 <input type="hidden" name="ref" value="${carlos:forHtmlAttribute(row.assignment)}">
-                <button class="btn btn-outline-danger my-2" name="operation" value="device">Revoke device
-                    <span class="visually-hidden"><carlos:encode value="${row.deviceReference}"/>
-                        for login <carlos:encode value="${row.login}"/> at facility <carlos:encode value="${row.facility}"/>
-                        <c:if test="${not empty row.grant}">including grant <carlos:encode value="${row.reference}"/></c:if>
+                <button class="btn btn-outline-danger my-2" name="operation" value="device"><fmt:message key="mobile.admin.btnDevice"/>
+                    <span class="visually-hidden">
+                        <fmt:message key="mobile.admin.labelDevice">
+                            <fmt:param value="${carlos:forHtml(row.deviceReference)}"/>
+                            <fmt:param value="${carlos:forHtml(row.login)}"/>
+                            <fmt:param value="${carlos:forHtml(row.facility)}"/>
+                        </fmt:message>
+                        <c:if test="${not empty row.grant}">
+                            <fmt:message key="mobile.admin.labelIncluding">
+                                <fmt:param value="${carlos:forHtml(row.reference)}"/>
+                            </fmt:message>
+                        </c:if>
                     </span>
                 </button>
             </form>
             <c:if test="${not empty row.grant}">
                 <form method="post">
                     <input type="hidden" name="ref" value="${carlos:forHtmlAttribute(row.grant)}">
-                    <p>Grant <code><carlos:encode value="${row.reference}"/></code>
-                        issued <carlos:encode value="${row.issued}"/> /
-                        expires <carlos:encode value="${row.grantExpiry}"/></p>
-                    <p>Scopes <carlos:encode value="${row.scopes}"/></p>
-                    <button class="btn btn-outline-danger" name="operation" value="grant">Revoke grant
+                    <p><fmt:message key="mobile.admin.labelGrant">
+                        <fmt:param value="${carlos:forHtml(row.reference)}"/>
+                        <fmt:param value="${carlos:forHtml(row.issued)}"/>
+                        <fmt:param value="${carlos:forHtml(row.grantExpiry)}"/>
+                    </fmt:message></p>
+                    <p><fmt:message key="mobile.admin.labelScopes"/> <carlos:encode value="${row.scopes}"/></p>
+                    <button class="btn btn-outline-danger" name="operation" value="grant"><fmt:message key="mobile.admin.btnGrant"/>
                         <span class="visually-hidden"><carlos:encode value="${row.reference}"/></span>
                     </button>
                 </form>
             </c:if>
         </section>
     </c:forEach>
-    <h2 class="mt-5">Disable carlos-mobileapp</h2>
-    <p>This removes every assignment and grant for the client.</p>
+    <h2 class="mt-5"><fmt:message key="mobile.admin.sectionDisable"/></h2>
+    <p><fmt:message key="mobile.admin.msgDisable"/></p>
     <form method="post">
-        <button class="btn btn-danger" name="operation" value="client">Revoke client</button>
+        <button class="btn btn-danger" name="operation" value="client"><fmt:message key="mobile.admin.btnClient"/></button>
     </form>
 </main>
 </body>
