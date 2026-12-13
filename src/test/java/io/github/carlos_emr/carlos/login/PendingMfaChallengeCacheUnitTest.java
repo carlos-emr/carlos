@@ -182,11 +182,17 @@ class PendingMfaChallengeCacheUnitTest {
         assertThat(cache.store(challenge())).isNotNull();
         assertThat(cache.store(challenge())).isNull();
         assertThat(cache.store(new PendingMfaChallengeCache.PendingMfaChallenge(
-                12346, "999999", new String[]{"999999", "Test"}, "secret"))).isNotNull();
+                12346, "999998", new String[]{"999998", "Test"}, "secret"))).isNotNull();
         assertThat(cache.consume(first)).isNotNull();
-        assertThat(cache.store(challenge())).isNotNull();
+        String replacement = cache.store(challenge());
+        assertThat(replacement).isNotNull();
+        assertThat(cache.store(challenge())).isNull();
         nanos.addAndGet(TimeUnit.MINUTES.toNanos(5));
-        assertThat(cache.store(challenge())).isNotNull();
+        assertThat(cache.peek(replacement)).isNull();
+        for (int i = 0; i < 3; i++) {
+            assertThat(cache.store(challenge())).isNotNull();
+        }
+        assertThat(cache.store(challenge())).isNull();
     }
 
     private static PendingMfaChallengeCache.PendingMfaChallenge challenge() {

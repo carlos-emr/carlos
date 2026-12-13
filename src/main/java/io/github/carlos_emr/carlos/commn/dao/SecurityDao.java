@@ -38,11 +38,16 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 
 public interface SecurityDao extends AbstractDao<Security> {
 
+    /** A consumed step, a retryable refusal, or an account requiring a new login. */
     enum MfaAttempt { ACCEPTED, INVALID, BLOCKED }
 
     /**
      * Consume the matched step or count an invalid submission (null step) for the
      * current credential version. The account row serializes concurrent challenges.
+     * An accepted step stays consumed even if a later login operation fails.
+     * @param expected credential state used for verification
+     * @param matchedStep matched counter, or null for an invalid code
+     * @return account-wide result committed before login can continue
      */
     MfaAttempt recordMfaAttempt(Security expected, Long matchedStep);
     List<Security> findAllOrderBy(String columnName);

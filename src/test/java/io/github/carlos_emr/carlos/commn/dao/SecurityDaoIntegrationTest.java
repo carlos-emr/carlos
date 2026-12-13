@@ -73,6 +73,9 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
     private PlatformTransactionManager transactionManager;
 
     @Test
+    @Tag("create")
+    @Tag("update")
+    @Tag("delete")
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldSerializeFirstUseAndBackoff_acrossIndependentMfaSessions() throws Exception {
         var transaction = new TransactionTemplate(transactionManager);

@@ -758,6 +758,24 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSkipAccountCounter_whenAnotherRequestAlreadyConsumedTheChallenge() throws Exception {
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        String token = currentPendingMfaToken();
+        when(mfaManager.getMfaSecret(security)).thenAnswer(call -> {
+            PendingMfaChallengeCache.getInstance().consume(token);
+            return "JBSWY3DPEHPK3PXP";
+        });
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            verify(securityDao, never()).recordMfaAttempt(any(), any());
+        }
+    }
+
+    @Test
     void shouldCloseFirstAttempt_whenAnotherSessionExhaustedAccountRetries() throws Exception {
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
@@ -768,6 +786,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             Login2Action action = newAction(null, null, null);
             submitMfaCode(action, "123456");
             assertThat(action.execute()).isEqualTo("error");
+            verify(securityDao).recordMfaAttempt(security, null);
             assertPendingMfaCleared();
         }
     }

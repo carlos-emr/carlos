@@ -965,9 +965,20 @@ public final class Login2Action extends ActionSupport {
         }
 
         SecurityDao.MfaAttempt attempt;
+        PendingMfaChallengeCache.PendingMfaChallenge terminalChallenge;
         try {
             Long step = matchingTotpStep(mfaSecret, this.code);
-            attempt = securityDao.recordMfaAttempt(security, step);
+            // Serialize only submissions for this exact challenge. A duplicate from
+            // the same window must not count against a login that already finished.
+            PendingMfaChallengeCache cache = PendingMfaChallengeCache.getInstance();
+            synchronized (challenge) {
+                if (cache.peek(challengeToken) != challenge) {
+                    response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
+                    return NONE;
+                }
+                attempt = securityDao.recordMfaAttempt(security, step);
+                terminalChallenge = attempt == SecurityDao.MfaAttempt.ACCEPTED ? cache.consume(challengeToken) : null;
+            }
         } catch (InvalidKeyException | RuntimeException e) {
             logger.error("Unable to validate MFA code: providerNo={}, securityId={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(security.getProviderNo()),
@@ -1000,8 +1011,6 @@ public final class Login2Action extends ActionSupport {
             return "mfaHandler";
         }
 
-        PendingMfaChallengeCache.PendingMfaChallenge terminalChallenge =
-                PendingMfaChallengeCache.getInstance().consume(challengeToken);
         if (terminalChallenge == null) {
             logger.info("Rejected MFA verification because pending challenge token was already consumed: providerNo={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(pendingProviderNo), LogSafe.sanitize(ip));
@@ -1128,6 +1137,8 @@ public final class Login2Action extends ActionSupport {
         java.time.Instant now = java.time.Instant.now();
         java.time.Duration timeStep = totpGenerator.getTimeStep();
 
+        // Prefer the current step deterministically. Never retry an identical code
+        // at a different offset after the account has refused the first match.
         for (int offset : new int[]{0, -1, 1}) {
             java.time.Instant candidate = now.plus(timeStep.multipliedBy(offset));
             if (constantTimeEquals(totpGenerator.generateOneTimePasswordString(key, candidate), submittedCode)) {
