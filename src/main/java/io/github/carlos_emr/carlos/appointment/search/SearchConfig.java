@@ -50,7 +50,10 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-import org.apache.commons.codec.binary.Base64;
+import java.security.MessageDigest;
+import java.util.Base64;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -74,7 +77,7 @@ public class SearchConfig {
 
     private int daysToSearchAheadLimit = 10; //Number of days it searches before giving up. ie search for the next 60 days before giving up
     private int numberOfAppointmentOptionsToReturn = 10; //Number of appts that seems like it gives a reasonable choice.
-    private SecretKey secretKey = null;
+    private volatile SecretKey secretKey;
 
 
     private List<AppointmentType> appointmentTypes = null;
@@ -413,7 +416,6 @@ public class SearchConfig {
             Provider provider = Provider.fromXml(providerNode);
             returnClinic.providers.put(provider.getProviderNo(), provider);
         }
-        //returnClinic.secretKey = EncryptionUtils.generateEncryptionKey();
 
         return returnClinic;
     }
@@ -620,6 +622,66 @@ public class SearchConfig {
         this.bookingProviders = bookingProviders;
     }
 
+    /**
+     * Build an isolated booking snapshot. The persisted XML remains readable by the
+     * schedule editor. Deriving a separate token key binds offers to the provider
+     * and exact configuration without storing keys or changing the XML format.
+     *
+     * @param providerNo authenticated provider making the booking request
+     * @param xml stored appointment search configuration
+     * @param encodedKey deployment AES key, Base64 encoded
+     * @return validated configuration ready for issuing and opening booking offers
+     * @throws Exception if the key or configuration is absent or unusable
+     */
+    public static SearchConfig forBooking(String providerNo, byte[] xml, String encodedKey) throws Exception {
+        if (providerNo == null || providerNo.isBlank() || xml == null || xml.length == 0 || encodedKey == null) {
+            throw new IllegalArgumentException("Missing booking configuration");
+        }
+        byte[] key = Base64.getDecoder().decode(encodedKey.trim());
+        if (key.length != 16 && key.length != 24 && key.length != 32) {
+            throw new IllegalArgumentException("Invalid booking key length");
+        }
+        Mac derivation = Mac.getInstance("HmacSHA256");
+        derivation.init(new SecretKeySpec(key, "HmacSHA256"));
+        derivation.update("carlos/booking/v1/".getBytes(StandardCharsets.UTF_8));
+        derivation.update(providerNo.getBytes(StandardCharsets.UTF_8));
+        byte[] derived = derivation.doFinal(MessageDigest.getInstance("SHA-256").digest(xml));
+        SearchConfig result = fromDocument(XmlUtils.toDocument(xml));
+        result.validateBooking();
+        result.secretKey = new SecretKeySpec(derived, "AES");
+        return result;
+    }
+
+    private void validateBooking() {
+        if (timezone == null || timezone.isBlank() || daysToSearchAheadLimit <= 0
+                || numberOfAppointmentOptionsToReturn <= 0 || defaultAppointmentCount <= 0
+                || appointmentTypes.isEmpty() || providers.isEmpty() || appointmentCodeDurations.isEmpty()
+                || appointmentCodeDurations.values().stream().anyMatch(minutes -> minutes <= 0)) {
+            throw new IllegalArgumentException("Incomplete appointment search configuration");
+        }
+        java.time.ZoneId.of(timezone);
+        for (Provider provider : providers.values()) {
+            validateProvider(provider);
+            provider.getTeamMembers().forEach(this::validateProvider);
+        }
+    }
+
+    private void validateProvider(Provider provider) {
+        if (provider.getProviderNo() == null || provider.getProviderNo().isBlank()) {
+            throw new IllegalArgumentException("Missing booking provider");
+        }
+        for (var entry : provider.getAppointmentTypes().entrySet()) {
+            if (getAppointmentType(Long.valueOf(entry.getKey())) == null || entry.getValue().length == 0) {
+                throw new IllegalArgumentException("Invalid appointment type");
+            }
+            for (Character code : entry.getValue()) {
+                if (!appointmentCodeDurations.containsKey(code)) {
+                    throw new IllegalArgumentException("Unknown appointment code");
+                }
+            }
+        }
+    }
+
     public void genSecKey() throws Exception {
         KeyGenerator keyGenerator = KeyGenerator.getInstance("AES");
         keyGenerator.init(256);
@@ -628,7 +690,7 @@ public class SearchConfig {
     }
 
     public String encrypt(String toEncrypt) throws Exception {
-        if (secretKey == null) return toEncrypt;
+        if (secretKey == null) throw new IllegalStateException("Booking key unavailable");
         byte[] iv = new byte[GCM_IV_LENGTH_BYTES];
         SECURE_RANDOM.nextBytes(iv);
 
@@ -641,8 +703,8 @@ public class SearchConfig {
     }
 
     public String decrypt(String toDecrypt) throws Exception {
-        if (secretKey == null) return toDecrypt;
-        byte[] raw = Base64.decodeBase64(toDecrypt.getBytes(StandardCharsets.UTF_8));
+        if (secretKey == null) throw new IllegalStateException("Booking key unavailable");
+        byte[] raw = Base64.getDecoder().decode(toDecrypt);
         if (raw.length < GCM_IV_LENGTH_BYTES + GCM_TAG_LENGTH_BYTES) {
             throw new IllegalArgumentException("Ciphertext too short: expected at least "
                     + (GCM_IV_LENGTH_BYTES + GCM_TAG_LENGTH_BYTES) + " bytes, got " + raw.length);
@@ -666,7 +728,7 @@ public class SearchConfig {
         try {
             bookingType.setId(encrypt(combinedString));
         } catch (Exception e) {
-            bookingType.setId("" + appointmentType.getId());
+            throw new IllegalStateException("Unable to issue booking type", e);
         }
         return bookingType;
     }
@@ -677,7 +739,7 @@ public class SearchConfig {
             String[] combined = combinedString.split(":");
             return Long.parseLong(combined[0]);
         } catch (Exception e) {
-            logger.error("error getting appointment ID", e);
+            logger.warn("Unable to read booking type");
         }
         return null;
     }

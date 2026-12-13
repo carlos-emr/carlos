@@ -86,6 +86,7 @@ public class BookingWs extends AbstractWs {
     public BookingType[] getAppointmentTypesByProvider(String providerNo) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
         SearchConfig config = appointmentSearchManager.getProviderSearchConfig(this.getLoggedInInfo().getLoggedInProviderNo());
+        if (config == null) return null;
         List<AppointmentType> list = appointmentSearchManager.getAppointmentTypes(config, providerNo);
 
         BookingType[] result = new BookingType[list.size()];
@@ -120,7 +121,7 @@ public class BookingWs extends AbstractWs {
         String providerNo = this.getLoggedInInfo().getLoggedInProviderNo();
         SearchConfig config = appointmentSearchManager.getProviderSearchConfig(providerNo);
         AppointmentResults appointmentResults = null;
-        Long appointmentTypeId = config.getAppointmentTypeId(appointmentTypeStr);
+        Long appointmentTypeId = config == null ? null : config.getAppointmentTypeId(appointmentTypeStr);
         if (appointmentTypeId == null) { // if this is null the appt type was corrupt and shouldn't be trusted
             logger.error("ERROR: Appointment Type was not parsed returning System Error");
             appointmentResults = new AppointmentResults();
@@ -172,8 +173,10 @@ public class BookingWs extends AbstractWs {
         String providerNo = this.getLoggedInInfo().getLoggedInProviderNo();
         SearchConfig config = appointmentSearchManager.getProviderSearchConfig(providerNo);
 
+        if (config == null) {
+            return new AppointmentConfirmationTransfer(new BookingError("ERROR", "Unable to create appointment"));
+        }
         try {
-
             TimeSlot timeslot = config.decryptTimeSlot(encryptedAppointmentTimeSlot);
             requirePatientAccess(APPOINTMENT_OBJECT, "w", timeslot.getDemographicNo());
             AppointmentType apptType = config.getAppointmentType(timeslot.getAppointmentType());
