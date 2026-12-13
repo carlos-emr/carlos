@@ -9,12 +9,10 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -30,9 +28,6 @@ import static org.mockito.Mockito.when;
  * editor's conversion of a professional contact into the directory specialist it edits. It is
  * guarded by {@code _demographic} read rights, merges into the existing specialist for a positive
  * id, and never stores the text "null" for a missing phone or CPSO number.
- *
- * <p>The class keeps its DAO and security collaborators in static fields captured when it first
- * loads, so each test installs its own mocks there and restores the previous values afterwards.
  */
 @Tag("unit")
 class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTestBase {
@@ -40,24 +35,33 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
     private final ProfessionalSpecialistDao specialists = mock(ProfessionalSpecialistDao.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final LoggedInInfo user = new LoggedInInfo();
-    private Object previousSpecialists;
-    private Object previousSecurity;
 
     @BeforeEach
     void installCollaborators() {
-        createAndRegisterMock(ProfessionalSpecialistDao.class);
-        createAndRegisterMock(SecurityInfoManager.class);
-        previousSpecialists = ReflectionTestUtils.getField(DemographicContactCreator.class, "professionalSpecialistDao");
-        previousSecurity = ReflectionTestUtils.getField(DemographicContactCreator.class, "securityInfoManager");
-        ReflectionTestUtils.setField(DemographicContactCreator.class, "professionalSpecialistDao", specialists);
-        ReflectionTestUtils.setField(DemographicContactCreator.class, "securityInfoManager", security);
+        registerMock(ProfessionalSpecialistDao.class, specialists);
+        registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), (String) isNull())).thenReturn(true);
     }
 
-    @AfterEach
-    void restoreCollaborators() {
-        ReflectionTestUtils.setField(DemographicContactCreator.class, "professionalSpecialistDao", previousSpecialists);
-        ReflectionTestUtils.setField(DemographicContactCreator.class, "securityInfoManager", previousSecurity);
+    @Test
+    void shouldUseCurrentCollaborators_whenTheSpringContextChanges() {
+        var original = new ProfessionalSpecialist(7);
+        when(specialists.find((Object) 7)).thenReturn(original);
+        assertThat(DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, contact(7)))
+                .isSameAs(original);
+
+        var currentDao = createAndRegisterMock(ProfessionalSpecialistDao.class);
+        var currentSecurity = createAndRegisterMock(SecurityInfoManager.class);
+        assertThatThrownBy(() -> DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, contact(7)))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(currentDao);
+
+        when(currentSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), (String) isNull()))
+                .thenReturn(true);
+        var current = new ProfessionalSpecialist(7);
+        when(currentDao.find((Object) 7)).thenReturn(current);
+        assertThat(DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, contact(7)))
+                .isSameAs(current);
     }
 
     @Test
