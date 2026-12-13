@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/email/core/EmailAttachmentStaging.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 75.0,
+    "instructions": 82.75862068965517,
+    "branches": 75.0,
+    "missedLines": [
+      108
+    ],
+    "missedBranchLines": [
+      107
+    ],
+    "executableLines": 4,
+    "sourceBlob": "6850e6313c8d68ab7c9ef6c441338fa34a4385e0"
+  },
+  "evidenceSha256": "7b984017bd8b59a2f603cc07c7c25ec9062b1deb859b66066b3c39cd7c841632"
+}
