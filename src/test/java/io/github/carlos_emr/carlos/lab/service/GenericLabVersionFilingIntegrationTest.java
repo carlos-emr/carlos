@@ -162,8 +162,6 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
                     em.createQuery("delete from ProviderLabRoutingModel p where p.labType='HL7' and p.labNo in ?1")
                             .setParameter(1, reports).executeUpdate();
                     em.createQuery("delete from PatientLabRouting p where p.labType='HL7' and p.labNo in ?1").setParameter(1, reports).executeUpdate();
-                    em.createQuery("delete from ProviderLabRoutingModel p where p.labType='HL7' and p.labNo in ?1")
-                            .setParameter(1, reports).executeUpdate();
                     em.createNativeQuery("delete from providerLabRoutingLock where lab_no in (:reports)")
                             .setParameter("reports", reports).executeUpdate();
                     em.createQuery("delete from Hl7TextInfo h where h.labNumber in ?1").setParameter(1, reports).executeUpdate();
