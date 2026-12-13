@@ -1399,6 +1399,7 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Nested
+    @Tag("search")
     @DisplayName("Current patient search ordering and pagination")
     class PatientListPages {
         private Demographic first;
