@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1988590e583940449ba9bfe10aa7d1edcf9d7c55",
+  "comparisonSha256": "93353dcddd4a909a03ac7783f5b27d9dcd0ae19a2fd98c4eda6940b91db7851a",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "lines": 43.75,
+      "instructions": 44.95929868503444,
+      "branches": 40.1673640167364,
+      "sourceBlob": "f41a110035e40ffd15df0d85217a7ac7d08b1bf1"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {},
+  "baselineCommit": "3f828d7ed99a23a87c3d90813903b371d513103f",
+  "baselineSourceTree": "1988590e583940449ba9bfe10aa7d1edcf9d7c55",
+  "baselineReportSha256": "04910feaea3ad8c9eca25c0d6773542c160e4c171ba6f8a2e538bc005f88f979",
+  "baselineLane": "Focused JDK 25 Maven Surefire and JaCoCo 0.8.16 union. Phone and directory DAO unit, H2 and MariaDB integration tests. Report scoped to the listed changed Java sources. Existing higher targets retained.",
+  "baselineTestCounts": {
+    "tests": 262,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "b8098b7929392b61e3def1fd49ae0e8e3bfdad96727465bb6475c47f46e49024",
+  "baselineTestReportsHashFormat": "SHA-256 of a lane-relative report name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineLaneTestCounts": {
+    "patient-search-H2": {
+      "tests": 154,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "patient-search-MariaDB": {
+      "tests": 108,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.Billing3rdPartyAddressDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ContactDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicDaoImplAfterCommitUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicDaoImplFluReportUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.PhoneNumberParserUnitTest",
+    "io.github.carlos_emr.carlos.test.examples.DemographicDaoModernTest"
+  ],
+  "baselineTestCounterDiagnostics": [],
+  "baselineProductionClassesSha256": "9e757939679252407a6eeb20d1a56ee32497f40e3caf1f0e1b1450671bca05ea",
+  "baselineProductionClassesHashFormat": "SHA-256 of JSON from scripts/ci/compiled_classes.py fingerprints, indent 2 and final LF",
+  "baselineExecutionSha256": "7f90329070fde78dc37c3aa8c2f6349beb3824dd9da906b3f763c27714eac3e1",
+  "baselineLaneArtifacts": {
+    "patient-search-H2": {
+      "execSha256": "40f980a2e82f6dfd71666a0e6396857a5dc92c46059e707a526ed689301229bf",
+      "mavenLogSha256": "b73401eaeb7e1ba580ff484140c7c18fc4662e25d3b5391fa09204d8a2dc0414"
+    },
+    "patient-search-MariaDB": {
+      "execSha256": "a12f082456d758626c4bc9c1cf8646d42dbb798e8efc91e033da85c32a9df717",
+      "mavenLogSha256": "c3a0cad1c2fa465c6bc4a159f7a0579d0e5a1405aee905186043d248a11eaa4b"
+    }
+  },
+  "baselineLaneTestCommits": {
+    "patient-search-H2": "3f828d7ed99a23a87c3d90813903b371d513103f",
+    "patient-search-MariaDB": "3f828d7ed99a23a87c3d90813903b371d513103f"
+  }
+}

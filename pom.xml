@@ -2016,6 +2016,12 @@
                     <!-- Suppress framework deprecation warnings during incremental migration.
                          Override via: mvn ... -Dmaven.compiler.showDeprecation=true -->
                     <showDeprecation>${maven.compiler.showDeprecation}</showDeprecation>
+                    <!-- Emit package-info.class for Javadoc-only package-info.java files so
+                         maven-compiler-plugin does not detect missing class outputs and force
+                         a full module recompile on every subsequent mvn invocation (MCOMPILER-205). -->
+                    <compilerArgs>
+                        <arg>-Xpkginfo:always</arg>
+                    </compilerArgs>
                 </configuration>
             </plugin>
 

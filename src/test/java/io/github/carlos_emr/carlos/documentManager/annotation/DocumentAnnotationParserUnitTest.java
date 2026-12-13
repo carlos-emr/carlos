@@ -236,5 +236,74 @@ class DocumentAnnotationParserUnitTest {
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageNotContaining(phi);
         }
+
+        @Test
+        @DisplayName("should parse compact comma-separated ink points up to MAX_POINTS_PER_STROKE")
+        void shouldParseCompactInkPoints_whenValid() {
+            StringBuilder compact = new StringBuilder();
+            for (int i = 0; i < DocumentAnnotationParser.MAX_POINTS_PER_STROKE; i++) {
+                if (i > 0) {
+                    compact.append(',');
+                }
+                compact.append("0.125,0.875");
+            }
+            String json = "{\"annotations\":[{\"type\":\"ink\",\"page\":1,\"color\":\"black\",\"strokeWidth\":2,"
+                    + "\"points\":\"" + compact + "\"}]}";
+
+            List<DocumentAnnotationDto> parsed = parser.parse(json, PAGES);
+
+            assertThat(parsed).hasSize(1);
+            assertThat(parsed.get(0).getPoints()).hasSize(DocumentAnnotationParser.MAX_POINTS_PER_STROKE);
+            assertThat(parsed.get(0).getPoints().get(0)).containsExactly(0.125d, 0.875d);
+
+            String scientificJson = "{\"annotations\":[{\"type\":\"ink\",\"page\":1,"
+                    + "\"points\":\"+1e-2,2E-1\"}]}";
+            List<DocumentAnnotationDto> sciParsed = parser.parse(scientificJson, PAGES);
+            assertThat(sciParsed.get(0).getPoints().get(0)).containsExactly(0.01d, 0.2d);
+        }
+
+        @Test
+        @DisplayName("should reject malformed, odd, empty, out-of-range, or over-limit compact ink strings")
+        void shouldThrow_whenCompactInkPointsInvalid() {
+            for (String bad : new String[] {
+                    "",
+                    "0.1",
+                    "0.1,0.2,0.3",
+                    "0.1,abc",
+                    "0.1, 0.2",
+                    "0.1,,0.2",
+                    "1.2.3,0.4",
+                    "1e999,0.2",
+                    "-0.1,0.2",
+                    "0.1,1.1"
+            }) {
+                String json = "{\"annotations\":[{\"type\":\"ink\",\"page\":1,\"points\":\"" + bad + "\"}]}";
+                assertThatThrownBy(() -> parser.parse(json, PAGES))
+                        .as("compact points '%s' must be rejected", bad)
+                        .isInstanceOf(IllegalArgumentException.class);
+            }
+
+            assertThatThrownBy(() -> parser.parse(
+                    "{\"annotations\":[{\"type\":\"ink\",\"page\":1}]}", PAGES))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> parser.parse(
+                    "{\"annotations\":[{\"type\":\"ink\",\"page\":1,\"points\":[]}]}", PAGES))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> parser.parse(
+                    "{\"annotations\":[{\"type\":\"ink\",\"page\":1,\"points\":123}]}", PAGES))
+                    .isInstanceOf(IllegalArgumentException.class);
+
+            StringBuilder tooMany = new StringBuilder();
+            for (int i = 0; i <= DocumentAnnotationParser.MAX_POINTS_PER_STROKE; i++) {
+                if (i > 0) {
+                    tooMany.append(',');
+                }
+                tooMany.append("0.1,0.2");
+            }
+            String overLimitJson = "{\"annotations\":[{\"type\":\"ink\",\"page\":1,\"points\":\"" + tooMany + "\"}]}";
+            assertThatThrownBy(() -> parser.parse(overLimitJson, PAGES))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining(String.valueOf(DocumentAnnotationParser.MAX_POINTS_PER_STROKE));
+        }
     }
 }

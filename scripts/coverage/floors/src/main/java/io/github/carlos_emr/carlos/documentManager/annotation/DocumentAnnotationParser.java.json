@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/annotation/DocumentAnnotationParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "5951f600240b40783122651ecfbaa54058978b68"
+  },
+  "evidenceSha256": "fe68438d898e8e30c153d1166bd3143f33d88af25edfa17290d10c124c683ee8"
+}

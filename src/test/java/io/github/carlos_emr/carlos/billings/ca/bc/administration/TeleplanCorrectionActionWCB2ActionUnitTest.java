@@ -30,6 +30,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -399,7 +400,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseToClearTheAdditionalFee_whenItWasExplicitlyPosted() throws Exception {
+    void shouldRefuseToClearTheAdditionalFee_whenPostedBlank() throws Exception {
         var action = postedSave("Submit");
         request.setParameter("w_extrafeeitem", "");
         action.execute();
@@ -622,6 +623,9 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("correctionFormId", "43");
         lockedClaim.setBillingCode("19950");
         var claim = new Wcb();
+        claim.setId(43);
+        claim.setBillingNo(40);
+        claim.setStatus("O");
         claim.setFeeItem("19950");
         claim.setReportType("P");
         claim.setEstimateDate(java.sql.Date.valueOf("2026-05-17"));
@@ -633,7 +637,9 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getRedirectedUrl()).endsWith("?billing_no=41");
+        verify(mockWcbDao).find(43);
         verify(mockWcbDao).merge(claim);
+        verifyNoMoreInteractions(mockWcbDao);
         return claim;
     }
 
