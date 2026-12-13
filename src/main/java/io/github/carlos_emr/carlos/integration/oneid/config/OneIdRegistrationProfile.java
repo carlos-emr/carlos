@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.integration.oneid.config;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -72,6 +73,7 @@ public class OneIdRegistrationProfile {
     private OneIdResponseMode responseMode = OneIdResponseMode.QUERY;
     private List<String> approvedIdentityScopes = new ArrayList<>(List.of("openid"));
     private List<String> approvedGatewayScopes = new ArrayList<>();
+    private List<String> approvedResourceProfiles = new ArrayList<>();
     private List<String> allowedCoAudiences = new ArrayList<>();
     private OneIdUpstreamIdpPolicy upstreamIdpPolicy = OneIdUpstreamIdpPolicy.ANY_FEDERATION_IDP;
     private List<String> allowedUpstreamIdps = new ArrayList<>();
@@ -341,6 +343,27 @@ public class OneIdRegistrationProfile {
     public void setApprovedGatewayScopes(List<String> approvedGatewayScopes) {
         this.approvedGatewayScopes = approvedGatewayScopes == null
                 ? new ArrayList<>() : new ArrayList<>(approvedGatewayScopes);
+    }
+
+    /**
+     * Returns the FHIR resource profile addresses sent as {@code _profile} in the authorisation
+     * request, beside the gateway scopes. Ontario Health requires the parameter for a resource
+     * that has a profile registered with it.
+     *
+     * <p>The property is left out of the stored JSON while the list is empty. The stored profile
+     * is read strictly, one unknown property making it unreadable, so a profile that does not use
+     * this field stays readable by a release that does not know it.</p>
+     *
+     * @return List&lt;String&gt; unmodifiable list, empty when none is configured
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public List<String> getApprovedResourceProfiles() {
+        return Collections.unmodifiableList(approvedResourceProfiles);
+    }
+
+    public void setApprovedResourceProfiles(List<String> approvedResourceProfiles) {
+        this.approvedResourceProfiles = approvedResourceProfiles == null
+                ? new ArrayList<>() : new ArrayList<>(approvedResourceProfiles);
     }
 
     public List<String> getAllowedCoAudiences() {

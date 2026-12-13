@@ -60,25 +60,54 @@
                     <p class="mb-2">
                         <span class="badge bg-success"><fmt:message key="oneid.account.linked"/></span>
                     </p>
+                    <%-- The action shows a grant only while it can still be used; a step-up
+                         grant that ended without a disconnect is not shown as the session's. --%>
                     <c:if test="${not empty oneIdActiveGrant}">
                         <p class="mb-2">
                             <strong><fmt:message key="oneid.account.activeSessionLabel"/>:</strong>
                             <carlos:encode value="${oneIdActiveGrant.flowMode}" context="html"/>
-                            <c:if test="${not empty oneIdActiveGrant.selectedUaoUpi}">
-                                &mdash; UAO: <carlos:encode value="${oneIdActiveGrant.selectedUaoUpi}" context="html"/>
-                            </c:if>
                         </p>
-                        <form method="post" action="${pageContext.request.contextPath}/oneId/disconnect" class="d-inline me-2">
-                            <button type="submit" class="btn btn-outline-warning btn-sm">
-                                <fmt:message key="oneid.account.disconnectButton"/>
+                        <c:if test="${not empty oneIdActiveGrant.selectedUaoUpi}">
+                            <p class="mb-2">
+                                <strong><fmt:message key="oneid.account.organizationLabel"/>:</strong>
+                                <c:choose>
+                                    <c:when test="${not empty oneIdActiveGrant.selectedUaoName}">
+                                        <carlos:encode value="${oneIdActiveGrant.selectedUaoName}" context="html"/>
+                                        <span class="text-muted small">(<carlos:encode value="${oneIdActiveGrant.selectedUaoUpi}" context="html"/>)</span>
+                                    </c:when>
+                                    <c:otherwise>
+                                        <carlos:encode value="${oneIdActiveGrant.selectedUaoUpi}" context="html"/>
+                                    </c:otherwise>
+                                </c:choose>
+                            </p>
+                        </c:if>
+                    </c:if>
+                    <c:if test="${oneIdAwaitingOrganization}">
+                        <div class="alert alert-info py-2" role="status">
+                            <fmt:message key="oneid.account.awaitingOrganization"/>
+                            <a class="alert-link" href="${pageContext.request.contextPath}/oneId/uaoSelect">
+                                <fmt:message key="oneid.account.chooseOrganizationLink"/>
+                            </a>
+                        </div>
+                    </c:if>
+                    <c:if test="${oneIdCanConnect}">
+                        <form method="post" action="${pageContext.request.contextPath}/oneId/connect" class="d-inline me-2">
+                            <input type="hidden" name="returnDestination" value="PROVIDER_ONEID_ACCOUNT"/>
+                            <button type="submit" class="btn btn-primary btn-sm">
+                                <fmt:message key="oneid.account.connectButton"/>
                             </button>
                         </form>
                     </c:if>
-                    <c:if test="${oneIdStepUpEnabled and empty oneIdActiveGrant}">
-                        <form method="post" action="${pageContext.request.contextPath}/oneId/connect" class="d-inline me-2">
-                            <input type="hidden" name="returnTo" value="PROVIDER_ONEID_ACCOUNT"/>
-                            <button type="submit" class="btn btn-primary btn-sm">
-                                <fmt:message key="oneid.account.connectButton"/>
+                    <%-- Offered only when the user has more than one organisation to switch among. --%>
+                    <c:if test="${oneIdCanSwitchOrganization}">
+                        <a class="btn btn-outline-primary btn-sm me-2" href="${pageContext.request.contextPath}/oneId/uaoSelect">
+                            <fmt:message key="oneid.account.switchOrganizationLink"/>
+                        </a>
+                    </c:if>
+                    <c:if test="${not empty oneIdActiveGrant or oneIdAwaitingOrganization}">
+                        <form method="post" action="${pageContext.request.contextPath}/oneId/disconnect" class="d-inline me-2">
+                            <button type="submit" class="btn btn-outline-warning btn-sm">
+                                <fmt:message key="oneid.account.disconnectButton"/>
                             </button>
                         </form>
                     </c:if>
@@ -87,7 +116,6 @@
                     <p><fmt:message key="oneid.account.notLinked"/></p>
                     <c:if test="${oneIdProfileActive}">
                         <form method="post" action="${pageContext.request.contextPath}/oneId/linkStart" autocomplete="off">
-                            <input type="hidden" name="returnTo" value="PROVIDER_ONEID_ACCOUNT"/>
                             <div class="mb-2">
                                 <label class="form-label" for="linkLocalPassword"><fmt:message key="oneid.directChallenge.localLoginLabel"/></label>
                                 <input id="linkLocalPassword" name="localPassword" type="password" class="form-control" required/>

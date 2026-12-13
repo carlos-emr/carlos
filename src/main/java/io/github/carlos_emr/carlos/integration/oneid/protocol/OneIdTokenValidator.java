@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdUpstreamIdpPolicy;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdConsumedTokenJtiDao;
+import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchParameters;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedLogoutToken;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedTokens;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
@@ -81,6 +82,12 @@ public class OneIdTokenValidator {
     /** Maximum byte length for {@code jti} column ({@code VARBINARY(255)}). */
     public static final int MAX_JTI_BYTES = 255;
 
+    /** Most {@code rid} values kept for a grant's launch context. */
+    static final int MAX_LAUNCH_RID_VALUES = 32;
+
+    /** Longest {@code rid} value kept for a grant's launch context. */
+    static final int MAX_LAUNCH_RID_CHARS = 512;
+
     /** Maximum accepted token lifetime window (24 hours defensive bound). */
     public static final long MAX_TOKEN_LIFETIME_SECONDS = 86_400L;
 
@@ -98,6 +105,19 @@ public class OneIdTokenValidator {
      * @param consumedTokenJtiDao OneIdConsumedTokenJtiDao cross-node atomic JTI replay registry
      * @param clock               Clock injectable UTC clock
      */
+    /** What the access token of a token pair may say about the gateway as an audience. */
+    public enum GatewayAudience {
+        /** The gateway is off: an access token that names the gateway is refused. */
+        REFUSED,
+        /**
+         * The gateway is on and the request asked for identity only: the access token may name
+         * the gateway and need not.
+         */
+        PERMITTED,
+        /** The request asked for the gateway's token: the access token must name the gateway. */
+        REQUIRED
+    }
+
     public OneIdTokenValidator(
             OneIdJwksCacheService jwksCacheService,
             OneIdConsumedTokenJtiDao consumedTokenJtiDao,
@@ -117,7 +137,9 @@ public class OneIdTokenValidator {
      * @param exchangeResult      OneIdTokenExchangeClient.TokenExchangeResult broker token response
      * @param expectedNonce       String single-use attempt nonce
      * @param authorizationCode   String authorization code used in exchange (for optional {@code c_hash})
-     * @param gatewayEnabled      boolean true if gateway mode was active for this launch
+     * @param gatewayEnabled      boolean {@code true} when the request asked for the gateway's
+     *                            token ({@link GatewayAudience#REQUIRED}); {@code false} when the
+     *                            gateway is off ({@link GatewayAudience#REFUSED})
      * @param decryptionKeysByKid Map&lt;String, RSAPrivateKey&gt; decryption keys when {@code jweMode == REQUIRED}
      * @param overrideSsl         SSLContext optional OIDC mTLS SSL context for JWKS fetch
      * @return OneIdVerifiedTokens verified immutable token claims
@@ -131,8 +153,38 @@ public class OneIdTokenValidator {
             boolean gatewayEnabled,
             Map<String, RSAPrivateKey> decryptionKeysByKid,
             SSLContext overrideSsl) {
+        GatewayAudience gatewayAudience = gatewayEnabled ? GatewayAudience.REQUIRED : GatewayAudience.REFUSED;
+        return validateTokenPair(profile, profileGeneration, exchangeResult, expectedNonce, authorizationCode,
+                gatewayAudience, decryptionKeysByKid, overrideSsl);
+    }
+
+    /**
+     * Validates an exchanged token pair, as {@link #validateTokenPair(OneIdRegistrationProfile, long,
+     * OneIdTokenExchangeClient.TokenExchangeResult, String, String, boolean, Map, SSLContext)} does,
+     * with the rule for the gateway as an audience of the access token stated by the caller.
+     *
+     * @param profile             OneIdRegistrationProfile active registration profile
+     * @param profileGeneration   long active profile generation (keys JWKS cache)
+     * @param exchangeResult      OneIdTokenExchangeClient.TokenExchangeResult broker token response
+     * @param expectedNonce       String single-use attempt nonce
+     * @param authorizationCode   String authorization code used in exchange (for optional {@code c_hash})
+     * @param gatewayAudience     GatewayAudience whether the access token may, or must, name the gateway
+     * @param decryptionKeysByKid Map&lt;String, RSAPrivateKey&gt; decryption keys when {@code jweMode == REQUIRED}
+     * @param overrideSsl         SSLContext optional OIDC mTLS SSL context for JWKS fetch
+     * @return OneIdVerifiedTokens verified immutable token claims
+     */
+    public OneIdVerifiedTokens validateTokenPair(
+            OneIdRegistrationProfile profile,
+            long profileGeneration,
+            OneIdTokenExchangeClient.TokenExchangeResult exchangeResult,
+            String expectedNonce,
+            String authorizationCode,
+            GatewayAudience gatewayAudience,
+            Map<String, RSAPrivateKey> decryptionKeysByKid,
+            SSLContext overrideSsl) {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(exchangeResult, "exchangeResult");
+        Objects.requireNonNull(gatewayAudience, "gatewayAudience");
         if (expectedNonce == null || expectedNonce.isBlank()) {
             throw new OneIdTokenValidationException(
                     OneIdTokenValidationException.Reason.CLAIM_NONCE_MISMATCH, "Expected nonce is missing");
@@ -215,6 +267,12 @@ public class OneIdTokenValidator {
         List<String> amrValues = extractStringList(idClaims, "amr");
         String rawServiceEntitlements = optionalText(idClaims, "serviceEntitlements");
         String brokerSelectedUao = optionalText(idClaims, "uao");
+        // The token response's toolbar and authzid, plus the ID token's rid. Ontario Health's
+        // documents put authzid in the token response; a claim of that name is accepted as well,
+        // and only when the response had none.
+        OneIdLaunchParameters launchParameters = exchangeResult.launchParameters()
+                .withAuthzidIfAbsent(OneIdToolbarParser.cleanValue(optionalText(idClaims, "authzid")))
+                .withRid(launchRid(idClaims));
 
         // 4. Validate access_token & DC_GR_10 atomic jti replay prevention.
         if (profile.getAccessTokenReplayMode() != OneIdAccessTokenReplayMode.JWT_JTI) {
@@ -239,9 +297,19 @@ public class OneIdTokenValidator {
                     OneIdTokenValidationException.Reason.CLAIM_SUBJECT_INVALID,
                     "access_token iss/sub must match id_token iss/sub byte-for-byte");
         }
-        validateAccessTokenAudience(accessClaims, profile, gatewayEnabled);
+        validateAccessTokenAudience(accessClaims, profile, gatewayAudience);
         validateMandatoryAzp(accessClaims, profile.getClientId());
         TokenTimes accessTimes = validateTokenTimes(accessClaims, now, skew);
+        // The organisation this access token was issued for. Read, never required here: a token
+        // that names none still signs the user in, and the gateway is what refuses it (see
+        // OneIdGrantEnforcementService#resolveGatewayGrant).
+        String accessTokenUao = optionalText(accessClaims, "uao");
+        // A claim that is there but is not a non-blank text (a list, a number, an empty string)
+        // is kept apart from "no claim": the token states an organisation in a form that cannot
+        // be relied on, so the ID token's claim must not stand in for it.
+        JsonNode accessTokenUaoNode = accessClaims.get("uao");
+        boolean accessTokenUaoUnreadable = accessTokenUao == null
+                && accessTokenUaoNode != null && !accessTokenUaoNode.isNull();
 
         String accessJti = requireNonEmptyText(accessClaims, "jti",
                 OneIdTokenValidationException.Reason.MALFORMED_TOKEN);
@@ -284,7 +352,10 @@ public class OneIdTokenValidator {
                 outerWireIdToken,
                 exchangeResult.rawAccessToken(),
                 exchangeResult.rawRefreshToken(),
-                exchangeResult.grantedScopes());
+                exchangeResult.grantedScopes(),
+                accessTokenUao,
+                launchParameters,
+                accessTokenUaoUnreadable);
     }
 
     /**
@@ -641,12 +712,23 @@ public class OneIdTokenValidator {
         }
     }
 
+    /**
+     * Checks the audiences of an access token.
+     *
+     * <p>Every audience must be the client or a registered co-audience. The gateway is treated
+     * by {@code gatewayAudience}: refused while the gateway is off, required on a token that
+     * was asked for as the gateway's, and permitted, but not required, on the token of a request
+     * that asked for identity only while the gateway is on. CARLOS sends no {@code aud}
+     * parameter and Ontario Health's specification names the gateway as the default audience,
+     * so an identity-only token may well name it; that token is never kept.</p>
+     */
     private static void validateAccessTokenAudience(
-            JsonNode claims, OneIdRegistrationProfile profile, boolean gatewayEnabled) {
+            JsonNode claims, OneIdRegistrationProfile profile, GatewayAudience gatewayAudience) {
         List<String> audiences = extractAudiences(claims);
         Set<String> allowed = new LinkedHashSet<>(profile.getAllowedCoAudiences());
         allowed.add(profile.getClientId());
-        if (!gatewayEnabled && profile.getGatewayBaseOrigin() != null && !profile.getGatewayBaseOrigin().isBlank()) {
+        if (gatewayAudience == GatewayAudience.REFUSED
+                && profile.getGatewayBaseOrigin() != null && !profile.getGatewayBaseOrigin().isBlank()) {
             allowed.remove(profile.getGatewayBaseOrigin());
         }
         for (String aud : audiences) {
@@ -656,14 +738,14 @@ public class OneIdTokenValidator {
                         "access_token aud contains an untrusted or disabled-gateway audience");
             }
         }
-        if (gatewayEnabled) {
+        if (gatewayAudience == GatewayAudience.REQUIRED) {
             String gwOrigin = profile.getGatewayBaseOrigin();
             if (gwOrigin == null || gwOrigin.isBlank()
                     || !profile.getAllowedCoAudiences().contains(gwOrigin)
                     || !audiences.contains(gwOrigin)) {
                 throw new OneIdTokenValidationException(
                         OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID,
-                        "gatewayEnabled=true requires access_token aud to contain registered gatewayBaseOrigin");
+                        "a gateway token requires access_token aud to contain registered gatewayBaseOrigin");
             }
         }
     }
@@ -857,6 +939,22 @@ public class OneIdTokenValidator {
             }
         }
         return out;
+    }
+
+    /**
+     * The ID token's {@code rid} values worth keeping for a provincial message: text without
+     * control characters, each within {@link #MAX_LAUNCH_RID_CHARS}, and no more than
+     * {@link #MAX_LAUNCH_RID_VALUES} of them, so the sealed launch context stays small.
+     */
+    private static List<String> launchRid(JsonNode idClaims) {
+        List<String> kept = new ArrayList<>();
+        for (String value : extractStringList(idClaims, "rid")) {
+            String clean = OneIdToolbarParser.cleanValue(value);
+            if (clean != null && clean.length() <= MAX_LAUNCH_RID_CHARS && kept.size() < MAX_LAUNCH_RID_VALUES) {
+                kept.add(clean);
+            }
+        }
+        return kept;
     }
 
     private static Instant minInstant(Instant a, Instant b) {

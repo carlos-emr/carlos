@@ -1,0 +1,155 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.oneid.web;
+
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * A connect is for the organisation the form names, or else for the one the session's ONE ID
+ * grant already has. Only a session with neither leaves the choice to the launch.
+ *
+ * @since 2026-12-08
+ */
+@Tag("unit")
+@Tag("oneid")
+class OneIdConnect2ActionUnitTest {
+
+    private static final String ORG_A = "2.16.840.1.113883.3.239.9:100000000001";
+    private static final String ORG_B = "2.16.840.1.113883.3.239.9:100000000002";
+    private static final String AUTHORIZE_URL = "https://issuer.example.invalid/oidc/authorize?state=fake";
+
+    private final OneIdAuthorizationFlowService flowService = mock(OneIdAuthorizationFlowService.class);
+    private final OneIdGrantEnforcementService enforcementService = mock(OneIdGrantEnforcementService.class);
+
+    @BeforeEach
+    void setUp() {
+        when(flowService.launchAuthorization(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new OneIdAuthorizationFlowService.LaunchOutcome(true, AUTHORIZE_URL, null, null));
+        when(enforcementService.findSessionGrantOrganisation(any())).thenReturn(Optional.empty());
+    }
+
+    private OneIdConnect2Action action(OneIdActionScenario scenario) {
+        scenario.grantOnly(OneIdPrivileges.USE, "r");
+        scenario.request.getSession(true).setAttribute(SessionConstants.CURRENT_FACILITY, "fake-facility");
+        return new OneIdConnect2Action(
+                scenario.securityInfoManager, OneIdActionScenario.ontario(), flowService, enforcementService);
+    }
+
+    @Test
+    @DisplayName("should name the session's organisation when the form names none")
+    void shouldNameSessionOrganisation_whenFormNamesNone() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            when(enforcementService.findSessionGrantOrganisation(scenario.request)).thenReturn(Optional.of(ORG_A));
+            OneIdConnect2Action action = action(scenario);
+            action.setReturnDestination("DHDR_RESUME");
+
+            action.execute();
+
+            verify(flowService).launchAuthorization(
+                    eq(scenario.request), eq(scenario.response),
+                    eq(OneIdAuthorizationFlowService.FLOW_UAO_SWITCH),
+                    eq(OneIdActionScenario.SECURITY_NO), eq(OneIdActionScenario.PROVIDER_NO),
+                    eq(OneIdReturnDestination.DHDR_RESUME), eq(ORG_A), any());
+            assertThat(scenario.response.getStatus()).isEqualTo(303);
+            assertThat(scenario.response.getHeader("Location")).isEqualTo(AUTHORIZE_URL);
+        }
+    }
+
+    @Test
+    @DisplayName("should use the organisation the form names and not look at the session's")
+    void shouldUseNamedOrganisation_whenFormNamesOne() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            when(enforcementService.findSessionGrantOrganisation(scenario.request)).thenReturn(Optional.of(ORG_A));
+            OneIdConnect2Action action = action(scenario);
+            action.setUao(ORG_B);
+
+            action.execute();
+
+            verify(flowService).launchAuthorization(
+                    any(), any(), eq(OneIdAuthorizationFlowService.FLOW_UAO_SWITCH),
+                    any(), any(), eq(OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT), eq(ORG_B), any());
+            verify(enforcementService, never()).findSessionGrantOrganisation(any());
+        }
+    }
+
+    @Test
+    @DisplayName("should leave the choice to the launch when neither the form nor the session names an organisation")
+    void shouldLeaveChoiceToLaunch_whenNoOrganisationIsKnown() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            OneIdConnect2Action action = action(scenario);
+            action.setUao("  ");
+
+            action.execute();
+
+            verify(flowService).launchAuthorization(
+                    any(), any(), eq(OneIdAuthorizationFlowService.FLOW_STEP_UP),
+                    any(), any(), eq(OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT), isNull(), any());
+        }
+    }
+
+    @Test
+    @DisplayName("should end at the status page when the launch is refused")
+    void shouldEndAtStatusPage_whenLaunchIsRefused() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            when(enforcementService.findSessionGrantOrganisation(scenario.request)).thenReturn(Optional.of(ORG_A));
+            when(flowService.launchAuthorization(any(), any(), any(), any(), any(), any(), any(), any()))
+                    .thenReturn(new OneIdAuthorizationFlowService.LaunchOutcome(
+                            false, null, "UAO_NOT_AUTHORIZED", "fake-ref"));
+
+            action(scenario).execute();
+
+            assertThat(scenario.response.getHeader("Location"))
+                    .isEqualTo("/carlos/oneId/status?code=UAO_NOT_AUTHORIZED&ref=fake-ref");
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a GET before anything is launched")
+    void shouldRefuseGet_beforeAnythingIsLaunched() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            action(scenario).execute();
+
+            assertThat(scenario.response.getStatus()).isEqualTo(405);
+            verifyNoInteractions(flowService, enforcementService);
+        }
+    }
+}

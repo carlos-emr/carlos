@@ -25,10 +25,12 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -40,6 +42,11 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  * <p>Requires {@code POST}, {@code _oneid.use} {@code r}, and a fully initialized local CARLOS
  * session with a confirmed facility. Preserves the clinician's existing {@code JSESSIONID}.</p>
  *
+ * <p>A connect is for the organisation the form names, or else for the one the session's ONE ID
+ * grant already has, so that a user who has chosen an organisation in this session is not asked
+ * again. Only a session with no such organisation leaves the choice to the launch (the user's
+ * only organisation, or CARLOS's picker after an identity-only sign-in).</p>
+ *
  * @since 2026-12-05
  */
 public final class OneIdConnect2Action extends OneIdActionSupport {
@@ -49,6 +56,7 @@ public final class OneIdConnect2Action extends OneIdActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OneIdFeatureAvailability availability;
     private final transient OneIdAuthorizationFlowService authFlowService;
+    private final transient OneIdGrantEnforcementService grantEnforcementService;
 
     private String returnDestination;
     private String uao;
@@ -57,16 +65,25 @@ public final class OneIdConnect2Action extends OneIdActionSupport {
      * Default Struts constructor using lazy Spring resolution.
      */
     public OneIdConnect2Action() {
-        this(null, null, null);
+        this(null, null, null, null);
     }
 
     OneIdConnect2Action(
             SecurityInfoManager securityInfoManager,
             OneIdFeatureAvailability availability,
             OneIdAuthorizationFlowService authFlowService) {
+        this(securityInfoManager, availability, authFlowService, null);
+    }
+
+    OneIdConnect2Action(
+            SecurityInfoManager securityInfoManager,
+            OneIdFeatureAvailability availability,
+            OneIdAuthorizationFlowService authFlowService,
+            OneIdGrantEnforcementService grantEnforcementService) {
         this.securityInfoManager = securityInfoManager;
         this.availability = availability;
         this.authFlowService = authFlowService;
+        this.grantEnforcementService = grantEnforcementService;
     }
 
     @StrutsParameter
@@ -115,7 +132,11 @@ public final class OneIdConnect2Action extends OneIdActionSupport {
 
         OneIdReturnDestination dest = OneIdReturnDestination.parseOrDefault(
                 returnDestination, OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT);
-        String flowType = (uao != null && !uao.isBlank())
+        // A connect that names no organisation is for the one the session already has, when it
+        // has one: the user chose it at sign-in or at an earlier connect and is not asked again.
+        // The launch still checks that the organisation is the user's.
+        String organisation = (uao != null && !uao.isBlank()) ? uao : sessionOrganisation(req);
+        String flowType = organisation != null
                 ? OneIdAuthorizationFlowService.FLOW_UAO_SWITCH
                 : OneIdAuthorizationFlowService.FLOW_STEP_UP;
 
@@ -126,7 +147,7 @@ public final class OneIdConnect2Action extends OneIdActionSupport {
                 security.getSecurityNo(),
                 loggedInInfo.getLoggedInProviderNo(),
                 dest,
-                uao,
+                organisation,
                 resolveClientIp(req));
 
         if (!outcome.launched()) {
@@ -137,5 +158,29 @@ public final class OneIdConnect2Action extends OneIdActionSupport {
             return redirectToStatus(req, resp, outcome.reasonCode(), outcome.supportRef());
         }
         return redirectSeeOther(resp, outcome.authorizeRedirectUrl());
+    }
+
+    /**
+     * The organisation of the ONE ID grant this session would use for the gateway, or
+     * {@code null} when the session holds none that still names an organisation of the user's.
+     */
+    private String sessionOrganisation(HttpServletRequest req) {
+        OneIdGrantEnforcementService enforcement =
+                grantEnforcementService != null ? grantEnforcementService : optionalEnforcementBean();
+        if (enforcement == null) {
+            return null;
+        }
+        return enforcement.findSessionGrantOrganisation(req).orElse(null);
+    }
+
+    private static OneIdGrantEnforcementService optionalEnforcementBean() {
+        if (SpringUtils.getBeanFactory() == null) {
+            return null;
+        }
+        try {
+            return SpringUtils.getBean(OneIdGrantEnforcementService.class);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
     }
 }

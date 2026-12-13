@@ -166,7 +166,8 @@ class OneIdFeatureAvailabilityAndSchemaUnitTest {
                     + "security_no INT NOT NULL, expected_provider_no VARCHAR(6) NOT NULL, "
                     + "link_generation BIGINT NOT NULL, account_generation BIGINT NOT NULL, "
                     + "profile_generation BIGINT NOT NULL, mode_generation BIGINT NOT NULL, "
-                    + "gateway_generation BIGINT, encrypted_entitlements CLOB, encrypted_access_token CLOB)");
+                    + "gateway_generation BIGINT, encrypted_entitlements CLOB, encrypted_access_token CLOB, "
+                    + "encrypted_launch_context CLOB, token_uao_upi VARCHAR(128))");
             stmt.execute("CREATE UNIQUE INDEX uq_oneid_grant_handle ON oneid_browser_grant(grant_handle_sha256)");
 
             stmt.execute("CREATE TABLE oneid_consumed_token_jti ("
@@ -211,5 +212,17 @@ class OneIdFeatureAvailabilityAndSchemaUnitTest {
         OneIdSchemaReadinessVerifier.ReadinessReport readyReport = verifier.verify();
         assertThat(readyReport.missingArtifacts()).isEmpty();
         assertThat(readyReport.ready()).isTrue();
+
+        // A schema that stops at V1.0.83 has neither column V1.0.84 adds to the grant. The
+        // application maps both, so such a schema must be reported, column by column.
+        try (Connection conn = h2.getConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("ALTER TABLE oneid_browser_grant DROP COLUMN encrypted_launch_context");
+            stmt.execute("ALTER TABLE oneid_browser_grant DROP COLUMN token_uao_upi");
+        }
+        OneIdSchemaReadinessVerifier.ReadinessReport previousSchemaReport = verifier.verify();
+        assertThat(previousSchemaReport.ready()).isFalse();
+        assertThat(previousSchemaReport.missingArtifacts()).containsExactlyInAnyOrder(
+                "column:oneid_browser_grant.encrypted_launch_context",
+                "column:oneid_browser_grant.token_uao_upi");
     }
 }

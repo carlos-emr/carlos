@@ -84,7 +84,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
@@ -235,9 +234,10 @@ class OneIdCanaryLogRedactionUnitTest extends CarlosUnitTestBase {
                     ALL_CANARIES.get(1))); // CANARY_ACCESS
 
             OneIdGrantEnforcementService grantEnforcement = mock(OneIdGrantEnforcementService.class);
-            when(grantEnforcement.verifyActiveGrantForGateway(any()))
-                    .thenReturn(Optional.of(new OneIdGrantEnforcementService.VerifiedGatewayGrant(
-                            profileConfig, profile, activeGrant)));
+            when(grantEnforcement.resolveGatewayGrant(any()))
+                    .thenReturn(new OneIdGrantEnforcementService.GatewayGrantDecision(
+                            new OneIdGrantEnforcementService.VerifiedGatewayGrant(profileConfig, profile, activeGrant),
+                            null));
 
             SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
             when(securityInfoManager.hasPrivilege(any(), eq("_prevention"), eq("r"), any())).thenReturn(true);

@@ -174,6 +174,8 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1150", "/carlos/admin/saveClinicEmailFooter", "POST", List.of("clinicFooter")),
                 Arguments.of("1151", "/carlos/admin/saveClinicEmailLogo", "POST", List.of("clinicFooterDraft")),
                 Arguments.of("1152", "/carlos/email/saveMyEmailFooter", "POST", List.of("myFooter")),
+                // The DHDR consent override reason (#3983).
+                Arguments.of("1153", "/carlos/dhdr/consentDecision", "POST", List.of("reason")),
                 Arguments.of("1143", "/carlos/casemgmt/ViewForward", "GET", List.of("reason")),
                 Arguments.of("1144", "/carlos/CaseManagementEntry", "GET", List.of("reason")));
     }
@@ -339,6 +341,67 @@ class ClinicalProseWafExclusionRegressionTest {
         assertThat(targetUpdates).containsExactly(
                 "SecRuleUpdateTargetById 930100 \"TX:carlos_clinical_raw_path\"",
                 "SecRuleUpdateTargetById 930110 \"TX:carlos_clinical_decoded_path\"");
+    }
+
+    /** The DHDR reply rules (#3983): id, route, method and the reply's MIME type. */
+    static Stream<Arguments> dhdrReplyRules() {
+        return Stream.of(
+                Arguments.of("1076", "/carlos/dhdr/search", "POST", "application/json"),
+                Arguments.of("1077", "/carlos/dhdr/consentDecision", "POST", "application/json"),
+                Arguments.of("1078", "/carlos/dhdr/consentContext", "POST", "application/json"),
+                Arguments.of("1079", "/carlos/dhdr/viewletOutcome", "POST", "application/json"),
+                Arguments.of("1081", "/carlos/admin/dhdr/transactionLog", "GET", "text/html"),
+                Arguments.of("1082", "/carlos/admin/dhdr/consentReport", "GET", "text/html"),
+                Arguments.of("1083", "/carlos/admin/dhdr/consentReport", "POST", "text/html"));
+    }
+
+    /** The Java, SQL and web-server error-text detectors, and nothing else. */
+    private static final List<String> DHDR_REPLY_REMOVALS = List.of(
+            "ctl:ruleRemoveTargetById=951100;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=952100;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=952110;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=954100;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=954110;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=954120;RESPONSE_BODY",
+            "ctl:ruleRemoveById=954130");
+
+    @ParameterizedTest(name = "rule {0}: {2} {1}")
+    @MethodSource("dhdrReplyRules")
+    @DisplayName("each DHDR reply rule should lift only the error-text detectors, on its own route's 200 reply")
+    void shouldLiftOnlyErrorTextDetectors_forDhdrReply(String ruleId, String route, String method, String mime)
+            throws IOException {
+        String rule = readExclusionRule(ruleId);
+
+        assertThat(rule)
+                .contains("SecRule REQUEST_URI \"@rx ^" + route + "(?:[;?]|$)\"")
+                .contains("\"id:" + ruleId + ",phase:3,pass,nolog,t:none,chain\"")
+                .contains("SecRule REQUEST_METHOD \"@streq " + method + "\" \"t:none,chain\"")
+                .contains("SecRule RESPONSE_STATUS \"@streq 200\" \"t:none,chain\"")
+                .contains("SecRule RESPONSE_HEADERS:Content-Type \"@rx ^" + mime + "(?:[ \\t]*;|[ \\t]*$)\"")
+                .doesNotContain("ruleRemoveByTag", "ARGS", "953");
+        List<String> removals = Stream.of(rule.split("\n"))
+                .map(String::trim)
+                .filter(line -> line.startsWith("ctl:"))
+                .map(line -> line.replaceAll("[,\"\\\\]+$", ""))
+                .toList();
+        assertThat(removals).as("rule %s removes exactly the error-text detectors", ruleId)
+                .containsExactlyElementsOf(DHDR_REPLY_REMOVALS);
+        assertThat(rule.indexOf("RESPONSE_HEADERS:Content-Type"))
+                .as("rule %s checks the status and MIME type before removing anything", ruleId)
+                .isLessThan(rule.indexOf("ctl:"))
+                .isGreaterThan(rule.indexOf("RESPONSE_STATUS"));
+    }
+
+    @Test
+    @DisplayName("only the DHDR reply rules should lift the Java, SQL and web-server detectors")
+    void shouldConfineErrorTextRemovals_toDhdrReplyRules() throws IOException {
+        String exclusions = read();
+        long removals = Stream.of(exclusions.split("\n"))
+                .map(String::trim)
+                .filter(line -> line.matches("ctl:ruleRemove(?:Target)?ById=95[124]\\d{3}.*"))
+                .count();
+
+        assertThat(removals).isEqualTo(dhdrReplyRules().count() * DHDR_REPLY_REMOVALS.size());
     }
 
     /**

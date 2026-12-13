@@ -265,5 +265,44 @@
             <result name="success">/WEB-INF/jsp/admin/oneid/uao.jsp</result>
         </action>
 
+        <!-- Ontario DHDR (issue #3983). Each action checks its privilege, then the method, then
+             whether DHDR is available (404 outside Ontario and while it is disabled). -->
+        <action name="dhdr/history" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrHistory2Action">
+            <result name="success">/WEB-INF/jsp/dhdr/history.jsp</result>
+        </action>
+        <action name="dhdr/search" class="io.github.carlos_emr.carlos.integration.dhdr.web.SearchDhdr2Action"/>
+        <action name="dhdr/resume" class="io.github.carlos_emr.carlos.integration.dhdr.web.ResumeDhdrSearch2Action">
+            <result name="success">/WEB-INF/jsp/dhdr/resume.jsp</result>
+        </action>
+        <action name="dhdr/print" class="io.github.carlos_emr.carlos.integration.dhdr.web.PrintDhdrHistory2Action"/>
+        <action name="dhdr/searchDefault" class="io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSearchDefault2Action"/>
+        <!-- Consent override (plan section 6): JSON replies, POST only. -->
+        <action name="dhdr/consentDecision" class="io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrConsentDecision2Action"/>
+        <action name="dhdr/consentContext" class="io.github.carlos_emr.carlos.integration.dhdr.web.SubmitDhdrConsentContext2Action"/>
+        <action name="dhdr/viewletAttempt" class="io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletAttempt2Action"/>
+        <action name="dhdr/viewletOutcome" class="io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletOutcome2Action"/>
+        <action name="dhdr/consentSession" class="io.github.carlos_emr.carlos.integration.dhdr.web.CheckDhdrConsentSession2Action"/>
+        <!-- The DHDR, ODB Formulary and EAP links the prescribing screen loads (Ontario only). -->
+        <action name="dhdr/rxLinks" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrRxLinks2Action">
+            <result name="success">/WEB-INF/jsp/dhdr/rxLinks.jsp</result>
+        </action>
+
+        <!-- DHDR administration (plan section 11.5): full pages in the Administration frame.
+             Each requires _admin.dhdr.config or _admin.dhdr.audit and an Ontario install, and
+             answers whether or not DHDR is switched on. -->
+        <action name="admin/dhdr/settings" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrSettings2Action">
+            <result name="success">/WEB-INF/jsp/admin/dhdr/settings.jsp</result>
+        </action>
+        <action name="admin/dhdr/settings/save" class="io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSettings2Action">
+            <result name="success">/WEB-INF/jsp/admin/dhdr/settings.jsp</result>
+        </action>
+        <!-- The consent unblock report accepts POST so that a last name is never in an address. -->
+        <action name="admin/dhdr/consentReport" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrConsentReport2Action">
+            <result name="success">/WEB-INF/jsp/admin/dhdr/consentReport.jsp</result>
+        </action>
+        <action name="admin/dhdr/transactionLog" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrTransactionLog2Action">
+            <result name="success">/WEB-INF/jsp/admin/dhdr/transactionLog.jsp</result>
+        </action>
+
     </package>
 </struts>

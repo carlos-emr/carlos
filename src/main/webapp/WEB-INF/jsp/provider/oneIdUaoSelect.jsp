@@ -48,7 +48,8 @@
                 </div>
             </c:if>
             <p><fmt:message key="oneid.uaoSelect.instructions"/></p>
-            <form method="post" action="${pageContext.request.contextPath}/oneId/uaoSelect">
+            <form id="oneIdUaoSelectForm" method="post" action="${pageContext.request.contextPath}/oneId/uaoSelect"
+                  data-carlos-context="<carlos:encode value='${pageContext.request.contextPath}' context='htmlAttribute'/>">
                 <div class="mb-3">
                     <label class="form-label" for="selectedUaoUpi"><fmt:message key="oneid.uaoSelect.organizationLabel"/></label>
                     <select id="selectedUaoUpi" name="selectedUaoUpi" class="form-select" required>
@@ -65,5 +66,12 @@
         </div>
     </div>
 </main>
+<%-- A signed-in user who changes organisation may have a provincial viewlet open in another
+     window; this tells that window, so it can close the viewlet first. It is left out while a
+     ONE ID sign-in is still pending: there is no such window then, and the script's path is
+     not served before sign-in. --%>
+<c:if test="${oneIdAnnounceSwitch eq true}">
+    <script src="${pageContext.request.contextPath}/share/javascript/oneIdOrganisationSwitchAnnounce.js"></script>
+</c:if>
 </body>
 </html>

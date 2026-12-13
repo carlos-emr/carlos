@@ -56,6 +56,21 @@
 - SRFax duplicate prevention policy is unread/read flag based (unread-only pull + mark-as-read), not remote delete.
 - See `docs/fax-provider-configuration-and-ux.md` for implementation and operational details.
 
+## Ontario DHDR (AI + Dev)
+
+- DHDR (#3983) lives in `integration.dhdr` (and the Context Management client in
+  `integration.cms`), layered as Ontario billing is: action, validator and command, service
+  (loaders read-only, persisters transactional), assembler and immutable view model, JSP.
+  Start at `docs/dhdr-integration.md`; the design is `docs/plans/dhdr-integration-3983-plan.md`.
+- Clinical routes check `_rx` for the named patient with `RxRequestedPatientAccess.require` and
+  exist only while DHDR is on in Ontario; `admin/dhdr/*` (`_admin.dhdr.config`,
+  `_admin.dhdr.audit`) and `dhdr/rxLinks` need only Ontario. `DhdrAvailabilityResolver` decides.
+- Provincial text is data: JSON plus `textContent`, or `<carlos:encode>`. Mandated wording stays
+  in `DhdrMessages`, in English in every bundle. Log exception class names only.
+- WAF rules 1153 (override reason) and 1076-1079, 1081-1083 (replies that repeat provincial
+  messages) are pinned by `ClinicalProseWafExclusionRegressionTest`,
+  `scripts/waf-exclusion-routes.test.js` and `scripts/waf/check-clinical-policy.py`.
+
 ## CDS Import Context (AI + Dev)
 
 - Start at `docs/cds-import.md`; server defaults and delegation are in

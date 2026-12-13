@@ -79,6 +79,25 @@ ENTRY = "/carlos/CaseManagementEntry"
 PREVENTION = "/carlos/prevention/AddPrevention"
 PREGNANCY = "/carlos/Pregnancy"
 ERROR_LOG = "/carlos/eform/logEformError"
+DHDR_DECISION = "/carlos/dhdr/consentDecision"
+# Reasons a clinician gives for continuing past (or declining) a patient's consent directive in
+# DHDR (#3983). Six of these fourteen were refused before rule 1153.
+DHDR_REASONS = (
+    "Patient unconscious in emergency; unable to obtain consent. Family contacted; select medications reviewed.",
+    "Consent given verbally; find details in the encounter note from today.",
+    "Patient consented verbally at today's visit.",
+    "Express consent from patient to view all medications for med reconciliation.",
+    "Substitute decision-maker (daughter) gave consent by phone at 14:30.",
+    "Emergency: suspected overdose, patient unable to communicate.",
+    "Patient asked me to review their pharmacy fills; consent documented in chart.",
+    "Reconciling meds before surgery -- consent on file, see form 2026-12-08.",
+    "Patient declined; will ask again at next appointment.",
+    "Refused: patient wishes to keep the directive in place.",
+    "Consent obtained; drop-in visit, prior records unavailable (select all & review).",
+    "Pt consented. Need full list of opioids dispensed in the last 12 months.",
+    "Consent given for this visit only; update the record afterwards.",
+    "Consent per patient: \"yes, look at everything\" -- witnessed by RN.",
+)
 # What a browser hands window.onerror for a broken eForm script, plus the two fixed reports CARLOS
 # itself sends. The first was answered 403 on a packaged install (932130 reads jQuery's "$(...)"
 # callee abbreviation as shell command substitution); the rest are the message shapes Chromium,
@@ -120,6 +139,7 @@ OUTBOUND_SENTINELS = {
     "clinical": (b"<?",),
     "sql": (b"You have an error in your SQL syntax", b"MySQL server version"),
     "java": (b"javax.servlet", b"java.lang.NullPointerException"),
+    "webserver": (b"Server Error in '/' Application", b"An Error Has Occurred"),
 }
 
 
@@ -176,6 +196,73 @@ def signature_png(size=96 * 1024):
         counter += 1
     image = b"\x89PNG\r\n\x1a\n" + bytes(noise[:size])
     return "data:image/png;base64," + base64.b64encode(image).decode("ascii")
+
+
+def dhdr_reply_cases():
+    """The DHDR reply exclusions' cases, kept apart from build_cases (#3983)."""
+    cases = []
+    # Exclusions 1076-1079 and 1081-1083 (#3983): DHDR replies repeat DHDR, Context Management
+    # and gateway messages, which may read like a Java, SQL or web-server error. On its own route,
+    # method, status 200 and MIME type each such reply passes; the wrong route, method, status or
+    # MIME type is still cut off, and the PHP detector still applies on the route itself.
+    for name, route, method, mime, wrong_mime in (
+        ("search", "/carlos/dhdr/search", "POST", "application/json", "text/html"),
+        ("decision", DHDR_DECISION, "POST", "application/json", "text/html"),
+        ("context", "/carlos/dhdr/consentContext", "POST", "application/json", "text/html"),
+        ("outcome", "/carlos/dhdr/viewletOutcome", "POST", "application/json", "text/html"),
+        ("transaction-log", "/carlos/admin/dhdr/transactionLog", "GET", "text/html", "application/json"),
+        ("report-get", "/carlos/admin/dhdr/consentReport", "GET", "text/html", "application/json"),
+        ("report-post", "/carlos/admin/dhdr/consentReport", "POST", "text/html", "application/json"),
+    ):
+        for leak in ("sql", "java", "webserver"):
+            cases.append(Case(f"dhdr-{name}-{leak}-message", 3983, method, route, response=leak, mime=mime))
+            cases.append(Case(f"dhdr-{name}-{leak}-message-charset", 3983, method, route, response=leak,
+                              mime=mime + ";charset=UTF-8"))
+        blocked = {"expect": "outbound", "signatures": ("952100", "952110"), "response": "java"}
+        for suffix in ("Evil", "/child"):
+            cases.append(Case(f"dhdr-{name}-wrong-route-{suffix.replace('/', '-')}", 3983, method, route + suffix,
+                              mime=mime, **blocked))
+        for wrong_method in ("GET", "POST", "PUT"):
+            if wrong_method != method and not (name == "report-get" and wrong_method == "POST") \
+                    and not (name == "report-post" and wrong_method == "GET"):
+                cases.append(Case(f"dhdr-{name}-wrong-method-{wrong_method}", 3983, wrong_method, route,
+                                  mime=mime, **blocked))
+        cases.append(Case(f"dhdr-{name}-wrong-mime", 3983, method, route, mime=wrong_mime, **blocked))
+        for status in (201, 500):
+            cases.append(Case(f"dhdr-{name}-wrong-status-{status}", 3983, method, route, mime=mime,
+                              response_status=status, **blocked))
+        cases.append(Case(f"dhdr-{name}-sql-wrong-route", 3983, method, route + "Evil", mime=mime,
+                          expect="outbound", signatures=("951230",), response="sql"))
+        cases.append(Case(f"dhdr-{name}-webserver-wrong-route", 3983, method, route + "Evil", mime=mime,
+                          expect="outbound", signatures=("954120", "954130"), response="webserver"))
+        cases.append(Case(f"dhdr-{name}-php-still-inspected", 3983, method, route, mime=mime, expect="outbound",
+                          signatures=("953120",), response="clinical", text="Wound <?> follow up."))
+    return cases
+
+
+def dhdr_reason_cases(variants, inbound):
+    """The DHDR consent override reason exclusion's cases, kept apart from build_cases (#3983)."""
+    cases = []
+    # Exclusion 1153 (#3983): the DHDR consent override reason. Only ARGS:reason, only on POST to
+    # dhdr/consentDecision, only the six prose families; the other arguments, route, methods and
+    # the XSS family stay inspected.
+    decision = (("demographicNo", "123"), ("overrideRef", "7"), ("searchRef", "search-1"), ("decision", "CONTINUE"))
+    for i, reason in enumerate(DHDR_REASONS):
+        cases.append(request_case(f"dhdr-reason-{i + 1}", 3983, DHDR_DECISION, "reason", reason, extra=decision))
+    for variant, value in variants:
+        cases.append(request_case(f"dhdr-reason-{variant}", 3983, DHDR_DECISION, "reason", value, extra=decision))
+    cases.append(request_case("dhdr-reason-route-Evil", 3983, DHDR_DECISION + "Evil", "reason", RFI,
+                              extra=decision, **inbound))
+    cases.append(request_case("dhdr-reason-route-child", 3983, DHDR_DECISION + "/child", "reason", RFI,
+                              extra=decision, **inbound))
+    for wrong_method in ("GET", "PUT"):
+        cases.append(request_case(f"dhdr-reason-wrong-{wrong_method}", 3983, DHDR_DECISION, "reason", RFI,
+                                  wrong_method, decision, **inbound))
+    cases.append(request_case("dhdr-reason-nonprose-searchRef", 3983, DHDR_DECISION, "searchRef", RFI,
+                              extra=(("reason", "Routine"),), **inbound))
+    cases.append(request_case("dhdr-reason-xss-still-inspected", 3983, DHDR_DECISION, "reason", XSS,
+                              extra=decision, expect="inbound", signatures=("941100", "941110")))
+    return cases
 
 
 def build_cases(phrases, corpus, repo=ROOT):
@@ -385,6 +472,9 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(Case(f"{name}-sql-leak", 4574, method, route, expect="outbound", signatures=("951230",), response="sql"))
         # Each Java signature scores 3; together they cross the unchanged 4.
         cases.append(Case(f"{name}-java-leak", 4574, method, route, expect="outbound", signatures=("952100", "952110"), response="java"))
+    cases.extend(dhdr_reply_cases())
+    cases.extend(dhdr_reason_cases(variants, inbound))
+
     # Exclusion 1117: every free-text box the add-prevention and Rh-injection pages post. The
     # vaccine's lot and the XSS family stay inspected, as does the same text on another route
     # or method.
@@ -555,6 +645,8 @@ def response_body(case, token):
         body["error"] = "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version"
     elif case.response == "java":
         body["error"] = "javax.servlet.ServletException: java.lang.NullPointerException"
+    elif case.response == "webserver":
+        body["error"] = "Server Error in '/' Application. An Error Has Occurred."
     return json.dumps(body, ensure_ascii=False).encode("utf-8")
 
 

@@ -571,7 +571,22 @@ public class HttpMethodGuardFilter implements Filter {
                 || "/oneid/linkstart".equals(normalizedPathLower)
                 || "/oneid/disconnect".equals(normalizedPathLower)
                 || "/oneid/unlink".equals(normalizedPathLower)
-                || "/oneid/backchannellogout".equals(normalizedPathLower)) {
+                || "/oneid/backchannellogout".equals(normalizedPathLower)
+                // DHDR (issue #3983): each logs a transaction, prints a patient's history or
+                // saves a preference, and none of their names starts with a mutator prefix.
+                || "/dhdr/search".equals(normalizedPathLower)
+                || "/dhdr/print".equals(normalizedPathLower)
+                || "/dhdr/searchdefault".equals(normalizedPathLower)
+                // DHDR consent override: the first four record a decision, an attempt or an
+                // outcome and may send context messages to the province; the session check
+                // writes nothing but is POST only so that all five share one request form.
+                || "/dhdr/consentdecision".equals(normalizedPathLower)
+                || "/dhdr/consentcontext".equals(normalizedPathLower)
+                || "/dhdr/viewletattempt".equals(normalizedPathLower)
+                || "/dhdr/viewletoutcome".equals(normalizedPathLower)
+                || "/dhdr/consentsession".equals(normalizedPathLower)
+                // DHDR administration: saving the settings.
+                || "/admin/dhdr/settings/save".equals(normalizedPathLower)) {
             return true;
         }
 

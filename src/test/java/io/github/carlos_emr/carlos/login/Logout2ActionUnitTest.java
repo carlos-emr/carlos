@@ -6,7 +6,10 @@
 package io.github.carlos_emr.carlos.login;
 
 import jakarta.servlet.http.Cookie;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -21,7 +24,12 @@ import org.springframework.mock.web.MockHttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Unit coverage for logout cleanup that is security-sensitive but independent of Struts views.
@@ -111,6 +119,41 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
                 .extracting(Cookie::getName, Cookie::getPath, Cookie::getMaxAge, Cookie::getSecure,
                         Cookie::isHttpOnly, cookie -> cookie.getAttribute("SameSite"))
                 .containsExactly(tuple("JSESSIONID", "/", 0, false, true, "Lax"));
+    }
+
+    @Test
+    @DisplayName("should hand both ONE ID grants to the logout service, the step-up grant first, when the session holds two")
+    void shouldEndBothOneIdGrants_whenSessionHoldsDirectAndStepUpGrant() {
+        OneIdLogoutService logoutService = createAndRegisterMock(OneIdLogoutService.class);
+        when(logoutService.handleFullCarlosLogout(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new OneIdLogoutService.FullLogoutOutcome(true, null, true, "PENDING_RETRY"));
+        MockHttpSession session = (MockHttpSession) request.getSession(true);
+        session.setAttribute("user", "999998");
+        session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "direct-handle");
+        session.setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, "step-up-handle");
+
+        String result = new Logout2Action().logout();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(session.isInvalid()).isTrue();
+        verify(logoutService).handleFullCarlosLogout(
+                eq("step-up-handle"), eq("direct-handle"), any(), eq(request), eq(response), any());
+    }
+
+    @Test
+    @DisplayName("should hand the one ONE ID grant to the logout service when the session holds only a direct grant")
+    void shouldEndOneOneIdGrant_whenSessionHoldsOnlyDirectGrant() {
+        OneIdLogoutService logoutService = createAndRegisterMock(OneIdLogoutService.class);
+        when(logoutService.handleFullCarlosLogout(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new OneIdLogoutService.FullLogoutOutcome(true, null, true, "PENDING_RETRY"));
+        MockHttpSession session = (MockHttpSession) request.getSession(true);
+        session.setAttribute("user", "999998");
+        session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "direct-handle");
+
+        new Logout2Action().logout();
+
+        verify(logoutService).handleFullCarlosLogout(
+                eq("direct-handle"), isNull(), any(), eq(request), eq(response), any());
     }
 
     private static PendingMfaChallengeCache.PendingMfaChallenge challenge() {
