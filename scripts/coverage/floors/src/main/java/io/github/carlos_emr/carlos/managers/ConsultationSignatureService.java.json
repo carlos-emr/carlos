@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationSignatureService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 75.0,
+    "instructions": 93.02325581395348,
+    "branches": 66.66666666666667,
+    "missedLines": [
+      318,
+      319
+    ],
+    "missedBranchLines": [
+      313
+    ],
+    "executableLines": 8,
+    "sourceBlob": "e6cc59e4ea5b180e5da71ebbdeaf1c2280c1a5dc"
+  },
+  "evidenceSha256": "b198d4656d16cc0020efded5c949365ce86ec3ba4842b4e8ab6b52faa5b4b365"
+}
