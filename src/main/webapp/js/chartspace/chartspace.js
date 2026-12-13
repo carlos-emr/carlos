@@ -212,14 +212,18 @@
   function itemCount(body) {
     var kids = body.children || [];
     for (var i = 0; i < kids.length; i++) {
-      // A partial result has a wrapping status paragraph above its list. Fit it at natural height.
-      if (kids[i].tagName === 'P') return 0;
       if (kids[i].tagName === 'UL') {
         return kids[i].children.filter ? kids[i].children.filter(shown).length
           : Array.prototype.filter.call(kids[i].children, shown).length;
       }
     }
     return 0;
+  }
+
+  // A wrapping partial-result warning needs natural height. The drawer still counts its list.
+  function rowsForSizing(body) {
+    var first = (body.children || [])[0];
+    return first && first.tagName === 'P' ? 0 : itemCount(body);
   }
 
   function shown(row) {
@@ -554,7 +558,7 @@
       if (statuses[id] !== 'OK') {
         return 0;
       }
-      return resizable(id) ? Math.max(0, Math.ceil(blocks[id].wantRows(bodies[id], rowPx)) || 0) : itemCount(bodies[id]);
+      return resizable(id) ? Math.max(0, Math.ceil(blocks[id].wantRows(bodies[id], rowPx)) || 0) : rowsForSizing(bodies[id]);
     }
 
     /** One row of text in px (--cs-row-h), for turning a resizable box's rows into a height. */
@@ -643,7 +647,7 @@
         blocks[id].fitTo(bodies[id], limit === Infinity ? Infinity : limit * rowHeight());
         return;
       }
-      var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+      var total = statuses[id] === 'OK' ? rowsForSizing(bodies[id]) : 0;
       var pinned = card.className.indexOf('is-open') !== -1;
       // A box with no limit shows every row, whatever room the column has.
       var shown = ownRows(id) === Infinity ? total : fitRows[id] || ownRows(id) || visibleRows;
@@ -685,7 +689,7 @@
       if (!card.style || typeof root.innerHeight !== 'number' || !card.getBoundingClientRect) {
         return;
       }
-      var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+      var total = statuses[id] === 'OK' ? rowsForSizing(bodies[id]) : 0;
       if (!total) {
         return;
       }

@@ -919,6 +919,18 @@ function widgetBox(shell, id) {
   };
 }
 
+test('a partial result uses natural height and still counts its records in More boxes', async () => {
+  const server = keyedServer({ [KEY_BP]: { ...ROWS[KEY_BP], incomplete: true } });
+  const shell = await startKeyedChart(server, { layout: SAVED_BP, widgetKeys: { w1: KEY_BP } });
+  const { card } = widgetBox(shell, 'w1');
+  assert.equal(byClass(card, 'cs-state-error').length, 1);
+  assert.doesNotMatch(card.className, /\bis-sized\b/);
+  shell.window.ChartSpace.applyLayout(JSON.stringify({ ...SAVED_BP, boxes: { w1: { mode: 'tuck' } } }), false);
+  const chip = byClass(shell.$('cs-drawer-chips'), 'cs-chip').find((el) => el.getAttribute('data-block') === 'w1');
+  assert.match(chip.className, /\bhas-data\b/);
+  assert.deepEqual(byText(chip, 'cs-chip-n'), ['1']);
+});
+
 test('a reused widget id kept for this chart only shows that widget\'s label and value after the reload', async () => {
   const server = keyedServer(ROWS);
   const storage = fakeStorage();
