@@ -40,10 +40,12 @@
 <!DOCTYPE HTML>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
-    String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
+    // Tag attributes read the role string as EL, so this page adds no raw expression output
+    // to the raw-scriptlet baseline (JspOutputEncodingPolicyUnitTest).
+    pageContext.setAttribute("roleName", session.getAttribute("userrole") + "," + session.getAttribute("user"));
     boolean authed = true;
 %>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=true%>">
+<security:oscarSec roleName="${roleName}" objectName="_admin" rights="r" reverse="true">
     <%authed = false; %>
     <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
 </security:oscarSec>
@@ -57,10 +59,11 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-<fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
+<% pageContext.setAttribute("pageLocale", LocaleUtils.resolveBundleLocale(request)); %>
+<fmt:setLocale value="${pageLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="canWrite" value="false"/>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w" reverse="<%=false%>">
+<security:oscarSec roleName="${roleName}" objectName="_admin" rights="w" reverse="false">
     <c:set var="canWrite" value="true"/>
 </security:oscarSec>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>

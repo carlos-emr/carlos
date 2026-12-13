@@ -31,6 +31,7 @@ import java.util.TimeZone;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.hibernate.Session;
 import org.hibernate.jdbc.ReturningWork;
 import org.springframework.orm.jpa.EntityManagerHolder;
@@ -679,6 +680,9 @@ final class PortalMyCarlosDeviceApprovalService {
         Checks.keyId(kid);
         return "/internal/carlos/patients/" + patient + "/mycarlos/devices/" + kid + "/remove";
     }
+    // IMPROPER_UNICODE: toASCIIString renders an internally built URI that is stored and later compared exactly;
+    // no case folding or normalisation decides anything here.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "toASCIIString of an internally built URI compared exactly; no case folding")
     private static PortalMyCarlosDeviceApprovalOutboxEntry entry(PortalMyCarlosDeviceApprovalChallenge row,
             String kind, String path, Bytes body, Current cfg, Instant now) {
         if (!cfg.hash().equals(row.configHash())) throw refuse("binding_changed");
