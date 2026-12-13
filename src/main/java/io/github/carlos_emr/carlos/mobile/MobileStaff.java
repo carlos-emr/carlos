@@ -82,6 +82,25 @@ public class MobileStaff extends OncePerRequestFilter {
         }
     }
 
+    /** Complete only the initiating attempt before the unusable staff session is discarded. */
+    public void denyMissingFacility(HttpServletRequest request, HttpServletResponse response, LoggedInInfo staff)
+            throws IOException {
+        String id = MobileBrowser.current(request);
+        if (id == null) throw new MobileError(400, "invalid_request");
+        var config = settings.read();
+        var decision = grants.decide(id, config, staff, false);
+        MobileBrowser.consume(request.getSession(false), id);
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Referrer-Policy", "no-referrer");
+        response.setHeader("X-Frame-Options", "DENY");
+        request.setAttribute("mobileDeniedReturn", new MobileRedirect(config).denial(decision.state()));
+        try {
+            request.getRequestDispatcher("/WEB-INF/jsp/mobile/denied.jsp").forward(request, response);
+        } catch (ServletException failure) {
+            throw new IOException("Mobile denial page unavailable", failure);
+        }
+    }
+
     private static void csrf(HttpServletRequest req) {
         var guard = CsrfGuard.getInstance();
         if (!guard.isEnabled()) throw new MobileError(503, "csrf_unavailable");
@@ -95,11 +114,9 @@ public class MobileStaff extends OncePerRequestFilter {
 
     private boolean consent(HttpServletRequest req, HttpServletResponse res, LoggedInInfo staff) {
         var config = settings.read();
-        var ids = MobileBrowser.pending(req.getSession(false));
         boolean post = "POST".equals(req.getMethod());
-        String id = req.getParameter("request");
-        if (!post && id == null && !ids.isEmpty()) id = ids.getLast();
-        if (id == null || !ids.contains(id)) throw new MobileError(400, "invalid_request");
+        String id = MobileBrowser.handle(req, "request");
+        if (id == null) throw new MobileError(400, "invalid_request");
         var flow = grants.pending(id, config);
         boolean same = MobileIdentity.matches(flow.device(), staff);
         if (!post && same) {

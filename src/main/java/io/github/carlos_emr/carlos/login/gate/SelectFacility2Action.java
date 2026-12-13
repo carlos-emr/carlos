@@ -167,8 +167,9 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
         if (heldOauthToken != null) {
             bindRequestToken(heldOauthToken, providerNo);
         }
-        if (heldOauthToken == null && !MobileBrowser.pending(session).isEmpty()) {
-            response.sendRedirect(ContainerRequestPath.localPath(request, MobileBrowser.CONSENT));
+        String mobileRequest = MobileBrowser.current(request);
+        if (heldOauthToken == null && mobileRequest != null) {
+            response.sendRedirect(ContainerRequestPath.localPath(request, MobileBrowser.CONSENT + "?request=" + mobileRequest));
             return NONE;
         }
         if (Boolean.parseBoolean(request.getParameter("ajaxResponse"))) {
@@ -215,7 +216,9 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     private String redirectToFacilitySelection(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        response.sendRedirect(ContainerRequestPath.localPath(request, "/select_facility"));
+        String id = MobileBrowser.current(request);
+        String path = id == null ? "/select_facility" : "/select_facility?mobileRequest=" + id;
+        response.sendRedirect(ContainerRequestPath.localPath(request, path));
         return NONE;
     }
 

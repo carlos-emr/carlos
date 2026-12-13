@@ -120,8 +120,15 @@ public class MobileProtocol extends OncePerRequestFilter {
             String state = parameters.get("state");
             if (!MobileRedirect.validState(state)) throw new MobileError(400, "invalid_request");
             try {
+                long started = Instant.now().getEpochSecond();
                 String id = grants.start(config, parameters, req.getRemoteAddr());
-                String target = MobileBrowser.stage(req, id);
+                String target;
+                try {
+                    target = MobileBrowser.stage(req, id, started);
+                } catch (MobileError interrupted) {
+                    res.setHeader("Retry-After", "1");
+                    throw interrupted;
+                }
                 res.setStatus(303);
                 res.setHeader("Location", ContainerRequestPath.localPath(req, target));
             } catch (MobileError error) {

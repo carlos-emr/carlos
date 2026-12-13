@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.login;
 
+import org.springframework.web.util.WebUtils;
+import io.github.carlos_emr.carlos.mobile.MobileStaff;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.*;
@@ -401,8 +403,23 @@ public final class Login2Action extends ActionSupport {
         } finally {
             // The handler retains a live challenge on an incorrect OTP below the retry limit.
             if (!mobileLoginCompleted && !"mfaHandler".equals(result)) {
-                MobileBrowser.clear(request.getSession(false));
+                MobileBrowser.discard(request);
             }
+        }
+    }
+
+    /** Serialize the snapshot and invalidation with mobile staging on the original session. */
+    private HttpSession rotateStaffSession() {
+        HttpSession old = request.getSession(false);
+        if (old == null) return request.getSession();
+        synchronized (WebUtils.getSessionMutex(old)) {
+            var mobileRequests = MobileBrowser.pending(old);
+            var nonces = OAuthAuthorizationSessionState.snapshotNonces(old);
+            old.invalidate();
+            var replacement = request.getSession();
+            OAuthAuthorizationSessionState.restoreNonces(replacement, nonces);
+            MobileBrowser.restore(replacement, mobileRequests);
+            return replacement;
         }
     }
 
@@ -832,16 +849,7 @@ public final class Login2Action extends ActionSupport {
                                             String verifiedPasswordHash,
                                             String pendingUpgradeExpectedHash, String pendingUpgradeNewHash,
                                             long authStartEpoch) {
-        HttpSession session = request.getSession(false);
-        List<String> mobileRequests = MobileBrowser.pending(session);
-        Map<String, String> oauthAuthorizationNonces =
-                OAuthAuthorizationSessionState.snapshotNonces(session);
-        if (session != null) {
-            session.invalidate();
-        }
-        session = request.getSession();
-        OAuthAuthorizationSessionState.restoreNonces(session, oauthAuthorizationNonces);
-        MobileBrowser.restore(session, mobileRequests);
+        HttpSession session = rotateStaffSession();
         session.setMaxInactiveInterval(300);
         String registrationSecret = null;
         try {
@@ -1350,16 +1358,7 @@ public final class Login2Action extends ActionSupport {
     private String populateAuthenticatedSession(Security security, String[] strAuth, String ip,
                                                 boolean isMobileOptimized, String submitType,
                                                 boolean ajaxResponse, long authStartEpoch) throws IOException {
-        HttpSession session = request.getSession(false);
-        List<String> mobileRequests = MobileBrowser.pending(session);
-        Map<String, String> oauthAuthorizationNonces =
-                OAuthAuthorizationSessionState.snapshotNonces(session);
-        if (session != null) {
-            session.invalidate();
-        }
-        session = request.getSession();
-        OAuthAuthorizationSessionState.restoreNonces(session, oauthAuthorizationNonces);
-        MobileBrowser.restore(session, mobileRequests);
+        HttpSession session = rotateStaffSession();
         session.setMaxInactiveInterval(7200);
 
         if (security != null) {
@@ -1473,10 +1472,23 @@ public final class Login2Action extends ActionSupport {
         session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, security); // nosemgrep: tainted-session-from-http-request -- security entity is DAO-loaded after successful authentication
 
         List<Integer> facilityIds = providerDao.getFacilityIds(provider.getProviderNo());
-        if (!mobileRequests.isEmpty() && facilityIds.isEmpty()) {
-            MobileBrowser.clear(session);
-        }
+        String mobileRequest = MobileBrowser.current(request);
         mobileLoginCompleted = true;
+        if (mobileRequest != null && facilityIds.isEmpty()) {
+            // The website's fallback enrols the user in a default facility. That is not consent
+            // to a mobile assignment. Return a denial in a fresh document and end this login.
+            try {
+                auditSignIn(strAuth[0], "", ip);
+                var staff = new LoggedInInfo();
+                staff.setLoggedInSecurity(security);
+                staff.setLoggedInProvider(provider);
+                staff.setIp(ip);
+                SpringUtils.getBean(MobileStaff.class).denyMissingFacility(request, response, staff);
+            } finally {
+                session.invalidate();
+            }
+            return NONE;
+        }
         if (facilityIds.size() > 1) {
             // The authentication is audited now; SelectFacility2Action audits the facility then chosen.
             auditSignIn(strAuth[0], "", ip);
@@ -1487,8 +1499,9 @@ public final class Login2Action extends ActionSupport {
             if (isValidOauthTokenId(pendingOauthToken)) {
                 OAuthAuthorizationSessionState.holdTokenForFacilitySelection(session, pendingOauthToken);
             }
-            String facilityPath = "/select_facility?nextPage=";
-            String newURL = ContainerRequestPath.localPath(request, facilityPath + SafeEncode.forUriComponent(where));
+            String facilityPath = "/select_facility?nextPage=" + SafeEncode.forUriComponent(where);
+            if (mobileRequest != null) facilityPath += "&mobileRequest=" + mobileRequest;
+            String newURL = ContainerRequestPath.localPath(request, facilityPath);
 
             response.sendRedirect(newURL);
             return NONE;
@@ -1520,8 +1533,8 @@ public final class Login2Action extends ActionSupport {
             return oauthBindingResult;
         }
 
-        if (!MobileBrowser.pending(session).isEmpty() && request.getParameter("oauth_token") == null) {
-            response.sendRedirect(ContainerRequestPath.localPath(request, MobileBrowser.CONSENT));
+        if (mobileRequest != null) {
+            response.sendRedirect(ContainerRequestPath.localPath(request, MobileBrowser.CONSENT + "?request=" + mobileRequest));
             return NONE;
         }
         if ("provider".equals(where) && !ajaxResponse) {

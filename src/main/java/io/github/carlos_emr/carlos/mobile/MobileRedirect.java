@@ -61,8 +61,17 @@ final class MobileRedirect implements AuthenticationSuccessHandler, Authenticati
                 || !config.redirect().equals(token.getRedirectUri()) || !validState(token.getState())) {
             throw new MobileError(400, "invalid_request");
         }
+        return callback(name, value, token.getState());
+    }
+
+    String denial(String state) {
+        if (!validState(state)) throw new MobileError(400, "invalid_request");
+        return callback("error", "access_denied", state);
+    }
+
+    private String callback(String name, String value, String state) {
         return config.redirect() + "?" + name + "=" + encode(value)
-                + "&state=" + encode(token.getState()) + "&iss=" + encode(config.issuer());
+                + "&state=" + encode(state) + "&iss=" + encode(config.issuer());
     }
 
     static boolean validState(String state) {

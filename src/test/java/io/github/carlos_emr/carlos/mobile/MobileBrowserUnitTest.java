@@ -56,21 +56,58 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepConcurrentReferencesDistinct_whenTheWebsiteRotatesSessions() {
         var request = new MockHttpServletRequest();
-        assertThat(MobileBrowser.stage(request, "first")).isEqualTo("/");
-        MobileBrowser.stage(request, "second");
+        long now = Instant.now().getEpochSecond();
+        String first = MobileProof.random();
+        String second = MobileProof.random();
+        String third = MobileProof.random();
+        assertThat(MobileBrowser.stage(request, first, now)).isEqualTo("/?mobileRequest=" + first);
+        MobileBrowser.stage(request, second, now);
         var rotated = new MockHttpSession();
         MobileBrowser.restore(rotated, MobileBrowser.pending(request.getSession()));
         request.getSession().invalidate();
         request.setSession(rotated);
+        assertThat(MobileBrowser.current(request)).isNull();
+        request.setParameter("mobileRequest", first);
+        assertThat(MobileBrowser.current(request)).isEqualTo(first);
         rotated.setAttribute(SessionConstants.LOGGED_IN_SECURITY, new Security());
         rotated.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, true);
-        assertThat(MobileBrowser.stage(request, "third")).isEqualTo("/select_facility");
-        MobileBrowser.consume(rotated, "second");
-        assertThat(MobileBrowser.pending(rotated)).containsExactly("first", "third");
+        assertThat(MobileBrowser.stage(request, third, now)).isEqualTo("/select_facility?mobileRequest=" + third);
+        assertThat(MobileBrowser.current(request)).isEqualTo(first);
+        MobileBrowser.discard(request);
+        assertThat(MobileBrowser.pending(rotated)).extracting(MobileBrowser.Attempt::id).containsExactly(second, third);
         rotated.removeAttribute(SessionConstants.PENDING_FACILITY_SELECTION);
-        assertThat(MobileBrowser.stage(request, "fourth")).isEqualTo("/oauth2/consent?request=fourth");
-        MobileBrowser.clear(rotated);
-        assertThat(MobileBrowser.pending(rotated)).isEmpty();
+        String fourth = MobileProof.random();
+        assertThat(MobileBrowser.stage(request, fourth, now)).isEqualTo("/oauth2/consent?request=" + fourth);
+        request.setParameter("mobileRequest", second, third);
+        assertThat(MobileBrowser.current(request)).isNull();
+        request.setParameter("mobileRequest", first);
+        assertThat(MobileBrowser.current(request)).isNull();
+        MobileBrowser.stage(request, first, now - 301);
+        assertThat(MobileBrowser.current(request)).isNull();
+        assertThat(MobileBrowser.handle(request, "request")).isNull();
+        request.setParameter("request", second);
+        assertThat(MobileBrowser.handle(request, "request")).isEqualTo(second);
+    }
+
+    @Test
+    void shouldReturnOriginalStateViaTheLocalDenialPage_whenStaffHaveNoFacility() throws Exception {
+        var settings = mock(MobileSettings.class);
+        var grants = mock(MobileGrants.class);
+        var config = new MobileSettings.Config("https://clinic.example", "https://app.example/callback",
+                ZoneId.of("America/Toronto"), true, false);
+        var request = new MockHttpServletRequest("POST", "/login");
+        var response = new MockHttpServletResponse();
+        String id = MobileProof.random();
+        MobileBrowser.stage(request, id, Instant.now().getEpochSecond());
+        request.setParameter("mobileRequest", id);
+        var staff = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        when(settings.read()).thenReturn(config);
+        when(grants.decide(id, config, staff, false)).thenReturn(new MobileGrants.Decision("state-A", Set.of(), null));
+        new MobileStaff(settings, grants, null).denyMissingFacility(request, response, staff);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mobile/denied.jsp");
+        assertThat(request.getAttribute("mobileDeniedReturn")).isEqualTo(
+                "https://app.example/callback?error=access_denied&state=state-A&iss=https%3A%2F%2Fclinic.example");
+        assertThat(MobileBrowser.current(request)).isNull();
     }
 
     @Test

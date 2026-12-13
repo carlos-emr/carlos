@@ -61,6 +61,7 @@
     %>
     <li>
         <form method="post" action="${pageContext.request.contextPath}/select_facility">
+            <input type="hidden" name="mobileRequest" value="${carlos:forHtmlAttribute(param.mobileRequest)}">
             <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
             <input type="hidden" name="nextPage" value="<carlos:encode value='<%= safeNextPage %>' context="htmlAttribute"/>"/>
             <input type="hidden" name="<%=Login2Action.SELECTED_FACILITY_ID%>" value="<%=facility.getId()%>"/>

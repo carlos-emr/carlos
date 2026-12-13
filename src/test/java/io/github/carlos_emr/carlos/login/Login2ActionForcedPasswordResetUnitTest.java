@@ -950,7 +950,9 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
         stagePendingMfa(security);
-        MobileBrowser.restore(request.getSession(), List.of("pending-flow"));
+        var mobileAttempt = new MobileBrowser.Attempt("a".repeat(43), Long.MAX_VALUE);
+        MobileBrowser.restore(request.getSession(), List.of(mobileAttempt));
+        request.setParameter("mobileRequest", mobileAttempt.id());
         String token = currentPendingMfaToken();
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
 
@@ -966,7 +968,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             String result = action.execute();
 
             assertThat(result).isEqualTo("mfaHandler");
-            assertThat(MobileBrowser.pending(request.getSession(false))).containsExactly("pending-flow");
+            assertThat(MobileBrowser.pending(request.getSession(false))).containsExactly(mobileAttempt);
             assertThat(request.getSession(false).getAttribute(Login2Action.PENDING_MFA_AUTH_ATTR))
                     .isEqualTo(Boolean.TRUE);
             assertThat(request.getSession(false).getAttribute(PENDING_MFA_ATTEMPTS_ATTR)).isEqualTo(1);
@@ -982,7 +984,9 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
         stagePendingMfa(security);
-        MobileBrowser.restore(request.getSession(), List.of("pending-flow"));
+        var mobileAttempt = new MobileBrowser.Attempt("a".repeat(43), Long.MAX_VALUE);
+        MobileBrowser.restore(request.getSession(), List.of(mobileAttempt));
+        request.setParameter("mobileRequest", mobileAttempt.id());
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("654321")) {
