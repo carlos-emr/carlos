@@ -12,6 +12,30 @@
 
 `H26` has five parts and `H28` has ten. The other 26 High groups have one item each. Count `H12` once across REST and web and `M23` once across clinical and PMmodule work. Keep a separate result for each part.
 
+## Implementation status
+
+These changes target `release/2026.08` at [`c991fbe6fa`](https://github.com/carlos-emr/carlos/commit/c991fbe6fa). The table records local checks on the corresponding branches. Counts overlap. Follow each PR for the current CI results. Keep the findings open until the integrated changes pass their acceptance checks.
+
+| Workstream | Pull request | Reviewed revision | Focused checks passed |
+| --- | --- | --- | --- |
+| 1 · Consent and scopes | [#7242](https://github.com/carlos-emr/carlos/pull/7242) | [`a71bc76dc9`](https://github.com/carlos-emr/carlos/commit/a71bc76dc97b86277bd9dcdadd2a8e42d182cd6c) | 1,040 Java tests |
+| 2 · Clinical decisions | [#7243](https://github.com/carlos-emr/carlos/pull/7243) | [`bc624129d4`](https://github.com/carlos-emr/carlos/commit/bc624129d4f186d3d328b6679b643d53a121dcb9) | 571 Java tests, then 24 targeted tests and JSP compilation |
+| 3 · Chart and print visibility | [#7244](https://github.com/carlos-emr/carlos/pull/7244) | [`c9e59cef84`](https://github.com/carlos-emr/carlos/commit/c9e59cef8478fa0afb41055636f2687073bdcb7f) | 2,191 Java tests |
+| 4 · Inbox and encounters | [#7248](https://github.com/carlos-emr/carlos/pull/7248) | [`bf1bd93793`](https://github.com/carlos-emr/carlos/commit/bf1bd93793012ab764bc7388681e1021a1b7ad2a) | 717 Java tests |
+| 5.1 · Patient APIs | [#7250](https://github.com/carlos-emr/carlos/pull/7250) | [`be36787c57`](https://github.com/carlos-emr/carlos/commit/be36787c573e55292523af8f6ef3af20faadf351) | 720 Java tests, then 192 tests covering CDS and prescription endpoints |
+| 5.2 · Patient web workflows | [#7251](https://github.com/carlos-emr/carlos/pull/7251) | [`61a491a162`](https://github.com/carlos-emr/carlos/commit/61a491a162e2bc65744fab3bd4be121d624e78de) | 1,356 Java tests |
+| 5.3 · Scheduling and billing | [#7252](https://github.com/carlos-emr/carlos/pull/7252) | [`63a5e58f55`](https://github.com/carlos-emr/carlos/commit/63a5e58f559329b03fdab53fed12b104c65a58ed) | 589 Java tests, JSP compilation and BDD naming checks |
+| 5.4 · Email and prescriptions | [#7253](https://github.com/carlos-emr/carlos/pull/7253) | [`f25b6ec316`](https://github.com/carlos-emr/carlos/commit/f25b6ec3162c3d4bdbf426a71093c5c3fd515628) | 3,194 Java tests, 25 CDS checks and JSP compilation |
+| 6.1 · MFA | [#7255](https://github.com/carlos-emr/carlos/pull/7255) | [`44ecd59e51`](https://github.com/carlos-emr/carlos/commit/44ecd59e51f95c893427059628f8202dfdf9c296) | 621 Java tests and a MariaDB migration and repeat application |
+| 6.2 · PINs | [#7256](https://github.com/carlos-emr/carlos/pull/7256) | [`6dc81f9c0b`](https://github.com/carlos-emr/carlos/commit/6dc81f9c0b0b2592f866c1f58cc5600fe3e84709) | 504 Java tests, including transaction rollback, and JSP compilation |
+| 6.3 · Proxy headers | [#7254](https://github.com/carlos-emr/carlos/pull/7254) | [`97b668d8cf`](https://github.com/carlos-emr/carlos/commit/97b668d8cff3a2954aabd7ece935096b47877bb1) | 81 Java tests, then the repeated-header regression |
+
+### Integration checks
+
+- Reconcile shared patient access code across workstreams 1, 3, 4 and 5. Check the two patient lab routing implementations together and verify the combined CDS mapping and coverage evidence after integration.
+- Confirm the shared migration order with #7219 and #7238 before release. Apply the MFA migration before enabling the updated login nodes. Preserve the installation’s legacy PIN format until conversion is complete.
+- Check #7221 alongside the booking and scheduling changes before accepting H24 or M18.
+
 ## Delivery order and dependencies
 
 The 14 workstreams keep the `PR 1`–`PR 14` labels from #7239. Each label identifies a scope of work and may span several pull requests. Numbers prefixed with `#` refer to GitHub records.
