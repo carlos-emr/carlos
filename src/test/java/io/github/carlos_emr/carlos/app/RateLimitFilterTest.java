@@ -325,6 +325,31 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldReturnJson429_whenOAuthDiscoveryIsThrottled() throws Exception {
+            for (String path : new String[]{
+                    "/.well-known/oauth-authorization-server",
+                    "/oauth2/token",
+                    "/mobile/v1/schedule"}) {
+                filter = new RateLimitFilter();
+                initFilter(true, 1, 60);
+                HttpServletRequest req = mock(HttpServletRequest.class);
+                HttpServletResponse res = mock(HttpServletResponse.class);
+                when(req.getContextPath()).thenReturn("/carlos");
+                when(req.getRemoteAddr()).thenReturn("10.0.0.1");
+                when(req.getRequestURI()).thenReturn("/carlos" + path);
+                when(req.getServletPath()).thenReturn(path);
+                var body = new java.io.StringWriter();
+                when(res.getWriter()).thenReturn(new java.io.PrintWriter(body));
+                filter.doFilter(req, res, chain);
+                filter.doFilter(req, res, chain);
+                verify(res).setHeader("Cache-Control", "no-store");
+                verify(res).setContentType("application/json");
+                verify(res).setStatus(429);
+                assertThat(body.toString()).contains("\"error\":\"rate_limited\"");
+            }
+        }
+
+        @Test
         @DisplayName("should block with 429 when global limit exceeded in enforce mode")
         void shouldBlock429_whenGlobalLimitExceeded() throws Exception {
             initFilter(true, 5, 60); // limit of 5

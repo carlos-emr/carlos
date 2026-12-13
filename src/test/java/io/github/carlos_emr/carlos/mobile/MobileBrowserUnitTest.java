@@ -225,4 +225,51 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         assertThat(MobileIdentity.displayName(staff)).isEqualTo("Jane");
     }
 
+    @Test
+    void shouldExposeCsrfAttributesAndNegotiatedErrorMessage_whenHandlingStaffRequests() throws Exception {
+        var props = new Properties();
+        props.setProperty("mobile.enabled", "true");
+        var settings = new MobileSettings(props);
+        var admin = mock(MobileAdministrationService.class);
+        when(admin.dashboard(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(new MobileAdministrationService.Dashboard(
+                        MobileAdministrationService.Registration.Unregistered, false, List.of()));
+        var staff = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        var sec = new Security();
+        sec.setId(17);
+        var fac = new Facility();
+        fac.setId(5);
+        staff.setLoggedInSecurity(sec);
+        staff.setCurrentFacility(fac);
+        var guard = mock(org.owasp.csrfguard.CsrfGuard.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        when(guard.isEnabled()).thenReturn(true);
+        when(guard.getLogicalSessionExtractor().extract(org.mockito.ArgumentMatchers.any()).getKey()).thenReturn("k");
+        when(guard.getTokenService().getMasterToken("k")).thenReturn("csrf-master-token");
+        when(guard.getTokenName()).thenReturn("CSRF-TOKEN");
+        try (var csrf = org.mockito.Mockito.mockStatic(org.owasp.csrfguard.CsrfGuard.class)) {
+            csrf.when(org.owasp.csrfguard.CsrfGuard::getInstance).thenReturn(guard);
+            var get = new MockHttpServletRequest("GET", "/admin/mobile");
+            io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(get.getSession(true), staff);
+            var getRes = new MockHttpServletResponse();
+            new MobileStaff(settings, null, admin).doFilter(get, getRes, (a, b) -> { });
+            assertThat(get.getAttribute("mobileCsrfName")).isEqualTo("CSRF-TOKEN");
+            assertThat(get.getAttribute("mobileCsrfToken")).isEqualTo("csrf-master-token");
+
+            var post = new MockHttpServletRequest("POST", "/admin/mobile");
+            post.addHeader("Accept-Language", "de-DE, fr;q=0.9");
+            post.setPreferredLocales(List.of(java.util.Locale.GERMANY, java.util.Locale.FRENCH));
+            post.setParameter("CSRF-TOKEN", "csrf-master-token");
+            post.setParameter("operation", "client");
+            io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(post.getSession(true), staff);
+            org.mockito.Mockito.doThrow(new MobileError(400, "invalid_assignment"))
+                    .when(admin).revoke(staff, "client", MobileSettings.CLIENT);
+            var postRes = new MockHttpServletResponse();
+            new MobileStaff(settings, null, admin).doFilter(post, postRes, (a, b) -> { });
+            assertThat(postRes.getStatus()).isEqualTo(400);
+            assertThat(postRes.getContentAsString()).isEqualTo(
+                    io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(
+                            io.github.carlos_emr.carlos.utility.LocaleUtils.getMessage(java.util.Locale.FRENCH, "mobile.admin.msgInvalid")));
+        }
+    }
+
 }

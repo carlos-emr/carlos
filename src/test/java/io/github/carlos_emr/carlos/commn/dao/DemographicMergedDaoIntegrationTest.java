@@ -238,5 +238,22 @@ public class DemographicMergedDaoIntegrationTest extends CarlosTestBase {
 
             assertThat(result).isEmpty();
         }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should batch findCurrentMergedIds across chunks and ignore null entries")
+        void shouldBatchMergedIdLookup_whenInputExceedsChunkSizeOrContainsNulls() throws Exception {
+            createMerged(demoId1, demoId2, 0);
+            assertThat(dao.findCurrentMergedIds(null)).isEmpty();
+            assertThat(dao.findCurrentMergedIds(java.util.Set.of())).isEmpty();
+            assertThat(dao.findCurrentMergedIds(java.util.Collections.singleton(null))).isEmpty();
+            java.util.Set<Integer> batch = new java.util.LinkedHashSet<>();
+            batch.add(null);
+            for (int i = 0; i < 510; i++) {
+                batch.add(demoId2 + 1000 + i);
+            }
+            batch.add(demoId1);
+            assertThat(dao.findCurrentMergedIds(batch)).containsExactly(demoId1);
+        }
     }
 }

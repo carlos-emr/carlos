@@ -236,15 +236,14 @@ public class MobileClinicalService {
                 visible.add(visit.patient());
             }
             visits.sort(MobileVisits.ORDER);
-            Set<Integer> ids = !visible.isEmpty() && named()
-                    ? policy.getReadableDemographicIds(actor, visible) : Set.of();
             Map<Integer, String> names;
             try {
-                names = ids.isEmpty() ? Map.of() : patients.getReadablePatientLabels(actor, ids);
+                names = visible.isEmpty() || !named() ? Map.of() : patients.getReadablePatientLabels(actor, visible);
             } catch (UnsupportedOperationException unsupported) {
                 throw new MobileError(503, "patient_lookup_unavailable");
             }
-            if (names == null || !names.keySet().equals(ids) || names.values().stream().anyMatch(v -> v == null || v.isBlank())) {
+            if (names == null || !visible.containsAll(names.keySet())
+                    || names.values().stream().anyMatch(v -> v != null && v.isBlank())) {
                 throw new MobileError(503, "patient_lookup_unavailable");
             }
             var entries = page(visits, grant, date, names, cursor, day, v -> new Scheduled(
@@ -316,9 +315,10 @@ public class MobileClinicalService {
                             String cursor, LocalDate window, Function<Visit, T> transform) {
         StringBuilder snapshot = new StringBuilder().append(window).append('|');
         for (Visit row : rows) {
+            String label = labels.get(row.patient());
             snapshot.append(row.id()).append('/').append(row.patient()).append('/').append(row.start())
                     .append('/').append(row.duration()).append('/').append(row.status()).append('/')
-                    .append(MobileProof.digest(labels.getOrDefault(row.patient(), ""))).append('|');
+                    .append(MobileProof.digest(label == null ? "" : label)).append('|');
         }
         String hash = MobileProof.digest(snapshot.toString());
         int start = MobileReferences.offset(cursor, grant, query, hash);

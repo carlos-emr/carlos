@@ -432,19 +432,20 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
     @Override
     public Set<Integer> getReadableAppointmentIds(LoggedInInfo info, Collection<Integer> patients) {
         Set<Integer> permitted = new LinkedHashSet<>();
-        if (info == null || patients.isEmpty()) return permitted;
+        if (info == null || patients == null || patients.isEmpty()) return permitted;
         var identity = resolveIdentity(info);
         List<String> objects = new ArrayList<>();
         objects.add(APPOINTMENT);
-        for (int patient : patients) {
+        for (Integer patient : patients) {
+            if (patient == null || patient <= 0) continue;
             objects.add("_appointment$" + patient);
             objects.add("_demographic$" + patient);
             objects.add("_eChart$" + patient);
         }
         var privileges = OscarRoleObjectPrivilege.getPrivilegeProps(objects);
         if (!evaluatePrivilege(info, APPOINTMENT, READ, null, false, identity, privileges::get)) return permitted;
-        for (int patient : patients) {
-            if (patient > 0 && evaluatePrivilege(info, APPOINTMENT, READ, Integer.toString(patient),
+        for (Integer patient : patients) {
+            if (patient != null && patient > 0 && evaluatePrivilege(info, APPOINTMENT, READ, Integer.toString(patient),
                     false, identity, privileges::get)
                     && allowedAccessToPatientRecord(identity, privileges::get, patient)) permitted.add(patient);
         }

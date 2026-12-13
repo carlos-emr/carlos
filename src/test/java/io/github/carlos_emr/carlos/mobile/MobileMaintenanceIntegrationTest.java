@@ -58,9 +58,10 @@ public class MobileMaintenanceIntegrationTest {
     @Test
     void shouldDenyClinicalWorkWithRetryButCommitLogout_whenTheJdbcGateIsHeld() throws Exception {
         var raw = new DriverManagerDataSource("jdbc:h2:mem:" + MobileProof.random() + ";MODE=MariaDB;DB_CLOSE_DELAY=-1");
+        var sql = new JdbcTemplate(raw);
+        sql.execute("CREATE TABLE IF NOT EXISTS appointmentArchive (id INT NOT NULL PRIMARY KEY, appointment_no INT NOT NULL)");
         new ResourceDatabasePopulator(new FileSystemResource(
                 "database/mysql/migration/common/V1.0.59.78__mobile_authorizations.sql")).execute(raw);
-        var sql = new JdbcTemplate(raw);
         sql.execute("CREATE ALIAS IS_USED_LOCK FOR '" + getClass().getName() + ".held'");
         sql.execute("CREATE TABLE appointment (appointment_no int)");
         var props = new Properties();

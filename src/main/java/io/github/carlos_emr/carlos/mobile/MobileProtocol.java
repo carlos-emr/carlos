@@ -233,7 +233,13 @@ public class MobileProtocol extends OncePerRequestFilter {
         throw new MobileError(404, "not_found");
     }
 
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "SERVLET_HEADER",
+            justification = "Accept-Language selects only between the fixed English and French status labels; never reaches authorization or raw output")
     static java.util.Locale preferredLocale(HttpServletRequest request) {
+        String acceptLanguage = request.getHeader("Accept-Language");
+        if (acceptLanguage == null || acceptLanguage.isBlank()) {
+            return java.util.Locale.ENGLISH;
+        }
         var locales = request.getLocales();
         while (locales.hasMoreElements()) {
             var locale = locales.nextElement();

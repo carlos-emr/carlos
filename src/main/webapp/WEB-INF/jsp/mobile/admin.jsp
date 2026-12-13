@@ -39,6 +39,7 @@
         <p><fmt:message key="mobile.admin.msgVerify"/></p>
         <fmt:message key="mobile.admin.tooltipKey" var="keyHint"/>
         <form method="post" class="row g-3 mb-5">
+            <input type="hidden" name="${carlos:forHtmlAttribute(mobileCsrfName)}" value="${carlos:forHtmlAttribute(mobileCsrfToken)}">
             <label class="col-md-4"><fmt:message key="mobile.admin.labelLogin"/> <input class="form-control" name="login" required></label>
             <label class="col-md-4"><fmt:message key="mobile.admin.labelProvider"/> <input class="form-control" name="provider" required></label>
             <label class="col-md-4"><fmt:message key="mobile.admin.labelFacility"/> <input class="form-control" name="facility" required></label>
@@ -64,6 +65,7 @@
             </fmt:message></p>
             <code><carlos:encode value="${row.key}"/></code>
             <form method="post">
+                <input type="hidden" name="${carlos:forHtmlAttribute(mobileCsrfName)}" value="${carlos:forHtmlAttribute(mobileCsrfToken)}">
                 <input type="hidden" name="ref" value="${carlos:forHtmlAttribute(row.assignment)}">
                 <button class="btn btn-outline-danger my-2" name="operation" value="device"><fmt:message key="mobile.admin.btnDevice"/>
                     <span class="visually-hidden">
@@ -82,6 +84,7 @@
             </form>
             <c:if test="${not empty row.grant}">
                 <form method="post">
+                    <input type="hidden" name="${carlos:forHtmlAttribute(mobileCsrfName)}" value="${carlos:forHtmlAttribute(mobileCsrfToken)}">
                     <input type="hidden" name="ref" value="${carlos:forHtmlAttribute(row.grant)}">
                     <p><fmt:message key="mobile.admin.labelGrant">
                         <fmt:param value="${carlos:forHtml(row.reference)}"/>
@@ -99,6 +102,7 @@
     <h2 class="mt-5"><fmt:message key="mobile.admin.sectionDisable"/></h2>
     <p><fmt:message key="mobile.admin.msgDisable"/></p>
     <form method="post">
+        <input type="hidden" name="${carlos:forHtmlAttribute(mobileCsrfName)}" value="${carlos:forHtmlAttribute(mobileCsrfToken)}">
         <button class="btn btn-danger" name="operation" value="client"><fmt:message key="mobile.admin.btnClient"/></button>
     </form>
 </main>

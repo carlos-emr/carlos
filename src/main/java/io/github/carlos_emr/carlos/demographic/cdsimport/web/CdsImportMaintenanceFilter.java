@@ -186,7 +186,8 @@ public final class CdsImportMaintenanceFilter implements Filter {
                 || path.contains("/./")) return false;
         if (ROUTES.contains(route(path))) return true;
         if (LOGIN_ASSETS.contains(path)) return true;
-        if (path.startsWith("/WEB-INF/jsp/login/") || path.startsWith("/WEB-INF/jsp/mfa/"))
+        if (path.startsWith("/WEB-INF/jsp/login/") || path.startsWith("/WEB-INF/jsp/mfa/")
+                || path.equals("/WEB-INF/jsp/mobile/denied.jsp"))
             return true;
         if (path.equals("/WEB-INF/jsp/demographic/demographicImport.jsp")) return true;
         if (path.equals("/WEB-INF/jsp/demographic/demographicCdsExport.jsp")) return true;

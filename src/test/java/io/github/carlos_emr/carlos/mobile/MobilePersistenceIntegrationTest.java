@@ -74,6 +74,7 @@ class MobilePersistenceIntegrationTest {
             assertThat(connection.getMetaData().getDatabaseProductName()).isEqualTo(mariaDb ? "MariaDB" : "H2");
         }
         var sql = new JdbcTemplate(source);
+        sql.execute("CREATE TABLE IF NOT EXISTS appointmentArchive (id INT NOT NULL PRIMARY KEY, appointment_no INT NOT NULL) ENGINE=InnoDB");
         var migration = new ResourceDatabasePopulator(new FileSystemResource(
                 "database/mysql/migration/common/V1.0.59.78__mobile_authorizations.sql"));
         migration.execute(source);
@@ -84,6 +85,11 @@ class MobilePersistenceIntegrationTest {
                       AND table_name IN ('mobile_client','mobile_device','mobile_authorization','mobile_proof','mobile_revocation')
                       AND engine='InnoDB'
                     """, Integer.class)).isEqualTo(5);
+            assertThat(sql.queryForObject("""
+                    SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE()
+                      AND table_name='appointmentArchive' AND index_name='idx_appointmentArchive_appointment_no'
+                      AND column_name='appointment_no'
+                    """, Integer.class)).isEqualTo(1);
         }
         assertThat(sql.queryForObject("select count(*) from mobile_client", Integer.class)).isZero();
         var transactions = new DataSourceTransactionManager(source);

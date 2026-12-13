@@ -41,7 +41,7 @@ def mobile_deployment(profile, environment):
         properties = Path(environment[prefix + "PROPERTIES"])
         if not properties.is_absolute() or properties.is_symlink() or not properties.is_file():
             raise EvidenceError("Missing installed mobile clinic properties")
-        regions = re.findall(r"^[ \t\f]*billregion(?:[ \t\f]*[=:][ \t\f]*|[ \t\f]+|$)([^\r\n]*)$", properties.read_text(), re.MULTILINE)
+        regions = re.findall(r"^[ \t\f]*billregion(?:[ \t\f]*[=:][ \t\f]*|[ \t\f]+|$)([^\r\n]*)$", properties.read_text(encoding="utf-8"), re.MULTILINE)
         if regions != [province]:
             raise EvidenceError("Installed billing region does not uniquely match the mobile clinic")
         try:

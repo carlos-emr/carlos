@@ -72,3 +72,6 @@ CREATE TABLE IF NOT EXISTS mobile_revocation (
     lastUpdateDate TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY mobile_delivery (occurred_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=ascii COLLATE=ascii_bin;
+
+-- Index appointmentArchive by appointment_no so imported-visit clock checks avoid full archive scans.
+CREATE INDEX IF NOT EXISTS idx_appointmentArchive_appointment_no ON appointmentArchive (appointment_no);

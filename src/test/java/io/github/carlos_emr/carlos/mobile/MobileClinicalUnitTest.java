@@ -192,7 +192,8 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldIsolateMappingErrorsAndDistinguishPermissionOutages_fromAValidEmptyDay() {
+    @ResourceLock("EncryptionUtils.SECRET_KEY_SPEC")
+    void shouldIsolateMappingErrorsAndDistinguishPermissionOutages_fromAValidEmptyDay() throws Exception {
         var props = new Properties();
         props.setProperty("mobile.facilityMapping", "program");
         props.setProperty("mobile.statuses", "H:arrived");
@@ -247,7 +248,6 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         var visible = new VisitRow(4, "720001", 100, day.toString(), "09:30:00", "09:44:00", "H", 1, 7, false);
         Mockito.when(schedule.getOwnDay(actor, day, 5000)).thenReturn(List.of(visible));
         Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_demographic", "r", null)).thenReturn(true);
-        Mockito.when(policy.getReadableDemographicIds(actor, Set.of(100))).thenReturn(Set.of(100));
         var named = new MobileGrantsService.Access(actor, grant, Set.of("schedule.read", "patient.basic.read"));
         var failure = assertThrows(MobileError.class, () -> clinical.read(named, config, "schedule", null,
                 Map.of("date", day.toString()), Locale.ENGLISH));
@@ -255,6 +255,25 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         assertThat(failure.code).isEqualTo("patient_lookup_unavailable");
         logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.schedule", "patient_lookup_unavailable",
                 MobileProof.digest("synthetic:schedule"), null, "login=1 facility=7"));
+        var nameless = new java.util.HashMap<Integer, String>();
+        nameless.put(100, null);
+        Mockito.doReturn(Map.of(100, "")).doReturn(nameless)
+                .when(legacy).getReadablePatientLabels(actor, Set.of(100));
+        assertThat(assertThrows(MobileError.class, () -> clinical.read(named, config, "schedule", null,
+                Map.of("date", day.toString()), Locale.ENGLISH)).code).isEqualTo("patient_lookup_unavailable");
+        var key = EncryptionUtils.class.getDeclaredField("SECRET_KEY_SPEC");
+        key.setAccessible(true);
+        Object previous = key.get(null);
+        try {
+            key.set(null, KeyGenerator.getInstance("AES").generateKey());
+            var namelessPage = (MobileClinicalService.Page<?>) clinical.read(named, config, "schedule", null,
+                    Map.of("date", day.toString()), Locale.ENGLISH);
+            assertThat(namelessPage.items()).hasSize(1);
+            assertThat(((MobileClinicalService.Scheduled) namelessPage.items().getFirst()).patientLabel()).isNull();
+        } finally {
+            key.set(null, previous);
+        }
+        Mockito.verify(policy, Mockito.never()).getReadableDemographicIds(Mockito.any(), Mockito.anyCollection());
         Mockito.when(merged.findCurrentMergedIds(Set.of(100))).thenReturn(Set.of(100))
                 .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic"));
         assertThat(((MobileClinicalService.Page<?>) read.get()).items()).isEmpty();
@@ -386,14 +405,19 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         assertThat(visits.resolve("t2", false)).isEqualTo("booked");
         assertThat(visits.resolve("Z1", false)).isEqualTo("arrived");
         assertThrows(MobileError.class, () -> visits.resolve("Z2", false));
-        var request = new org.springframework.mock.web.MockHttpServletRequest();
-        request.setPreferredLocales(List.of(Locale.GERMANY, Locale.CANADA_FRENCH));
-        assertThat(visits.legend(MobileProtocol.preferredLocale(request))).containsExactly(
+        var noHeader = Mockito.mock(jakarta.servlet.http.HttpServletRequest.class);
+        Mockito.when(noHeader.getLocales()).thenReturn(java.util.Collections.enumeration(List.of(Locale.CANADA_FRENCH)));
+        assertThat(MobileProtocol.preferredLocale(noHeader)).isEqualTo(Locale.ENGLISH);
+        Mockito.when(noHeader.getHeader("Accept-Language")).thenReturn("   ");
+        assertThat(MobileProtocol.preferredLocale(noHeader)).isEqualTo(Locale.ENGLISH);
+        var withHeader = new org.springframework.mock.web.MockHttpServletRequest();
+        withHeader.setPreferredLocales(List.of(Locale.GERMANY, Locale.CANADA_FRENCH));
+        assertThat(visits.legend(MobileProtocol.preferredLocale(withHeader))).containsExactly(
                 new MobileVisits.Status("arrived", "Arrivé"), new MobileVisits.Status("booked", "Planifié"));
-        request.setPreferredLocales(List.of(Locale.ENGLISH, Locale.CANADA_FRENCH));
-        assertThat(MobileProtocol.preferredLocale(request)).isEqualTo(Locale.ENGLISH);
-        request.setPreferredLocales(List.of(Locale.GERMANY));
-        assertThat(MobileProtocol.preferredLocale(request)).isEqualTo(Locale.ENGLISH);
+        withHeader.setPreferredLocales(List.of(Locale.ENGLISH, Locale.CANADA_FRENCH));
+        assertThat(MobileProtocol.preferredLocale(withHeader)).isEqualTo(Locale.ENGLISH);
+        withHeader.setPreferredLocales(List.of(Locale.GERMANY));
+        assertThat(MobileProtocol.preferredLocale(withHeader)).isEqualTo(Locale.ENGLISH);
     }
 
     @Test

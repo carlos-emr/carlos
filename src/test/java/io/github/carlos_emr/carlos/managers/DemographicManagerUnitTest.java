@@ -2785,6 +2785,8 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
 
     @Test
     void auditedProjectionPreservesBothChecksWithoutStartingAHeaderAudit() {
+        assertThatThrownBy(() -> manager.getHeaderForAuditedRead(null, 12))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
         when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_demographic", "r", null))
                 .thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_demographic", "r", "12"))

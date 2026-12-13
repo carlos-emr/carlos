@@ -307,8 +307,10 @@ public final class ResponseDefaultsFilter implements Filter {
      * @param permissionsPolicy the request's {@code Permissions-Policy} ({@link #permissionsPolicyFor})
      */
     private void setFixedSecurityHeaders(HttpServletResponse response, String permissionsPolicy) {
-        // Clickjack protection (replaces ESAPI ClickjackFilter)
-        response.setHeader("X-Frame-Options", "SAMEORIGIN");
+        // Clickjack protection (replaces ESAPI ClickjackFilter); preserve stricter DENY if set downstream
+        if (!asciiEqualsIgnoreCase(response.getHeader("X-Frame-Options"), "DENY")) {
+            response.setHeader("X-Frame-Options", "SAMEORIGIN");
+        }
 
         // Prevent Adobe Flash/Acrobat cross-domain data loading
         response.setHeader("X-Permitted-Cross-Domain-Policies", "none");
@@ -316,8 +318,10 @@ public final class ResponseDefaultsFilter implements Filter {
         // Restrict browser features not used by this application
         response.setHeader("Permissions-Policy", permissionsPolicy);
 
-        // Prevent EMR URL paths/query parameters from being sent to cross-origin resources
-        response.setHeader("Referrer-Policy", "same-origin");
+        // Prevent EMR URL paths/query parameters from being sent to cross-origin resources; preserve stricter no-referrer
+        if (!asciiEqualsIgnoreCase(response.getHeader("Referrer-Policy"), "no-referrer")) {
+            response.setHeader("Referrer-Policy", "same-origin");
+        }
 
         // Prevent MIME type sniffing (defense-in-depth for content-type handling)
         response.setHeader("X-Content-Type-Options", "nosniff");

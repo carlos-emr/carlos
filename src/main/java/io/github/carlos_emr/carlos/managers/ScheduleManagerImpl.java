@@ -657,7 +657,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
 
     @Override
     public List<AppointmentStatus> getStatusCatalogue(LoggedInInfo actor, boolean includeInactive) {
-        if (!securityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)) {
+        if (actor == null || !securityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)) {
             throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
         }
         return appointmentStatusDao.findSnapshot(includeInactive);

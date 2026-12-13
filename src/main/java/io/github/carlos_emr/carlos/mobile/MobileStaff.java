@@ -87,11 +87,7 @@ public class MobileStaff extends OncePerRequestFilter {
     }
 
     private static String message(HttpServletRequest request, String key) {
-        try {
-            return java.util.ResourceBundle.getBundle("oscarResources", request.getLocale()).getString(key);
-        } catch (java.util.MissingResourceException missing) {
-            return java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH).getString(key);
-        }
+        return io.github.carlos_emr.carlos.utility.LocaleUtils.getMessage(request, key);
     }
 
     /** Complete only the initiating attempt before the unusable staff session is discarded. */
@@ -119,9 +115,12 @@ public class MobileStaff extends OncePerRequestFilter {
         var session = guard.getLogicalSessionExtractor().extract(req);
         String token = session == null ? null : guard.getTokenService().getMasterToken(session.getKey());
         if (token == null || token.isBlank()) throw new MobileError(503, "csrf_unavailable");
-        if ("POST".equals(req.getMethod()) && !MobileProof.matches(token, req.getParameter(guard.getTokenName()))) {
+        String tokenName = guard.getTokenName();
+        if ("POST".equals(req.getMethod()) && !MobileProof.matches(token, req.getParameter(tokenName))) {
             throw new MobileError(403, "invalid_csrf");
         }
+        req.setAttribute("mobileCsrfName", tokenName);
+        req.setAttribute("mobileCsrfToken", token);
     }
 
     private boolean consent(HttpServletRequest req, HttpServletResponse res, LoggedInInfo staff) {

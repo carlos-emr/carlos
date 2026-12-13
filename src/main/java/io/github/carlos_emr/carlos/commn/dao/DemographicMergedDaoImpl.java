@@ -143,11 +143,21 @@ public class DemographicMergedDaoImpl extends AbstractDaoImpl<DemographicMerged>
     }
     @Override
     public java.util.Set<Integer> findCurrentMergedIds(java.util.Set<Integer> patients) {
-        if (patients.isEmpty()) return java.util.Set.of();
-        return new java.util.HashSet<>(entityManager.createQuery(
-                "select distinct m.demographicNo from DemographicMerged m"
-                        + " where m.deleted=0 and m.demographicNo in :patients", Integer.class)
-                .setParameter("patients", patients).getResultList());
+        if (patients == null || patients.isEmpty()) return java.util.Set.of();
+        List<Integer> ids = new java.util.ArrayList<>(patients.size());
+        for (Integer id : patients) {
+            if (id != null) ids.add(id);
+        }
+        if (ids.isEmpty()) return java.util.Set.of();
+        java.util.Set<Integer> merged = new java.util.HashSet<>();
+        for (int start = 0; start < ids.size(); start += 500) {
+            List<Integer> chunk = ids.subList(start, Math.min(start + 500, ids.size()));
+            merged.addAll(entityManager.createQuery(
+                    "select distinct m.demographicNo from DemographicMerged m"
+                            + " where m.deleted=0 and m.demographicNo in :patients", Integer.class)
+                    .setParameter("patients", chunk).getResultList());
+        }
+        return merged;
     }
 
 }

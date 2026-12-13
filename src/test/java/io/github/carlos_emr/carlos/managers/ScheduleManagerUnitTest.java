@@ -1716,6 +1716,8 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
 
     @Test
     void shouldRetrieveUncappedStatusCatalogue_whenCurrentAndHistoricalLegendsDiffer() {
+        assertThatThrownBy(() -> scheduleManager.getStatusCatalogue(null, true))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
         assertThatThrownBy(() -> scheduleManager.getStatusCatalogue(mockLoggedInInfo, true))
                 .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
         when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_appointment", "r", null))

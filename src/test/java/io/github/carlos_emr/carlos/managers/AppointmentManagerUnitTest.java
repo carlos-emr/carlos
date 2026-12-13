@@ -1411,5 +1411,11 @@ public class AppointmentManagerUnitTest extends AppointmentUnitTestBase {
         when(mockAppointmentDao.getProviderVisit("7217", TEST_DEMO_NO, 17)).thenReturn(visit);
         assertThat(appointmentManager.getOwnVisit(actor, TEST_DEMO_NO, 17)).isSameAs(visit);
         assertThat(appointmentManager.getOwnHistory(actor, TEST_DEMO_NO, start, end, 0, 100)).hasSize(1);
+        facility.setId(null);
+        assertThatThrownBy(() -> appointmentManager.getOwnHistory(actor, TEST_DEMO_NO, start, end, 0, 100))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        actor.setCurrentFacility(null);
+        assertThatThrownBy(() -> appointmentManager.getOwnHistory(actor, TEST_DEMO_NO, start, end, 0, 100))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
     }
 }

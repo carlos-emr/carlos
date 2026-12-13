@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "18343fe1049b5a3ef14084e9b2b439e2c60aa83dcc3132ccbbc04a8c153d8930",
+ "migration_sha256": "dd443d97eb857bffeb65d6c600a697ca2fe1eca5414da1aca172b4680b782c91",
  "province": "on",
  "schema": {
   "checks": [
@@ -131591,6 +131591,17 @@
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "appointmentArchive",
+    "idx_appointmentArchive_appointment_no",
+    1,
+    1,
+    "appointment_no",
     "A",
     null,
     "BTREE",

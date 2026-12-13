@@ -1147,17 +1147,26 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     // Keep SQL NULL distinct from the legacy getter’s zero for unresolved programs.
     // The scheduler archives the prior clock values before a native edit. A status-only edit
     // preserves the original convention. Do not return the imported free text or archive fields.
-    private static final String VISIT = """
+    private static final String VISIT_COLUMNS = """
             select a.id, clinician.providerNo, a.demographicNo, cast(a.appointmentDate as string),
                    cast(a.startTime as string), cast(a.endTime as string),
                    a.status, a.programId, p.facilityId,
+            """;
+
+    private static final String VISIT_FROM = """
+            from Appointment a join Provider clinician on clinician.providerNo=a.providerNo
+            left join Program p on p.id=a.programId
+            """;
+
+    private static final String VISIT = VISIT_COLUMNS + """
                    case when a.importedStatus is null then false
                         when exists (select prior.id from AppointmentArchive prior where prior.appointmentNo=a.id
                              and (prior.startTime<>a.startTime or prior.endTime<>a.endTime)) then false
                         else true end
-            from Appointment a join Provider clinician on clinician.providerNo=a.providerNo
-            left join Program p on p.id=a.programId
-            """;
+            """ + VISIT_FROM;
+
+    // Historical reads only report start time and status, so skip the archive clock-change check.
+    private static final String HISTORY_VISIT = VISIT_COLUMNS + "       false\n" + VISIT_FROM;
 
     @Override
     public List<VisitRow> getProviderDay(String provider, Date day, int limit) {
@@ -1185,7 +1194,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     public List<VisitRow> getProviderHistory(int patient, String provider, int facility,
                                                 Date from, Date through, int offset, int limit) {
         if (offset < 0 || limit < 1 || limit > 250) throw new IllegalArgumentException("Invalid history batch");
-        return entityManager.createQuery(VISIT + """
+        return entityManager.createQuery(HISTORY_VISIT + """
                 where a.demographicNo=:patient and a.providerNo=:provider
                   and a.appointmentDate between :start and :end
                   and (p.facilityId=:facility or p.facilityId is null or p.facilityId<=0)

@@ -37,6 +37,7 @@
         <c:forEach items="${mobileScopes}" var="scope"><li><carlos:encode value="${scope}"/></li></c:forEach>
     </ul>
     <form method="post" action="<c:url value='/oauth2/consent'/>">
+        <input type="hidden" name="${carlos:forHtmlAttribute(mobileCsrfName)}" value="${carlos:forHtmlAttribute(mobileCsrfToken)}">
         <input type="hidden" name="request" value="${carlos:forHtmlAttribute(mobileRequest)}">
         <button class="btn btn-outline-secondary" name="decision" value="deny"><fmt:message key="mobile.consent.btnDeny"/></button>
         <button class="btn btn-primary" name="decision" value="approve"><fmt:message key="mobile.consent.btnApprove"/></button>

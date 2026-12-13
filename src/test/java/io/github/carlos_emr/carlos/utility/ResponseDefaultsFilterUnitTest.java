@@ -465,4 +465,32 @@ class ResponseDefaultsFilterUnitTest {
 
         assertThat(response.getHeader("Cache-Control")).isNull();
     }
+
+    @Test
+    @DisplayName("should preserve stricter downstream X-Frame-Options DENY and Referrer-Policy no-referrer")
+    void shouldPreserveStricterFrameAndReferrerHeaders_whenSetDownstream() throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/oauth2/consent");
+        request.setContextPath("/carlos");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {
+            HttpServletResponse httpRes = (HttpServletResponse) res;
+            httpRes.setHeader("X-Frame-Options", "DENY");
+            httpRes.setHeader("Referrer-Policy", "no-referrer");
+        });
+
+        assertThat(response.getHeader("X-Frame-Options")).isEqualTo("DENY");
+        assertThat(response.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
+
+        MockHttpServletResponse weakened = new MockHttpServletResponse();
+        filter.doFilter(request, weakened, (req, res) -> {
+            HttpServletResponse httpRes = (HttpServletResponse) res;
+            httpRes.setHeader("X-Frame-Options", "ALLOWALL");
+            httpRes.setHeader("Referrer-Policy", "unsafe-url");
+        });
+
+        assertThat(weakened.getHeader("X-Frame-Options")).isEqualTo("SAMEORIGIN");
+        assertThat(weakened.getHeader("Referrer-Policy")).isEqualTo("same-origin");
+    }
 }

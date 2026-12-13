@@ -75,14 +75,16 @@ class OscarAppointmentDaoImplUnitTest {
         assertThat(dao.getProviderHistory(101, "999001", 7, day, day, 100, 25)).containsExactly(slot);
         assertThat(statement.getValue()).contains("clinician.providerNo", "join Provider clinician",
                 "a.demographicNo=:patient", "a.providerNo=:provider",
-                "p.facilityId=:facility", "p.facilityId is null", "a.startTime desc, a.id desc");
+                "p.facilityId=:facility", "p.facilityId is null", "a.startTime desc, a.id desc")
+                .doesNotContain("AppointmentArchive");
         verify(history).setParameter("patient", 101);
         verify(history).setParameter("provider", "999001");
         verify(history).setParameter("facility", 7);
         verify(history).setFirstResult(100);
         verify(history).setMaxResults(25);
         assertThat(dao.getProviderDay("999001", day, 101)).containsExactly(slot);
-        assertThat(statement.getValue()).contains("a.status, a.programId", "left join Program", "a.appointmentDate=:day")
+        assertThat(statement.getValue()).contains("a.status, a.programId", "left join Program", "a.appointmentDate=:day",
+                "AppointmentArchive")
                 .doesNotContain("a.status !=", "a.status <>");
         verify(history).setMaxResults(101);
         when(history.getSingleResultOrNull()).thenReturn(slot);

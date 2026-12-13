@@ -1493,5 +1493,14 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
             assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, " _demographic ", "r", "42")).isFalse();
             assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, " _demographic ", "r", "999")).isTrue();
         }
+
+        @Test
+        @DisplayName("should ignore null collections and null or non-positive IDs in getReadableAppointmentIds")
+        void shouldIgnoreNullAndNonPositiveIds_whenCheckingReadableAppointmentIds() {
+            assertThat(securityInfoManager.getReadableAppointmentIds(mockLoggedInInfo, null)).isEmpty();
+            stubRows(createPrivilege(ROLE_DOCTOR, "_appointment", "r", 0));
+            assertThat(securityInfoManager.getReadableAppointmentIds(mockLoggedInInfo,
+                    java.util.Arrays.asList(null, 0, -1, 42))).containsExactly(42);
+        }
     }
 }
