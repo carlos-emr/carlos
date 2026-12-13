@@ -183,7 +183,7 @@
                 data-default-province="${carlos:forHtmlAttribute(recordScripts.defaultProvince)}"
                 data-context-path="${pageContext.request.contextPath}"></script>
         <% } %>
-        <script src="${pageContext.request.contextPath}/js/demographic/province-lists.js" integrity="sha384-99BE5RkN8OJBuhHWkoiQbd2qXFVd0nVD3crTO9xjCY1MxpAAz4zhtfy+GNvqPN94"
+        <script src="${pageContext.request.contextPath}/js/demographic/province-lists.js" integrity="sha384-AehY2Fhko8cXF6GFq9wLBut4tUuu7dkkl34IdRA/3J4XBRxqlNohZsRuA3H+TGXJ"
                 data-context-path="${pageContext.request.contextPath}"></script>
     </head>
     <body data-record-load="record"

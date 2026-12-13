@@ -507,6 +507,16 @@ if (registrationData.isoEnabled === 'true') {
         });
     });
 
+    function selectRegistrationProvince(selector, province) {
+        // ISO divisions have no blank entry. Without one, a clear would omit the field on submit.
+        if (province === '') {
+            jQuery(selector).append(jQuery('<option>').text('').attr('value', ''));
+        }
+        if (province != null) {
+            jQuery(selector).val(province);
+        }
+    }
+
     function updateProvinces(province) {
         var country = jQuery('#country').val();
         jQuery.ajax({
@@ -520,9 +530,7 @@ if (registrationData.isoEnabled === 'true') {
                     jQuery('#province').append(jQuery('<option>').text(value.label).attr('value', value.value));
                 });
 
-                if (province != null) {
-                    jQuery('#province').val(province);
-                }
+                selectRegistrationProvince('#province', province);
             }
         });
     }
@@ -542,9 +550,7 @@ if (registrationData.isoEnabled === 'true') {
                     );
                 });
 
-                if (province != null) {
-                    jQuery('#residentialProvince').val(province);
-                }
+                selectRegistrationProvince('#residentialProvince', province);
             }
         });
     }

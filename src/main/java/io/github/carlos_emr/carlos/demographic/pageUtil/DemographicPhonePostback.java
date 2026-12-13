@@ -111,6 +111,10 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
                     // distinct from an absent control so the configured default stays cleared.
                     if (values != null && values.length > 0 && Set.of("province", "residentialProvince",
                             "country", "residentialCountry", "fNationCom", "paper_chart_archived").contains(name)) {
+                        // Replaying an unchanged Yes would replace the original archive program
+                        // with the current user's program when record-actions.js runs.
+                        if ("paper_chart_archived".equals(name) && "YES".equals(values[0])
+                                && control.selectFirst("option[value=YES][selected]") != null) continue;
                         control.attr("data-phone-postback", values[0]);
                         replaceOpening(edits, control, "");
                     }

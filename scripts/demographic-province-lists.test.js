@@ -42,8 +42,9 @@ function select() {
  *
  * @param record the stored province values and the configured default
  * @param failing which /demographicSupport requests fail: 'countries', 'provinces' or neither
+ * @param registration whether to run the registration page instead of the edit page
  */
-function openPage(record, failing = '') {
+function openPage(record, failing = '', registration = false) {
   const fields = {
     '#country': select(), '#province': select(),
     '#residentialCountry': select(), '#residentialProvince': select(),
@@ -80,8 +81,10 @@ function openPage(record, failing = '') {
   jQuery.each = (items, callback) => items.forEach((item, index) => callback(index, item));
   jQuery.ajax = (request) => {
     assert.equal(request.url, '/carlos/demographicSupport');
-    assert.equal(request.data.method, 'getCountryAndProvinceCodes');
-    const country = request.data.country;
+    const data = typeof request.data === 'string' ? Object.fromEntries(new URLSearchParams(request.data)) : request.data;
+    assert.equal(data.method, 'getCountryAndProvinceCodes');
+    const country = data.country;
+    if (country === '') { request.success([]); return; }
     if ((country === undefined && failing === 'countries') || (country !== undefined && failing === 'provinces')) {
       request.error({}, 'error', 'Service Unavailable');
       return;
@@ -100,12 +103,15 @@ function openPage(record, failing = '') {
     jQuery, document: {
       getElementById: id => ({dataset: {phonePostback: record.postback?.[id]}}),
       updatedelete: { postal }, currentScript: { dataset: {
-      ...record, defaultProvince: record.configuredDefault, contextPath: '/carlos',
+      ...record, isoEnabled: 'true', defaultProvince: record.configuredDefault, contextPath: '/carlos',
     } } },
     console: { log() {}, error() {} },
   };
   vm.createContext(context);
-  vm.runInContext(pageScript(record), context);
+  const script = registration
+    ? fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/demographic/registration.js'), 'utf8')
+    : pageScript();
+  vm.runInContext(script, context);
   ready.forEach((callback) => callback());
 
   /** What a save would post for a select: the value of its selected option. */
@@ -119,11 +125,18 @@ const record = (province, residentialProvince = '', configuredDefault = '') =>
 test('phone error restores the submitted provinces even if a default is configured', () => {
   const stored = record('CA-ON', 'CA-QC', 'CA-ON');
   const postback = {country: 'CA', province: 'CA-BC', residentialCountry: 'CA', residentialProvince: 'CA-AB'};
-  const page = openPage({...stored, postback});
-  assert.equal(page.posted('#province'), 'CA-BC');
-  assert.equal(page.posted('#residentialProvince'), 'CA-AB');
-  const cleared = openPage({...stored, postback: {...postback, province: ''}});
-  assert.equal(cleared.posted('#province') || '', '');
+  for (const registration of [false, true]) {
+    const page = openPage({...stored, postback}, '', registration);
+    assert.equal(page.posted('#province'), 'CA-BC');
+    assert.equal(page.posted('#residentialProvince'), 'CA-AB');
+    const cleared = openPage({...stored, postback: {...postback, province: '', residentialProvince: ''}}, '', registration);
+    // A missing selection (null) would omit the parameter on resubmission.
+    assert.equal(cleared.posted('#province'), '');
+    assert.equal(cleared.posted('#residentialProvince'), '');
+    page.fields['#country'].selected = '';
+    page.fields['#country'].handlers.change();
+    assert.equal(page.posted('#province'), '');
+  }
 });
 
 for (const [stored, expected] of [['BC', 'CA-BC'], ['AB', 'CA-AB'], ['QC', 'CA-QC'], ['ON', 'CA-ON'], ['bc', 'CA-BC'], ['YT', 'CA-YT']]) {
