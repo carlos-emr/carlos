@@ -75,7 +75,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldExportLegacyClaimWithoutRewritingItsNullAppointment() throws Exception {
+    void shouldExportLegacyClaim_withoutRewritingItsNullAppointment() throws Exception {
         em.createNativeQuery("INSERT INTO billingvisit (visittype, visit_desc, region) VALUES ('E','TEST','BC')").executeUpdate();
         Billing bill = invoice("91001", LocalDate.of(2026, 4, 1), "MSP", "O");
         Billingmaster claim = line(bill, 0, 1, 1234, "O");
