@@ -39,15 +39,21 @@ const carrierSource = source.slice(factoryStart, factoryEnd) + '\n' + source.sli
 const ORIGIN = 'https://emr.example.test';
 
 class FakeForm {
-  constructor({ action = '../eform/addEForm?efmfid=1', method = 'post' } = {}) {
+  constructor({ action = '../eform/addEForm?efmfid=1', method = 'post', elements = [] } = {}) {
     this.attributes = { action, method };
+    this.elements = elements;
   }
   getAttribute(name) { return Object.hasOwn(this.attributes, name) ? this.attributes[name] : null; }
+  querySelector() { return null; }
 }
 
 function load({ formDataEvent = true } = {}) {
   const listeners = [];
-  FakeForm.prototype.submit = function () {};
+  const alerts = [];
+  let nativeSubmits = 0;
+  let clearedFlags = 0;
+  let hiddenSpins = 0;
+  FakeForm.prototype.submit = function () { nativeSubmits++; };
   const context = {
     eformFormDataEventSupported: formDataEvent,
     HTMLFormElement: FakeForm,
@@ -56,11 +62,21 @@ function load({ formDataEvent = true } = {}) {
       addEventListener: (type, listener, capture) => listeners.push({ type, listener, capture }),
     },
     window: { location: { origin: ORIGIN } },
-    URL, Map, Set, WeakMap, Array, Uint8Array, crypto, Element: class {},
+    alert: (msg) => alerts.push(msg),
+    clearWorkflowFlags: () => { clearedFlags++; },
+    HideSpin: () => { hiddenSpins++; },
+    URL, Map, Set, WeakMap, Array, Uint8Array, RangeError, crypto, Element: class {},
     setTimeout: () => {},
   };
   vm.runInNewContext(carrierSource + '\nthis.carrier = eformProseCarrier;', context);
-  return { carrier: context.carrier, listeners };
+  return {
+    carrier: context.carrier,
+    listeners,
+    alerts,
+    nativeSubmits: () => nativeSubmits,
+    clearedFlags: () => clearedFlags,
+    hiddenSpins: () => hiddenSpins,
+  };
 }
 
 test('carries clinical prose in author-named fields while leaving structural, numeric, and data-URI fields untouched', () => {
@@ -112,4 +128,43 @@ test('does not rewrite submissions to routes other than POST /eform/addEForm', (
   assert.equal(carrier.postsToEFormSave(new FakeForm({ action: '../eform/addEForm?efmfid=1', method: 'post' }), null), true);
   assert.equal(carrier.postsToEFormSave(new FakeForm({ action: '../eform/addEForm', method: 'get' }), null), false);
   assert.equal(carrier.postsToEFormSave(new FakeForm({ action: '../other/action', method: 'post' }), null), false);
+});
+
+test('rejects submissions with a clear error when a prose field exceeds 256 KiB or exceeds 512 distinct values', () => {
+  const { carrier, listeners, alerts, nativeSubmits, clearedFlags, hiddenSpins } = load();
+  const oversized = 'day 3 post op ' + 'a'.repeat(256 * 1024);
+
+  assert.equal(carrier.findLimitViolation([['ClinicalNotes', oversized]]), 'value-too-large');
+  const overData = new FormData();
+  overData.append('ClinicalNotes', oversized);
+  assert.throws(() => carrier.carryFormData(overData), /value-too-large/);
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0], /256 KB/);
+  assert.equal(clearedFlags(), 1);
+  assert.equal(hiddenSpins(), 1);
+
+  const manyEntries = [];
+  for (let i = 0; i < 513; i++) {
+    manyEntries.push(['Note' + i, 'Clinical prose note #' + i + '; follow up']);
+  }
+  assert.equal(carrier.findLimitViolation(manyEntries), 'too-many-values');
+
+  const controls = manyEntries.map(([name, value]) => ({
+    tagName: 'TEXTAREA', name, value, type: 'textarea', matches: () => false,
+  }));
+  const form = new FakeForm({ elements: controls });
+  form.submit();
+  assert.equal(nativeSubmits(), 0, 'programmatic submit is blocked when >512 distinct prose values');
+  assert.equal(alerts.length, 2);
+  assert.match(alerts[1], /512/);
+
+  const bubbleSubmit = listeners.find((l) => l.type === 'submit' && !l.capture);
+  assert.ok(bubbleSubmit, 'bubble-phase submit listener enforces prose carrier limits');
+  let prevented = false;
+  bubbleSubmit.listener({
+    target: form,
+    defaultPrevented: false,
+    preventDefault() { prevented = true; },
+  });
+  assert.equal(prevented, true, 'native submit event is cancelled when prose carrier limit is exceeded');
 });

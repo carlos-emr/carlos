@@ -53,6 +53,7 @@ test('carlos-emr-cert emits RFC 5280 IP: SAN for IPv4/IPv6 literals, includes IP
     assert.equal(runSan('::1'), 'DNS:localhost,IP:127.0.0.1,IP:::1');
     assert.equal(runSan('localhost'), 'DNS:localhost,IP:127.0.0.1,IP:::1');
     assert.equal(runSan('emr.clinic.test'), 'DNS:emr.clinic.test,DNS:localhost,IP:127.0.0.1,IP:::1');
+    assert.equal(runSan('256.1.1.1'), 'DNS:256.1.1.1,DNS:localhost,IP:127.0.0.1,IP:::1');
 
     // End-to-end openssl verification: legacy cert with DNS:192.168.1.50 is healed into IP:192.168.1.50 + IP:::1.
     const confDir = path.join(root, 'etc');
@@ -144,11 +145,40 @@ test('DashboardDisplay.jsp includes csrf-token.jspf unconditionally and dashboar
   assert.equal(submittedForms.length, 1, 'form submits once token is available');
   const csrfField = submittedForms[0].children.find((c) => c.name === 'CSRF-TOKEN');
   assert.equal(csrfField?.value, 'ABCD-1234-EFGH-5678');
+
+  // When token fetch rejects, abort submission and alert the user instead of posting without CSRF-TOKEN.
+  const failedForms = [];
+  const alerts = [];
+  const failContext = {
+    ctx: '/carlos',
+    dashboardProviderUrl: (u) => u,
+    console: { warn: () => {}, error: () => {}, log: () => {} },
+    alert: (msg) => alerts.push(msg),
+    fetchCsrfToken: () => Promise.reject(new Error('network down')),
+    window: { csrfTokenReady: Promise.reject(new Error('initial fetch failed')) },
+    document: {
+      querySelectorAll: () => [{ value: '' }],
+      createElement: () => ({ children: [], appendChild(c) { this.children.push(c); }, submit() { failedForms.push(this); } }),
+      body: { appendChild() {} },
+    },
+    Promise,
+    Error,
+    Object,
+    decodeURIComponent,
+  };
+  vm.createContext(failContext);
+  vm.runInContext(snippet, failContext);
+  failContext.sendData('/web/dashboard/display/DrilldownDisplay', { method: 'getDrilldown', indicatorTemplateId: '5' }, null);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(failedForms.length, 0, 'form is not submitted when CSRF token cannot be fetched');
+  assert.equal(alerts.length, 1, 'user receives a visible error when CSRF token fetch fails');
 });
 
-test('documentAnnotate.js compacts ink points and avoids permanent state.uncertain lockout on non-JSON 4xx responses (W3B-D04-01)', () => {
+test('documentAnnotate.js compacts rounded ink points, guards MAX_BODY_BYTES before send, and avoids permanent state.uncertain lockout on non-JSON 4xx responses (W3B-D04-01)', () => {
   const js = read('src', 'main', 'webapp', 'js', 'documentAnnotate.js');
-  assert.match(js, /out\.points = a\.points\.map\(function \(pt\) \{ return pt\[0\] \+ ',' \+ pt\[1\]; \}\)\.join\(','\)/);
-  assert.match(js, /response\.status === 400 \|\| response\.status === 401 \|\| response\.status === 403/);
+  assert.match(js, /var MAX_BODY_BYTES = 256 \* 1024;/);
+  assert.match(js, /return roundCoord\(pt\[0\]\) \+ ',' \+ roundCoord\(pt\[1\]\);/);
+  assert.match(js, /if \(!bodySizeWithinLimit\(body\)\)/);
+  assert.match(js, /response\.status === 400 \|\| response\.status === 401[\s\S]*response\.status === 403/);
   assert.match(js, /return \{ok: false, data: \{success: false, retryable: true, error: null\}\}/);
 });

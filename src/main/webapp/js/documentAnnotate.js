@@ -1254,6 +1254,21 @@
         })]);
     }
 
+    // Keep aligned with SaveAnnotatedDocument2Action.MAX_BODY_BYTES.
+    var MAX_BODY_BYTES = 256 * 1024;
+
+    function roundCoord(value) {
+        return Math.round(value * 10000) / 10000;
+    }
+
+    function bodySizeWithinLimit(body) {
+        if (body.length > MAX_BODY_BYTES) { return false; }
+        if (typeof TextEncoder === 'function') {
+            return new TextEncoder().encode(body).length <= MAX_BODY_BYTES;
+        }
+        return true;
+    }
+
     /** The model as the save endpoint takes it. */
     function savePayload() {
         return {
@@ -1261,9 +1276,11 @@
             annotations: state.annotations.map(function (a) {
                 var out = { type: a.type, page: a.page, color: a.color };
                 if (a.type === 'ink') {
-                    // Encode as a flat numeric string so large ink strokes stay one JSON scalar
-                    // under ModSecurity SecArgumentsLimit rather than two arguments per point.
-                    out.points = a.points.map(function (pt) { return pt[0] + ',' + pt[1]; }).join(',');
+                    // Encode as a flat numeric string rounded to 4 decimals so large ink strokes
+                    // stay compact and remain one JSON scalar under ModSecurity SecArgumentsLimit.
+                    out.points = a.points.map(function (pt) {
+                        return roundCoord(pt[0]) + ',' + roundCoord(pt[1]);
+                    }).join(',');
                     out.strokeWidth = a.strokeWidth;
                 } else {
                     out.x = a.x; out.y = a.y; out.w = a.w; out.h = a.h;
@@ -1295,6 +1312,16 @@
         }).then(function () {
             // Build the body before marking the save as sent: a failure here has sent nothing.
             var body = JSON.stringify(savePayload());
+            if (!bodySizeWithinLimit(body)) {
+                return {
+                    ok: false,
+                    data: {
+                        success: false,
+                        retryable: true,
+                        error: t('saveTooLarge', 'The annotation data exceeds the save size limit. Remove some marks and try again.')
+                    }
+                };
+            }
             async function submit() {
                 var attempt = 0;
                 while (true) {
@@ -1306,17 +1333,16 @@
                         headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest',
                             'CSRF-TOKEN': csrfToken()}, body: body
                     });
+                    var isClientRefusal = response.status === 400 || response.status === 401
+                        || response.status === 403 || response.status === 405
+                        || response.status === 413 || response.status === 429;
                     var contentType = (response.headers && typeof response.headers.get === 'function'
                         ? response.headers.get('content-type') : '') || '';
-                    if (!response.ok && contentType.toLowerCase().indexOf('application/json') === -1) {
+                    if (isClientRefusal && contentType.toLowerCase().indexOf('application/json') === -1) {
                         // A non-JSON 4xx (WAF 400/403, CSRF 403, auth 401, payload 413) rejected
                         // the request before the server filed a copy: keep Save enabled so the
                         // clinician is not permanently locked out of their marks.
-                        if (response.status === 400 || response.status === 401 || response.status === 403
-                                || response.status === 405 || response.status === 413 || response.status === 429) {
-                            return {ok: false, data: {success: false, retryable: true, error: null}};
-                        }
-                        throw new Error('Unexpected HTTP ' + response.status);
+                        return {ok: false, data: {success: false, retryable: true, error: null}};
                     }
                     var data = await response.json();
                     if (response.status !== 503 || !data || data.success !== false || data.retryable !== true) {

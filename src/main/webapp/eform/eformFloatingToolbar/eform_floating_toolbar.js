@@ -343,6 +343,27 @@ document.addEventListener("formdata", function (event) {
  */
 // <eform-data-uri-carrier>
 // <eform-field-carrier>
+/** 128 random bits as 32 lower-case hex digits: carrier nonce shape. */
+function newEFormCarrierNonce() {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join("");
+}
+
+/** Collects enabled text/non-button controls and their [name, value] pairs from an eForm. */
+function collectEFormCarrierControls(form) {
+    const controls = Array.prototype.filter.call(form.elements || [], function (control) {
+        const tag = control.tagName;
+        return control.name && !control.matches(":disabled")
+            && (tag === "TEXTAREA" || (tag === "INPUT"
+                && !/^(?:button|checkbox|file|image|radio|reset|submit)$/i.test(control.type)));
+    });
+    return {
+        controls: controls,
+        entries: controls.map(function (control) { return [control.name, control.value]; }),
+    };
+}
+
 /**
  * Builds a client-side eForm field carrier that moves selected values into a fixed WAF-scoped
  * parameter before POSTing to /eform/addEForm and leaves "<referencePrefix><nonce>:<n>" in place.
@@ -353,6 +374,8 @@ function createEFormFieldCarrier(options) {
     const REFERENCE_PREFIX = options.referencePrefix;
     const MAX_VALUES = options.maxValues;
     const shouldCarry = options.shouldCarry;
+    const findLimitViolation = options.findLimitViolation;
+    const onLimitViolation = options.onLimitViolation;
 
     /**
      * True when this submission is a same-origin POST to the eForm save route. A submit button's
@@ -394,11 +417,18 @@ function createEFormFieldCarrier(options) {
         }, 0);
     }
 
-    /** 128 random bits as 32 lower-case hex digits: carrier nonce shape. */
-    function newNonce() {
-        const bytes = new Uint8Array(16);
-        crypto.getRandomValues(bytes);
-        return Array.from(bytes, function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join("");
+    function checkEntriesLimit(entries) {
+        if (typeof findLimitViolation !== "function") return null;
+        const violation = findLimitViolation(entries);
+        if (violation && typeof onLimitViolation === "function") {
+            onLimitViolation(violation);
+        }
+        return violation;
+    }
+
+    function checkFormLimits(form) {
+        if (typeof findLimitViolation !== "function") return null;
+        return checkEntriesLimit(collectEFormCarrierControls(form).entries);
     }
 
     /**
@@ -430,7 +460,11 @@ function createEFormFieldCarrier(options) {
     function carryFormData(formData) {
         if (formData.getAll(PARAMETER).length > 0) return 0;
         const entries = Array.from(formData.entries());
-        const result = plan(entries, newNonce());
+        const violation = checkEntriesLimit(entries);
+        if (violation) {
+            throw new RangeError("eForm carrier limit exceeded: " + violation);
+        }
+        const result = plan(entries, newEFormCarrierNonce());
         if (result.carried.length === 0) return 0;
         new Set(entries.map(function (entry) { return entry[0]; })).forEach(function (name) {
             formData.delete(name);
@@ -450,14 +484,10 @@ function createEFormFieldCarrier(options) {
      */
     function carryControls(form) {
         if (form.querySelector('input[name="' + PARAMETER + '"]:not(:disabled)')) return 0;
-        const controls = Array.prototype.filter.call(form.elements, function (control) {
-            const tag = control.tagName;
-            return control.name && !control.matches(":disabled")
-                && (tag === "TEXTAREA" || (tag === "INPUT"
-                    && !/^(?:button|checkbox|file|image|radio|reset|submit)$/i.test(control.type)));
-        });
-        const result = plan(controls.map(function (control) { return [control.name, control.value]; }),
-            newNonce());
+        const collected = collectEFormCarrierControls(form);
+        if (checkEntriesLimit(collected.entries)) return -1;
+        const controls = collected.controls;
+        const result = plan(collected.entries, newEFormCarrierNonce());
         if (result.carried.length === 0) return 0;
         const added = [];
         function addHidden(name, value, after) {
@@ -496,10 +526,22 @@ function createEFormFieldCarrier(options) {
         document.addEventListener("submit", function (event) {
             rememberSubmitter(event.target, event.submitter);
         }, true);
+        if (typeof findLimitViolation === "function") {
+            document.addEventListener("submit", function (event) {
+                if (!event.defaultPrevented
+                        && postsToEFormSave(event.target, submitters.get(event.target))
+                        && checkFormLimits(event.target)) {
+                    event.preventDefault();
+                }
+            });
+        }
         // form.submit() never uses a submitter's overrides, even when a submit handler calls it
         // while the clicked button's submission is still being dispatched.
         HTMLFormElement.prototype.submit = function () {
             submitters.delete(this);
+            if (postsToEFormSave(this, null) && checkFormLimits(this)) {
+                return undefined;
+            }
             return nativeSubmit.apply(this, arguments);
         };
         document.addEventListener("formdata", function (event) {
@@ -509,7 +551,9 @@ function createEFormFieldCarrier(options) {
         }, true);
     } else {
         HTMLFormElement.prototype.submit = function () {
-            if (postsToEFormSave(this, null)) carryControls(this);
+            if (postsToEFormSave(this, null) && carryControls(this) < 0) {
+                return undefined;
+            }
             return nativeSubmit.apply(this, arguments);
         };
         // These browsers lack SubmitEvent.submitter too: take it from the click that starts a native
@@ -525,8 +569,9 @@ function createEFormFieldCarrier(options) {
         // Bubble phase on document, after the template's own submit handlers have written the pads.
         document.addEventListener("submit", function (event) {
             const submitter = event.submitter || (clicked?.form === event.target ? clicked : null);
-            if (!event.defaultPrevented && postsToEFormSave(event.target, submitter)) {
-                carryControls(event.target);
+            if (!event.defaultPrevented && postsToEFormSave(event.target, submitter)
+                    && carryControls(event.target) < 0) {
+                event.preventDefault();
             }
         });
     }
@@ -649,18 +694,54 @@ const eformProseCarrier = (function () {
         return typeof name !== "string" || name.length === 0 || RESERVED.has(name.toLowerCase());
     }
 
-    /** True when this author-named field value should travel via carlos-eform-prose. */
-    function isCarriable(name, value) {
-        if (isReservedName(name) || typeof value !== "string" || value.length === 0 || value.length > MAX_VALUE_CHARS) {
+    function isProseCandidate(name, value) {
+        if (isReservedName(name) || typeof value !== "string" || value.length === 0) {
             return false;
         }
         if (value.lastIndexOf(DATA_URI_REFERENCE_PREFIX, 0) === 0 || value.lastIndexOf("data:image/", 0) === 0) {
             return false;
         }
-        if (SAFE_NUMERIC_OR_DATE.test(value) || SAFE_SIMPLE_TOKEN.test(value)) {
-            return false;
+        return !(SAFE_NUMERIC_OR_DATE.test(value) || SAFE_SIMPLE_TOKEN.test(value));
+    }
+
+    /** True when this author-named field value should travel via carlos-eform-prose. */
+    function isCarriable(name, value) {
+        return isProseCandidate(name, value) && value.length <= MAX_VALUE_CHARS;
+    }
+
+    /** Returns a limit violation code when entries exceed prose carrier bounds, or null when within limits. */
+    function findLimitViolation(entries) {
+        const distinct = new Set();
+        for (const entry of entries) {
+            const name = entry[0];
+            const value = entry[1];
+            if (!isProseCandidate(name, value)) {
+                continue;
+            }
+            if (value.length > MAX_VALUE_CHARS) {
+                return "value-too-large";
+            }
+            distinct.add(value);
+            if (distinct.size > MAX_VALUES) {
+                return "too-many-values";
+            }
         }
-        return true;
+        return null;
+    }
+
+    function reportLimitViolation(violation) {
+        if (typeof clearWorkflowFlags === "function") {
+            clearWorkflowFlags();
+        }
+        if (typeof HideSpin === "function") {
+            HideSpin();
+        }
+        const message = violation === "value-too-large"
+            ? "This eForm cannot be saved because a text field exceeds the 256 KB limit. Shorten the text and try again."
+            : "This eForm cannot be saved because more than 512 distinct text fields were entered. Reduce the number of filled fields and try again.";
+        if (typeof alert === "function") {
+            alert(message);
+        }
     }
 
     const carrier = createEFormFieldCarrier({
@@ -669,10 +750,12 @@ const eformProseCarrier = (function () {
         referencePrefix: REFERENCE_PREFIX,
         maxValues: MAX_VALUES,
         shouldCarry: isCarriable,
+        findLimitViolation: findLimitViolation,
+        onLimitViolation: reportLimitViolation,
     });
 
-    return {isCarriable: isCarriable, isReservedName: isReservedName, plan: carrier.plan,
-        carryFormData: carrier.carryFormData, carryControls: carrier.carryControls,
+    return {isCarriable: isCarriable, isReservedName: isReservedName, findLimitViolation: findLimitViolation,
+        plan: carrier.plan, carryFormData: carrier.carryFormData, carryControls: carrier.carryControls,
         postsToEFormSave: carrier.postsToEFormSave};
 })();
 // </eform-prose-carrier>
