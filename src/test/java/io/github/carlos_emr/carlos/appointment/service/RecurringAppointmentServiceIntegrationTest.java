@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.appointment.service;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -107,8 +108,9 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         assertThat(rows()).hasSize(3);
     }
 
-    @Test
-    void shouldAllowSeries_whenBlocksAreCancelledDeletedOrInAnotherProgram() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRespectProgramScope_whenOnlyActiveBlockIsInAnotherProgram(boolean programsEnabled) {
         for (String status : List.of("C", "D", "t")) {
             Appointment block = new Appointment();
             block.setProviderNo("999998");
@@ -122,8 +124,19 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
             appointments.persist(block);
         }
         em.flush();
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
-        assertThat(rows()).hasSize(3);
+        CarlosProperties settings = mock(CarlosProperties.class);
+        when(settings.isProgramsEnabled()).thenReturn(programsEnabled);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(settings);
+            if (programsEnabled) {
+                assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+                assertThat(rows()).hasSize(3);
+            } else {
+                assertThatThrownBy(() -> service.apply(user, values, 10016))
+                        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Do Not Book");
+                assertThat(rows()).isEmpty();
+            }
+        }
     }
 
     @Test void createsRepeatsFromSavedAppointmentAndRepeatedSubmitDoesNotDuplicate() {
