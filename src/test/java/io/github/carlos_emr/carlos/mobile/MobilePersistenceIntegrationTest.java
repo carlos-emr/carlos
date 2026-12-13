@@ -96,6 +96,16 @@ class MobilePersistenceIntegrationTest {
                 admin.enrol(staff, key, 17, "720001", 3);
                 admin.enrol(staff, second, 18, "720001", 3);
             });
+            var pending = dao.list(0).stream().filter(d -> d.key().equals(key)).findFirst().orElseThrow();
+            assertThat(pending.status()).isEqualTo("Pending");
+            log.verify(() -> LogAction.addLogStrict(staff, "Mobile.enrol", "device",
+                    MobileProof.digest(pending.assignment()), null, "approved login=17 facility=3"));
+            service.verifyRegistration();
+            props.setProperty("mobile.redirect", "https://app.example/changed");
+            assertThat(assertThrows(MobileError.class, service::verifyRegistration).code)
+                    .isEqualTo("registration_mismatch");
+            assertThat(admin.list(staff)).hasSize(2);
+            props.setProperty("mobile.redirect", config.redirect());
             String id = tx.execute(s -> service.start(config, request, staff.getIp()));
             exerciseExpiryDuringConsent(tx, sql, dao, key, id, url != null);
             exerciseRenewalDuringCleanup(tx, sql, dao, key);
@@ -130,7 +140,17 @@ class MobilePersistenceIntegrationTest {
                     new MobileProof(key, MobileProof.random()), staff.getIp())));
             String token = (String) issued.get("access_token");
             assertThat(dao.token(token)).isNull();
-            assertThat(dao.token(MobileProof.digest(token)).device().active()).isTrue();
+            var persisted = dao.token(MobileProof.digest(token));
+            assertThat(persisted.device().active()).isTrue();
+            var listing = admin.list(staff).stream().filter(d -> id.equals(d.grant())).findFirst().orElseThrow();
+            assertThat(listing.status()).isEqualTo("Active");
+            assertThat(listing.issued()).isEqualTo(persisted.issued());
+            assertThat(listing.scopes()).isEqualTo("profile.read");
+            assertThat(dao.list(Long.MAX_VALUE)).hasSize(2).allSatisfy(d -> {
+                assertThat(d.status()).isEqualTo("Expired");
+                assertThat(d.grant()).isNull();
+                assertThat(d.assignment()).isNotBlank();
+            });
             for (String table : java.util.List.of("mobile_client", "mobile_authorization", "mobile_proof")) {
                 assertThat(sql.queryForObject("SELECT lastUpdateUser FROM " + table, String.class)).isEqualTo("17");
             }

@@ -32,7 +32,12 @@ public class MobileDao {
                 long expiry, boolean approved, boolean exchanged, String codeHash) {}
     record Event(String id, String actor, String operation, String subject, Integer facility, long time) {}
     record Listing(String key, String assignment, int login, String provider, int facility, long expires, boolean active,
-                   String grant, Long grantExpiry) {}
+                   boolean expired, String grant, Long grantExpiry, Long issued, String scopes) {
+        String status() {
+            if (expired) return "Expired";
+            return active ? "Active" : "Pending";
+        }
+    }
 
     private static final String JOIN = """
             SELECT a.*, d.security_no, d.provider_no, d.facility_id, d.expires_at device_expiry, d.activated_at
@@ -71,12 +76,15 @@ public class MobileDao {
                 """, MobileSettings.CLIENT, config.issuer(), config.redirect(), config.audience(), scopes, actor);
     }
 
-    void enrol(Device d, int admin, long now) {
+    String enrol(Device d, int admin, long now) {
+        String assignment = MobileProof.random();
         db.update("""
                 INSERT INTO mobile_device (jkt,assignment_id,client_id,security_no,provider_no,facility_id,approved_by,
                     approved_at,expires_at,lastUpdateUser)
                 VALUES (?,?,?,?,?,?,?,?,?,?)
-                """, d.key(), MobileProof.random(), MobileSettings.CLIENT, d.login(), d.provider(), d.facility(), admin, now, d.expiry(), Integer.toString(admin));
+                """, d.key(), assignment, MobileSettings.CLIENT, d.login(), d.provider(), d.facility(), admin, now,
+                d.expiry(), Integer.toString(admin));
+        return assignment;
     }
 
     // Issuance and withdrawal follow the foreign keys from parent to child. The optimizer
@@ -167,12 +175,13 @@ public class MobileDao {
     List<Listing> list(long now) {
         return db.query("""
                 SELECT d.jkt,d.security_no,d.provider_no,d.facility_id,d.expires_at,d.activated_at,
-                       a.flow_id,a.expires_at grant_expiry,d.assignment_id
+                       a.flow_id,a.expires_at grant_expiry,d.assignment_id,a.issued_at,a.scopes
                 FROM mobile_device d LEFT JOIN mobile_authorization a
                   ON d.jkt=a.jkt AND a.token_hash IS NOT NULL AND a.expires_at>?
                 ORDER BY d.approved_at DESC,d.jkt,a.flow_id
                 """, (r, i) -> new Listing(r.getString(1), r.getString(9), r.getInt(2), r.getString(3), r.getInt(4),
-                r.getLong(5), r.getObject(6) != null, r.getString(7), r.getObject(8, Long.class)), now);
+                r.getLong(5), r.getObject(6) != null, r.getLong(5) <= now, r.getString(7), r.getObject(8, Long.class),
+                r.getObject(10, Long.class), r.getString(11)), now);
     }
 
     boolean remove(String id) {

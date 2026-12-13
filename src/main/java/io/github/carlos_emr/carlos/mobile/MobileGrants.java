@@ -48,6 +48,12 @@ public class MobileGrants {
     record Decision(String state, Set<String> scopes, OAuth2AuthorizationCode code) {}
     record Access(LoggedInInfo actor, OAuth2Authorization grant, Set<String> scopes) {}
 
+    /** Allow first provisioning and recovery, but report an enabled registration that no longer matches. */
+    @Transactional(readOnly = true)
+    public void verifyRegistration() {
+        clients.findById(CLIENT);
+    }
+
     static void checkClient(MobileSettings.Config config, Map<String, String> params) {
         if (!CLIENT.equals(params.get("client_id")) || !config.redirect().equals(params.get("redirect_uri"))) {
             throw new MobileError(400, "invalid_request");

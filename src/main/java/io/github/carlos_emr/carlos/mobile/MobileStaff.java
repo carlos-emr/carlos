@@ -172,12 +172,15 @@ public class MobileStaff extends OncePerRequestFilter {
             fields.put("login", row.login());
             fields.put("provider", row.provider());
             fields.put("facility", row.facility());
-            fields.put("status", row.active() ? "Active" : "Pending");
+            fields.put("status", row.status());
             fields.put("expires", Instant.ofEpochSecond(row.expires()).toString());
             fields.put("key", row.key());
             fields.put("assignment", row.assignment());
             if (row.grant() != null) {
                 fields.put("grant", row.grant());
+                fields.put("reference", MobileProof.digest(row.grant()).substring(0, 12));
+                fields.put("issued", Instant.ofEpochSecond(row.issued()).toString());
+                fields.put("scopes", row.scopes());
                 fields.put("grantExpiry", Instant.ofEpochSecond(row.grantExpiry()).toString());
             }
             return fields;
@@ -194,9 +197,15 @@ public class MobileStaff extends OncePerRequestFilter {
         return value;
     }
 
-    private static int number(HttpServletRequest req, String name) {
+    static int number(HttpServletRequest req, String name) {
         String value = required(req, name);
-        if (!value.matches("[0-9]{1,9}")) throw new MobileError(400, "invalid_request");
-        return Integer.parseInt(value);
+        if (!value.matches("[0-9]{1,10}")) throw new MobileError(400, "invalid_request");
+        try {
+            int id = Integer.parseInt(value);
+            if (id <= 0) throw new MobileError(400, "invalid_request");
+            return id;
+        } catch (NumberFormatException overflow) {
+            throw new MobileError(400, "invalid_request");
+        }
     }
 }

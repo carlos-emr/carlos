@@ -39,6 +39,8 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
     private final Properties properties = new Properties();
     private final MockHttpServletRequest request = new MockHttpServletRequest();
 
+    private final MobileGrants registration = mock(MobileGrants.class);
+
     private MockHttpServletResponse invoke(String path) throws Exception {
         request.setMethod("GET");
         request.setSecure(true);
@@ -47,7 +49,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         var response = new MockHttpServletResponse();
         var settings = new MobileSettings(properties);
         settings.initialized();
-        new MobileProtocol(settings, null, null).doFilter(request, response,
+        new MobileProtocol(settings, registration, null).doFilter(request, response,
                 (req, res) -> fail("protocol must not reach a website filter"));
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(request.getSession(false)).isNull();
@@ -133,4 +135,45 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         assertThat(json.path("revocation_endpoint").isMissingNode()).isTrue();
         assertThat(json.path("grant_types_supported").toString()).isEqualTo("[\"authorization_code\"]");
     }
+    @ParameterizedTest
+    @ValueSource(strings = {"/.well-known/oauth-authorization-server", "/mobile/v1/capabilities"})
+    void registrationChangesAreVisibleAtDiscovery(String path) throws Exception {
+        configureClinic();
+        org.mockito.Mockito.doThrow(new MobileError(503, "registration_mismatch")).when(registration).verifyRegistration();
+        var response = invoke(path);
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getContentAsString()).contains("registration_mismatch").doesNotContain("features");
+        assertThat(response.getHeader("Location")).isNull();
+    }
+
+    private void configureClinic() {
+        properties.setProperty("mobile.enabled", "TRUE ");
+        properties.setProperty("mobile.issuer", "https://clinic.example");
+        properties.setProperty("mobile.redirect", "https://app.example/return");
+        properties.setProperty("mobile.zone", "America/Toronto");
+    }
+
+    @Test
+    void pausedIssuanceRedirectsOnlyAfterConfirmingTheRegisteredCallback() throws Exception {
+        configureClinic();
+        properties.setProperty("mobile.issuance", "false");
+        request.setParameter("client_id", MobileSettings.CLIENT);
+        request.setParameter("redirect_uri", "https://app.example/return");
+        request.setParameter("state", "original-state");
+        when(registration.start(any(), any(), any()))
+                .thenThrow(new MobileError(503, "temporarily_unavailable"))
+                .thenThrow(new MobileError(503, "registration_mismatch"))
+                .thenThrow(new MobileError(400, "invalid_client"));
+        var response = invoke("/oauth2/authorize");
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getHeader("Location")).isEqualTo("https://app.example/return?error=temporarily_unavailable"
+                + "&state=original-state&iss=https%3A%2F%2Fclinic.example");
+        var mismatch = invoke("/oauth2/authorize");
+        assertThat(mismatch.getStatus()).isEqualTo(503);
+        assertThat(mismatch.getHeader("Location")).isNull();
+        var disabled = invoke("/oauth2/authorize");
+        assertThat(disabled.getStatus()).isEqualTo(400);
+        assertThat(disabled.getHeader("Location")).isNull();
+    }
+
 }

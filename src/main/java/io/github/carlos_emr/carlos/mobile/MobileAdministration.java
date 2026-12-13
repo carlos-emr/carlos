@@ -65,8 +65,8 @@ public class MobileAdministration {
         }
         var assignment = new MobileDao.Device(key, login, provider, facility, now() + 90 * 86400L, false);
         identity.resolve(assignment, actor.getIp());
-        dao.enrol(assignment, actor.getLoggedInSecurity().getId(), now());
-        LogAction.addLogStrict(actor, "Mobile.enrol", "device", MobileProof.digest(key), null,
+        String assignmentId = dao.enrol(assignment, actor.getLoggedInSecurity().getId(), now());
+        LogAction.addLogStrict(actor, "Mobile.enrol", "device", MobileProof.digest(assignmentId), null,
                 "approved login=" + login + " facility=" + facility);
     }
 
@@ -108,7 +108,7 @@ public class MobileAdministration {
      * Other logins for the same provider keep their independent assignments.
      */
     public void withdrawLogin(int login) {
-        if (settings.enabled() && dao.withdrawLogin(login) > 0) queue("system", "login", Integer.toString(login), null);
+        if (settings.withdrawalRequired() && dao.withdrawLogin(login) > 0) queue("system", "login", Integer.toString(login), null);
     }
 
     /**
@@ -116,7 +116,7 @@ public class MobileAdministration {
      * Deletion and audit storage failures propagate to roll back the provider change.
      */
     public void withdrawProvider(String provider) {
-        if (settings.enabled() && dao.withdrawProvider(provider) > 0) queue("system", "provider", provider, null);
+        if (settings.withdrawalRequired() && dao.withdrawProvider(provider) > 0) queue("system", "provider", provider, null);
     }
 
     private static long now() {
@@ -136,8 +136,8 @@ public class MobileAdministration {
         } catch (RuntimeException failure) {
             LogManager.getLogger(getClass()).error("Mobile revocation audit delivery failed, retry pending");
         }
-        if (!settings.enabled()) return;
         try {
+            if (!settings.enabled()) return;
             // A concurrent approval can renew a selected expiry before the conditional delete.
             // Let InnoDB re-evaluate that row without aborting unrelated cleanup (error 1020).
             var cleanup = new TransactionTemplate(transactions.getTransactionManager());

@@ -108,9 +108,13 @@ public class MobileProtocol extends OncePerRequestFilter {
     private Object dispatch(HttpServletRequest req, HttpServletResponse res, String path, MobileSettings.Config config) {
         boolean get = "GET".equals(req.getMethod());
         boolean post = "POST".equals(req.getMethod());
-        if (get && "/.well-known/oauth-authorization-server".equals(path)) return metadata(config);
+        if (get && "/.well-known/oauth-authorization-server".equals(path)) {
+            grants.verifyRegistration();
+            return metadata(config);
+        }
         if (get && "/mobile/v1/capabilities".equals(path)) {
             params(req, Set.of());
+            grants.verifyRegistration();
             return Map.of("issuer", config.issuer(), "protocol", "OAuth 2.0", "minimumBuild", 1,
                     "features", features(req, config, Set.copyOf(MobileSettings.SCOPES)));
         }
@@ -132,7 +136,9 @@ public class MobileProtocol extends OncePerRequestFilter {
                 res.setStatus(303);
                 res.setHeader("Location", ContainerRequestPath.localPath(req, target));
             } catch (MobileError error) {
-                if ("invalid_client".equals(error.code) || error.status >= 500) throw error;
+                // Only start() can report a planned pause after confirming the stored callback.
+                boolean paused = !config.issuance() && error.status == 503 && "temporarily_unavailable".equals(error.code);
+                if ("invalid_client".equals(error.code) || error.status >= 500 && !paused) throw error;
                 MobileStaff.deny(req, res, config, state, error.status == 401 ? "access_denied" : error.code);
             }
             return null;
@@ -178,19 +184,28 @@ public class MobileProtocol extends OncePerRequestFilter {
             throw new MobileError(503, "clinical_maintenance");
         }
         if ("/mobile/v1/schedule".equals(path)) {
-            return clinical.read(access, config, "schedule", null, params(req, Set.of("date", "cursor")), req.getLocale());
+            return clinical.read(access, config, "schedule", null, params(req, Set.of("date", "cursor")), preferredLocale(req));
         }
         if ("/mobile/v1/statuses".equals(path)) {
-            return clinical.read(access, config, "statuses", null, params(req, Set.of()), req.getLocale());
+            return clinical.read(access, config, "statuses", null, params(req, Set.of()), preferredLocale(req));
         }
         String[] parts = path.split("/", -1);
         if (parts.length == 6 && "appointments".equals(parts[3]) && "patient".equals(parts[5])) {
-            return clinical.read(access, config, "card", parts[4], params(req, Set.of()), req.getLocale());
+            return clinical.read(access, config, "card", parts[4], params(req, Set.of()), preferredLocale(req));
         }
         if (parts.length == 6 && "patients".equals(parts[3]) && "appointments".equals(parts[5])) {
-            return clinical.read(access, config, "history", parts[4], params(req, Set.of("cursor")), req.getLocale());
+            return clinical.read(access, config, "history", parts[4], params(req, Set.of("cursor")), preferredLocale(req));
         }
         throw new MobileError(404, "not_found");
+    }
+
+    static java.util.Locale preferredLocale(HttpServletRequest request) {
+        var locales = request.getLocales();
+        while (locales.hasMoreElements()) {
+            var locale = locales.nextElement();
+            if ("fr".equals(locale.getLanguage()) || "en".equals(locale.getLanguage())) return locale;
+        }
+        return java.util.Locale.ENGLISH;
     }
 
     static boolean formEncoded(String type) {

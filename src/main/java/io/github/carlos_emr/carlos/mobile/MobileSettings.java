@@ -16,7 +16,7 @@ import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Properties;
-import java.util.Set;
+import java.util.Locale;
 
 /** External addresses come only from the clinic configuration, never from forwarded headers. */
 @Component
@@ -44,7 +44,12 @@ public class MobileSettings {
     }
 
     boolean enabled() {
-        return "true".equals(properties.getProperty("mobile.enabled"));
+        return flag("enabled");
+    }
+
+    /** A malformed setting suspends the API. Account changes must still withdraw any live devices. */
+    boolean withdrawalRequired() {
+        return !"false".equals(switchValue("enabled"));
     }
 
     Path marker() {
@@ -103,9 +108,18 @@ public class MobileSettings {
     }
 
     private boolean flag(String name) {
-        String value = properties.getProperty("mobile." + name, "false");
-        if (!Set.of("true", "false").contains(value)) throw new IllegalArgumentException();
-        return Boolean.parseBoolean(value);
+        return switch (switchValue(name)) {
+            case "true" -> true;
+            case "false" -> false;
+            default -> {
+                LogManager.getLogger(MobileSettings.class).error("Invalid mobile.{} switch. Expected true or false", name);
+                throw new MobileError(503, "configuration_unavailable");
+            }
+        };
+    }
+
+    private String switchValue(String name) {
+        return properties.getProperty("mobile." + name, "false").strip().toLowerCase(Locale.ROOT);
     }
 
     private String https(String name) {

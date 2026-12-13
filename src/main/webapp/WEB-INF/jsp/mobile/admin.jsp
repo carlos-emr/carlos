@@ -30,7 +30,7 @@
     <c:forEach items="${mobileRows}" var="row">
         <section class="border-bottom py-3">
             <p>Login <carlos:encode value="${row.login}"/> / provider <carlos:encode value="${row.provider}"/> /
-                facility <carlos:encode value="${row.facility}"/> / <carlos:encode value="${row.status}"/> until
+                facility <carlos:encode value="${row.facility}"/> / <carlos:encode value="${row.status}"/> / expiry
                 <carlos:encode value="${row.expires}"/></p>
             <code><carlos:encode value="${row.key}"/></code>
             <form method="post">
@@ -40,7 +40,10 @@
             <c:if test="${not empty row.grant}">
                 <form method="post">
                     <input type="hidden" name="ref" value="${carlos:forHtmlAttribute(row.grant)}">
-                    Grant expires <carlos:encode value="${row.grantExpiry}"/>
+                    <p>Grant <code><carlos:encode value="${row.reference}"/></code>
+                        issued <carlos:encode value="${row.issued}"/> /
+                        expires <carlos:encode value="${row.grantExpiry}"/></p>
+                    <p>Scopes <carlos:encode value="${row.scopes}"/></p>
                     <button class="btn btn-outline-danger" name="operation" value="grant">Revoke grant</button>
                 </form>
             </c:if>

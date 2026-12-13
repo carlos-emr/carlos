@@ -138,4 +138,54 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
         verify(dao).enqueue(any());
     }
 
+    @Test
+    void onlyAnExplicitDisableOrMissingSettingWithdrawsAssignments(@TempDir Path directory) throws Exception {
+        var properties = new Properties();
+        properties.setProperty("BASE_DOCUMENT_DIR", directory.toString());
+        properties.setProperty("mobile.issuer", "https://clinic.example");
+        properties.setProperty("mobile.redirect", "https://app.example/return");
+        properties.setProperty("mobile.zone", "America/Toronto");
+        var settings = new MobileSettings(properties);
+        Files.writeString(settings.marker(), "active");
+        Files.writeString(settings.witness(), "active");
+        var manager = mock(PlatformTransactionManager.class);
+        var dao = mock(MobileDao.class);
+        var admin = new MobileAdministration(dao, null, null, settings, manager);
+        for (String value : java.util.List.of("true ", " TRUE", "TrUe")) {
+            properties.setProperty("mobile.enabled", value);
+            admin.reconcile();
+            assertThat(settings.read().issuer()).isEqualTo("https://clinic.example");
+        }
+        for (String value : java.util.List.of("", "on", "treu", "0")) {
+            properties.setProperty("mobile.enabled", value);
+            assertThat(assertThrows(MobileError.class, admin::reconcile).code).isEqualTo("configuration_unavailable");
+            assertThat(assertThrows(MobileError.class, settings::read).status).isEqualTo(503);
+            assertThat(settings.withdrawalRequired()).isTrue();
+            assertThat(Files.readString(settings.marker())).isEqualTo("active");
+            assertThat(Files.readString(settings.witness())).isEqualTo("active");
+        }
+        org.mockito.Mockito.verifyNoInteractions(dao);
+        properties.setProperty("mobile.enabled", " FALSE ");
+        when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        admin.reconcile();
+        verify(dao).disable("system");
+        assertThat(settings.withdrawalRequired()).isFalse();
+        assertThat(settings.marker()).doesNotExist();
+        assertThat(settings.witness()).doesNotExist();
+    }
+
+    @Test
+    void acceptsPositiveIntIdsAndReturnsBadRequestOnOverflow() {
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        for (int id : java.util.List.of(1, 1234567890, Integer.MAX_VALUE)) {
+            request.setParameter("login", Integer.toString(id));
+            assertThat(MobileStaff.number(request, "login")).isEqualTo(id);
+        }
+        for (String value : java.util.List.of("0", "-2", "2147483648", "10000000000", "1.2")) {
+            request.setParameter("login", value);
+            assertThat(assertThrows(MobileError.class, () -> MobileStaff.number(request, "login")).status)
+                    .isEqualTo(400);
+        }
+    }
+
 }
