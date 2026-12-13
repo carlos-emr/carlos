@@ -89,6 +89,62 @@ class HttpMethodGuardFilterUnitTest {
     }
 
     @Nested
+    @DisplayName("Parameters the container cannot decode (issue #6991)")
+    class UndecodableParameters {
+
+        private static final String CONTAINER_MESSAGE =
+                "Character decoding failed. Parameter [testName] with value [Lymphocytes %] has been ignored.";
+
+        @Test
+        @DisplayName("should answer 400 for an action route whose parameters cannot be decoded")
+        void shouldAnswerBadRequest_whenActionParametersCannotBeDecoded() throws Exception {
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn("/carlos/lab/CA/ON/ViewLabValues");
+            when(request.getParameter("method"))
+                    .thenThrow(new org.apache.tomcat.util.http.InvalidParameterException(CONTAINER_MESSAGE));
+
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST);
+            verify(chain, never()).doFilter(request, response);
+            verify(request, never()).getSession();
+            verify(request, never()).getSession(org.mockito.ArgumentMatchers.anyBoolean());
+        }
+
+        @Test
+        @DisplayName("should answer 400 for a JSP route whose parameters cannot be decoded")
+        void shouldAnswerBadRequest_whenJspParametersCannotBeDecoded() throws Exception {
+            when(request.getMethod()).thenReturn("HEAD");
+            // A page that loads on GET and saves on POST: the filter reads its parameters to tell.
+            when(request.getRequestURI()).thenReturn("/carlos/admin/providerRole.jsp");
+            org.apache.tomcat.util.http.InvalidParameterException refusal =
+                    new org.apache.tomcat.util.http.InvalidParameterException(CONTAINER_MESSAGE);
+            when(request.getParameter(anyString())).thenThrow(refusal);
+            when(request.getParameterNames()).thenThrow(refusal);
+
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST);
+            verify(chain, never()).doFilter(request, response);
+        }
+
+        @Test
+        @DisplayName("should pass a POST through without reading its parameters")
+        void shouldPassThroughPost_withoutReadingParameters() throws Exception {
+            when(request.getMethod()).thenReturn("POST");
+            when(request.getRequestURI()).thenReturn("/carlos/rx/searchAllergy");
+            when(request.getParameter(anyString()))
+                    .thenThrow(new org.apache.tomcat.util.http.InvalidParameterException(CONTAINER_MESSAGE));
+
+            filter.doFilter(request, response, chain);
+
+            // A POST is not judged here; the login filter is the one that answers it.
+            verify(chain).doFilter(request, response);
+            verify(response, never()).sendError(anyInt());
+        }
+    }
+
+    @Nested
     @DisplayName("POST requests")
     class PostRequests {
 
@@ -157,6 +213,21 @@ class HttpMethodGuardFilterUnitTest {
 
             verify(chain).doFilter(request, response);
             verify(response, never()).sendError(anyInt(), anyString());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"/carlos/ws/rs/notes/deleteNote", "/carlos/servlet/addReport", "/carlos/images/deleteIcon.png"})
+        @DisplayName("should pass through GET to a path Struts does not serve, whatever its last segment is called")
+        void shouldPassThrough_forGetToPathStrutsDoesNotServe(String uri) throws Exception {
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn(uri);
+
+            filter.doFilter(request, response, chain);
+
+            verify(chain).doFilter(request, response);
+            verify(response, never()).sendError(anyInt(), anyString());
+            // The route is not an action, so judging it reads no parameter.
+            verify(request, never()).getParameter(anyString());
         }
 
         @ParameterizedTest

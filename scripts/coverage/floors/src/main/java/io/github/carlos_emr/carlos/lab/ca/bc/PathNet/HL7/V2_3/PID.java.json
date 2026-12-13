@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/PID.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "1910e2782781ccd4a3bc2b35c7a75d6d10d57677"
+  },
+  "evidenceSha256": "d5f29ae7d9645754173409cd3003039d2039b2855075042426db99ccfcd4b68b"
+}

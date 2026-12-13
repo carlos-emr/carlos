@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.documentManager.DocumentListAccess;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 
 import org.apache.commons.lang3.time.DateFormatUtils;
-import org.apache.cxf.annotations.GZIP;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
@@ -63,7 +62,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
 @org.apache.cxf.interceptor.OutInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.DocumentListProfileOutInterceptor"})
 @org.apache.cxf.interceptor.OutFaultInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.DocumentListProfileOutInterceptor"})
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class DocumentWs extends AbstractWs {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String EDOC_OBJECT = "_edoc";

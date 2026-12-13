@@ -14,8 +14,9 @@
  *
  * Asserted: the add form loads the CSRFGuard client and holds a filled CSRF-TOKEN field; Save posts
  * that token, is answered 200 (not 403), stores exactly one `issue` row with the code, description
- * and role entered, and lists it; Cancel also posts the token, returns to the list and stores
- * nothing; a direct POST of a save that carries no token is still refused with 403 and stores
+ * and role entered, and lists it; Edit (issueAdmin?method=edit&id=N) shows that row and its Save
+ * updates it in place instead of adding a second row with the code (#6860); Cancel also posts the
+ * token, returns to the list and stores nothing; a direct POST of a save that carries no token is still refused with 403 and stores
  * nothing (the fix restores the token, it does not weaken CSRF enforcement).
  *
  * Skips where Administration offers no Issue Editor link (the packaged default, caisi=off).
@@ -46,6 +47,7 @@ async function workflow(s) {
   const cancelCode = code + 'C';
   const forgedCode = code + 'X';
   const description = `${marker} issue saved with a token`;
+  const editedDescription = `${marker} issue edited in place`;
   const codes = `(${[code, cancelCode, forgedCode].map(q).join(',')})`;
   const issueCount = value => sql.value(`SELECT COUNT(*) FROM issue WHERE code=${q(value)}`);
   s.cleanup(() => {
@@ -110,6 +112,29 @@ async function workflow(s) {
     h.assert(await row.count() === 1, 'The saved issue is not listed exactly once');
     const cells = (await row.first().locator('td').allInnerTexts()).map(cell => cell.trim());
     h.assert(cells.join('|') === [code, description, role].join('|'), `The listed issue shows ${cells.join(' | ')}`);
+  });
+
+  await s.step('Edit shows the saved issue and Save updates that row in place', async () => {
+    // The list hides its Edit link, but issueAdmin?method=edit&id=N is still served; its form used
+    // to render a blank id, so Save inserted a second row with the same code (#6860 review).
+    const id = sql.value(`SELECT issue_id FROM issue WHERE code=${q(code)}`);
+    h.assert(/^[1-9]\d*$/.test(id), 'The saved issue has no id to edit');
+    await navigate(() => frame.goto(h.appUrl(s.config.baseUrl, `/issueAdmin?method=edit&id=${id}`)));
+    await form().waitFor();
+    h.assert(await frame.waitForFunction(name => Boolean(
+      document.querySelector(`form[action$="/issueAdmin"] input[name="${name}"]`)?.value), TOKEN, {timeout: 20000})
+      .then(() => true, () => false), `The edit form's ${TOKEN} field was never filled`);
+    const field = name => form().locator(`[name="${name}"]`).inputValue();
+    const shown = [await field('id'), await field('issueAdmin.code'), await field('issueAdmin.description'),
+      await field('issueAdmin.role')];
+    h.assert(shown.join('|') === [id, code, description, role].join('|'), `The edit form shows ${shown.join(' | ')}`);
+    await form().locator('input[name="issueAdmin.description"]').fill(editedDescription);
+    const {response, posted} = await submit(form().locator('input[type="submit"][value="Save"]'));
+    h.assert(posted.get('id') === id, `The edit Save posted id=${posted.get('id')}`);
+    h.assert(response.status() === 200, `The edit Save was answered HTTP ${response.status()}`);
+    h.assert(issueCount(code) === '1', `The edit Save left ${issueCount(code)} rows with the code, not one`);
+    h.assert(sql.value(`SELECT COUNT(*) FROM issue WHERE issue_id=${id} AND code=${q(code)}
+      AND description=${q(editedDescription)} AND role=${q(role)}`) === '1', 'The edit Save did not update the same row');
   });
 
   await s.step('Cancel posts the token, returns to the list and stores nothing', async () => {

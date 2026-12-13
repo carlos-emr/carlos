@@ -60,6 +60,17 @@ public interface BillingONPaymentDao extends AbstractDao<BillingONPayment> {
      */
     List<BillingONPayment> find3rdPartyPaymentsByBillingNoWithExtItems(Integer billingNo);
 
+    /**
+     * {@link #find3rdPartyPaymentsByBillingNoWithExtItems(Integer)} for several invoices in one
+     * query: every payment row of each invoice with its {@code billingONExtItems} loaded, ordered
+     * by invoice, then payment id. For callers that build a {@code BillingPaymentLedger} per
+     * invoice across a list, such as the payment report.
+     *
+     * @param billingNos the invoices; {@code null} or empty returns an empty list
+     * @return the payment rows, possibly empty
+     */
+    List<BillingONPayment> find3rdPartyPaymentsByBillingNosWithExtItems(List<Integer> billingNos);
+
     /** Load all payment rows tied to one billing number. */
     List<BillingONPayment> listPaymentsByBillingNo(Integer billingNo);
 

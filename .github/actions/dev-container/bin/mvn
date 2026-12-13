@@ -52,7 +52,13 @@ maven_message="(${ansi})*\](${ansi})*[[:space:]]+"
 central_host='https?://(repo\.maven\.apache\.org|repo1\.maven\.org)/maven2'
 rate_limit='(status( code)?:?[[:space:]]+429|HTTP(/[0-9.]+)?[[:space:]]+429|429[[:space:]]+Too Many Requests)([^0-9]|$)'
 if ! grep -Eiq "${maven_level}ERROR${maven_message}.*Could not transfer (artifact|metadata) .*${central_host}.*${rate_limit}" "$log"; then
-  exit "$status"
+  # Maven reports a missing plugin prefix as the fatal error and puts the
+  # failed descriptor transfer on a separate line. Match the same plugin.
+  prefix=$(grep -Em1 "${maven_level}ERROR${maven_message}No plugin found for prefix '[a-z][a-z0-9-]*' in the current project " "$log" | cut -d"'" -f2) || exit "$status"
+  descriptor="org\.apache\.maven\.plugins:maven-${prefix}-plugin:pom:[^[:space:]]+"
+  if ! grep -Eiq "Could not transfer artifact ${descriptor} from/to central \(${central_host}/?\).*${rate_limit}" "$log"; then
+    exit "$status"
+  fi
 fi
 
 # Retry resolution of a missing dependency before tests, but preserve the failure

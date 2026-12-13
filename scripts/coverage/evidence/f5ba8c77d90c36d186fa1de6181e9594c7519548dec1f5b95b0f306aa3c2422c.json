@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "18eb52e3df80c473d1971a6b519ba9955bb991d5",
+  "comparisonSha256": "7bf62c692107a970c9386e1aeba61e96fd9486d57deeba363116920b274c793a",
+  "baselineCommit": "20130191eee9d54c5c1d768c6d5bd14d360fd32d",
+  "baselineSourceTree": "18eb52e3df80c473d1971a6b519ba9955bb991d5",
+  "baselineReportSha256": "484dbb4087263bb3ca194c40fe50d8f05b5da0b9f5a3333b3820463ba7e04b4b",
+  "baselineLane": "Ubuntu 24.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution after merging release/2026.08 (#6905)",
+  "baselineTestCounts": {
+    "tests": 821,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.CanonicalContextDestinationUnitTest",
+    "io.github.carlos_emr.carlos.app.CanonicalRequestPathFilterUnitTest",
+    "io.github.carlos_emr.carlos.app.LogoutBroadcastFilterUnitTest",
+    "io.github.carlos_emr.carlos.commn.printing.PrivacyStatementStaticMetadataTomcatIntegrationTest",
+    "io.github.carlos_emr.carlos.status.action.SessionHeartbeat2ActionUnitTest",
+    "io.github.carlos_emr.carlos.utility.ResponseFilterLifecycleIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.ResponseSanitizationFilterUnitTest"
+  ],
+  "baselineTestReportsSha256": "f0bb4fe4cadc36c5bce35c7619bd279810edbddfff522e20204271104f19520d",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.java": {
+      "lines": 95.16,
+      "sourceBlob": "e2e51ffb92fca75a2d164d2e4863ffdaeadce8c0",
+      "instructions": 96.81,
+      "branches": 80.64
+    }
+  }
+}

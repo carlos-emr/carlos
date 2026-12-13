@@ -49,6 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class InlineHandlerEncodingJspRegressionTest {
     private static final String BASEDIR_PROPERTY = "basedir";
     private static final Path JSP_ROOT = resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp"));
+    private static final Pattern JAVASCRIPT_VOID_ACTION = Pattern.compile("\\saction=\"javascript:void\\(0\\);?\"");
     private static final Pattern WHOLE_HANDLER_AS_JAVASCRIPT_STRING = Pattern.compile(
             "\\son[a-zA-Z]+=\"<carlos:encode value='<%=\\s*[A-Za-z_][A-Za-z0-9_]*\\s*%>' context=\"javaScriptAttribute\"/>\"");
 
@@ -74,6 +75,46 @@ class InlineHandlerEncodingJspRegressionTest {
                     .toList();
         }
         assertThat(offenders).as("JSPs with an inline handler encoded whole as a JavaScript string").isEmpty();
+    }
+
+    /**
+     * A form whose {@code action} is {@code javascript:void(0)} is posted by its own handler. If the handler
+     * does not cancel the submit, the browser goes on to the {@code javascript:} action, which the
+     * response's {@code form-action 'self'} policy refuses and logs as a violation on every Acknowledge.
+     */
+    @Test
+    void shouldCancelTheSubmit_whenFormActionIsJavaScriptVoid() throws Exception {
+        List<String> offenders;
+        try (Stream<Path> files = Files.walk(JSP_ROOT)) {
+            offenders = files.filter(file -> file.toString().endsWith(".jsp") || file.toString().endsWith(".jspf"))
+                    .flatMap(file -> javaScriptVoidFormsWithoutCancel(file).stream())
+                    .sorted()
+                    .toList();
+        }
+        assertThat(offenders).as("forms posting to javascript:void(0) whose onsubmit does not return false").isEmpty();
+        assertThat(readJsp("documentManager/showDocument.jsp"))
+                .contains("inQueueB + \"); return false;\";")
+                .doesNotContain("inQueueB + \");\";");
+    }
+
+    /** The {@code <form ...>} opening tags in {@code file} that post to {@code javascript:void(0)} without cancelling. */
+    private static List<String> javaScriptVoidFormsWithoutCancel(Path file) {
+        String jsp = read(file);
+        List<String> offenders = new java.util.ArrayList<>();
+        java.util.regex.Matcher action = JAVASCRIPT_VOID_ACTION.matcher(jsp);
+        while (action.find()) {
+            int formStart = jsp.lastIndexOf("<form", action.start());
+            if (formStart < 0) {
+                continue;
+            }
+            int lineEnd = jsp.indexOf('\n', action.end());
+            String tag = jsp.substring(formStart, lineEnd < 0 ? jsp.length() : lineEnd);
+            boolean cancels = tag.contains("return false") || tag.contains("<%= ackFunc %>");
+            if (!cancels) {
+                offenders.add(JSP_ROOT.relativize(file) + ": " + tag.lines().findFirst().orElse("").trim());
+            }
+        }
+        return offenders;
     }
 
     private static String readJsp(String relativePath) throws IOException {

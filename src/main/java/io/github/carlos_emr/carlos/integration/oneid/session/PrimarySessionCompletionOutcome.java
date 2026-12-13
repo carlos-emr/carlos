@@ -30,7 +30,7 @@ import java.util.Objects;
 /**
  * Result of {@link PrimarySessionCompletionService#completePrimarySession}, describing whether the
  * rotated primary session was activated, staged for multi-facility selection, or aborted before
- * session publication because the provider record was missing.
+ * session publication because the provider record was missing or the account was revoked.
  *
  * @since 2026-12-05
  */
@@ -43,7 +43,13 @@ public final class PrimarySessionCompletionOutcome {
         /** Session is active with {@code PENDING_FACILITY_SELECTION = Boolean.TRUE}; caller must redirect to {@code /select_facility}. */
         PENDING_FACILITY,
         /** Pre-load found no matching {@code Provider} record; no new session was created or registered. */
-        MISSING_PROVIDER
+        MISSING_PROVIDER,
+        /**
+         * A revocation of the login or provider landed after the credential check began. The new
+         * session was unregistered and invalidated; the sign-in was not audited and no facility
+         * was assigned.
+         */
+        REVOKED
     }
 
     private final Status status;
@@ -82,6 +88,16 @@ public final class PrimarySessionCompletionOutcome {
     public static PrimarySessionCompletionOutcome missingProvider() {
         return new PrimarySessionCompletionOutcome(
                 Status.MISSING_PROVIDER, null, null, null, null, null, "", null);
+    }
+
+    /**
+     * Constructs an outcome indicating the sign-in was revoked while it was being completed.
+     *
+     * @return PrimarySessionCompletionOutcome revoked outcome
+     */
+    public static PrimarySessionCompletionOutcome revoked() {
+        return new PrimarySessionCompletionOutcome(
+                Status.REVOKED, null, null, null, null, null, "", null);
     }
 
     /**

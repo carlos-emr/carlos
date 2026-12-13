@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6a0ae5a725737bd01b28ddc88d2b269c1145b765",
+  "comparisonSha256": "e0e64061d313d9ef09521fd12ee5430c324190eb80582495ced6bfb24e7410de",
+  "baselineCommit": "1d923cc43db5cf842ca6ba79689f65af9a567a50",
+  "baselineSourceTree": "6a0ae5a725737bd01b28ddc88d2b269c1145b765",
+  "baselineReportSha256": "8a4c732bd431b55c3cbde0285593ec64f81450e68b0dec4d3462d2b32358be9e",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 294,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmissionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBilling2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidatorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.RourkeExport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DmsQueueFilingPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2ActionFilenameValidationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUploadSendToProviderUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.MetadataDocumentPersistenceIntegrationTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExport2Action.java": {
+      "lines": 81.63265306122449,
+      "instructions": 88.21052631578948,
+      "branches": 82.14285714285714,
+      "sourceBlob": "45af04fe729a3564234727455ef1a9a02c134880"
+    }
+  },
+  "exclusions": {}
+}

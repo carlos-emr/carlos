@@ -13,8 +13,12 @@
  * prefixed by the facility name, with its markup and <script> inert; an expired message,
  * a message for another facility and one for a program outside the login's domain are
  * not shown; after the active message expires, the next day-sheet load no longer shows it.
+ * The editor (FacilityMessage?method=edit, opened by URL) shows an all-facilities message,
+ * saves it in place still for every facility, and answers a malformed expiry day with 400
+ * and no change (#6860).
  *
- * Fixtures: facility_message rows inserted with the run marker; cleanup deletes only
+ * Fixtures: facility_message rows inserted with the run marker (the all-facilities one
+ * already expired, so it never shows on a day sheet); cleanup deletes only
  * those ids and asserts they are gone. Rows are visible to other sessions of the same
  * facility for the few seconds they are active.
  */
@@ -88,6 +92,70 @@ async function workflow(s) {
     const lines = await reloadDaySheet();
     h.assert(lines.length === 0, 'An expired facility message is still shown on the day sheet');
   });
+
+  // An all-facilities message (facility id 0, blank name) is listed beside the current facility's
+  // own messages, so the editor must open and save it in place (#6860 review): it used to refuse
+  // the edit as out of scope, and a malformed expiry reached the user as a 500, not a 400.
+  // The row is seeded already expired so no other session's day sheet ever shows it.
+  const globalText = `${marker} all facilities O'Neil & co`;
+  const editedText = `${marker} all facilities edited`;
+  const globalId = sql.value(`INSERT INTO facility_message(message,creation_date,expiry_date,facility_id,facility_name,programId)
+    VALUES(${h.sqlString(globalText)},NOW(),DATE_SUB(NOW(), INTERVAL 1 DAY),0,'',NULL); SELECT LAST_INSERT_ID()`);
+  h.assert(/^[1-9]\d*$/.test(globalId), 'The all-facilities message fixture was not created');
+  ids.push(globalId);
+  const owned = () => sql.value(`SELECT COUNT(*) FROM facility_message WHERE message LIKE ${h.sqlString(marker + '%')}`);
+  const stored = () => sql.rows(`SELECT message,facility_id,COALESCE(facility_name,'') FROM facility_message WHERE id=${globalId}`)[0];
+  const ownedBefore = owned();
+  const editor = await s.context.newPage();
+  const form = editor.locator('form[name="facilityMessageForm"]');
+
+  async function openEditor() {
+    await h.gotoApp(editor, s.config.baseUrl, `/FacilityMessage?method=edit&id=${globalId}`);
+    await h.assertNotErrorPage(editor, 'facility message editor');
+    await form.waitFor({timeout: TIMEOUT});
+    await editor.waitForFunction(() => Boolean(document.querySelector('form[name="facilityMessageForm"] input[name="CSRF-TOKEN"]')?.value),
+      null, {timeout: TIMEOUT});
+  }
+
+  async function save() {
+    const [response] = await Promise.all([
+      editor.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/FacilityMessage'),
+        {timeout: TIMEOUT}),
+      form.locator('input[type="submit"][value="Save"]').click(),
+    ]);
+    await editor.waitForLoadState('domcontentloaded').catch(() => {});
+    return response;
+  }
+
+  await s.step('an all-facilities message opens in the editor and saves in place, still for every facility', async () => {
+    await openEditor();
+    h.assert(await editor.locator('#facilityMessageText').inputValue() === globalText,
+      'The editor does not show the stored all-facilities message');
+    h.assert(await editor.locator('#facilityId').inputValue() === '0', 'The editor does not select the all-facilities option');
+    await editor.locator('#facilityMessageText').fill(editedText);
+    const response = await save();
+    h.assert(response.status() === 200, `Saving the all-facilities message was answered HTTP ${response.status()}`);
+    await h.assertNotErrorPage(editor, 'facility message list after save');
+    h.assert(JSON.stringify(stored()) === JSON.stringify([editedText, '0', '']),
+      'The save did not update the all-facilities message in place with facility 0 and a blank name');
+    h.assert(owned() === ownedBefore, 'Saving the all-facilities message created or removed a message row');
+  });
+
+  await s.step('a malformed expiry day is answered 400 and changes nothing', async () => {
+    // The editor's own fields and CSRF token, posted with the free-text expiry day set to a
+    // date that does not exist. Sent outside the page so the intended 400 is not a browser finding.
+    await openEditor();
+    await editor.locator('#expiryDay').fill('2027-13-45');
+    await editor.locator('#facilityMessageText').fill(`${marker} must not be stored`);
+    const fields = await form.evaluate(f => Array.from(new FormData(f).entries()));
+    h.assert(fields.some(([name, value]) => name === 'CSRF-TOKEN' && value), 'The editor form carries no CSRF token');
+    const response = await s.context.request.post(h.appUrl(s.config.baseUrl, '/FacilityMessage'),
+      {form: Object.fromEntries(fields), maxRedirects: 0});
+    h.assert(response.status() === 400, `A malformed expiry day was answered HTTP ${response.status()}, not 400`);
+    h.assert(JSON.stringify(stored()) === JSON.stringify([editedText, '0', '']), 'A refused save changed the stored message');
+    h.assert(owned() === ownedBefore, 'A refused save created a message row');
+  });
+  await editor.close();
 }
 
 if (require.main === module) runWorkflow('admin-facility-messages', workflow, {openPatient: false});

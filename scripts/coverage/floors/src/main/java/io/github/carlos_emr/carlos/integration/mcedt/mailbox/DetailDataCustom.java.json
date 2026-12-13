@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/DetailDataCustom.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d1d8fbb9d1794445c085fd482d2f929b3203fef9"
+  },
+  "evidenceSha256": "fc225a0e5f98f46cf7199eb98d028bb61e1e93823e7212c7cb62401ad7b16e38"
+}

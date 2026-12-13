@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
@@ -464,7 +465,8 @@ class OneIdGrantCreationUnitTest extends CarlosUnitTestBase {
                     linkDao, epochDao, grantDao, cleanupQueueDao, cleanupService, uaoService,
                     new OneIdRateLimiter(), auditService, securityDao, providerDao, secUserRoleDao,
                     mock(SecurityManager.class), securityInfoManager, mfaManager,
-                    mock(PrimarySessionCompletionService.class), (p, a, c, cid, ip, d) -> { }, CLOCK);
+                    mock(PrimarySessionCompletionService.class), mock(AccountAccessRevocationService.class),
+                    (p, a, c, cid, ip, d) -> { }, CLOCK);
             return service.stageDirectLoginChallenge(
                     new MockHttpServletRequest("GET", "/carlos/oneId/callback"), config, profile, tokens,
                     "198.51.100.42");

@@ -78,7 +78,9 @@ public class FluReport implements PreventionReport {
 
             ArrayList<Map<String, Object>> prevs;
             try {
-                prevs = PreventionData.getExactPreventionData(loggedInInfo, "Flu", demo);
+                // "Inf" is the code influenza is recorded under; the lookup also counts rows still
+                // stored under the retired "Flu" (PreventionTypeAliases, issue #6987).
+                prevs = PreventionData.getExactPreventionData(loggedInInfo, "Inf", demo);
             } catch (PreventionSourceUnavailableException unavailable) {
                 // One unreadable chart must neither abort the report nor vanish from it: the
                 // patient is listed as "could not be read" and counted for the page's notice.

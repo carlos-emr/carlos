@@ -1,0 +1,2340 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "02ed4470df8b31797d5393b1e2e8dd9ee343151b",
+  "comparisonSha256": "8e35deaac6abcfb55303473de59573186e7eee8a76e41086342bbe7ed96328f3",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewProviderUpdateProvider2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "256df493b677f8b64f182c4907ca7d445e212b05"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewSecurityUpdateSecurity2Action.java": {
+      "lines": 81.25,
+      "instructions": 79.24,
+      "branches": 75.0,
+      "sourceBlob": "457611c35b44c1451d83a8d90f27f9de54642f6d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/DemographicProviderReassignmentService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "20d4dd44e3d5cb27542a385657c319cf525264ea"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderLoginCreationService.java": {
+      "lines": 88.88,
+      "instructions": 87.8,
+      "branches": 66.66,
+      "sourceBlob": "ea4b55ef4e60305b1759430ba3753f590dabbb85"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderPrivilegeService.java": {
+      "lines": 94.32,
+      "instructions": 97.24,
+      "branches": 74.13,
+      "sourceBlob": "7d9a16a83f7a9602648273a4fc60785770bd1f76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/SecurityRecordUpdateService.java": {
+      "lines": 100.0,
+      "instructions": 99.3,
+      "branches": 81.81,
+      "sourceBlob": "ad641fa019ac0eeb5b4c95f5d7fdc65c4d2a6003"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/UserAdminTargetValidator.java": {
+      "lines": 87.39,
+      "instructions": 90.3,
+      "branches": 71.65,
+      "sourceBlob": "475bf49026207bbbc7bd616f573e507483617529"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/support/AssignableRoles.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a23a261fa28bc975c233c13e58557a697084b7d5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.75,
+      "sourceBlob": "dd7116afdcd680e3e33c1b9c25540588952fc92f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderPrivilege2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f69dc2f91b58056958e9424f5e1bc57c0955176d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRole2Action.java": {
+      "lines": 96.07,
+      "instructions": 97.23,
+      "branches": 97.36,
+      "sourceBlob": "c05ad6be77a947550f15065c6b82e99f5d1b1776"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.44,
+      "sourceBlob": "960c235b41c890410086458a7c0e1a9178b87817"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityDelete2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "41964f2277cf3e2a8fe175d2b8f44aa105dab87b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityUpdate2Action.java": {
+      "lines": 100.0,
+      "instructions": 97.08,
+      "branches": 86.66,
+      "sourceBlob": "03a9f43ca964442c24094feb095b0dd4b7589439"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/UnLock2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4ccc789c12190110effe763a677df0e604f59d04"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/pageUtil/AppointmentCutRecord2Action.java": {
+      "lines": 68.0,
+      "instructions": 77.89,
+      "branches": 75.0,
+      "sourceBlob": "c0faafe668d654c2c93cc7d2405505c7184518ce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appt/AppointmentClipboardValidationException.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ffbdf38545df2cf4a267a29137f529232492ee82"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appt/ApptUtil.java": {
+      "lines": 77.27,
+      "instructions": 84.34,
+      "branches": 62.0,
+      "sourceBlob": "234d5f593d87e5b2d450c4a85ffbd6b5a2d4353e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/ExtractBean.java": {
+      "lines": 69.78,
+      "instructions": 62.51,
+      "branches": 43.33,
+      "sourceBlob": "40ef3afbd79a86c03a3550972f2312627dd53c64"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java": {
+      "lines": 78.92,
+      "instructions": 76.85,
+      "branches": 69.23,
+      "sourceBlob": "9dcf8b574d07c482d02957efbb6551421bc6d680"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanFileWriter.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "a2ade2e14dfe9b3346b9c08a909a59ac274f14cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/WcbSb.java": {
+      "lines": 26.08,
+      "instructions": 26.72,
+      "branches": 16.66,
+      "sourceBlob": "8e031f0db05e4dc253d54d9d52861b846babea4b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/WCBTeleplanSubmission.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "d013451e8241d1fc06f7ef288378402275a66915"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f01dec7a553ba8448f7a7f5174dfc814549670c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportErrors.java": {
+      "lines": 100.0,
+      "instructions": 97.89,
+      "branches": 72.72,
+      "sourceBlob": "4822e69c984351e72034fba4e56653c1e21e9fb3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bfaeb3760c1d217d347057bdae7b766465fba7e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AllergyMergedDemographicDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "986c6c104948a7b3f420bfe7d9a1a8e7016dfe93"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultRequestDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2bdfcf41f4e0bbb8465eadf4c669589341484d10"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentDaoImpl.java": {
+      "lines": 44.11,
+      "instructions": 40.52,
+      "branches": 0.0,
+      "sourceBlob": "bcbf8d96f68d1d6c77162e0547741f0bd132d475"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentMergeDemographicDAOImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fc29190f0d33fa546a84884177b1f807899fc2db"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugMergedDemographicDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a06c1288e6407a51df37ec76fa1bdcb59b6167ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecRoleDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "82c3065025db00992c7a5e3f21a28981bcd60d2f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecRoleDaoImpl.java": {
+      "lines": 80.0,
+      "instructions": 72.22,
+      "branches": 50.0,
+      "sourceBlob": "ecc57d7a4e58f2d1c0f02e4185c3cdf6c63f5944"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/TicklerDao.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "a128c65e2c87bae30d3aca573163c3f569d3d01b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/TicklerDaoImpl.java": {
+      "lines": 70.51,
+      "instructions": 60.13,
+      "branches": 56.06,
+      "sourceBlob": "e4b8a88279549ca0a26f12454116b821d68dba0e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Hl7TextInfo.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "129268f8869d5154b9190c4b7efb7ce7d82caa94"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/data/DemographicMerged.java": {
+      "lines": 86.36,
+      "instructions": 88.13,
+      "branches": 100.0,
+      "sourceBlob": "6eb60b9dda58ecaed3b43f4fe0efc6ab8b65819a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicMergeRecord2Action.java": {
+      "lines": 82.35,
+      "instructions": 88.38,
+      "branches": 80.76,
+      "sourceBlob": "c3769a8f7be40f29022d926711f6e0531f4eaf22"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2Action.java": {
+      "lines": 58.33,
+      "instructions": 62.77,
+      "branches": 80.76,
+      "sourceBlob": "d7edf2769d8c535d51b95c9563d8d3a530944fbf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/MeasurementDSHelper.java": {
+      "lines": 68.75,
+      "instructions": 64.86,
+      "branches": 83.33,
+      "sourceBlob": "179bf262cd27eba2e0a169720d662f571087ab18"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2Action.java": {
+      "lines": 97.61,
+      "instructions": 95.02,
+      "branches": 75.0,
+      "sourceBlob": "162d6d85ff238fdd33fb22f8ef269f04479161e8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/MiddlewareFaxProviderClient.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 83.33,
+      "sourceBlob": "0194eeac8de2a74927afc7d034c2b3ffd93015aa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMDownloadFile2Action.java": {
+      "lines": 58.33,
+      "instructions": 77.04,
+      "branches": 28.57,
+      "sourceBlob": "c35b35fa9e689f64d8cb035bf516452b78fc8b89"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMPDFCreator.java": {
+      "lines": 85.5,
+      "instructions": 83.38,
+      "branches": 59.45,
+      "sourceBlob": "9857a20ed349e43b8edd3920551fe6ce08089451"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReport.java": {
+      "lines": 50.0,
+      "instructions": 50.0,
+      "branches": 25.0,
+      "sourceBlob": "a402aa22bbc36590898c9b6c48e09b68922e359e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtil.java": {
+      "lines": 100.0,
+      "instructions": 99.24,
+      "branches": 87.5,
+      "sourceBlob": "ae4edf9c2c356af88adacf36ef938cb38e08b5f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/PrintHRMReport2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b0755a775aaea307c3462dca783cd8f4c15161b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentToProviderDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 86.36,
+      "sourceBlob": "598764a662ba5ea32986fab8a6c0676eecc2fb0c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/LabDataController.java": {
+      "lines": 78.57,
+      "instructions": 87.75,
+      "branches": 83.33,
+      "sourceBlob": "c8c08f397d6d3ceb0d96e6af4674dd591732e145"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/PhsStarHandler.java": {
+      "lines": 33.33,
+      "instructions": 31.78,
+      "branches": 50.0,
+      "sourceBlob": "fb5f8bd73305ddfc307fc45f06d4fa36843edd6b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/upload/PhsStarHandler.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "b34c02966ab39c29c7285757b8529fa94804dfba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/ActionUtils.java": {
+      "lines": 50.0,
+      "instructions": 70.0,
+      "branches": 100.0,
+      "sourceBlob": "bbcd372d3b6ac064cd7790393a530f75e6bd7a8f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/Resource2Action.java": {
+      "lines": 50.0,
+      "instructions": 50.0,
+      "branches": 100.0,
+      "sourceBlob": "d8bdc469a0054c2419b815bbcae5344ab23af874"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Action2Utils.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "2f2faeb382723dfadf97af61e0a4414a56a605cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/ActionUtils.java": {
+      "lines": 53.33,
+      "instructions": 64.04,
+      "branches": 80.0,
+      "sourceBlob": "21a2ccc0f1bf1141ade0438b81165cc7253fdcc7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/DetailDataCustom.java": {
+      "lines": 100.0,
+      "instructions": 57.14,
+      "branches": 100.0,
+      "sourceBlob": "72cdc0f88fbdb53929f0888590a68e645ef8f0d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Download2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "2cbeea518e89cf388c3c2b59dc3cc0aa217dc5c6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Resource2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "e30db51597c93ab99156e3a6fcb88c3efdd9cb21"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Upload2Action.java": {
+      "lines": 57.14,
+      "instructions": 59.45,
+      "branches": 54.54,
+      "sourceBlob": "9f1c6535ba5c96ada2be52d0aadd12ae7679b270"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabPDFCreator.java": {
+      "lines": 50.0,
+      "instructions": 78.12,
+      "branches": 62.5,
+      "sourceBlob": "9fd045e4d3b92fc814a93c38468d3eaadc14d2c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CDLHandler.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "b227b9500154ed9c08c3304b6a7a2f2982c80f86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CLSHandler.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "2f4b2999477e9fc752afcd822241e7e2af48d11f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "lines": 90.9,
+      "instructions": 90.16,
+      "branches": 100.0,
+      "sourceBlob": "7255e0546fa3ce5984e19b5805eb0ffd01b919cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/ExcellerisOntarioHandler.java": {
+      "lines": 83.33,
+      "instructions": 69.23,
+      "branches": 50.0,
+      "sourceBlob": "5196cbc97471ddd1caf0b6cc0ebfbba027f7e213"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/GDMLHandler.java": {
+      "lines": 66.66,
+      "instructions": 40.54,
+      "branches": 25.0,
+      "sourceBlob": "0b6280333b51127f66507e7bfa606ed3f5995df2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/MessageHandler.java": {
+      "lines": 100.0,
+      "instructions": 97.61,
+      "branches": 66.66,
+      "sourceBlob": "1daf03ddd780556dbe4018f7405afe07ec98afa7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/PATHL7Handler.java": {
+      "lines": 85.71,
+      "instructions": 88.4,
+      "branches": 75.0,
+      "sourceBlob": "d370ddbe791bd5607a873a5532a1dec1b18ecf0f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/OBR.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "5dfb2b7e87fd23dd5bb417b2723889f1cae1881d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/OBX.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "a38542a74c25bcd27b0b913a8b8672d79f53f3fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/ORC.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "1bb0684b13db83b4529c9453fd257dd66a2fe492"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/PID.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "1910e2782781ccd4a3bc2b35c7a75d6d10d57677"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/PIDContainer.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "b98aee8d23a56e008371625af9205f08ea3d0c34"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java": {
+      "lines": 100.0,
+      "instructions": 97.59,
+      "branches": 85.71,
+      "sourceBlob": "9039b2aff15e4cc2ba860fd4fcc3e88c7fc8c435"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/tld/SecurityTag.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 77.77,
+      "sourceBlob": "bb3d09156c4305922d40607335e0a257476cd38d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationManagerImpl.java": {
+      "lines": 93.1,
+      "instructions": 96.05,
+      "branches": 92.85,
+      "sourceBlob": "eb001da7ec502bead3f144bb460f45ea2c2dbb63"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DemographicManagerImpl.java": {
+      "lines": 95.81,
+      "instructions": 95.1,
+      "branches": 79.71,
+      "sourceBlob": "c7360e5fd71261c260ef72632e647ff1dc2f4967"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "72f841f780c46439ac93e349047694a7ba44800a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "lines": 99.09,
+      "instructions": 99.2,
+      "branches": 96.66,
+      "sourceBlob": "d00658441ddf8c5bfbf94a5f2c745959f42e4fcf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManagerImpl.java": {
+      "lines": 97.84,
+      "instructions": 98.91,
+      "branches": 94.68,
+      "sourceBlob": "a40777a5396a23a2f7f02b4b0642a227dc4d5ed1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/TicklerManagerImpl.java": {
+      "lines": 70.88,
+      "instructions": 60.62,
+      "branches": 52.7,
+      "sourceBlob": "ce07b8bd39d95d688547a3af5bedbc6f9032a30a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "lines": 98.41,
+      "instructions": 98.68,
+      "branches": 89.81,
+      "sourceBlob": "28bec188f61e97e18b24bdb95026544c62409fb5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.55,
+      "branches": 77.27,
+      "sourceBlob": "eada5fc627ed63b5617a0ef8bc420960be2b6d57"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "lines": 99.32,
+      "instructions": 98.82,
+      "branches": 90.99,
+      "sourceBlob": "b283f442f61f4342333a9e5ff12b0ee776d4d27d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/Prevention.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.0,
+      "sourceBlob": "517daebe9489a0115967a30a0a9e97266fcf6e2a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionItem.java": {
+      "lines": 60.0,
+      "instructions": 70.9,
+      "branches": 66.66,
+      "sourceBlob": "916091f95cc626f9bc2bc547808d47e48db93109"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/MfaActions2Action.java": {
+      "lines": 89.47,
+      "instructions": 91.66,
+      "branches": 75.0,
+      "sourceBlob": "9891183cf07e5b8f67a50ac947f4d50f9a4fe3b6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/tld/TicklerTag.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "dbfcd91f5edf18bb2bdef4c710fe65b2c94b534a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/OscarRoleObjectPrivilege.java": {
+      "lines": 100.0,
+      "instructions": 97.69,
+      "branches": 84.48,
+      "sourceBlob": "db9182254796590547a96a06212db92649826235"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ValidatedHttpEndpoint.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "98a5ee6d0c54a22d084f3a706d1c0023d084eff2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/web/Cds4ReportUIBean.java": {
+      "lines": 18.18,
+      "instructions": 16.66,
+      "branches": 100.0,
+      "sourceBlob": "1b9674b0eab60efaf7b1e1ca97bccac11ab93a8b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.23,
+      "sourceBlob": "ddb1febcefb77b2f356db1e74626c22af11ff51c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverter.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "90a06fed4b13ca2a2d4dff2cc3adf97b3c31e673"
+    }
+  },
+  "baselineCommit": "733c2450d3f8bc1042c87639d234bac130837f7a",
+  "baselineSourceTree": "02ed4470df8b31797d5393b1e2e8dd9ee343151b",
+  "baselineTestSourceTree": "295fe6c733588cf782b571046ccc24edc86685dd",
+  "baselineReportSha256": "cedbe0a576257e5cdd6808ad667d6bdaba4cca1d5b7181aa602aba942a98b493",
+  "baselineExecutionDataSha256": "5ffad1358b12743461ed3b1eb826265535664f64216ef745598547664f3613ba",
+  "baselineTestReportsSha256": "066f7e5d840749240867f7b6bcadb7eaba0babbef3d47df176ef39dbecef5052",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact UTF-8 JSON mapping report filenames to their SHA-256 digests, followed by LF.",
+  "baselineLane": "Focused CARLOS beta 11 H2, unit, JSP and service regression run for the 92 Java sources changed against their coverage evidence. Separate from the complete release-lane union.",
+  "baselineTestCounts": {
+    "tests": 10595,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 145
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities read and validated with scripts/ci/junit_evidence.py.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.ProviderRoleAssetRegressionTest",
+    "io.github.carlos_emr.carlos.admin.service.ClinicRoleAdministrationConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.service.ProviderLoginCreationServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.service.ProviderLoginCreationServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidatorIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidatorUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminPrivilegeBoundaryAndMultisiteUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ManageFlowsheets2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeRoleWriteGuardUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderRecordWriteGateUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityAdminWriteActionsUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityDelete2ActionTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.UnLock2ActionLockListIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.web.UnLock2ActionUnitTest",
+    "io.github.carlos_emr.carlos.app.CanonicalContextDestinationUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.CdsTransferPermissionSeedMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.app.security.UploadActionBindingSecurityUnitTest",
+    "io.github.carlos_emr.carlos.appointment.AppointmentArchiveBeforeStatusWriteRegressionTest",
+    "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentAuditUnitTest",
+    "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentStaleEditFormUnitTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.OHIP.ExtractBeanWriteFileUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.BcAccountReportsRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.BcCsvDownloadUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.BcReconcileReportLinksUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.BcRemittanceDataSourceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.BcRemittancePdfMalformedAmountUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.BcRemittanceSummaryReportRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.DocumentTeleplanReportUploadServletUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.ExtractBeanClaimProjectionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.ExtractBeanHtmlUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.GenTa2ActionUploadUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.HtmlTeleplanHelperUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcileHistoryUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcileUpdateStatUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.RejectionReportTemplateUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.ServiceCodeValidationLogicSameDayUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmissionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.WcbSbHtmlUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBTeleplanSubmissionHtmlUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionActionWCB2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDaoTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAOUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.PayRefSummaryUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBcBillStatusJspRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBill2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingUpdateBilling2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePayment2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrorsUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.AddEditServiceCode2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnUpload2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.UntestedBillingActionPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintLabsUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementCompactSaveTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryRequestIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementGroupNoteDisplayRoleUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementGroupNoteHistoryIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewFilterUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewGroupNoteAccessIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewNoteAccessUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewStaleNotePreferencesUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ChartSessionCarrierSourceUnitTest",
+    "io.github.carlos_emr.carlos.commn.MultisiteSchedulePageStateRegressionTest",
+    "io.github.carlos_emr.carlos.commn.dao.AllergyDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.AppointmentUpdateDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.CdsExportSelectedPreventionBatchMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicMergedDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DocumentDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DrugDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.FavoriteDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDaoImplOneRowPerLabUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.HqlPatternIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.InboxResultsDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.LegacyLabNativeMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.LegacyLabUploadDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.MdsOBRDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.Oscar19ImportedTextMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.PatientReadPaginationIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.PreventionDaoDetachedExtensionsIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.PreventionDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.PreventionExtDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.PreventionsLotNrsDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.QueryReturnTypeIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.model.DemographicBirthDayTimezoneUnitTest",
+    "io.github.carlos_emr.carlos.commn.model.DrugMedicationHistoryUnitTest",
+    "io.github.carlos_emr.carlos.commn.model.PreventionExpiryDateUnitTest",
+    "io.github.carlos_emr.carlos.commn.printing.PdfWriterFactoryUnitTest",
+    "io.github.carlos_emr.carlos.daos.security.SecuserroleDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.dashboard.admin.BulkPatientDashboard2ActionUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.TicklerHandlerUnitTest",
+    "io.github.carlos_emr.carlos.decisionSupport.prevention.DSPreventionDroolsUnitTest",
+    "io.github.carlos_emr.carlos.decisionSupport.prevention.PreventionGuideLineUnitTest",
+    "io.github.carlos_emr.carlos.demographic.DemographicEditJspSplitRegressionTest",
+    "io.github.carlos_emr.carlos.demographic.MasterRecordEditPageJspIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportAppointmentOccurrenceServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportAuthorizationPassUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicAdjunctAssemblyUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicPhonesMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeDemographicAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeLaboratoryFeedUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativePreventionDateMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportPreventionClassificationServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportPreventionClassifierUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportPreventionConfigurationServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportPreventionScopeMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportPreventionScopePlannerUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportPreventionSnapshotServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportSourceCatalogueUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalPersisterUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolverIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolverUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLaboratoryImportServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationRenewalActionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsReportStorageMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsRulesetFingerprintMappingUnitTest",
+    "io.github.carlos_emr.carlos.demographic.data.DemographicMergedUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionDosageFormatUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionDosageXmlUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionHrmReportUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionLabDocumentUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionPreventionSourceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2ActionMergeUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicUpdate2ActionStaleFormUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicUpdate2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.AttachDocumentJspIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.TicklerAttachmentServiceUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManage2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentPreview2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2ActionFilenameValidationTest",
+    "io.github.carlos_emr.carlos.drools.DrlCompilationIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.BundledPreventionApCoverageUnitTest",
+    "io.github.carlos_emr.carlos.eform.actions.RtlPreventions2ActionTest",
+    "io.github.carlos_emr.carlos.eform.upload.EFormUploadFilenameValidationUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationLabsNotIncludedIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestPrintAction22ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowsheetCopyRuleRetentionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementChartDataUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementGraphChartMedsHeightUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementGraphErrorResponseUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.DrlLiteralUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelperUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RecommendationUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreatorUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColourUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEForm2ActionRoleFilterUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPrevention2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRx2ActionSortTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRx2ActionTitleUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EncounterIncludeFragmentsJspIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPanelPrivilegeRegressionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.LabServiceDateSourceUnitTest",
+    "io.github.carlos_emr.carlos.fax.admin.ConfigureFax2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxResponseAbortIntegrationTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxStreamingMemoryIntegrationTest",
+    "io.github.carlos_emr.carlos.fax.provider.MiddlewareFaxProviderClientValidationTest",
+    "io.github.carlos_emr.carlos.form.gate.ViewFormXmlUpload2ActionUnitTest",
+    "io.github.carlos_emr.carlos.form.pageUtil.FrmFormPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.form.pageUtil.FrmFormRHPrevention2ActionUnitTest",
+    "io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUpload2ActionSecurityUnitTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FrmCustomedPDFServletUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMDisplayReport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMDownloadFile2ActionPatientAccessUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMDownloadFile2ActionUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMModifyDocument2ActionUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMModifyTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMPDFCreatorHtmlFailureUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMPDFCreatorPatientAccessUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMPdfUnicodeUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccessUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParserFixtureUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParserUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMReportPatientLinkUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMUtilAttachmentHistoryUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMUtilPatientAccessUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMUtilRenderFailureUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HrmReportViewerJspIntegrationTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HrmReportViewerPatientAccessJspRegressionTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HrmReportViewerPopupRegressionTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionServiceUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.PrintHRMReport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDaoLogInjectionUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentSubClassDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMSubClassDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.gate.ViewHRMDocList2ActionUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingServiceUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.v2018.HRM2ActionUnitTest",
+    "io.github.carlos_emr.carlos.inboxhub.display.ManageInboxhub2ActionUnitTest",
+    "io.github.carlos_emr.carlos.inboxhub.inboxdata.LabDataControllerUnitTest",
+    "io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerXmlBoundaryUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.McedtBaseHrefUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.McedtSecurityTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.MessageResourcesMcedtBundleUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.ResourceRefreshUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.Update2ActionUploadUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Action2UtilsOutboxUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.ActionUtilsOutboxTimestampUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2ActionOutboxReadUnitTest",
+    "io.github.carlos_emr.carlos.lab.DemographicLabJspIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.LabUploadEntryPointsUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.CmlCorrectedVersionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsDataUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabDisplayJspRegressionTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.EmbeddedLabDocumentLoaderUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUpload2ActionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreatorEmbeddedDocumentPrintUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreatorEmbeddedDocumentsUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreatorObrCommentUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreatorReferenceRangeUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPdfUnicodeIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabUpload2ActionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.ViewEmbeddedDocumentFromLab2ActionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.EdObservationValueUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.EmbeddedDocumentHandlersUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonFixtureCoverageUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonHandlerUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.FactoryIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.FactoryUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.GenericHandlerSegmentNamesInitUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.GenericSegmentNamesUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.HapiAccessFailureFallbackUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.IHAPOIHandlerUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.LabTextLineBreakRenderingUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.MDSHandlerUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.MEDITECHHandlerUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandlerEmbeddedDocumentUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7HandlerUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploaderCleanIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploaderProviderRoutingUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.CMLHandlerUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.HL7UploadOwnershipUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.util.LabVersionComparatorUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.web.LabDisplayHelperUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUpload2ActionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.LabUpload2ActionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.on.HRMResultsDataUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.on.LabAcknowledgementAuditIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.gate.LabPatientReadSecurityUnitTest",
+    "io.github.carlos_emr.carlos.lab.gate.ViewInsideLabUpload2ActionTest",
+    "io.github.carlos_emr.carlos.lab.service.CmlVersionFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.CmlVersionPolicyUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.GenericLabVersionFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.PatientLabMatchTransactionUnitTest",
+    "io.github.carlos_emr.carlos.labs.alberta.CLSComplianceUnitTest",
+    "io.github.carlos_emr.carlos.labs.alberta.CLSHandlerUnitTest",
+    "io.github.carlos_emr.carlos.labs.alberta.CLSResultsComplianceUnitTest",
+    "io.github.carlos_emr.carlos.login.Login2ActionForcedPasswordResetUnitTest",
+    "io.github.carlos_emr.carlos.login.gate.ViewForcePasswordReset2ActionUnitTest",
+    "io.github.carlos_emr.carlos.managers.AppointmentFieldAuditTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.AppointmentFieldAuditUnitTest",
+    "io.github.carlos_emr.carlos.managers.ConsultationManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.DemographicManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.DemographicUpdateDaoTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.DtoManagerSecurityUnitTest",
+    "io.github.carlos_emr.carlos.managers.InboxManagerImplUnitTest",
+    "io.github.carlos_emr.carlos.managers.LabManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampServiceUnitTest",
+    "io.github.carlos_emr.carlos.managers.PreventionManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.RxManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.ScheduleLegacySyncIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.ScheduleManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.ScheduleSyncMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.SecurityInfoManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.SecurityPrivilegeReadOnlyUnitTest",
+    "io.github.carlos_emr.carlos.managers.SecurityPrivilegeSnapshotUnitTest",
+    "io.github.carlos_emr.carlos.managers.TicklerPatientAccessMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.mds.pageUtil.LabMutationMethodUnitTest",
+    "io.github.carlos_emr.carlos.mds.pageUtil.ReportMacroAuditOutcomeUnitTest",
+    "io.github.carlos_emr.carlos.oscarLab.ca.all.pageUtil.LabPDFCreatorIntegrationTest",
+    "io.github.carlos_emr.carlos.oscarLab.ca.all.upload.handlers.PATHHL7HandlerIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.RxDrugNameEncodingJspRegressionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.RxPrescriptionSignatureFlowIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxFavoriteSaveUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataDoseDisplayUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataFullOutLineHtmlUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataImportedRefillsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataNullRepeatUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataRenewalDefaultsIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataRenewalDefaultsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionTextViewHeaderUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxUniquePrescriptionsIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxUniquePrescriptionsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxAuditRowContentUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrug2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxCorrectionSaveRollbackIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteFailureUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteWriteUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxInteractionWarnings2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxPatientWriteAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxPreviewSnapshotUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribe2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxSaveReceiptCommitIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanCursorUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanRequestListenerUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolverUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxStash2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxStashIdsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxStashRemovalUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxStashWriteIsolationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxViewScript2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCardCorrectionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCreateNewRxUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCustomNoteTextUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionListPreviousInstructionsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionWriteIsolationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxSettingsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxUtilFloatToStringUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxUtilInstrucParserUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxUtilPickupTimeUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxUtilPrivacyUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxUtilQuantityTextUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxUtilRegexUnitTest",
+    "io.github.carlos_emr.carlos.prev.reports.PreventionReportPatientPolicyUnitTest",
+    "io.github.carlos_emr.carlos.prevention.AddPreventionDataBrandCatalogueUnitTest",
+    "io.github.carlos_emr.carlos.prevention.AddPreventionDataDisambiguateEncodingUnitTest",
+    "io.github.carlos_emr.carlos.prevention.AddPreventionDataDisambiguateJspIntegrationTest",
+    "io.github.carlos_emr.carlos.prevention.InfPreventionRulesDroolsUnitTest",
+    "io.github.carlos_emr.carlos.prevention.MamPreventionRulesDroolsUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PneuCRotaPreventionRulesDroolsUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionDataExtLookupUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionDataExtensionLookupUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionDataTypeCheckUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionDataWriteIntegrationTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionDateServiceUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionDoseRedisplayUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionDoseTextUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionFormCodesUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionIndexJspLookupsUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionIndexJspPrintFormUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionLegacySqlIntegrationTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionPageDataUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionPrecisionDisplayUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionPrecisionRulesUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionReadSafetyServiceUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionSubmissionGuardUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionUnreadablePagesJspUnitTest",
+    "io.github.carlos_emr.carlos.prevention.TdPreventionRulesDroolsUnitTest",
+    "io.github.carlos_emr.carlos.prevention.VarPreventionRulesDroolsUnitTest",
+    "io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableExceptionUnitTest",
+    "io.github.carlos_emr.carlos.prevention.gate.PreventionGate2ActionTest",
+    "io.github.carlos_emr.carlos.prevention.pageUtil.AddPrevention2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrint2ActionTest",
+    "io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintLoaderIntegrationTest",
+    "io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintLoaderUnitTest",
+    "io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintPdfUnitTest",
+    "io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prevention.reports.PreventionReportBuilderIntegrationTest",
+    "io.github.carlos_emr.carlos.prevention.reports.PreventionReportUnreadablePatientUnitTest",
+    "io.github.carlos_emr.carlos.prevention.reports.PreventionReportUtilUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplate2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.DroolsNumeratorLifecycleTest",
+    "io.github.carlos_emr.carlos.report.data.ObecDataWriteFileUnitTest",
+    "io.github.carlos_emr.carlos.rx.RxProfileNoteEntryJspRegressionTest",
+    "io.github.carlos_emr.carlos.security.MfaActions2ActionUnitTest",
+    "io.github.carlos_emr.carlos.signature.action.SaveSignatureUpload2ActionTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043ConstructorInjectionUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043FieldShimRegressionUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043SpringLifecycleIntegrationTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoAggregateIntegrationTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoBaseIntegrationTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoFindIntegrationTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoQueryIntegrationTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoUnitTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoWriteIntegrationTest",
+    "io.github.carlos_emr.carlos.tickler.manager.SimpleTicklerManagerTest",
+    "io.github.carlos_emr.carlos.tickler.manager.TicklerManagerUnitTest",
+    "io.github.carlos_emr.carlos.tickler.model.TicklerLazyFetchMigrationUnitTest",
+    "io.github.carlos_emr.carlos.ui.servlet.ImageRenderingPatientAccessUnitTest",
+    "io.github.carlos_emr.carlos.ui.servlet.ImageRenderingStoredSignatureAccessUnitTest",
+    "io.github.carlos_emr.carlos.util.DateUtilsYearDifferenceUnitTest",
+    "io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilegeCheckPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.util.PreventionItemsXmlUnitTest",
+    "io.github.carlos_emr.carlos.utility.JdkCollectionCompatibilityUnitTest",
+    "io.github.carlos_emr.carlos.utility.ResponseSanitizationFilterUnitTest",
+    "io.github.carlos_emr.carlos.utility.SafeDiagnosticUnitTest",
+    "io.github.carlos_emr.carlos.utility.SonarPathTraversalExclusionPolicyUnitTest",
+    "io.github.carlos_emr.carlos.utility.SpecialistContactEditPersisterIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.ValidatedHttpEndpointUnitTest",
+    "io.github.carlos_emr.carlos.web.JsonResponseHeaderRegressionTest",
+    "io.github.carlos_emr.carlos.web.inboxhub.InboxhubFormRapidReviewUnitTest",
+    "io.github.carlos_emr.carlos.webserv.AbstractWsPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.webserv.LabUploadWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.PreventionWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.ScheduleLegacySyncEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.conversion.MedicationDetailsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResourceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuthScopeEnforcementUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthAuthorizeHardeningIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorScopeEnforcementUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.DemographicConvertedFieldLimitsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.DemographicServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.FormsServicePatientAuthorizationEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.LabServiceUploadUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.PreventionServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceRegressionTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ScheduleServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverterUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.conversion.PreventionConverterClinicalStateUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.conversion.summary.PreventionsSummaryPrecisionUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.conversion.summary.PreventionsSummaryUnreadableUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.to.OscarJobResponseUnitTest"
+  ],
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewProviderUpdateProvider2Action.java": {
+      "coveredLines": 11,
+      "missedLines": 0,
+      "coveredInstructions": 39,
+      "missedInstructions": 0,
+      "coveredBranches": 3,
+      "missedBranches": 3
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewSecurityUpdateSecurity2Action.java": {
+      "coveredLines": 13,
+      "missedLines": 3,
+      "coveredInstructions": 42,
+      "missedInstructions": 11,
+      "coveredBranches": 3,
+      "missedBranches": 1
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/DemographicProviderReassignmentService.java": {
+      "coveredLines": 10,
+      "missedLines": 0,
+      "coveredInstructions": 49,
+      "missedInstructions": 0,
+      "coveredBranches": 12,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderLoginCreationService.java": {
+      "coveredLines": 8,
+      "missedLines": 1,
+      "coveredInstructions": 36,
+      "missedInstructions": 5,
+      "coveredBranches": 4,
+      "missedBranches": 2
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderPrivilegeService.java": {
+      "coveredLines": 133,
+      "missedLines": 8,
+      "coveredInstructions": 600,
+      "missedInstructions": 17,
+      "coveredBranches": 43,
+      "missedBranches": 15
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/SecurityRecordUpdateService.java": {
+      "coveredLines": 60,
+      "missedLines": 0,
+      "coveredInstructions": 285,
+      "missedInstructions": 2,
+      "coveredBranches": 36,
+      "missedBranches": 8
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/UserAdminTargetValidator.java": {
+      "coveredLines": 201,
+      "missedLines": 29,
+      "coveredInstructions": 848,
+      "missedInstructions": 91,
+      "coveredBranches": 182,
+      "missedBranches": 72
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/support/AssignableRoles.java": {
+      "coveredLines": 0,
+      "missedLines": 0,
+      "coveredInstructions": 0,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2Action.java": {
+      "coveredLines": 23,
+      "missedLines": 0,
+      "coveredInstructions": 103,
+      "missedInstructions": 0,
+      "coveredBranches": 15,
+      "missedBranches": 1
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderPrivilege2Action.java": {
+      "coveredLines": 66,
+      "missedLines": 0,
+      "coveredInstructions": 277,
+      "missedInstructions": 0,
+      "coveredBranches": 42,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRole2Action.java": {
+      "coveredLines": 49,
+      "missedLines": 2,
+      "coveredInstructions": 211,
+      "missedInstructions": 6,
+      "coveredBranches": 37,
+      "missedBranches": 1
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2Action.java": {
+      "coveredLines": 26,
+      "missedLines": 0,
+      "coveredInstructions": 118,
+      "missedInstructions": 0,
+      "coveredBranches": 17,
+      "missedBranches": 1
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityDelete2Action.java": {
+      "coveredLines": 29,
+      "missedLines": 0,
+      "coveredInstructions": 91,
+      "missedInstructions": 0,
+      "coveredBranches": 6,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityUpdate2Action.java": {
+      "coveredLines": 55,
+      "missedLines": 0,
+      "coveredInstructions": 233,
+      "missedInstructions": 7,
+      "coveredBranches": 26,
+      "missedBranches": 4
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/UnLock2Action.java": {
+      "coveredLines": 15,
+      "missedLines": 0,
+      "coveredInstructions": 80,
+      "missedInstructions": 0,
+      "coveredBranches": 14,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/pageUtil/AppointmentCutRecord2Action.java": {
+      "coveredLines": 17,
+      "missedLines": 8,
+      "coveredInstructions": 74,
+      "missedInstructions": 21,
+      "coveredBranches": 3,
+      "missedBranches": 1
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appt/AppointmentClipboardValidationException.java": {
+      "coveredLines": 2,
+      "missedLines": 0,
+      "coveredInstructions": 4,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appt/ApptUtil.java": {
+      "coveredLines": 51,
+      "missedLines": 15,
+      "coveredInstructions": 291,
+      "missedInstructions": 54,
+      "coveredBranches": 31,
+      "missedBranches": 19
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/ExtractBean.java": {
+      "coveredLines": 97,
+      "missedLines": 42,
+      "coveredInstructions": 467,
+      "missedInstructions": 280,
+      "coveredBranches": 26,
+      "missedBranches": 34
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java": {
+      "coveredLines": 161,
+      "missedLines": 43,
+      "coveredInstructions": 860,
+      "missedInstructions": 259,
+      "coveredBranches": 90,
+      "missedBranches": 40
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanFileWriter.java": {
+      "coveredLines": 0,
+      "missedLines": 17,
+      "coveredInstructions": 0,
+      "missedInstructions": 94,
+      "coveredBranches": 0,
+      "missedBranches": 18
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/WcbSb.java": {
+      "coveredLines": 6,
+      "missedLines": 17,
+      "coveredInstructions": 31,
+      "missedInstructions": 85,
+      "coveredBranches": 1,
+      "missedBranches": 5
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/WCBTeleplanSubmission.java": {
+      "coveredLines": 0,
+      "missedLines": 1,
+      "coveredInstructions": 0,
+      "missedInstructions": 5,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2Action.java": {
+      "coveredLines": 13,
+      "missedLines": 0,
+      "coveredInstructions": 57,
+      "missedInstructions": 0,
+      "coveredBranches": 2,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportErrors.java": {
+      "coveredLines": 50,
+      "missedLines": 0,
+      "coveredInstructions": 325,
+      "missedInstructions": 7,
+      "coveredBranches": 16,
+      "missedBranches": 6
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "coveredLines": 68,
+      "missedLines": 0,
+      "coveredInstructions": 297,
+      "missedInstructions": 0,
+      "coveredBranches": 28,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AllergyMergedDemographicDaoImpl.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 7,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultRequestDaoImpl.java": {
+      "coveredLines": 0,
+      "missedLines": 0,
+      "coveredInstructions": 0,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentDaoImpl.java": {
+      "coveredLines": 15,
+      "missedLines": 19,
+      "coveredInstructions": 77,
+      "missedInstructions": 113,
+      "coveredBranches": 0,
+      "missedBranches": 4
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentMergeDemographicDAOImpl.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 9,
+      "missedInstructions": 0,
+      "coveredBranches": 4,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugMergedDemographicDaoImpl.java": {
+      "coveredLines": 0,
+      "missedLines": 0,
+      "coveredInstructions": 0,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecRoleDao.java": {
+      "coveredLines": 0,
+      "missedLines": 0,
+      "coveredInstructions": 0,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecRoleDaoImpl.java": {
+      "coveredLines": 4,
+      "missedLines": 1,
+      "coveredInstructions": 13,
+      "missedInstructions": 5,
+      "coveredBranches": 1,
+      "missedBranches": 1
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/TicklerDao.java": {
+      "coveredLines": 0,
+      "missedLines": 2,
+      "coveredInstructions": 0,
+      "missedInstructions": 10,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/TicklerDaoImpl.java": {
+      "coveredLines": 55,
+      "missedLines": 23,
+      "coveredInstructions": 365,
+      "missedInstructions": 242,
+      "coveredBranches": 37,
+      "missedBranches": 29
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Hl7TextInfo.java": {
+      "coveredLines": 0,
+      "missedLines": 0,
+      "coveredInstructions": 0,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/data/DemographicMerged.java": {
+      "coveredLines": 19,
+      "missedLines": 3,
+      "coveredInstructions": 104,
+      "missedInstructions": 14,
+      "coveredBranches": 10,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicMergeRecord2Action.java": {
+      "coveredLines": 42,
+      "missedLines": 9,
+      "coveredInstructions": 251,
+      "missedInstructions": 33,
+      "coveredBranches": 42,
+      "missedBranches": 10
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2Action.java": {
+      "coveredLines": 21,
+      "missedLines": 15,
+      "coveredInstructions": 113,
+      "missedInstructions": 67,
+      "coveredBranches": 21,
+      "missedBranches": 5
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/MeasurementDSHelper.java": {
+      "coveredLines": 11,
+      "missedLines": 5,
+      "coveredInstructions": 48,
+      "missedInstructions": 26,
+      "coveredBranches": 10,
+      "missedBranches": 2
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2Action.java": {
+      "coveredLines": 82,
+      "missedLines": 2,
+      "coveredInstructions": 401,
+      "missedInstructions": 21,
+      "coveredBranches": 60,
+      "missedBranches": 20
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/MiddlewareFaxProviderClient.java": {
+      "coveredLines": 6,
+      "missedLines": 0,
+      "coveredInstructions": 24,
+      "missedInstructions": 0,
+      "coveredBranches": 5,
+      "missedBranches": 1
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMDownloadFile2Action.java": {
+      "coveredLines": 7,
+      "missedLines": 5,
+      "coveredInstructions": 47,
+      "missedInstructions": 14,
+      "coveredBranches": 4,
+      "missedBranches": 10
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMPDFCreator.java": {
+      "coveredLines": 59,
+      "missedLines": 10,
+      "coveredInstructions": 256,
+      "missedInstructions": 51,
+      "coveredBranches": 22,
+      "missedBranches": 15
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReport.java": {
+      "coveredLines": 1,
+      "missedLines": 1,
+      "coveredInstructions": 11,
+      "missedInstructions": 11,
+      "coveredBranches": 2,
+      "missedBranches": 6
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtil.java": {
+      "coveredLines": 48,
+      "missedLines": 0,
+      "coveredInstructions": 262,
+      "missedInstructions": 2,
+      "coveredBranches": 28,
+      "missedBranches": 4
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/PrintHRMReport2Action.java": {
+      "coveredLines": 6,
+      "missedLines": 0,
+      "coveredInstructions": 27,
+      "missedInstructions": 0,
+      "coveredBranches": 4,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentToProviderDao.java": {
+      "coveredLines": 19,
+      "missedLines": 0,
+      "coveredInstructions": 115,
+      "missedInstructions": 0,
+      "coveredBranches": 19,
+      "missedBranches": 3
+    },
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/LabDataController.java": {
+      "coveredLines": 11,
+      "missedLines": 3,
+      "coveredInstructions": 86,
+      "missedInstructions": 12,
+      "coveredBranches": 5,
+      "missedBranches": 1
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/PhsStarHandler.java": {
+      "coveredLines": 8,
+      "missedLines": 16,
+      "coveredInstructions": 48,
+      "missedInstructions": 103,
+      "coveredBranches": 3,
+      "missedBranches": 3
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/upload/PhsStarHandler.java": {
+      "coveredLines": 0,
+      "missedLines": 6,
+      "coveredInstructions": 0,
+      "missedInstructions": 32,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/ActionUtils.java": {
+      "coveredLines": 1,
+      "missedLines": 1,
+      "coveredInstructions": 7,
+      "missedInstructions": 3,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/Resource2Action.java": {
+      "coveredLines": 1,
+      "missedLines": 1,
+      "coveredInstructions": 3,
+      "missedInstructions": 3,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Action2Utils.java": {
+      "coveredLines": 0,
+      "missedLines": 6,
+      "coveredInstructions": 0,
+      "missedInstructions": 24,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/ActionUtils.java": {
+      "coveredLines": 8,
+      "missedLines": 7,
+      "coveredInstructions": 57,
+      "missedInstructions": 32,
+      "coveredBranches": 8,
+      "missedBranches": 2
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/DetailDataCustom.java": {
+      "coveredLines": 2,
+      "missedLines": 0,
+      "coveredInstructions": 4,
+      "missedInstructions": 3,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Download2Action.java": {
+      "coveredLines": 0,
+      "missedLines": 4,
+      "coveredInstructions": 0,
+      "missedInstructions": 25,
+      "coveredBranches": 0,
+      "missedBranches": 6
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Resource2Action.java": {
+      "coveredLines": 0,
+      "missedLines": 1,
+      "coveredInstructions": 0,
+      "missedInstructions": 2,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Upload2Action.java": {
+      "coveredLines": 20,
+      "missedLines": 15,
+      "coveredInstructions": 110,
+      "missedInstructions": 75,
+      "coveredBranches": 12,
+      "missedBranches": 10
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabPDFCreator.java": {
+      "coveredLines": 1,
+      "missedLines": 1,
+      "coveredInstructions": 25,
+      "missedInstructions": 7,
+      "coveredBranches": 5,
+      "missedBranches": 3
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CDLHandler.java": {
+      "coveredLines": 0,
+      "missedLines": 1,
+      "coveredInstructions": 0,
+      "missedInstructions": 6,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CLSHandler.java": {
+      "coveredLines": 0,
+      "missedLines": 12,
+      "coveredInstructions": 0,
+      "missedInstructions": 61,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "coveredLines": 10,
+      "missedLines": 1,
+      "coveredInstructions": 55,
+      "missedInstructions": 6,
+      "coveredBranches": 12,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/ExcellerisOntarioHandler.java": {
+      "coveredLines": 5,
+      "missedLines": 1,
+      "coveredInstructions": 45,
+      "missedInstructions": 20,
+      "coveredBranches": 4,
+      "missedBranches": 4
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/GDMLHandler.java": {
+      "coveredLines": 2,
+      "missedLines": 1,
+      "coveredInstructions": 15,
+      "missedInstructions": 22,
+      "coveredBranches": 1,
+      "missedBranches": 3
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/MessageHandler.java": {
+      "coveredLines": 7,
+      "missedLines": 0,
+      "coveredInstructions": 41,
+      "missedInstructions": 1,
+      "coveredBranches": 4,
+      "missedBranches": 2
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/PATHL7Handler.java": {
+      "coveredLines": 6,
+      "missedLines": 1,
+      "coveredInstructions": 61,
+      "missedInstructions": 8,
+      "coveredBranches": 6,
+      "missedBranches": 2
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/OBR.java": {
+      "coveredLines": 0,
+      "missedLines": 2,
+      "coveredInstructions": 0,
+      "missedInstructions": 14,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/OBX.java": {
+      "coveredLines": 0,
+      "missedLines": 1,
+      "coveredInstructions": 0,
+      "missedInstructions": 6,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/ORC.java": {
+      "coveredLines": 0,
+      "missedLines": 1,
+      "coveredInstructions": 0,
+      "missedInstructions": 6,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/PID.java": {
+      "coveredLines": 0,
+      "missedLines": 5,
+      "coveredInstructions": 0,
+      "missedInstructions": 21,
+      "coveredBranches": 0,
+      "missedBranches": 2
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/PIDContainer.java": {
+      "coveredLines": 0,
+      "missedLines": 1,
+      "coveredInstructions": 0,
+      "missedInstructions": 6,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java": {
+      "coveredLines": 33,
+      "missedLines": 0,
+      "coveredInstructions": 162,
+      "missedInstructions": 4,
+      "coveredBranches": 12,
+      "missedBranches": 2
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/tld/SecurityTag.java": {
+      "coveredLines": 22,
+      "missedLines": 0,
+      "coveredInstructions": 135,
+      "missedInstructions": 0,
+      "coveredBranches": 14,
+      "missedBranches": 4
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationManagerImpl.java": {
+      "coveredLines": 27,
+      "missedLines": 2,
+      "coveredInstructions": 146,
+      "missedInstructions": 6,
+      "coveredBranches": 13,
+      "missedBranches": 1
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DemographicManagerImpl.java": {
+      "coveredLines": 206,
+      "missedLines": 9,
+      "coveredInstructions": 1089,
+      "missedInstructions": 56,
+      "coveredBranches": 110,
+      "missedBranches": 28
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManager.java": {
+      "coveredLines": 14,
+      "missedLines": 0,
+      "coveredInstructions": 68,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "coveredLines": 110,
+      "missedLines": 1,
+      "coveredInstructions": 621,
+      "missedInstructions": 5,
+      "coveredBranches": 58,
+      "missedBranches": 2
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManagerImpl.java": {
+      "coveredLines": 136,
+      "missedLines": 3,
+      "coveredInstructions": 726,
+      "missedInstructions": 8,
+      "coveredBranches": 89,
+      "missedBranches": 5
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/TicklerManagerImpl.java": {
+      "coveredLines": 56,
+      "missedLines": 23,
+      "coveredInstructions": 254,
+      "missedInstructions": 165,
+      "coveredBranches": 39,
+      "missedBranches": 35
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "coveredLines": 434,
+      "missedLines": 7,
+      "coveredInstructions": 2319,
+      "missedInstructions": 31,
+      "coveredBranches": 194,
+      "missedBranches": 22
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2Action.java": {
+      "coveredLines": 41,
+      "missedLines": 0,
+      "coveredInstructions": 205,
+      "missedInstructions": 3,
+      "coveredBranches": 17,
+      "missedBranches": 5
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "coveredLines": 588,
+      "missedLines": 4,
+      "coveredInstructions": 3610,
+      "missedInstructions": 43,
+      "coveredBranches": 677,
+      "missedBranches": 67
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/Prevention.java": {
+      "coveredLines": 17,
+      "missedLines": 0,
+      "coveredInstructions": 73,
+      "missedInstructions": 0,
+      "coveredBranches": 18,
+      "missedBranches": 2
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionItem.java": {
+      "coveredLines": 3,
+      "missedLines": 2,
+      "coveredInstructions": 39,
+      "missedInstructions": 16,
+      "coveredBranches": 8,
+      "missedBranches": 4
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/MfaActions2Action.java": {
+      "coveredLines": 17,
+      "missedLines": 2,
+      "coveredInstructions": 66,
+      "missedInstructions": 6,
+      "coveredBranches": 3,
+      "missedBranches": 1
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/tld/TicklerTag.java": {
+      "coveredLines": 0,
+      "missedLines": 5,
+      "coveredInstructions": 0,
+      "missedInstructions": 22,
+      "coveredBranches": 0,
+      "missedBranches": 8
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/OscarRoleObjectPrivilege.java": {
+      "coveredLines": 55,
+      "missedLines": 0,
+      "coveredInstructions": 339,
+      "missedInstructions": 8,
+      "coveredBranches": 49,
+      "missedBranches": 9
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ValidatedHttpEndpoint.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 6,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/web/Cds4ReportUIBean.java": {
+      "coveredLines": 6,
+      "missedLines": 27,
+      "coveredInstructions": 41,
+      "missedInstructions": 205,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "coveredLines": 47,
+      "missedLines": 0,
+      "coveredInstructions": 200,
+      "missedInstructions": 0,
+      "coveredBranches": 40,
+      "missedBranches": 2
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverter.java": {
+      "coveredLines": 0,
+      "missedLines": 1,
+      "coveredInstructions": 0,
+      "missedInstructions": 3,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    }
+  },
+  "baselineRun": {
+    "kind": "focused",
+    "pullRequest": 6951,
+    "skippedCases": [
+      [
+        "io.github.carlos_emr.carlos.app.contract.CdsTransferPermissionSeedMariaDbIntegrationTest",
+        "shouldPreserveExplicitTransferGrantsAndDenials_withoutChangingTheirMetadata"
+      ],
+      [
+        "io.github.carlos_emr.carlos.app.contract.CdsTransferPermissionSeedMariaDbIntegrationTest",
+        "shouldAuthorizeBothIndependentPermissions_fromActualFreshMigrationRows"
+      ],
+      [
+        "io.github.carlos_emr.carlos.app.contract.CdsTransferPermissionSeedMariaDbIntegrationTest",
+        "shouldLeaveARestrictedAdministrator_withoutNewTransferGrants"
+      ],
+      [
+        "io.github.carlos_emr.carlos.app.contract.CdsTransferPermissionSeedMariaDbIntegrationTest",
+        "shouldSeedOnlyAnUnrestrictedAdministrator_andRemainIdempotent"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldKeepNativeMoneyAndNullableFields_forRemittance"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldRetainNumericTimeRules_fromPhysicalTinyintFlags"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldKeepAllHistoryTotalsConsistent_whenAmountsRequireExactSummationOrAreCorrupt"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldPreservePrivatePaymentSignsAndDateBounds_withoutInternalAdjustments"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldArchiveEntireSourceAmount_withoutNumericCoercion(String)"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldReadWcbFeesAndNullableFields_throughTheExistingMapping"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldRetainPrivatePayments_whenLegacyCreationDateIsZero"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldPreserveAllCodeCharacters_whenBodyPartSearchIsWrapped"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldKeepOverpunchedRefundsAndProviderRestriction_forPayments"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldMatchPackagedSqlSettings_forApplicationConnections"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldPreserveProviderStatusDateAndServiceOrder_forInvoiceReads"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldRetainExtractOhipAndStatusRestriction_withBoundDates"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldPreserveCharacterStatusAndCallerWrites_whenReadingCurrentBillState"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldListInstalledBodyParts_whenSearchIsEmpty"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldTreatLegacyWcbZeroDatesAsMissing_withoutRewritingThemOnAnUnrelatedEdit"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+        "shouldReadOnlyReportPhoneFields_forSelectedPatients"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldNotTreatAnOlderFilenameAsCommitEvidence_whenNewExportRollsBack"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldExportAnAdditionalWcbFee_fromTheClaimWithoutDuplicatingFormNotes"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldSeparateBillingGroups_whenAllProvidersAreGenerated"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldRollbackLogsAndStatuses_whenAllBatchNamesAreOccupied"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldRefuseConcurrentGeneration_fromAnotherEntryPoint"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldEncodeDecimalDollarsAsExactCents_andKeepTheActivityTotalConsistent(boolean)"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldListWcbLinkProblemsInSimulation_withoutAbortingThePreview"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldKeepWcbClaimsPending_whenTheFormAndClaimFeeCodesDisagree"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldRefuseAmbiguousLegacyForms_withoutChoosingOneOrMarkingTheClaim"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldCommitCompleteFilesLogsAndStatuses_onceOnRetry"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldRefuseBrokenExplicitLinks_withoutFallingBackToAnUnrelatedLegacyForm"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldSkipPriorYearArtifacts_withoutOverwritingOrRequiringCurrentYearActivity(String)"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldListInvalidClaimsAndKeepSimulating_withoutMutatingBilling(String)"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldUseTheActualClaimIdAndAmount_forWcbExport"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldReleaseDatabaseLock_afterGenerationFails"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldRetainLegacyInvoiceLinkedForms_whenNoClaimSideLinkWasStored"
+      ],
+      [
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+        "shouldReadTheSameProductionWcbLink_inBothExportEngines"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.CdsExportSelectedPreventionBatchMariaDbIntegrationTest",
+        "shouldReadOnlyTheRowsOfSelectedPreventions_whenTheirOwnersSpanBatches"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.CdsExportSelectedPreventionBatchMariaDbIntegrationTest",
+        "shouldReadEverySelectedPreventionOnceInKeyOrder_whenTheChartHasMoreThanOneBatch"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockMariaDbIntegrationTest",
+        "shouldRefuseEveryLock_whenThereIsNoTransaction"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockMariaDbIntegrationTest",
+        "shouldReturnTheAccessionsRowsLowestLabNumberFirst_whenLockingByAccession"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockMariaDbIntegrationTest",
+        "shouldIncludeRowsOfOtherAccessions_whenLockingByFillerOrderNumber"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockMariaDbIntegrationTest",
+        "shouldLockNothing_whenTheAccessionOrFillerNumberIsBlank"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockMariaDbIntegrationTest",
+        "shouldReturnNull_whenTheReportIsNotStored"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockMariaDbIntegrationTest",
+        "shouldMatchNoRow_whenTheReportHasNoAccession"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockMariaDbIntegrationTest",
+        "shouldHaveTheKeyValueIndexAvailable_whenFindingAReportsMeasurements"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockMariaDbIntegrationTest",
+        "shouldHaveTheFillerOrderNumberIndexAvailable_whenLockingByFillerOrderNumber"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockMariaDbIntegrationTest",
+        "shouldNotHoldUpAnUnrelatedAccession_whenTheDaoHoldsAnotherOne"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockMariaDbIntegrationTest",
+        "shouldHaveTheAccessionIndexAvailable_whenLockingByAccession"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockMariaDbIntegrationTest",
+        "shouldRecogniseARealLockWaitTimeoutAsALockFailure_whenAnotherConnectionHoldsTheRow"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockMariaDbIntegrationTest",
+        "shouldHaveTheLabNumberIndexAvailable_whenLockingTheReportsOwnRow"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.LegacyLabNativeMariaDbIntegrationTest",
+        "shouldCountOnlyTheSelectedPatientLabs_andKeepZeroAndMissingPatientsUnmatched"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.LegacyLabNativeMariaDbIntegrationTest",
+        "shouldCountDistinctHrmReports_byPatientProviderAndSignoffIndependentlyOfViewed"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.LegacyLabNativeMariaDbIntegrationTest",
+        "shouldKeepPhysicalColumnNamesAndTrimNulls_whenMappingTransferRows"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.LegacyLabNativeMariaDbIntegrationTest",
+        "shouldSelectLatestFormWithinThePatientAndWorkflow_only"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.LegacyLabNativeMariaDbIntegrationTest",
+        "shouldPreserveDistinctAccessionAndRoutingStatus_whenCountingUnmatchedLabs"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.LegacyLabNativeMariaDbIntegrationTest",
+        "shouldCountDistinctPatientDocuments_andSeparateUnmatchedAndAcknowledgedRouting"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.LegacyLabNativeMariaDbIntegrationTest",
+        "shouldCompareTheFiltersDateColumns_forLabAndDocumentBoundsOnPhysicalMariaDb"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.LegacyLabNativeMariaDbIntegrationTest",
+        "shouldBoundAndOrderLabStatuses_andApplyLowPriorityUpdate"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.Oscar19ImportedTextMariaDbIntegrationTest",
+        "shouldReadImportedOntarioBillingFields"
+      ],
+      [
+        "io.github.carlos_emr.carlos.commn.dao.Oscar19ImportedTextMariaDbIntegrationTest",
+        "shouldReadImportedLabFields"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldAllowReviewedProviderPreferencesAndReportDefinitions_withoutReadingTheirContents"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldRefuseANumericTextPatientAlias_withoutHidingItBehindCanonicalStringEquality"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldHoldNoChartForUnlinkedInboxRows_andCountThemForTheJob"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldRefuseSharedDocuments_forEitherPatientBeforeReturningHeaders"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldRefuseAnUnknownColumnInAnOtherwiseOperationalTable_beforeExcludingItsValues"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldRefuseAConnectionLostDuringTheLegacyReadLock_beforeItCanQualifySourceAbsence"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldExportTheDocument_whenAnOlderReleaseAlsoKeptADatabaseCopy"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldVerifyBothPhysicalSchemas_andWholeOriginalDriverRecipes"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldReadOnlyTheChartsProgramRestrictions_beforeAnyDocumentPayload"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldKeepTheLegacyTableStableUntilThePatientSnapshotReleasesItsReadLock_forDocumentReadContract"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldRefuseAnUnpinnedNontransactionalSource_evenWhenItsCurrentCountIsZero"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldListAnUnknownLocalTableOnlyWhenPopulated_withoutRefusingTheExport"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldExportEveryPopulatedAdmissionRemainder_andLeaveProgramAccessMetadataOut"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldHoldNeitherChart_forAGroupNoteSharedWithAnotherPatient"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldReadTheLastProgramRestriction_whenAChartsDocumentsSpanTwoPages"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldRefuseUnclassifiedClinicalSourceRows_insteadOfTreatingTheChartAsFullyCovered"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldVerifyTheWholePhysicalSourceContract_withoutReadingClinicalValues"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldCaptureARestrictedDocument_onlyAfterEveryProgramIsAuthorizedLive"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldAllowTheInstalledClinicSiteDirectory_withoutHidingUnsupportedClinicalSources"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldNeitherStopTheJobNorHoldTheChart_forLegacyLabRowsRoutedToNoPatient"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldLockTheLegacyTableOnlyWhileItIsRead_andLetWritersThroughBetweenReads"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldPreserveCompleteDocumentXml_andNullVersusEmptySource"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldCaptureSeparateNativeReviewerHistory_withThePatientsDocuments"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldRefuseDanglingLinks_insteadOfSilentlyDroppingAnOccurrence"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldExportARelationshipWithTheChartThatShowsIt_andHoldNeitherEndpoint"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldPageEveryOwnedDocument_andLinkIncludingInactiveRows"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldReproduceOriginalDocumentAndCompositeLinkReceipts_forDocumentReadContract"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldKeepChunksInTheirCapturedSnapshot_afterConcurrentDocumentEdit"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldReadOnlyFilesTheChartShows_leavingRemovedAndStoredHtmlDocumentsUnopened"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentReadMariaDbIntegrationTest",
+        "shouldCaptureAdditionalNativeReviewersAndDocumentRoutes_withThePatientsDocuments"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportPreventionScopeMariaDbIntegrationTest",
+        "shouldCaptureRestrictedMetadata_onlyAfterEveryProgramIsAuthorizedLive"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportPreventionScopeMariaDbIntegrationTest",
+        "shouldVerifyPreservesEveryRootMetadataRecordIncludingDeletedHistory_withoutReadingClinicalCells"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportPreventionScopeMariaDbIntegrationTest",
+        "shouldReadOnlyTheChartsProgramRestrictions_beforeAnyPreventionValue"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportPreventionScopeMariaDbIntegrationTest",
+        "shouldVerifySnapshotAndFreshRestrictionReadsRequireReadonlyTransactionsAndRejectForeignChunks_forPreventionScopeContract"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportPreventionScopeMariaDbIntegrationTest",
+        "shouldVerifyPinsFullPhysicalSchemaButAllowsOnlyTheExplicitMetadataAliasProjection_forPreventionScopeContract"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportPreventionScopeMariaDbIntegrationTest",
+        "shouldVerifyActualComposerAndIndependentReaderCarryOnlyTheSixClassificationMetadataFields_forPreventionScopeContract"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportPreventionScopeMariaDbIntegrationTest",
+        "shouldVerifyFreshProgramRestrictionIsVisibleEvenWhileAnOlderReadonlySnapshotStillSeesTheOriginalMetadata_forPreventionScopeContract"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsReportStorageMariaDbIntegrationTest",
+        "shouldExposePrecisionInActualLightweightQuery_whenImportedDocumentIsListed"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsReportStorageMariaDbIntegrationTest",
+        "shouldRetainTheProvidedTimestamp_whenImportedSourceHasAnExactClock"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsReportStorageMariaDbIntegrationTest",
+        "shouldRetainOrdinaryNativeTimestampFallback_whenNoImportMarkerExists"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsReportStorageMariaDbIntegrationTest",
+        "shouldPreserveSourcePrecisionAndUnknownTime_whenMetadataIsEditedAfterReload"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsReportStorageMariaDbIntegrationTest",
+        "shouldKeepContentTimestampNull_whenImportedSourceHasNoExactClock"
+      ],
+      [
+        "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsReportStorageMariaDbIntegrationTest",
+        "shouldRetainTheInsertOnlyMarker_whenDetachedLegacyMetadataOmitsIt"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldDistinguishStrengthUnitPrefixesInBrandAndCustomNames_underCaseInsensitiveCollation"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldDropOnlyWrittenPrecision_whenWrittenDayChanges"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldRollbackPhysicalState_whenCommitFailsBeforeSubmission"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldCommitPrescriptionAndDrugs_whenNativeWritesSucceed"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldRecordTheRenewingClinicianOnTheHeaderAndMedication_whenAnImportedSourceHasAnotherPrescriber"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldRoundTripWideMedicationAndHistoryFields_withTheInstalledSchema"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldPreserveThePackageOnAnEditedRow_andRefuseIssuingEmptyPatientDirections"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldDropOnlyStartPrecision_whenStartDayChanges"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldKeepIndicationsAndDirectionsSeparate_whenTheProductChanges"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldStoreOmittedDoseBoundsAsNull_forANewOrDifferentProduct"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldRollbackHeaderEarlierDrugsAndArchive_whenALaterNativeWriteFails"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldKeepOneReplacement_whenTwoTransactionsArchiveTheSameMedication"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldStoreExplicitZerosAndRefuseUnrecordedUnits_whenWritingAnOrder"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldSnapshotReconciledDispensing_whenReplacingMedication"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldRetainRecordedPrecision_whenOnlyTimeOfDayDiffers"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldKeepTheMeasuredBottleAndUnknownRefills_whenOnlyItsCountIsEdited"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+        "shouldRequireReconciliation_whenCommitSucceedsButAcknowledgementIsLost"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.ScheduleSyncMariaDbIntegrationTest",
+        "shouldRetainTheDaoHardPageLimit_atMaximumNativePageSize"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.ScheduleSyncMariaDbIntegrationTest",
+        "shouldRequireReconciliationForLateWritesBehindAnAlreadyReturnedCursor"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.ScheduleSyncMariaDbIntegrationTest",
+        "shouldKeepASingleRepeatableReadSnapshot_acrossNativeBatchQueries"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.ScheduleSyncMariaDbIntegrationTest",
+        "shouldExtendLegacyTiePages_toCompleteNativeTimestampGroups"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.ScheduleSyncMariaDbIntegrationTest",
+        "shouldPropagateASecondNativeQueryFailure_withoutReturningAPartialPage"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.ScheduleSyncMariaDbIntegrationTest",
+        "shouldContinuePastConsentBlockedRows_withoutReturningAFalseEmptyNativePage"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.ScheduleSyncMariaDbIntegrationTest",
+        "shouldPageArchiveTiesWithoutLoss_onTheNativeSchema"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.ScheduleSyncMariaDbIntegrationTest",
+        "shouldApplyProgramProviderPatientFilters_whilePagingNativeTies"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.ScheduleSyncMariaDbIntegrationTest",
+        "shouldPageCurrentTiesWithoutLoss_onTheNativeSchema"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.TicklerPatientAccessMariaDbIntegrationTest",
+        "shouldRetainUpdateOnlyAuthority_withoutAddingReadPermission"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.TicklerPatientAccessMariaDbIntegrationTest",
+        "shouldAuthorizeTheStoredAndRequestedPatients_beforeFlushingAManagedEdit"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.TicklerPatientAccessMariaDbIntegrationTest",
+        "shouldRollbackLegacyResolutionAlias_whenALaterStoredPatientIsDenied"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.TicklerPatientAccessMariaDbIntegrationTest",
+        "shouldRollbackManagedFieldChanges_whenValidationReturnsFalse"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.TicklerPatientAccessMariaDbIntegrationTest",
+        "shouldPageAndCountOnlyPermittedRows_afterNativeDeniedBatches"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.TicklerPatientAccessMariaDbIntegrationTest",
+        "shouldRollbackEarlierNativeWrites_whenALaterMutationFails"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.TicklerPatientAccessMariaDbIntegrationTest",
+        "shouldRetainClinicalPriorityOrdering_whenUsingTypedCriteria"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.TicklerPatientAccessMariaDbIntegrationTest",
+        "shouldKeepDiscoveryRowsAndTotals_inOneNativeReadSnapshot"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.TicklerPatientAccessMariaDbIntegrationTest",
+        "shouldBindFilterValues_andKeepSortHintsOutOfNativeQueryText"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.TicklerPatientAccessMariaDbIntegrationTest",
+        "shouldRollbackLegacyResolution_whenALaterStoredPatientIsDenied"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.TicklerPatientAccessMariaDbIntegrationTest",
+        "shouldDenyTheCurrentStoredPatient_beforeAnyNativeMutation"
+      ],
+      [
+        "io.github.carlos_emr.carlos.managers.TicklerPatientAccessMariaDbIntegrationTest",
+        "shouldHoldThePhysicalPatientLock_untilTheMutationTransactionCommits"
+      ]
+    ],
+    "jdk": "openjdk 25.0.3 2026-04-21 LTS",
+    "jacoco": "0.8.16",
+    "surefire": "3.5.6",
+    "sourceSelection": "Affected Java symbols and associated test names, all HRM, native HL7 parser and MCEDT regression packages.",
+    "command": "mvn -B -ntp -Dtest=<baselineSelectedTestClasses> -Dtest.forkCount=2 -Dtest.reportsDirectory=<fresh>/surefire -Dtest.coverageDirectory=<fresh>/coverage -Djacoco.destFile=<fresh>/jacoco.exec -Djacoco.dataFile=<fresh>/jacoco.exec jacoco:prepare-agent surefire:test jacoco:report"
+  }
+}

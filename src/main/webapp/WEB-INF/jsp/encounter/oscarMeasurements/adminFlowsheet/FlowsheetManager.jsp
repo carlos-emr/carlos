@@ -73,27 +73,38 @@
                 listFlowsheets1();
             });
 
+            function triggerCell(labels) {
+                const cell = jQuery('<td>');
+                for (const [index, label] of (labels || []).entries()) {
+                    if (index > 0) cell.append(document.createElement('br'));
+                    cell.append(document.createTextNode(label));
+                }
+                return cell;
+            }
+
             function listSystemFlowsheets() {
                 jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=listSystem", {},
                     function (xml) {
-                        var arr = new Array();
-                        if (xml.results instanceof Array) {
+                        var tbody = jQuery('#systemFsTable tbody');
+                        tbody.empty();
+                        var arr = [];
+                        if (Array.isArray(xml.results)) {
                             arr = xml.results;
-                        } else {
-                            arr[0] = xml.results;
+                        } else if (xml.results) {
+                            arr = [xml.results];
                         }
 
                         for (var i = 0; i < arr.length; i++) {
                             var fs = arr[i];
-                            var html = '<tr>';
-                            html += '<td></td>';
-                            html += '<td>' + fs.displayName + '</td>';
-                            html += '<td>' + fs.name + '</td>';
-                            html += '<td>' + fs.triggers + '</td>';
-
-                            html += '</tr>';
-
-                            jQuery('#systemFsTable tbody').append(html);
+                            if (!fs) {
+                                continue;
+                            }
+                            var $tr = jQuery('<tr>');
+                            $tr.append(jQuery('<td>'));
+                            $tr.append(jQuery('<td>').text(fs.displayName != null ? fs.displayName : ''));
+                            $tr.append(jQuery('<td>').text(fs.name != null ? fs.name : ''));
+                            $tr.append(triggerCell(fs.triggers));
+                            tbody.append($tr);
                         }
                     });
             }
@@ -105,39 +116,54 @@
             }
 
             function listFlowsheets(scope) {
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=list&scope=" + scope, {},
+                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=list&scope=" + encodeURIComponent(scope), {},
                     function (xml) {
-                        jQuery('#' + scope + 'Table tbody').empty();
-                        var arr = new Array();
-                        if (xml.results instanceof Array) {
+                        var tbody = jQuery('#' + scope + 'Table tbody');
+                        tbody.empty();
+                        var arr = [];
+                        if (Array.isArray(xml.results)) {
                             arr = xml.results;
-                        } else {
-                            arr[0] = xml.results;
+                        } else if (xml.results) {
+                            arr = [xml.results];
                         }
 
                         for (var i = 0; i < arr.length; i++) {
-                            var fs = arr[i];
-                            var html = '<tr>';
-                            html += '<td><a href="javascript:void(0)" onClick="deleteFlowsheet(' + fs.id + ')"><img src="<%=request.getContextPath()%>/images/icons/101.png" border="0"/></a></td>';
-                            html += '<td><u><a href="javascript:void();" onclick="editFlowsheet(' + fs.id + ');">' + fs.displayName + '</a></u></td>';
-                            html += '<td>' + fs.template + '</td>';
-                            html += '<td>' + fs.triggers + '</td>';
-                            html += '<td>' + fs.dateCreated + '</td>';
-                            html += '<td>' + fs.createdBy + '</td>';
-                            html += '<td>' + fs.details + '</td>';
-                            html += '</tr>';
+                            (function (fs) {
+                                if (!fs) {
+                                    return;
+                                }
+                                var $tr = jQuery('<tr>');
+                                var $deleteLink = jQuery('<a>')
+                                    .attr('href', 'javascript:void(0)')
+                                    .on('click', function () { deleteFlowsheet(fs.id); })
+                                    .append(jQuery('<img>').attr({
+                                        src: '<%=request.getContextPath()%>/images/icons/101.png',
+                                        border: '0'
+                                    }));
+                                $tr.append(jQuery('<td>').append($deleteLink));
 
-                            jQuery('#' + scope + 'Table tbody').append(html);
+                                var $editLink = jQuery('<a>')
+                                    .attr('href', 'javascript:void(0)')
+                                    .text(fs.displayName != null ? fs.displayName : '')
+                                    .on('click', function () { editFlowsheet(fs.id); });
+                                $tr.append(jQuery('<td>').append(jQuery('<u>').append($editLink)));
+                                $tr.append(jQuery('<td>').text(fs.template != null ? fs.template : ''));
+                                $tr.append(triggerCell(fs.triggers));
+                                $tr.append(jQuery('<td>').text(fs.dateCreated != null ? fs.dateCreated : ''));
+                                $tr.append(jQuery('<td>').text(fs.createdBy != null ? fs.createdBy : ''));
+                                $tr.append(jQuery('<td>').text(fs.details != null ? fs.details : ''));
+                                tbody.append($tr);
+                            })(arr[i]);
                         }
                     });
             }
 
             function addNewFlowsheet(scope) {
-                location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetAdd?scope=' + scope;
+                location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetAdd?scope=' + encodeURIComponent(scope);
             }
 
             function editFlowsheet(id) {
-                location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetEditor?id=' + id;
+                location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetEditor?id=' + encodeURIComponent(id);
             }
 
             function deleteFlowsheet(id) {

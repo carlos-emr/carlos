@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.password.PasswordHashHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -263,7 +264,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
         when(secUserRoleDao.getUserRoles(security.getProviderNo())).thenReturn(Collections.emptyList());
         when(securityManager.validatePin(pin, security)).thenReturn(true);
-        when(securityManager.validatePassword(password, security)).thenReturn(false);
+        when(securityManager.matchesPassword(password, security.getPassword())).thenReturn(false);
 
         try {
             LoginCheckLoginBean bean = new LoginCheckLoginBean();
@@ -274,7 +275,8 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isNull();
             verify(securityManager).validatePin(pin, security);
-            verify(securityManager).validatePassword(password, security);
+            verify(securityManager).matchesPassword(password, security.getPassword());
+            verify(securityManager, never()).validatePassword(any(), same(security));
             verify(securityManager, never()).upgradeSavePinHash(any(), any());
         } finally {
             restoreProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, originalLegacyPinSetting);
@@ -293,7 +295,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
         when(secUserRoleDao.getUserRoles(security.getProviderNo())).thenReturn(Collections.emptyList());
         when(securityManager.validatePin(pin, security)).thenReturn(true);
-        when(securityManager.validatePassword(password, security)).thenReturn(true);
+        when(securityManager.matchesPassword(password, security.getPassword())).thenReturn(true);
         when(securityManager.isPinHashUpgradeNeeded(security)).thenReturn(true);
         when(securityManager.upgradeSavePinHash(pin, security)).thenThrow(new RuntimeException("boom"));
 
@@ -306,7 +308,8 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
             assertThat(result).isNotNull();
             bean.upgradeValidatedPinIfNeeded();
             verify(securityManager).validatePin(pin, security);
-            verify(securityManager).validatePassword(password, security);
+            verify(securityManager).matchesPassword(password, security.getPassword());
+            verify(securityManager, never()).validatePassword(any(), same(security));
             verify(securityManager).upgradeSavePinHash(pin, security);
         } finally {
             restoreProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, originalLegacyPinSetting);
@@ -325,7 +328,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
         when(secUserRoleDao.getUserRoles(security.getProviderNo())).thenReturn(Collections.emptyList());
         when(securityManager.validatePin(pin, security)).thenReturn(true);
-        when(securityManager.validatePassword(password, security)).thenReturn(true);
+        when(securityManager.matchesPassword(password, security.getPassword())).thenReturn(true);
         when(securityManager.isPinHashUpgradeNeeded(security)).thenReturn(true);
         when(securityManager.upgradeSavePinHash(pin, security)).thenReturn(true);
 
@@ -338,7 +341,8 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
             assertThat(result).isNotNull();
             bean.upgradeValidatedPinIfNeeded();
             verify(securityManager).validatePin(pin, security);
-            verify(securityManager).validatePassword(password, security);
+            verify(securityManager).matchesPassword(password, security.getPassword());
+            verify(securityManager, never()).validatePassword(any(), same(security));
             verify(securityManager).upgradeSavePinHash(pin, security);
         } finally {
             restoreProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, originalLegacyPinSetting);
@@ -357,7 +361,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
         when(secUserRoleDao.getUserRoles(security.getProviderNo())).thenReturn(Collections.emptyList());
         when(securityManager.validatePin(pin, security)).thenReturn(true);
-        when(securityManager.validatePassword(password, security)).thenReturn(true);
+        when(securityManager.matchesPassword(password, security.getPassword())).thenReturn(true);
         // Stored PIN is already a current-strength hash, so nothing should be rewritten.
         when(securityManager.isPinHashUpgradeNeeded(security)).thenReturn(false);
 
@@ -370,11 +374,84 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
             assertThat(result).isNotNull();
             assertThat(result[0]).isEqualTo(security.getProviderNo());
             verify(securityManager).validatePin(pin, security);
-            verify(securityManager).validatePassword(password, security);
+            verify(securityManager).matchesPassword(password, security.getPassword());
+            verify(securityManager, never()).validatePassword(any(), same(security));
             verify(securityManager, never()).upgradeSavePinHash(any(), any());
         } finally {
             restoreProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, originalLegacyPinSetting);
         }
+    }
+
+    @Test
+    @DisplayName("should flag a deferred hash upgrade without writing when a legacy SHA-1 password matches")
+    void shouldFlagDeferredUpgradeWithoutDbWrite_whenLegacyShaMatches() {
+        String username = "legacyShaUser";
+        String password = "validPassword";
+        String legacySha = "7267-11149695-127-16-336863-53-84-12179-12519-1289323";
+        Security security = unlockedSecurity(legacySha);
+        when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
+        when(secUserRoleDao.getUserRoles(security.getProviderNo())).thenReturn(Collections.emptyList());
+        when(securityManager.matchesPassword(password, legacySha)).thenReturn(true);
+
+        LoginCheckLogin check = new LoginCheckLogin();
+        assertThat(check.isPasswordHashUpgradeNeeded()).isFalse();
+        assertThat(check.getVerifiedStoredPassword()).isNull();
+        String[] result = check.auth(username, password, "", "203.0.113.5");
+
+        // The bean only reports the upgrade; Login2Action performs it after the remaining
+        // eligibility checks, through SecurityDao#upgradePasswordHashIfUnchanged (#6779).
+        assertThat(result).isNotNull();
+        assertThat(check.isPasswordHashUpgradeNeeded()).isTrue();
+        assertThat(check.getVerifiedStoredPassword()).isEqualTo(legacySha);
+        verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
+        verify(securityManager, never()).upgradeSavePasswordHash(any(), any(), any());
+        verify(securityManager, never()).validatePassword(any(), same(security));
+
+        // A current-cost BCrypt hash needs no upgrade.
+        String currentBcrypt = PasswordHashHelper.encodePassword(password);
+        security.setPassword(currentBcrypt);
+        when(securityManager.matchesPassword(password, currentBcrypt)).thenReturn(true);
+        LoginCheckLogin currentCheck = new LoginCheckLogin();
+        assertThat(currentCheck.auth(username, password, "", "203.0.113.5")).isNotNull();
+        assertThat(currentCheck.isPasswordHashUpgradeNeeded()).isFalse();
+        assertThat(currentCheck.getVerifiedStoredPassword()).isEqualTo(currentBcrypt);
+        assertThat(LoginCheckLoginBean.isCheckedWithoutBcrypt(null)).isTrue();
+        Security nullLock = new Security();
+        nullLock.setUsingMfa(false);
+        nullLock.setBRemotelockset(null);
+        assertThat(LoginCheckLoginBean.isPinRequired(nullLock, "203.0.113.5")).isFalse();
+    }
+
+    @Test
+    @DisplayName("should refuse login and spend the decoy BCrypt when the stored password is null")
+    void shouldRefuseAndSpendDecoy_whenStoredPasswordIsNull() {
+        String username = "nullPasswordUser";
+        String password = "WRONGPASS";
+        Security security = unlockedSecurity(null);
+        when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
+        when(secUserRoleDao.getUserRoles(security.getProviderNo())).thenReturn(Collections.emptyList());
+
+        LoginCheckLoginBean bean = new LoginCheckLoginBean();
+        bean.ini(username, password, "", "203.0.113.5");
+
+        assertThat(bean.authenticate()).isNull();
+        assertThat(bean.isPasswordHashUpgradeNeeded()).isFalse();
+        verify(securityManager, never()).matchesPassword(any(), any());
+        verify(securityManager).validatePassword(eq(password),
+                argThat(dummy -> dummy != null
+                        && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(dummy.getPassword())));
+    }
+
+    private Security unlockedSecurity(String storedPassword) {
+        Security security = new Security();
+        security.setSecurityNo(4343);
+        security.setProviderNo("999998");
+        security.setPassword(storedPassword);
+        security.setBLocallockset(0);
+        security.setBRemotelockset(0);
+        security.setBExpireset(0);
+        security.setUsingMfa(false);
+        return security;
     }
 
     private Security pinProtectedSecurity() {

@@ -23,11 +23,14 @@ package io.github.carlos_emr.carlos.mds.pageUtil;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingFavorite;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -53,6 +56,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -84,6 +88,8 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
     private final LoggedInInfo info = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final ProviderLabRoutingFavoritesDao favorites = mock(ProviderLabRoutingFavoritesDao.class);
+    private final HRMDocumentToDemographicDao hrmPatientLinks = mock(HRMDocumentToDemographicDao.class);
+    private final ProviderDao providers = mock(ProviderDao.class);
 
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> sessions;
@@ -102,9 +108,10 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
         routing = mockStatic(CommonLabResultData.class);
-        routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class))).thenReturn(true);
+        routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any())).thenReturn(true);
         when(info.getLoggedInProviderNo()).thenReturn(SENDER);
         when(security.hasPrivilege(info, "_lab", "w", null)).thenReturn(true);
+        when(providers.providerExists(any())).thenReturn(true);
         request.setMethod("POST");
         request.setContextPath(CONTEXT);
         route("/lab/CA/ON/Forward");
@@ -129,7 +136,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private ReportReassign2Action action() {
-        return new ReportReassign2Action(security, favorites);
+        return new ReportReassign2Action(security, favorites, hrmPatientLinks, providers);
     }
 
     private JsonNode json() throws Exception {
@@ -140,13 +147,13 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
     private ArrayList<String[]> routedLabs() {
         ArgumentCaptor<ArrayList<String[]>> labs = ArgumentCaptor.forClass(ArrayList.class);
         ArgumentCaptor<String[]> providers = ArgumentCaptor.forClass(String[].class);
-        routing.verify(() -> CommonLabResultData.updateLabRouting(labs.capture(), providers.capture()));
+        routing.verify(() -> CommonLabResultData.updateLabRouting(labs.capture(), providers.capture(), eq(info)));
         return labs.getValue();
     }
 
     private String[] routedProviders() {
         ArgumentCaptor<String[]> providers = ArgumentCaptor.forClass(String[].class);
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), providers.capture()));
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), providers.capture(), eq(info)));
         return providers.getValue();
     }
 
@@ -226,6 +233,19 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT + "/lab/ViewDemographicLab?providerNo=" + SENDER);
         }
+
+        @Test
+        @DisplayName("a forward whose commit was not confirmed answers an error, never the success redirect")
+        void shouldAnswerServerError_whenTheRoutingCommitIsNotConfirmed() throws Exception {
+            routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()))
+                    .thenThrow(new CommonLabResultData.RoutingNotConfirmedException(new RuntimeException("commit lost")));
+            post("{\"files\":[\"1234:CML\"]}", "{\"providers\":[\"100001\"]}", null);
+
+            assertThat(action().execute()).isEqualTo("none");
+
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getRedirectedUrl()).isNull();
+        }
     }
 
     @Nested
@@ -272,13 +292,55 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("a routing failure is not reported as success")
         void shouldAnswerFailure_whenRoutingFails() throws Exception {
-            routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class))).thenReturn(false);
+            routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any())).thenReturn(false);
             post("{\"files\":[\"42:HL7\"]}", "{\"providers\":[\"100001\"]}", null);
 
             action().execute();
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(json().path("success").asBoolean()).isFalse();
+        }
+
+        @Test
+        @DisplayName("a forward whose commit was not confirmed says it may have been routed, not that it was not")
+        void shouldAnswerAccepted_whenTheRoutingCommitIsNotConfirmed() throws Exception {
+            // The Inbox answers "accepted" with "may have been forwarded. Refresh the inbox".
+            routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()))
+                    .thenThrow(new CommonLabResultData.RoutingNotConfirmedException(new RuntimeException("commit lost")));
+            post("{\"files\":[\"42:HL7\"]}", "{\"providers\":[\"100001\"]}", "{\"favorites\":[\"100001\"]}");
+
+            action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(json().path("success").asBoolean()).isFalse();
+            assertThat(json().path("accepted").asBoolean()).isTrue();
+            verifyNoInteractions(favorites);
+        }
+
+        @Test
+        @DisplayName("a refused or failed forward never claims it may have been routed")
+        void shouldNotAnswerAccepted_whenRoutingFails() throws Exception {
+            routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any())).thenReturn(false);
+            post("{\"files\":[\"42:HL7\"]}", "{\"providers\":[\"100001\"]}", null);
+
+            action().execute();
+
+            assertThat(json().has("accepted")).isFalse();
+        }
+
+        @Test
+        @DisplayName("a hospital report refused once its row is held is answered 403, not a routing failure")
+        void shouldAnswerForbidden_whenRoutingRefusesTheUserUnderTheReportLock() throws Exception {
+            routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()))
+                    .thenThrow(new SecurityException("missing required patient read access"));
+            post("{\"files\":[\"42:HL7\"]}", "{\"providers\":[\"100001\"]}", "{\"favorites\":[\"100001\"]}");
+
+            action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(json().path("success").asBoolean()).isFalse();
+            // Nothing was forwarded, so the sender's favourites are not touched either.
+            verifyNoInteractions(favorites);
         }
 
         @Test
@@ -290,7 +352,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(json().path("success").asBoolean()).isFalse();
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
         }
     }
 
@@ -308,7 +370,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(400);
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
             verifyNoInteractions(favorites);
         }
 
@@ -322,7 +384,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             action().execute();
 
             assertThat(response.getStatus()).isEqualTo(400);
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
             verifyNoInteractions(favorites);
         }
 
@@ -334,7 +396,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             action().execute();
 
             assertThat(response.getStatus()).isEqualTo(400);
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
         }
 
         @ParameterizedTest(name = "flaggedLabs={0}")
@@ -358,7 +420,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             action().execute();
 
             assertThat(response.getStatus()).isEqualTo(400);
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
         }
 
         @ParameterizedTest(name = "selectedProviders={0}")
@@ -378,7 +440,27 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             action().execute();
 
             assertThat(response.getStatus()).isEqualTo(400);
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
+        }
+
+        @Test
+        @DisplayName("a recipient no provider has is refused before anything in the selection is routed")
+        void shouldRefuseWithoutRouting_whenARecipientIsNotAProvider() throws Exception {
+            // Routing to such a number takes the report out of the unclaimed inbox into an inbox
+            // nobody reads; one unknown recipient refuses the whole post, the known ones included.
+            when(providers.providerExists("100002")).thenReturn(false);
+            post("{\"files\":[\"12:CML\",\"77:HRM\"]}", "{\"providers\":[\"100001\",\"100002\"]}",
+                    "{\"favorites\":[\"100001\"]}");
+            request.setParameter("ajax", "yes");
+
+            String result = action().execute();
+
+            assertThat(result).isEqualTo("none");
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(json().path("success").asBoolean()).isFalse();
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
+            verifyNoInteractions(favorites, hrmPatientLinks);
+            verify(security, never()).hasPrivilege(info, "_hrm", "w", null);
         }
 
         @Test
@@ -389,7 +471,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             action().execute();
 
             assertThat(response.getStatus()).isEqualTo(400);
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
             verifyNoInteractions(favorites);
         }
 
@@ -402,7 +484,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             action().execute();
 
             assertThat(response.getStatus()).isEqualTo(400);
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
         }
     }
 
@@ -417,7 +499,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
 
             action().execute();
 
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)));
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()));
             verifyNoInteractions(favorites);
         }
 
@@ -445,7 +527,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
 
             action().execute();
 
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)));
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()));
             assertThat(response.getRedirectedUrl())
                     .isEqualTo(CONTEXT + "/lab/CA/ON/ViewCMLDisplay?segmentID=12&providerNo=" + SENDER);
         }
@@ -453,7 +535,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("a forward whose routing fails leaves the stored favourites alone")
         void shouldNotTouchFavorites_whenRoutingFails() throws Exception {
-            routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class))).thenReturn(false);
+            routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any())).thenReturn(false);
             post("{\"files\":[\"12:CML\"]}", "{\"providers\":[\"100001\"]}", "{\"favorites\":[]}");
 
             action().execute();
@@ -506,6 +588,116 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             routing.verifyNoInteractions();
             verifyNoInteractions(favorites);
+        }
+    }
+
+    /**
+     * A hospital report in the selection (issue #6990). The lab right says nothing about the HRM
+     * module or about the patient the report is filed to, so the action asks for what the HRM
+     * viewer's own "assign provider" asks, for the whole selection, before anything is routed.
+     */
+    @Nested
+    @DisplayName("a hospital report in the selection")
+    class HospitalReports {
+
+        private static final int PATIENT = 4410;
+
+        @BeforeEach
+        void postInboxSelection() {
+            request.setParameter("ajax", "yes");
+            post("{\"files\":[\"12:HL7\",\"77:HRM\"]}", "{\"providers\":[\"100001\"]}", null);
+        }
+
+        private void filedToPatient() {
+            HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+            link.setHrmDocumentId(77);
+            link.setDemographicNo(PATIENT);
+            when(hrmPatientLinks.findByHrmDocumentId(77)).thenReturn(List.of(link));
+        }
+
+        private void mayReadPatient(boolean chartOpen) {
+            when(security.isAllowedAccessToPatientRecord(info, PATIENT)).thenReturn(chartOpen);
+            when(security.hasPrivilege(info, "_demographic", "r", String.valueOf(PATIENT))).thenReturn(true);
+            when(security.hasPrivilege(info, "_hrm", "r", String.valueOf(PATIENT))).thenReturn(true);
+        }
+
+        @Test
+        @DisplayName("is routed with the rest of the selection for a user with HRM write access")
+        void shouldRouteWholeSelection_whenUserMayChangeTheHospitalReport() throws Exception {
+            when(security.hasPrivilege(info, "_hrm", "w", null)).thenReturn(true);
+            filedToPatient();
+            mayReadPatient(true);
+
+            action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(json().path("success").asBoolean()).isTrue();
+            assertThat(routedLabs()).hasSize(2);
+            assertThat(routedLabs().get(1)).containsExactly("77", "HRM");
+        }
+
+        @Test
+        @DisplayName("is routed without a patient check when it is filed to no patient")
+        void shouldRoute_whenHospitalReportIsFiledToNoPatient() throws Exception {
+            when(security.hasPrivilege(info, "_hrm", "w", null)).thenReturn(true);
+
+            action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(routedLabs()).hasSize(2);
+        }
+
+        @Test
+        @DisplayName("refuses the whole selection with 403 for a user without HRM write access")
+        void shouldRefuseWholeSelection_whenHrmWriteIsMissing() throws Exception {
+            action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(json().path("success").asBoolean()).isFalse();
+            routing.verifyNoInteractions();
+            verifyNoInteractions(favorites);
+        }
+
+        @Test
+        @DisplayName("refuses the whole selection with 403 when the report is filed to a patient the user is locked out of")
+        void shouldRefuseWholeSelection_whenReportPatientIsNotReadable() throws Exception {
+            when(security.hasPrivilege(info, "_hrm", "w", null)).thenReturn(true);
+            filedToPatient();
+            mayReadPatient(false);
+
+            action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            routing.verifyNoInteractions();
+        }
+
+        @Test
+        @DisplayName("is checked the same way by the action Struts builds, which looks its beans up")
+        void shouldRefuseUnreadablePatient_whenStrutsBuildsTheAction() throws Exception {
+            registerMock(ProviderLabRoutingFavoritesDao.class, favorites);
+            registerMock(HRMDocumentToDemographicDao.class, hrmPatientLinks);
+            registerMock(ProviderDao.class, providers);
+            when(security.hasPrivilege(info, "_hrm", "w", null)).thenReturn(true);
+            filedToPatient();
+            mayReadPatient(false);
+
+            new ReportReassign2Action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            verify(hrmPatientLinks).findByHrmDocumentId(77);
+            routing.verifyNoInteractions();
+        }
+
+        @Test
+        @DisplayName("asks nothing of the HRM module when the selection holds no hospital report")
+        void shouldNotAskForHrmAccess_whenSelectionHoldsNoHospitalReport() throws Exception {
+            request.setParameter("flaggedLabs", "{\"files\":[\"12:HL7\",\"13:DOC\"]}");
+
+            action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(security, never()).hasPrivilege(info, "_hrm", "w", null);
+            verifyNoInteractions(hrmPatientLinks);
         }
     }
 }

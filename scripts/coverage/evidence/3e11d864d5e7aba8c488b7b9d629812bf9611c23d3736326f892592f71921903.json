@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "26b522dad53717052fea7171c7e39744041c455c",
+  "comparisonSha256": "1945becaa13a99c95d9aac196af02d0f537f3fbbdade53345bc2e96333d33ec7",
+  "baselineCommit": "cb35eff65eabe64c047a5bf3a5f9360d21ee8df0",
+  "baselineSourceTree": "26b522dad53717052fea7171c7e39744041c455c",
+  "baselineReportSha256": "24b75d5fe9476d78296dc13f9c6d7d4f86d28b6f75903f7589885f5a45c28835",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 120,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContextFilterUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorAuditLoggingUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFailureAuditBudgetUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFaultResponseUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorScopeEnforcementUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestGuardInInterceptorUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/ChartProgramContextFilter.java": {
+      "lines": 100.0,
+      "instructions": 98.66071428571429,
+      "branches": 93.18181818181819,
+      "sourceBlob": "b21952b4c6ba3bfe10b124cc936f1ae1012b5b09"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "302102a94f1cd93d263ed14b3eccab1ae7df2248"
+    }
+  },
+  "exclusions": {}
+}

@@ -194,7 +194,9 @@ public class DemographicMergeRecord2Action extends ActionSupport {
                     return false;
                 }
             }
-            if (recordIds.stream().anyMatch(dmDAO::isMergedSource)) {
+            // Check the entire batch before adding a link or a chart privilege.
+            if (recordIds.stream().anyMatch(id -> dmDAO.isMergedSource(id)
+                    || (!id.equals(headId) && dmDAO.hasMergedChildren(id)))) {
                 return false;
             }
             for (Integer recordId : recordIds) {

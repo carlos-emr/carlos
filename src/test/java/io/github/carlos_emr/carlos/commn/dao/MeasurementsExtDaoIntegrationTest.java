@@ -76,6 +76,20 @@ public class MeasurementsExtDaoIntegrationTest extends CarlosTestBase {
         assertThat(measurementsExtDao.findByMeasurementIdsAndKey(List.of(), "lab_no")).isEmpty();
     }
 
+    @Test
+    @Tag("query")
+    void shouldListEachIdentifiedMeasurementOnce_exceptExcludedCodes() {
+        createExt(5921, "identifier", "QAONTLOCAL");
+        createExt(5921, "identifier", "QAONTLOCAL");
+        createExt(5922, "identifier", "4548-4");
+        createExt(5923, "unit", "%");
+
+        assertThat(measurementsExtDao.findUnmappedMeasuremntIds(List.of()))
+                .contains(5921, 5922).doesNotContain(5923).filteredOn(id -> id == 5921).hasSize(1);
+        assertThat(measurementsExtDao.findUnmappedMeasuremntIds(List.of("4548-4")))
+                .contains(5921).doesNotContain(5922, 5923);
+    }
+
     @Nested
     @DisplayName("CRUD operations")
     class CrudOperations {

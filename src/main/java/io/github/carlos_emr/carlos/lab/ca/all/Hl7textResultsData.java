@@ -33,6 +33,8 @@ import io.github.carlos_emr.carlos.util.NativeQueryValues;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
@@ -171,6 +173,7 @@ public class Hl7textResultsData {
                 labNo,
                 patientNumber(demographicNo),
                 h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler,
+                "ExcellerisON".equals(h.getMsgType()),
                 own.getAccessionNumber(),
                 own.getFillerOrderNum(),
                 buildFiledMeasurements(h, labNo, demographicNo));
@@ -199,7 +202,8 @@ public class Hl7textResultsData {
         MessageHandler named = requireMeasurementHandler(lab_no);
         String[] matchingLabs = getMatchingLabs(lab_no).split(",");
         populateMeasurementsTable(
-                currentVersion(matchingLabs, named instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler),
+                currentVersion(matchingLabs, named instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler,
+                        "ExcellerisON".equals(named.getMsgType())),
                 demographic_no);
     }
 
@@ -207,7 +211,72 @@ public class Hl7textResultsData {
     public static String currentMeasurementVersion(String[] versions) {
         Hl7TextMessage first = versions.length > 1 ? currentMessageDao().find(Integer.parseInt(versions[0])) : null;
         boolean revisionOrdered = first != null && "CML".equals(first.getType());
-        return currentVersion(versions, revisionOrdered);
+        return currentVersion(versions, revisionOrdered, first != null && "ExcellerisON".equals(first.getType()));
+    }
+
+    /**
+     * Keep all deliveries in the audit trail. A re-enveloped or resent copy must never replace a
+     * later correction: each distinct report (see {@link #ontarioReportIdentity}) counts from its
+     * first delivery, and the newest such first delivery is current.
+     */
+    static String currentVersion(String[] chain, boolean revisionOrdered, boolean ontario) {
+        if (!ontario || chain.length < 2) return currentVersion(chain, revisionOrdered);
+        var ids = Arrays.stream(chain).map(Hl7textResultsData::chainLabNumber).distinct().toList();
+        var reports = currentMessageDao().findByIds(ids);
+        if (reports.size() != ids.size()) throw new IllegalStateException("Missing Ontario report in version history");
+        var firstDeliveries = new java.util.HashMap<String, Integer>();
+        for (var report : reports) {
+            String body = report.getBase64EncodedeMessage();
+            if (!"ExcellerisON".equals(report.getType()) || StringUtils.isBlank(body)) {
+                throw new IllegalStateException("Incomplete Ontario report in version history");
+            }
+            firstDeliveries.merge(ontarioReportIdentity(body), report.getId(), Math::min);
+        }
+        return Collections.max(firstDeliveries.values()).toString();
+    }
+
+    /**
+     * What makes two Ontario deliveries the same report: the message with its transmission fields
+     * cleared. A laboratory resends a report with a new message time (MSH-7) and control ID
+     * (MSH-10); counted as a new version, that resend would become current and put the original
+     * results back over a later correction. Every other byte, results and statuses included,
+     * still distinguishes a version. Segment terminators are normalized for the same reason.
+     *
+     * @param base64Body the stored, Base64-encoded HL7 message
+     * @return the comparison key; never the message itself in a log
+     */
+    static String ontarioReportIdentity(String base64Body) {
+        byte[] decoded;
+        try {
+            decoded = java.util.Base64.getMimeDecoder().decode(base64Body);
+        } catch (IllegalArgumentException malformed) {
+            throw new IllegalStateException("Unreadable Ontario report in version history", malformed);
+        }
+        // ISO-8859-1 maps every byte to one character, so no content is lost or merged.
+        String message = new String(decoded, java.nio.charset.StandardCharsets.ISO_8859_1)
+                .replace("\r\n", "\r").replace('\n', '\r');
+        StringBuilder identity = new StringBuilder(message.length());
+        for (String segment : message.split("\r")) {
+            if (segment.isEmpty()) continue;
+            if (segment.startsWith("MSH") && segment.length() > 3) {
+                String separator = String.valueOf(segment.charAt(3));
+                String[] fields = segment.split(java.util.regex.Pattern.quote(separator), -1);
+                // fields[0] is "MSH" and fields[1] is MSH-2, so MSH-n is fields[n - 1].
+                if (fields.length > 6) fields[6] = "";
+                if (fields.length > 9) fields[9] = "";
+                segment = String.join(separator, fields);
+            }
+            identity.append(segment).append('\r');
+        }
+        return identity.toString();
+    }
+
+    private static Integer chainLabNumber(String version) {
+        try {
+            return Integer.valueOf(version.trim());
+        } catch (NumberFormatException malformed) {
+            throw new IllegalStateException("Malformed lab number in Ontario version history", malformed);
+        }
     }
 
     private static MessageHandler requireMeasurementHandler(String labNo) {
@@ -281,6 +350,7 @@ public class Hl7textResultsData {
          */
         boolean isSearchName = Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false"));
 
+        boolean ontario = "ExcellerisON".equals(h.getMsgType());
         List<FiledMeasurementDto> filed = new ArrayList<>();
         for (int i = 0; i < h.getOBRCount(); i++) {
             for (int j = 0; j < h.getOBXCount(i); j++) {
@@ -291,13 +361,15 @@ public class Hl7textResultsData {
                 }
 
                 // only add if there is a result and it is supposed to be viewed
-                if ("".equals(result) || "DNR".equals(result) || "".equals(h.getOBXName(i, j)) || "DNS".equals(h.getOBXResultStatus(i, j))) {
+                String identifier = h.getOBXIdentifier(i, j);
+                String name = h.getOBXName(i, j);
+                boolean missingName = name != null && name.isEmpty() && !(ontario && StringUtils.isNotBlank(identifier));
+                if (result.isEmpty() || "DNR".equals(result) || missingName
+                        || "DNS".equals(h.getOBXResultStatus(i, j))) {
                     continue;
                 }
 
                 logger.debug("obx(" + j + ") should be added");
-                String identifier = h.getOBXIdentifier(i, j);
-                String name = h.getOBXName(i, j);
                 String unit = h.getOBXUnits(i, j);
                 String labname = h.getPatientLocation();
                 String accession = h.getAccessionNum();
@@ -332,29 +404,21 @@ public class Hl7textResultsData {
                 identifier = StringUtils.trimToEmpty(identifier);
                 name = StringUtils.trimToEmpty(name);
 
-                if (!identifier.isEmpty()) {
-
-                    String searchName = "%";
-
-                    if (isSearchName) {
-                        searchName = name;
+                if (!identifier.isEmpty() && ontario) {
+                    boolean shared = h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler on
+                            && on.permitsSharedLoinc(i, j);
+                    List<Object[]> target = currentMeasurementMapDao().findOntarioFlowsheet(identifier, isSearchName ? name : null, shared);
+                    if (!target.isEmpty()) {
+                        measType = (String) target.getFirst()[0];
+                        measInst = (String) target.getFirst()[1];
                     }
-
-                    List<Object[]> measurements = currentMeasurementMapDao().findMeasurements("FLOWSHEET", identifier, searchName);
-
-                    if (measurements.isEmpty()) {
-                        logger.debug("CODE:" + identifier + " needs to be mapped");
-                    } else {
-                        for (Object[] o : measurements) {
-                            MeasurementMap mm = (MeasurementMap) o[1];
-                            MeasurementType type = (MeasurementType) o[2];
-
-                            measType = mm.getIdentCode();
-                            measInst = type.getMeasuringInstruction();
-                        }
+                } else if (!identifier.isEmpty()) {
+                    List<Object[]> measurements = currentMeasurementMapDao().findMeasurements("FLOWSHEET", identifier, isSearchName ? name : "%");
+                    for (Object[] row : measurements) {
+                        measType = ((MeasurementMap) row[1]).getIdentCode();
+                        measInst = ((MeasurementType) row[2]).getMeasuringInstruction();
                     }
                 }
-
 
                 String value = projectableValue(result, lab_no, i, j);
                 if (value != null) {
@@ -579,6 +643,13 @@ public class Hl7textResultsData {
         return getMatchingLabs(lab_no, includeReport, (candidate, selected) -> true);
     }
 
+    private static Optional<Integer> routedOntarioPatient(int labNo) {
+        var patients = SpringUtils.getBean(PatientLabRoutingDao.class).findByLabNoAndLabType(labNo, PatientLabRoutingDao.HL7)
+                .stream().map(PatientLabRouting::getDemographicNo).distinct().toList();
+        return patients.size() == 1 && patients.getFirst() != null && patients.getFirst() > 0
+                ? Optional.of(patients.getFirst()) : Optional.empty();
+    }
+
     private static String getMatchingLabs(String lab_no, IntPredicate includeReport,
                                           BiPredicate<Hl7TextInfo, Hl7TextInfo> sourceMatches) {
         String ret = "";
@@ -589,6 +660,23 @@ public class Hl7textResultsData {
             return getMatchingLabs_CLS(lab_no, includeReport, sourceMatches);
         }
 
+        if (hl7Msg != null && "ExcellerisON".equals(hl7Msg.getType())) {
+            sourceMatches = sourceMatches.and((candidate, selected) -> {
+                if (candidate.getLabNumber() == selected.getLabNumber()) return true;
+                if (!Objects.equals(selected.getSendingFacility(), candidate.getSendingFacility())) return false;
+                String health = LabRoutingLookupDao.hl7HealthNumber(selected.getHealthNumber());
+                String other = LabRoutingLookupDao.hl7HealthNumber(candidate.getHealthNumber());
+                if (StringUtils.isNotBlank(health) && StringUtils.isNotBlank(other)) {
+                    // Two different source health numbers are two patients, whatever chart they reached.
+                    return health.equals(other);
+                }
+                // Without a health number on both, separate reports share history only once both are
+                // linked to the same chart. Otherwise a correction sent without the number would
+                // start its own chain and leave the original's readings beside it.
+                var patient = routedOntarioPatient(selected.getLabNumber());
+                return patient.isPresent() && patient.equals(routedOntarioPatient(candidate.getLabNumber()));
+            });
+        }
         boolean cml = hl7Msg != null && "CML".equals(hl7Msg.getType());
         java.util.Map<Integer, io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler> cmlVersions = new java.util.LinkedHashMap<>();
         java.util.Set<Integer> seenVersions = new java.util.HashSet<>();

@@ -92,6 +92,19 @@ public final class ChartSessionKeys {
     }
 
     /**
+     * The attribute by which the note editor tells this patient's next note list that the note it
+     * was asked to open is being edited by another provider and a new note was opened instead. The
+     * note list says so once and removes it.
+     *
+     * @param demographicNo the patient whose note is being edited elsewhere
+     * @return the session attribute name
+     * @throws IllegalArgumentException if {@code demographicNo} is not a patient number
+     */
+    public static String noteLockedElsewhere(String demographicNo) {
+        return key("noteLockedElsewhere", demographicNo);
+    }
+
+    /**
      * The attribute holding the appointment this patient was last opened for from the day sheet
      * (its encounter, master record or prescription link). Readers must confirm the appointment
      * still belongs to the patient; see {@code EncounterPatientContext.currentAppointment}.

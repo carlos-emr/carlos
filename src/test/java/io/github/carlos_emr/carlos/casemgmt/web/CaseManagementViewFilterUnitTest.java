@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
@@ -70,6 +71,18 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
         ArgumentCaptor<NoteSelectionCriteria> criteria = ArgumentCaptor.forClass(NoteSelectionCriteria.class);
         verify(noteService).findNotes(eq(user), criteria.capture());
         return criteria.getValue();
+    }
+
+    @Test
+    void shouldPassOnlyLiveNonblankRolesToTheNoteService() {
+        var blank = new Secuserrole();
+        blank.setRoleName("   ");
+        var current = new Secuserrole();
+        current.setRoleName(" intake ");
+        when(action.securityInfoManager.getRoles(user)).thenReturn(List.of(blank, current)).thenReturn(List.of());
+
+        assertThat(loadNotes().getUserRole()).isEqualTo("intake");
+        assertThat(loadNotes().getUserRole()).isEmpty();
     }
 
     private void seedSessionFilters() {

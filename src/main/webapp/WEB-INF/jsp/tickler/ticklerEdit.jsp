@@ -571,9 +571,17 @@
                     </tr>
                 </thead>
                 <tbody>
+                    <%
+                        // Providers are looked up by number, never through the tickler's lazy creator and assignee
+                        // references: a number with no provider row (a provider removed, or never imported) left
+                        // the reference null, or an unloadable proxy, and the page failed. The number is shown then.
+                        ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
+                        String creatorNo = t.getCreator();
+                        Provider creator = creatorNo == null || creatorNo.isBlank() ? null : providerDao.getProvider(creatorNo);
+                    %>
                     <tr class="msg-original">
                         <td style="white-space:pre-wrap;"><carlos:encode value='<%= t.getMessage() %>' context="html"/></td>
-                        <td><carlos:encode value='<%= t.getProvider().getLastName() %>' context="html"/>, <carlos:encode value='<%= t.getProvider().getFirstName() %>' context="html"/></td>
+                        <td><% if (creator == null) { %><carlos:encode value='<%= creatorNo %>' context="html"/><% } else { %><carlos:encode value='<%= creator.getLastName() %>' context="html"/>, <carlos:encode value='<%= creator.getFirstName() %>' context="html"/><% } %></td>
                         <td><%=datetimeFormat.format(t.getCreateDate())%></td>
                     </tr>
                     <%
@@ -646,10 +654,23 @@
                         <label for="assignedToProviders"><fmt:message key="tickler.ticklerEdit.assignedTo"/></label>
                         <select class="form-select" name="assignedToProviders" id="assignedToProviders">
                             <%
-                                ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
                                 List<Provider> providers = providerDao.getActiveProviders();
+                                String assignedNo = t.getTaskAssignedTo();
+                                boolean assigneeOffered = false;
                                 for (Provider p : providers) {
-                                    if (p.equals(t.getAssignee())) { selected = "selected"; } else { selected = ""; }
+                                    assigneeOffered |= p.getProviderNo().equals(assignedNo);
+                                }
+                                if (!assigneeOffered && assignedNo != null && !assignedNo.isBlank()) {
+                                    // A tickler assigned to a provider made inactive since: the list offers only
+                                    // active providers, so the first one showed selected and the next save, for any
+                                    // reason, reassigned the tickler to them. Keep the assignee, first and selected.
+                                    Provider assignee = providerDao.getProvider(assignedNo);
+                            %>
+                            <option selected value="<carlos:encode value='<%= assignedNo %>' context="htmlAttribute"/>"><% if (assignee == null) { %><carlos:encode value='<%= assignedNo %>' context="html"/><% } else { %><carlos:encode value='<%= assignee.getLastName() %>' context="html"/>, <carlos:encode value='<%= assignee.getFirstName() %>' context="html"/><% if (!"1".equals(assignee.getStatus())) { %> (<fmt:message key="admin.provider.formStatusInactive"/>)<% } } %></option>
+                            <%
+                                }
+                                for (Provider p : providers) {
+                                    if (p.getProviderNo().equals(assignedNo)) { selected = "selected"; } else { selected = ""; }
                             %>
                             <option <%=selected%> value="<carlos:encode value='<%= p.getProviderNo() %>' context="htmlAttribute"/>"><carlos:encode value='<%= p.getLastName() %>' context="html"/>, <carlos:encode value='<%= p.getFirstName() %>' context="html"/></option>
                             <% } %>

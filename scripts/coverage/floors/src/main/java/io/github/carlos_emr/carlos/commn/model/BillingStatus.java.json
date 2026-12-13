@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/BillingStatus.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "70966936e03e6d6c3ff2c07b4bde971545efeb97"
+  },
+  "evidenceSha256": "35fcadd1cac2ffc88c68c46cf54ac03ac14729fc1bdf5de084113a3b5d48cc08"
+}

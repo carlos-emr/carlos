@@ -2115,6 +2115,541 @@ class TestOnePackageCarriesEveryProvince(unittest.TestCase):
                              province)
 
 
+class TestAdaptiveColumnRulings(unittest.TestCase):
+
+    """The CARLOS columns a map leaves unfilled: which the CLI may fill
+    from a source's same-named column (`adaptive`), and which it may not
+    (`held`, with the reason).
+
+    Synthetic schemas, so each rule is seen deciding on its own; the
+    shipped lists are checked in test_manifest_integrity.py."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.gen = load_generator()
+
+    def test_the_type_is_spelled_as_information_schema_spells_it(self):
+        for definition, expected in (
+                ("varchar(255) DEFAULT NULL", "varchar(255)"),
+                ("INT(10) UNSIGNED NOT NULL AUTO_INCREMENT",
+                 "int(10) unsigned"),
+                ("integer NOT NULL", "int"),
+                ("enum('A','b') NOT NULL DEFAULT 'A'", "enum('A','b')"),
+                ("datetime DEFAULT CURRENT_TIMESTAMP", "datetime"),
+                ("decimal(10, 2) NOT NULL", "decimal(10,2)"),
+                ("tinyint(1) signed DEFAULT 0", "tinyint(1)"),
+                ("bigint(20) unsigned zerofill", "bigint(20) unsigned zerofill"),
+                # ZEROFILL is unsigned, and the server says so
+                ("int(11) zerofill", "int(11) unsigned zerofill"),
+                ("INT(5) ZEROFILL UNSIGNED NOT NULL", "int(5) unsigned zerofill"),
+                ("tinyint zerofill", "tinyint unsigned zerofill"),
+                # an ENUM or SET member is a value: case and inner spaces
+                # stay; the server drops only its trailing spaces
+                ("enum('Not Set','Yes') NOT NULL DEFAULT 'Not Set'",
+                 "enum('Not Set','Yes')"),
+                ("enum('in  side',' lead','trail  ')",
+                 "enum('in  side',' lead','trail')"),
+                ("ENUM ( 'a' , \"b\" ) DEFAULT 'a'", "enum('a','b')"),
+                ("enum('a)b','c,d') COMMENT 'x'", "enum('a)b','c,d')"),
+                ("enum('it''s','it\\'s','a\\\\b')",
+                 "enum('it''s','it''s','a\\\\b')"),
+                ("set('x','y') DEFAULT NULL", "set('x','y')"),
+                # a list this cannot read gives no type, so the column is
+                # archived rather than copied on a guess
+                ("enum(a,b)", ""), ("enum('a\\nb')", ""), ("enum('a'", ""),
+                ("", "")):
+            with self.subTest(definition=definition):
+                self.assertEqual(self.gen.column_base_type(definition),
+                                 expected)
+
+    def test_a_declaration_says_whether_the_column_holds_null(self):
+        for definition, expected in (
+                ("varchar(255) DEFAULT NULL", True),
+                ("int(11)", True),
+                ("int(11) NOT NULL DEFAULT 0", False),
+                ("INT NOT  NULL", False),
+                ("int PRIMARY KEY", False),
+                ("tinyint(1) NULL", True),
+                # a string literal is data, never the attribute
+                ("varchar(20) DEFAULT 'not null'", True),
+                ("varchar(20) COMMENT 'NOT NULL in OSCAR 15'", True),
+                ("varchar(20) NOT NULL COMMENT 'may be null'", False),
+                # a TIMESTAMP that says neither is the server's to decide
+                ("timestamp", None),
+                ("timestamp DEFAULT CURRENT_TIMESTAMP", None),
+                ("timestamp NULL DEFAULT NULL", True),
+                ("timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP", False),
+                ("datetime", True), ("date NOT NULL", False)):
+            with self.subTest(definition=definition):
+                self.assertIs(self.gen.column_nullable(definition), expected)
+
+    def test_a_guarded_widening_reaches_the_ruled_type_and_never_narrows(self):
+        # V1.0.59.8.1 and V1.0.59.15 widen residentialCity in DDL built
+        # with CONCAT, behind a length guard, which the parser masks; the
+        # adaptive ruling states the type that results
+        baseline = ("CREATE TABLE demographic (demographic_no INT NOT NULL,"
+                    " residentialCity varchar(50) DEFAULT NULL,"
+                    " PRIMARY KEY (demographic_no));\n"
+                    "CREATE TABLE demographicArchive (id INT NOT NULL,"
+                    " residentialCity varchar(50) DEFAULT NULL,"
+                    " PRIMARY KEY (id));\n")
+        with tempfile.TemporaryDirectory() as d:
+            files = []
+            for name, text in (
+                    ("V1__baseline_schema.sql", baseline),
+                    ("V1.0.59.8.1__cds_import_ledger.sql", "SELECT 1;\n"),
+                    ("V1.0.59.15__cds_file_verification_epoch.sql",
+                     "SELECT 1;\n")):
+                files.append(Path(d) / name)
+                files[-1].write_text(text, encoding="utf-8")
+            carlos = self.gen.load_schema(files)
+        for table in ("demographic", "demographicArchive"):
+            with self.subTest(table=table):
+                declared = carlos.tables[table]["residentialCity"]
+                self.assertEqual(self.gen.column_base_type(declared),
+                                 "varchar(80)")
+                self.assertIs(self.gen.column_nullable(declared), True)
+
+        schema = self.gen.Schema()
+        schema.feed("CREATE TABLE w (c VARCHAR(120) NOT NULL DEFAULT '',"
+                    " n VARCHAR(10) NOT NULL, t TEXT);\n")
+        # wider storage stays as it is, and the reference is case-blind
+        self.gen.widen_varchar(schema, "w", "C", 80)
+        self.assertEqual(self.gen.column_base_type(schema.tables["w"]["c"]),
+                         "varchar(120)")
+        # the rest of the declaration is kept
+        self.gen.widen_varchar(schema, "w", "n", 80)
+        self.assertEqual(self.gen.column_base_type(schema.tables["w"]["n"]),
+                         "varchar(80)")
+        self.assertIs(self.gen.column_nullable(schema.tables["w"]["n"]), False)
+        for column in ("t", "missing"):
+            with self.subTest(column=column):
+                with self.assertRaises(ValueError):
+                    self.gen.widen_varchar(schema, "w", column, 80)
+
+    def rulings(self, tables, extra_sql="", origins=None, primitives=None,
+                held_columns=None):
+        """classify_unfilled_columns over a two-file CARLOS migration set:
+        a genesis baseline and one forward migration (`extra_sql`), with
+        `held_columns` as the overlay's ADAPTIVE_HELD_COLUMNS."""
+        baseline = (
+            "CREATE TABLE t (id INT NOT NULL AUTO_INCREMENT, name VARCHAR(60),"
+            " extra VARCHAR(255) DEFAULT NULL, code VARCHAR(10),"
+            " g INT GENERATED ALWAYS AS (id + 1) VIRTUAL,"
+            " parentId INT, PRIMARY KEY (id), UNIQUE KEY u_code (code));\n"
+            "CREATE TABLE m (id INT NOT NULL, type VARCHAR(20), extra INT,"
+            " PRIMARY KEY (id));\n"
+            "CREATE TABLE security (security_no INT NOT NULL, mfaSecret"
+            " VARCHAR(255), PRIMARY KEY (security_no));\n"
+            "CREATE TABLE parent (id INT NOT NULL, PRIMARY KEY (id));\n")
+        with tempfile.TemporaryDirectory() as d:
+            files = [Path(d) / "V1__baseline_schema.sql",
+                     Path(d) / "V1.0.3__forward.sql"]
+            files[0].write_text(baseline, encoding="utf-8")
+            files[1].write_text(extra_sql or "SELECT 1;\n", encoding="utf-8")
+            carlos = self.gen.Schema()
+            for f in files:
+                self.gen.feed_schema_file(carlos, f)
+            ov = types.SimpleNamespace(
+                ADAPTIVE_LOGIN_TABLES={"security": "sign-in credentials"},
+                CREDENTIAL_TABLES=(),
+                ADAPTIVE_HELD_COLUMNS=held_columns or {})
+            self.gen.classify_unfilled_columns(tables, carlos, files,
+                                               origins or {}, ov, primitives)
+        return tables
+
+    def test_each_rule_holds_its_own_columns(self):
+        tables = self.rulings(
+            {"t": {"class": "copy", "cols": ["id", "name"]},
+             "m": {"class": "merge", "cols": ["id", "type"]},
+             "security": {"class": "copy", "cols": ["security_no"]},
+             "parent": {"class": "reference", "cols": ["id"]}},
+            extra_sql="ALTER TABLE t ADD COLUMN carlos_only TINYINT(1);\n",
+            origins={"t.extra": "update-2019-03-11.sql"})
+        t = tables["t"]
+        self.assertEqual(t["adaptive"], {"extra": {
+            "origin": "update-2019-03-11.sql", "type": "varchar(255)",
+            "nullable": True}})
+        self.assertEqual(t["held"]["code"], "unique key")
+        self.assertEqual(t["held"]["g"], "generated column")
+        self.assertIn("names parent ids", t["held"]["parentId"])
+        self.assertIn("V1.0.3__forward.sql", t["held"]["carlos_only"])
+        self.assertNotIn("id", t.get("held", {}))
+        self.assertEqual(set(tables["m"]["held"]), {"extra"})
+        self.assertIn("merge table", tables["m"]["held"]["extra"])
+        self.assertNotIn("adaptive", tables["m"])
+        self.assertIn("login table", tables["security"]["held"]["mfaSecret"])
+        self.assertNotIn("adaptive", tables["security"])
+        # a reference table's columns are never ruled: its rows never land
+        self.assertNotIn("held", tables["parent"])
+
+    def test_a_ruling_carries_carlos_nullability_and_primitives(self):
+        tables = self.rulings(
+            {"t": {"class": "copy", "cols": ["id", "name"]},
+             "parent": {"class": "reference", "cols": ["id"]}},
+            extra_sql=("ALTER TABLE t ADD COLUMN `count` INT NOT NULL "
+                       "DEFAULT 0;\n"),
+            origins={"t.count": "update-2015-01-01.sql",
+                     "t.extra": "update-2019-03-11.sql"},
+            primitives={"T": ["COUNT", "extra"], "other": ["x"]})
+        # `count` is CARLOS's own (a forward migration), so it is held;
+        # the rule is read on the dated-script column alone
+        self.assertNotIn("count", tables["t"].get("adaptive", {}))
+        self.assertEqual(tables["t"]["adaptive"]["extra"], {
+            "origin": "update-2019-03-11.sql", "type": "varchar(255)",
+            "nullable": True, "primitive": True})
+
+    def test_a_filled_column_is_neither(self):
+        tables = self.rulings(
+            {"t": {"class": "copy", "cols": ["id", "name", "code", "parentId"],
+                   "value_exprs": {"extra": "NULL"}}})
+        self.assertNotIn("adaptive", tables["t"])
+        self.assertEqual(set(tables["t"]["held"]), {"g"})
+
+    def test_a_source_column_the_map_reads_or_drops_rules_its_namesake(self):
+        # the dump's `extra` lands in `name` and its `code` is dropped, so
+        # CARLOS's own `extra` and `code` are never filled from them
+        tables = self.rulings(
+            {"t": {"class": "copy", "cols": ["id", "name"],
+                   "renames": {"name": "extra"},
+                   "dropped": {"code": "superseded"}},
+             "parent": {"class": "reference", "cols": ["id"]}})
+        ruled = set(tables["t"].get("adaptive", {}))
+        ruled.update(tables["t"].get("held", {}))
+        self.assertFalse(ruled & {"extra", "code"})
+        self.assertEqual(tables["t"]["held"]["g"], "generated column")
+
+    def test_a_curated_column_is_held_with_its_reason(self):
+        # `extra` would be adaptive; the overlay holds it, and its
+        # neighbours keep their own rulings
+        why = "an id in the source installation's own list"
+        tables = self.rulings(
+            {"t": {"class": "copy", "cols": ["id", "name"]},
+             "parent": {"class": "reference", "cols": ["id"]}},
+            held_columns={"t": {"EXTRA": why}})
+        self.assertNotIn("adaptive", tables["t"])
+        self.assertEqual(tables["t"]["held"]["extra"], why)
+        self.assertEqual(tables["t"]["held"]["code"], "unique key")
+
+    def test_a_curated_column_that_holds_nothing_is_refused(self):
+        stale = (
+            # not a CARLOS column
+            ({"t": {"missing": "x"}}, "not a CARLOS column"),
+            # not a copy-class table
+            ({"m": {"extra": "x"}}, "not a copy-class"),
+            # the map fills it
+            ({"t": {"name": "x"}}, "the map fills"),
+            # a key holds it first
+            ({"t": {"code": "x"}}, "the map fills or another rule"))
+        for held, message in stale:
+            with self.subTest(held=held):
+                with self.assertRaises(SystemExit) as cm:
+                    self.rulings(
+                        {"t": {"class": "copy", "cols": ["id", "name"]},
+                         "m": {"class": "merge", "cols": ["id", "type"]},
+                         "parent": {"class": "reference", "cols": ["id"]}},
+                        held_columns=held)
+                self.assertIn(message, str(cm.exception))
+
+    def test_every_spelling_of_an_added_unique_key_is_read(self):
+        # CARLOS's idempotent migrations add keys IF NOT EXISTS
+        # (V1.0.59.30); a plain KEY is not unique
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "V1.0.3__keys.sql"
+            f.write_text(
+                "ALTER TABLE a ADD UNIQUE KEY IF NOT EXISTS uq_a (x, y);\n"
+                "ALTER TABLE b ADD CONSTRAINT c UNIQUE INDEX uq_b (p);\n"
+                "ALTER TABLE c ADD UNIQUE IF NOT EXISTS (q);\n"
+                "ALTER TABLE d ADD UNIQUE `uq d` (r), ADD KEY k (s);\n",
+                encoding="utf-8")
+            unique = self.gen.carlos_unique_columns([f])
+        self.assertEqual(unique, {"a": {"x", "y"}, "b": {"p"}, "c": {"q"},
+                                  "d": {"r"}})
+
+    def test_a_generated_column_in_a_unique_key_is_held_as_generated(self):
+        # nothing can write it, whatever key names it
+        tables = self.rulings(
+            {"t": {"class": "copy", "cols": ["id", "name"]},
+             "parent": {"class": "reference", "cols": ["id"]}},
+            extra_sql=("ALTER TABLE t ADD UNIQUE KEY IF NOT EXISTS uq_g "
+                       "(g, name);\n"))
+        self.assertEqual(tables["t"]["held"]["g"], "generated column")
+
+    def test_a_primary_key_the_map_leaves_unfilled_is_held(self):
+        tables = self.rulings({"t": {"class": "copy", "cols": ["name"]}})
+        self.assertEqual(tables["t"]["held"]["id"], "primary key")
+
+    def test_a_column_the_genesis_baseline_creates_is_not_carlos_own(self):
+        with tempfile.TemporaryDirectory() as d:
+            files = [Path(d) / "V1__baseline_schema.sql",
+                     Path(d) / "V1.0.1__on_schema.sql",
+                     Path(d) / "V1.0.3__later.sql"]
+            files[0].write_text("CREATE TABLE a (id INT);\n", encoding="utf-8")
+            files[1].write_text("ALTER TABLE a ADD b INT;\n", encoding="utf-8")
+            files[2].write_text("ALTER TABLE a ADD c INT;\n"
+                                "CREATE TABLE z (id INT);\n",
+                                encoding="utf-8")
+            added = self.gen.carlos_forward_columns(files)
+        self.assertEqual(added, {("a", "c"): "V1.0.3__later.sql",
+                                 ("z", "id"): "V1.0.3__later.sql"})
+
+
+class TestSchemaPatchHistory(unittest.TestCase):
+
+    """The dated scripts the CLI's source fingerprint looks for."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.gen = load_generator()
+
+    def history(self, oscar_scripts, later_scripts, **kwargs):
+        with tempfile.TemporaryDirectory() as d:
+            oscar = Path(d) / "oscar"
+            updates = oscar / self.gen.O19_UPDATES_DIR
+            updates.mkdir(parents=True)
+            legacy = Path(d) / "legacy"
+            legacy.mkdir()
+            for folder, scripts in ((updates, oscar_scripts),
+                                    (legacy, later_scripts)):
+                for name, sql in scripts.items():
+                    (folder / name).write_text(sql, encoding="utf-8")
+            ov = types.SimpleNamespace(CARLOS_LEGACY_PATCHES_FROM="2025-08-13")
+            with mock.patch.object(self.gen, "LEGACY_UPDATES_DIR", legacy):
+                return self.gen.schema_patch_history(oscar, ov, **kwargs)
+
+    def test_markers_are_what_each_script_left_standing(self):
+        h = self.history(
+            {"update-2010-01-01.sql": "CREATE TABLE a (id INT, x INT);",
+             "update-2011-01-01.sql": "ALTER TABLE a ADD y INT;",
+             "update-2012-01-01.sql": "ALTER TABLE a DROP COLUMN x;",
+             "update-2012-06-01.sql": "INSERT INTO a VALUES (1, 2);",
+             "update-2013-01-01-bc.sql": "CREATE TABLE bconly (id INT);"},
+            {"update-2014-01-01.sql": "CREATE TABLE b (id INT);",
+             "update-2011-01-01.sql": "ALTER TABLE a ADD ignored INT;",
+             "update-2026-01-01.sql": "CREATE TABLE carlos_own (id INT);"})
+        self.assertEqual(h["patches"], [
+            ("update-2010-01-01.sql", "oscar", "", ("a",)),
+            ("update-2011-01-01.sql", "oscar", "", ("a.y",)),
+            ("update-2013-01-01-bc.sql", "oscar", "bc", ("bconly",)),
+            ("update-2014-01-01.sql", "later", "", ("b",)),
+        ])
+        # a DROP-only script and a data-only one leave nothing to find
+        self.assertEqual(h["unmarked"], 2)
+        self.assertEqual(h["origin"]["a.y"], "update-2011-01-01.sql")
+        self.assertEqual(h["origin"]["a.id"], "update-2010-01-01.sql")
+        self.assertNotIn("a.x", h["origin"])
+        self.assertNotIn("carlos_own", h["origin"])
+
+    def test_the_order_inside_one_script_decides_what_it_leaves(self):
+        # update-2011-04-01.sql drops DemographicContact, which no earlier
+        # script made, and creates it: it is the origin of the table it
+        # leaves. One that creates a table, or adds a column, and then
+        # removes it is the origin of neither, and the same holds within
+        # one ALTER's clauses.
+        h = self.history(
+            {"update-2010-01-01.sql": "CREATE TABLE b (id INT, n INT);",
+             "update-2011-04-01.sql": "DROP TABLE if exists dc;\n"
+                                      "create table dc (id INT, kind INT);",
+             "update-2011-05-01.sql": "CREATE TABLE tmp (id INT);\n"
+                                      "DROP TABLE tmp;",
+             "update-2011-06-01.sql": "ALTER TABLE b DROP COLUMN n, "
+                                      "ADD COLUMN n BIGINT;",
+             "update-2011-07-01.sql": "ALTER TABLE b ADD COLUMN m INT, "
+                                      "DROP COLUMN m;"}, {})
+        self.assertEqual(h["patches"], [
+            ("update-2010-01-01.sql", "oscar", "", ("b",)),
+            ("update-2011-04-01.sql", "oscar", "", ("dc",)),
+            ("update-2011-06-01.sql", "oscar", "", ("b.n",))])
+        self.assertEqual(h["origin"]["dc"], "update-2011-04-01.sql")
+        self.assertEqual(h["origin"]["dc.kind"], "update-2011-04-01.sql")
+        self.assertEqual(h["origin"]["b.n"], "update-2011-06-01.sql")
+        self.assertNotIn("tmp", h["origin"])
+        self.assertNotIn("b.m", h["origin"])
+        self.assertEqual(h["unmarked"], 2)
+
+    def test_a_table_created_again_stays_its_first_creators(self):
+        # update-2011-03-14.sql drops EyeformConsultationReport and creates
+        # it with the columns update-2011-03-10.sql gave it: a database
+        # stopped between the two has the table too, so the table is the
+        # earlier script's, and the later one is marked only by what its
+        # definition adds. `log` came from the install, and the scripts
+        # before update-2010-07-07.sql only altered it: nothing tells the
+        # columns its re-creation lists from ones the install had.
+        h = self.history(
+            {"update-2009-06-15.sql": "ALTER TABLE log ADD data TEXT;",
+             "update-2010-07-07.sql": "create table log_temp like log;\n"
+                                      "drop table log;\n"
+                                      "CREATE TABLE log (id INT, action TEXT,"
+                                      " data TEXT);\n"
+                                      "drop table log_temp;",
+             "update-2011-03-10.sql": "CREATE TABLE ecr (id INT, note TEXT);",
+             "update-2011-03-14.sql": "DROP TABLE IF EXISTS ecr;\n"
+                                      "CREATE TABLE ecr (id INT, note TEXT);",
+             "update-2011-06-18.sql": "CREATE TABLE hrm (id INT, name TEXT);",
+             "update-2011-07-19.sql": "DROP TABLE hrm;\n"
+                                      "CREATE TABLE hrm (id INT, name TEXT, "
+                                      "mnemonic TEXT);\n"
+                                      "CREATE TABLE other (id INT);",
+             "update-2012-04-24.sql": "CREATE TABLE vac (vacancy_id INT, "
+                                      "name TEXT);",
+             "update-2012-05-29.sql": "DROP TABLE vac;\n"
+                                      "CREATE TABLE vac (id INT, name TEXT);",
+             "update-2012-06-29.sql": "DROP TABLE vac;\n"
+                                      "CREATE TABLE vac (id INT, name TEXT, "
+                                      "made DATE);"}, {})
+        self.assertEqual(h["patches"], [
+            ("update-2009-06-15.sql", "oscar", "", ("log.data",)),
+            ("update-2011-03-10.sql", "oscar", "", ("ecr",)),
+            ("update-2011-06-18.sql", "oscar", "", ("hrm",)),
+            ("update-2011-07-19.sql", "oscar", "", ("hrm.mnemonic", "other")),
+            ("update-2012-04-24.sql", "oscar", "", ("vac",)),
+            ("update-2012-05-29.sql", "oscar", "", ("vac.id",)),
+            ("update-2012-06-29.sql", "oscar", "", ("vac.made",))])
+        # the two re-creations that changed nothing
+        self.assertEqual(h["unmarked"], 2)
+        self.assertEqual(h["origin"]["ecr"], "update-2011-03-10.sql")
+        self.assertEqual(h["origin"]["ecr.note"], "update-2011-03-10.sql")
+        self.assertEqual(h["origin"]["hrm.name"], "update-2011-06-18.sql")
+        self.assertEqual(h["origin"]["hrm.mnemonic"], "update-2011-07-19.sql")
+        self.assertEqual(h["origin"]["vac.name"], "update-2012-04-24.sql")
+        self.assertEqual(h["origin"]["log.data"], "update-2009-06-15.sql")
+        # removed by a re-creation, or listed by one against a definition
+        # the history cannot see
+        for gone in ("vac.vacancy_id", "log", "log.action", "log_temp"):
+            self.assertNotIn(gone, h["origin"])
+
+    def test_install_scripts_alone_decide_a_scripts_province(self):
+        # what main builds: OSCAR 19's oscarinit_bc.sql and the dated
+        # update-2008-02-21.sql both create formBCAR2007, and an Ontario
+        # install does not have it
+        with tempfile.TemporaryDirectory() as d:
+            oscar = Path(d) / "oscar"
+            mysql = oscar / "database" / "mysql"
+            for name in ("oscarinit.sql", "oscarinit_on.sql",
+                         "oscarinit_bc.sql", "oscardata.sql",
+                         "oscardata_on.sql", "oscardata_bc.sql", "icd9.sql",
+                         "icd10.sql", "measurementMapData.sql",
+                         "caisi/initcaisi.sql", "caisi/updates/x.sql",
+                         "olis/olisinit.sql",
+                         "rourke2009_from_oscarinit_bc.sql"):
+                (mysql / name).parent.mkdir(parents=True, exist_ok=True)
+                (mysql / name).write_text("", encoding="utf-8")
+            (mysql / "oscarinit.sql").write_text(
+                "CREATE TABLE shared (id INT);\n", encoding="utf-8")
+            (mysql / "oscarinit_on.sql").write_text(
+                "CREATE TABLE formonar (id INT);\n", encoding="utf-8")
+            (mysql / "oscarinit_bc.sql").write_text(
+                "CREATE TABLE formbcar2007 (id INT, n INT);\n",
+                encoding="utf-8")
+            scripts = {
+                "update-2008-02-21.sql": "CREATE TABLE formBCAR2007 "
+                                         "(id INT);",
+                "update-2008-12-16.sql": "ALTER TABLE formBCAR2007 ADD "
+                                         "column n INT;",
+                "update-2009-01-01.sql": "ALTER TABLE shared ADD n INT;",
+                "update-2012-04-24.sql": "CREATE TABLE vacancy (id INT);",
+                "update-2012-05-29.sql": "ALTER TABLE vacancy ADD x INT;\n"
+                                         "ALTER TABLE formonar ADD y INT;"}
+            updates = mysql / "updates"
+            updates.mkdir()
+            for name, sql in scripts.items():
+                (updates / name).write_text(sql, encoding="utf-8")
+            tables = self.gen.province_install_tables(oscar)
+            ov = types.SimpleNamespace(CARLOS_LEGACY_PATCHES_FROM="2025-08-13")
+            legacy = Path(d) / "legacy"
+            legacy.mkdir()
+            with mock.patch.object(self.gen, "LEGACY_UPDATES_DIR", legacy):
+                h = self.gen.schema_patch_history(oscar, ov,
+                                                  province_tables=tables)
+        self.assertIn("formbcar2007", tables["bc"])
+        self.assertNotIn("formbcar2007", tables["on"])
+        self.assertIn("shared", tables["on"] & tables["bc"])
+        self.assertEqual(h["patches"], [
+            ("update-2008-02-21.sql", "oscar", "bc", ("formbcar2007",)),
+            ("update-2008-12-16.sql", "oscar", "bc", ("formbcar2007.n",)),
+            ("update-2009-01-01.sql", "oscar", "", ("shared.n",)),
+            ("update-2012-04-24.sql", "oscar", "", ("vacancy",)),
+            # on a table any clinic can have and one only Ontario's
+            # install has: a BC clinic that ran it shows the former only
+            ("update-2012-05-29.sql", "oscar", "", ("vacancy.x",))])
+
+    def test_a_later_script_is_not_credited_with_an_install_object(self):
+        h = self.history({}, {"update-2014-01-01.sql":
+                              "CREATE TABLE b (id INT);\n"
+                              "ALTER TABLE c ADD n INT;"},
+                         install_objects=frozenset({"b", "b.id"}))
+        self.assertEqual(h["patches"], [
+            ("update-2014-01-01.sql", "later", "", ("c.n",))])
+
+    def test_a_script_on_one_provinces_tables_is_tagged_with_it(self):
+        h = self.history(
+            {"update-2010-01-01.sql": "ALTER TABLE formbc ADD n INT;",
+             "update-2010-02-01.sql": "ALTER TABLE shared ADD n INT;",
+             "update-2010-03-01.sql": "ALTER TABLE onlyhere ADD n INT;"}, {},
+            province_tables={"on": frozenset({"shared"}),
+                             "bc": frozenset({"shared", "formbc"})})
+        self.assertEqual([(p[0], p[2]) for p in h["patches"]], [
+            ("update-2010-01-01.sql", "bc"),
+            ("update-2010-02-01.sql", ""),
+            ("update-2010-03-01.sql", "")])
+
+    def test_the_block_is_python_a_79_column_file_can_carry(self):
+        import ast
+        markers = tuple("long_table_name_{0}.column_{0}".format(i)
+                        for i in range(6))
+        history = {"unmarked": 3, "patches": [
+            ("update-2010-01-01.sql", "oscar", "", ("a",)),
+            ("update-2011-01-01(2).sql", "later", "bc", markers)]}
+        block = self.gen.render_patch_block(history, "a" * 40)
+        self.assertTrue(block.startswith(self.gen.PATCH_MARKER_BEGIN))
+        self.assertTrue(block.endswith(self.gen.PATCH_MARKER_END))
+        self.assertLessEqual(max(len(line) for line in block.split("\n")),
+                             79)
+        names = {}
+        exec(compile(ast.parse(block), "<block>", "exec"), names)
+        self.assertEqual(names["SCHEMA_PATCH_UNMARKED"], 3)
+        self.assertEqual(names["SCHEMA_PATCHES"], tuple(history["patches"]))
+
+    def test_a_long_script_is_marked_from_its_first_object_to_its_last(self):
+        script = "".join("ALTER TABLE a ADD c{0} INT;\n".format(i)
+                         for i in range(1, 10))
+        h = self.history({"update-2010-01-01.sql": "CREATE TABLE a (id INT);",
+                          "update-2011-01-01.sql": script}, {})
+        self.assertEqual(h["patches"][1], (
+            "update-2011-01-01.sql", "oscar", "",
+            ("a.c1", "a.c2", "a.c4", "a.c5", "a.c7", "a.c9")))
+        self.assertEqual(self.gen.spread_markers(["x", "y"]), ("x", "y"))
+        self.assertEqual(len(self.gen.spread_markers(
+            [str(i) for i in range(100)])), self.gen.PATCH_MARKER_LIMIT)
+
+    def test_both_blocks_are_written_together_or_not_at_all(self):
+        gen = self.gen
+        old_data = "{0}\nOLD = 1\n{1}".format(gen.MARKER_BEGIN, gen.MARKER_END)
+        new_data = "{0}\nNEW = 1\n{1}".format(gen.MARKER_BEGIN, gen.MARKER_END)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "o19_preflight.py"
+            # the second block's end marker is missing
+            text = ("a = 1\n" + old_data + "\nb = 2\n"
+                    + gen.PATCH_MARKER_BEGIN + "\nP = 1\n")
+            path.write_text(text, encoding="utf-8")
+            os.chmod(path, 0o640)
+            first = gen.replace_marked(text, new_data, where=path)
+            with self.assertRaises(SystemExit):
+                gen.replace_marked(first, "x", gen.PATCH_MARKER_BEGIN,
+                                   gen.PATCH_MARKER_END, path)
+            self.assertEqual(path.read_text(encoding="utf-8"), text)
+            self.assertTrue(gen.rewrite_markers(path, new_data))
+            self.assertIn("NEW = 1", path.read_text(encoding="utf-8"))
+            self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()),
+                             ["o19_preflight.py"])
+
+    def test_an_older_cli_without_the_block_is_recognised(self):
+        self.assertFalse(self.gen.patch_block_expected("x = 1\n"))
+        self.assertTrue(self.gen.patch_block_expected(
+            "a\n" + self.gen.PATCH_MARKER_BEGIN + "\n"))
+
+
 def _names_in_list(text, name):
     """The string entries of a generated `NAME = [...]` literal."""
     body = text.split("\n{0} = [".format(name), 1)[1].split("]", 1)[0]

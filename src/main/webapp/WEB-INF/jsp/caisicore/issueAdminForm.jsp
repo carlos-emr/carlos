@@ -1,4 +1,5 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="/struts-tags" prefix="s" %>
 <%--
     Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -68,9 +69,11 @@
 <body>
 <p>Please fill in issue's information below:</p>
 <!-- form action="/issueAdmin" focus="issueAdmin.code" onsubmit="return validateIssueAdminForm(this)" -->
+<%-- Edit renders the loaded issue so Save updates it; a blank id means Add (#6649 DTO binding). --%>
+<s:set var="issueForm" scope="page" value="issueAdmin"/>
 <form action="${pageContext.request.contextPath}/issueAdmin" method="post" focus="issueAdmin.code">
     <input type="hidden" name="method" value="save"/>
-    <input type="hidden" name="id" id="id"/>
+    <input type="hidden" name="id" id="id" value="${carlos:forHtmlAttribute(issueForm.id)}"/>
     <input type="hidden" name="update_date_web" id="update_date_web"/>
 
     <div style="color: red">
@@ -79,25 +82,27 @@
 
     <table>
         <tr>
-            <th><fmt:message key="issueAdmin.code"/>:</th>
-            <td><input type="text" name="issueAdmin.code" id="issueAdmin.code" /></td>
+            <th><label for="issueAdmin.code"><fmt:message key="issueAdmin.code"/>:</label></th>
+            <td><input type="text" name="issueAdmin.code" id="issueAdmin.code"
+                       value="${carlos:forHtmlAttribute(issueForm.code)}"/></td>
         </tr>
         <tr>
-            <th><fmt:message key="issueAdmin.description"/>:</th>
-            <td><input type="text" name="issueAdmin.description" id="issueAdmin.description" /></td>
+            <th><label for="issueAdmin.description"><fmt:message key="issueAdmin.description"/>:</label></th>
+            <td><input type="text" name="issueAdmin.description" id="issueAdmin.description"
+                       value="${carlos:forHtmlAttribute(issueForm.description)}"/></td>
         </tr>
         <tr>
-            <th><fmt:message key="issueAdmin.role"/>:</th>
+            <th><label for="issueAdmin.role"><fmt:message key="issueAdmin.role"/>:</label></th>
             <td>
                 <%
                     String role = (String) request.getAttribute("issueRole");
                     pageContext.setAttribute("issue_role", role);
-                %> <select name="issueAdmin.role">
+                %> <select name="issueAdmin.role" id="issueAdmin.role">
                 <option value="">&nbsp;</option>
                 <c:forEach var="caisiRole" items="${caisiRoles}" varStatus="status">
                     <c:choose>
                         <c:when
-                                test="${caisiRole.name == issueAdminForm.map.issueAdmin.role}">
+                                test="${caisiRole.name == issueForm.role}">
                             <option value="${carlos:forHtmlAttribute(caisiRole.name)}" selected>${carlos:forHtml(caisiRole.name)}</option>
                         </c:when>
                         <c:otherwise>

@@ -532,6 +532,8 @@ class CaseManagementEntry2ActionSanitizationUnitTest {
         var dao = mock(io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao.class);
         var lock = new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
         lock.setNoteId(42L);
+        // Still being renewed. A lock nobody renews is handed on whoever owned it: NoteLockLeaseUnitTest.
+        lock.setLockAcquired(new java.util.Date());
         when(dao.findByNoteDemo(1, 42L)).thenReturn(lock);
         try (var spring = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
             spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(

@@ -78,13 +78,22 @@ public class ViewOnGenRaSummary2Action extends ActionSupport {
             return NONE;
         }
 
-        model = onGenRASummaryAssembler.assemble(
-                request.getParameter("rano"),
-                request.getParameter("proNo"));
-        totalsService.mergeTotals(model);
+        String proNo = request.getParameter("proNo");
+        model = onGenRASummaryAssembler.assemble(request.getParameter("rano"), proNo);
+        // The RA list opens the summary with no provider, which the assembler reads as
+        // "all". That query matches no detail rows (rows carry a provider's OHIP number),
+        // so its totals are all zero; writing them would replace the RA header's stored
+        // totals with zeros. Only a summary for a named provider rewrites them.
+        if (isNamedProvider(proNo)) {
+            totalsService.mergeTotals(model);
+        }
         request.setAttribute("model", model);
 
         return SUCCESS;
+    }
+
+    private static boolean isNamedProvider(String proNo) {
+        return proNo != null && !proNo.isBlank() && !"all".equals(proNo.trim());
     }
 
     public OnRaSummaryViewModel getModel() {
