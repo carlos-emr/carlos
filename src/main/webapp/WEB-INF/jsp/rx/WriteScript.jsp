@@ -410,7 +410,7 @@
                 // Keep fractional doses exact, even when the course ends between administrations.
                 let administrations = durationScale * visits[0] * course[0];
                 let scale = (interval || 1n) * visits[1] * course[1];
-                if (interval) {
+                if (interval || /^Q(?:1|2|4|6|8|12)H$/i.test(code)) {
                     administrations = (administrations + scale - 1n) / scale;
                     scale = 1n;
                 }

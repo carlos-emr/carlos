@@ -384,6 +384,8 @@ test('initial suggestions are calculated without changing stored quantities or i
 test('legacy dispense calculation rounds an exact decimal course once', () => {
   const context = {};
   vm.runInNewContext(functionSource('ceilDispenseQuantity', 'function quantitySuggestionUnavailable('), context);
+  assert.equal(context.ceilDispenseQuantity('2', 3, '1.5', 'Q8H'), 10);
+  assert.equal(context.ceilDispenseQuantity('0.25', 3, '1.5', 'Q8H'), 2);
   assert.equal(context.ceilDispenseQuantity('0.2', 3, 10, 'TID'), 6);
   assert.equal(context.ceilDispenseQuantity('0.20000000001', 3, 10, 'TID'), 7);
   assert.equal(context.ceilDispenseQuantity('.5', 1 / 7, 28, 'Q1Week'), 2);

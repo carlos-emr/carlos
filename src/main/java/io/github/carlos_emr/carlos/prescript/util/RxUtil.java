@@ -280,7 +280,8 @@ public class RxUtil {
             "(?i)\\bdispensed?\\h++(?:" + WRITTEN_FREQUENCY.pattern() + "|weekly|monthly|daily|" + DISPENSE_COUNT + ")"
             + "(?=\\h++for\\h++[0-9])");
     private static final Pattern WRITTEN_DISPENSE_COUNT = Pattern.compile(
-            "(?i)\\bdispensed?\\h++" + DISPENSE_COUNT + "(?=\\h++for\\h++[0-9]|\\h*+(?:[).;\\r\\n]|$"
+            "(?i)\\bdispensed?\\h++" + DISPENSE_COUNT + "(?=\\h++for\\h++[0-9]|\\h++total\\b"
+            + "|\\h++with\\h++(?:no|[0-9]++)\\h++(?:repeats?|refills?)\\b|\\h*+(?:[).;\\r\\n]|$"
             + "|,\\h*+(?:no|[0-9]++)\\h++(?:repeats?|refills?)\\b))");
     private static final String CLARIFY_DISPENSING = "Check the written dispensing quantity against the dose and course duration.";
     // In "dispense 30 tabs PO TID" the count precedes the administration route and schedule.
@@ -2278,6 +2279,13 @@ public class RxUtil {
         if (segmentCount < 2 || MEASUREMENT_CONDITION.matcher(instructions).find()) {
             return false;
         }
+        // A closing drop count describes the whole course, including earlier steps.
+        String statedDrops = null;
+        if (eyeContext) {
+            EyeDoseClause closing = eyeDoseClause(segments[segmentCount - 1]);
+            statedDrops = closing.courseCount();
+            if (statedDrops != null) segments[segmentCount - 1] = closing.text();
+        }
         ExactAmount courseTotal = ExactAmount.ZERO;
         BigDecimal totalDays = BigDecimal.ZERO;
         DirectionAmounts firstDose = DirectionAmounts.UNAVAILABLE;
@@ -2322,6 +2330,9 @@ public class RxUtil {
         } finally {
             // The original text is what is saved and shown, whether or not the segments were read.
             rx.setSpecial(instructions);
+        }
+        if (statedDrops != null && ExactAmount.parse(statedDrops).compareValueTo(courseTotal) != 0) {
+            return false;
         }
         rx.setTakeMin(firstDose.minimumDose().numerator(), firstDose.minimumDose().denominator());
         rx.setTakeMax(firstDose.maximumDose().numerator(), firstDose.maximumDose().denominator());
@@ -2453,6 +2464,9 @@ public class RxUtil {
                 ? days.multiply(BigDecimal.valueOf(findNPerDay(frequency)))
                 : days.multiply(BigDecimal.valueOf(period.doses()))
                         .divide(BigDecimal.valueOf(period.days()), 0, RoundingMode.CEILING);
+        if (frequency.matches("(?i)Q(?:1|2|4|6|8|12)H")) {
+            administrations = administrations.setScale(0, RoundingMode.CEILING);
+        }
         return new ExactAmount(maximumDose.numerator().multiply(administrations), maximumDose.denominator());
     }
 

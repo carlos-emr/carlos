@@ -207,6 +207,8 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet PO every 6 hours for 7 days. Maximum 2 tablets per 24 hours. | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Do not exceed 2 tablets per day. | 0",
             "Take 1 tablet every 6 hours as needed for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day. | 0",
+            "Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets total. | 0",
+            "Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets with no refills. | 0",
             "Take 1 tablet every 6 hours for 7 days. Dispense 14 tablets. Maximum 2 tablets daily. | 0",
             "Take 1 tablet every 6 hours for 7 days. Monitor pressure twice daily. Maximum 4 tablets daily. | 28",
             "Take 1 tablet every 6 hours for 7 days. Monitor pressure up to twice daily. Up to 2 tablets per day. | 0",
@@ -247,6 +249,13 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getQuantity()).isEqualTo(quantity);
         assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
         assertThat(RxUtil.wholeDurationUnits("14", rx, "D")).isNull();
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldCountFiveAdministrationsInThirtySixHours() {
+        var rx = prescription("Take 2 tablets PO every 8 hours for 1.5 days.", "100 mg", "TABLET");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getQuantity()).isEqualTo("10");
     }
 
     @ParameterizedTest
