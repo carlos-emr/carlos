@@ -358,4 +358,24 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
 
         assertThat(faxJobDao.countBlockedWork(FAX_LINE)).isEqualTo(new FaxJobDao.BlockedWork(0, 2, 0, 0));
     }
+
+    @Test
+    @Tag("query")
+    @DisplayName("should omit formatted legacy blocked lines from status sweeps and allow local cancellation")
+    void shouldBlockAndCancelFormattedLegacyLines_inStatusSweepAndLocalCancellation() {
+        FaxConfig retired = new FaxConfig();
+        retired.setFaxNumber("(416) 555-0190");
+        retired.setActive(true);
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        faxConfigDao.persist(retired);
+
+        FaxJob formattedInProgress = persistFaxJob(FaxJob.STATUS.SENT, "416-555-0190", 901L, FaxJob.Direction.OUT);
+        FaxJob waitingFormatted = persistFaxJob(FaxJob.STATUS.WAITING, "1-416-555-0190", null, FaxJob.Direction.OUT);
+
+        assertThat(faxJobDao.getInprogressFaxesByJobId())
+                .extracting(FaxJob::getId)
+                .doesNotContain(formattedInProgress.getId());
+        assertThat(faxJobDao.cancelBlockedWaitingJob(waitingFormatted.getId())).isTrue();
+        assertThat(waitingFormatted.getStatus()).isEqualTo(FaxJob.STATUS.CANCELLED);
+    }
 }

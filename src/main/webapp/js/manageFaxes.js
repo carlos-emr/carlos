@@ -207,7 +207,7 @@
                     }
                 } else {
                     $("#cancel_" + jobId).prop("disabled", true).css("color", "red").css("font-weight", "bold").text(manageFaxesErrorLabel);
-                    alert(manageFaxesCancelFailed);
+                    alert(data.message || manageFaxesCancelFailed);
                 }
             },
             error: function () {

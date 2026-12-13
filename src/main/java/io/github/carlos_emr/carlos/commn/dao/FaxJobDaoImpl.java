@@ -70,8 +70,7 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
         var lines = FaxRouting.storedForms(job.getFax_line());
         if (lines.isEmpty()) return false;
         var accounts = entityManager.createQuery(
-                "select c from FaxConfig c where c.faxNumber in :lines order by c.id", FaxConfig.class)
-                .setParameter("lines", lines)
+                "select c from FaxConfig c order by c.id", FaxConfig.class)
                 .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_READ).getResultList();
         if (!FaxRouting.isBlocked(FaxRouting.blockedLines(accounts), job.getFax_line())) return false;
         job.setStatus(FaxJob.STATUS.CANCELLED);
@@ -258,7 +257,10 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
                 .setParameter("sent", FaxJob.STATUS.SENT)
                 .setParameter("waiting", FaxJob.STATUS.WAITING);
         if (!blocked.isEmpty()) query.setParameter("blocked", blocked);
-        List<FaxJob> faxJobList = query.getResultList();
+        List<FaxJob> faxJobList = new java.util.ArrayList<>(query.getResultList());
+        if (!blocked.isEmpty()) {
+            faxJobList.removeIf(job -> FaxRouting.isBlocked(blocked, job.getFax_line()));
+        }
 
         Collections.sort(faxJobList);
 
