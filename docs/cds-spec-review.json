@@ -4337,6 +4337,7 @@
     "PR #7199 recognizes a dose after a parenthesized frequency, incomplete limits, 2× daily, explicit bilateral drop counts and follow-up after a stop instruction. These changes affect prescription entry. CDS readers still use the recorded quantity, dose, site and timing fields.",
     "2026-12-12 medication review (#7210) applies the existing concentration and rate reconciliation rule to written denominators such as 250 mg per 5 mL and 25 mcg per hour. A single matching dose unit still needs no reconciliation. RxUtil preserves counted schedules and decimal courses. The parser separates monitoring intervals and digits in measurement names from dose amounts. A closed monitoring note keeps the surrounding course intact. Test strip directions retain the testing frequency. These parsing changes leave the CDS supply and timing mappings unchanged. RxWriteScript2Action clears explicitly emptied refill limits. The source description, standard Strength, wire paths and schema pins are unchanged.",
     "The final RxUtil changes in #7210 keep monitoring rates separate from dose frequencies, withhold quantity suggestions for ambiguous conditional dosing and check written dispensing counts against the full course. These changes affect prescription suggestions. The CDS medication supply and timing fields, units, original XML and schema mappings are unchanged.",
+    "PR #7228 normalizes blank and padded frequency codes in the prescription quantity calculation. The CDS medication readers use the unchanged unit and recorded dispensing helpers. Supply, timing and XML mappings are unchanged.",
     "PR #7228 handles nullable appointment programs, defers REST phone length checks until normalization, and corrects dose counts and taper totals during prescription entry. The CDS readers and the mappings for stored visit, contact and medication fields are unchanged."
   ],
   "reviewedImplementationSha256": {
@@ -4474,7 +4475,7 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": "d0d06bc25fa27e7cdf62dee72a38fe2acfefaab558924458ca25ac9fd30a34ea",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "cb0d0a0d50e46c5fdf8f6c1211d6c431b44c47885c3603a2a1654f511d4b8df7",
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": "93da5d4db3b582f836ae3cf44e0ec137abd42700ec1a882c50d7dae72f379923",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "ce5c7ff414374dd7e8a911ed58737cd05b6d59a0d8071a954fed1498eaa072c9",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "a69368ab5debef500bb61daaf75724a0f9a9c897e870cef0553c907f69106c43",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "18b51f8d5979549d64bb99860bb7de63abb38026f94ee0ddd9a753332bbe92c5",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "bb1770ab0d7c5024d774a8f00ed2181fb3a199cfacaaa08a67532ea73987a66a",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "d2b14d19c3912947a52b06045cbb5a375ff9814f0ec9d5689dd716b764b38022",
