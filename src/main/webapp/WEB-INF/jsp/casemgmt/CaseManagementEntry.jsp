@@ -264,7 +264,8 @@
                 var programId = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request)) %>';
                 var chartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>';
                 XMLHttpRequestObject.send((chartContext ? "chartContext=" + encodeURIComponent(chartContext) + "&" : "") + "method=autosave&demographicNo=" + demographicNo + "&programId=" + programId + "&note_id=" + noteId + "&note=" + encodeURIComponent(obj.value)
-                        + "&encounterDraftId=" + encodeURIComponent(document.forms.caseManagementEntryForm.elements.encounterDraftId.value));
+                        + "&encounterDraftId=" + encodeURIComponent(document.forms.caseManagementEntryForm.elements.encounterDraftId.value)
+                        + "&encounterDraftEditor=" + encodeURIComponent(document.forms.caseManagementEntryForm.elements.encounterDraftEditor.value));
             } else {
                 showLegacyAutosaveStatus('failed', '${carlos:forJavaScriptBlock(draftSaveFailedLabel)}');
                 setTimer();
@@ -326,6 +327,8 @@
         <input type="hidden" name="method" value="save"/>
         <input type="hidden" name="noteId" value="<carlos:encode value='<%= String.valueOf(form.getCaseNote().getId() == null || form.getCaseNote().getId() <= 0 ? 0 : form.getCaseNote().getId()) %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="encounterDraftId" value="${carlos:forHtmlAttribute(encounterDraftId)}">
+    <input type="hidden" name="encounterDraftEditor"
+           value="<carlos:encode value='<%= java.util.UUID.randomUUID().toString() %>' context="htmlAttribute"/>">
         <c:if test="${param.from=='casemgmt'||requestScope.from=='casemgmt'}">
             <input type="hidden" name="from" value="casemgmt"/>
         </c:if>

@@ -585,6 +585,8 @@
     <input type="hidden" name="caseNote.program_no" value="<%=pId%>">
     <input type="hidden" name="noteId" value="0">
     <input type="hidden" name="encounterDraftId" value="${carlos:forHtmlAttribute(encounterDraftId)}">
+    <input type="hidden" name="encounterDraftEditor"
+           value="<carlos:encode value='<%= java.util.UUID.randomUUID().toString() %>' context="htmlAttribute"/>">
     <input type="hidden" name="note_edit" value="">
     <input type="hidden" name="sign" value="off">
     <input type="hidden" name="verify" value="off">

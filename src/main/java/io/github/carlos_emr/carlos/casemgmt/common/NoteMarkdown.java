@@ -226,9 +226,12 @@ public final class NoteMarkdown {
             @Override
             public void visit(ListItem item) {
                 // TextContentRenderer already writes the source marker. HTML loses its polarity.
-                if (html && item.getParent() instanceof BulletList list && !"*".equals(list.getMarker())
-                        && item.getFirstChild() instanceof Paragraph paragraph) {
-                    paragraph.prependChild(new Text(list.getMarker() + " "));
+                if (html && item.getParent() instanceof BulletList list && !"*".equals(list.getMarker())) {
+                    if (item.getFirstChild() instanceof Paragraph paragraph) {
+                        paragraph.prependChild(new Text(list.getMarker() + " "));
+                    } else {
+                        item.prependChild(new Text(list.getMarker() + " "));
+                    }
                 }
                 super.visit(item);
             }

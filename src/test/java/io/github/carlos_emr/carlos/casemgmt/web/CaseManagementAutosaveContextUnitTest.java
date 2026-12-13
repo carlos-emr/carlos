@@ -129,6 +129,27 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         assertThat(note.getNote()).isEqualTo("Current unsaved text");
     }
 
+    @Test
+    void shouldReconcileLostAutosaveResponsesOnlyWithinTheSameEditor() {
+        String editor = java.util.UUID.randomUUID().toString();
+        request.setParameter("encounterDraftId", "");
+        request.setParameter("encounterDraftEditor", editor);
+        when(manager.replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text", 0))
+                .thenReturn(41, 50);
+        when(manager.replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text", 41))
+                .thenReturn(42);
+        action.autosave();
+        // No acknowledgement reached the browser, so its form still has a blank draft ID.
+        action.autosave();
+        assertThat(response.getHeader("X-Carlos-Encounter-Draft-Id")).isEqualTo("42");
+        request.setParameter("encounterDraftEditor", java.util.UUID.randomUUID().toString());
+        action.autosave();
+        assertThat(response.getHeader("X-Carlos-Encounter-Draft-Id")).isEqualTo("50");
+        request.setParameter("encounterDraftEditor", editor);
+        assertThat((Integer) org.springframework.test.util.ReflectionTestUtils.invokeMethod(action, "openedDraftId"))
+                .isEqualTo(42);
+    }
+
     @ParameterizedTest
     @CsvSource({"'41',41", "'',0", "invalid,0"})
     void shouldPassTheOpenedDraftAndReturnItsReplacement_whenAutosaving(String selection, int expected) {

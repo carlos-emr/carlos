@@ -3026,7 +3026,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String programNo = ChartProgramContext.resolve(request);
 
         String demo = this.getDemographicNo();
-        String draftId = request.getParameter("encounterDraftId");
+        Integer selected = openedDraftId();
+        String draftId = selected != null && selected > 0 ? selected.toString() : request.getParameter("encounterDraftId");
 
         try {
             logger.debug("CANCEL P:" + providerNo + " D:" + demo + " PROG:" + programNo);
@@ -3036,7 +3037,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 if (requestedDraft <= 0) throw new NumberFormatException("Invalid draft identifier");
                 this.caseManagementMgr.discardTmpSave(providerNo, (String) request.getAttribute("casemgmt_DemoNo"),
                         (String) request.getAttribute(AUTHORIZED_NOTE_PROGRAM), requestedDraft);
-            } else {
+            } else if (selected == null) {
                 this.caseManagementMgr.deleteTmpSave(providerNo, demo, programNo);
             }
         } catch (NumberFormatException invalidDraft) {
@@ -3893,10 +3894,39 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return new CaseManagementEntry2Action().authorizedDraftWriter();
     }
 
-    // Only older clients omit the field. A blank or invalid selection never identifies a draft to delete.
+    // A draft replacement commits before its response reaches the editor. Remember the last
+    // committed ID per editor, so a lost response does not strand that revision on retry or sign.
+    // The manager still checks the provider, patient and selected note before removing any draft.
+    private static final String EDITOR_DRAFTS = CaseManagementEntry2Action.class.getName() + ".editorDrafts";
+
+    @SuppressWarnings("unchecked")
+    private java.util.concurrent.atomic.AtomicInteger editorDraft() {
+        String key = request.getParameter("encounterDraftEditor");
+        if (key == null || !key.matches("[0-9a-f-]{36}(?:[.][0-9]{1,10})?")) return null;
+        HttpSession session = request.getSession();
+        synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
+            var editors = (java.util.LinkedHashMap<String, java.util.concurrent.atomic.AtomicInteger>)
+                    session.getAttribute(EDITOR_DRAFTS);
+            if (editors == null) {
+                editors = new java.util.LinkedHashMap<>(16, 0.75f, true);
+                session.setAttribute(EDITOR_DRAFTS, editors);
+            }
+            var draft = editors.computeIfAbsent(key, ignored -> new java.util.concurrent.atomic.AtomicInteger());
+            if (editors.size() > 256) editors.pollFirstEntry();
+            return draft;
+        }
+    }
+
     private Integer openedDraftId() {
         String value = request.getParameter("encounterDraftId");
-        return value == null ? null : NumberUtils.toInt(value, 0);
+        if (value == null) return null; // Older clients omit the field.
+        var editor = editorDraft();
+        if (editor != null) {
+            synchronized (editor) {
+                if (editor.get() > 0) return editor.get();
+            }
+        }
+        return NumberUtils.toInt(value, 0);
     }
 
     private java.util.function.Predicate<String> authorizedDraftWriter() {
@@ -3943,11 +3973,21 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         CasemgmtNoteLock lock = ownedNoteLock(demographicNo, reference, true);
         if (lock == null) return null;
 
-        Integer openedDraftId = openedDraftId();
+        var editor = editorDraft();
+        Integer selection = openedDraftId();
         return text -> {
-            Integer savedDraft = openedDraftId == null
-                    ? caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text)
-                    : caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text, openedDraftId);
+            Integer savedDraft;
+            if (editor == null || selection == null) {
+                savedDraft = selection == null
+                        ? caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text)
+                        : caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text, selection);
+            } else {
+                synchronized (editor) {
+                    int previous = editor.get() > 0 ? editor.get() : selection;
+                    savedDraft = caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text, previous);
+                    if (savedDraft != null) editor.set(savedDraft);
+                }
+            }
             if (savedDraft != null) {
                 response.setHeader(DRAFT_ID_HEADER, savedDraft.toString());
                 return true;

@@ -2424,6 +2424,14 @@ function updateCPPNote() {
             + "' style='float:right; margin-right:5px;'>" + label + "</a>";
     }
 
+    // A chart window can open several independent editors using the same HTML form.
+    function advanceDraftEditor(form) {
+        var editor = form?.elements?.encounterDraftEditor;
+        if (!editor) return;
+        var parts = editor.value.split('.');
+        editor.value = parts[0] + '.' + (Number(parts[1] || 0) + 1);
+    }
+
     function finishChangeToView(id, saving, tmp) {
         noteIssuesChanged = false;
         // The save response can rename the note container to its new database ID.
@@ -2450,6 +2458,7 @@ function updateCPPNote() {
         if (!saving) deleteAutoSave();
         var draftField = document.forms?.caseManagementEntryForm?.elements?.encounterDraftId;
         if (draftField) draftField.value = '';
+        advanceDraftEditor(document.forms?.caseManagementEntryForm);
 
     jQuery('#' + id).off('keyup', monitorCaseNote);
     jQuery('#' + caseNote).off('paste');
@@ -4506,6 +4515,7 @@ function updateCPPNote() {
                     // the checklist from the persisted note and may reorder its indexes.
                     onSuccess: function (request) {
                         if (method === 'edit' && !preserveSelections && frm.elements?.encounterDraftId) {
+                            advanceDraftEditor(frm);
                             var draftId = request?.getResponseHeader?.('X-Carlos-Encounter-Draft-Id');
                             frm.elements.encounterDraftId.value = /^[1-9]\d*$/.test(draftId || '') ? draftId : '';
                         }
@@ -4904,6 +4914,7 @@ function autoSave() {
     var submittedText = $F(caseNote);
     var params = "method=autosave&demographicNo=" + demoNo + "&programId=" + programId + "&note_id=" + nId + "&note=" + encodeURIComponent(submittedText);
     params += "&encounterDraftId=" + encodeURIComponent(cmeFrm.elements?.encounterDraftId?.value || '');
+    params += "&encounterDraftEditor=" + encodeURIComponent(cmeFrm.elements?.encounterDraftEditor?.value || '');
     var editor = document.getElementById(caseNote);
     // Whether this draft save is the one sent again after a refusal taken for a late release's
     // (autosaveRefusalMayBeLateRelease). Kept with the draft, not with the late release, which is forgotten once it
@@ -5654,6 +5665,7 @@ function autoSave() {
             }
             clearAutoSaveTimer();
             if (form.elements?.encounterDraftId) form.elements.encounterDraftId.value = '';
+            advanceDraftEditor(form);
 
             jQuery('#' + caseNote).off('keyup', monitorCaseNote).off('paste');
             Element.stopObserving(caseNote, 'click', getActiveText);
@@ -5777,6 +5789,7 @@ function autoSave() {
         params.set('note', original);
         params.set('note_id', reference);
         params.set('encounterDraftId', document.forms.caseManagementEntryForm?.elements?.encounterDraftId?.value || '');
+        params.set('encounterDraftEditor', document.forms.caseManagementEntryForm?.elements?.encounterDraftEditor?.value || '');
         if (chartContext) params.set('chartContext', chartContext);
         var release = beginNoteSwitchSave(true);
         var pending = {source: source, form: form, retry: null};

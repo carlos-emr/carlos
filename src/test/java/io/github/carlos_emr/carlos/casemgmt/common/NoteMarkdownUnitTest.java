@@ -39,6 +39,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 class NoteMarkdownUnitTest {
 
     @Test
+    void shouldRetainClinicalSignsBeforeHeadingsAndNestedLists() {
+        for (String item : java.util.List.of("# L femur", "1) dyspnea")) {
+            assertThat(NoteMarkdown.toHtml("- " + item)).contains("<li>- ");
+            assertThat(NoteMarkdown.toHtml("+ " + item)).contains("<li>+ ");
+        }
+    }
+
+    @Test
     @DisplayName("should format bold, italic, headings and lists, keeping every line break")
     void shouldFormatAllowedMarks_keepingLineBreaks() {
         String html = NoteMarkdown.toHtml("[10-Jun-2024 .: Tel-Progress Note]\nFAKE **called** re *meds*\n\n## Plan\n- one\n1. first");
