@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/MeasurementPrint.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 33.333333333333336,
+    "instructions": 50.0,
+    "branches": 50.0,
+    "missedLines": [
+      99,
+      100
+    ],
+    "missedBranchLines": [
+      90
+    ],
+    "executableLines": 3,
+    "sourceBlob": "2da89435cf25191819b2e59937f7711dec770cd9"
+  },
+  "evidenceSha256": "c9271e6ca320864f25dae0405285301f5872a8650131839c634f4e494037db21"
+}
