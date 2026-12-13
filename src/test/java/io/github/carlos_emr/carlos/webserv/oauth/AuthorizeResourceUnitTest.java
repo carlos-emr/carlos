@@ -155,7 +155,9 @@ class AuthorizeResourceUnitTest {
         // AbstractHTTPDestination.flushHeaders leaves the response alone when the exchange
         // carries REQUEST_REDIRECTED.
         OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
-        when(provider.getRequestToken("request-token")).thenReturn(requestToken("request-token"));
+        RequestToken pending = requestToken("request-token");
+        pending.setVerifier(" ");
+        when(provider.getRequestToken("request-token")).thenReturn(pending);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
         request.setContextPath("/carlos");
         MockHttpServletResponse response = new MockHttpServletResponse();
