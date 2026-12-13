@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7de6db6a9f363e8b5a3b84ad2cbc759f4951925f",
+  "comparisonSha256": "594f96470bd52c8866ee0fdbe18bf022e0e533a761b5730c3efa1a528163d3c0",
+  "baselineCommit": "476aa5acccae3f571352355d4bee83199dac55a3",
+  "baselineSourceTree": "7de6db6a9f363e8b5a3b84ad2cbc759f4951925f",
+  "baselineReportSha256": "a1288c5ac2721ffec814aee4867b6050ccfda5a28b27f991ba71d84e15da3333",
+  "baselineLane": "Focused DemographicDao regression run on JDK 25 with Maven Surefire and JaCoCo 0.8.16 across H2 and disposable MariaDB 11.8.8 (full ON Flyway schema). Selection covered DemographicDaoIntegrationTest, DemographicDaoImplAfterCommitUnitTest, DemographicDaoImplFluReportUnitTest, DemographicDaoModernTest, DemographicImportDaoUnitTest, ServerTablePagingIntegrationTest, DemographicWebUnmergeIntegrationTest, DemographicUpdateDaoTransactionIntegrationTest, SearchDemographicAutoComplete2ActionTest, PhoneEntityMappingIntegrationTest, WholeRecordPhoneWritesUnitTest, DayScheduleNamesDaoIntegrationTest, InboxPopulatingIntegrationTest, DemographicClientSearchPageIntegrationTest, CdsExportSelectionIntegrationTest, and CdsExportSchemaVisibilityMariaDbIntegrationTest. Changed lines measured against the reviewed release base.",
+  "baselineTestCounts": {
+    "tests": 743,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "128bab3ab3400744db201f7317f796d44dce18127170664f8bb2a76b1c5b3a25",
+  "baselineTestReportsDigestMethod": "SHA-256 over TEST-*.xml reports, one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "476aa5acccae3f571352355d4bee83199dac55a3",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "lines": 91.86046511627907,
+      "instructions": 89.33915211970074,
+      "branches": 73.85892116182572,
+      "sourceBlob": "ce03bc25e41a09cc06df8c2f901975dbc017b286"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}
