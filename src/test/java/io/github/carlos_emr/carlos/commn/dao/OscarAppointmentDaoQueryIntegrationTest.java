@@ -1413,6 +1413,11 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         entityManager.createNativeQuery("update appointment set program_id=null where appointment_no=?1")
                 .setParameter(1, cancelled.getId()).executeUpdate();
         entityManager.clear();
+        var legacy = entityManager.find(Appointment.class, cancelled.getId());
+        assertThat(legacy.getProgramId()).isZero();
+        legacy.setNotes("synthetic update");
+        entityManager.flush();
+        entityManager.clear();
         var day = oscarAppointmentDao.getProviderDay(PROVIDER_NO, today, 100);
         assertThat(day).anyMatch(row -> row.id().equals(unknown.getId()) && row.status() == null)
                 .anyMatch(row -> row.id().equals(cancelled.getId()) && row.program() == null && "CS".equals(row.status()))
@@ -1421,6 +1426,19 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         assertThat(history).anyMatch(row -> row.id().equals(cancelled.getId()) && row.program() == null);
         assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, 7217, cancelled.getId()).program()).isNull();
         assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO_2, 7217, cancelled.getId())).isNull();
+    }
+
+    @Test
+    void providerDayExcludesDeletedChartsEvenWithoutNameLookup() {
+        var chart = createAndPersistDemographic("Test", "Example", "ON", "");
+        var visit = createAndPersist(today, PROVIDER_NO, chart.getDemographicNo(), "t");
+        assertThat(oscarAppointmentDao.getProviderDay(PROVIDER_NO, today, 100))
+                .anyMatch(row -> row.id().equals(visit.getId()));
+        assertThat(entityManager.createQuery("update Demographic d set d.patientStatus='DE' where d.demographicNo=?1")
+                .setParameter(1, chart.getDemographicNo()).executeUpdate()).isOne();
+        entityManager.clear();
+        assertThat(oscarAppointmentDao.getProviderDay(PROVIDER_NO, today, 100))
+                .noneMatch(row -> row.id().equals(visit.getId()));
     }
 
 }

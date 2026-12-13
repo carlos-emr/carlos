@@ -219,6 +219,17 @@ public class DemographicManagerImpl implements DemographicManager {
     @Override
     public Map<Integer, String> getReadableDemographicFormattedNames(LoggedInInfo loggedInInfo,
                                                                     Collection<Integer> demographicIds) {
+        return readableNames(loggedInInfo, demographicIds, DemographicName::formattedName);
+    }
+
+    @Override
+    public Map<Integer, String> getReadablePatientLabels(LoggedInInfo actor, Collection<Integer> ids) {
+        return readableNames(actor, ids, name -> io.github.carlos_emr.carlos.utility.DtoFormatUtils
+                .formatName(name.lastName(), name.firstName(), null));
+    }
+
+    private Map<Integer, String> readableNames(LoggedInInfo loggedInInfo, Collection<Integer> demographicIds,
+                                                java.util.function.Function<DemographicName, String> format) {
         Set<Integer> ids = new LinkedHashSet<>(demographicIds);
         ids.remove(null);
         ids.remove(0);
@@ -234,7 +245,7 @@ public class DemographicManagerImpl implements DemographicManager {
         }
         if (!readable.isEmpty()) {
             for (DemographicName patient : demographicDao.getDemographicNames(readable)) {
-                names.put(patient.demographicNo(), patient.formattedName());
+                names.put(patient.demographicNo(), format.apply(patient));
             }
         }
         return names;

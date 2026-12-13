@@ -164,6 +164,9 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
                 org.mockito.Mockito.CALLS_REAL_METHODS);
         var appointments = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.AppointmentManager.class,
                 org.mockito.Mockito.CALLS_REAL_METHODS);
+        var patients = Mockito.mock(io.github.carlos_emr.carlos.managers.DemographicManager.class,
+                Mockito.CALLS_REAL_METHODS);
+        assertThrows(UnsupportedOperationException.class, () -> patients.getReadablePatientLabels(null, Set.of(1)));
         assertThrows(UnsupportedOperationException.class, () -> schedule.getOwnDay(null, null, 10));
         assertThrows(UnsupportedOperationException.class, () -> appointments.getOwnVisit(null, 1, 1));
         assertThrows(UnsupportedOperationException.class, () -> dao.getProviderVisit("1", 1, 1));
@@ -332,6 +335,45 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         row.setStartTime(Time.valueOf("23:45:00"));
         row.setEndTime(Time.valueOf("00:14:00"));
         assertThat(MobileVisits.project(visit(row, false), ZONE, "booked").duration()).isEqualTo(30);
+    }
+
+    @Test
+    void statusVariantsPreferExactActivityAndUseTheFirstSupportedLanguage() {
+        List<AppointmentStatus> rows = new ArrayList<>();
+        for (String code : List.of("t", "t1", "Z1")) {
+            var status = new AppointmentStatus();
+            status.setStatus(code);
+            status.setActive("t1".equals(code) ? 0 : 1);
+            rows.add(status);
+        }
+        var visits = new MobileVisits("t:booked,Z:arrived", rows);
+        assertThat(visits.resolve("t1", false)).isNull();
+        assertThat(visits.resolve("t1", true)).isEqualTo("booked");
+        assertThat(visits.resolve("t2", false)).isEqualTo("booked");
+        assertThat(visits.resolve("Z1", false)).isEqualTo("arrived");
+        assertThrows(MobileError.class, () -> visits.resolve("Z2", false));
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setPreferredLocales(List.of(Locale.GERMANY, Locale.CANADA_FRENCH));
+        assertThat(visits.legend(MobileProtocol.preferredLocale(request))).containsExactly(
+                new MobileVisits.Status("arrived", "Arrivé"), new MobileVisits.Status("booked", "Planifié"));
+        request.setPreferredLocales(List.of(Locale.ENGLISH, Locale.CANADA_FRENCH));
+        assertThat(MobileProtocol.preferredLocale(request)).isEqualTo(Locale.ENGLISH);
+        request.setPreferredLocales(List.of(Locale.GERMANY));
+        assertThat(MobileProtocol.preferredLocale(request)).isEqualTo(Locale.ENGLISH);
+    }
+
+    @Test
+    void preservesFourDigitPartialYearsAndRejectsAmbiguousYears() {
+        var header = new DemographicHeaderDTO();
+        header.setYearOfBirth("0001");
+        assertThat(MobileVisits.birth(header)).isEqualTo("0001");
+        header.setMonthOfBirth("02");
+        header.setDateOfBirth("03");
+        for (String year : List.of("84", "984", "+1984", "１９８４", "19840")) {
+            header.setYearOfBirth(year);
+            assertThat(assertThrows(MobileError.class, () -> MobileVisits.birth(header)).code)
+                    .isEqualTo("invalid_birth_date");
+        }
     }
 
 }

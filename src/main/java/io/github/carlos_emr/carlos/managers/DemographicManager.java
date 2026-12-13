@@ -90,6 +90,11 @@ public interface DemographicManager {
     Map<Integer, String> getReadableDemographicFormattedNames(LoggedInInfo loggedInInfo,
                                                             Collection<Integer> demographicIds);
 
+    /** Schedule labels without punctuation for absent name components. Older providers must opt in explicitly. */
+    default Map<Integer, String> getReadablePatientLabels(LoggedInInfo actor, Collection<Integer> ids) {
+        throw new UnsupportedOperationException("Component-aware patient labels are unavailable");
+    }
+
     public String getDemographicEmail(LoggedInInfo loggedInInfo, Integer demographicId);
 
 

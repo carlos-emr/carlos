@@ -221,7 +221,7 @@ public class MobileClinical {
             visits.sort(MobileVisits.ORDER);
             Set<Integer> ids = !visible.isEmpty() && named()
                     ? policy.getReadableDemographicIds(actor, visible) : Set.of();
-            Map<Integer, String> names = ids.isEmpty() ? Map.of() : patients.getReadableDemographicFormattedNames(actor, ids);
+            Map<Integer, String> names = ids.isEmpty() ? Map.of() : patients.getReadablePatientLabels(actor, ids);
             if (!names.keySet().equals(ids) || names.values().stream().anyMatch(v -> v == null || v.isBlank())) {
                 throw new MobileError(503, "patient_lookup_unavailable");
             }

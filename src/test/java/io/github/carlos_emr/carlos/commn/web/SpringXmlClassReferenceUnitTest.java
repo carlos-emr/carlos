@@ -38,7 +38,7 @@ import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.scheduling.TaskScheduler;
-import org.springframework.scheduling.config.ScheduledTask;
+import java.util.concurrent.ScheduledFuture;
 import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -252,7 +252,7 @@ class SpringXmlClassReferenceUnitTest {
         var oscarJobRan = new CountDownLatch(1);
         var csvSwept = new CountDownLatch(1);
         var scopedSwept = new CountDownLatch(1);
-        List<ScheduledTask> registered = new ArrayList<>();
+        List<ScheduledFuture<?>> registered = new ArrayList<>();
         var idleSession = new MockHttpSession();
         try (var context = new GenericApplicationContext()) {
             // Seed the real factories' stores before starting Spring. Reading the token would itself purge it.
@@ -317,14 +317,15 @@ class SpringXmlClassReferenceUnitTest {
                 assertThat(ReflectionTestUtils.getField(sessionResults, "bytes")).as("scheduled removal of idle bytes").isEqualTo(0L);
                 assertThat(ReflectionTestUtils.getField(scopedSessionDrafts, "bytes")).as("scheduled removal of idle scoped draft bytes").isEqualTo(0L);
                 context.getBeansOfType(ScheduledTaskRegistrar.class).values()
-                        .forEach(registrar -> registered.addAll(registrar.getScheduledTasks()));
+                        .forEach(registrar -> registrar.getScheduledTasks().forEach(task ->
+                                registered.add((ScheduledFuture<?>) ReflectionTestUtils.getField(task, "future"))));
             } finally {
                 release.countDown();
             }
         } finally {
             idleSession.invalidate();
         }
-        assertThat(registered).hasSize(4).allMatch(scheduled -> scheduled.nextExecution() == null);
+        assertThat(registered).hasSize(4).doesNotContainNull().allMatch(ScheduledFuture::isCancelled);
     }
 
     @Test

@@ -49,7 +49,7 @@ final class MobileVisits {
                 throw unavailable();
             }
         }
-        if (mapped.keySet().stream().noneMatch(active::containsKey)) throw unavailable();
+        if (active.keySet().stream().noneMatch(code -> mapped.containsKey(code.substring(0, 1)))) throw unavailable();
     }
 
     static boolean validMapping(String mapping) {
@@ -75,8 +75,9 @@ final class MobileVisits {
 
     List<Status> legend(Locale locale) {
         int language = "fr".equals(locale.getLanguage()) ? 1 : 0;
-        return mapped.entrySet().stream().filter(e -> Boolean.TRUE.equals(active.get(e.getKey())))
-                .map(Map.Entry::getValue).filter(LABELS::containsKey).distinct().sorted()
+        return active.entrySet().stream().filter(e -> Boolean.TRUE.equals(e.getValue()))
+                .map(e -> mapped.get(e.getKey().substring(0, 1)))
+                .filter(label -> label != null && LABELS.containsKey(label)).distinct().sorted()
                 .map(code -> new Status(code, LABELS.get(code).get(language))).toList();
     }
 
@@ -84,7 +85,7 @@ final class MobileVisits {
         if (status == null || status.isEmpty()) return false;
         String code = status.substring(0, 1);
         return EXCLUDED.contains(code) || "exclude".equals(mapped.get(code))
-                || !historical && Boolean.FALSE.equals(active.get(code));
+                || !historical && Boolean.FALSE.equals(active.getOrDefault(status, active.get(code)));
     }
 
     String resolve(String status, boolean historical) {
@@ -92,7 +93,7 @@ final class MobileVisits {
         String code = status.substring(0, 1);
         if (excluded(status, historical)) return null;
         String result = mapped.get(code);
-        if (result == null || !active.containsKey(code)) throw unavailable();
+        if (result == null || !active.containsKey(status) && !active.containsKey(code)) throw unavailable();
         return result;
     }
 
@@ -136,8 +137,9 @@ final class MobileVisits {
         String day = patient.getDateOfBirth();
         try {
             if (missing(year)) return null;
+            if (!year.matches("[0-9]{4}")) throw new MobileError(503, "invalid_birth_date");
+            if (missing(month)) return year;
             Year y = Year.parse(year);
-            if (missing(month)) return y.toString();
             YearMonth ym = y.atMonth(Integer.parseInt(month));
             return missing(day) ? ym.toString() : ym.atDay(Integer.parseInt(day)).toString();
         } catch (DateTimeException | NumberFormatException error) {

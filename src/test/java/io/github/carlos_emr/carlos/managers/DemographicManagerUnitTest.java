@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.commn.dao.projection.DemographicName;
 import io.github.carlos_emr.carlos.commn.Gender;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
@@ -2771,4 +2772,15 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
             assertThat(result).hasSize(1);
         }
     }
+    @Test
+    void patientLabelsUseOnlyAvailableNameComponentsAndKeepAnExplicitMissingValue() {
+        var ids = Set.of(12, 13, 14);
+        when(mockSecurityInfoManager.getReadableDemographicIds(mockLoggedInInfo, ids)).thenReturn(ids);
+        when(mockDemographicDao.getDemographicNames(ids)).thenReturn(List.of(
+                new DemographicName(12, "Doe", ""), new DemographicName(13, null, " Jane "),
+                new DemographicName(14, "", " ")));
+        assertThat(manager.getReadablePatientLabels(mockLoggedInInfo, ids))
+                .containsEntry(12, "Doe").containsEntry(13, "Jane").containsEntry(14, null);
+    }
+
 }

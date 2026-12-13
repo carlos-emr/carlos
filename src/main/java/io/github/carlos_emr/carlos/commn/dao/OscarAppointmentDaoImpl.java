@@ -1144,7 +1144,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     }
 
 
-    // Entity hydration cannot represent SQL NULL in the legacy primitive programId.
+    // Keep SQL NULL distinct from the legacy getter’s zero for unresolved programs.
     // Project the import marker without returning the imported free text.
     private static final String VISIT = """
             select a.id, a.providerNo, a.demographicNo, a.appointmentDate, a.startTime, a.endTime,
@@ -1156,7 +1156,10 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     public List<VisitRow> getProviderDay(String provider, Date day, int limit) {
         if (limit < 1) throw new IllegalArgumentException("Invalid day limit");
         return entityManager.createQuery(VISIT + """
-                where a.providerNo=:provider and a.appointmentDate=:day order by a.startTime, a.id
+                where a.providerNo=:provider and a.appointmentDate=:day
+                  and not exists (select d.demographicNo from Demographic d
+                                  where d.demographicNo=a.demographicNo and d.patientStatus='DE')
+                order by a.startTime, a.id
                 """, VisitRow.class)
                 .setParameter("provider", provider).setParameter("day", day)
                 .setMaxResults(limit).getResultList();
