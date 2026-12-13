@@ -230,8 +230,10 @@ public class RxUtil {
             "(?i)\\s*+[,;]?\\s*+(?:for\\s++)?([1-7]|one|two|three|four|five|six|seven)\\h*+" + WEEKLY_DAY_UNIT
             + "\\s++(?:for\\s++|[x×]\\s*+)[1-9][0-9]*+\\h*+(?:weeks?|w)[.,;\\s]*+");
     /** OD is resolved separately because it can also name the eye. */
-    private static final Pattern EXPLICIT_FREQUENCY = Pattern.compile("(?i)(?:^|\\s|(?<=[,;:]))(?:" + WRITTEN_FREQUENCY.pattern()
-            + "|" + INTERVAL.pattern() + "|" + SHORT_FREQUENCY + "(?=$|[\\s,.;:]))");
+    private static final Pattern OD_ABBREVIATION = Pattern.compile("(?i)(?<![\\w.])O\\.?D\\.?(?![\\w.])");
+    private static final String FREQUENCY_PHRASE = "(?:" + WRITTEN_FREQUENCY.pattern()
+            + "|" + INTERVAL.pattern() + "|" + SHORT_FREQUENCY + "(?=$|[\\s,.;:]))";
+    private static final Pattern EXPLICIT_FREQUENCY = Pattern.compile("(?i)(?:^|\\s|(?<=[,;:]))" + FREQUENCY_PHRASE);
     /** Monitoring, follow-up and supply instructions can have their own frequency. */
     private static final String FOLLOW_UP = "(?:recheck|checks?|review|reassess|monitor(?:ing)?|measure|weigh|record|test(?!\\h++strips?\\b)|follow[ -]?up|f/u|rtc"
             + "|repeat\\h++labs?|testing\\h++(?:blood|glucose|INR)"
@@ -240,12 +242,16 @@ public class RxUtil {
     private static final String STEP_JOIN = "\\b(?:then|followed by)\\b";
     private static final String SUPPLY = "(?:dispensed?|disp|qty|quantity|supply|mitte)\\b";
     private static final String MEASUREMENT = "(?:BP|INR|SpO2|O2\\h++sats?|temperature|glucose|blood\\h++(?:pressure|glucose|sugars?|work|tests?))\\b";
-    // A separate measurement clause may contain intervening words ("INR is checked twice weekly").
-    // Within a dose, distinguish a scheduled check from a condition such as "if BP high".
+    // Require a check or a rate even after punctuation or "and". A threshold such as
+    // "and BP >100" can introduce further restrictions on the dose.
+    private static final String MEASUREMENT_CHECK = "(?:checks?|readings?|monitoring|testing|in\\h++[0-9]++|at\\h++home"
+            + "|every\\h++(?:morning|evening|night)|(?:(?:is|(?:to|should|must|will)\\h++be)\\h++)?"
+            + "(?:checked|monitored|measured|tested|repeated|drawn|recorded))\\b";
     private static final Pattern MEASUREMENT_SCHEDULE = Pattern.compile(
-            "(?i)(?:[,;.\\r\\n]\\h*+|\\b(?:and|with)\\h++)" + MEASUREMENT
-            + "|\\b" + MEASUREMENT + "(?=\\h++(?:checks?|monitoring|testing|in\\h++[0-9]++)\\b|"
-            + "(?:\\h++[0-9.]++[-–][0-9.]++)?" + EXPLICIT_FREQUENCY.pattern() + ")");
+            "(?i)\\b" + MEASUREMENT + "(?=(?:\\h*+[:,]\\h*+|\\h++)(?:" + MEASUREMENT_CHECK
+            + "|(?:(?<range>[0-9.]++[-–][0-9.]++\\h++)|x\\h*+)?(?<rate>" + FREQUENCY_PHRASE + "|" + OD_ABBREVIATION.pattern() + ")))");
+    private static final Pattern DOSE_INDICATION = Pattern.compile(
+            "(?i)\\b(?:for(?:\\h++(?:high|low))?|to\\h++(?:control|lower|manage|reduce|treat))\\h++\\z");
     private static final Set<String> CONDITION_WORDS = Set.of("if", "when", "unless");
     private static final Pattern MEASUREMENT_CONDITION = Pattern.compile(
             "(?i)\\b(?:(?:if|when|unless)\\h++(?:" + MEASUREMENT + "|(?:high|low)(?:er)?\\b)|" + MEASUREMENT
@@ -256,7 +262,8 @@ public class RxUtil {
     private static final Pattern MONITORING_ASIDE_START = Pattern.compile(
             "(?i)\\(\\h*+(?:" + FOLLOW_UP + "|" + MEASUREMENT + ")");
     // The glucose check is the use of the strip or lancet, even when separated by a comma.
-    private static final String TEST_SUPPLY = "(?i)\\b(strips?|lancets?)\\b\\h*+(?:[,;:–—-]\\h*+)?(?:(?:to|for|and)\\h++)?";
+    private static final String TEST_SUPPLY = "(?i)\\b(strips?|lancets?)\\b\\h*+(?:[,;:–—-]\\h*+)?(?:(?:to|for|and)\\h++)?"
+            + "(?:(?:your|the)\\h++)?(?:(?:fasting|capillary)\\h++)?";
     private static final Pattern TEST_SUPPLY_PREFIX = Pattern.compile(TEST_SUPPLY + "\\z");
     private static final Pattern TEST_SUPPLY_USE = Pattern.compile(
             TEST_SUPPLY + "(?:" + MEASUREMENT + "\\h++)?(?:test(?:ing)?|check(?:ing)?|monitor(?:ing)?|measur(?:e|ing))\\b");
@@ -320,7 +327,6 @@ public class RxUtil {
             "\\d|\\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten)\\b", Pattern.CASE_INSENSITIVE);
     /** The route tokens the parser recognises, each as a whole token ending the text or followed by a space. */
     private static final String[] ROUTE_PATTERNS = {"\\s(?i)PO$", "\\s(?i)SL$", "\\s(?i)IM$", "\\s(?i)SC$", "\\s(?i)PATCH$", "\\s(?i)TOP\\.$", "\\s(?i)INH$", "\\s(?i)SUPP$", "\\s(?i)O\\.D\\.$", "\\s(?i)O\\.S\\.$", "\\s(?i)O\\.U\\.$", "\\s(?i)OD$", "\\s(?i)OS$", "\\s(?i)OU$", "\\s(?i)PO\\s", "\\s(?i)SL\\s", "\\s(?i)IM\\s", "\\s(?i)SC\\s", "\\s(?i)PATCH\\s", "\\s(?i)TOP\\.\\s", "\\s(?i)INH\\s", "\\s(?i)SUPP\\s", "\\s(?i)O\\.D\\.\\s", "\\s(?i)O\\.S\\.\\s", "\\s(?i)O\\.U\\.\\s", "\\s(?i)OD\\s", "\\s(?i)OS\\s", "\\s(?i)OU\\s"};
-    private static final Pattern OD_ABBREVIATION = Pattern.compile("(?i)(?<![\\w.])O\\.?D\\.?(?![\\w.])");
     private static final Pattern OTHER_EYE_ABBREVIATION = Pattern.compile("(?i)(?<![\\w.])O\\.?[SU]\\.?(?![\\w.])");
     private static final Pattern EYE_DIRECTION = Pattern.compile("(?i)\\b(?:eyes?|ophthalmic|ocular|drops?|gtts?|instill)\\b");
     private static final Pattern WRITTEN_EYE = Pattern.compile(
@@ -1632,11 +1638,15 @@ public class RxUtil {
         String before = lowerCase(wordBefore(instructions, measurement.start()));
         if (CONDITION_WORDS.contains(before)) return true;
         String prefix = instructions.substring(0, measurement.start());
+        // Distinguish "if pulse >60 and BP 100-110" from a separate "and INR 2.0-3.0 twice weekly".
+        if ("and".equals(before) && measurement.group("range") != null) {
+            return wordsOf(prefix).stream().anyMatch(CONDITION_WORDS::contains);
+        }
         // A measurement attached to a strip or lancet describes use of that supply.
         if (TEST_SUPPLY_PREFIX.matcher(prefix).find()) return true;
-        // In "take 1 tablet for BP daily", BP is the indication for the dose.
-        return "for".equals(before) && !hasSchedule(prefix)
-                && EXPLICIT_FREQUENCY.matcher(instructions).region(measurement.end(), instructions.length()).lookingAt();
+        // In "for high blood pressure daily" the rate belongs to the dose. In
+        // "for BP monitoring daily" it belongs to the check.
+        return measurement.group("rate") != null && DOSE_INDICATION.matcher(prefix).find() && !hasSchedule(prefix);
     }
 
     private static String dosingClause(String instructions, int start) {
