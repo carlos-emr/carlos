@@ -98,6 +98,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(service, "caseManagementNoteDao", notes);
         ReflectionTestUtils.setField(service, "groupNoteDao", groups);
         ReflectionTestUtils.setField(service, "securityInfoManager", security);
+        when(security.hasPrivilege(user, "_form", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(user, "_eform", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(user, "_billing", "r", "101")).thenReturn(true);
         var roles = mock(io.github.carlos_emr.carlos.services.security.RolesManager.class);
@@ -244,6 +245,8 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         province = "ON";
         when(security.hasPrivilege(user, "_eform", "r", "101")).thenReturn(false);
         when(security.hasPrivilege(user, "_billing", "r", "101")).thenReturn(false);
+        when(security.hasPrivilege(user, "_form", "r", "101")).thenReturn(false);
+        forms.add(null);
         eforms.add(new HashMap<>());
         assertThat(select().getNotes()).isEmpty();
         verify(billing, never()).getInvoicesMeta(PATIENT);
@@ -335,7 +338,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSurfaceAMissingGroupBodyAndRetry_whenTheLinkChangesDuringLoading() {
+    void shouldSkipAMissingGroupBodyAndRetry_whenTheLinkChangesDuringLoading() {
         var facility = new Facility();
         facility.setEnableGroupNotes(true);
         when(user.getCurrentFacility()).thenReturn(facility);
@@ -346,7 +349,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         link.setCreated(TIE);
         when(groups.findLinksByDemographic(PATIENT)).thenReturn(List.of(link));
         when(notes.getNotes(List.of(11L))).thenAnswer(call -> new ArrayList<>(bodies.values()));
-        assertThatThrownBy(this::select).isInstanceOf(RuntimeException.class);
+        assertThat(select().getNotes()).isEmpty();
         var restored = addLocal(11, "restored-group", TIE, PROVIDER, 1);
         metadata.clear();
         restored.setDemographic_no("707");
@@ -403,4 +406,29 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         verify(issues, never()).getNoteIssues(org.mockito.ArgumentMatchers.anyInt());
     }
 
+
+    @Test
+    void shouldBoundGroupQueriesBeforePaginationWhenLinksSpanMultipleBatches() {
+        var facility = new Facility();
+        facility.setEnableGroupNotes(true);
+        when(user.getCurrentFacility()).thenReturn(facility);
+        var links = new ArrayList<GroupNoteLink>();
+        for (int id = 1; id <= 501; id++) {
+            var link = new GroupNoteLink();
+            link.setNoteId(id);
+            link.setDemographicNo(PATIENT);
+            link.setActive(true);
+            link.setCreated(TIE);
+            links.add(link);
+        }
+        when(groups.findLinksByDemographic(PATIENT)).thenReturn(links);
+        var sizes = new ArrayList<Integer>();
+        when(notes.getNotes(anyList())).thenAnswer(call -> {
+            List<Long> keys = call.getArgument(0);
+            sizes.add(keys.size());
+            return new ArrayList<CaseManagementNote>();
+        });
+        assertThat(select().getNotes()).isEmpty();
+        assertThat(sizes).containsExactly(500, 1);
+    }
 }

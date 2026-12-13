@@ -101,12 +101,6 @@ public class CaseManagementView2Action extends ActionSupport {
     private static final Integer MAX_INVOICES = 20;
     private static Logger logger = MiscUtils.getLogger();
 
-    private static final Map<String, String> CPP_SECTION_PRIVILEGES = Map.of(
-            "omeds", "_newCasemgmt.otherMeds",
-            "riskfactors", "_newCasemgmt.riskFactors",
-            "famhistory", "_newCasemgmt.familyHistory",
-            "medhistory", "_newCasemgmt.medicalHistory");
-
     /** Valid tab names for whitelist validation (CWE-501). */
     private static final Set<String> VALID_TABS = Set.of(CaseManagementViewFormBean.tabs);
 
@@ -1324,12 +1318,8 @@ public class CaseManagementView2Action extends ActionSupport {
      */
     public static boolean canReadIssueCode(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
                                            String demoNo, String code) {
-        String sectionPrivilege = CPP_SECTION_PRIVILEGES.get(OscarRoleObjectPrivilege.asciiLowerCase(code));
-        boolean issueAllowed = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
-                securityInfoManager, loggedInInfo, "_casemgmt.notes", "_" + code,
-                SecurityInfoManager.READ, demoNo);
-        return issueAllowed && (sectionPrivilege == null
-                || securityInfoManager.hasPrivilege(loggedInInfo, sectionPrivilege, SecurityInfoManager.READ, demoNo));
+        return io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess.canReadIssueCode(
+                securityInfoManager, loggedInInfo, demoNo, code);
     }
 
     private String resolveLiveRoleCsv(LoggedInInfo loggedInInfo) {

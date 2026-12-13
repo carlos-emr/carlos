@@ -179,6 +179,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
     void shouldStillServeValidLongTermMedicationRequests_whenPatientIsAuthorized() {
         request.setParameter("method", "fetchLongTermMedications");
         request.setParameter("demographicNo", "101");
+        when(notes.isClientInProgramDomain("999998", "101")).thenReturn(true);
         when(prescriptions.getLongTermDrugs(login, 101)).thenReturn(List.of());
         assertThat(new ConsultationClinicalData2Action().execute()).isNull();
         verify(prescriptions).getLongTermDrugs(login, 101);
@@ -377,5 +378,24 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
             assertThat(capture.messages()).anyMatch(message -> message.toLowerCase().contains("updat"));
             assertPrivateValuesAbsent(capture);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"fetchLongTermMedications", "fetchMedications", "fetchAllergies"})
+    void shouldDenyClinicalSectionsOutsideTheProvidersProgramDomain(String method) {
+        request.setParameter("method", method);
+        request.setParameter("demographicNo", "101");
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,
+                () -> new ConsultationClinicalData2Action().execute());
+        verifyNoInteractions(prescriptions, allergies);
+    }
+
+    @Test
+    void shouldRequireConsultationPrivilegeBeforeReturningAnInvalidPatientError() {
+        request.setParameter("demographicNo", "invalid");
+        when(security.hasPrivilege(login, "_con", "r", (String) null)).thenReturn(false);
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,
+                () -> new ConsultationClinicalData2Action().execute());
+        verifyNoInteractions(prescriptions, allergies, notes);
     }
 }

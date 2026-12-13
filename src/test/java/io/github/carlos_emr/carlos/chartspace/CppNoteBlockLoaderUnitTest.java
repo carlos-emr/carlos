@@ -144,9 +144,11 @@ class CppNoteBlockLoaderUnitTest {
     @ValueSource(strings = {"0", " "})
     @DisplayName("should apply role and facility filtering without an active program")
     void shouldFilter_withoutProgram(String program) {
-        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(note("a")));
+        List<CaseManagementNote> all = List.of(note("visible"), note("denied"));
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(all);
+        when(notes.filterNotes(info, "999998", all, program)).thenReturn(List.of(all.get(0)));
 
-        assertThat(load(program).items()).hasSize(1);
+        assertThat(load(program).items()).extracting(RowBlockDto.Row::title).containsExactly("visible");
         verify(notes).filterNotes(eq(info), eq("999998"), any(), eq(program));
     }
 

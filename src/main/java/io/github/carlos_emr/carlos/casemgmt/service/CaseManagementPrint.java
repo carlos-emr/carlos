@@ -71,7 +71,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
+import io.github.carlos_emr.carlos.casemgmt.util.ExtPrintRegistry;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreator;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
@@ -384,7 +384,7 @@ public class CaseManagementPrint {
                     allCppIds.add(entry.getId());
                     allCppEntries.add(entry);
                 }
-                if (!CaseManagementView2Action.canReadIssueCode(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, demono, issueCode)) {
+                if (!ChartIssueAccess.canReadIssueCode(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, demono, issueCode)) {
                     // The PDF renderer always visits all seven sections, including denied ones.
                     cpp.put(issueCode, new ArrayList<>());
                     notes.removeIf(note -> patientCppEntries.stream().anyMatch(entry -> entry.getId().equals(note.getId())
@@ -425,7 +425,7 @@ public class CaseManagementPrint {
                 List<Issue> issues = caseManagementMgr.getIssueInfoByCode(providerNo, "OMeds");
                 String[] issueIds = getIssueIds(issues); // new String[issues.size()];
                 List<CaseManagementNote> medicationEntries = caseManagementMgr.getNotes(demono, issueIds);
-                if (CaseManagementView2Action.canReadIssueCode(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, demono, "OMeds")) {
+                if (ChartIssueAccess.canReadIssueCode(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, demono, "OMeds")) {
                     othermeds = readableNotes(loggedInInfo, medicationEntries, program).stream()
                             .filter(this::visibleCppEntry).toList();
                 }
@@ -476,12 +476,13 @@ public class CaseManagementPrint {
             }
             printer.printNotes(notes);
 
-            if ("true".equals(request.getParameter("extPrintMeasurements"))) {
-                if (!SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(loggedInInfo, "_measurement", "r", demono)) {
+            for (String beanName : selectedPrintExtensions(request, ExtPrintRegistry.getEntries())) {
+                if ("extPrintMeasurements".equals(beanName)
+                        && !SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(loggedInInfo, "_measurement", "r", demono)) {
                     throw new NoteAccessDeniedException();
                 }
-                ExtPrint measurements = (ExtPrint) SpringUtils.getBean("extPrintMeasurements");
-                measurements.printExt(printer, request);
+                ExtPrint extension = (ExtPrint) SpringUtils.getBean(beanName);
+                extension.printExt(printer, request);
             }
             printer.finish();
 
@@ -885,5 +886,19 @@ public class CaseManagementPrint {
         if (note.getUuid() != null) {
             uuids.add(note.getUuid());
         }
+    }
+
+    /** Only registered, name-matched extension beans and the built-in measurements section can run. */
+    static Set<String> selectedPrintExtensions(HttpServletRequest request, Map<String, String> registered) {
+        Set<String> selected = new LinkedHashSet<>();
+        if ("true".equals(request.getParameter("extPrintMeasurements"))) {
+            selected.add("extPrintMeasurements");
+        }
+        registered.forEach((section, beanName) -> {
+            if (("extPrint" + section).equals(beanName) && "true".equals(request.getParameter(beanName))) {
+                selected.add(beanName);
+            }
+        });
+        return selected;
     }
 }

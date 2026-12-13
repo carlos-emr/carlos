@@ -349,4 +349,17 @@ class CaseManagementPrintMessengerNotesUnitTest extends CarlosUnitTestBase {
         assertThat(printed.cpp().get("OMeds")).isNotNull().isEmpty();
         assertThat(printed.cpp().get("SocHistory")).contains(cppShown);
     }
+
+    @Test
+    void shouldOnlyRunRequestedRegisteredExtensionsAndTheBuiltInSectionOnce() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("extPrintMeasurements", "true");
+        request.setParameter("extPrintExample", "true");
+        request.setParameter("extPrintUnregistered", "true");
+        request.setParameter("extPrintAlias", "true");
+        var registered = java.util.Map.of("Measurements", "extPrintMeasurements", "Example", "extPrintExample",
+                "Alias", "otherBean", "Omitted", "extPrintOmitted");
+        assertThat(CaseManagementPrint.selectedPrintExtensions(request, registered))
+                .containsExactly("extPrintMeasurements", "extPrintExample");
+    }
 }

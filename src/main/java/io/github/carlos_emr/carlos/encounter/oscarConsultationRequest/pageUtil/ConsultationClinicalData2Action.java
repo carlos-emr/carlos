@@ -78,6 +78,10 @@ public class ConsultationClinicalData2Action extends ActionSupport {
     private void requireChart(LoggedInInfo login, String patient) {
         PatientRecordAccess.require(securityInfoManager, login, patient, "_eChart", "r");
         PatientRecordAccess.require(securityInfoManager, login, patient, "_casemgmt.notes", "r");
+        requireProgram(login, patient);
+    }
+
+    private void requireProgram(LoggedInInfo login, String patient) {
         String provider = login.getLoggedInProviderNo();
         if (!caseManagementManager.isClientInProgramDomain(provider, patient)
                 && !caseManagementManager.isClientReferredInProgramDomain(provider, patient)) {
@@ -102,6 +106,9 @@ public class ConsultationClinicalData2Action extends ActionSupport {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographicNo"));
         if (patient == null) {
+            if (login == null || !securityInfoManager.hasPrivilege(login, "_con", "r", (String) null)) {
+                throw new SecurityException("missing required sec object (_con)");
+            }
             logger.warn("Invalid consultation patient identifier");
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return null;
@@ -127,6 +134,7 @@ public class ConsultationClinicalData2Action extends ActionSupport {
         String demographicNo = request.getParameter("demographicNo");
 
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_rx", "r");
+        requireProgram(loggedInInfo, demographicNo);
         List<Drug> medications = prescriptionManager.getActiveMedications(loggedInInfo, demographicNo);
 
         if (medications != null) {
@@ -153,6 +161,7 @@ public class ConsultationClinicalData2Action extends ActionSupport {
             return null;
         }
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_rx", "r");
+        requireProgram(loggedInInfo, demographicNo);
         List<Drug> medications = prescriptionManager.getLongTermDrugs(loggedInInfo, demoId);
 
         if (medications != null) {
@@ -170,6 +179,7 @@ public class ConsultationClinicalData2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo = request.getParameter("demographicNo");
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_allergy", "r");
+        requireProgram(loggedInInfo, demographicNo);
 
         if (demographicNo == null || demographicNo.isBlank()) {
             logger.warn("fetchAllergies called without demographicNo");

@@ -189,7 +189,8 @@ public class DefaultNoteService implements NoteService {
         logger.debug("FETCHED " + eForms.size() + " EFORMS META IN " + (System.currentTimeMillis() - intTime) + "ms");
         intTime = System.currentTimeMillis();
 
-        ArrayList<PatientForm> allPatientForms = EctFormData.getGroupedPatientFormsFromAllTables(demographicId);
+        ArrayList<PatientForm> allPatientForms = securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", demoNo)
+                ? EctFormData.getGroupedPatientFormsFromAllTables(demographicId) : new ArrayList<>();
         for (PatientForm patientForm : allPatientForms) {
             EChartNoteEntry e = new EChartNoteEntry();
             e.setId(new String[]{patientForm.getFormName(), patientForm.getFormId()});
@@ -477,19 +478,27 @@ public class DefaultNoteService implements NoteService {
         if (activeRoles == null || activeRoles.isEmpty()) {
             return Map.of();
         }
-        List<CaseManagementNote> linked = caseManagementNoteDao.getNotes(ids);
-        if (linked.size() != ids.size() || linked.stream().anyMatch(java.util.Objects::isNull)) {
-            throw new IllegalStateException("Group note selection changed during loading");
-        }
         Map<Long, CaseManagementNote> visible = new HashMap<>();
-        for (CaseManagementNote note : caseManagementManager.filterNotes(login, login.getLoggedInProviderNo(), linked, program)) {
-            if (note.getReporter_caisi_role() == null) {
+        int batchSize = 500;
+        for (int start = 0; start < ids.size(); start += batchSize) {
+            List<Long> batch = ids.subList(start, Math.min(start + batchSize, ids.size()));
+            Set<Long> expected = new HashSet<>(batch);
+            // A note removed since the link query simply drops out before pagination.
+            List<CaseManagementNote> linked = caseManagementNoteDao.getNotes(batch).stream()
+                    .filter(note -> note != null && expected.contains(note.getId()))
+                    .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+            if (linked.isEmpty()) {
                 continue;
             }
-            var reporter = rolesManager.getRole(note.getReporter_caisi_role());
-            if (reporter != null && reporter.getRoleName() != null && activeRoles.stream()
-                    .anyMatch(role -> role.getActive() && reporter.getRoleName().equals(role.getRoleName()))) {
-                visible.put(note.getId(), note);
+            for (CaseManagementNote note : caseManagementManager.filterNotes(login, login.getLoggedInProviderNo(), linked, program)) {
+                if (note.getReporter_caisi_role() == null) {
+                    continue;
+                }
+                var reporter = rolesManager.getRole(note.getReporter_caisi_role());
+                if (reporter != null && reporter.getRoleName() != null && activeRoles.stream()
+                        .anyMatch(role -> role.getActive() && reporter.getRoleName().equals(role.getRoleName()))) {
+                    visible.put(note.getId(), note);
+                }
             }
         }
         return visible;
