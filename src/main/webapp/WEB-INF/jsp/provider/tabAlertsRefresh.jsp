@@ -51,7 +51,7 @@
 <oscar:agedConsult providerNo="<%=curUser_no%>"><fmt:message key="global.con"/></oscar:agedConsult>
 <%
     }
-    if (!CarlosProperties.getInstance().isTorontoRFQ() && "oscar_scratch".equals(tab)) {
+    if ("oscar_scratch".equals(tab)) {
 %>
 <img src='<oscar:filledScratch providerNo="<%=curUser_no%>"></oscar:filledScratch>' border='0' align="absbottom"
      title="<fmt:message key='ScratchPad.title'/>">

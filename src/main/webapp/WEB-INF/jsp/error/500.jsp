@@ -31,13 +31,18 @@
 
 
 <%@page isErrorPage="true" %>
-<%@include file="/WEB-INF/jsp/layouts/caisi_html_top.jspf" %>
-
-An unexpected system error occurred.<br />
-Please contact support with the date and time of this error.<br />
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>CARLOS EMR - System Error</title>
+</head>
+<body>
+<p>An unexpected system error occurred.<br />
+Please contact support with the date and time of this error.</p>
 
 <input type="button" value="Back" onclick="history.go(-1);"/>
-
-<%@include file="/WEB-INF/jsp/layouts/caisi_html_bottom.jspf" %>
+</body>
+</html>
 
 <%@include file="/WEB-INF/jsp/error/log_error.jspf" %>

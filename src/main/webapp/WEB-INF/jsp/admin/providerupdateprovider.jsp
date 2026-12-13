@@ -315,7 +315,7 @@
                     %>
                 </td>
                 </tr>
-                <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formSpecialty"/>:
                         </td>
@@ -573,7 +573,7 @@
                     <input type="hidden" name="provider_activity" value="">
 
 
-                </caisi:isModuleLoad>
+                
                 <tr>
                     <td align="right"><fmt:message key="admin.provider.formSlpUsername"/>:
                     </td>

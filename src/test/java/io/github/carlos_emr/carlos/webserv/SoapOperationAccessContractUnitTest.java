@@ -57,13 +57,11 @@ class SoapOperationAccessContractUnitTest {
     private static final List<Class<? extends AbstractWs>> IN_SCOPE = List.of(
             LabUploadWs.class, MeasurementWs.class, AllergyWs.class, PreventionWs.class,
             PrescriptionWs.class, DocumentWs.class, ScheduleWs.class, BookingWs.class,
-            ProgramWs.class, FacilityWs.class, ProviderWs.class, DemographicWs.class);
+            ProgramWs.class, ProviderWs.class, DemographicWs.class);
 
     private static final Map<String, String> EXEMPT = Map.of(
             "ProviderWs.getProviders", "AUTH-HIGH-14 directory scope",
-            "ProviderWs.getProviders2", "AUTH-HIGH-14 directory scope",
-            "FacilityWs.getDefaultFacility", "Pending FacilityService role policy",
-            "FacilityWs.getDefaultFacilities", "Pending FacilityService role policy");
+            "ProviderWs.getProviders2", "AUTH-HIGH-14 directory scope");
 
     static Stream<Method> guardedOperations() {
         return IN_SCOPE.stream()

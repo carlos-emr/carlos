@@ -35,9 +35,16 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.dto.ClinicFormDto;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import java.util.EnumMap;
+import java.util.Map;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -51,28 +58,35 @@ public class ClinicManage2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-
     private ClinicDAO clinicDAO = SpringUtils.getBean(ClinicDAO.class);
+    private SystemPreferencesDao systemPreferencesDao = SpringUtils.getBean(SystemPreferencesDao.class);
 
     @Override
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
 
         if ("update".equals(request.getParameter("method"))) {
-            if (!"POST".equals(request.getMethod())) {
+            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
+                throw new SecurityException("missing required sec object (_admin)");
+            }
+            if (!"POST".equalsIgnoreCase(request.getMethod())) {
                 response.setHeader("Allow", "POST");
                 response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                 return NONE;
             }
             return update();
         }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
+            throw new SecurityException("missing required sec object (_admin)");
+        }
         return view();
     }
 
     public String view() {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
+            throw new SecurityException("missing required sec object (_admin)");
+        }
         Clinic clinic = clinicDAO.getClinic();
         String expected = request.getParameter("expectedClinicId");
         if (expected != null && !matchesManagedClinic(clinic, expected)) {
@@ -80,13 +94,20 @@ public class ClinicManage2Action extends ActionSupport {
             return NONE;
         }
 
-        this.setClinic(ClinicFormDto.from(clinic));
+        ClinicFormDto dto = ClinicFormDto.from(clinic);
+        populateClinicSettings(dto);
+        this.setClinic(dto);
         request.setAttribute("clinicForm", clinic);
+        request.setAttribute("clinicSettings", dto);
         return SUCCESS;
     }
 
     public String update() {
-        if (!"POST".equals(request.getMethod())) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
+            throw new SecurityException("missing required sec object (_admin)");
+        }
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
@@ -126,10 +147,47 @@ public class ClinicManage2Action extends ActionSupport {
             entity.setStatus(dto.getStatus());
         }
         phones.save(checked, () -> clinicDAO.save(entity), entity::getId);
-        this.setClinic(ClinicFormDto.from(entity));
+
+        int rxLevel = dto.getRxInteractionWarningLevel();
+        if (rxLevel < 0 || rxLevel > 4) {
+            rxLevel = 0;
+        }
+        Map<CLINIC_SETTINGS_KEYS, String> prefUpdates = new EnumMap<>(CLINIC_SETTINGS_KEYS.class);
+        prefUpdates.put(CLINIC_SETTINGS_KEYS.enable_digital_signatures, String.valueOf(dto.isEnableDigitalSignatures()));
+        prefUpdates.put(CLINIC_SETTINGS_KEYS.rx_interaction_warning_level, String.valueOf(rxLevel));
+        prefUpdates.put(CLINIC_SETTINGS_KEYS.enable_group_notes, String.valueOf(dto.isEnableGroupNotes()));
+        prefUpdates.put(CLINIC_SETTINGS_KEYS.enable_encounter_time, String.valueOf(dto.isEnableEncounterTime()));
+        if (systemPreferencesDao != null) {
+            systemPreferencesDao.upsertPreferences(prefUpdates);
+        }
+
+        LogAction.addLogSynchronous(loggedInInfo, "ClinicManage.update",
+                "enable_digital_signatures=" + dto.isEnableDigitalSignatures()
+                        + ",rx_interaction_warning_level=" + rxLevel
+                        + ",enable_group_notes=" + dto.isEnableGroupNotes()
+                        + ",enable_encounter_time=" + dto.isEnableEncounterTime());
+
+        ClinicFormDto refreshed = ClinicFormDto.from(entity);
+        refreshed.setEnableDigitalSignatures(dto.isEnableDigitalSignatures());
+        refreshed.setRxInteractionWarningLevel(rxLevel);
+        refreshed.setEnableGroupNotes(dto.isEnableGroupNotes());
+        refreshed.setEnableEncounterTime(dto.isEnableEncounterTime());
+        this.setClinic(refreshed);
         request.setAttribute("clinicForm", entity);
+        request.setAttribute("clinicSettings", refreshed);
+        request.setAttribute("saved", Boolean.TRUE);
 
         return SUCCESS;
+    }
+
+    private void populateClinicSettings(ClinicFormDto dto) {
+        if (systemPreferencesDao == null) {
+            return;
+        }
+        dto.setEnableDigitalSignatures(systemPreferencesDao.isReadBooleanPreference(CLINIC_SETTINGS_KEYS.enable_digital_signatures));
+        dto.setRxInteractionWarningLevel(systemPreferencesDao.getReadIntPreference(CLINIC_SETTINGS_KEYS.rx_interaction_warning_level, 0, 0, 4));
+        dto.setEnableGroupNotes(systemPreferencesDao.isReadBooleanPreference(CLINIC_SETTINGS_KEYS.enable_group_notes));
+        dto.setEnableEncounterTime(systemPreferencesDao.isReadBooleanPreference(CLINIC_SETTINGS_KEYS.enable_encounter_time));
     }
 
     private ClinicFormDto clinic = new ClinicFormDto();

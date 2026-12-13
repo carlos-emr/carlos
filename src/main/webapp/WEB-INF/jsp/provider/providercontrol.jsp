@@ -53,14 +53,7 @@
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDict" %>
 
-<caisi:isModuleLoad moduleName="caisi">
-    <%
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (request.getParameter(SessionConstants.CURRENT_PROGRAM_ID) != null) {
-            session.setAttribute(SessionConstants.CURRENT_PROGRAM_ID, request.getParameter(SessionConstants.CURRENT_PROGRAM_ID));
-        }
-    %>
-</caisi:isModuleLoad>
+
 
 <%
     SecurityInfoManager providerControlSecurityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -82,12 +75,6 @@
     if (OscarRoleObjectPrivilege.hasExactActiveRole(
             providerControlSecurityInfoManager, providerControlLoggedInInfo, UserRoleUtils.Roles.er_clerk.name())) {
         response.sendRedirect(request.getContextPath() + "/provider/ViewErClerk");
-        return;
-    }
-
-    if (OscarRoleObjectPrivilege.hasExactActiveRole(
-            providerControlSecurityInfoManager, providerControlLoggedInInfo, "Vaccine Provider")) {
-        response.sendRedirect(request.getContextPath() + "/provider/ViewVaccineProvider");
         return;
     }
 
@@ -142,22 +129,11 @@
         int nowMonth = now.get(Calendar.MONTH) + 1; //be care for the month +-1
         int nowDay = now.get(Calendar.DAY_OF_MONTH);
         CarlosProperties props = CarlosProperties.getInstance();
-        String caisiView = null;
-        caisiView = request.getParameter("GoToCaisiViewFromOscarView");
         boolean viewAll_bool = true;  // false, restore original schedule view on appointment screen
 
         if (props.getProperty("default_schedule_viewall", "").startsWith("false"))
             viewAll_bool = false;
 
-        if (caisiView != null && "true".equals(caisiView)) {
-            if (viewAll_bool) {
-                response.sendRedirect(request.getContextPath() + "/provider/providercontrol?GoToCaisiViewFromOscarView=true&year=" + nowYear + "&month=" + (nowMonth) + "&day=" + (nowDay) + "&view=0&displaymode=day&dboperation=searchappointmentday&viewall=1");
-                return;
-            } else {
-                response.sendRedirect(request.getContextPath() + "/provider/providercontrol?GoToCaisiViewFromOscarView=true&year=" + nowYear + "&month=" + (nowMonth) + "&day=" + (nowDay) + "&view=0&displaymode=day&dboperation=searchappointmentday&viewall=0");
-                return;
-            }
-        }
         if (viewAll_bool) {
 
             response.sendRedirect(request.getContextPath() + "/provider/providercontrol?year=" + nowYear + "&month=" + (nowMonth) + "&day=" + (nowDay) + "&view=0&displaymode=day&dboperation=searchappointmentday&viewall=1" + router);

@@ -37,22 +37,11 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.PMmodule.model.Program;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
-import io.github.carlos_emr.carlos.PMmodule.service.ClientRestrictionManager;
-import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.PMmodule.service.ProgramQueueManager;
-import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
-import io.github.carlos_emr.carlos.PMmodule.service.VacancyTemplateManager;
-import io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action;
 import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingReportCenter2Action;
-import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
-import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -161,82 +150,4 @@ class RoleAuthorizationHardeningUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Nested
-    @DisplayName("ProgramManager2Action exact live admin check")
-    class ProgramManagerListTests {
-
-        private ProgramManager programManager;
-        private FacilityDao facilityDao;
-
-        @BeforeEach
-        void setUpProgramManager() {
-            createAndRegisterMock(ClientRestrictionManager.class);
-            createAndRegisterMock(AdmissionManager.class);
-            programManager = createAndRegisterMock(ProgramManager.class);
-            createAndRegisterMock(ProviderManager.class);
-            createAndRegisterMock(ProgramQueueManager.class);
-            createAndRegisterMock(RolesManager.class);
-            createAndRegisterMock(VacancyTemplateManager.class);
-            createAndRegisterMock(TicklerManager.class);
-            createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.FunctionalCentreDao.class);
-            createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.VacancyTemplateDao.class);
-            createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.CriteriaDao.class);
-            createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.CriteriaTypeOptionDao.class);
-            createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.WaitlistDao.class);
-            createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.VacancyDao.class);
-            createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.VacancyClientMatchDao.class);
-            facilityDao = createAndRegisterMock(FacilityDao.class);
-            when(facilityDao.findAll(null)).thenReturn(List.of());
-            when(programManager.getAllPrograms()).thenReturn(List.of(new Program()));
-            when(programManager.getProgramDomain(PROVIDER_NO)).thenReturn(List.of());
-            when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_pmm"), eq("r"), isNull()))
-                    .thenReturn(true);
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"subadmin", "non_admin", "clinic_administrator", "receptionist"})
-        @DisplayName("should scope program list to provider domain when role only contains admin as substring")
-        void shouldScopeToProviderDomain_whenRoleIsNotExactAdmin(String customRole) {
-            request.getSession().setAttribute("userrole", "admin");
-            when(securityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(role(customRole)));
-
-            ProgramManager2Action action = new ProgramManager2Action();
-            String result = action.list();
-
-            assertThat(result).isEqualTo("list");
-            verify(programManager).getProgramDomain(PROVIDER_NO);
-            verify(programManager, never()).getAllPrograms();
-        }
-
-        @Test
-        @DisplayName("should return all programs when provider holds exact active admin role")
-        void shouldReturnAllPrograms_whenProviderHoldsExactActiveAdminRole() {
-            request.getSession().setAttribute("userrole", "doctor");
-            when(securityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(role("admin")));
-
-            ProgramManager2Action action = new ProgramManager2Action();
-            String result = action.list();
-
-            assertThat(result).isEqualTo("list");
-            verify(programManager).getAllPrograms();
-            verify(programManager, never()).getProgramDomain(any());
-        }
-
-        @Test
-        @DisplayName("should fall back to session user when LoggedInInfo has no provider number")
-        void shouldFallbackToSessionUser_whenLoggedInInfoLacksProviderNo() {
-            LoggedInInfo noProviderInfo = new LoggedInInfo();
-            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), noProviderInfo);
-            when(securityInfoManager.hasPrivilege(eq(noProviderInfo), eq("_pmm"), eq("r"), isNull()))
-                    .thenReturn(true);
-            when(securityInfoManager.getRoles(noProviderInfo)).thenReturn(List.of());
-
-            ProgramManager2Action action = new ProgramManager2Action();
-            String result = action.list();
-
-            assertThat(result).isEqualTo("list");
-            verify(programManager).getProgramDomain(PROVIDER_NO);
-            verify(programManager, never()).getAllPrograms();
-        }
-    }
 }

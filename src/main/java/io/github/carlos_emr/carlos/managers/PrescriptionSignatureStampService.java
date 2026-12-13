@@ -25,7 +25,6 @@ import java.util.Objects;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
@@ -201,9 +200,11 @@ public class PrescriptionSignatureStampService {
         if (!CarlosProperties.getInstance().isRxSignatureEnabled()) {
             return null;
         }
-        Facility facility = loggedInInfo.getCurrentFacility();
-        if (facility == null || !facility.isEnableDigitalSignatures()) {
-            MiscUtils.getLogger().debug("Rx stamp not applied: facility digital signatures unavailable");
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        if (prefs == null || !prefs.isReadBooleanPreference(
+                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)) {
+            MiscUtils.getLogger().debug("Rx stamp not applied: clinic digital signatures unavailable");
             return null;
         }
         if (!Objects.equals(loggedInInfo.getLoggedInProviderNo(), providerNo)) {

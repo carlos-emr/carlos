@@ -31,11 +31,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.PMmodule.web.CreateAnonymousClientAction;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
-import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -47,7 +44,6 @@ public class GroupNoteAction {
     private static Logger logger = MiscUtils.getLogger();
 
     private static GroupNoteDao groupNoteDao = (GroupNoteDao) SpringUtils.getBean(GroupNoteDao.class);
-    private static DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
 
     public static int saveGroupNote(LoggedInInfo loggedInInfo, CaseManagementEntryFormBean cform, String programId) {
         return saveGroupNote(loggedInInfo, cform, programId, membersForSave(cform.getNoteId()));
@@ -70,35 +66,14 @@ public class GroupNoteAction {
         logger.info("saving group note");
 
         String ids[] = cform.getGroupNoteClientIds();
-        int totalAnonymous = cform.getGroupNoteTotalAnonymous();
 
-        //logger.info("group note will have " + ids.length + " clients, and " + totalAnonymous + " anonymous clients");
-
-
-        if (currentMembers.size() > 0) {
+        if (!currentMembers.isEmpty()) {
             for (ExistingMember member : currentMembers) {
                 GroupNoteLink link = member.link();
-                if (link.isAnonymous()) {
-                    Demographic d = demographicDao.getDemographic(String.valueOf(link.getDemographicNo()));
-                    if (d != null) {
-                        d.setPatientStatus("DL");
-                    }
-                }
                 link.setActive(false);
                 groupNoteDao.merge(link);
             }
         }
-
-
-        List<Demographic> anonymousClients = new ArrayList<Demographic>();
-
-        //create anonymous clients
-        for (int x = 0; x < totalAnonymous; x++) {
-            Demographic d = CreateAnonymousClientAction.generateAnonymousClient(loggedInInfo.getLoggedInProviderNo());
-            anonymousClients.add(d);
-        }
-
-        logger.info("created anonymous clients");
 
         //save links
         if (ids != null) {
@@ -109,15 +84,6 @@ public class GroupNoteAction {
                 link.setActive(true);
                 groupNoteDao.persist(link);
             }
-        }
-
-        for (Demographic d : anonymousClients) {
-            GroupNoteLink link = new GroupNoteLink();
-            link.setNoteId(Integer.valueOf(cform.getNoteId()));
-            link.setDemographicNo(d.getDemographicNo());
-            link.setAnonymous(true);
-            link.setActive(true);
-            groupNoteDao.persist(link);
         }
 
         logger.info("links saved");

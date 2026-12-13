@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
-import io.github.carlos_emr.carlos.managers.FacilityManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
@@ -546,24 +545,6 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(programManager);
     }
 
-    @Test
-    @DisplayName("facility listing stops before loading when admin read is missing")
-    void shouldStopFacilityListing_whenAdminReadIsMissing() {
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        FacilityManager facilityManager = mock(FacilityManager.class);
-        LoggedInInfo loggedInInfo = loggedInInfo("101");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(false);
-
-        TestFacilityWs service = new TestFacilityWs(loggedInInfo, securityInfoManager);
-        ReflectionTestUtils.setField(service, "facilityManager", facilityManager);
-
-        assertThatThrownBy(() -> service.getAllFacilities(Boolean.TRUE))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin)");
-
-        verifyNoInteractions(facilityManager);
-    }
-
     /**
      * Everything else here overrides {@code getSecurityInfoManager()}, which leaves the real
      * SpringUtils-backed resolution path untested. This drives it through the registry instead.
@@ -1020,23 +1001,4 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private static class TestFacilityWs extends FacilityWs {
-        private final LoggedInInfo loggedInInfo;
-        private final SecurityInfoManager securityInfoManager;
-
-        private TestFacilityWs(LoggedInInfo loggedInInfo, SecurityInfoManager securityInfoManager) {
-            this.loggedInInfo = loggedInInfo;
-            this.securityInfoManager = securityInfoManager;
-        }
-
-        @Override
-        protected LoggedInInfo getLoggedInInfo() {
-            return loggedInInfo;
-        }
-
-        @Override
-        protected SecurityInfoManager getSecurityInfoManager() {
-            return securityInfoManager;
-        }
-    }
 }

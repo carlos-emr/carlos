@@ -304,7 +304,6 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
         Admission storedAdmission = new Admission();
         storedAdmission.setTeamId(83);
         when(admissions.getAdmission("8", 1)).thenReturn(storedAdmission);
-        when(programs.hasAccessBasedOnCurrentFacility(any(), eq(8))).thenReturn(true);
         target.setProgramManager(programs);
         ProgramProviderDAO memberships = mock(ProgramProviderDAO.class);
         when(memberships.getProgramProviderByProviderProgramId("999998", 7L)).thenReturn(List.of(originMembership));

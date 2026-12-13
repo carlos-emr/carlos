@@ -177,9 +177,8 @@
     }
 
     String providerNo = loggedInInfo.getLoggedInProviderNo();
-    Facility facility = loggedInInfo.getCurrentFacility();
 
-    List<Program> programs = programManager.getActiveProgramByFacility(providerNo, facility.getId());
+    List<Program> programs = programManager.getActiveProgramByFacility(providerNo, io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId());
 
     LookupListManager lookupListManager = SpringUtils.getBean(LookupListManager.class);
     LookupList reasonCodes = lookupListManager.findLookupListByName(loggedInInfo, "reasonCode");
@@ -203,11 +202,6 @@
 
     AppointmentStatusMgr apptStatusMgr = new AppointmentStatusMgrImpl();
     List<AppointmentStatus> allStatus = apptStatusMgr.getAllActiveStatus();
-
-    String useProgramLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
-    String moduleNames = CarlosProperties.getInstance().getProperty("ModuleNames");
-    boolean caisiEnabled = moduleNames != null && org.apache.commons.lang3.StringUtils.containsIgnoreCase(moduleNames, "Caisi");
-    boolean locationEnabled = caisiEnabled && (useProgramLocation != null && useProgramLocation.equals("true"));
 
     CaseManagementManager caseManagementManager = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
 
@@ -1185,28 +1179,10 @@
                         </select>
                         <% } else {
                             isSiteSelected = true;
-                            if (locationEnabled) {
                         %>
-		<label for="locationProgram" class="visually-hidden"><fmt:message key="Appointment.formLocation"/></label>
-		<select name="location" id="locationProgram" class="form-select">
-                            <%
-                                String location = SafeEncode.forJava(bFirstDisp ? (appt.getLocation()) : (request.getParameter("location") != null ? request.getParameter("location") : ""));
-                                if (programs != null && !programs.isEmpty()) {
-                                    for (Program program : programs) {
-                                        String description = StringUtils.isBlank(program.getLocation()) ? program.getName() : program.getLocation();
-                            %>
-                            <option value="<%=program.getId()%>" <%=(program.getId().toString().equals(location) ? "selected='selected'" : "") %>><carlos:encode value='<%= description %>' context="html"/>
-                            </option>
-
-                            <% }
-                            }
-                            %>
-                        </select>
-                        <% } else { %>
 		        <label for="locationText" class="visually-hidden"><fmt:message key="Appointment.formLocation"/></label>
 		        <input type="text" class="form-control" name="location" id="locationText"
                        value="<carlos:encode value='<%= bFirstDisp?appt.getLocation():(request.getParameter("location") != null ? request.getParameter("location") : "") %>' context="htmlAttribute"/>" >
-                        <% } %>
                         <% } %>
                     </td>
                 </tr>

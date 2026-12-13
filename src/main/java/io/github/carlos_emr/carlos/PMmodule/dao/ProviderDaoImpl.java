@@ -53,10 +53,7 @@ import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.commn.dao.ProviderFacilityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.ProviderFacility;
-import io.github.carlos_emr.carlos.commn.model.ProviderFacilityPK;
 import io.github.carlos_emr.carlos.config.CacheConfig;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 import io.github.carlos_emr.carlos.provider.dto.ProviderSummaryDTO;
@@ -486,54 +483,6 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
         return results;
     }
 
-
-    @Override
-    public void addProviderToFacility(String provider_no, int facilityId) {
-        try {
-            ProviderFacility pf = new ProviderFacility();
-            pf.setId(new ProviderFacilityPK());
-            pf.getId().setProviderNo(provider_no);
-            pf.getId().setFacilityId(facilityId);
-            ProviderFacilityDao pfDao = SpringUtils.getBean(ProviderFacilityDao.class);
-            pfDao.persist(pf);
-        } catch (RuntimeException e) {
-            // chances are it's a duplicate unique entry exception so it's safe
-            // to ignore.
-            // this is still unexpected because duplicate calls shouldn't be
-            // made
-            log.warn("Unexpected exception occurred.", e);
-        }
-    }
-
-    @Override
-    public void removeProviderFromFacility(String provider_no,
-                                           int facilityId) {
-        ProviderFacilityDao dao = SpringUtils.getBean(ProviderFacilityDao.class);
-        for (ProviderFacility p : dao.findByProviderNoAndFacilityId(provider_no, facilityId)) {
-            dao.remove(p.getId());
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<Integer> getFacilityIds(String provider_no) {
-        Query query = entityManager().createNativeQuery(
-                "SELECT facility_id FROM provider_facility, Facility WHERE Facility.id = provider_facility.facility_id AND Facility.disabled = 0 AND provider_no = :providerNo");
-        query.setParameter("providerNo", provider_no);
-        return (List<Integer>) query.getResultList();
-    }
-
-    @SuppressWarnings("unchecked")
-    @Override
-    /**
-     * Retrieves a list of provider IDs associated with the specified facility ID.
-     */
-    public List<String> getProviderIds(int facilityId) {
-        Query query = entityManager().createNativeQuery(
-                "SELECT provider_no FROM provider_facility WHERE facility_id = :facilityId");
-        query.setParameter("facilityId", facilityId);
-        return (List<String>) query.getResultList();
-    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),

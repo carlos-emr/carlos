@@ -1,0 +1,533 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.programs.service;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
+import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramReferralDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramStaffDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
+import io.github.carlos_emr.carlos.commn.model.ClinicalProgramReferral;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Tickler;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.TicklerManager;
+import io.github.carlos_emr.carlos.programs.dto.PatientProgramSummary;
+import io.github.carlos_emr.carlos.programs.dto.ProgramReferralFormDto;
+import io.github.carlos_emr.carlos.programs.dto.ProgramReportRowDto;
+import io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action;
+import io.github.carlos_emr.carlos.programs.web.ProgramReferral2Action;
+import io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Unit tests for Clinical Programs &amp; Waitlist domain rules, security boundaries,
+ * confidentiality masking, small-cell suppression, CSV formula escaping, and HTTP 405 guards.
+ *
+ * @since 2026-12-13
+ */
+@Tag("unit")
+@Tag("security")
+@DisplayName("Clinical Programs and Waitlist service and action contracts")
+class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
+
+    private ClinicalProgramDao programDao;
+    private ClinicalProgramStaffDao staffDao;
+    private ClinicalProgramReferralDao referralDao;
+    private DemographicDao demographicDao;
+    private DemographicMergedDao demographicMergedDao;
+    private ProviderDao providerDao;
+    private ProviderSiteDao providerSiteDao;
+    private ProviderDataDao providerDataDao;
+    private SiteDao siteDao;
+    private SecurityInfoManager securityInfoManager;
+    private TicklerManager ticklerManager;
+    private ProgramAccessService accessService;
+    private ProgramReferralManagerImpl referralManager;
+    private ClinicalProgramManager clinicalProgramManager;
+    private LoggedInInfo loggedInInfo;
+
+    @BeforeEach
+    void setUp() {
+        programDao = mock(ClinicalProgramDao.class);
+        staffDao = mock(ClinicalProgramStaffDao.class);
+        referralDao = mock(ClinicalProgramReferralDao.class);
+        demographicDao = mock(DemographicDao.class);
+        demographicMergedDao = mock(DemographicMergedDao.class);
+        providerDao = mock(ProviderDao.class);
+        providerSiteDao = mock(ProviderSiteDao.class);
+        providerDataDao = mock(ProviderDataDao.class);
+        siteDao = mock(SiteDao.class);
+        securityInfoManager = mock(SecurityInfoManager.class);
+        ticklerManager = mock(TicklerManager.class);
+        clinicalProgramManager = mock(ClinicalProgramManager.class);
+
+        accessService = new ProgramAccessService(
+                securityInfoManager, providerSiteDao, providerDataDao, siteDao, staffDao);
+        referralManager = new ProgramReferralManagerImpl(
+                programDao, staffDao, referralDao, demographicDao, demographicMergedDao,
+                providerDao, securityInfoManager, ticklerManager, accessService);
+
+        registerMock(ProgramReferralManager.class, referralManager);
+        registerMock(ClinicalProgramManager.class, clinicalProgramManager);
+        registerMock(ProviderDao.class, providerDao);
+        registerMock(SiteDao.class, siteDao);
+
+        Provider provider = new Provider();
+        provider.setProviderNo("999998");
+        loggedInInfo = new LoggedInInfo();
+        loggedInInfo.setLoggedInProvider(provider);
+
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_program", "r", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_program", "w", null)).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(eq(loggedInInfo), any())).thenReturn(true);
+    }
+
+    @Nested
+    @DisplayName("Referral creation and confidentiality")
+    class ReferralCreationTests {
+
+        @Test
+        @DisplayName("should strictly disable Tickler creation for confidential programs even when requested")
+        void shouldNeverCreateTickler_forConfidentialProgram() {
+            ClinicalProgram confidential = activeProgram(10, "Confidential Counselling", true, true);
+            Demographic demo = patient(100, "999998");
+            when(demographicDao.getDemographicById(100)).thenReturn(demo);
+            when(programDao.find(Integer.valueOf(10))).thenReturn(confidential);
+            when(referralDao.findActiveByProgramAndDemographic(10, 100)).thenReturn(null);
+            when(referralDao.countEnrolledByProgram(10)).thenReturn(0L);
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", null)).thenReturn(true);
+
+            ProgramReferralFormDto form = new ProgramReferralFormDto();
+            form.setDemographicNo(100);
+            form.setProgramId(10);
+            form.setPriority(ClinicalProgramReferral.PRIORITY_URGENT);
+            form.setReason("Private clinical reason");
+            form.setCreateTickler(true);
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+
+                ClinicalProgramReferral created = referralManager.referPatient(loggedInInfo, form);
+
+                assertThat(created.getStatus()).isEqualTo(ClinicalProgramReferral.STATUS_WAITLISTED);
+                assertThat(created.getTicklerId()).isNull();
+                verify(ticklerManager, never()).addTickler(any(), any());
+
+                ArgumentCaptor<String> auditCaptor = ArgumentCaptor.forClass(String.class);
+                logActionMock.verify(() -> LogAction.addLogSynchronous(
+                        eq(loggedInInfo), eq("ClinicalProgramReferral.create"), auditCaptor.capture()));
+                assertThat(auditCaptor.getValue())
+                        .contains("programId=10")
+                        .doesNotContain("Private clinical reason");
+            }
+        }
+
+        @Test
+        @DisplayName("should create non-PHI Tickler for non-confidential program when _tickler write is granted")
+        void shouldCreateNonPhiTickler_forStandardProgram() {
+            ClinicalProgram standard = activeProgram(11, "Diabetes Education", true, false);
+            Demographic demo = patient(101, "999998");
+            when(demographicDao.getDemographicById(101)).thenReturn(demo);
+            when(programDao.find(Integer.valueOf(11))).thenReturn(standard);
+            when(referralDao.findActiveByProgramAndDemographic(11, 101)).thenReturn(null);
+            when(referralDao.countEnrolledByProgram(11)).thenReturn(0L);
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", null)).thenReturn(true);
+            when(ticklerManager.addTickler(eq(loggedInInfo), any(Tickler.class))).thenAnswer(inv -> {
+                Tickler t = inv.getArgument(1);
+                t.setId(501);
+                return true;
+            });
+
+            ProgramReferralFormDto form = new ProgramReferralFormDto();
+            form.setDemographicNo(101);
+            form.setProgramId(11);
+            form.setReason("A1c 9.2 - sensitive reason");
+            form.setCreateTickler(true);
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+
+                ClinicalProgramReferral created = referralManager.referPatient(loggedInInfo, form);
+
+                assertThat(created.getTicklerId()).isEqualTo(501);
+                ArgumentCaptor<Tickler> ticklerCaptor = ArgumentCaptor.forClass(Tickler.class);
+                verify(ticklerManager).addTickler(eq(loggedInInfo), ticklerCaptor.capture());
+                assertThat(ticklerCaptor.getValue().getMessage())
+                        .contains("Diabetes Education")
+                        .doesNotContain("A1c 9.2");
+            }
+        }
+
+        @Test
+        @DisplayName("should directly enroll patient when program has waitlist disabled")
+        void shouldDirectEnroll_whenWaitlistDisabled() {
+            ClinicalProgram direct = activeProgram(12, "Drop-In Clinic", false, false);
+            Demographic demo = patient(102, "999998");
+            when(demographicDao.getDemographicById(102)).thenReturn(demo);
+            when(programDao.find(Integer.valueOf(12))).thenReturn(direct);
+            when(referralDao.findActiveByProgramAndDemographic(12, 102)).thenReturn(null);
+            when(referralDao.countEnrolledByProgram(12)).thenReturn(0L);
+
+            ProgramReferralFormDto form = new ProgramReferralFormDto();
+            form.setDemographicNo(102);
+            form.setProgramId(12);
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+
+                ClinicalProgramReferral created = referralManager.referPatient(loggedInInfo, form);
+
+                assertThat(created.getStatus()).isEqualTo(ClinicalProgramReferral.STATUS_ENROLLED);
+                assertThat(created.getEnrolledAt()).isNotNull();
+            }
+        }
+
+        @Test
+        @DisplayName("should refuse referral when patient record is locked out")
+        void shouldRefuseReferral_whenPatientLockedOut() {
+            Demographic demo = patient(103, "999998");
+            when(demographicDao.getDemographicById(103)).thenReturn(demo);
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 103)).thenReturn(false);
+
+            ProgramReferralFormDto form = new ProgramReferralFormDto();
+            form.setDemographicNo(103);
+            form.setProgramId(11);
+
+            assertThatThrownBy(() -> referralManager.referPatient(loggedInInfo, form))
+                    .isInstanceOf(SecurityException.class);
+        }
+
+        @Test
+        @DisplayName("should fail closed when site-restricted provider has zero assigned sites")
+        void shouldFailClosed_whenSiteRestrictedProviderHasNoAssignedSites() {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+            when(providerSiteDao.findByProviderNo("999998")).thenReturn(Collections.emptyList());
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
+
+                assertThat(referralManager.getAvailableProgramsForReferral(loggedInInfo)).isEmpty();
+                assertThat(referralManager.countPendingWaitlistForProvider(loggedInInfo)).isZero();
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("State transitions and wait-time math")
+    class StateTransitionTests {
+
+        @Test
+        @DisplayName("should block enroll on deactivated program while allowing complete and withdraw")
+        void shouldBlockEnrollAndAllowClosure_whenProgramDeactivated() {
+            ClinicalProgram deactivated = activeProgram(20, "Archived Program", true, false);
+            deactivated.setActive(false);
+
+            ClinicalProgramReferral waitlisted = new ClinicalProgramReferral();
+            waitlisted.setId(200);
+            waitlisted.setProgramId(20);
+            waitlisted.setDemographicNo(100);
+            waitlisted.setStatus(ClinicalProgramReferral.STATUS_WAITLISTED);
+            waitlisted.setActiveKey(ClinicalProgramReferral.ACTIVE_KEY_ACTIVE);
+
+            ClinicalProgramReferral enrolled = new ClinicalProgramReferral();
+            enrolled.setId(201);
+            enrolled.setProgramId(20);
+            enrolled.setDemographicNo(100);
+            enrolled.setStatus(ClinicalProgramReferral.STATUS_ENROLLED);
+            enrolled.setActiveKey(ClinicalProgramReferral.ACTIVE_KEY_ACTIVE);
+
+            when(programDao.find(Integer.valueOf(20))).thenReturn(deactivated);
+            when(referralDao.find(Integer.valueOf(200))).thenReturn(waitlisted);
+            when(referralDao.find(Integer.valueOf(201))).thenReturn(enrolled);
+            when(demographicDao.getDemographicById(100)).thenReturn(patient(100, "999998"));
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+
+                assertThatThrownBy(() -> referralManager.transitionReferral(loggedInInfo, 200, "enroll", false, null))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("deactivated");
+
+                ClinicalProgramReferral completed = referralManager.transitionReferral(
+                        loggedInInfo, 201, "complete", false, "Finished course");
+                assertThat(completed.getStatus()).isEqualTo(ClinicalProgramReferral.STATUS_COMPLETED);
+                assertThat(completed.getActiveKey()).isNull();
+
+                ClinicalProgramReferral withdrawn = referralManager.transitionReferral(
+                        loggedInInfo, 200, "withdraw", false, "Patient moved");
+                assertThat(withdrawn.getStatus()).isEqualTo(ClinicalProgramReferral.STATUS_WITHDRAWN);
+                assertThat(withdrawn.getActiveKey()).isNull();
+            }
+        }
+
+        @Test
+        @DisplayName("should exclude accumulated and ongoing ON_HOLD time from net wait days")
+        void shouldExcludeHoldDuration_whenComputingWaitDays() {
+            long dayMs = 86_400_000L;
+            Date referredAt = new Date(1_700_000_000_000L);
+            Date holdStartedAt = new Date(referredAt.getTime() + 6 * dayMs);
+            Date now = new Date(referredAt.getTime() + 10 * dayMs);
+
+            ClinicalProgramReferral ref = new ClinicalProgramReferral();
+            ref.setReferredAt(referredAt);
+            ref.setStatus(ClinicalProgramReferral.STATUS_ON_HOLD);
+            ref.setHoldTotalSeconds(2L * 86_400L); // 2 prior hold days
+            ref.setHoldStartedAt(holdStartedAt);  // 4 ongoing hold days
+
+            // 10 elapsed days - 2 prior hold days - 4 ongoing hold days = 4 net wait days
+            assertThat(ProgramReferralManagerImpl.computeWaitDays(ref, now)).isEqualTo(4L);
+        }
+
+        @Test
+        @DisplayName("should reject illegal transitions such as completing a waitlisted referral")
+        void shouldRejectIllegalTransition_whenCompletingWaitlistedReferral() {
+            ClinicalProgram prog = activeProgram(21, "Active Program", true, false);
+            ClinicalProgramReferral waitlisted = new ClinicalProgramReferral();
+            waitlisted.setId(202);
+            waitlisted.setProgramId(21);
+            waitlisted.setDemographicNo(100);
+            waitlisted.setStatus(ClinicalProgramReferral.STATUS_WAITLISTED);
+
+            when(programDao.find(Integer.valueOf(21))).thenReturn(prog);
+            when(referralDao.find(Integer.valueOf(202))).thenReturn(waitlisted);
+            when(demographicDao.getDemographicById(100)).thenReturn(patient(100, "999998"));
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+
+                assertThatThrownBy(() -> referralManager.transitionReferral(loggedInInfo, 202, "complete", false, null))
+                        .isInstanceOf(IllegalStateException.class);
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("Confidential chart masking, merged charts, small-cell suppression, and CSV escaping")
+    class PrivacyAndReportingTests {
+
+        @Test
+        @DisplayName("should mask confidential program for non-staff and resolve merged demographic cluster")
+        void shouldMaskConfidentialProgramAndIncludeMergedCharts_forPatientSummaries() {
+            Demographic head = patient(500, "999998");
+            when(demographicDao.getDemographicById(500)).thenReturn(head);
+            when(demographicMergedDao.findCurrentByDemographicNo(500)).thenReturn(Collections.emptyList());
+
+            DemographicMerged childLink = new DemographicMerged();
+            childLink.setDemographicNo(501);
+            childLink.setMergedTo(500);
+            childLink.setDeleted(0);
+            when(demographicMergedDao.findCurrentByMergedTo(500)).thenReturn(List.of(childLink));
+
+            ClinicalProgramReferral confRef = new ClinicalProgramReferral();
+            confRef.setId(301);
+            confRef.setProgramId(30);
+            confRef.setDemographicNo(501); // lives on merged child chart
+            confRef.setStatus(ClinicalProgramReferral.STATUS_ENROLLED);
+            confRef.setPriority(ClinicalProgramReferral.PRIORITY_ROUTINE);
+            confRef.setReferredAt(new Date());
+
+            when(referralDao.findByDemographicNos(Set.of(500, 501))).thenReturn(List.of(confRef));
+            ClinicalProgram confProg = activeProgram(30, "Substance Use Support", true, true);
+            when(programDao.findByIds(Set.of(30))).thenReturn(List.of(confProg));
+            when(staffDao.findActiveProgramIdsByProviderNo("999998")).thenReturn(Collections.emptySet());
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+
+                List<PatientProgramSummary> masked = referralManager.getPatientProgramSummaries(loggedInInfo, 500);
+                assertThat(masked).hasSize(1);
+                assertThat(masked.get(0).isMasked()).isTrue();
+                assertThat(masked.get(0).getDisplayName()).isEqualTo(ProgramReferralManager.CONFIDENTIAL_MASKED_LABEL);
+
+                // Active program staff see the real program name
+                when(staffDao.findActiveProgramIdsByProviderNo("999998")).thenReturn(Set.of(30));
+                List<PatientProgramSummary> unmasked = referralManager.getPatientProgramSummaries(loggedInInfo, 500);
+                assertThat(unmasked.get(0).isMasked()).isFalse();
+                assertThat(unmasked.get(0).getDisplayName()).isEqualTo("Substance Use Support");
+            }
+        }
+
+        @Test
+        @DisplayName("should suppress counts below 5 on confidential program reports and neutralize CSV formulas")
+        void shouldSuppressSmallCellsAndEscapeCsvFormulas_onProgramReport() {
+            ClinicalProgram confidential = activeProgram(40, "=SUM(A1:A5) Mental Health", true, true);
+            ClinicalProgram standard = activeProgram(41, "Smoking Cessation", true, false);
+
+            List<ClinicalProgramReferral> refs = new ArrayList<>();
+            Date now = new Date();
+            for (int i = 0; i < 3; i++) {
+                ClinicalProgramReferral r = new ClinicalProgramReferral();
+                r.setProgramId(40);
+                r.setStatus(ClinicalProgramReferral.STATUS_WAITLISTED);
+                r.setReferredAt(now);
+                refs.add(r);
+            }
+            for (int i = 0; i < 2; i++) {
+                ClinicalProgramReferral r = new ClinicalProgramReferral();
+                r.setProgramId(41);
+                r.setStatus(ClinicalProgramReferral.STATUS_ENROLLED);
+                r.setReferredAt(now);
+                r.setEnrolledAt(now);
+                refs.add(r);
+            }
+
+            when(programDao.findAllOrdered()).thenReturn(List.of(confidential, standard));
+            when(referralDao.findForReport(eq(List.of(40, 41)), any(), any())).thenReturn(refs);
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+
+                List<ProgramReportRowDto> report = referralManager.buildReport(loggedInInfo, now, now, null);
+                assertThat(report).hasSize(2);
+
+                ProgramReportRowDto confRow = report.get(0);
+                assertThat(confRow.getTotalReferralsDisplay()).isEqualTo("<5");
+                assertThat(confRow.getWaitlistedDisplay()).isEqualTo("<5");
+                assertThat(confRow.getAvgWaitDaysDisplay()).isEqualTo("<5");
+
+                ProgramReportRowDto stdRow = report.get(1);
+                assertThat(stdRow.getTotalReferralsDisplay()).isEqualTo("2");
+                assertThat(stdRow.getEnrolledDisplay()).isEqualTo("2");
+
+                String csv = referralManager.formatReportCsv(report);
+                assertThat(csv).contains("\"'=SUM(A1:A5) Mental Health\",\"<5\"");
+                assertThat(ProgramReferralManagerImpl.escapeCsvCell("+cmd")).isEqualTo("\"'+cmd\"");
+                assertThat(ProgramReferralManagerImpl.escapeCsvCell("-1+1")).isEqualTo("\"'-1+1\"");
+                assertThat(ProgramReferralManagerImpl.escapeCsvCell("@SUM")).isEqualTo("\"'@SUM\"");
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("Program Struts 7 action HTTP 405 guards")
+    class ProgramActionMethodGuardTests {
+
+        @Test
+        @DisplayName("should reject GET on mutator methods across ProgramAdmin2Action, ProgramReferral2Action, and ProgramWaitlist2Action")
+        void shouldReturn405_whenProgramMutatorsCalledWithGet() throws Exception {
+            for (String method : List.of("save", "activate", "deactivate", "addStaff", "removeStaff")) {
+                MockHttpServletRequest req = new MockHttpServletRequest("GET", "/programs/ProgramAdmin");
+                attachLoggedInInfo(req, loggedInInfo);
+                MockHttpServletResponse resp = new MockHttpServletResponse();
+                try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+                    sac.when(ServletActionContext::getRequest).thenReturn(req);
+                    sac.when(ServletActionContext::getResponse).thenReturn(resp);
+                    ProgramAdmin2Action action = new ProgramAdmin2Action();
+                    action.setMethod(method);
+                    assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                    assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+                }
+            }
+
+            MockHttpServletRequest refReq = new MockHttpServletRequest("GET", "/programs/ProgramReferral");
+            attachLoggedInInfo(refReq, loggedInInfo);
+            MockHttpServletResponse refResp = new MockHttpServletResponse();
+            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+                sac.when(ServletActionContext::getRequest).thenReturn(refReq);
+                sac.when(ServletActionContext::getResponse).thenReturn(refResp);
+                ProgramReferral2Action action = new ProgramReferral2Action();
+                action.setMethod("refer");
+                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(refResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            }
+
+            for (String method : List.of("enroll", "hold", "resume", "complete", "decline", "withdraw")) {
+                MockHttpServletRequest wlReq = new MockHttpServletRequest("GET", "/programs/ProgramWaitlist");
+                attachLoggedInInfo(wlReq, loggedInInfo);
+                MockHttpServletResponse wlResp = new MockHttpServletResponse();
+                try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+                    sac.when(ServletActionContext::getRequest).thenReturn(wlReq);
+                    sac.when(ServletActionContext::getResponse).thenReturn(wlResp);
+                    ProgramWaitlist2Action action = new ProgramWaitlist2Action();
+                    action.setMethod(method);
+                    assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                    assertThat(wlResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+                }
+            }
+        }
+    }
+
+    private static ClinicalProgram activeProgram(int id, String name, boolean waitlistEnabled, boolean confidential) {
+        ClinicalProgram p = new ClinicalProgram();
+        p.setId(id);
+        p.setName(name);
+        p.setActive(true);
+        p.setWaitlistEnabled(waitlistEnabled);
+        p.setConfidential(confidential);
+        return p;
+    }
+
+    private static Demographic patient(int demoNo, String mrp) {
+        Demographic d = new Demographic();
+        d.setDemographicNo(demoNo);
+        d.setFirstName("FAKE");
+        d.setLastName("Patient");
+        d.setProviderNo(mrp);
+        return d;
+    }
+
+    private static void attachLoggedInInfo(MockHttpServletRequest request, LoggedInInfo info) {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute(new LoggedInInfo().getLoggedInInfoKey(), info);
+        request.setSession(session);
+    }
+}

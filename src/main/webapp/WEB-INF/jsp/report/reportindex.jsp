@@ -423,6 +423,21 @@
             </tr>
             <% } %>
             </security:oscarSec>
+            <security:oscarSec roleName="<%=roleName2$%>" objectName="_program,_admin,_admin.programs,_admin.reporting" rights="r" reverse="<%=false%>">
+            <tr>
+                <td style="width: 30px;"><%=j%>
+                    <%j++;%>
+                </td>
+                <td style="width: 10px;"></td>
+                <td style="width: 300px;">
+                  <a href="<%= request.getContextPath() %>/programs/ProgramReport"
+                     onclick="popupPageNew(700, 1000, this.href); return false;">Program Activity &amp; Waitlist Report</a></td>
+                <td></td>
+                <td></td>
+                <td></td>
+                <td></td>
+            </tr>
+            </security:oscarSec>
         </table>
     </form>
     </div>

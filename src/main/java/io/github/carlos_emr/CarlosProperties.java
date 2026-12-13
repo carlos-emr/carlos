@@ -343,10 +343,56 @@ public class CarlosProperties extends Properties {
                         + "The configured program setting was ignored.");
             }
             incoming.setProperty("program", "off");
+            warnAndStripRetiredLegacySettings(incoming);
             putAll(incoming);
             // Bundled resources are not operator-writable configuration files.
             loadedPropertiesFile = propertyFile;
             loadedPropertiesLocation = url;
+        }
+    }
+
+    private static void warnAndStripRetiredLegacySettings(Properties incoming) {
+        String caisi = incoming.getProperty("caisi", "off").strip().toLowerCase(java.util.Locale.ROOT);
+        if (!caisi.isEmpty() && !java.util.Set.of("off", "false", "no").contains(caisi)) {
+            MiscUtils.getLogger().warn("Legacy 'caisi' setting is retired and has been ignored. "
+                    + "Remove 'caisi' from your carlos.properties file.");
+        }
+        incoming.setProperty("caisi", "off");
+
+        String rfq = incoming.getProperty("TORONTO_RFQ", "no").strip().toLowerCase(java.util.Locale.ROOT);
+        if (!rfq.isEmpty() && !java.util.Set.of("off", "false", "no").contains(rfq)) {
+            MiscUtils.getLogger().warn("Legacy 'TORONTO_RFQ' setting is retired and has been ignored. "
+                    + "Remove 'TORONTO_RFQ' from your carlos.properties file.");
+        }
+        incoming.setProperty("TORONTO_RFQ", "no");
+
+        String useProgLoc = incoming.getProperty("useProgramLocation", "false").strip().toLowerCase(java.util.Locale.ROOT);
+        if (!useProgLoc.isEmpty() && !java.util.Set.of("off", "false", "no").contains(useProgLoc)) {
+            MiscUtils.getLogger().warn("Legacy 'useProgramLocation' setting is retired and has been ignored. "
+                    + "Remove 'useProgramLocation' from your carlos.properties file.");
+        }
+        incoming.setProperty("useProgramLocation", "false");
+
+        String moduleNames = incoming.getProperty("ModuleNames");
+        if (moduleNames != null) {
+            java.util.List<String> kept = new java.util.ArrayList<>();
+            boolean hadCaisi = false;
+            for (String token : moduleNames.split(",")) {
+                String trimmed = token.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                if ("caisi".equalsIgnoreCase(trimmed)) {
+                    hadCaisi = true;
+                } else {
+                    kept.add(trimmed);
+                }
+            }
+            if (hadCaisi) {
+                MiscUtils.getLogger().warn("Legacy 'Caisi' entry in 'ModuleNames' is retired and has been ignored. "
+                        + "Remove 'Caisi' from ModuleNames in your carlos.properties file.");
+                incoming.setProperty("ModuleNames", String.join(",", kept));
+            }
         }
     }
 
@@ -539,10 +585,6 @@ public class CarlosProperties extends Properties {
         return ret;
     }
 
-    public boolean isTorontoRFQ() {
-        return isPropertyActive("TORONTO_RFQ");
-    }
-
     public boolean isProviderNoAuto() {
         return isPropertyActive("AUTO_GENERATE_PROVIDER_NO");
     }
@@ -581,10 +623,6 @@ public class CarlosProperties extends Properties {
 
     public boolean isAlbertaBillingRegion() {
         return ("AB".equals(getProperty("billregion")));
-    }
-
-    public boolean isCaisiLoaded() {
-        return isPropertyActive("caisi");
     }
 
     public String getDbType() {

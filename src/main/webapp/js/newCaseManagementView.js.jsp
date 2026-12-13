@@ -331,7 +331,6 @@
                 + '&' + url.substring(query + 1);
     }
 
-    var caisiEnabled = false;
     var requireIssue = true;
     var requireObsDate = true;
     var needToReleaseLock = true;
@@ -1365,11 +1364,23 @@
                 ctx + "/encounter/displayResolvedIssues?hC=" + Colour.resolvedIssues,
                 ctx + "/encounter/displayDecisionSupportAlerts?hC=" + Colour.contacts + "&providerNo=" + providerNo + "&demographicNo=" + demographicNo,
                 ctx + "/encounter/displayEpisodes?hC=" + Colour.episode,
+                ctx + "/encounter/displayPrograms?hC=" + Colour.episode,
                 ctx + "/encounter/displayPregnancies?hC=" + Colour.episode,
                 ctx + "/encounter/displayContacts?hC=" + Colour.contacts
             ];
 
-            var rightNavBarTitles = ["Dx", "FamHistory", "allergies", "Rx", "OMeds", "RiskFactors", "unresolvedIssues", "resolvedIssues", "Guidelines", "episode", "pregnancy", "contacts"];
+            var rightNavBarTitles = ["Dx", "FamHistory", "allergies", "Rx", "OMeds", "RiskFactors", "unresolvedIssues", "resolvedIssues", "Guidelines", "episode", "clinicalPrograms", "pregnancy", "contacts"];
+            try {
+                if (typeof BroadcastChannel !== "undefined" && !window._carlosClinicalProgramsBc) {
+                    var selfNav = this;
+                    window._carlosClinicalProgramsBc = new BroadcastChannel("carlos-clinical-programs");
+                    window._carlosClinicalProgramsBc.onmessage = function (ev) {
+                        if (ev && ev.data && ev.data.type === "referral-updated" && String(ev.data.demographicNo) === String(demographicNo)) {
+                            selfNav.popColumn(ctx + "/encounter/displayPrograms?hC=" + Colour.episode, "clinicalPrograms", "clinicalPrograms", "rightNavBar", selfNav);
+                        }
+                    };
+                }
+            } catch (e) { /* BroadcastChannel optional */ }
 
 
             var navbar = "leftNavBar";
@@ -2436,8 +2447,7 @@ function updateCPPNote() {
         // field names and IDs, so validation and Save can read another note's time.
         var signature = document.getElementById(sig);
         if (signature) {
-            signature.querySelectorAll('input[name="hourOfEncounterTime"], input[name="minuteOfEncounterTime"], '
-                    + 'input[name="hourOfEncTransportationTime"], input[name="minuteOfEncTransportationTime"]').forEach(function (field) {
+            signature.querySelectorAll('input[name="hourOfEncounterTime"], input[name="minuteOfEncounterTime"]').forEach(function (field) {
                 field.parentNode.replaceChild(document.createTextNode(field.value), field);
             });
         }
@@ -3556,57 +3566,23 @@ function updateCPPNote() {
         }
 
 
-        if (caisiEnabled) {
-            if (requireIssue && !issueIsAssigned()) {
-                alert(assignIssueError);
+        if (document.getElementById("hourOfEncounterTime") != null) {
+            if (isNaN(document.getElementById("hourOfEncounterTime").value) ||
+                isNaN(document.getElementById("minuteOfEncounterTime").value)) {
+                alert(encTimeError);
                 return false;
             }
-            /* the observationDate could be the default one as today.
-        if( requireObsDate && $("observationDate").value.length == 0 ) {
-            alert(assignObservationDateError);
-            return false;
-        }
-		*/
-            if ($("encTypeSelect0") != null && $("encTypeSelect0").options[$("encTypeSelect0").selectedIndex].value.length == 0) {
-                alert(assignEncTypeError);
+            if (!isNaN(document.getElementById("minuteOfEncounterTime").value) &&
+                parseInt(document.getElementById("minuteOfEncounterTime").value) > 59) {
+                alert(encMinError);
                 return false;
             }
-            if (document.getElementById("hourOfEncTransportationTime") != null) {
-                if (isNaN(document.getElementById("hourOfEncTransportationTime").value) ||
-                    isNaN(document.getElementById("minuteOfEncTransportationTime").value)) {
-                    alert(encTimeError);
+            if (parseInt(document.getElementById("minuteOfEncounterTime").value) == 0 &&
+                parseInt(document.getElementById("hourOfEncounterTime").value) == 0) {
+                if (encTimeMandatory) {
+                    alert(encTimeMandatoryMsg);
                     return false;
                 }
-                if (!isNaN(document.getElementById("minuteOfEncTransportationTime").value) &&
-                    parseInt(document.getElementById("minuteOfEncTransportationTime").value) > 59) {
-                    alert(encMinError);
-                    return false;
-                }
-            }
-            if (document.getElementById("hourOfEncounterTime") != null) {
-                if (isNaN(document.getElementById("hourOfEncounterTime").value) ||
-                    isNaN(document.getElementById("minuteOfEncounterTime").value)) {
-                    alert(encTimeError);
-                    return false;
-                }
-                if (!isNaN(document.getElementById("minuteOfEncounterTime").value) &&
-                    parseInt(document.getElementById("minuteOfEncounterTime").value) > 59) {
-                    alert(encMinError);
-                    return false;
-                }
-
-
-                if (parseInt(document.getElementById("minuteOfEncTransportationTime").value) == 0 &&
-                    parseInt(document.getElementById("hourOfEncTransportationTime").value) == 0 &&
-                    parseInt(document.getElementById("minuteOfEncounterTime").value) == 0 &&
-                    parseInt(document.getElementById("hourOfEncounterTime").value) == 0) {
-
-                    if (encTimeMandatory) {
-                        alert(encTimeMandatoryMsg);
-                        return false;
-                    }
-                }
-
             }
         }
 
@@ -3740,50 +3716,22 @@ function updateCPPNote() {
             return false;
         }
 
-        if (caisiEnabled) {
-            if (requireIssue && !issueIsAssigned()) {
-                alert(assignIssueError);
+        if (document.getElementById("hourOfEncounterTime") != null) {
+            if (isNaN(document.getElementById("hourOfEncounterTime").value) ||
+                isNaN(document.getElementById("minuteOfEncounterTime").value)) {
+                alert(encTimeError);
                 return false;
             }
-
-            if ($("encTypeSelect0") != null && $("encTypeSelect0").options[$("encTypeSelect0").selectedIndex].value.length == 0) {
-                alert(assignEncTypeError);
+            if (!isNaN(document.getElementById("minuteOfEncounterTime").value) &&
+                parseInt(document.getElementById("minuteOfEncounterTime").value) > 59) {
+                alert(encMinError);
                 return false;
             }
-            if (document.getElementById("hourOfEncTransportationTime") != null) {
-                if (isNaN(document.getElementById("hourOfEncTransportationTime").value) ||
-                    isNaN(document.getElementById("minuteOfEncTransportationTime").value)) {
-                    alert(encTimeError);
+            if (parseInt(document.getElementById("minuteOfEncounterTime").value) == 0 &&
+                parseInt(document.getElementById("hourOfEncounterTime").value) == 0) {
+                if (encTimeMandatory) {
+                    alert(encTimeMandatoryMsg);
                     return false;
-                }
-                if (!isNaN(document.getElementById("minuteOfEncTransportationTime").value) &&
-                    parseInt(document.getElementById("minuteOfEncTransportationTime").value) > 59) {
-                    alert(encMinError);
-                    return false;
-                }
-            }
-            if (document.getElementById("hourOfEncounterTime") != null) {
-                if (isNaN(document.getElementById("hourOfEncounterTime").value) ||
-                    isNaN(document.getElementById("minuteOfEncounterTime").value)) {
-                    alert(encTimeError);
-                    return false;
-                }
-                if (!isNaN(document.getElementById("minuteOfEncounterTime").value) &&
-                    parseInt(document.getElementById("minuteOfEncounterTime").value) > 59) {
-                    alert(encMinError);
-                    return false;
-                }
-
-
-                if (parseInt(document.getElementById("minuteOfEncTransportationTime").value) == 0 &&
-                    parseInt(document.getElementById("hourOfEncTransportationTime").value) == 0 &&
-                    parseInt(document.getElementById("minuteOfEncounterTime").value) == 0 &&
-                    parseInt(document.getElementById("hourOfEncounterTime").value) == 0) {
-
-                    if (encTimeMandatory) {
-                        alert(encTimeMandatoryMsg);
-                        return false;
-                    }
                 }
             }
         }
@@ -3897,42 +3845,24 @@ function updateCPPNote() {
             return false;
         }
 
-        if (caisiEnabled) {
-            if (requireIssue && !issueIsAssigned()) {
-                alert(assignIssueError);
+        if (document.getElementById("hourOfEncounterTime") != null) {
+            if (isNaN(document.getElementById("hourOfEncounterTime").value) ||
+                isNaN(document.getElementById("minuteOfEncounterTime").value)) {
+                alert(encTimeError);
                 return false;
             }
-            /* the observationDate could be the default one as today.
-        if( requireObsDate && $("observationDate").value.length == 0 ) {
-            alert(assignObservationDateError);
-            return false;
-        }
-		*/
-            if ($("encTypeSelect0") != null && $("encTypeSelect0").options[$("encTypeSelect0").selectedIndex].value.length == 0) {
-                alert(assignEncTypeError);
+            if (!isNaN(document.getElementById("minuteOfEncounterTime").value) &&
+                parseInt(document.getElementById("minuteOfEncounterTime").value) > 59) {
+                alert(encMinError);
                 return false;
             }
-            if (document.getElementById("hourOfEncTransportationTime") != null) {
-                if (isNaN(document.getElementById("hourOfEncTransportationTime").value) ||
-                    isNaN(document.getElementById("minuteOfEncTransportationTime").value) ||
-                    isNaN(document.getElementById("hourOfEncounterTime").value) ||
-                    isNaN(document.getElementById("minuteOfEncounterTime").value)) {
-                    alert(encTimeError);
+            if (parseInt(document.getElementById("minuteOfEncounterTime").value) == 0 &&
+                parseInt(document.getElementById("hourOfEncounterTime").value) == 0) {
+                if (encTimeMandatory) {
+                    alert(encTimeMandatoryMsg);
                     return false;
                 }
-                if (parseInt(document.getElementById("minuteOfEncTransportationTime").value) == 0 &&
-                    parseInt(document.getElementById("hourOfEncTransportationTime").value) == 0 &&
-                    parseInt(document.getElementById("minuteOfEncounterTime").value) == 0 &&
-                    parseInt(document.getElementById("hourOfEncounterTime").value) == 0) {
-
-                    if (encTimeMandatory) {
-                        alert(encTimeMandatoryMsg);
-                        return false;
-                    }
-                }
             }
-
-
         }
 
         // While the sign-in check runs, autosave is paused and the note's controls are held
@@ -4514,7 +4444,7 @@ function updateCPPNote() {
                             originalDate = origObservationDate;
                             issuesChanged = noteIssuesChanged;
                             editorFields = Array.from(frm.querySelectorAll(
-                                '.encTypeCombo, input[id$="_combo"], #observationDate, #hourOfEncounterTime, #minuteOfEncounterTime, #hourOfEncTransportationTime, #minuteOfEncTransportationTime'
+                                '.encTypeCombo, input[id$="_combo"], #observationDate, #hourOfEncounterTime, #minuteOfEncounterTime'
                             )).map(function (control) { return {id: control.id, value: control.value}; });
                             selectedIssues = new Map();
                             frm.querySelectorAll('input[type="checkbox"][data-issue-id]').forEach(function (checkbox) {
@@ -5629,48 +5559,6 @@ function autoSave() {
 
     }
 
-
-    function assign(programId, demographicNo) {
-        var form = document.forms["caseManagementEntryForm"];
-        var editor = $(caseNote);
-
-        function openAttachmentChooser() {
-            var url = ctx + '/PMmodule/ClientSearch2?programId=' + programId
-                + '&noteId=' + form.noteId.value + '&method=attachForm&demographicNo=' + demographicNo;
-            if (chartContext) url += '&sourceChartContext=' + encodeURIComponent(chartContext);
-            popupPage(600, 700, 'group', url);
-        }
-
-        if (origCaseNote === editor.value && origObservationDate === $("observationDate").value) {
-            openAttachmentChooser();
-            return;
-        }
-
-        var noteId = editor.parentNode.id.substr(1);
-        ajaxSaveNote('sig' + noteId, noteId, editor.value, function (saved) {
-            if (!saved || $(caseNote) !== editor || document.forms["caseManagementEntryForm"] !== form) {
-                return;
-            }
-            clearAutoSaveTimer();
-            if (form.elements?.encounterDraftId) form.elements.encounterDraftId.value = '';
-
-            jQuery('#' + caseNote).off('keyup', monitorCaseNote).off('paste');
-            Element.stopObserving(caseNote, 'click', getActiveText);
-            Element.remove(caseNote);
-            ["autosaveTime", "noteIssues", "noteIssues-resolved", "noteIssues-unresolved"].forEach(function (id) {
-                if ($(id) != null) Element.remove(id);
-            });
-            destroyNoteIssueAutocomplete();
-
-            var encounterTypeSelector = "encTypeSelect" + noteId;
-            if ($(encounterTypeSelector) != null) {
-                var selected = $F(encounterTypeSelector);
-                Element.remove(encounterTypeSelector);
-                $("encType" + noteId).update(selected ? "&quot;" + selected + "&quot;" : "");
-            }
-            openAttachmentChooser();
-        }, true);
-    }
 
     function setIssueCheckbox(val) {
         jQuery("input[name='issues']").each(function () {

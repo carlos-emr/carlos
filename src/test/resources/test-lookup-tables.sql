@@ -242,3 +242,48 @@ CREATE TABLE IF NOT EXISTS IssueGroupIssues (
     issue_id INT NOT NULL,
     UNIQUE (issueGroupId, issue_id)
 );
+
+-- Legacy Facility table retained for FK compatibility (program.facilityId, demographic_merged, etc.)
+-- after removing the Facility JPA entity and UI.
+CREATE TABLE IF NOT EXISTS Facility (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(32) NOT NULL DEFAULT 'Clinic',
+    description VARCHAR(70) NOT NULL DEFAULT 'Default Clinic',
+    contactName VARCHAR(60) NULL,
+    contactEmail VARCHAR(60) NULL,
+    contactPhone VARCHAR(60) NULL,
+    hic TINYINT(1) NOT NULL DEFAULT 0,
+    disabled TINYINT(1) NOT NULL DEFAULT 0,
+    orgId INT NULL,
+    sectorId INT NULL,
+    integratorEnabled TINYINT(1) NOT NULL DEFAULT 0,
+    integratorUrl VARCHAR(255) NULL,
+    integratorUser VARCHAR(255) NULL,
+    integratorPassword VARCHAR(255) NULL,
+    enableIntegratedReferrals TINYINT(1) NOT NULL DEFAULT 1,
+    allowSims TINYINT(1) NOT NULL DEFAULT 0,
+    enableHealthNumberRegistry TINYINT(1) NOT NULL DEFAULT 1,
+    lastUpdated DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    enableDigitalSignatures TINYINT(1) NOT NULL DEFAULT 0,
+    ocanServiceOrgNumber INT NOT NULL DEFAULT 0,
+    enableOcanForms TINYINT(1) NOT NULL DEFAULT 0,
+    enableAnonymous TINYINT(1) NOT NULL DEFAULT 0,
+    enablePhoneEncounter TINYINT(1) NOT NULL DEFAULT 0,
+    enableGroupNotes TINYINT(1) NOT NULL DEFAULT 0,
+    enableEncounterExtras TINYINT(1) NOT NULL DEFAULT 0,
+    enableCbiForm TINYINT(1) NOT NULL DEFAULT 0,
+    enableEncounterTime TINYINT(1) NOT NULL DEFAULT 0,
+    enableEncounterTransportationTime TINYINT(1) NOT NULL DEFAULT 0,
+    rxInteractionWarningLevel INT NOT NULL DEFAULT 0,
+    vacancyWithOutCalendar TINYINT(1) NOT NULL DEFAULT 0,
+    assignNewVacancyTicklerProvider VARCHAR(10) NULL,
+    assignRejectedVacancyApplicant VARCHAR(10) NULL,
+    registrationIntake INT NULL,
+    displayAllVacancies INT NOT NULL DEFAULT 1,
+    enableMandatorySplitChart TINYINT(1) NOT NULL DEFAULT 0
+);
+
+INSERT INTO Facility (id, name, description, hic, disabled, lastUpdated)
+VALUES (1, 'Clinic', 'Default Clinic', 0, 0, CURRENT_TIMESTAMP)
+ON DUPLICATE KEY UPDATE name=VALUES(name);
+

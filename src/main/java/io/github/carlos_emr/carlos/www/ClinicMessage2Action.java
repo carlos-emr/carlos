@@ -1,0 +1,270 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.www;
+
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.dto.ClinicMessageFormDto;
+import io.github.carlos_emr.carlos.commn.model.Site;
+import io.github.carlos_emr.carlos.commn.model.SystemMessage;
+import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Struts 7 action for administering site-aware Clinic Messages (replacing legacy CAISI
+ * {@code SystemMessage2Action} and {@code OrganizationMessage2Action}).
+ *
+ * @since 2026-12-13
+ */
+public class ClinicMessage2Action extends ActionSupport {
+
+    private static final String RESULT_LIST = "list";
+    private static final String RESULT_EDIT = "edit";
+
+    private HttpServletRequest request = ServletActionContext.getRequest();
+    private HttpServletResponse response = ServletActionContext.getResponse();
+
+    private ClinicMessageManager clinicMessageManager = SpringUtils.getBean(ClinicMessageManager.class);
+    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private SiteDao siteDao = SpringUtils.getBean(SiteDao.class);
+
+    private ClinicMessageFormDto clinicMessage = ClinicMessageFormDto.withDefaults();
+
+    @Override
+    public String execute() {
+        String method = StringUtils.trimToEmpty(request.getParameter("method"));
+        return switch (method) {
+            case "edit" -> edit();
+            case "save" -> save();
+            case "expire" -> expire();
+            case "delete" -> delete();
+            default -> list();
+        };
+    }
+
+    /**
+     * Lists clinic messages visible to the calling administrator.
+     *
+     * @return String Struts result name ({@code "list"})
+     */
+    public String list() {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        requirePrivilege(loggedInInfo, "r");
+
+        List<SystemMessage> messages = clinicMessageManager.getMessagesForAdmin(loggedInInfo);
+        request.setAttribute("clinicMessages", messages);
+        boolean multisiteEnabled = IsPropertiesOn.isMultisitesEnable();
+        request.setAttribute("multisiteEnabled", multisiteEnabled);
+        if (multisiteEnabled) {
+            Map<Integer, String> siteNames = new HashMap<>();
+            List<Site> allSites = siteDao.getAllSites();
+            if (allSites != null) {
+                for (Site site : allSites) {
+                    if (site.getSiteId() != null) {
+                        siteNames.put(site.getSiteId(), site.getName());
+                    }
+                }
+            }
+            request.setAttribute("siteNames", siteNames);
+        }
+        return RESULT_LIST;
+    }
+
+    /**
+     * Opens the create/edit form for a clinic message.
+     *
+     * @return String Struts result name ({@code "edit"} or {@code "list"})
+     */
+    public String edit() {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        requirePrivilege(loggedInInfo, "w");
+
+        String rawId = StringUtils.trimToNull(request.getParameter("id"));
+        if (rawId != null) {
+            Integer id = parsePositiveInt(rawId);
+            if (id == null) {
+                addActionError("Invalid clinic message ID.");
+                return list();
+            }
+            SystemMessage existing = clinicMessageManager.getMessageForEdit(loggedInInfo, id);
+            if (existing == null) {
+                addActionError("Clinic message was not found.");
+                return list();
+            }
+            this.clinicMessage = ClinicMessageFormDto.from(existing);
+        } else {
+            this.clinicMessage = ClinicMessageFormDto.withDefaults();
+        }
+
+        populateFormContext(loggedInInfo);
+        return RESULT_EDIT;
+    }
+
+    /**
+     * Creates or updates a clinic message via POST.
+     *
+     * @return String Struts result name
+     */
+    public String save() {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        requirePrivilege(loggedInInfo, "w");
+        if (!requirePost()) {
+            return NONE;
+        }
+
+        ClinicMessageFormDto dto = this.clinicMessage != null ? this.clinicMessage : ClinicMessageFormDto.withDefaults();
+        Date expiryDate;
+        try {
+            expiryDate = parseExpiry(dto.getExpiryDate(), dto.getExpiryTime());
+        } catch (IllegalArgumentException e) {
+            addActionError(e.getMessage());
+            populateFormContext(loggedInInfo);
+            return RESULT_EDIT;
+        }
+
+        try {
+            clinicMessageManager.saveMessage(loggedInInfo, dto.getId(), dto.getMessage(), dto.getSiteId(), expiryDate);
+            addActionMessage("Clinic message saved.");
+            return list();
+        } catch (IllegalArgumentException e) {
+            addActionError(e.getMessage());
+            populateFormContext(loggedInInfo);
+            return RESULT_EDIT;
+        }
+    }
+
+    /**
+     * Immediately expires a clinic message via POST.
+     *
+     * @return String Struts result name
+     */
+    public String expire() {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        requirePrivilege(loggedInInfo, "w");
+        if (!requirePost()) {
+            return NONE;
+        }
+
+        Integer id = parsePositiveInt(request.getParameter("id"));
+        if (id == null || !clinicMessageManager.expireMessage(loggedInInfo, id)) {
+            addActionError("Clinic message was not found.");
+        } else {
+            addActionMessage("Clinic message expired.");
+        }
+        return list();
+    }
+
+    /**
+     * Deletes a clinic message via POST.
+     *
+     * @return String Struts result name
+     */
+    public String delete() {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        requirePrivilege(loggedInInfo, "w");
+        if (!requirePost()) {
+            return NONE;
+        }
+
+        Integer id = parsePositiveInt(request.getParameter("id"));
+        if (id == null || !clinicMessageManager.deleteMessage(loggedInInfo, id)) {
+            addActionError("Clinic message was not found.");
+        } else {
+            addActionMessage("Clinic message deleted.");
+        }
+        return list();
+    }
+
+    @StrutsParameter(depth = 1)
+    public ClinicMessageFormDto getClinicMessage() {
+        return clinicMessage;
+    }
+
+    private void populateFormContext(LoggedInInfo loggedInInfo) {
+        boolean multisiteEnabled = IsPropertiesOn.isMultisitesEnable();
+        request.setAttribute("multisiteEnabled", multisiteEnabled);
+        request.setAttribute("siteRestricted", clinicMessageManager.isSiteRestricted(loggedInInfo));
+        if (multisiteEnabled) {
+            request.setAttribute("availableSites", clinicMessageManager.getSelectableSites(loggedInInfo));
+        }
+    }
+
+    private void requirePrivilege(LoggedInInfo loggedInInfo, String right) {
+        if (loggedInInfo == null
+                || (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", right, null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.systemMessage", right, null))) {
+            throw new SecurityException("missing required sec object (_admin or _admin.systemMessage)");
+        }
+    }
+
+    private boolean requirePost() {
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return false;
+        }
+        return true;
+    }
+
+    private static Integer parsePositiveInt(String raw) {
+        String trimmed = StringUtils.trimToNull(raw);
+        if (trimmed == null) {
+            return null;
+        }
+        try {
+            int val = Integer.parseInt(trimmed);
+            return val > 0 ? val : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static Date parseExpiry(String datePart, String timePart) {
+        String d = StringUtils.trimToNull(datePart);
+        String t = StringUtils.trimToNull(timePart);
+        if (d == null || t == null) {
+            throw new IllegalArgumentException("Expiry date and time are required.");
+        }
+        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm");
+        fmt.setLenient(false);
+        try {
+            return fmt.parse(d + " " + t);
+        } catch (ParseException e) {
+            throw new IllegalArgumentException("Expiry date/time must use YYYY-MM-DD and HH:mm (24-hour) format.");
+        }
+    }
+}

@@ -1156,7 +1156,7 @@ public class Contact2Action extends ActionSupport {
             demographicContact.setEc("");
         }
 
-        demographicContact.setFacilityId(loggedInInfo.getCurrentFacility().getId());
+        demographicContact.setFacilityId(io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId());
         demographicContact.setCreator(loggedInInfo.getLoggedInProviderNo());
 
         demographicContact.setConsentToContact(consentToContact);

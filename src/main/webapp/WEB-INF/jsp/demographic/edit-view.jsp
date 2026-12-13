@@ -347,7 +347,7 @@
                                                                 <ul>
                                                                     <%
                                                                         DemographicRelationship demoRelation = new DemographicRelationship();
-                                                                        List relList = demoRelation.getDemographicRelationshipsWithNamePhone(loggedInInfo, demographic.getDemographicNo().toString(), loggedInInfo.getCurrentFacility().getId());
+                                                                        List relList = demoRelation.getDemographicRelationshipsWithNamePhone(loggedInInfo, demographic.getDemographicNo().toString(), io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId());
                                                                         for (int reCounter = 0; reCounter < relList.size(); reCounter++) {
                                                                             HashMap relHash = (HashMap) relList.get(reCounter);
                                                                             String dNo = (String) relHash.get("demographicNo");
@@ -1079,6 +1079,43 @@
                                                                 </div>
                                                             </oscar:oscarPropertiesCheck>
                                                                 <%-- TOGGLED OFF PROGRAM ADMISSIONS --%>
+
+                                                            <security:oscarSec roleName="<%=roleName$%>" objectName="_program" rights="r">
+                                                                <div class="demographicSection" id="clinicalPrograms">
+                                                                    <h3><i class="fa-solid fa-hospital-user" aria-hidden="true"></i> Clinical Programs
+                                                                        <security:oscarSec roleName="<%=roleName$%>" objectName="_program" rights="w">
+                                                                            <a href="javascript:void(0);"
+                                                                               style="font-size:12px;margin-left:8px;"
+                                                                               onclick="window.open('<%= request.getContextPath() %>/programs/ProgramReferral?demographicNo=<%= demographic.getDemographicNo() %>', 'programReferral', 'width=760,height=680,scrollbars=yes,resizable=yes'); return false;">[+ Refer to Program]</a>
+                                                                        </security:oscarSec>
+                                                                    </h3>
+                                                                    <ul>
+                                                                        <%
+                                                                            try {
+                                                                                io.github.carlos_emr.carlos.programs.service.ProgramReferralManager progRefMgr =
+                                                                                        SpringUtils.getBean(io.github.carlos_emr.carlos.programs.service.ProgramReferralManager.class);
+                                                                                java.util.List<io.github.carlos_emr.carlos.programs.service.ProgramReferralManager.PatientProgramSummary> progSummaries =
+                                                                                        progRefMgr != null ? progRefMgr.getPatientProgramSummaries(loggedInInfo, demographic.getDemographicNo()) : java.util.Collections.emptyList();
+                                                                                if (progSummaries.isEmpty()) {
+                                                                        %>
+                                                                        <li><span class="info text-muted">No clinical program referrals.</span></li>
+                                                                        <%
+                                                                                } else {
+                                                                                    for (io.github.carlos_emr.carlos.programs.service.ProgramReferralManager.PatientProgramSummary s : progSummaries) {
+                                                                        %>
+                                                                        <li><span class="label"><%= SafeEncode.forHtmlContent(s.getStatus()) %>:</span>
+                                                                            <span class="info"><%= SafeEncode.forHtmlContent(s.getDisplayName()) %></span>
+                                                                        </li>
+                                                                        <%
+                                                                                    }
+                                                                                }
+                                                                            } catch (RuntimeException ignored) {
+                                                                                // Clinical program summaries unavailable
+                                                                            }
+                                                                        %>
+                                                                    </ul>
+                                                                </div>
+                                                            </security:oscarSec>
 
                                                         </div>
 

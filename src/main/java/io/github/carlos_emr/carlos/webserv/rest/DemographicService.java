@@ -899,12 +899,7 @@ public class DemographicService extends AbstractServiceImpl {
 
         DemographicSearchRequest req = new DemographicSearchRequest();
         req.setActive(true);
-        //caisi
-        boolean outOfDomain = true;
-        if (CarlosProperties.getInstance().getProperty("ModuleNames", "").indexOf("Caisi") != -1) {
-            outOfDomain = false;
-        }
-        req.setOutOfDomain(outOfDomain);
+        req.setOutOfDomain(true);
 
 
         if (query.startsWith("addr:")) {
@@ -957,12 +952,7 @@ public class DemographicService extends AbstractServiceImpl {
             throw new BadRequestException("Invalid patient search pagination");
         }
         DemographicSearchRequest req = convertFromJSON(json);
-        //caisi
-        boolean outOfDomain = true;
-        if (CarlosProperties.getInstance().getProperty("ModuleNames", "").indexOf("Caisi") != -1) {
-            outOfDomain = false;
-        }
-        req.setOutOfDomain(outOfDomain);
+        req.setOutOfDomain(true);
 
 
         List<DemographicSearchResult> results = new ArrayList<DemographicSearchResult>();

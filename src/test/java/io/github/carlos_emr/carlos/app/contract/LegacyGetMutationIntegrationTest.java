@@ -20,7 +20,6 @@ import io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTAddGroup2A
 import io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTDeleteGroup2Action;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.www.SystemMessage2Action;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
@@ -195,28 +194,33 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
     @Test
     void shouldPreserveSystemMessageRows_onGetWhilePersistingOnPost() {
         int baselineCount = systemMessageDao.findAll().size();
-        SystemMessage draft = new SystemMessage();
+        io.github.carlos_emr.carlos.commn.dto.ClinicMessageFormDto draft =
+                new io.github.carlos_emr.carlos.commn.dto.ClinicMessageFormDto();
         draft.setMessage("FAKE-SYSMSG-3059");
+        draft.setExpiryDate("2099-12-31");
+        draft.setExpiryTime("23:59");
 
         request.setMethod("GET");
         request.setParameter("method", "save");
-        SystemMessage2Action getAction = new SystemMessage2Action();
+        io.github.carlos_emr.carlos.www.ClinicMessage2Action getAction =
+                new io.github.carlos_emr.carlos.www.ClinicMessage2Action();
         ReflectionTestUtils.setField(getAction, "securityInfoManager", permissiveSecurity);
-        getAction.setSystem_message(draft);
+        ReflectionTestUtils.setField(getAction, "clinicMessage", draft);
         assertThat(getAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         hibernateTemplate.flush();
         assertThat(systemMessageDao.findAll()).hasSize(baselineCount);
 
         request.setMethod("POST");
-        SystemMessage2Action postAction = new SystemMessage2Action() {
-            @Override
-            public String getText(String aTextName) {
-                return aTextName;
-            }
-        };
+        io.github.carlos_emr.carlos.www.ClinicMessage2Action postAction =
+                new io.github.carlos_emr.carlos.www.ClinicMessage2Action() {
+                    @Override
+                    public String getText(String aTextName) {
+                        return aTextName;
+                    }
+                };
         ReflectionTestUtils.setField(postAction, "securityInfoManager", permissiveSecurity);
-        postAction.setSystem_message(draft);
+        ReflectionTestUtils.setField(postAction, "clinicMessage", draft);
         assertThat(postAction.execute()).isEqualTo("list");
         hibernateTemplate.flush();
         assertThat(systemMessageDao.findAll()).hasSize(baselineCount + 1);

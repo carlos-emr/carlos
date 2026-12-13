@@ -25,7 +25,10 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.mockito.MockedStatic;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
@@ -89,7 +92,9 @@ class PrescriptionSignatureStampServiceUnitTest {
     private PrescriptionSignatureStampService service;
     private RxSessionBean bean;
     private RxPrescriptionData.Prescription stashItem;
-    private Facility facility;
+    @Mock
+    private SystemPreferencesDao systemPreferencesDao;
+    private MockedStatic<SpringUtils> springUtilsMock;
     private boolean hadRxSignatureEnabled;
     private Object originalRxSignatureEnabled;
     private boolean hadRxFaxEnabled;
@@ -105,10 +110,9 @@ class PrescriptionSignatureStampServiceUnitTest {
         props.setProperty("rx_signature_enabled", "true");
         props.setProperty("rx_fax_enabled", "false");
 
-        facility = new Facility();
-        facility.setId(11);
-        facility.setEnableDigitalSignatures(true);
-        when(loggedInInfo.getCurrentFacility()).thenReturn(facility);
+        springUtilsMock = org.mockito.Mockito.mockStatic(SpringUtils.class);
+        springUtilsMock.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(systemPreferencesDao);
+        when(systemPreferencesDao.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)).thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
 
         bean = new RxSessionBean();
@@ -136,6 +140,7 @@ class PrescriptionSignatureStampServiceUnitTest {
 
     @AfterEach
     void tearDown() {
+        if (springUtilsMock != null) { springUtilsMock.close(); }
         restore("rx_signature_enabled", hadRxSignatureEnabled, originalRxSignatureEnabled);
         restore("rx_fax_enabled", hadRxFaxEnabled, originalRxFaxEnabled);
     }
@@ -274,7 +279,7 @@ class PrescriptionSignatureStampServiceUnitTest {
     @Test
     @DisplayName("should not stamp when the facility disallows digital signatures")
     void shouldSkipStamp_whenFacilityDigitalSignaturesDisabled() {
-        facility.setEnableDigitalSignatures(false);
+        when(systemPreferencesDao.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)).thenReturn(false);
 
         assertThat(service.applyStampToScript(loggedInInfo, bean, SCRIPT_ID)).isNull();
         verifyNoInteractions(digitalSignatureManager, prescriptionManager);
@@ -283,7 +288,7 @@ class PrescriptionSignatureStampServiceUnitTest {
     @Test
     @DisplayName("should not stamp when the session has no facility")
     void shouldSkipStamp_whenNoFacilityInSession() {
-        when(loggedInInfo.getCurrentFacility()).thenReturn(null);
+        springUtilsMock.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(null);
 
         assertThat(service.applyStampToScript(loggedInInfo, bean, SCRIPT_ID)).isNull();
         verifyNoInteractions(digitalSignatureManager, prescriptionManager);

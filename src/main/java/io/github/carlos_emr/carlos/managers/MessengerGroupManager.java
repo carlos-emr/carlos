@@ -58,8 +58,6 @@ public class MessengerGroupManager {
     @Autowired
     private ProviderManager2 providerManager;
     @Autowired
-    private FacilityManager facilityManager;
-    @Autowired
     private OscarCommLocationsDao oscarCommLocationsDao;
     @Autowired
     private ProviderDao providerDao;
@@ -226,7 +224,7 @@ public class MessengerGroupManager {
 
     private MsgProviderData getMemberData(LoggedInInfo loggedInInfo, int facilityId, String providerNo) {
         MsgProviderData messengerContact = null;
-        if (facilityId == 0 || facilityId == loggedInInfo.getCurrentFacility().getId()) {
+        if (facilityId == 0 || facilityId == io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId()) {
             messengerContact = getLocalMember(loggedInInfo, providerNo);
         } else {
             logger.warn("Ignoring non-local facility ID {} for provider {}", facilityId, providerNo);

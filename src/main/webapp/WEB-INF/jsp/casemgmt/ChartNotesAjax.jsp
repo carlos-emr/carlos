@@ -96,7 +96,8 @@
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean" %>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Facility" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.model.SystemPreferences" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
@@ -118,7 +119,9 @@
     String ctx = request.getContextPath();
 
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    Facility facility = loggedInInfo.getCurrentFacility();
+    SystemPreferencesDao clinicPrefsDao = SpringUtils.getBean(SystemPreferencesDao.class);
+    boolean clinicEncounterTimeEnabled = clinicPrefsDao != null && clinicPrefsDao.isReadBooleanPreference(
+            SystemPreferences.CLINIC_SETTINGS_KEYS.enable_encounter_time);
     EmailManager emailManager = SpringUtils.getBean(EmailManager.class);
 EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManager.class);
 
@@ -754,19 +757,11 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
 
 
                     <%
-                        if (facility.isEnableEncounterTime() || (program != null && program.getEnableEncounterTime())) {
+                        if (clinicEncounterTimeEnabled || (program != null && program.getEnableEncounterTime())) {
                     %>
                     <div style="clear: right; margin-right: 3px; float: right;">
                         <fmt:message key="encounter.encounterTime.title"/>:&nbsp;<span
                             id="encTime<%=globalNoteId%>"><carlos:encode value='<%= note.getEncounterTime() %>' context="html"/></span>
-                    </div>
-                    <% } %>
-                    <%
-                        if (facility.isEnableEncounterTransportationTime() || (program != null && program.getEnableEncounterTransportationTime())) {
-                    %>
-                    <div style="clear: right; margin-right: 3px; float: right;">
-                        <fmt:message key="encounter.encounterTransportation.title"/>:&nbsp;<span
-                            id="encTransTime<%=globalNoteId%>"><carlos:encode value='<%= note.getEncounterTransportationTime() %>' context="html"/></span>
                     </div>
                     <% } %>
 

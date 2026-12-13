@@ -224,11 +224,6 @@
                         for (int x = 0; x < CaseManagementViewFormBean.tabs.length; x++) {
                     %>
                     <%
-                        if (CarlosProperties.getInstance().isTorontoRFQ()) {
-                            if (CaseManagementViewFormBean.tabs[x].equals("Prescriptions") || CaseManagementViewFormBean.tabs[x].equals("Allergies")) {
-                                continue;
-                            }
-                        }
                         String extra = "";
                         if ((allergies && CaseManagementViewFormBean.tabs[x].equals("Allergies"))
                                 || (reminders && CaseManagementViewFormBean.tabs[x].equals("Reminders"))) {
@@ -306,18 +301,11 @@
                             <td align="right" valign="top" nowrap><b>DOB:</b></td>
                             <td>${carlos:forHtml(requestScope.casemgmt_demoDOB)}</td>
                         </tr>
-                        <%
-                            if (!CarlosProperties.getInstance().isTorontoRFQ()) {
-                        %>
-
                         <tr>
                             <td align="right" valign="top" nowrap><b>Primary Health
                                 Care Provider:</b></td>
                             <td>${carlos:forHtml(requestScope.cpp.primaryPhysician)}</td>
                         </tr>
-                        <%
-                            }
-                        %>
                         <tr>
                             <td align="right" valign="top" nowrap><b>Primary
                                 Counsellor/Caseworker:</b></td>

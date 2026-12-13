@@ -433,8 +433,10 @@ public class DefaultNoteService implements NoteService {
     }
 
     private List<GroupNoteLink> getGroupNoteIds(LoggedInInfo loggedInInfo, int demographicNo) {
-        // Facility may be null for OAuth authentication - group notes disabled in that case
-        if (loggedInInfo == null || loggedInInfo.getCurrentFacility() == null || !loggedInInfo.getCurrentFacility().isEnableGroupNotes()) {
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        if (loggedInInfo == null || prefs == null || !prefs.isReadBooleanPreference(
+                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)) {
             return new ArrayList<GroupNoteLink>();
         }
 

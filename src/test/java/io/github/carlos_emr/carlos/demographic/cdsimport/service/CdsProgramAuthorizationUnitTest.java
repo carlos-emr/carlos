@@ -25,11 +25,9 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderFacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportCommand;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportActorDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsProgramContextDto;
@@ -49,7 +47,6 @@ class CdsProgramAuthorizationUnitTest {
     private CdsProgramContextService programs;
     private CdsImportConfigurationService configuration;
     private CdsImportAccessService access;
-    private ProviderFacilityDao memberships;
 
     @BeforeEach
     void prepare() {
@@ -60,7 +57,6 @@ class CdsProgramAuthorizationUnitTest {
         when(security.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("w"), isNull()))
                 .thenReturn(true);
         var providers = mock(ProviderDao.class);
-        memberships = mock(ProviderFacilityDao.class);
         access =
                 new CdsImportAccessService(
                         security,
@@ -68,8 +64,7 @@ class CdsProgramAuthorizationUnitTest {
                         mock(CdsCourseService.class),
                         programs,
                         providers,
-                        mock(SecurityDao.class),
-                        memberships);
+                        mock(SecurityDao.class));
         ReflectionTestUtils.setField(access, "entityManager", em);
         var provider = new Provider();
         provider.setProviderNo("77");
@@ -119,36 +114,6 @@ class CdsProgramAuthorizationUnitTest {
         assertThatThrownBy(() -> access.context(actor(null), command(null, false), null))
                 .isInstanceOf(SecurityException.class);
         verify(programs, never()).defaultProgramId(anyString());
-    }
-
-    @Test
-    void shouldRefuseCrossFacilityProgram_evenWhenProviderBelongsToRequestedFacility() {
-        when(em.find(Facility.class, 1)).thenReturn(new Facility());
-        when(memberships.countByProviderAndFacility("77", 1)).thenReturn(1L);
-        when(programs.metadata(34))
-                .thenReturn(new CdsProgramContextDto(34, "Other facility", "active", 2));
-        assertThatThrownBy(() -> access.context(actor(1), command(1, false), null))
-                .isInstanceOf(SecurityException.class);
-    }
-
-    @Test
-    void shouldObserveRevokedFacilityMembership_betweenAuthorizedCalls() {
-        when(em.find(Facility.class, 1)).thenReturn(new Facility());
-        when(programs.metadata(34)).thenReturn(new CdsProgramContextDto(34, "Clinic", "active", 1));
-        when(programs.member("77", 34)).thenReturn(true);
-        when(memberships.countByProviderAndFacility("77", 1)).thenReturn(1L, 0L);
-        access.context(actor(1), command(1, false), null);
-        assertThatThrownBy(() -> access.context(actor(1), command(1, false), null))
-                .isInstanceOf(SecurityException.class);
-        verify(memberships, times(2)).countByProviderAndFacility("77", 1);
-        verify(em, never()).createNativeQuery(anyString());
-    }
-
-    @Test
-    void shouldRefuseMissingFacility_beforeConsultingMembership() {
-        assertThatThrownBy(() -> access.context(actor(1), command(1, false), null))
-                .isInstanceOf(SecurityException.class);
-        verifyNoInteractions(memberships);
     }
 
     @Test

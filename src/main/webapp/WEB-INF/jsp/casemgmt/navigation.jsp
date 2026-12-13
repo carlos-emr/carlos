@@ -256,7 +256,7 @@
                 <td>Clinical Modules</td>
             </tr>
 
-            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+            
                 <!-- master -->
                 <caisirole:SecurityAccess accessName="master file" accessType="access" providerNo="<%=bean.providerNo%>"
                                           demoNo="<%=bean.demographicNo%>" programId="<%=pgId%>">
@@ -367,7 +367,7 @@
                     </tr>
                 </caisirole:SecurityAccess>
 
-            </caisi:isModuleLoad>
+            
 
             <!-- add tickler -->
             <caisirole:SecurityAccess accessName="Write Ticklers" accessType="Action" providerNo="<%=bean.providerNo%>"
@@ -451,7 +451,7 @@
                 </tr>
             </caisirole:SecurityAccess>
 
-            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+            
                 <tr style="background-color:#BBBBBB;">
                     <td>messenger</td>
                 </tr>
@@ -485,13 +485,13 @@
                             Messages-</a>
                     </td>
                 </tr>
-            </caisi:isModuleLoad>
+            
             <%
                 dxResearchBeanHandler dxRes;
                 ArrayList<String> flowsheets;
                 Vector dxCodes;
             %>
-            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+            
                 <caisirole:SecurityAccess accessName="measurements" accessType="access"
                                           providerNo="<%=bean.providerNo%>" demoNo="<%=bean.demographicNo%>"
                                           programId="<%=pgId%>">
@@ -562,7 +562,7 @@
                         </td>
                     </tr>
                 </caisirole:SecurityAccess>
-            </caisi:isModuleLoad>
+            
 
             <tr style="background-color:#BBBBBB;">
                 <td>Clinical Resources</td>
@@ -572,7 +572,7 @@
                  casemgmt_labsbeans) for the lab dropdown below, which read another name and so
                  never listed one. The session copy outlived the page as the last-rendered chart's
                  labs (issue #4673); the unused query is gone and the dropdown stays as it was. --%>
-            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+            
                 <tr>
                     <td>
                         <a href="javascript:void(0)"
@@ -580,7 +580,7 @@
                     </td>
                 </tr>
 
-            </caisi:isModuleLoad>
+            
             <tr>
                 <td>
                     <a href="javascript:void(0)"
@@ -588,7 +588,7 @@
                 </td>
             </tr>
 
-            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+            
                 <caisirole:SecurityAccess accessName="eform" accessType="access" providerNo="<%=bean.providerNo%>"
                                           demoNo="<%=bean.demographicNo%>" programId="<%=pgId%>">
                     <!-- eform -->
@@ -599,7 +599,7 @@
                         </td>
                     </tr>
                 </caisirole:SecurityAccess>
-            </caisi:isModuleLoad>
+            
 
             <caisirole:SecurityAccess accessName="read ticklers" accessType="access" providerNo="<%=bean.providerNo%>"
                                       demoNo="<%=bean.demographicNo%>" programId="<%=pgId%>">
@@ -612,7 +612,7 @@
                 </tr>
             </caisirole:SecurityAccess>
 
-            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+            
                 <tr>
                     <td>
                         <a href="javascript:void(0)"
@@ -634,11 +634,11 @@
                         </td>
                     </tr>
                 </caisirole:SecurityAccess>
-            </caisi:isModuleLoad>
+            
 
         </form>
 
-        <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+        
             <form name="ksearch" method="get">
                 <tr style="background-color:#BBBBBB;">
                     <td>Internet Resources</td>
@@ -671,6 +671,6 @@
                     </td>
                 </tr>
             </form>
-        </caisi:isModuleLoad>
+        
     </table>
 </div>

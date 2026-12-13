@@ -523,7 +523,7 @@
                 <td class="fieldValue"><input type="checkbox" name="includeIssue" onchange="setChangeFlag(true);"/></td>
             </tr>
 
-            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+            
                 <c:if test="${param.from=='casemgmt' || requestScope.from=='casemgmt'}">
                     <c:url value="${requestScope.billing_url}" var="url"/>
                     <caisirole:SecurityAccess accessName="billing" accessType="access"
@@ -540,7 +540,7 @@
                         </tr>
                     </caisirole:SecurityAccess>
                 </c:if>
-            </caisi:isModuleLoad>
+            
 
             <tr>
                 <td class="fieldValue" colspan="2">

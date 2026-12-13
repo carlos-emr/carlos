@@ -47,6 +47,18 @@ public interface SystemPreferencesDao extends AbstractDao<SystemPreferences> {
 
     <T extends Enum<T>> boolean isReadBooleanPreference(Enum<T> name);
 
+    /**
+     * Reads an integer preference bounded to {@code [min, max]}, returning {@code defaultValue}
+     * when missing, blank, non-numeric, or out of range.
+     *
+     * @param name         preference key
+     * @param defaultValue fallback value
+     * @param min          minimum allowed value (inclusive)
+     * @param max          maximum allowed value (inclusive)
+     * @return int parsed and validated value, or {@code defaultValue}
+     */
+    <T extends Enum<T>> int getReadIntPreference(Enum<T> name, int defaultValue, int min, int max);
+
     <T extends Enum<T>> boolean isPreferenceValueEquals(Enum<T> preferenceName, String trueValueStr);
 
     /**

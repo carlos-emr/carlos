@@ -151,8 +151,6 @@ public record CdsRulesetFingerprint(String sha256) {
         "PMmodule/dao/ProviderDaoImpl",
         "commn/dao/SecurityDao",
         "commn/dao/SecurityDaoImpl",
-        "commn/dao/ProviderFacilityDao",
-        "commn/dao/ProviderFacilityDaoImpl",
         "commn/dao/MeasurementTypeDao",
         "commn/dao/MeasurementTypeDaoImpl",
         "commn/dao/ValidationsDao",

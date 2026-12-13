@@ -52,3 +52,6 @@
 <c:if test="${not canOpenAdministration}"><security:oscarSec roleName="<%=roleName$%>" objectName="_admin.encounter" rights="r"><c:set var="canOpenAdministration" value="${true}" /></security:oscarSec></c:if>
 <c:if test="${not canOpenAdministration}"><security:oscarSec roleName="<%=roleName$%>" objectName="_admin.misc" rights="r"><c:set var="canOpenAdministration" value="${true}" /></security:oscarSec></c:if>
 <c:if test="${not canOpenAdministration}"><security:oscarSec roleName="<%=roleName$%>" objectName="_admin.fax" rights="r"><c:set var="canOpenAdministration" value="${true}" /></security:oscarSec></c:if>
+<c:if test="${not canOpenAdministration}"><security:oscarSec roleName="<%=roleName$%>" objectName="_admin.systemMessage" rights="r"><c:set var="canOpenAdministration" value="${true}" /></security:oscarSec></c:if>
+<c:if test="${not canOpenAdministration}"><security:oscarSec roleName="<%=roleName$%>" objectName="_admin.issueEditor" rights="r"><c:set var="canOpenAdministration" value="${true}" /></security:oscarSec></c:if>
+<c:if test="${not canOpenAdministration}"><security:oscarSec roleName="<%=roleName$%>" objectName="_admin.programs" rights="r"><c:set var="canOpenAdministration" value="${true}" /></security:oscarSec></c:if>

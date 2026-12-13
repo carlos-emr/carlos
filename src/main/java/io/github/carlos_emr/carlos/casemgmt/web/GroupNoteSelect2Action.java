@@ -185,7 +185,11 @@ public class GroupNoteSelect2Action extends ActionSupport {
         programId = ChartProgramContext.resolve(request);
         if (programId == null) { refuse(response, 400, null); return null; }
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (login == null || login.getCurrentFacility() == null || !login.getCurrentFacility().isEnableGroupNotes()
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
+                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        boolean groupNotesEnabled = prefs != null && prefs.isReadBooleanPreference(
+                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
+        if (login == null || !groupNotesEnabled
                 || !security.hasPrivilege(login, "_eChart", "w", demographicNo)
                 || !security.hasPrivilege(login, "_casemgmt.notes", "w", demographicNo)
                 || !security.isAllowedAccessToPatientRecord(login, Integer.parseInt(demographicNo))) {
@@ -193,8 +197,7 @@ public class GroupNoteSelect2Action extends ActionSupport {
         }
         String provider = login.getLoggedInProviderNo();
         if (notes.hasAccessRight("note-read-only", "access", provider, demographicNo, programId)
-                || (!notes.isClientInProgramDomain(provider, demographicNo)
-                && !notes.isClientReferredInProgramDomain(provider, demographicNo))) {
+                || !notes.isClientInProgramDomain(provider, demographicNo)) {
             refuse(response, 403, null); return null;
         }
         String key = ChartProgramContext.formKey(request, demographicNo);
@@ -257,7 +260,7 @@ public class GroupNoteSelect2Action extends ActionSupport {
                 && security.hasPrivilege(login, "_eChart", "w", target)
                 && security.hasPrivilege(login, "_casemgmt.notes", "w", target)
                 && !notes.hasAccessRight("note-read-only", "access", provider, target, programId)
-                && (notes.isClientInProgramDomain(provider, target) || notes.isClientReferredInProgramDomain(provider, target));
+                && notes.isClientInProgramDomain(provider, target);
     }
 
     private static String positive(String value) {

@@ -73,11 +73,9 @@
         <td><b>Other File Number : </b>${carlos:forHtml(cpp.otherFileNumber)}</td>
     </tr>
 
-    <%if (!CarlosProperties.getInstance().isTorontoRFQ()) { %>
     <tr>
         <td><b>Primary Health Care Provider : </b>${carlos:forHtml(cpp.primaryPhysician)}</td>
     </tr>
-    <%} %>
     <tr>
         <td><b>Primary Counsellor/Caseworker : </b>${carlos:forHtml(cpp.primaryCounsellor)}</td>
     </tr>

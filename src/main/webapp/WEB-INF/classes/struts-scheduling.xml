@@ -98,9 +98,6 @@
             <result name="windowClose">/WEB-INF/jsp/demographic/close.jsp</result>
             <result name="ajax">/WEB-INF/jsp/demographic/demographiceditdemographic.jsp</result>
         </action>
-        <action name="PopulationReport" class="io.github.carlos_emr.carlos.commn.web.PopulationReport2Action" method="execute">
-            <result name="report">/WEB-INF/jsp/report/PopulationReport.jsp</result>
-        </action>
         <action name="admin/ManageClinic" class="io.github.carlos_emr.carlos.commn.web.ClinicManage2Action" method="execute">
             <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/admin/clinicAdmin.jsp</result>

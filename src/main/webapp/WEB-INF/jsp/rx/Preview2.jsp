@@ -581,7 +581,6 @@
                                     signatureRequestId = loggedInInfo.getLoggedInProviderNo();
                                     imageUrl = request.getContextPath() + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_preview.name() + "&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
                                     startimageUrl = request.getContextPath() + "/images/1x1.gif";
-                                    statusUrl = request.getContextPath() + "/PMmodule/ClientManager/check_signature_status.jsp?" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
 
                                     // Check for provider signature stamp (may differ from session user on reprints)
                                     boolean hasRxStampSignature = false;

@@ -193,7 +193,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         ProgramProvider storedRole = membership(801L, "Stored doctor");
         when(programs.getProgramProvider("999998", "7")).thenReturn(originRole);
         when(programs.getProgramProvider("999998", "8")).thenReturn(storedRole);
-        when(programs.hasAccessBasedOnCurrentFacility(any(), anyInt())).thenReturn(true);
         target.setProgramManager(programs);
         ProgramProviderDAO memberships = mock(ProgramProviderDAO.class);
         when(memberships.getProgramProviderByProviderProgramId("999998", 7L)).thenReturn(List.of(originRole));
@@ -2059,7 +2058,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             entityManager.flush();
             return stored.getId();
         });
-        doReturn(true).when(properties).isCaisiLoaded();
         var securityRoles = mock(io.github.carlos_emr.carlos.commn.dao.SecRoleDao.class);
         when(securityRoles.findAllNames()).thenReturn(List.of("doctor"));
         target.setSecRoleDao(securityRoles);

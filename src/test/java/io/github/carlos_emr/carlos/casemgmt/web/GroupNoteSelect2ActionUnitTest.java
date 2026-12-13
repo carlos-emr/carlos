@@ -28,7 +28,8 @@ import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFor
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -88,8 +89,8 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         links = createAndRegisterMock(GroupNoteDao.class);
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("4250");
-        Facility facility = new Facility(); facility.setEnableGroupNotes(true);
-        when(login.getCurrentFacility()).thenReturn(facility);
+        SystemPreferencesDao sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         session = new MockHttpSession(); LoggedInInfo.setLoggedInInfoIntoSession(session, login);
         request = new MockHttpServletRequest(); request.setSession(session); request.setMethod("GET");
         request.setParameter("demographicNo", "101"); request.setParameter("noteId", "51");
@@ -273,7 +274,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
     }
     @Test
     void shouldRefuseMissingFacility_beforeReadingClinicalRows() throws Exception {
-        when(login.getCurrentFacility()).thenReturn(null);
+        when(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SystemPreferencesDao.class).isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(false);
         assertThat(action.execute()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(notes,demographics,links);
     }
@@ -282,12 +283,6 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         when(notes.isClientInProgramDomain("4250","101")).thenReturn(false);
         assertThat(action.execute()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(demographics,links);
-    }
-    @Test
-    void shouldAllowSourceReferral_whenTheNativeChartUsesReferralAuthority() throws Exception {
-        when(notes.isClientInProgramDomain("4250","101")).thenReturn(false);
-        when(notes.isClientReferredInProgramDomain("4250","101")).thenReturn(true);
-        assertThat(action.execute()).isEqualTo("success");
     }
     @Test
     void shouldRefuseRecipientOutsideDomain_beforeAnyPersistence() throws Exception {

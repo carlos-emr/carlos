@@ -43,9 +43,6 @@ import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
-import io.github.carlos_emr.carlos.PMmodule.dao.VacancyClientMatchDao;
-import io.github.carlos_emr.carlos.PMmodule.dao.VacancyDao;
-import io.github.carlos_emr.carlos.PMmodule.dao.WaitlistDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
@@ -106,11 +103,7 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
     @Mock private SecurityInfoManager mockSecurityInfoManager;
     @Mock private EformDataManager mockEformDataManager;
     @Mock private DocumentAttachmentManager mockDocumentAttachmentManager;
-    @Mock private EmailManager mockEmailManager;
-    @Mock private WaitlistDao mockWaitlistDao;
-    @Mock private VacancyDao mockVacancyDao;
-    @Mock private VacancyClientMatchDao mockVacancyClientMatchDao;
-    @Mock private EFormRenderApprovalService mockRenderApprovalService;
+    @Mock private EmailManager mockEmailManager;    @Mock private EFormRenderApprovalService mockRenderApprovalService;
     @Mock private DemographicManager mockDemographicManager;
     @Mock private LoggedInInfo mockLoggedInInfo;
 
@@ -132,11 +125,7 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, mockDocumentAttachmentManager);
         // AddEForm2Action's constructor resolves this via SpringUtils regardless of the path taken.
         registerMock(EmailManager.class, mockEmailManager);
-        // Reached through the template-write path this test exists to exercise.
-        registerMock(WaitlistDao.class, mockWaitlistDao);
-        registerMock(VacancyDao.class, mockVacancyDao);
-        registerMock(VacancyClientMatchDao.class, mockVacancyClientMatchDao);
-        registerMock(DemographicManager.class, mockDemographicManager);
+        // Reached through the template-write path this test exists to exercise.        registerMock(DemographicManager.class, mockDemographicManager);
         // Resolved by offerEDocApproval when the render is refused.
         registerMock(EFormRenderApprovalService.class, mockRenderApprovalService);
 

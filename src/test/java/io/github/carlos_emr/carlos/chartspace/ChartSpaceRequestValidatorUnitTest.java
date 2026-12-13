@@ -217,7 +217,6 @@ class ChartSpaceRequestValidatorUnitTest {
         request.setParameter("demographicNo", "2");
         allowAll();
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(false);
-        when(caseManagementManager.isClientReferredInProgramDomain("999998", "2")).thenReturn(false);
 
         assertThatThrownBy(() -> validator.validate(request, response))
                 .isInstanceOf(SecurityException.class)
@@ -229,20 +228,10 @@ class ChartSpaceRequestValidatorUnitTest {
         request.setParameter("demographicNo", "2");
         allowAll();
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(true);
-        when(caseManagementManager.isClientReferredInProgramDomain("999998", "2")).thenReturn(false);
 
         assertThat(validator.validate(request, response)).isPresent();
     }
 
-    @Test
-    void shouldPass_whenPatientReferredInProgramDomain() throws Exception {
-        request.setParameter("demographicNo", "2");
-        allowAll();
-        when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(false);
-        when(caseManagementManager.isClientReferredInProgramDomain("999998", "2")).thenReturn(true);
-
-        assertThat(validator.validate(request, response)).isPresent();
-    }
 
     @Test
     void shouldSkipDomainCheck_whenShowEChartPropertyTrue() throws Exception {
@@ -262,7 +251,6 @@ class ChartSpaceRequestValidatorUnitTest {
         allowAll();
         CarlosProperties.getInstance().setProperty(DOMAIN_KEY, "true");
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(false);
-        when(caseManagementManager.isClientReferredInProgramDomain("999998", "2")).thenReturn(false);
 
         ChartSpaceRequestValidator.Validated validated = validator.validatePostedRead(request, response).orElseThrow();
 
@@ -271,14 +259,4 @@ class ChartSpaceRequestValidatorUnitTest {
                 .hasMessage("patient outside program domain");
     }
 
-    @Test
-    void shouldAllowNotes_whenPatientReferredIntoTheDomain() {
-        when(info.getLoggedInProviderNo()).thenReturn("999998");
-        when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(false);
-        when(caseManagementManager.isClientReferredInProgramDomain("999998", "2")).thenReturn(true);
-
-        validator.requireNotesInProgramDomain(new ChartSpaceRequestValidator.Validated(info, 2));
-
-        verify(caseManagementManager).isClientReferredInProgramDomain("999998", "2");
-    }
 }

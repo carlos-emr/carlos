@@ -75,10 +75,7 @@ public class CdsImportViewModelAssembler {
         }
         Integer selectedProgram = programs.defaultProgramId(actor.getLoggedInProviderNo());
         String program = selectedProgram == null ? "" : selectedProgram.toString();
-        String facility =
-                actor.getCurrentFacility() == null
-                        ? ""
-                        : String.valueOf(actor.getCurrentFacility().getId());
+        String facility = String.valueOf(io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId());
         return new CdsImportViewModel(
                 configuration.enabled(),
                 io.github.carlos_emr.carlos.utility.CdsImportKeys.asciiKeyword(

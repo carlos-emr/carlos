@@ -1,8 +1,3 @@
-3	0	src/main/webapp/WEB-INF/jsp/PMmodule/Admin/Facility/EditFacility.jsp
-6	0	src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramEdit/service_restrictions.jsp
-3	0	src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramEdit/vacancies.jsp
-10	0	src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramEdit/vacancy_add.jsp
-3	0	src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramView/queue.jsp
 27	0	src/main/webapp/WEB-INF/jsp/admin/UsageReport.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/addQueue.jsp
 76	0	src/main/webapp/WEB-INF/jsp/admin/admin.jsp
@@ -21,8 +16,6 @@
 8	0	src/main/webapp/WEB-INF/jsp/admin/displayDocumentDescriptionTemplate.jsp
 4	0	src/main/webapp/WEB-INF/jsp/admin/echartDisplaySettings.jsp
 3	0	src/main/webapp/WEB-INF/jsp/admin/eformReportTool/eformReportTool.jsp
-2	0	src/main/webapp/WEB-INF/jsp/admin/facility/EditFacility.jsp
-2	0	src/main/webapp/WEB-INF/jsp/admin/facility/ListFacilities.jsp
 12	0	src/main/webapp/WEB-INF/jsp/admin/faxStatusResults.jspf
 2	0	src/main/webapp/WEB-INF/jsp/admin/fixRolesOnNotes.jsp
 5	0	src/main/webapp/WEB-INF/jsp/admin/groupPreferences.jsp
@@ -153,15 +146,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/wcbClose.jsp
 18	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/wcbForms.jsp
 1	0	src/main/webapp/WEB-INF/jsp/billing/CA/ON/viewMOHFiles.jsp
-2	0	src/main/webapp/WEB-INF/jsp/caisicore/DefaultEncounterIssueForm.jsp
-2	0	src/main/webapp/WEB-INF/jsp/caisicore/DefaultEncounterIssueFormRemove.jsp
-4	10	src/main/webapp/WEB-INF/jsp/caisicore/DefaultEncounterIssueList.jsp
-4	0	src/main/webapp/WEB-INF/jsp/caisicore/FacilityMessageForm.jsp
-4	0	src/main/webapp/WEB-INF/jsp/caisicore/FacilityMessageList.jsp
-8	0	src/main/webapp/WEB-INF/jsp/caisicore/SystemMessageForm.jsp
-4	0	src/main/webapp/WEB-INF/jsp/caisicore/SystemMessageList.jsp
-2	0	src/main/webapp/WEB-INF/jsp/caisicore/issueAdminForm.jsp
-2	0	src/main/webapp/WEB-INF/jsp/caisicore/issueAdminList.jsp
 18	3	src/main/webapp/WEB-INF/jsp/calendar/oscarCalendarPopup.jsp
 7	0	src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp
 24	0	src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementView.jsp
@@ -517,7 +501,6 @@
 1	0	src/main/webapp/WEB-INF/jsp/layouts/html_top.jspf
 10	0	src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp
 3	0	src/main/webapp/WEB-INF/jsp/login/location.jsp
-2	0	src/main/webapp/WEB-INF/jsp/login/select_facility.jsp
 5	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp
 2	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/changepass.jsp
 9	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/index.jsp

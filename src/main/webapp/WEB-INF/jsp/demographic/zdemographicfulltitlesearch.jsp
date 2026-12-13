@@ -187,10 +187,7 @@
                        VALUE="<fmt:message key="demographic.search.OutOfDomain"/>">
             </security:oscarSec>
 
-            <caisi:isModuleLoad moduleName="caisi">
-                <input type="button" value="cancel"
-                       data-record-click="provider" data-url="${pageContext.request.contextPath}/PMmodule/ProviderInfo">
-            </caisi:isModuleLoad>
+            
         </div>
 
     </form>

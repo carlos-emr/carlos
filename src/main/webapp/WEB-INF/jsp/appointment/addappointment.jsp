@@ -107,7 +107,6 @@ Ontario, Canada
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.model.Program" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Facility" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProviderManager" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramManager" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
@@ -209,9 +208,8 @@ Ontario, Canada
     ProgramManager programManager = SpringUtils.getBean(ProgramManager.class);
 
     String providerNo = loggedInInfo.getLoggedInProviderNo();
-    Facility facility = loggedInInfo.getCurrentFacility();
 
-    List<Program> programs = programManager.getActiveProgramByFacility(providerNo, facility.getId());
+    List<Program> programs = programManager.getActiveProgramByFacility(providerNo, io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId());
 
     LookupListManager lookupListManager = SpringUtils.getBean(LookupListManager.class);
     LookupList reasonCodes = lookupListManager.findLookupListByName(loggedInInfo, "reasonCode");
@@ -227,13 +225,6 @@ Ontario, Canada
 
     AppointmentStatusMgr apptStatusMgr = new AppointmentStatusMgrImpl();
     List<AppointmentStatus> allStatus = apptStatusMgr.getAllActiveStatus();
-
-    String useProgramLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
-    String moduleNames = CarlosProperties.getInstance().getProperty("ModuleNames");
-    boolean caisiEnabled = moduleNames != null && org.apache.commons.lang3.StringUtils.containsIgnoreCase(moduleNames, "Caisi");
-    boolean locationEnabled = caisiEnabled && (useProgramLocation != null && useProgramLocation.equals("true"));
-
-    ProgramManager2 programManager2 = SpringUtils.getBean(ProgramManager2.class);
 %>
 
 <html>
@@ -1354,24 +1345,6 @@ Ontario, Canada
                                             style="background-color: <%=safeBgColorAttr%>" <%=s.getName().equals(loc) ? "selected" : "" %>><carlos:encode value='<%= s.getName() %>' context="html"/>
                                     </option>
                                     <% } %>
-                                </select>
-                                <% } else if (locationEnabled) { %>
-                                <select id="locationSite" aria-labelledby="apptLocationLabel" name="location" class="form-select form-select-sm">
-                                    <%
-                                        String sessionLocation = "";
-                                        ProgramProvider programProvider = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
-                                        if (programProvider != null && programProvider.getProgram() != null) {
-                                            sessionLocation = programProvider.getProgram().getId().toString();
-                                        }
-                                        if (programs != null && !programs.isEmpty()) {
-                                            for (Program program : programs) {
-                                                String description = StringUtils.isBlank(program.getLocation()) ? program.getName() : program.getLocation();
-                                    %>
-                                    <option value="<%=program.getId()%>" <%=program.getId().toString().equals(sessionLocation) ? "selected='selected'" : ""%>><carlos:encode value='<%= description %>' context="html"/>
-                                    </option>
-                                    <% }
-                                    }
-                                    %>
                                 </select>
                                 <% } else { %>
                                 <input type="text" id="locationText" aria-labelledby="apptLocationLabel" name="location" value="<carlos:encode value='<%= loc != null ? loc : "" %>' context="htmlAttribute"/>" class="form-control form-control-sm">
