@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportResultBudget.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.59154929577464,
+    "instructions": 97.38292011019284,
+    "branches": 91.37931034482759,
+    "sourceBlob": "f2f16c540fb9dd41c5f48b7628d291ee7e913574"
+  },
+  "evidenceSha256": "76e0bf8415f293c98b806ea6c14db045d73b0efed76c277898b9c45a65c1e819"
+}

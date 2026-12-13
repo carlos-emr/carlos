@@ -30,6 +30,7 @@
 --%>
 
 
+<%@ page import="io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.data.*" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.util.LegacyMeasurementHistory" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormSubmissionGuard" %>
@@ -57,7 +58,13 @@
         List<String> attachedEFormIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.EFORM, demographicNo);
         List<String> attachedHRMDocumentIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.HRM, demographicNo);
         List<String> attachedLabIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.LAB, demographicNo);
-        List<EctFormData.PatientForm> attachedForms = documentAttachmentManager.getFormsAttachedToEForms(loggedInInfo, fdid, DocumentType.FORM, demographicNo);
+        // Encounter forms have their own read privilege. A clinician can still
+        // reopen the saved eForm when that attachment type is unavailable.
+        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+        List<EctFormData.PatientForm> attachedForms = security.hasPrivilege(
+                loggedInInfo, "_form", SecurityInfoManager.READ, demographicNo)
+                ? documentAttachmentManager.getFormsAttachedToEForms(loggedInInfo, fdid, DocumentType.FORM, demographicNo)
+                : List.of();
         eForm.addHiddenAttachments(attachedDocumentIds, attachedEFormIds, attachedHRMDocumentIds, attachedLabIds, attachedForms);
     }
 
@@ -213,34 +220,9 @@
     // Add email consent properties
     addHiddenEmailProperties(loggedInInfo, eForm, eForm.getDemographicNo());
 
-    // EForms are an intentional HTML rendering system — provider-authored templates are
-    // output unencoded and routinely contain inline <script> blocks, inline event
-    // handlers (onload=, onclick=, onchange=), inline <style> blocks, and inline
-    // style="position:absolute; ..." attributes used to lay fields over a background
-    // image. 'unsafe-inline' is therefore required for both script-src and style-src.
-    // As a result, CSP does not block inline script or inline style injection on these
-    // pages. Its defense-in-depth benefit here is restricting external script sources
-    // to 'self' via script-src, external style sources to 'self' via style-src, and
-    // other resource types without explicit directives (for example, connect-src) to
-    // 'self' via default-src; permitting data: URIs only for inline images and fonts
-    // that eForms commonly embed (patient label barcodes, signature bitmaps, DejaVu
-    // font), blocking object/embed via object-src 'none', preventing <base> injection
-    // via base-uri 'none', and reducing clickjacking exposure via frame-ancestors
-    // 'self'.
-    String cspHeaderValue = String.join("; ",
-        "default-src 'self'",
-        "script-src 'self' 'unsafe-inline'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data:",
-        "font-src 'self' data:",
-        "object-src 'none'",
-        // blob: frames carry the attachment-preview PDFs (attachDocument.jsp builds a Blob from the
-        // preview bytes); without an explicit frame-src the default-src 'self' fallback blocks them.
-        "frame-src 'self' blob:",
-        "base-uri 'none'",
-        "frame-ancestors 'self'"
-    );
-    response.setHeader("Content-Security-Policy", cspHeaderValue);
+    // Existing templates use inline scripts, handlers, and styles. Library write access
+    // controls who can author templates. The shared policy limits the resources they can load.
+    response.setHeader("Content-Security-Policy", EFormContentSecurityPolicy.RENDERED_FORM);
     response.setHeader("X-Content-Type-Options", "nosniff");
     out.print(eForm.getFormHtml()); // CodeQL[java/xss] eform HTML is intentionally unencoded
 %>

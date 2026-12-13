@@ -54,7 +54,7 @@ async function workflow(s) {
   for (const [name, date] of Object.entries(DAYS)) {
     claim[name] = owned.addClaim({ tag: name.toUpperCase(), date, status: 'O', items: [{ code: 'A007A', fee }], billingContext });
   }
-  const link = (scope, id) => scope.locator(`a[onclick*="BillingONCorrection?billing_no=${id}'"], a[onclick*="BillingONCorrection?billing_no=${id}\\""]`);
+  const link = (scope, id) => scope.locator(`a[href$="/billing/CA/ON/BillingONCorrection?billing_no=${id}"], a[onclick*="BillingONCorrection?billing_no=${id}'"], a[onclick*="BillingONCorrection?billing_no=${id}\\""]`);
   const listed = async (scope) => {
     const names = [];
     for (const [name, c] of Object.entries(claim)) if (await link(scope, c.id).count() > 0) names.push(name);

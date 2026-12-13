@@ -57,7 +57,23 @@ public class ProviderRole2Action extends ActionSupport {
      */
     static final List<String> WRITE_PARAMETERS = List.of("submit", "buttonUpdate", "buttonSetPrimaryRole");
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ProviderRole2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public ProviderRole2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @Override
     public String execute() throws Exception {
@@ -105,6 +121,25 @@ public class ProviderRole2Action extends ActionSupport {
                 // naming it alone would be untrue. Paren form is kept per the message convention.
                 throw new SecurityException(
                         "missing required sec object (_admin or _admin.userAdmin with write privilege)");
+            }
+
+            String targetProviderNo = request.getParameter("providerId");
+            if (targetProviderNo == null || targetProviderNo.isBlank()) {
+                targetProviderNo = request.getParameter("primaryRoleProvider");
+            }
+            if (targetProviderNo != null && !targetProviderNo.isBlank()
+                    && new io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability().isOntarioBillingRegion()
+                    && SpringUtils.getBeanFactory() != null
+                    && SpringUtils.getBeanFactory().containsBean("oneIdLifecycleInvalidationService")) {
+                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService oneIdLifecycle =
+                        SpringUtils.getBean(
+                                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class);
+                if (oneIdLifecycle != null) {
+                    oneIdLifecycle.onProviderOrRoleChanged(
+                            targetProviderNo,
+                            loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null,
+                            request.getRemoteAddr());
+                }
             }
         }
 

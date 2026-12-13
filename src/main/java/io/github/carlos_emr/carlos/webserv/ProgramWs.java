@@ -31,6 +31,9 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import jakarta.jws.WebService;
 
@@ -38,6 +41,7 @@ import org.apache.cxf.annotations.GZIP;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ProgramProviderTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ProgramTransfer;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,19 +67,29 @@ public class ProgramWs extends AbstractWs {
 
     public ProgramTransfer[] getAllPrograms() {
         requirePrivilege(PROGRAM_LIST_OBJECT, "r");
-        List<Program> tempResults = programManager.getAllPrograms(getLoggedInInfo());
-
-        ProgramTransfer[] results = ProgramTransfer.toTransfers(tempResults);
-
-        return (results);
+        LoggedInInfo caller = getLoggedInInfo();
+        List<Program> programs = programManager.getAllPrograms(caller);
+        if (!hasPrivilege("_admin", "r", (String) null)) {
+            Set<Long> domain = programDomain(caller);
+            programs = programs.stream().filter(program -> program.getId() != null
+                    && domain.contains(program.getId().longValue())).toList();
+        }
+        return ProgramTransfer.toTransfers(programs);
     }
 
     public ProgramProviderTransfer[] getAllProgramProviders() {
         requirePrivilege(STAFF_LIST_OBJECT, "r");
-        List<ProgramProvider> tempResults = programManager.getAllProgramProviders(getLoggedInInfo());
+        LoggedInInfo caller = getLoggedInInfo();
+        List<ProgramProvider> providers = programManager.getAllProgramProviders(caller);
+        if (!hasPrivilege("_admin", "r", (String) null)) {
+            Set<Long> domain = programDomain(caller);
+            providers = providers.stream().filter(provider -> domain.contains(provider.getProgramId())).toList();
+        }
+        return ProgramProviderTransfer.toTransfers(providers);
+    }
 
-        ProgramProviderTransfer[] results = ProgramProviderTransfer.toTransfers(tempResults);
-
-        return (results);
+    private Set<Long> programDomain(LoggedInInfo caller) {
+        return programManager.getProgramDomain(caller, caller.getLoggedInProviderNo()).stream()
+                .map(ProgramProvider::getProgramId).filter(Objects::nonNull).collect(Collectors.toSet());
     }
 }

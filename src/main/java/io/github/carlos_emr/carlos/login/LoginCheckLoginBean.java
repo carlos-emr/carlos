@@ -115,6 +115,8 @@ public final class LoginCheckLoginBean {
      * decisions emitted by the older login bean. Keep the token stable unless log dashboards and
      * runbooks are migrated at the same time.</p>
      */
+    private static final String BCRYPT_PREFIX = "{bcrypt}";
+
     private static final String LOG_PRE = "Login!@#$: ";
 
     /**
@@ -201,7 +203,7 @@ public final class LoginCheckLoginBean {
      * <ol>
      *   <li>Retrieve Security record from database via {@link #getUserID()}</li>
      *   <li>Validate PIN requirements (local vs. remote access policies)</li>
-     *   <li>Check account expiration date</li>
+     *   <li>Verify the password before reporting an expired account</li>
      *   <li>Calculate password expiration warning (10 days before expiry)</li>
      *   <li>Validate password (BCrypt for modern hashes, plain-text for legacy)</li>
      *   <li>Migrate legacy plain-text passwords to BCrypt on successful auth</li>
@@ -267,13 +269,18 @@ public final class LoginCheckLoginBean {
         }
 
         if (isRemotePinRequired && !isPinValid) {
+            validateDummyPassword();
             return cleanNullObj(LOG_PRE + "Pin-remote needed: " + username);
         } else if (isLocalPinRequired && !isPinValid) {
+            validateDummyPassword();
             return cleanNullObj(LOG_PRE + "Pin-local needed: " + username);
         }
 
         // Check if account has expired (expiration date in the past)
         if (security.getBExpireset() != null && security.getBExpireset().intValue() == 1 && (security.getDateExpiredate() == null || security.getDateExpiredate().before(new Date()))) {
+            if (!passwordMatches(false)) {
+                return cleanNullObj(LOG_PRE + "password failed (expired account): " + username);
+            }
             return cleanNullObjExpire(LOG_PRE + "Expired: " + username);
         }
 
@@ -290,40 +297,7 @@ public final class LoginCheckLoginBean {
             }
         }
 
-        boolean auth = false;
-
-        userpassword = security.getPassword();
-        // Legacy password (< 20 chars): compare without prefix-length timing leakage.
-        if (userpassword.length() < 20) {
-            auth = MessageDigest.isEqual(
-                    password.getBytes(StandardCharsets.UTF_8),
-                    userpassword.getBytes(StandardCharsets.UTF_8));
-            if (!auth && password.indexOf(' ') >= 0) {
-                auth = MessageDigest.isEqual(
-                        password.replace(' ', '\b').getBytes(StandardCharsets.UTF_8),
-                        userpassword.getBytes(StandardCharsets.UTF_8));
-            }
-            // Migrate legacy password to BCrypt on successful authentication
-            if (auth) {
-                boolean isPasswordUpgraded = this.securityManager.upgradeSavePasswordHash(this.password, this.security);
-                if (!isPasswordUpgraded)
-                    logger.error("Error while upgrading password hash");
-            } else {
-                validateDummyPassword();
-            }
-        }
-        // Modern password (>= 20 chars): BCrypt validation
-        else {
-            auth = this.securityManager.validatePassword(this.password, this.security);
-            if (!auth && password.indexOf(' ') >= 0) {
-                // Older login code replaced ASCII spaces before checking or upgrading passwords.
-                // Verify that historical candidate without upgrading it to another backspace hash.
-                auth = this.securityManager.matchesPassword(password.replace(' ', '\b'), userpassword);
-                if (auth && !this.securityManager.upgradeSavePasswordHash(password, security)) {
-                    logger.error("Error while upgrading legacy space password hash");
-                }
-            }
-        }
+        boolean auth = passwordMatches(true);
 
         // Return provider information array on successful authentication
         if (auth) {
@@ -411,6 +385,53 @@ public final class LoginCheckLoginBean {
         return dummySecurity;
     }
 
+    private boolean passwordMatches(boolean migrateHash) {
+        boolean auth;
+        userpassword = security.getPassword();
+        // Legacy password (< 20 chars): compare without prefix-length timing leakage.
+        if (userpassword.length() < 20) {
+            auth = MessageDigest.isEqual(
+                    password.getBytes(StandardCharsets.UTF_8),
+                    userpassword.getBytes(StandardCharsets.UTF_8));
+            if (!auth && password.indexOf(' ') >= 0) {
+                auth = MessageDigest.isEqual(
+                        password.replace(' ', '\b').getBytes(StandardCharsets.UTF_8),
+                        userpassword.getBytes(StandardCharsets.UTF_8));
+            }
+            // Migrate legacy password to BCrypt on successful authentication
+            if (auth && migrateHash) {
+                boolean isPasswordUpgraded = this.securityManager.upgradeSavePasswordHash(this.password, this.security);
+                if (!isPasswordUpgraded)
+                    logger.error("Error while upgrading password hash");
+            } else {
+                validateDummyPassword();
+            }
+        }
+        // Hashed password (>= 20 chars): BCrypt, or legacy SHA-1 until the first sign-in
+        else {
+            // validatePassword re-hashes and saves a correct hash that needs an upgrade (legacy
+            // SHA-1, a lower BCrypt cost); without migrateHash the record must not change, so only
+            // verify. Both spend the same BCrypt work on a BCrypt hash.
+            auth = migrateHash
+                    ? this.securityManager.validatePassword(this.password, this.security)
+                    : this.securityManager.matchesPassword(this.password, userpassword);
+            if (!auth && password.indexOf(' ') >= 0) {
+                // Older login code replaced ASCII spaces before checking or upgrading passwords.
+                // Verify that historical candidate without upgrading it to another backspace hash.
+                auth = this.securityManager.matchesPassword(password.replace(' ', '\b'), userpassword);
+                if (auth && migrateHash && !this.securityManager.upgradeSavePasswordHash(password, security)) {
+                    logger.error("Error while upgrading legacy space password hash");
+                }
+            }
+            if (!auth && isCheckedWithoutBcrypt(userpassword)) {
+                // A legacy SHA-1 hash was checked without BCrypt: spend the decoy, so the refusal
+                // takes as long as for a BCrypt account or a missing one.
+                validateDummyPassword();
+            }
+        }
+        return auth;
+    }
+
     @SuppressFBWarnings(value = "HARD_CODE_PASSWORD",
             justification = "Timing-only verification against the precomputed dummy BCrypt hash; "
                     + "neither result can authorize a login")
@@ -421,6 +442,63 @@ public final class LoginCheckLoginBean {
             // Keep missing-user and legacy-plaintext failures at the same BCrypt work factor.
             securityManager.matchesPassword(password.replace(' ', '\b'), MISSING_USER_DUMMY_PASSWORD_HASH);
         }
+    }
+
+    /**
+     * Spends one BCrypt verification against the decoy hash, for a caller about to refuse an
+     * attempt without checking the account's own password.
+     *
+     * <p>Shared with the SOAP authentication path ({@code WsUtils}) so a refusal there costs what
+     * a real password check costs. The result is always {@code false} and is discarded.</p>
+     *
+     * @param securityManager the manager that verifies passwords
+     * @param password        the credential the caller sent; {@code null} is checked as empty
+     */
+    @SuppressFBWarnings(value = "HARD_CODE_PASSWORD",
+            justification = "Timing-only verification against the precomputed dummy BCrypt hash; "
+                    + "the result can never authorize a login")
+    // BCrypt timing-equalization decoy: the result is discarded and cannot authorize anything.
+    public static void validateDummyPassword(SecurityManager securityManager, String password) {
+        securityManager.validatePassword(password == null ? "" : password, missingUserDummySecurity());
+    }
+
+    /**
+     * Reports whether checking a password against {@code storedHash} spends no BCrypt work, so a
+     * caller refusing that password must spend the decoy ({@link #validateDummyPassword(
+     * SecurityManager, String)}) for the refusal to take as long as any other. A hash without the
+     * {@value #BCRYPT_PREFIX} prefix is a legacy SHA-1 one (an OSCAR 19 import keeps it until the
+     * account's first successful sign-in), checked with a single SHA-1 digest.
+     *
+     * @param storedHash the account's stored password hash
+     * @return {@code true} unless {@code storedHash} is a BCrypt hash
+     */
+    public static boolean isCheckedWithoutBcrypt(String storedHash) {
+        return storedHash == null || !storedHash.startsWith(BCRYPT_PREFIX);
+    }
+
+    /**
+     * Reports whether the web login would demand the legacy PIN from this account at this
+     * address.
+     *
+     * <p>The rule: the legacy PIN is enabled ({@code mfa.legacy.pin.enable}), the account does not
+     * use MFA, and the account's lock flag for the caller's network is set
+     * ({@code b_RemoteLockSet} from a WAN address, {@code b_LocalLockSet} from an address in
+     * {@code login_local_ip}).</p>
+     *
+     * @param security the account; must not be {@code null}
+     * @param ip       the caller's address, as {@code request.getRemoteAddr()} reports it
+     * @return {@code true} when a web login from {@code ip} must supply the PIN
+     */
+    public static boolean isPinRequired(Security security, String ip) {
+        return isPinRequired(security, !LoginCheckLogin.ipFound(ip));
+    }
+
+    private static boolean isPinRequired(Security security, boolean wan) {
+        if (!MfaManager.isOscarLegacyPinEnabled() || security.isUsingMfa()) {
+            return false;
+        }
+        Integer lockFlag = wan ? security.getBRemotelockset() : security.getBLocallockset();
+        return lockFlag != null && lockFlag.intValue() == 1;
     }
 
     /**

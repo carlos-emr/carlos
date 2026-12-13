@@ -243,6 +243,7 @@ public class LabUploadWs extends AbstractWs {
                             @WebParam(name = "contents") byte[] contents,
                             @WebParam(name = "oscar_provider_no") String oscarProviderNo) {
         requirePrivilege("_lab", "w");
+        requirePrivilege("_edoc", "w");
         String returnMessageHandler = "{\"success\":0,\"message\":\"\"}";
 
         try (ByteArrayInputStream is = new ByteArrayInputStream(contents)) {
@@ -269,6 +270,7 @@ public class LabUploadWs extends AbstractWs {
                                           @WebParam(name = "contents") byte[] contents,
                                           @WebParam(name = "oscar_provider_no") String oscarProviderNo) {
         requirePrivilege("_lab", "w");
+        requirePrivilege("_edoc", "w");
         String returnMessageHandler = "{\"success\":0,\"message\":\"\"}";
         try (ByteArrayInputStream is = new ByteArrayInputStream(contents)) {
             String filePath = Utilities.saveFile(is, fileName);

@@ -63,7 +63,7 @@ async function workflow(s) {
     const updated = await response.json();
     h.assert(sameDose(updated.takeMax, 1000) && String(updated.duration) === '30' && updated.durationUnit === 'D'
       && String(updated.calQuantity) === '30000', `Incorrect derived duration: ${JSON.stringify(updated)}`);
-    await rx.waitForFunction(({ key, text }) => document.getElementById(`duration_${key}`).textContent === text,
+    await rx.waitForFunction(({ key, text }) => document.getElementById(`duration_${key}`).value === text,
       { key, text: '30' });
   });
 
@@ -159,7 +159,7 @@ async function workflow(s) {
       h.assert(expected !== null, 'The first case must calculate a quantity so later cases can check preservation');
       // The page's handler always rewrites the card's minimum dose; once it has, the quantity
       // field holds the calculated value for a nonzero result and is untouched for zero.
-      await rx.waitForFunction(({ key, text }) => document.getElementById(`minimum_${key}`).textContent === text,
+      await rx.waitForFunction(({ key, text }) => document.getElementById(`minimum_${key}`).value === text,
         { key, text: String(parsed.takeMin) });
       h.assert(await rx.locator(`#quantity_${key}`).inputValue() === expected,
         `Displayed quantity is not ${expected}`);

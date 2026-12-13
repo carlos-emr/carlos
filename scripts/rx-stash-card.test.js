@@ -54,7 +54,7 @@ function run(script, cards) {
         updateReRxStageConfirmBoxVisibility() {},
         String,
     };
-    const deleteHelper = slice('function deletePrescribe(', '    skipParseInstr = false;');
+    const deleteHelper = slice('function deletePrescribe(', '    function useFav2(');
     const removeHelper = slice('function removeReRxDrugId(', '//represcribe a drug');
     vm.runInNewContext(`${deleteHelper}\n${removeHelper}\n${helpers}\n${script}`, context);
     return { requests, alerts, context };
@@ -179,9 +179,8 @@ test('declining a discontinued drug keeps the card until removal succeeds and sk
     const end = prescribe.indexOf('</script>', start);
     let script = prescribe.slice(start, end)
         .replace(/<carlos:encode value='<%= archivedReason %>' context="javaScriptBlock"\/>/g, 'adverse reaction')
-        .replace(/<carlos:encode value='<%= archivedDate %>' context="javaScriptBlock"\/>/g, '2026-01-01')
-        .replace(/<carlos:encode value='<%= gcnCode %>' context="javaScriptBlock"\/>/g, '0');
-    const values = {isDiscontinuedLatest: 'true', fieldSetId: 'set_901', DrugReferenceId: '4242',
+        .replace(/<carlos:encode value='<%= archivedDate %>' context="javaScriptBlock"\/>/g, '2026-01-01');
+    const values = {isDiscontinuedLatest: 'true', customDrug: 'false', fieldSetId: 'set_901', DrugReferenceId: '4242',
         'listRxDrugs.size()': '1', rand: '901'};
     script = script.replace(/<%=\s*(.*?)\s*%>/g, (_, key) => {
         assert.ok(Object.hasOwn(values, key), `unexpected JSP expression: ${key}`);
@@ -214,11 +213,17 @@ for (const helper of ['updateQty', 'parseIntr']) {
         let request;
         let present = true;
         let touchedMissingField = false;
+        const card = {setAttribute() {}, removeAttribute() {}};
         const context = {
             ctx: '/carlos',
+            crypto: require('node:crypto').webcrypto,
             CarlosAjax: { request(url, options) { request = options; } },
             document: { getElementById(id) {
-                if (id === 'set_901') return present ? {} : null;
+                if (id === 'set_901') return present ? card : null;
+                if (present && id === 'draftRevision_901') return {value: 'current-revision'};
+                if (present && id === 'calculationAck_901') return {value: '0'};
+                if (present && id === 'rxCalculationStatus_901') return {dataset: {}};
+                if (present && id === 'rxCalculationRetry_901') return {};
                 touchedMissingField = true;
                 throw new Error('removed card fields must not be read');
             } },

@@ -12,45 +12,119 @@ function fixture() {
   const elements = new Map();
   for (const id of ['saveButton', 'saveOnlyButton']) elements.set(id, { disabled: false });
   for (const card of ['11', '22']) {
-    for (const prefix of ['set', 'instructions', 'quantity', 'method', 'route', 'frequency',
+    for (const prefix of ['set', 'instructions', 'quantity', 'cost', 'method', 'route', 'frequency',
       'minimum', 'maximum', 'duration', 'durationUnit', 'quantityStr', 'unitName', 'prn', 'prnVal']) {
       const id = `${prefix}_${card}`;
       // The page clears a refused dose's aria-invalid flag when the server recalculates it.
       const attributes = new Map();
       elements.set(id, {
-        id, value: '', textContent: '', attributes,
+        id, value: '', textContent: '', attributes, style: {}, dataset: {},
         setAttribute(name, value) { attributes.set(name, String(value)); },
         removeAttribute(name) { attributes.delete(name); },
       });
     }
+    elements.set('draftRevision_' + card, { value: 'current-draft' });
+    elements.set('calculationAck_' + card, { value: '0' });
+    elements.set('rxCalculationStatus_' + card, { dataset: { failure: 'Retry calculation', pending: 'Calculating' } });
+    elements.set('rxCalculationRetry_' + card, { hidden: true });
   }
   const requests = [];
+  const quotes = [];
+  const failures = [];
   const context = {
-    ctx: '/carlos', encodeURIComponent, alert() {},
+    ctx: '/carlos', crypto: require('node:crypto').webcrypto, encodeURIComponent, alert() {},
+    jsMsg: { quantityUpdateFailed: 'Could not update the quantity. Try again.' },
+    refreshDrugPrice(card, quantity) { quotes.push({ card, quantity }); },
+    clearDrugPrice(id) {
+      const panel = elements.get(id);
+      panel.textContent = '';
+      return panel;
+    },
+    showRxLookupError(panel, message, status) { failures.push({ id: panel.id, message, status }); },
     document: { getElementById: id => elements.get(id) },
     CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
   };
   vm.runInNewContext(source, context);
   const reply = (request, values) => request.options.onSuccess({ responseText: JSON.stringify({
+    calculationSequence: Number(new URLSearchParams(request.options.parameters).get('calculationSequence')),
     method: 'tab', route: 'PO', takeMin: 1, takeMax: 1, frequency: 'BID', duration: '14',
-    durationUnit: 'D', calQuantity: '28', unitName: null, prn: false, ...values,
+    durationUnit: 'D', calQuantity: '28', priceQuantity: '28', unitName: null, prn: false,
+    policyViolations: [], ...values,
   }) });
-  return { context, elements, requests, reply, field: (prefix, card = '11') => elements.get(`${prefix}_${card}`) };
+  return { context, elements, requests, quotes, failures, reply,
+    field: (prefix, card = '11') => elements.get(`${prefix}_${card}`) };
+}
+
+for (const action of ['parseIntr', 'updateQty']) {
+  test(action + ' displays and records the server-calculated dose in plain notation', () => {
+    const f = fixture();
+    f.field('minimum').dataset.storedDose = '1';
+    f.context[action](f.field(action === 'parseIntr' ? 'instructions' : 'quantity'));
+    f.reply(f.requests[0], { takeMin: 0.0009765625, takeMax: null });
+    assert.equal(f.field('minimum').dataset.storedDose, '0.0009765625');
+    assert.equal(f.field('minimum').value, '0.0009765625');
+    assert.equal(f.field('maximum').dataset.storedDose, '');
+    f.context[action](f.field(action === 'parseIntr' ? 'instructions' : 'quantity'));
+    f.reply(f.requests[1], { takeMin: 1e-10 });
+    assert.equal(f.field('minimum').dataset.storedDose, '0.0000000001');
+    assert.equal(f.field('minimum').value, '0.0000000001');
+  });
 }
 
 test('a delayed staging quantity response cannot erase newer parsed directions (#5183)', () => {
   const f = fixture();
+  f.field('prn').style.textDecoration = 'line-through';
   f.field('minimum').setAttribute('aria-invalid', 'true');
   f.context.updateQty(f.field('quantity'));
   f.field('instructions').value = '1 tab PO BID x 14 days';
   f.context.parseIntr(f.field('instructions'));
   f.reply(f.requests[1]);
+  assert.equal(f.field('prn').style.textDecoration, 'none');
   f.reply(f.requests[0], { frequency: '', duration: '', calQuantity: '' });
-  assert.equal(f.field('frequency').textContent, 'BID');
-  assert.equal(f.field('duration').textContent, '14');
+  assert.equal(f.field('frequency').value, 'BID');
+  assert.equal(f.field('duration').value, '14');
   assert.equal(f.field('quantityStr').textContent, '28');
   assert.equal(f.field('quantity').value, '28');
   assert.equal(f.field('minimum').attributes.has('aria-invalid'), false);
+  assert.deepEqual(f.quotes, [{ card: '11', quantity: '28' }]);
+});
+
+test('retry keeps the last observed sequence and requires reopening on a stale refill edit', () => {
+  const f = fixture();
+  const otherWindow = fixture();
+  f.context.updateQty(f.field('quantity'));
+  f.requests[0].options.onFailure({status: 503});
+  f.context.retryRxCalculation({closest: () => f.field('set')});
+  otherWindow.context.updateQty(otherWindow.field('quantity'));
+
+  const original = new URLSearchParams(f.requests[0].options.parameters);
+  const retry = new URLSearchParams(f.requests[1].options.parameters);
+  const other = new URLSearchParams(otherWindow.requests[0].options.parameters);
+  assert.equal(retry.get('calculationAck'), '0');
+  assert.equal(retry.get('calculationSequence'), '2');
+  assert.equal(retry.get('calculationWindow'), original.get('calculationWindow'));
+  assert.notEqual(retry.get('calculationWindow'), other.get('calculationWindow'));
+
+  f.requests[1].options.onFailure({status: 409, responseJSON: {error: 'STALE_RX_STASH'}});
+  assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+  assert.equal(f.elements.get('rxCalculationRetry_11').hidden, true);
+  assert.equal(f.field('calculationAck').value, '0');
+});
+
+test('a confirmed parsed quantity clears a failed quantity edit only while that edit is current', () => {
+  for (const [returned, edit, accepted] of [['30', null, true], ['0', null, false], ['', null, false], ['30', '42', false]]) {
+    const f = fixture();
+    const quantity = f.field('quantity');
+    f.field('set').querySelector = selector => selector === '#quantity_11' ? quantity : null;
+    quantity.value = '24';
+    f.context.updateQty(quantity);
+    f.requests[0].options.onFailure({status: 503});
+    f.context.parseIntr(f.field('instructions'));
+    if (edit !== null) quantity.value = edit;
+    f.reply(f.requests[1], {calQuantity: returned, unitName: 'tablets'});
+    assert.equal(f.field('set').attributes.has('data-calculation-blocked'), !accepted);
+    assert.equal(quantity.value, accepted ? '30 tablets' : (edit || '24'));
+  }
 });
 
 test('the latest quantity calculation updates its card and does not invalidate another card', () => {
@@ -58,21 +132,505 @@ test('the latest quantity calculation updates its card and does not invalidate a
   f.context.updateQty(f.field('quantity'));
   f.context.updateQty(f.field('quantity', '22'));
   f.context.updateQty(f.field('quantity'));
-  f.reply(f.requests[2], { duration: '7', calQuantity: '14' });
-  f.reply(f.requests[1], { frequency: 'OD', duration: '30', calQuantity: '30' });
+  f.reply(f.requests[2], { duration: '7', calQuantity: '14', priceQuantity: '14' });
+  f.reply(f.requests[1], { frequency: 'OD', duration: '30', calQuantity: '30', priceQuantity: '30' });
   f.reply(f.requests[0]);
-  assert.equal(f.field('duration').textContent, '7');
+  assert.equal(f.field('duration').value, '7');
   assert.equal(f.field('quantityStr').textContent, '14');
-  assert.equal(f.field('frequency', '22').textContent, 'OD');
-  assert.equal(f.field('duration', '22').textContent, '30');
+  assert.equal(f.field('frequency', '22').value, 'OD');
+  assert.equal(f.field('duration', '22').value, '30');
+  assert.deepEqual(f.quotes, [{ card: '11', quantity: '14' }, { card: '22', quantity: '30' }]);
+});
+
+test('a quantity calculation completed during a subsequent edit cannot quote the previous value', () => {
+  const f = fixture();
+  f.field('quantity').value = '30 tabs';
+  f.context.updateQty(f.field('quantity'));
+  f.field('quantity').value = '30 days';
+  f.reply(f.requests[0], { calQuantity: '30', priceQuantity: '30' });
+  assert.deepEqual(f.quotes, []);
+  f.context.updateQty(f.field('quantity'));
+  f.reply(f.requests[1], { calQuantity: '30', priceQuantity: null, unitName: 'days' });
+  assert.deepEqual(f.quotes, [{ card: '11', quantity: null }]);
+});
+
+test('a failed or malformed quantity update reports an error on its card without quoting a price', () => {
+  const f = fixture();
+  f.context.updateQty(f.field('quantity'));
+  f.requests[0].options.onFailure({ status: 500 });
+  for (const responseText of ['<html>', 'null', '{}', '{"calQuantity":"30"}']) {
+    f.context.updateQty(f.field('quantity', '22'));
+    f.requests.at(-1).options.onSuccess({ responseText });
+  }
+  const message = f.context.jsMsg.quantityUpdateFailed;
+  assert.deepEqual(f.failures, [
+    { id: 'cost_11', message, status: 500 },
+    ...Array.from({ length: 4 }, () => ({ id: 'cost_22', message, status: undefined })),
+  ]);
+  assert.deepEqual(f.quotes, []);
+});
+
+test('a failed update is ignored after a newer request, edit, or card replacement', () => {
+  const f = fixture();
+  f.context.updateQty(f.field('quantity'));
+  f.context.updateQty(f.field('quantity'));
+  f.requests[0].options.onFailure({ status: 500 });
+  f.field('quantity').value = '30 days';
+  f.requests[1].options.onFailure({ status: 500 });
+  f.context.updateQty(f.field('quantity'));
+  f.elements.set('set_11', {});
+  f.requests[2].options.onFailure({ status: 500 });
+  assert.deepEqual(f.failures, []);
 });
 
 test('a response for a discarded card cannot change a replacement with the same id', () => {
   const f = fixture();
+  f.field('prn').style.textDecoration = 'line-through';
   f.field('minimum').setAttribute('aria-invalid', 'true');
   f.context.updateQty(f.field('quantity'));
   f.elements.set('set_11', {});
   f.reply(f.requests[0]);
-  assert.equal(f.field('frequency').textContent, '');
+  assert.equal(f.field('frequency').value, '');
   assert.equal(f.field('minimum').attributes.get('aria-invalid'), 'true');
+});
+
+test('HTTP and malformed success failures block only the affected card until retry', () => {
+  const f = fixture();
+  f.field('instructions').value = 'Keep this text on failure';
+  f.context.parseIntr(f.field('instructions'));
+  f.requests[0].options.onSuccess({responseText: '{}'});
+  assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+  assert.match(f.elements.get('rxCalculationStatus_11').textContent, /Retry/);
+  assert.equal(f.field('instructions').value, 'Keep this text on failure');
+  f.context.updateQty(f.field('quantity', '22'));
+  f.reply(f.requests[1]);
+  assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+  assert.equal(f.field('set', '22').attributes.has('data-calculation-blocked'), false);
+  f.context.parseIntr(f.field('instructions'));
+  f.requests[2].options.onFailure({status: 500});
+  assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+  f.context.parseIntr(f.field('instructions'));
+  f.reply(f.requests[3]);
+  assert.equal(f.field('set').attributes.has('data-calculation-blocked'), false);
+});
+
+test('an omitted or malformed dose bound blocks calculation without replacing the displayed dose', () => {
+  for (const field of ['takeMin', 'takeMax']) {
+    for (const value of [undefined, 'unknown']) {
+      const f = fixture();
+      f.field('minimum').value = '0.5';
+      f.context.updateQty(f.field('quantity'));
+      f.reply(f.requests[0], {[field]: value});
+      assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+      assert.equal(f.field('minimum').value, '0.5');
+    }
+  }
+});
+
+test('a parseIntr reply with calQuantity 0 keeps the displayed quantity and unit unchanged', () => {
+  const f = fixture();
+  f.field('quantity').value = '200';
+  f.field('quantityStr').textContent = '200';
+  f.field('unitName').textContent = 'mL';
+  f.field('instructions').value = '20mg/ml';
+  f.context.parseIntr(f.field('instructions'));
+  f.reply(f.requests[0], { calQuantity: '0', priceQuantity: null, unitName: null });
+  assert.equal(f.field('quantity').value, '200');
+  assert.equal(f.field('quantityStr').textContent, '200');
+  assert.equal(f.field('unitName').textContent, 'mL');
+  assert.deepEqual(f.quotes, []);
+});
+
+test('calculated small takeMin/takeMax values format as plain decimals accepted by isDoseAmount', () => {
+  const f = fixture();
+  const RxInputValidation = require('../src/main/webapp/share/javascript/rx-input-validation.js');
+  f.context.updateQty(f.field('quantity'));
+  f.reply(f.requests[0], { takeMin: 0.0000001, takeMax: 0.00000025 });
+  assert.equal(f.field('minimum').value, '0.0000001');
+  assert.equal(f.field('maximum').value, '0.00000025');
+  assert.equal(RxInputValidation.isDoseAmount(f.field('minimum').value), true);
+  assert.equal(RxInputValidation.isDoseAmount(f.field('maximum').value), true);
+});
+
+test('a returning calculation does not overwrite an inline dose edited after the request started', () => {
+  const f = fixture();
+  f.context.updateQty(f.field('quantity'));
+  f.field('maximum').value = '2';
+  f.context.RxInputValidation = {showDoseNotation() {}};
+  f.context.markRxDoseInput(f.field('maximum'));
+  f.field('maximum').setAttribute('aria-invalid', 'true');
+  f.reply(f.requests[0], { takeMin: 0.5, takeMax: 1, duration: '30' });
+  assert.equal(f.field('minimum').value, '0.5');
+  assert.equal(f.field('maximum').value, '2');
+  assert.equal(f.field('maximum').attributes.get('aria-invalid'), 'true');
+});
+
+test('a quantity response preserves a duration being typed before blur and keeps the card blocked', () => {
+  const f = fixtureWithInlineEdits((page, options) => {
+    const sent = new URLSearchParams(options.parameters);
+    assert.equal(sent.get('elementId'), 'duration_11');
+    assert.equal(sent.get('propertyValue'), '7');
+    assert.equal(sent.get('calculationAck'), '1');
+    options.onSuccess({responseJSON: {calculationSequence: 2}});
+  });
+  f.context.updateQty(f.field('quantity'));
+  const duration = f.field('duration');
+  duration.value = '7';
+  const template = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp', 'utf8');
+  const durationTag = template.match(/<[^>]*id="duration_.*?onblur=[^>]*(?:>|$)/s)?.[0];
+  assert.ok(durationTag);
+  const input = durationTag.match(/oninput="([^"]+)"/)?.[1];
+  if (input) vm.runInNewContext('(function(){' + input + '})', f.context).call(duration);
+  f.reply(f.requests[0], {duration: '14'});
+  assert.equal(duration.value, '7');
+  assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+  assert.equal(f.field('frequency').value, 'BID');
+  assert.equal(f.requests.length, 1);
+  f.context.updateProperty(duration.id);
+  assert.equal(f.requests.length, 3);
+  f.reply(f.requests[2], {duration: '7'});
+  assert.equal(duration.value, '7');
+  assert.equal(f.field('set').attributes.has('data-calculation-blocked'), false);
+  assert.equal(String(f.elements.get('calculationAck_11').value), '3');
+});
+
+test('a 409 STALE_RX_STASH calculation conflict offers Reopen instead of Retry', () => {
+  const f = fixture();
+  f.elements.get('rxCalculationStatus_11').dataset.conflict = 'Draft changed in another window';
+  f.elements.set('rxCalculationReopen_11', { hidden: true });
+  f.context.updateQty(f.field('quantity'));
+  f.requests[0].options.onFailure({ status: 409, responseText: JSON.stringify({ error: 'STALE_RX_STASH' }) });
+  assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+  assert.equal(f.elements.get('rxCalculationStatus_11').textContent, 'Draft changed in another window');
+  assert.equal(f.elements.get('rxCalculationRetry_11').hidden, true);
+  assert.equal(f.elements.get('rxCalculationReopen_11').hidden, false);
+});
+
+test('a returning calculation acknowledges its version but keeps Save blocked during inline reconciliation', () => {
+  const f = fixture();
+  f.elements.set('calculationAck_11', { value: '0' });
+  f.context.updateQty(f.field('quantity'));
+  f.field('set')._rxNeedsReconciliation = true;
+  f.field('set')._rxPropertyVersions = { maximum: 1 };
+  f.field('maximum').value = '2';
+  f.reply(f.requests[0], { takeMax: 1, duration: '30' });
+  assert.equal(f.field('maximum').value, '2');
+  assert.equal(f.elements.get('calculationAck_11').value, 1);
+  assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+});
+
+
+test('editing a conflicted quantity cannot silently bypass the reopen requirement', () => {
+  const f = fixture();
+  f.context.updateQty(f.field('quantity'));
+  f.requests[0].options.onFailure({status: 409, responseJSON: {error: 'STALE_RX_STASH'}});
+  f.field('quantity').value = '31';
+  assert.equal(f.context.updateQty(f.field('quantity')), false);
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+});
+
+test('pending inline edits resume only after calculation fields and acknowledgement are applied', () => {
+  const f = fixture();
+  const ack = {value: '0'};
+  f.elements.set('calculationAck_11', ack);
+  f.context.updateQty(f.field('quantity'));
+  const resumed = [];
+  f.field('set')._rxNeedsReconciliation = true;
+  f.field('set')._rxPendingPropertyEdits = {route: () => resumed.push([ack.value, f.field('duration').value])};
+  f.reply(f.requests[0], {duration: '90'});
+  assert.deepEqual(resumed, [[1, '90']]);
+});
+
+test('overlapping calculations preserve queued inline edits instead of overwriting them before resume', () => {
+  const f = fixture();
+  const ack = {value: '0'};
+  f.elements.set('calculationAck_11', ack);
+  f.context.updateQty(f.field('quantity'));
+  f.field('maximum').value = '2';
+  f.field('set')._rxPropertyVersions = {maximum: 1};
+  f.field('set')._rxNeedsReconciliation = true;
+  const postedValues = [];
+  f.field('set')._rxPendingPropertyEdits = {maximum_11: () => postedValues.push(f.field('maximum').value)};
+  // Second calculation starts while the inline edit is still queued and unsent.
+  f.context.updateQty(f.field('quantity'));
+  f.reply(f.requests[1], {takeMax: 1, duration: '30'});
+  assert.equal(f.field('maximum').value, '2');
+  assert.deepEqual(postedValues, ['2']);
+});
+
+test('a calculation failure with a queued inline edit keeps Retry visible so reconciliation can recover', () => {
+  const f = fixture();
+  f.context.updateQty(f.field('quantity'));
+  f.field('maximum').value = '2';
+  f.field('set')._rxPropertyVersions = {maximum: 1};
+  f.field('set')._rxNeedsReconciliation = true;
+  const resumed = [];
+  f.field('set')._rxPendingPropertyEdits = {maximum_11: () => resumed.push(f.field('maximum').value)};
+  f.requests[0].options.onFailure({status: 500});
+  assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+  assert.equal(f.elements.get('rxCalculationRetry_11').hidden, false);
+  f.context.retryRxCalculation({closest: () => f.field('set')});
+  assert.equal(f.elements.get('rxCalculationRetry_11').hidden, true);
+  f.reply(f.requests[1], {takeMax: 1});
+  assert.equal(f.field('maximum').value, '2');
+  assert.deepEqual(resumed, ['2']);
+});
+
+test('server recalculation refreshes the ISMP dose-notation advisory when minimum and maximum change', () => {
+  const f = fixture();
+  const RxInputValidation = require('../src/main/webapp/share/javascript/rx-input-validation.js');
+  const status = {id: 'rxDoseNotation_11', textContent: '', dataset: {message: 'Use leading zero'}};
+  f.elements.set('rxDoseNotation_11', status);
+  // The editable dose fields carry textContent and have no value property.
+  delete f.field('minimum').value;
+  delete f.field('maximum').value;
+  const fullContext = {
+    ...f.context,
+    RxInputValidation,
+    document: {getElementById: id => f.elements.get(id)},
+  };
+  vm.runInNewContext(source, fullContext);
+  f.field('minimum').value = '.5';
+  global.document = {getElementById: id => f.elements.get(id)};
+  try {
+    RxInputValidation.showDoseNotation(f.field('minimum'), 'rxDoseNotation_11');
+    assert.equal(status.textContent, 'Use leading zero');
+    fullContext.updateQty(f.field('quantity'));
+    f.reply(f.requests[0], {takeMin: 1, takeMax: 1});
+    assert.equal(f.field('minimum').value, '1');
+    assert.equal(status.textContent, '');
+  } finally {
+    delete global.document;
+  }
+});
+
+function fixtureWithInlineEdits(onProperty) {
+  const f = fixture();
+  f.context.RxInputValidation = require('../src/main/webapp/share/javascript/rx-input-validation.js');
+  f.context.reportRefusedRequest = () => {};
+  const from = jsp.indexOf('    function updateProperty(elementId){');
+  const to = jsp.indexOf('    function lookNonEdittable(elementId){', from);
+  assert.ok(from >= 0 && to > from);
+  vm.runInNewContext(jsp.slice(from, to), f.context);
+  const request = f.context.CarlosAjax.request;
+  f.context.CarlosAjax.request = (url, options) => {
+    request(url, options);
+    if (options.synchronous) onProperty(f, options);
+  };
+  return f;
+}
+
+test('a transport failure during a queued minimum edit preserves the remaining maximum edit', () => {
+  const calls = [];
+  const f = fixtureWithInlineEdits((page, options) => {
+    const id = new URLSearchParams(options.parameters).get('elementId');
+    calls.push(id);
+    if (id === 'minimum_11') {
+      options.onFailure({status: 503});
+      assert.ok(Object.hasOwn(page.field('set')._rxPendingPropertyEdits, 'maximum_11'));
+    } else {
+      options.onSuccess({responseJSON: {calculationSequence: 2}});
+    }
+  });
+  f.context.updateQty(f.field('quantity'));
+  f.field('minimum').value = '0.5';
+  f.field('maximum').value = '2';
+  f.context.updateProperty('minimum_11');
+  f.context.updateProperty('maximum_11');
+  f.reply(f.requests[0], {takeMin: 1, takeMax: 1});
+  assert.deepEqual(calls, ['minimum_11', 'maximum_11']);
+  assert.equal(f.field('minimum').attributes.get('aria-invalid'), 'true');
+  assert.deepEqual(Object.keys(f.field('set')._rxPendingPropertyEdits), []);
+});
+
+test('failed queued inline edits stay protected with aria-invalid through updateQty reconciliation', () => {
+  const f = fixtureWithInlineEdits((page, options) => {
+    const id = new URLSearchParams(options.parameters).get('elementId');
+    if (id === 'minimum_11') options.onFailure({status: 503});
+    else options.onSuccess({responseJSON: {calculationSequence: 2}});
+  });
+  f.context.updateQty(f.field('quantity'));
+  f.field('minimum').value = '0.5';
+  f.field('maximum').value = '2';
+  f.context.updateProperty('minimum_11');
+  f.context.updateProperty('maximum_11');
+  f.reply(f.requests[0], {takeMin: 1, takeMax: 1});
+  const calculation = f.requests.at(-1);
+  assert.equal(calculation.options.synchronous, false);
+  f.reply(calculation, {takeMin: 1, takeMax: 2});
+  assert.equal(f.field('minimum').value, '0.5');
+  assert.equal(f.field('minimum').attributes.get('aria-invalid'), 'true');
+  assert.equal(f.field('maximum').value, '2');
+
+  f.context.parseIntr(f.field('instructions'));
+  f.reply(f.requests.at(-1), {takeMin: 1, takeMax: 1});
+  assert.equal(f.field('minimum').value, '1');
+  assert.equal(f.field('minimum').attributes.has('aria-invalid'), false);
+  assert.equal(Object.hasOwn(f.field('set')._rxFailedPropertyEdits, 'minimum'), false);
+});
+
+test('draining two queued inline calculation edits sends one batched updateQty after both finish', () => {
+  const f = fixture();
+  const ack = {value: '0'};
+  f.elements.set('calculationAck_11', ack);
+  f.context.updateQty(f.field('quantity'));
+  assert.equal(f.requests.length, 1);
+  let reconcileCalls = 0;
+  f.field('set')._rxNeedsReconciliation = true;
+  f.field('set')._rxPendingPropertyEdits = {
+    minimum_11: () => {
+      assert.equal(f.field('set')._rxDrainingPropertyEdits, true);
+      f.field('set')._rxBatchAcceptedCalculationEdit = true;
+      f.field('set')._rxObservedSequence = 2;
+    },
+    maximum_11: () => {
+      assert.equal(f.field('set')._rxDrainingPropertyEdits, true);
+      f.field('set')._rxBatchAcceptedCalculationEdit = true;
+      f.field('set')._rxObservedSequence = 3;
+    },
+  };
+  const origUpdateQty = f.context.updateQty;
+  f.context.updateQty = el => { reconcileCalls++; return origUpdateQty(el); };
+  f.reply(f.requests[0], {takeMin: 1, takeMax: 1});
+  assert.equal(reconcileCalls, 1, 'both queued inline edits must reconcile with a single updateQty');
+  assert.equal(f.field('set')._rxDrainingPropertyEdits, false);
+  assert.equal(f.field('set')._rxNeedsReconciliation, false);
+});
+
+test('a queued repeat edit that advances server sequence updates calculationAck after draining', () => {
+  const f = fixture();
+  const ack = {value: '0'};
+  f.elements.set('calculationAck_11', ack);
+  f.context.updateQty(f.field('quantity'));
+  f.field('set')._rxPendingPropertyEdits = {
+    repeats_11: () => {
+      assert.equal(f.field('set')._rxDrainingPropertyEdits, true);
+      f.field('set')._rxObservedSequence = 2;
+      f.field('set')._rxSequence = 2;
+    },
+  };
+  f.reply(f.requests[0], {takeMin: 1, takeMax: 1});
+  assert.equal(f.field('set')._rxDrainingPropertyEdits, false);
+  assert.equal(ack.value, '2', 'queued repeat edit sequence must be reflected in calculationAck after drain');
+});
+
+test('a successful parseIntr clears aria-invalid and failed edit state on a previously failed route link', () => {
+  const f = fixture();
+  const ack = {value: '0'};
+  f.elements.set('calculationAck_11', ack);
+  f.field('route').value = 'SL';
+  f.field('route').attributes.set('aria-invalid', 'true');
+  f.field('set')._rxFailedPropertyEdits = {route: true};
+
+  // updateQty must NOT clear a failed route edit.
+  f.context.updateQty(f.field('quantity'));
+  f.reply(f.requests[0], {route: 'PO'});
+  assert.equal(f.field('route').value, 'SL');
+  assert.equal(f.field('route').attributes.get('aria-invalid'), 'true');
+  assert.equal(f.field('set')._rxFailedPropertyEdits.route, true);
+
+  // parseIntr confirms the server route and clears both aria-invalid and _rxFailedPropertyEdits.
+  f.context.parseIntr(f.field('instructions'));
+  f.reply(f.requests[1], {route: 'PO'});
+  assert.equal(f.field('route').value, 'PO');
+  assert.equal(f.field('route').attributes.has('aria-invalid'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(f.field('set')._rxFailedPropertyEdits, 'route'), false);
+});
+
+test('typing and clearing a custom note title waits for the initial calculation and posts its latest spelling', () => {
+  const f = fixture();
+  const attrs = new Map();
+  const element = {id: 'drugName_11', value: 'Typed title', dataset: {customNote: 'true'},
+    setAttribute: (key, val) => attrs.set(key, val), removeAttribute: key => attrs.delete(key)};
+  f.context.reportRefusedRequest = () => { throw new Error('rename was refused'); };
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function saveCustomName('),
+    jsp.indexOf('function openSavedPrescriptionPreview(')), f.context);
+  f.context.updateQty(f.field('quantity'));
+  f.context.saveCustomName(element);
+  element.value = '';
+  f.context.saveCustomName(element);
+  assert.equal(f.requests.length, 1);
+  f.reply(f.requests[0]);
+  assert.equal(f.requests.length, 2);
+  const params = new URLSearchParams(f.requests[1].options.parameters);
+  assert.equal(params.get('calculationAck'), '1');
+  assert.equal(params.get('customName'), '');
+  f.requests[1].options.onSuccess({responseText: '{"calculationSequence":2}'});
+  assert.equal(f.field('calculationAck').value, '2');
+  element.dataset.customNote = 'false';
+  f.context.saveCustomName(element);
+  assert.equal(f.requests.length, 2);
+  element.value = 'New name';
+  let refused = 0;
+  f.context.reportRefusedRequest = () => { refused++; };
+  f.context.saveCustomName(element);
+  f.requests[2].options.onSuccess({responseText: 'incomplete'});
+  assert.equal(refused, 1);
+  assert.equal(attrs.get('aria-invalid'), 'true');
+  assert.equal(f.field('calculationAck').value, '2');
+});
+
+test('renaming a medication waits for pending edits and verifies the replacement card before removing the old one', () => {
+  const start = jsp.indexOf('function changeDrugName(');
+  const end = jsp.indexOf('function clearStashDisplay(', start);
+  const requests = [];
+  const refusals = [];
+  const parent = {insertBefore(card) { card.isConnected = true; }};
+  const card = {id: 'set_11', _rxCalculationPending: true, _rxObservedSequence: 4, parentNode: parent,
+    isConnected: true, remove() { this.isConnected = false; }};
+  const input = {id: 'drugName_11', value: 'Edited name'};
+  const controls = {set_11: card, drugName_11: input, calculationAck_11: {value: '2'}, draftRevision_11: {value: 'draft'}};
+  const context = {ctx: '/carlos', jsMsg: {confirmChangeDrugName: 'Confirm'}, confirm: () => true,
+    document: {getElementById: id => controls[id]}, URLSearchParams,
+    DOMParser: class { parseFromString(raw) { const values = JSON.parse(raw); return {getElementById: id => values[id]}; }},
+    isStaleRxCalculationConflict: t => t.status === 409, showRxCalculationState() {}, renderRxStage() {},
+    reportRefusedRequest(t) { refusals.push(t.status); },
+    CarlosAjax: {updater(target, url, callbacks) { requests.push(callbacks); }}};
+  vm.runInNewContext(jsp.slice(start, end), context);
+  context.changeDrugName('11', 'Original');
+  assert.equal(requests.length, 0);
+  card._rxCalculationPending = false;
+  card._rxPendingPropertyEdits.drugName_11();
+  assert.equal(new URLSearchParams(requests[0].parameters).get('calculationAck'), '4');
+  assert.equal(requests[0].evalScripts, true);
+  assert.equal(card.inert, true);
+  requests[0].onFailure({status: 422});
+  assert.equal(card.isConnected, true);
+  assert.equal(card.inert, false);
+  assert.equal(input.value, 'Original');
+  input.value = 'Edited name';
+  context.changeDrugName('11', 'Original');
+  assert.throws(() => requests[1].onSuccess({status: 200, responseText: '{}'}), /could not be verified/);
+  assert.equal(card.isConnected, true);
+  assert.equal(card._rxCalculationConflict, true);
+  assert.deepEqual(refusals, [422, 200]);
+  card._rxCalculationConflict = false;
+  input.value = 'Edited name';
+  context.changeDrugName('11', 'Original');
+  const transport = {status: 200, responseText: JSON.stringify({
+    set_11: {}, calculationAck_11: {value: '5'}, draftRevision_11: {value: 'draft'}})};
+  requests[2].onSuccess(transport);
+  assert.equal(card.isConnected, false);
+  requests[2].onComplete({...transport, updateSucceeded: false});
+  assert.equal(card.isConnected, true);
+  assert.equal(card._rxCalculationConflict, true);
+});
+
+test('custom drug names validate locally as they are typed and can be cleared on commit', () => {
+  const f = fixture();
+  const attrs = new Map();
+  const element = {id: 'drugName_11', dataset: {customNote: 'false'}, value: 'Null',
+    setAttribute: (name, value) => attrs.set(name, value), removeAttribute: name => attrs.delete(name)};
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function saveCustomName('), jsp.indexOf('function openSavedPrescriptionPreview(')), f.context);
+  assert.equal(f.context.validateCustomName(element), false);
+  assert.equal(attrs.get('aria-invalid'), 'true');
+  element.value = 'Nulliparous';
+  assert.equal(f.context.validateCustomName(element), true);
+  element.value = '💊'.repeat(121);
+  assert.equal(f.context.validateCustomName(element), false);
+  assert.equal(f.requests.length, 0);
+  element.value = '';
+  f.context.saveCustomName(element);
+  assert.equal(new URLSearchParams(f.requests[0].options.parameters).get('customName'), '');
 });

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpointSwitchInInterceptor.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 39.130434782608695,
+    "instructions": 56.86274509803921,
+    "branches": 55.0,
+    "sourceBlob": "2558b922357f58248d8bc1e49dc46d8c558a48e0"
+  },
+  "evidenceSha256": "90b52d58fdc2f0f6a0ddaccb625236818d7c998fa198164bb6bad3faede4d35e"
+}

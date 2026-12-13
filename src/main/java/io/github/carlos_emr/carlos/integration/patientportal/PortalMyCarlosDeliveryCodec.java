@@ -131,8 +131,14 @@ final class PortalMyCarlosDeliveryCodec {
         }
     }
 
+    /**
+     * The one recipient-id shape for approval and delivery alike: a binding whose recipient id fails it could be
+     * approved yet never receive a document, so the approval {@code Scope} uses this same pattern.
+     */
+    static final java.util.regex.Pattern RECIPIENT_ID = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{1,64}");
+
     static void recipient(String text) {
-        if (text == null || !text.matches("[A-Za-z0-9_-]{1,64}")) {
+        if (text == null || !RECIPIENT_ID.matcher(text).matches()) {
             throw invalid();
         }
     }

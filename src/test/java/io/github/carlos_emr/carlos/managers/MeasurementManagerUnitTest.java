@@ -77,6 +77,23 @@ import static org.mockito.Mockito.*;
 @Tag("measurement")
 public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
 
+    @Test
+    void shouldReturnOnlyReadableRecords_fromAnOrderedSyncBatch() {
+        Date after = new Date(1000);
+        Measurement first = mock(Measurement.class);
+        Measurement second = mock(Measurement.class);
+        when(first.getId()).thenReturn(1);
+        when(second.getId()).thenReturn(2);
+        when(first.getCreateDate()).thenReturn(new Date(2000));
+        when(second.getCreateDate()).thenReturn(new Date(2000));
+        when(mockMeasurementDao.findByCreateDateAndId(after, Integer.MAX_VALUE, 3)).thenReturn(List.of(first, second));
+
+        List<Measurement> visible = measurementManager.getCreatedAfterDateForSync(mockLoggedInInfo, after, 2,
+                rows -> rows.stream().filter(row -> row == second).toList());
+
+        assertThat(visible).containsExactly(second);
+    }
+
     @Mock
     private MeasurementDao mockMeasurementDao;
 

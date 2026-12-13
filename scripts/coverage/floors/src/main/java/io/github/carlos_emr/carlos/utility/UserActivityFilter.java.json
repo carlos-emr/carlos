@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/UserActivityFilter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "141dd90f72f4f24899a9b1a35d946310bcd838bc"
+  },
+  "evidenceSha256": "3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae"
+}

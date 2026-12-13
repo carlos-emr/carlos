@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/ProgramWs.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 58.8235294117647,
+    "instructions": 44.0,
+    "branches": 25.0,
+    "sourceBlob": "7790eb71dea92f6edc3094dce23f966d72f1f032"
+  },
+  "evidenceSha256": "90b52d58fdc2f0f6a0ddaccb625236818d7c998fa198164bb6bad3faede4d35e"
+}

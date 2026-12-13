@@ -68,6 +68,19 @@ public class MeasurementManagerImpl implements MeasurementManager {
     private PatientConsentManager patientConsentManager;
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Measurement> getCreatedAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Measurement>, List<Measurement>> visible) {
+        List<Measurement> results = AppointmentUpdatePages.soapFeed(after, false, limit,
+                (position, batch) -> measurementDao.findByCreateDateAndId(new Date(position.millis()), position.id(), batch),
+                visible, Measurement::getCreateDate, Measurement::getId);
+        LogAction.addLogSynchronous(caller, "MeasurementManager.getCreatedAfterDate",
+                "updatedAfterThisDateExclusive=" + after);
+        return results;
+    }
+
+    @Override
     public List<Measurement> getCreatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateExclusive,
                                                  int itemsToReturn) {
         List<Measurement> results = measurementDao.findByCreateDate(updatedAfterThisDateExclusive, itemsToReturn);

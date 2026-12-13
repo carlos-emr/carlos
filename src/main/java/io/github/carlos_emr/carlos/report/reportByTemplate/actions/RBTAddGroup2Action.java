@@ -53,6 +53,11 @@ public class RBTAddGroup2Action extends ActionSupport {
     private RBTGroupManager rbtGroupManager = SpringUtils.getBean(RBTGroupManager.class);
 
     public String execute() {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
@@ -60,7 +65,12 @@ public class RBTAddGroup2Action extends ActionSupport {
 
 
         String groupName = request.getParameter("groupName");
-        rbtGroupManager.addTemplateToGroup(loggedInInfo, groupName, 0);  //marker for group
+        try {
+            rbtGroupManager.addTemplateToGroup(loggedInInfo, groupName, 0);  //marker for group
+        } catch (RBTGroupManager.GroupNameValidationException e) {
+            request.setAttribute("errormsg", e.getMessage());
+            return INPUT;
+        }
         request.setAttribute("group_view", groupName);
         return SUCCESS;
 

@@ -253,6 +253,14 @@ public abstract class PortalJsonAction extends ActionSupport {
             The portal replied in a form CARLOS could not read. The change may or may not have been \
             applied; check before retrying.""";
     private static final String REJECTED = "The portal rejected this request.";
+    // Says only what the portal guarantees (it refused before acting), never "nothing was sent":
+    // some callers, such as confirming an invitation did not arrive, ask about an email that went out.
+    private static final String MODULE_DISABLED =
+            """
+            The clinic has turned this feature off in the patient portal. The portal made no change; \
+            an administrator can turn it back on there.""";
+    private static final String MODULE_SWITCHES_UNAVAILABLE =
+            "The patient portal is briefly unavailable. Nothing was changed; try again in a minute.";
     private static final String NOT_SENT =
             "The patient portal connection is busy on this CARLOS server. Nothing was sent; try again.";
     private static final String NOT_PREPARED =
@@ -472,6 +480,20 @@ public abstract class PortalJsonAction extends ActionSupport {
             logger.warn("patient portal request not sent: the CARLOS transport is busy or closed ({})",
                     exception.getMessage());
             return failure(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "portal_busy", NOT_SENT);
+        }
+        if (exception.isModuleDisabled()) {
+            // The clinic's own decision in the portal, not a fault and not a state conflict: say so,
+            // so staff neither retry nor report it as broken. The portal refused before acting.
+            logger.info("patient portal refused a call: the clinic turned its portal feature off ({})",
+                    exception.getMessage());
+            return failure(response, HttpServletResponse.SC_CONFLICT,
+                    PatientPortalException.MODULE_DISABLED_DETAIL, MODULE_DISABLED);
+        }
+        if (exception.isModuleSwitchesUnavailable()) {
+            // A passing portal fault: never tell staff the feature is off. The portal refused before acting.
+            logger.warn("patient portal could not read its feature switches ({})", exception.getMessage());
+            return failure(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                    PatientPortalException.MODULE_SWITCHES_UNAVAILABLE_DETAIL, MODULE_SWITCHES_UNAVAILABLE);
         }
         String message =
                 switch (exception.kind()) {

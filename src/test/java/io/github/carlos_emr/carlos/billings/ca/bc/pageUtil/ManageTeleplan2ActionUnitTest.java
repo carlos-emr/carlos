@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedConstruction;
@@ -176,7 +177,42 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /** A billing-read login posting one of the superuser writes, with BILLING_SUPERUSER set to {@code superUser}. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"unknown"})
+    void shouldRenderManageTeleplan_whenNoWriteOrEligibilityDispatchIsRequested(String dispatch) throws Exception {
+        if (dispatch != null) {
+            request.addParameter("method", dispatch);
+        }
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
+
+        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class)) {
+            assertThat(new ManageTeleplan2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(userPassDao.constructed()).isEmpty();
+            verify(securityInfoManager).hasPrivilege(loggedInInfo, "_billing", "r", null);
+        }
+    }
+
+    @Test
+    void shouldChangePassword_forTheConfiguredBillingSuperuser() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        when(teleplanResponse.isSuccess()).thenReturn(true);
+        request.addParameter("newpass", "fake-new-password");
+        request.addParameter("confpass", "fake-new-password");
+        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
+                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
+             MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class,
+                     (client, context) -> when(client.changePassword(
+                             "fake-user", "fake-old-password", "fake-new-password", "fake-new-password"))
+                             .thenReturn(teleplanResponse))) {
+            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(api.constructed()).hasSize(1);
+            assertThat(userPassDao.constructed()).hasSize(1);
+            verify(userPassDao.constructed().getFirst()).saveUpdatePasssword("fake-new-password");
+        }
+    }
+
+    /** A login with billing read access posting one of the superuser writes, with BILLING_SUPERUSER set to {@code superUser}. */
     private String postAs(String providerNo, String superUser, String method) throws Exception {
         return postAs(providerNo, superUser, method, "42");
     }
@@ -201,9 +237,10 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"setSequenceNumber", "getSequenceNumber", "setUserName", "setPass"})
+    @ValueSource(strings = {"setSequenceNumber", "getSequenceNumber", "setUserName", "setPass", "changePass"})
     @DisplayName("should refuse the superuser writes when the login is not the billing superuser")
     void shouldRefuseSuperuserWrite_whenTheLoginIsNotTheBillingSuperuser(String method) {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
         try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class);
              MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class)) {
             assertThatThrownBy(() -> postAs("828693", "999998", method))
@@ -214,18 +251,41 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    @DisplayName("should refuse the sequence write when no billing superuser is configured")
-    void shouldRefuseSequenceWrite_whenNoBillingSuperuserIsConfigured() {
-        try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class)) {
-            assertThatThrownBy(() -> postAs("999998", null, "setSequenceNumber")).isInstanceOf(SecurityException.class);
+    @ParameterizedTest
+    @ValueSource(strings = {"setSequenceNumber", "changePass"})
+    void shouldRefuseSuperuserWrite_whenNoBillingSuperuserIsConfigured(String method) {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class);
+             MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class)) {
+            assertThatThrownBy(() -> postAs("999998", null, method))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining("BILLING_SUPERUSER");
             assertThat(sequenceDao.constructed()).isEmpty();
+            assertThat(userPassDao.constructed()).isEmpty();
         }
     }
 
-    @Test
-    @DisplayName("should store the sequence for the billing superuser")
-    void shouldStoreSequence_forTheBillingSuperuser() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "setUserName", "updateBillingCodes", "updateteleplanICDCodesList", "updateExplanatoryCodesList",
+            "commitUpdateBillingCodes", "getSequenceNumber", "setSequenceNumber", "sendFile", "remit",
+            "setPass", "changePass"
+    })
+    void shouldRefuseTeleplanWrite_whenSuperuserOnlyHasBillingRead(String method) {
+        try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class);
+             MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class)) {
+            assertThatThrownBy(() -> postAs("999998", "999998", method))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining("_billing or _admin.billing");
+            assertThat(sequenceDao.constructed()).isEmpty();
+            assertThat(userPassDao.constructed()).isEmpty();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_billing", "_admin.billing"})
+    void shouldStoreSequence_forBillingSuperuserWithWritePrivilege(String writeObject) throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, writeObject, "w", null)).thenReturn(true);
         try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class)) {
             assertThat(postAs("999998", "999998", "setSequenceNumber")).isEqualTo(ActionSupport.SUCCESS);
             assertThat(sequenceDao.constructed()).hasSize(1);
@@ -235,6 +295,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
 
     /** Posts Manually Set Sequence # with {@code number}, as the billing superuser. */
     private String postSequence(String number) throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
         return postAs("999998", "999998", "setSequenceNumber", number);
     }
 

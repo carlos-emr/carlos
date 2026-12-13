@@ -47,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -182,7 +183,10 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isNull();
             verify(securityManager).validatePin(pin, security);
-            verify(securityManager, never()).validatePassword(any(), any());
+            verify(securityManager, never()).validatePassword(any(), same(security));
+            verify(securityManager).validatePassword(eq(password),
+                    argThat(dummy -> dummy != null
+                            && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(dummy.getPassword())));
             verify(securityManager, never()).upgradeSavePinHash(any(), any());
         } finally {
             restoreProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, originalLegacyPinSetting);

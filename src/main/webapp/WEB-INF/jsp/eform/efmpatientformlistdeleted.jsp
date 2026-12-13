@@ -28,7 +28,6 @@
 <!DOCTYPE html>
 <%
 	if(session.getAttribute("userrole") == null )  response.sendRedirect(request.getContextPath() + "/logoutPage");
-	String roleName$ = (String)session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 
 	String demographic_no = request.getParameter("demographic_no");
 	String deepColor = "#CCCCFF" , weakColor = "#EEEEFF" ;
@@ -36,9 +35,9 @@
 <%@ page import="java.util.*, io.github.carlos_emr.carlos.eform.*"%>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -206,10 +205,10 @@
                     <fmt:message key="eform.calldeletedformdata.btnGoToForm"/></a>
 <%--			<a href="efmpatientformlistdeleted?demographic_no=<e:forUriComponent value='<%= demographic_no %>' />&appointment=<%=appointment%>&parentAjaxId=<%=parentAjaxId%>">
                     <fmt:message key="eform.showmyform.btnDeleted"/></a>--%>
-				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="r" reverse="<%=false%>" >
+				<% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo)) { %>
 					<a href="#" onclick="javascript: return popup(600, 1200, '${pageContext.request.contextPath}/administration?show=Forms', 'manageeforms');" style="color: #835921;">
                         <fmt:message key="eform.showmyform.msgManageEFrm"/></a>
-				</security:oscarSec>
+				<% } %>
 			</div>
 			<div class="right-column">
 				

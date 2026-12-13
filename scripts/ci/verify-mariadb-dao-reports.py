@@ -8,6 +8,37 @@ import sys
 
 from junit_evidence import EvidenceError, read_surefire
 
+UNMERGE_FAMILY = "DemographicWebUnmergeIntegrationTest"
+UNMERGE_CLASS = "io.github.carlos_emr.carlos.demographic.pageUtil." + UNMERGE_FAMILY
+PRESCRIBING_FAMILY = "RxPrescribeMariaDbIntegrationTest"
+BOUND_FAMILIES = {
+    UNMERGE_FAMILY: UNMERGE_CLASS,
+    PRESCRIBING_FAMILY: "io.github.carlos_emr.carlos.managers." + PRESCRIBING_FAMILY,
+    "DrugDaoIntegrationTest": "io.github.carlos_emr.carlos.commn.dao.DrugDaoIntegrationTest",
+    "BilledProviderReportDaoIntegrationTest":
+        "io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDaoIntegrationTest",
+    "ReportConnectionLeaseIntegrationTest":
+        "io.github.carlos_emr.carlos.report.reportByTemplate.ReportConnectionLeaseIntegrationTest",
+    "BillingOnOutputFilenamesIntegrationTest":
+        "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnOutputFilenamesIntegrationTest",
+    "BillingOnFileAccessServiceIntegrationTest":
+        "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnFileAccessServiceIntegrationTest",
+    "BillingOnSiteVisibilityIntegrationTest":
+        "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnSiteVisibilityIntegrationTest",
+    "IncomingDocumentQueuePreferenceIntegrationTest":
+        "io.github.carlos_emr.carlos.documentManager.IncomingDocumentQueuePreferenceIntegrationTest",
+    "ScheduleDateOverrideServiceIntegrationTest":
+        "io.github.carlos_emr.carlos.schedule.service.ScheduleDateOverrideServiceIntegrationTest",
+    "LabMeasurementFilingQueueDaoIntegrationTest":
+        "io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDaoIntegrationTest",
+    "FormBPMHDaoPersistenceIntegrationTest":
+        "io.github.carlos_emr.carlos.commn.dao.FormBPMHDaoPersistenceIntegrationTest",
+    "SpecialistContactEditPersisterIntegrationTest":
+        "io.github.carlos_emr.carlos.utility.SpecialistContactEditPersisterIntegrationTest",
+    "RptFormQueryIntegrationTest":
+        "io.github.carlos_emr.carlos.report.pageUtil.RptFormQueryIntegrationTest",
+}
+
 CRITICAL = {
     "MariaDbDaoHarnessIntegrationTest": 1,
     "MeasurementDaoIntegrationTest": 1,
@@ -24,6 +55,67 @@ REQUIRED_CASES = {
     "TicklerStatusTransactionIntegrationTest": {
         "shouldRejectStaleSnapshotOrRefreshIt_beforeComparingTheExpectedStatus",
     },
+    "BilledProviderReportDaoIntegrationTest": {
+        "shouldPreserveProviderDateDeletionAndDistinctCounts_forPhysicalMariaDb",
+        "shouldPreserveDuplicateRolesAndNameOrdering_forProviderReport",
+    },
+    "ReportConnectionLeaseIntegrationTest": {
+        "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
+        "shouldRetainActiveReportConnection_untilItsQueryDeadline",
+        "shouldRetireIdleAbandonedLeases_withExplicitShortTimeoutOverride",
+        "shouldHonorConfiguredTimeout_withoutDisablingLeakDetection",
+    },
+    "BillingOnOutputFilenamesIntegrationTest": {
+        "shouldReserveEveryHistoricalName_acrossBothGeneratorsAndImportEvidence",
+        "shouldPreservePhysicalEntries_whenMetadataIsMissing",
+        "shouldRefuseAllocation_whenTheConfiguredFolderIsUnavailable",
+    },
+    "BillingOnFileAccessServiceIntegrationTest": {
+        "shouldCheckEveryDiskMember_whileAllowingTheirIndividualHtml",
+        "shouldRequireAUniqueLegacyOhipOwner_acrossInactiveProvidersAndBothFileTables",
+        "shouldKeepTheBillingReadGateAndAllowAnIssuedNonbillingReport_inACoLocatedDirectory",
+    },
+    "BillingOnSiteVisibilityIntegrationTest": {
+        "shouldShowUnassignedBillersAndDisks_whenSingleSiteHasSeededPrivacyGrant",
+        "shouldRestrictBothViewsAndDiskRows_whenMultisitePrivacyIsGranted",
+        "shouldShowUnassignedBillersAndDisks_whenMultisiteHasNoPrivacyGrant",
+        "shouldLimitHistoryToTheTeam_whenSingleSiteLoginHasOnlyTeamBillingAndSeededSiteGrants",
+        "shouldRequireTeamAndSiteForHistory_whenOnlyTeamBillingAndMultisiteGrantsArePresent",
+        "shouldRetainTeamAccessPrecedence_whenBothMultisiteAndTeamPrivacyAreGranted",
+        "shouldMarkOnlyTheAuthorizedLegacyClaim_whenTwoBillersShareAnOhipNumber",
+        "shouldRemoveOnlyProvisionalDiskOwnership_whenNewOutputCollides(Path)",
+    },
+    "IncomingDocumentQueuePreferenceIntegrationTest": {
+        "shouldReadDefaultWithoutCreatingRows_whenConcurrentPreviewsFindNoPreference",
+        "shouldPreserveNullPreference_whenConcurrentPreviewsReadTheDefault",
+        "shouldUseStoredSelection_whenConcurrentPreviewsReadThePreference",
+        "shouldPersistExplicitSelections_andKeepOtherPreferencesIntact",
+        "shouldUpdateExistingNullPreference_whenAQueueIsExplicitlySelected",
+        "shouldKeepHistoricalDuplicateIdentities_andUseTheOldestRow",
+        "shouldKeepOneRowForOverlappingFirstSelections_withoutBlockingOtherProvidersOrPreviews",
+        "shouldPreserveTheLastSelection_whenBothRequestsPreviouslySawNoPreference",
+        "shouldRejectExplicitSelectionsWithoutAnOwner",
+    },
+    "ScheduleDateOverrideServiceIntegrationTest": {
+        "shouldRetireCurrentAndInsertReplacement_inOneCommit",
+        "shouldKeepCurrentOverrideActive_whenReplacementInsertFails",
+        "shouldSerializeOverlappingSaves_thenRetireBothOnDelete",
+        *(f"shouldGenerateFromCommittedDays_whenAnOverlappingPopupSavesOrDeletes(boolean)[{index}]"
+          for index in (1, 2)),
+        "shouldRetireOnlyTheOldRuleRange_andAllowRegenerationAfterACustomDayWasRetired",
+        *(f"shouldRollBackTheEntireGeneration_whenACandidateDoesNotBelongToTheRule(String)[{index}]"
+          for index in range(1, 5)),
+        "shouldRefuseTheWholeTemplate_whenTheProviderNoLongerExists",
+        "shouldRefuseAnOlderSameStartFormAfterAnExtension_thenAllowShorteningTheCurrentPeriod",
+        "shouldAcceptAnActiveLegacyUnavailablePeriodSelectedByTheEditor",
+        "shouldRollBackBothRuleAndDates_whenTheFinalHeaderWriteFails",
+        "shouldPreserveSameStartReplacement_editsAndTheExistingOverlapWarning",
+        "shouldReplaceOnlyThePeriodRenderedInTheSubmittedTab_whenAnotherTabSelectsTheSameProvider",
+        "shouldRetireEveryActiveOverride_whenTheDateHoldsDuplicates",
+        "shouldWriteNothing_whenTheProviderDoesNotExist",
+        "shouldReadTheLatestCommittedOverride_afterEachReplacement",
+    },
+    "AuditLogPurgeMariaDbIntegrationTest": {'shouldUseLiveCredentials_whenApplicationUserHasQuotedPassword', 'shouldRestoreEveryDeletedValue_whenPurgingThroughTheLastInstantOfTheDay', 'shouldRetainRowsAndReleaseLocks_whenDumpFailsTimesOutOrOmitsRows', 'shouldSerializePurgesAndPreserveLateHistoricalRows_whenAnotherWriterRuns', 'shouldRetainBackedUpRows_whenAuditRecordingFailsBeforeDelete', 'shouldRetainCompletedBackupsAndReportFailure_whenALaterCohortFails', 'shouldRecordPurgeAuditWithoutBlocking_whenAllExistingRowsAreEligible'},
     "EncounterFormDaoGroupedHistoryIntegrationTest": {
         "shouldGroupPhysicalHistory_onTheNativeTable",
         "shouldRejectUnregisteredTableBeforeHistorySql_whenIdentifierIsOtherwiseValid",
@@ -43,9 +135,25 @@ REQUIRED_CASES = {
         'shouldRollbackEarlierNameAudits_whenLaterPatientEnrichmentFails',
     },
     "AppointmentUpdateDaoIntegrationTest": {
+        "shouldReuseReturnedVersion_whenEditEntersTheRepeatedHour",
         "shouldRefuseStoredPatient_beforeArchivalOrMutation",
+        "shouldRollbackArchiveAndMutation_whenFlushFails",
         "shouldRollbackArchiveAndEdit_whenReplacementPatientIsDenied",
+        "shouldRollbackFieldEditAndArchive_whenAuditFails",
         "shouldAllowAssignedPatientWrite_withoutReadPermission",
+    },
+    "AppointmentFieldAuditTransactionIntegrationTest": {
+        f"shouldRollBackFieldAndArchive_whenAuditDaoLookupFails(AppointmentUpdateAction)[{index}]"
+        for index in (1, 2, 3)
+    },
+    "JdbcConnectorMariaDbIntegrationTest": {
+        "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
+        "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[1]",
+        "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[2]",
+        "shouldCheckFloatRange_inBothPreparedProtocols(boolean)[1]",
+        "shouldCheckFloatRange_inBothPreparedProtocols(boolean)[2]",
+        "shouldPreserveZeroFilledTextAndUnsignedTinyIntegers_inBothPreparedProtocols(boolean)[1]",
+        "shouldPreserveZeroFilledTextAndUnsignedTinyIntegers_inBothPreparedProtocols(boolean)[2]",
     },
     "ProgramAdmissionAuditMariaDbIntegrationTest": {
         "shouldRollbackReadAudits_whenALaterCheckedFailureEscapes",
@@ -68,11 +176,29 @@ REQUIRED_CASES = {
         "shouldRollbackEarlierNativeWrites_whenALaterMutationFails",
         "shouldRollbackManagedFieldChanges_whenValidationReturnsFalse",
     },
-    "RxPrescribeMariaDbIntegrationTest": {
+    "DrugDaoIntegrationTest": {"shouldScopeScriptLookup_toPersistedPatientOwnership"},
+    "CdsImportedDispenseUnitResolverIntegrationTest": {
+        "shouldReadReceiptsOncePerPatient_withoutMutatingOriginalDrugsOrSeals",
+    },
+    PRESCRIBING_FAMILY: {
         "shouldCommitPrescriptionAndDrugs_whenNativeWritesSucceed",
         "shouldRequireReconciliation_whenCommitSucceedsButAcknowledgementIsLost",
         "shouldRollbackHeaderEarlierDrugsAndArchive_whenALaterNativeWriteFails",
+        "shouldKeepOneReplacement_whenTwoTransactionsArchiveTheSameMedication",
+        "shouldRetainRecordedPrecision_whenOnlyTimeOfDayDiffers",
+        "shouldDropOnlyStartPrecision_whenStartDayChanges",
+        "shouldDropOnlyWrittenPrecision_whenWrittenDayChanges",
         "shouldRollbackPhysicalState_whenCommitFailsBeforeSubmission",
+        "shouldSnapshotReconciledDispensing_whenReplacingMedication",
+        "shouldRoundTripWideMedicationAndHistoryFields_withTheInstalledSchema",
+        "shouldKeepIndicationsAndDirectionsSeparate_whenTheProductChanges",
+        "shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation",
+        "shouldStoreExplicitZerosAndRefuseUnrecordedUnits_whenWritingAnOrder",
+        "shouldPreserveThePackageOnAnEditedRow_andRefuseIssuingEmptyPatientDirections",
+        "shouldKeepTheMeasuredBottleAndUnknownRefills_whenOnlyItsCountIsEdited",
+        "shouldRecordTheRenewingClinicianOnTheHeaderAndMedication_whenAnImportedSourceHasAnotherPrescriber",
+        "shouldDistinguishStrengthUnitPrefixesInBrandAndCustomNames_underCaseInsensitiveCollation",
+        "shouldStoreOmittedDoseBoundsAsNull_forANewOrDifferentProduct",
     },
     "ScheduleSyncMariaDbIntegrationTest": {
         "shouldApplyProgramProviderPatientFilters_whilePagingNativeTies",
@@ -101,8 +227,103 @@ REQUIRED_CASES = {
         "shouldRetainExplicitEmptyStringClears_inTheNativeTransaction",
         "shouldReportConflict_withoutOverwritingAnOlderTransactionSnapshot",
     },
+    # #6391: the lab-chain row locks on the physical server. Six cases come from the H2 class it
+    # extends (they run again on MariaDB), six are its own: the indexes each lock statement can use,
+    # that a held lock does not hold up an unrelated accession, and that a real lock wait timeout is
+    # recognised as a lock failure. Missing any of them must fail the Ontario Flyway lane.
+    "Hl7TextInfoChainLockMariaDbIntegrationTest": {
+        "shouldReturnTheAccessionsRowsLowestLabNumberFirst_whenLockingByAccession",
+        "shouldIncludeRowsOfOtherAccessions_whenLockingByFillerOrderNumber",
+        "shouldLockNothing_whenTheAccessionOrFillerNumberIsBlank",
+        "shouldMatchNoRow_whenTheReportHasNoAccession",
+        "shouldReturnNull_whenTheReportIsNotStored",
+        "shouldRefuseEveryLock_whenThereIsNoTransaction",
+        "shouldHaveTheAccessionIndexAvailable_whenLockingByAccession",
+        "shouldHaveTheFillerOrderNumberIndexAvailable_whenLockingByFillerOrderNumber",
+        "shouldHaveTheLabNumberIndexAvailable_whenLockingTheReportsOwnRow",
+        "shouldHaveTheKeyValueIndexAvailable_whenFindingAReportsMeasurements",
+        "shouldNotHoldUpAnUnrelatedAccession_whenTheDaoHoldsAnotherOne",
+        "shouldRecogniseARealLockWaitTimeoutAsALockFailure_whenAnotherConnectionHoldsTheRow",
+    },
+    UNMERGE_FAMILY: {
+        'shouldRefuseARepeatedUnmerge_withoutAnotherAuditOrRecycleWrite',
+        'shouldPreserveEarlierUnmergeAttribution_whenAnActiveLinkIsRemoved',
+        'shouldRefuseTheEntireSelection_whenALaterPatientIsNoLongerMerged',
+        "shouldRollbackEveryParticipant_whenALaterStorageValueIsMalformed",
+        'shouldCanonicalizeAndDeduplicate_whenSelectedIdsHaveEquivalentSpellings',
+        'shouldCommitOnlySelectedParticipants_whenTheBatchSucceeds',
+        'shouldKeepTheFailureOutcome_whenTheSelectionIsEmpty',
+        'shouldRefuseBeforeWrites_whenTheCallerLacksWritePrivilege',
+        'shouldRefuseTheWholeSelection_whenAnyIdIsInvalid(String)[1]',
+        'shouldRefuseTheWholeSelection_whenAnyIdIsInvalid(String)[2]',
+        'shouldRefuseTheWholeSelection_whenAnyIdIsInvalid(String)[3]',
+        'shouldRefuseTheWholeSelection_whenAnyIdIsInvalid(String)[4]',
+        'shouldRefuseTheWholeSelection_whenAnyIdIsInvalid(String)[5]',
+        'shouldRefuseTheWholeSelection_whenAnyIdIsInvalid(String)[6]',
+        'shouldRefuseTheWholeSelection_whenAnyIdIsInvalid(String)[7]',
+        'shouldRefuseTheWholeSelection_whenAnyPatientIsMissing',
+        'shouldRollbackEveryParticipant_whenTheLaterAuditWriteFails',
+        'shouldRollbackEveryParticipant_whenTheLaterRecycleWriteFails',
+        'shouldUseAuthenticatedAttribution_whenTheRequestSuppliesAnotherProvider',
+    },
+    "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": {
+        f"{method}(Boolean, Integer, boolean, int)[{index}]"
+        for method in (
+            "shouldLoadNullableFlags_whenReadingANoteById",
+            "shouldLoadNullableFlags_whenReadingANoteIdList",
+            "shouldLoadNullableFlags_whenReadingTheNativePatientNoteList",
+        )
+        for index in range(1, 10)
+    } | {
+        f"shouldPersistExplicitFlagChanges_whenUpdatingALegacyNullNote(boolean)[{index}]"
+        for index in (1, 2)
+    } | {"shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema"},
+    "SiteRenameClockMariaDbIntegrationTest": {
+        'shouldIncludeTheLaterUnrelatedEdit_whenSyncContinuesFromTheRenamedSite(boolean)[1]',
+        'shouldIncludeTheLaterUnrelatedEdit_whenSyncContinuesFromTheRenamedSite(boolean)[2]',
+        'shouldKeepTheNextSecondFloor_whenThePersistedVersionIsAlreadyLater(boolean)[1]',
+        'shouldKeepTheNextSecondFloor_whenThePersistedVersionIsAlreadyLater(boolean)[2]',
+        'shouldUseClinicTime_whenTheDatabaseSessionClockDiffers(boolean)[1]',
+        'shouldUseClinicTime_whenTheDatabaseSessionClockDiffers(boolean)[2]',
+        'shouldUseClinicTime_whenThePersistedVersionIsNull(boolean)[1]',
+        'shouldUseClinicTime_whenThePersistedVersionIsNull(boolean)[2]',
+    },
     "DemographicMergeMariaDbIntegrationTest": {
         "shouldRefuseDeniedParticipants_beforeAnyDatabaseOrAuditChange",
+    },
+    # Issue #5298: every write of a demographic update, and of the REST update around it, commits
+    # or rolls back together. Each fault and each authorization refusal is a named requirement.
+    "DemographicUpdateDaoTransactionIntegrationTest": {
+        "shouldCommitArchivePatientAndExtensions_whenEveryWriteSucceeds",
+        "shouldLeaveNoArchiveRow_whenThePatientWriteFailsAfterTheArchive",
+        "shouldLeaveNoPartialUpdate_whenALaterExtensionWriteFails",
+        "shouldRaiseTheRefusalItself_whenAStoredExtensionTakesAHeldKey",
+        "shouldWriteNothing_whenTheActorMayNotUpdateDemographics",
+        "shouldNotCommitTheUpdate_whenItsAuditRowCannotBeWritten",
+        "shouldLeaveNoCustomFieldArchive_whenTheCustomFieldWriteFails",
+        "shouldRefuseTheStoredRow_whenCustomFieldsWereChangedInPlace",
+        "shouldCommitEveryCompanionWrite_whenTheRestUpdateSucceeds",
+        "shouldKeepOneCurrentWaitingListEntry_whenRestUpdatesOverlap",
+        "shouldRetireTheLatestWaitingListEntry_whenRemovalOverlapsRestUpdate",
+        "shouldPreserveStartDateAndPositions_whenRestEditsWaitingListNote",
+        "shouldRetireTheReplacementEntry_whenRemovalWaitsForTheListLock",
+        "shouldPreserveWaitingListOrder_whenStartDatesMatch",
+        "shouldRollBackCompanionWrites_whenThePatientWriteFails",
+        "shouldRollBackCompanionWrites_whenALaterExtensionWriteFails",
+        "shouldAnswerTheDuplicateKeyConflict_whenAStoredExtensionTakesAHeldKey",
+        "shouldStoreBothExtensions_whenAStoredExtensionFreesTheKeyANewOneTakes",
+        "shouldRefuseAndKeepNothing_whenTheWaitingListEntryIsGone",
+        "shouldRefuseAndKeepThePatientOffTheList_whenTheEntryWasRemovedThroughTheApplication",
+        "shouldRefuseAndPreserveTheWaitingListRow_whenItsHistoryFlagIsNull",
+        "shouldSaveThePatient_whenTheRequestNamesNoWaitingList",
+        "shouldRefuseBeforeEitherChartChanges_whenAStoredExtensionIsAnotherPatients",
+        "shouldKeepEveryExtensionWithThePatient_whateverOwnerWasSent",
+        "shouldArchiveThePreviousVersionCode_whenAnObecResponseInvalidatesIt",
+        "shouldWriteNothing_whenTheActorMayNotUpdateThisPatient",
+        "shouldWriteNothing_whenTheActorMayNotReadDemographics",
+        "shouldAnswerNotFound_whenThePatientDoesNotExist",
+        "shouldPropagateALockFailure_beforeAnyWrite",
+        "shouldCommitTheUpdate_whenTheResourceWasBuiltWithoutADao",
     },
     "Growth0To36FormPersistenceIntegrationTest": {
         f"{method}(boolean)[{index}]"
@@ -111,13 +332,55 @@ REQUIRED_CASES = {
             "shouldCommitDemographicAudit_whenLoadingWithoutAnMrp",
         )
         for index in (1, 2)
+    } | {"shouldArchiveWithTheSavesOwnConnection_whenThePoolHasNoSpareConnection"},
+    # Issue #5693: every one of the eighteen rehabilitation-study tables must be compared with the
+    # retired writer and reader on the physical server, and each rollback and archive case must run.
+    "RehabStudyFormDaoIntegrationTest": {
+        f"shouldStoreAndShowEveryColumn_exactlyAsTheRetiredRecordDid(RehabStudyFormType)[{index}]"
+        for index in range(1, 19)
+    } | {
+        f"shouldRetainTheCommittedFormAndLogSafely_whenTheArchiveReadOrWriteFails(boolean)[{index}]"
+        for index in (1, 2)
+    } | {
+        "shouldRollBackEarlierFormWrites_whenALaterVersionIsRefused",
+        "shouldRollBackAnEarlierInsert_whenARelatedDatabaseWriteFails",
+        "shouldRollBackTheGeneratedInsert_whenTheServiceFailsAfterFlushing",
+        "shouldCommitTheDemographicAudit_whenStartingANewForm",
+        "shouldArchiveWithTheSavesOwnConnection_whenThePoolHasNoSpareConnection",
+        # Two versions committed together keep an XML copy each, and both restore (#5693 review).
+        "shouldKeepAndRestoreEachVersionsArchive_whenTwoVersionsCommitTogether",
+    },
+    "LabMeasurementFilingQueueDaoIntegrationTest": {
+        "shouldRejectQueueMutations_whenNoTransactionIsActive",
+        "shouldStoreZeroSentinelForNullPatient_andCompleteOnlyMatchingPatient",
+        "shouldUpsertPatientAndResetDeferral_whenReenqueueingExistingLab",
+        "shouldDiscardPendingRow_onlyWhenReportInfoIsMissing",
+        "shouldPageDueEntriesInOrder_andReportHighestQueuedLabNo",
+        "shouldRestoreCompletedEntry_whenFilingTransactionRollsBack",
+    },
+    "FormBPMHDaoPersistenceIntegrationTest": {
+        "shouldPersistAndReloadWideMedicationHistoryAndNote_beyondLegacyBlobLimit",
+        "shouldPreserveBlankAndNullableFields_whenSavingMinimalBpmhRecord",
+    },
+    "SpecialistContactEditPersisterIntegrationTest": {
+        "shouldPersistAddressUpdateAndRefreshTimestamp_whenVersionMatches",
+        "shouldRejectStaleVersion_withoutMutatingCommittedSpecialist",
+        "shouldRollBackInvalidCommaAddress_withoutMutatingCommittedSpecialist",
+        "shouldRefuseUpdate_whenCallerLacksDemographicWritePrivilege",
+    },
+    "RptFormQueryIntegrationTest": {
+        "shouldBindStoredPredicatesFromDatabase_andIgnoreForgedRequestSql",
+        "shouldRefuseInactiveOrDeletedFilter_whenSubmittedByStaleBrowserForm",
     },
 }
 # AbstractDaoFindAllOrderingIntegrationTest pins issue #5308 where it matters: MariaDB returns an
 # unordered page in secondary-index order, so its paging cases must execute on the physical server.
 # CaseManagementIssueDAO adds one duplicate-link case on the legacy Flyway schema only.
-REQUIRED = {"generated": {"AppointmentUpdateDaoIntegrationTest": 17,**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6, "MeasurementPatientMatchMariaDbIntegrationTest": 10,
-                          "JdbcConnectorMariaDbIntegrationTest": 32,
+REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, "AuditLogPurgeMariaDbIntegrationTest": 7,
+                          "BilledProviderReportDaoIntegrationTest": 2,
+                          "ReportConnectionLeaseIntegrationTest": len(REQUIRED_CASES["ReportConnectionLeaseIntegrationTest"]),
+                          "AppointmentUpdateDaoIntegrationTest": 19,**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6, "MeasurementPatientMatchMariaDbIntegrationTest": 10,
+                          "JdbcConnectorMariaDbIntegrationTest": 47,
                           "BillingHistoryDaoIntegrationTest": 1, "LookupDaoIntegrationTest": 1,
                           "AbstractDaoFindAllOrderingIntegrationTest": 6,
                           "CaseManagementIssueDAOIntegrationTest": 21,
@@ -130,66 +393,110 @@ REQUIRED = {"generated": {"AppointmentUpdateDaoIntegrationTest": 17,**CRITICAL, 
                           "RxFavoriteCopyIntegrationTest": 1,
                           "RxRestPrescriptionRollbackIntegrationTest": 1,
                           "DemographicMergeMariaDbIntegrationTest": 9,
+                          "DemographicUpdateDaoTransactionIntegrationTest": 30,
+                          UNMERGE_FAMILY: 19,
+                          "SiteRenameClockMariaDbIntegrationTest": 8,
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
                           "ScheduleSyncMariaDbIntegrationTest": 9,
-                          "RxPrescribeMariaDbIntegrationTest": 4,
+                          PRESCRIBING_FAMILY: len(REQUIRED_CASES[PRESCRIBING_FAMILY]),
+                          "CdsImportedDispenseUnitResolverIntegrationTest": 1,
+                          "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,
                           "TicklerEditTransactionIntegrationTest": 5,
                           "TicklerStatusTransactionIntegrationTest": 6,
                           "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
                           "ReportingPatientListAuditMariaDbIntegrationTest": 4,
                           "SoapTokenHousekeepingDaoIntegrationTest": 8,
-                          "Growth0To36FormPersistenceIntegrationTest": 19, "EncounterFormDaoGroupedHistoryIntegrationTest": 2},
+                          "Growth0To36FormPersistenceIntegrationTest": 20, "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
+                          "RehabStudyFormDaoIntegrationTest": 69,
+                          "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+                          "FormBPMHDaoPersistenceIntegrationTest": 2,
+                          "SpecialistContactEditPersisterIntegrationTest": 4,
+                          "RptFormQueryIntegrationTest": 2},
             "flyway": {**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6,
-                       "LegacyLabNativeMariaDbIntegrationTest": 7, "ConsultationArchiveDaoIntegrationTest": 1,
+                       "BilledProviderReportDaoIntegrationTest": 2,
+                       "LegacyLabNativeMariaDbIntegrationTest": 8, "ConsultationArchiveDaoIntegrationTest": 1,
                        "ArchiveAuditTimestampIntegrationTest": 2,
                        "CaseManagementNoteLockMariaDbIntegrationTest": 15,
+                       "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
+                       "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+                       "FormBPMHDaoPersistenceIntegrationTest": 2,
+                       "SpecialistContactEditPersisterIntegrationTest": 4,
+                       "RptFormQueryIntegrationTest": 2,
+                       "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
                        "CaseManagementIssueDAOIntegrationTest": 22,
+                       "BillingOnFileAccessServiceIntegrationTest": 3,
+                       "BillingOnOutputFilenamesIntegrationTest": 3,
+                       "BillingOnSiteVisibilityIntegrationTest": 8,
+                       "IncomingDocumentQueuePreferenceIntegrationTest": 9,
+                       "ScheduleDateOverrideServiceIntegrationTest": 19,
                        "ConsultationListProjectionIntegrationTest": 17,
                        "RxCorrectionSaveRollbackIntegrationTest": 2,
                        "DemographicMergeMariaDbIntegrationTest": 9,
+                       "DemographicUpdateDaoTransactionIntegrationTest": 30,
+                       UNMERGE_FAMILY: 19,
+                          "SiteRenameClockMariaDbIntegrationTest": 8,
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
                           "ScheduleSyncMariaDbIntegrationTest": 9,
-                          "RxPrescribeMariaDbIntegrationTest": 4,
+                          PRESCRIBING_FAMILY: len(REQUIRED_CASES[PRESCRIBING_FAMILY]),
+                          "CdsImportedDispenseUnitResolverIntegrationTest": 1,
+                          "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,
                           "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
                           "ReportingPatientListAuditMariaDbIntegrationTest": 4,
                           "SoapTokenHousekeepingDaoIntegrationTest": 8,
-                       "Growth0To36FormPersistenceIntegrationTest": 19, "EncounterFormDaoGroupedHistoryIntegrationTest": 2},
+                       "Growth0To36FormPersistenceIntegrationTest": 20, "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
+                       "RehabStudyFormDaoIntegrationTest": 69},
             "bc-flyway": {"FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementTransactionIntegrationTest": 2, "LabRoutingLookupDaoIntegrationTest": 6,
-                           "LegacyLabNativeMariaDbIntegrationTest": 7,
+                           "LegacyLabNativeMariaDbIntegrationTest": 8,
                            "ConsultationArchiveDaoIntegrationTest": 1,
                            "ArchiveAuditTimestampIntegrationTest": 2,
                            "CaseManagementNoteLockMariaDbIntegrationTest": 15,
+                           "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
+                           "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+                           "FormBPMHDaoPersistenceIntegrationTest": 2,
+                           "SpecialistContactEditPersisterIntegrationTest": 4,
+                           "RptFormQueryIntegrationTest": 2,
+                       "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
                            "BcBillingNativeMariaDbIntegrationTest": 22,
+                           "IncomingDocumentQueuePreferenceIntegrationTest": 9,
+                           "ScheduleDateOverrideServiceIntegrationTest": 19,
                            "FormXmlImportServiceIntegrationTest": 7,
                            "EFormApColumnLookupIntegrationTest": 2,
-                           "AppointmentDaySheetServiceIntegrationTest": 4,
+                           "AppointmentDaySheetServiceIntegrationTest": 5,
                            "AntenatalReportDaoIntegrationTest": 5,
                            "EFormGroupDaoIntegrationTest": 9,
                            "BcBillingDaoTransactionIntegrationTest": 4,
                            "LegacyBcTeleplanExportMariaDbIntegrationTest": 29,
                            "BCAR2020FormSaveTransactionIntegrationTest": 15,
                            "DemographicMergeMariaDbIntegrationTest": 9,
+                           "DemographicUpdateDaoTransactionIntegrationTest": 30,
+                           UNMERGE_FAMILY: 19,
+                          "SiteRenameClockMariaDbIntegrationTest": 8,
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
                           "ScheduleSyncMariaDbIntegrationTest": 9,
-                          "RxPrescribeMariaDbIntegrationTest": 4,
+                          PRESCRIBING_FAMILY: len(REQUIRED_CASES[PRESCRIBING_FAMILY]),
+                          "CdsImportedDispenseUnitResolverIntegrationTest": 1,
+                          "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,
                           "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
                           "ReportingPatientListAuditMariaDbIntegrationTest": 4,
                           "SoapTokenHousekeepingDaoIntegrationTest": 8,
-                           "Growth0To36FormPersistenceIntegrationTest": 19, "EncounterFormDaoGroupedHistoryIntegrationTest": 2}}
+                           "Growth0To36FormPersistenceIntegrationTest": 20, "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
+                           "RehabStudyFormDaoIntegrationTest": 69}}
 
 
 INBOX_CASES = (
     'shouldCountOnlyTheSelectedPatientLabs_andKeepZeroAndMissingPatientsUnmatched',
     'shouldCountDistinctPatientDocuments_andSeparateUnmatchedAndAcknowledgedRouting',
     'shouldCountDistinctHrmReports_byPatientProviderAndSignoffIndependentlyOfViewed',
+    'shouldCompareTheFiltersDateColumns_forLabAndDocumentBoundsOnPhysicalMariaDb',
 )
 INBOX_CLASS = 'io.github.carlos_emr.carlos.commn.dao.LegacyLabNativeMariaDbIntegrationTest'
 BC_PHYSICAL_CASES = {
     'io.github.carlos_emr.carlos.appointment.service.AppointmentDaySheetServiceIntegrationTest': (
-        'shouldReadPhysicalIdsAndEditVersions_beforeAcknowledgingNativeDaySheetRows',),
+        'shouldReadPhysicalIdsAndEditVersions_beforeAcknowledgingNativeDaySheetRows',
+        'shouldAcknowledgeOnlyRenderedVersions_whenRowsAreBookedOrEditedAfterPreview',),
     'io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest': (
         'shouldRetainNumericTimeRules_fromPhysicalTinyintFlags',
         'shouldPreserveCharacterStatusAndCallerWrites_whenReadingCurrentBillState'),
@@ -235,7 +542,8 @@ def verify(reports: Path, output: Path) -> dict:
                 inbox_cases[mode].add(case.name)
             if mode == 'bc-flyway' and case.classname == suite and not case.container and case.outcome == 'pass':
                 bc_physical_cases.add((case.classname, case.name))
-            if family in families[mode] and case.outcome == "pass":
+            if (family in families[mode] and case.outcome == "pass"
+                    and (family not in BOUND_FAMILIES or suite == case.classname == BOUND_FAMILIES[family])):
                 families[mode][family] += 1
                 if family in REQUIRED_CASES and case.classname == suite:
                     passed_cases[mode][family].add(case.name)

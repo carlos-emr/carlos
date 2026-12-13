@@ -71,6 +71,16 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReturnExpiredWithoutReadingNotes_whenTheSessionIsGone() {
+        request.getSession().invalidate();
+
+        assertThat(action.history()).isEqualTo("expired");
+
+        verify(manager, never()).getNote(anyString());
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
     void shouldAuditOnlyThePatientAndNoteIdentity_whenRevisionHistoryIsRead() {
         assertThat(action.notehistory()).isEqualTo("showHistory");
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(user,

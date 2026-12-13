@@ -16,6 +16,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -135,7 +136,11 @@ final class PortalMyCarlosDeviceApprovalService {
         @Override public String toString() { return "ApprovalHistory[REDACTED]";
         }
     }
-    record Audit(String clinic, long bindingId, long deviceId, String operation, String provider) {}
+    /**
+     * One committed decision, handed to the audit consumer after commit: {@code operation} is "accepted" or
+     * "removed", {@code provider} the staff member (null when the approval was imported from the portal).
+     */
+    record Audit(String clinic, long bindingId, long deviceId, int demographicNo, String operation, String provider) {}
     record Actor(String provider, int securityNo) {
         Actor { Checks.text(provider, 6);
             Checks.positive(securityNo);
@@ -471,7 +476,8 @@ final class PortalMyCarlosDeviceApprovalService {
                 acceptance.compact(), Checks.hash(acceptance.compact()), acceptance.at(), null, null, null, null, 0));
         enqueue(row, "decision", json("challenge_id", PortalMyCarlosDeviceApprovalCodec.base64(row.challengeId().copy()),
                 "status", "accepted", "acceptance", acceptance.compact(), "reason", null), cfg, now);
-        afterCommit(new Audit(cfg.clinic, binding.id(), device.id(), "accepted", actor == null ? null : actor.provider()));
+        afterCommit(new Audit(cfg.clinic, binding.id(), device.id(), binding.demographicNo(), "accepted",
+                actor == null ? null : actor.provider()));
         return new Decision(device, false);
     }
     private Decision historical(Current cfg, int patient, PortalMyCarlosDeviceApprovalChallenge challenge,
@@ -545,7 +551,7 @@ final class PortalMyCarlosDeviceApprovalService {
             devices.markRemoved(device, removed);
             for (var open : pending) if (Objects.equals(open.predecessorKid(), kid) || open.candidateKid().equals(kid)) cancel(open, now, "predecessor_removed", cfg);
             enqueue(original, "removal", removalBody(command, patient, binding.recipientId(), kid, material.at()), cfg, material.at());
-            afterCommit(new Audit(cfg.clinic, binding.id(), device.id(), "removed", actor.provider()));
+            afterCommit(new Audit(cfg.clinic, binding.id(), device.id(), binding.demographicNo(), "removed", actor.provider()));
             return removed;
         });
     }
@@ -753,7 +759,10 @@ final class PortalMyCarlosDeviceApprovalService {
             return value == null ? null : value.toInstant();
         }
         static void timestamp(PreparedStatement statement, int index, Instant value) throws SQLException {
-            statement.setTimestamp(index, value == null ? null : Timestamp.from(value), utc());
+            // MariaDB Connector/J throws a NullPointerException for setTimestamp(index, null, calendar), and
+            // MariaDbCompatibilityDriver passes it straight through, so an empty time is bound as SQL NULL.
+            if (value == null) statement.setNull(index, Types.TIMESTAMP);
+            else statement.setTimestamp(index, Timestamp.from(value), utc());
         }
         static Bytes bytes(byte[] value) { return value == null ? null : new Bytes(value);
         }

@@ -32,9 +32,11 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.text.SimpleDateFormat;
@@ -44,7 +46,27 @@ import java.util.List;
 public class EctDisplayMsg2Action extends EctDisplayAction {
 
     private static final String cmd = "msgs";
-    private static MessagingManager messagingManager = SpringUtils.getBean(MessagingManager.class);
+    private final transient MessagingManager messagingManager;
+
+    /**
+     * Constructs an {@code EctDisplayMsg2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public EctDisplayMsg2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(MessagingManager.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayMsg2Action} with explicit collaborator dependencies.
+     *
+     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
+     * @param messagingManager MessagingManager for demographic message lookups
+     */
+    public EctDisplayMsg2Action(SecurityInfoManager securityInfoManager,
+            MessagingManager messagingManager) {
+        super(securityInfoManager);
+        this.messagingManager = messagingManager;
+    }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
@@ -56,7 +78,7 @@ public class EctDisplayMsg2Action extends EctDisplayAction {
 
             //set link for lefthand module title
             String winName = "ViewMsg" + bean.demographicNo;
-            Dao.setLeftPopup(600, 900, winName, request.getContextPath() + "/messenger/DisplayDemographicMessages?orderby=date&boxType=3&demographic_no=" + bean.demographicNo + "&providerNo=" + bean.providerNo + "&userName=" + bean.userName);
+            Dao.setLeftPopup(600, 900, winName, request.getContextPath() + "/messenger/DisplayDemographicMessages?orderby=date&boxType=3&demographic_no=" + bean.demographicNo + "&providerNo=" + bean.providerNo + "&userName=" + SafeEncode.forUriComponent(bean.userName));
 
             //set the right hand heading link
             winName = "SendMsg" + bean.demographicNo;

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8955b6eca3b572593dbe88646c4350c0305e29be",
+  "comparisonSha256": "dcde24b9a22f39d4d3d7d12238977e63fd317722fcf9a86d4619e1eaa60bae59",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ReportingService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4b8d0e56f008698a211462b60cfa4df3f7ff2083"
+    }
+  },
+  "baselineCommit": "94327fe9d5b067c3166e66df2beceef66dbcd5f0",
+  "baselineSourceTree": "8955b6eca3b572593dbe88646c4350c0305e29be",
+  "baselineTestSourceTree": "26d583358f5fd2aa82c317e61e1ac0befd2f7fd1",
+  "baselineReportSha256": "c6485b9585e4be49f6e163fe8ab3f78397bc1910f6b83790f58a0f1f81128975",
+  "baselineLane": "focused: reporting patient-set lookup by query name",
+  "baselineTestCounts": {
+    "tests": 141,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "b80d9d9ab02582a0efcde9ae9e82e8bf05d8c8c20d2b73f5172425e671554905",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.webserv.rest.ReportingPatientDiscoveryEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ReportingServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ReportingServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RestPrivilegeGuardContractUnitTest"
+  ],
+  "baselineExecutionDataSha256": "2cd69299daee5e05a5cbd0ab86fb6066bc0e19be1fba03a060b4f7e393b2577a",
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ReportingService.java": {
+      "coveredLines": 23,
+      "missedLines": 0,
+      "coveredInstructions": 126,
+      "missedInstructions": 0,
+      "coveredBranches": 8,
+      "missedBranches": 0
+    }
+  },
+  "baselineRun": {
+    "kind": "focused",
+    "pullRequest": 6509,
+    "pullRequestHeadBeforeMeasurement": "94327fe9d5b067c3166e66df2beceef66dbcd5f0",
+    "date": "2026-12-04",
+    "jdk": "Eclipse Temurin OpenJDK 25.0.5.1+2",
+    "maven": "Apache Maven 3.9.11, offline",
+    "surefire": "maven-surefire-plugin 3.5.6, forkCount=1, reuseForks=true",
+    "jacoco": "jacoco-maven-plugin 0.8.16 prepare-agent and report goals",
+    "os": "Ubuntu 24.04.5 LTS",
+    "command": "mvn -o -B jacoco:prepare-agent surefire:test -Djacoco.destFile=<run>/jacoco.exec -Dtest.forkCount=1 -Dtest.jvmArgs=-Xmx1g -Dsurefire.failIfNoSpecifiedTests=false -Dtest.reportsDirectory=<run>/surefire -Dtest=<baselineSelectedTestClasses>; then mvn -o -B jacoco:report -Djacoco.dataFile=<run>/jacoco.exec",
+    "selection": "The four test classes that reference ReportingService: ReportingServiceEndpointTest, ReportingServiceUnitTest, ReportingPatientDiscoveryEndpointTest and RestPrivilegeGuardContractUnitTest. ReportingPatientListAuditMariaDbIntegrationTest is left out: it runs only against MariaDB (CARLOS_TEST_MARIADB_DAO).",
+    "skippedCases": "None.",
+    "scope": "Only ReportingService.java (GET /reporting/demographicSets/demographicSet?name= reads a patient set by a name given in the query string; the path form and the query form share one body). Every method this change touches is fully covered; the rest of the class is covered by the wider lane behind the retained floor. This is not the release-lane union and does not qualify release coverage; retained higher floors stay in force."
+  },
+  "productionClasses": {
+    "count": 8557,
+    "manifestSha256": "1cbe06197db3bfd76ff6a1380e46f90dcfc2d84889596c1079c7814050b17012",
+    "manifestFormat": "SHA-256 of sorted compact UTF-8 JSON mapping class paths under target/classes to byte SHA-256, followed by LF; identical before and after the run."
+  }
+}

@@ -533,6 +533,66 @@ class CdsExportMedicationRetainedAssemblerUnitTest {
     }
 
     @Test
+    void shouldReimportTheExactCurrentIngredientListFromTheEmittedMedication() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        String original = "[{\"name\":\"Original ingredient\",\"strength\":\"5\",\"unit\":\"mg\"}]";
+        var sourceFields = CdsExportMedicationFieldReconcilerUnitTest.baseline();
+        sourceFields.put("medication_components", original);
+        String fingerprint = CdsNativeExtensionContract.ingredientFingerprint("Original café drug", "00123456",
+                "Source description", "5", "mg", original);
+        String source = CdsExportScreeningMapper.tokenSafe(mapper.writeValueAsString(Map.of("version", 1,
+                "fields", sourceFields, "medicationProduct", Map.of("fingerprint", fingerprint))));
+        var markers = List.of(List.of(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", source));
+        var imported = CdsExportMedicationFieldReconcilerUnitTest.baseline();
+        imported.put("medication_components", original);
+        int index = 0;
+        for (String value : new String[] {original, original.replace("Original", "Edited"), "", null}) {
+            var fields = new java.util.HashMap<>(imported);
+            fields.put("medication_components", value);
+            var plan = prepare(fixture(fields, null, false, true, markers,
+                    CdsExportMedicationFieldReconcilerUnitTest.ingredientSource(original), imported));
+            String name = "ingredient-" + index++;
+            var entries = residuals(plan.content(), name);
+            assertThat(entries).containsEntry("Vendor.custom", "Vendor café 😀 content");
+            if (original.equals(value)) {
+                assertThat(entries).containsEntry(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, source)
+                        .doesNotContainKey(CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE);
+            } else {
+                assertThat(entries).containsKey(CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE)
+                        .doesNotContainKey(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT);
+            }
+            var received = new CdsClinicalNormalizationService(new CdsFieldParser())
+                    .medication(parse(plan.content(), name + "-reimport").get(1));
+            assertThat(received.medicationComponents()).isEqualTo(value == null || value.isBlank() ? null : value);
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "false,12.5,bottle", "false,12.5,tablet", "true,12.5,L", "true,20,mL", "true,12.5,"
+    })
+    void shouldSendAndReimportTheEditedDispenseUnit_whenTheDoseUnitStaysTheSame(
+            boolean originallyHadUnit, String amount, String unit) throws Exception {
+        var baseline = originallyHadUnit ? CdsExportMedicationFieldReconcilerUnitTest.restoredBaseline()
+                : CdsExportMedicationFieldReconcilerUnitTest.baseline();
+        var source = originallyHadUnit ? CdsExportMedicationFieldReconcilerUnitTest.restoredSource()
+                : CdsExportMedicationFieldReconcilerUnitTest.source();
+        var current = new java.util.LinkedHashMap<>(baseline);
+        current.put("unitName", unit);
+        current.put("quantity", amount);
+        var edit = fixture(current, null, false, true, List.of(), source, baseline);
+        assertThat(edit.decision().mapping().value().fields()).containsEntry(
+                io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportMedicationDto.Field.DosageUnitOfMeasure, "tablet");
+        assertThat(edit.decision().currentPaths()).contains("Quantity");
+        var record = parse(prepare(edit).content(), "unit-edit").get(1);
+        var parser = new CdsFieldParser();
+        assertThat(parser.firstToken(record, "Quantity", 1024)).isEqualTo(unit == null ? amount : amount + " " + unit);
+        var received = new CdsClinicalNormalizationService(parser).medication(record);
+        assertThat(received.quantity()).isEqualTo(amount);
+        assertThat(received.quantityUnit()).isEqualTo(unit);
+    }
+
+    @Test
     void shouldRemoveASendersSourceCarrier_whenAValueRestoredFromItWasChangedInCarlos()
             throws Exception {
         // The import restored the as-needed flag from a CARLOS sender's

@@ -7,6 +7,18 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 
+// Execute the JDK-only shipped writer rather than assuming the package's fixed
+// /usr/lib helper exists on the test host. Ownership checks have native coverage.
+let preflightClasses;
+test.before(() => {
+  preflightClasses = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-preflight-classes-'));
+  const compiled = spawnSync('javac', ['--release', '25', '-d', preflightClasses,
+    path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/config/PackagedConfigurationPreflight.java'),
+    path.join(__dirname, '../debian/assets/tests/fixtures/ConfigurationPreflightFixture.java')], {encoding: 'utf8'});
+  assert.equal(compiled.status, 0, compiled.stderr);
+});
+test.after(() => fs.rmSync(preflightClasses, {recursive: true, force: true}));
+
 const fake = `#!/usr/bin/env python3
 import json, os, sys
 name=os.path.basename(sys.argv[0]); args=sys.argv[1:]
@@ -70,8 +82,11 @@ function setup(t) {
       const postinst = fs.readFileSync(path.join(__dirname, '../debian/carlos-emr.postinst'), 'utf8');
       const block = postinst.match(/^        # BEGIN MODERN_CHART_CUTOVER\n[\s\S]*?^        # END MODERN_CHART_CUTOVER\n/m);
       assert.ok(block, 'mandatory cutover block exists');
-      const migration = spawnSync('sh', ['-c', 'set -e\n' + block[0]], {
+      const executable = block[0].replace('/usr/lib/carlos-emr/carlos-emr-config-preflight reconcile',
+        'java -cp "$CARLOS_PREFLIGHT_TEST_CLASSES" io.github.carlos_emr.carlos.config.ConfigurationPreflightFixture reconcile "$PROPERTIES"');
+      const migration = spawnSync('sh', ['-c', 'set -e\n' + executable], {
         env: { ...env, PROVISION_LOCK_HELD: '1',
+          CARLOS_PREFLIGHT_TEST_CLASSES: preflightClasses,
           PROPERTIES: path.join(env.CARLOS_ETC_DIR, 'carlos.properties') }, encoding: 'utf8' });
       assert.equal(migration.status, 0, migration.stderr);
     }
@@ -316,6 +331,40 @@ test('upgrade verifier rejects a deleted lab filter when the skeleton lacks the 
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /FAIL cfg.carlos.properties.sha changed/);
 });
+
+test('upgrade verifier accepts only the removal of the stock report lease override', t => {
+  const fixture = setup(t);
+  const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
+  fs.writeFileSync(props, 'db_remove_abandoned_timeout = 15\nclinic=keep\n');
+  fixture.baseline();
+  fs.writeFileSync(path.join(fixture.env.CARLOS_STATE_DIR, '.report-lease-default-migrated'), '');
+  fs.writeFileSync(props, 'clinic=keep\n');
+  const migrated = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(migrated.status, 0, migrated.stdout + migrated.stderr);
+  assert.match(migrated.stdout, /adopted the packaged report lease timeout/);
+  fs.writeFileSync(props, 'clinic=changed\n');
+  const overwritten = fixture.run('deb-upgrade-verify.sh');
+  assert.notEqual(overwritten.status, 0);
+  assert.match(overwritten.stdout, /FAIL cfg.carlos.properties.sha changed/);
+});
+
+for (const second of ['clinic second', String.raw`cl\u0069nic=second`]) {
+  test(`the report lease migration preserves duplicate property precedence for ${second}`, t => {
+    const fixture = setup(t);
+    const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
+    fs.writeFileSync(props, `db_remove_abandoned_timeout=15\nclinic=first\nsite=kept\n${second}\n`);
+    fixture.baseline();
+    fs.writeFileSync(path.join(fixture.env.CARLOS_STATE_DIR, '.report-lease-default-migrated'), '');
+    fs.writeFileSync(props, `site=kept\nclinic=first\n${second}\n`);
+    const migrated = fixture.run('deb-upgrade-verify.sh');
+    assert.equal(migrated.status, 0, migrated.stdout + migrated.stderr);
+    assert.match(migrated.stdout, /adopted the packaged report lease timeout/);
+    fs.writeFileSync(props, `site=kept\n${second}\nclinic=first\n`);
+    const reordered = fixture.run('deb-upgrade-verify.sh');
+    assert.equal(reordered.status, 1, reordered.stdout + reordered.stderr);
+    assert.match(reordered.stdout, /FAIL cfg.carlos.properties.sha changed/);
+  });
+}
 
 // The one-time Help-link rewrite: the old stock resource_base_url (a path that now returns 404) becomes the line the
 // package's skeleton carries. The old line is the postinst's HELP_URL_OLD; the new one is the shipped carlos.properties.

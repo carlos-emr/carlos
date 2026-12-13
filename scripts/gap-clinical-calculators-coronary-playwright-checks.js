@@ -124,21 +124,25 @@ async function workflow(s) {
     h.assert(/10-year Risk: HIGH >= 20%/.test(text), `A diabetic patient should read HIGH >= 20%, the page says ${JSON.stringify(text.trim().slice(0, 200))}`);
   });
 
-  await s.step('Paste closes the calculator and writes the prediction into the chart note', async () => {
+  await s.step('Paste retains a refused prediction and closes after it reaches the chart note', async () => {
     await run(CASES[0]);
-    const wanted = (await prediction().inputValue()).trim().split('\n')[0];
+    const wanted = await prediction().inputValue();
     await editor.click();
     const before = await editor.inputValue();
+    const paste = calc.locator('input[type="button"][value="Paste"]');
+    // An ordinary encounter save disables the editor until its response arrives.
+    await editor.evaluate(el => { el.disabled = true; });
+    try {
+      await paste.click();
+      h.assert(!calc.isClosed() && await prediction().inputValue() === wanted, 'A refused paste lost the prediction');
+      h.assert(await editor.inputValue() === before, 'A refused paste changed the note');
+    } finally {
+      await editor.evaluate(el => { el.disabled = false; });
+    }
     const closed = calc.waitForEvent('close', {timeout: 10000});
-    await calc.locator('input[type="button"][value="Paste"]').click();
+    await paste.click();
     await closed;
-    await chart.waitForFunction(({selector, needle}) => {
-      const el = document.querySelector(selector);
-      return Boolean(el && el.value.includes(needle));
-    }, {selector: NOTE_EDITOR, needle: wanted}, {timeout: 10000})
-      .catch(() => { throw new Error('Paste did not put the prediction into the chart note'); });
-    const after = await editor.inputValue();
-    h.assert(after.startsWith(before) && after.includes(wanted), 'Paste replaced the note instead of appending the prediction');
+    h.assert(await editor.inputValue() === before + '\n' + wanted, 'Retry did not append the full prediction exactly once');
   });
 
   await s.step('the Framingham risk table is numeric, monotonic in BP and cholesterol, and higher for smokers', async () => {

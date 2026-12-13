@@ -29,6 +29,7 @@ package io.github.carlos_emr.carlos.utility;
 
 import java.io.Serializable;
 import java.util.Locale;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -112,9 +113,25 @@ public final class LoggedInInfo implements Serializable {
      * This method should be used for browser requests / end user requests.
      * This will pick out the session from the request object. It doesn't attempt
      * to get it from the requestAttributes.
+     *
+     * <p>Never creates a session: a request without one has nobody signed in, so the answer is
+     * {@code null}. Asking who is signed in used to call {@code request.getSession()}, which let any
+     * anonymous request that reached such a check (the {@code /ws/rs} authentication interceptor among
+     * them) allocate a session held for the full session timeout.
+     *
+     * <p>Callers pass the request they are serving. A {@code null} request is a programming error and
+     * fails at once, naming the argument; answering {@code null} would let it pass as an anonymous
+     * caller. A caller that may genuinely hold no request (the {@code /ws/rs} interceptor reading a
+     * CXF message) checks before it calls.
+     *
+     * @return the signed-in user held by the request's existing session, or {@code null} when there is
+     *         no session or it holds no signed-in user
+     * @throws NullPointerException if {@code request} is {@code null}
      */
     public static LoggedInInfo getLoggedInInfoFromSession(HttpServletRequest request) {
-        return (getLoggedInInfoFromSession(request.getSession()));
+        Objects.requireNonNull(request, "request");
+        HttpSession session = request.getSession(false);
+        return session == null ? null : getLoggedInInfoFromSession(session);
     }
 
     /**
@@ -130,6 +147,15 @@ public final class LoggedInInfo implements Serializable {
             throw new SecurityException("missing required session");
         }
         return loggedInInfo;
+    }
+
+    /** Returns the existing browser session for an operation that needs its state. */
+    public static HttpSession requireHttpSession(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            throw new SecurityException("missing required session");
+        }
+        return session;
     }
 
     /**

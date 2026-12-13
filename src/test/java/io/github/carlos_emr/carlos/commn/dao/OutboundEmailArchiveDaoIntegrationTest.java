@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
+import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
@@ -146,6 +147,16 @@ class OutboundEmailArchiveDaoIntegrationTest extends CarlosTestBase {
         archive.setByteSize(2048L);
         archive.setLastUpdateUser(PROVIDER_NO);
         return archive;
+    }
+
+    private Document persistSyncDocument(String fileName) throws Exception {
+        Document entry = new Document();
+        EntityDataGenerator.generateTestDataForModelClass(entry);
+        entry.setDocumentNo(null);
+        entry.setDocfilename(fileName);
+        entry.setDoccreator(PROVIDER_NO);
+        entityManager.persist(entry);
+        return entry;
     }
 
     @Nested
@@ -511,46 +522,55 @@ class OutboundEmailArchiveDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("read")
-        @DisplayName("should exclude archives before applying the generic document sync limit")
-        void shouldExcludeArchives_beforeApplyingGenericDocumentSyncLimit() {
+        @DisplayName("should exclude archives and attachment aliases before applying each document sync limit")
+        void shouldExcludeArchivesAndAttachmentAliases_beforeApplyingDocumentSyncLimits() throws Exception {
+            Document attachmentDocument = persistSyncDocument("stored-archive-attachment.pdf");
+            Document archiveAlias = persistSyncDocument(document.getDocfilename());
+            Document attachmentAlias = persistSyncDocument(attachmentDocument.getDocfilename());
+            Document ordinaryDocument = persistSyncDocument("referral.pdf");
+
             OutboundEmailArchive archive = newArchive();
+            OutboundEmailArchiveAttachment attachment = new OutboundEmailArchiveAttachment();
+            attachment.setFileName(ordinaryDocument.getDocfilename());
+            attachment.setContentType("application/pdf");
+            attachment.setSha256Hash(ATTACHMENT_HASH);
+            attachment.setByteSize(512L);
+            attachment.setDocument(attachmentDocument);
+            attachment.setLastUpdateUser(PROVIDER_NO);
+            archive.addAttachment(attachment);
             outboundEmailArchiveDao.persist(archive);
 
-            Document ordinaryDocument = new Document();
-            ordinaryDocument.setDocfilename("ordinary-sync-document.txt");
-            ordinaryDocument.setDocdesc("Ordinary synchronization document");
-            ordinaryDocument.setDoctype("document");
-            ordinaryDocument.setDoccreator(PROVIDER_NO);
-            ordinaryDocument.setResponsible(PROVIDER_NO);
-            ordinaryDocument.setContenttype("text/plain");
-            ordinaryDocument.setStatus(Document.STATUS_ACTIVE);
-            ordinaryDocument.setPublic1(0);
-            ordinaryDocument.setObservationdate(new Date());
-            ordinaryDocument.setContentdatetime(new Date());
-            entityManager.persist(ordinaryDocument);
+            int demographicNo = demographic.getDemographicNo();
+            int programId = 101;
+            List<Document> candidates = List.of(document, attachmentDocument, archiveAlias, attachmentAlias, ordinaryDocument);
+            for (Document candidate : candidates) {
+                candidate.setProgramId(programId);
+                CtlDocument link = new CtlDocument();
+                link.getId().setDocumentNo(candidate.getDocumentNo());
+                link.getId().setModule("demographic");
+                link.getId().setModuleId(demographicNo);
+                entityManager.persist(link);
+            }
             entityManager.flush();
 
-            Date archiveUpdate = new Date(1_700_000_000_000L);
-            Date ordinaryUpdate = new Date(1_700_000_001_000L);
+            Date updateTime = new Date(1_700_000_000_000L);
             entityManager.createQuery("""
                             UPDATE Document document SET document.updatedatetime = :updatedAt
-                            WHERE document.documentNo = :documentNo
+                            WHERE document.documentNo IN :documentNos
                             """)
-                    .setParameter("updatedAt", archiveUpdate)
-                    .setParameter("documentNo", document.getDocumentNo())
-                    .executeUpdate();
-            entityManager.createQuery("""
-                            UPDATE Document document SET document.updatedatetime = :updatedAt
-                            WHERE document.documentNo = :documentNo
-                            """)
-                    .setParameter("updatedAt", ordinaryUpdate)
-                    .setParameter("documentNo", ordinaryDocument.getDocumentNo())
+                    .setParameter("updatedAt", updateTime)
+                    .setParameter("documentNos", candidates.stream().map(Document::getDocumentNo).toList())
                     .executeUpdate();
             entityManager.clear();
 
-            List<Document> results = documentDao.findByUpdateDate(new Date(0), 1);
-
-            assertThat(results).extracting(Document::getDocumentNo)
+            assertThat(documentDao.findByUpdateDate(new Date(0), 1)).extracting(Document::getDocumentNo)
+                    .containsExactly(ordinaryDocument.getDocumentNo());
+            assertThat(documentDao.findByUpdateDateAndId(new Date(0), Integer.MAX_VALUE, 1)).extracting(Document::getDocumentNo)
+                    .containsExactly(ordinaryDocument.getDocumentNo());
+            assertThat(documentDao.findByUpdateDateAndId(updateTime, 0, 1)).extracting(Document::getDocumentNo)
+                    .containsExactly(ordinaryDocument.getDocumentNo());
+            assertThat(documentDao.findByProgramProviderDemographicUpdateDateAndId(programId, PROVIDER_NO,
+                    demographicNo, updateTime, 0, 1)).extracting(Document::getDocumentNo)
                     .containsExactly(ordinaryDocument.getDocumentNo());
         }
 

@@ -1,0 +1,65 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "5d60dfd4e288b07f143bd9cab64b98f1fa6767e4",
+  "baselineLane": "Java 25 medication receipt resolver, H2 import ledger and prescription manager tests. All 236 cases across 3 suites passed. The measured production class files match a separate compilation. Existing release thresholds are retained.",
+  "baselineReportSha256": "c25a6948921dbd80bff9302f8039eea81be903023329ab36429c8ae72b60716e",
+  "baselineSourceTree": "132c617c35912f875b5e984c9f91553a3fd17f8c",
+  "baselineTestSourceTree": "0d3414c28560ccb181af3364a25021dbc541506b",
+  "comparisonSha256": "4eff8bed329d07a8ec5c0c555cbb361985f0eff41f78574380e4ada225034792",
+  "exclusions": {},
+  "executionDataSha256": "1e1cfc47dbc8b4b4da2b0675f6499bca4166a84ee9b6d87de022f6ebfc47236a",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportPreparationDao.java": {
+      "branches": 100.0,
+      "instructions": 59.523809523809526,
+      "lines": 54.54545454545455,
+      "sourceBlob": "e8d8c1b17a69e81b580cc4390c56780f917ad9c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "1c710fe3b83003574701e7bb467d8a845cf68a8b"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportPreparationDao.java": {
+      "previousEvidenceSha256": "4f3b960f02a8fa1a6448ae65c3ec6d1e218584b211cceb59ab8f2bf138f11cb8",
+      "previousSourceBlob": "5e2a5bde1fa9118a31292626b97152c621f76106",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 65.625,
+        "lines": 75.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "e7fd8174fed83a36dac57c12f5bbcf1b94e90a36",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "132c617c35912f875b5e984c9f91553a3fd17f8c",
+  "verificationInputs": [
+    {
+      "name": "Finalized production ledger states, abandoned checkpoint retries, unconfirmed source records and ID-only prescription audit entries",
+      "selectedProductionClassCount": 4,
+      "selectedProductionClassSetSha256": "6b6effbf7c5a80000a6affc6ed6897618f1aa386477e8426ae08b9a21ee0de7a",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 236
+      },
+      "surefireReportSetSha256": "712a711d6a26a683593d520fc8133af297dc92d1a33268d60c6b606c1282aebd",
+      "surefireXmlFiles": 3
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

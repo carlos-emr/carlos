@@ -29,6 +29,7 @@
 
 --%>
 
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -90,7 +91,7 @@
         <td>
             <table>
                 <tr>
-                    <td colspan="2"><b><%=qlBean.getQuickListName()%>
+                    <td colspan="2"><b><carlos:encode value='<%= qlBean.getQuickListName() %>'/>
                     </b> <%=list.isEmpty() ? "<p><i>All items already in patient's Dx</i></p>" : ""%>
                     </td>
                 </tr>
@@ -114,8 +115,8 @@
                 %>
                 <tr>
                     <td><input type="checkbox" name="xml_research"
-                               value="<%=code.getType()%>,<%=code.getDxSearchCode()%>"/></td>
-                    <td><%=code.getDescription()%>
+                               value="<carlos:encode value='<%= code.getType() %>' context="htmlAttribute"/>,<carlos:encode value='<%= code.getDxSearchCode() %>' context="htmlAttribute"/>"/></td>
+                    <td><carlos:encode value='<%= code.getDescription() %>'/>
                     </td>
                 </tr>
                 <%

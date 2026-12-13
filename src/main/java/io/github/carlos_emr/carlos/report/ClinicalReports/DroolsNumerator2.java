@@ -29,8 +29,7 @@ package io.github.carlos_emr.carlos.report.ClinicalReports;
 
 import java.util.ArrayList;
 import java.util.Hashtable;
-import java.util.Iterator;
-import java.util.Map.Entry;
+import java.util.List;
 
 import org.kie.api.KieBase;
 import org.kie.api.runtime.KieSession;
@@ -42,7 +41,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSh
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondition;
 
 /**
  * Programmatic Drools rule numerator using {@code getDataAsDouble} comparison
@@ -50,14 +48,14 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondit
  *
  * <p>Unlike {@link DroolsNumerator} which loads a pre-authored DRL file,
  * DroolsNumerator2 builds DRL rules programmatically at runtime using the
- * {@link RuleBaseCreator} / {@link TargetCondition} / {@link TargetColour}
+ * {@link RuleBaseCreator} / {@link io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondition} / {@link TargetColour}
  * framework. It compares the patient's measurement as a numeric double value.</p>
  *
  * <h3>Evaluation strategy</h3>
  * <ol>
  *   <li>Extract {@code "measurements"} and {@code "value"} from the
  *       {@link #replaceableValues} map injected by the clinical report framework.</li>
- *   <li>Build a {@link TargetCondition} of type {@code "getDataAsDouble"} to
+ *   <li>Build a {@link io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondition} of type {@code "getDataAsDouble"} to
  *       perform a numeric comparison of the measurement against the threshold value.</li>
  *   <li>Wrap the condition in a {@link TargetColour} with the consequence
  *       {@code "m.setInRange(true);"} and generate DRL via
@@ -86,7 +84,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondit
  * @see DroolsHelper
  * @see RuleBaseCreator
  * @see TargetColour
- * @see TargetCondition
+ * @see io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondition
  * @see MeasurementDSHelper
  * @see MeasurementFlowSheet
  * @see DroolsNumerator
@@ -145,7 +143,7 @@ public class DroolsNumerator2 implements Numerator {
      * a {@code getDataAsDouble} numeric comparison with no date range.
      *
      * <p>The {@code "measurements"} and {@code "value"} entries are extracted from
-     * {@link #replaceableValues} and used to construct a {@link TargetCondition}
+     * {@link #replaceableValues} and used to construct a {@link io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondition}
      * that compares the patient's measurement as a double against the threshold.</p>
      *
      * @param loggedInInfo LoggedInInfo the authenticated session context for the current provider
@@ -162,31 +160,15 @@ public class DroolsNumerator2 implements Numerator {
                 return evalTrue;
             }
 
-            // Log all replaceable values for debugging purposes
-            Iterator terator = replaceableValues.entrySet().iterator();
-            while (terator.hasNext()) {
-                Entry en = (Entry) terator.next();
-                MiscUtils.getLogger().debug("IN DROOLS2 key " + en.getKey() + " val " + en.getValue());
-            }
-
             // Extract the measurement type and comparison value from replaceable values
             String measurement = (String) replaceableValues.get("measurements");
-            String value = (String) replaceableValues.get("value");
 
 
             // Build a TargetCondition that uses "getDataAsDouble" to compare the
             // measurement's numeric value against the configured threshold
-            TargetCondition tc = new TargetCondition();
-            tc.setType("getDataAsDouble");
-            tc.setParam(measurement);
-            tc.setValue(value);
-
-            // Wrap the condition in a TargetColour whose consequence sets inRange=true
             TargetColour tcolour = new TargetColour();
-            tcolour.setAdditionConsequence("m.setInRange(true);");
-            ArrayList<TargetCondition> list = new ArrayList<TargetCondition>();
-            list.add(tc);
-            tcolour.setTargetConditions(list);
+            tcolour.setMarksInRange(true);
+            tcolour.setTargetConditions(List.of(ClinicalReportOperands.threshold(replaceableValues, ClinicalReportOperands.NUMERIC)));
 
             // Generate the DRL rule element and compile it into a KieBase
             ArrayList<String> list2 = new ArrayList<String>();
@@ -344,6 +326,11 @@ public class DroolsNumerator2 implements Numerator {
             repVal = true;
         }
         return repVal;
+    }
+
+    @Override
+    public void validateReplaceableValues() {
+        ClinicalReportOperands.validate(replaceableValues, ClinicalReportOperands.NUMERIC, false);
     }
 
     /** Sets the replaceable values map for runtime parameter injection. */

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "653148fbd020194b80b2519a9901e8cbaf1ce092",
+  "comparisonSha256": "689c9e705e25e28d4fc37dfca609a69db37ac2dae3a8ea1f2bab928b1f508263",
+  "baselineCommit": "f89ee19fa38f2b1a19ea62268f73a458315b1e8e",
+  "baselineSourceTree": "653148fbd020194b80b2519a9901e8cbaf1ce092",
+  "baselineReportSha256": "a9e76d57eaf4775bd1097ddda875eeb6b12c06b04d7da17de4d8631d886cd01c",
+  "baselineLane": "Ubuntu 26.04, Temurin 25 and Maven 3.9.11. Focused medication, BPMH, REST converter, CDS and prescription regression tests in the WAR package build, supplemented by RxSettingsUnitTest against the same compiled classes.",
+  "baselineTestCounts": {
+    "tests": 1727,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "3399cc34b59939db160a13d3a153e7674afc997d4b4c15aa1681d19ef330c9c6",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 99.24242424242425,
+      "sourceBlob": "22796fb0572ff3084f472d92244c9687436aac5c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3e1f0a5a9609bc28f0396a0d6a1ccfc103f2cd43"
+    }
+  }
+}

@@ -369,6 +369,8 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
 
             // Then
             assertThat(result).hasSize(1);
+            assertThat(documentDao.findByUpdateDateAndId(yesterday, Integer.MAX_VALUE, 10))
+                    .containsExactlyElementsOf(result);
             assertThat(result.get(0).getDoctype()).isEqualTo("lab");
         }
 
@@ -833,6 +835,41 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
             assertThat(documentDao.findByProgramProviderDemographicUpdateDate(
                     1, PROVIDER_NO, DEMO_ID, yesterday, 10))
                     .extracting(Document::getDocumentNo).containsExactly(authorized.getDocumentNo());
+        }
+
+        @Test
+        void shouldResumeScopedBatchWithinTheSameTimestamp() {
+            Document first = createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID);
+            first.setProgramId(1);
+            Document second = createDocumentWithCtl("consult", PROVIDER_NO, 'A', DEMO_ID);
+            second.setProgramId(-1);
+            Document otherProgram = createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID);
+            otherProgram.setProgramId(2);
+            createDocumentWithCtl("lab", "999002", 'A', DEMO_ID);
+            createDemographic(DEMO_ID + 1);
+            createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID + 1);
+            Document older = createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID);
+            entityManager.flush();
+            // JPA stamps the current update time on insert and edit, so set the fixture dates after the flush.
+            entityManager.createNativeQuery("""
+                    update document set updatedatetime = :date where document_no in (:first, :second)
+                    """)
+                    .setParameter("date", today)
+                    .setParameter("first", first.getDocumentNo())
+                    .setParameter("second", second.getDocumentNo())
+                    .executeUpdate();
+            entityManager.createNativeQuery("update document set updatedatetime = :date where document_no = :docNo")
+                    .setParameter("date", yesterday)
+                    .setParameter("docNo", older.getDocumentNo())
+                    .executeUpdate();
+            entityManager.clear();
+
+            assertThat(documentDao.findByProgramProviderDemographicUpdateDateAndId(
+                    1, PROVIDER_NO, DEMO_ID, yesterday, Integer.MAX_VALUE, 1))
+                    .extracting(Document::getDocumentNo).containsExactly(first.getDocumentNo());
+            assertThat(documentDao.findByProgramProviderDemographicUpdateDateAndId(
+                    1, PROVIDER_NO, DEMO_ID, today, first.getDocumentNo(), 10))
+                    .extracting(Document::getDocumentNo).containsExactly(second.getDocumentNo());
         }
 
         @Test

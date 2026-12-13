@@ -41,7 +41,7 @@ public final class MessengerSubmissionGuard {
     private static final String SESSION_KEY = MessengerSubmissionGuard.class.getName();
     private static final int MAX_PENDING = 64;
 
-    private record Entry(String provider, boolean claimed) implements Serializable { }
+    private record Entry(String provider, boolean claimed, String result) implements Serializable { }
     private record Pending(LinkedHashMap<String, Entry> entries) implements Serializable { }
 
     private MessengerSubmissionGuard() { }
@@ -51,32 +51,32 @@ public final class MessengerSubmissionGuard {
         String token = UUID.randomUUID().toString();
         synchronized (WebUtils.getSessionMutex(session)) {
             LinkedHashMap<String, Entry> entries = copyEntries(session);
-            putBounded(entries, token, new Entry(provider, false));
+            putBounded(entries, token, new Entry(provider, false, null));
             session.setAttribute(SESSION_KEY, new Pending(entries));
         }
         return token;
     }
 
     /** A null claim is a rejection; stale distinguishes unavailable identities from known in-flight/replayed submissions. */
-    public record Attempt(Claim claim, boolean stale) { }
+    public record Attempt(Claim claim, boolean stale, String result) { }
 
     /** Atomically reserves an issued token before sending or consuming the session draft. */
     public static Attempt attempt(HttpSession session, String token, String provider) {
         if (token == null || token.length() != 36) {
-            return new Attempt(null, true);
+            return new Attempt(null, true, null);
         }
         synchronized (WebUtils.getSessionMutex(session)) {
             LinkedHashMap<String, Entry> entries = copyEntries(session);
             Entry entry = entries.get(token);
             if (entry == null || !entry.provider().equals(provider)) {
-                return new Attempt(null, true);
+                return new Attempt(null, true, null);
             }
             if (entry.claimed()) {
-                return new Attempt(null, false);
+                return new Attempt(null, false, entry.result());
             }
-            entries.put(token, new Entry(provider, true));
+            entries.put(token, new Entry(provider, true, null));
             session.setAttribute(SESSION_KEY, new Pending(entries));
-            return new Attempt(new Claim(session, token, entry), false);
+            return new Attempt(new Claim(session, token, entry), false, null);
         }
     }
 
@@ -133,6 +133,20 @@ public final class MessengerSubmissionGuard {
         /** Draft state may be consumed only after the transaction confirms its commit. */
         public boolean isCommitted() {
             return completion == TransactionSynchronization.STATUS_COMMITTED;
+        }
+
+        /** Saves the confirmation for exact repeats after the transaction and post-send work finish. */
+        void recordResult(String result) {
+            if (!isCommitted()) {
+                throw new IllegalStateException("Cannot confirm a message without a committed transaction");
+            }
+            synchronized (WebUtils.getSessionMutex(session)) {
+                LinkedHashMap<String, Entry> entries = copyEntries(session);
+                if (entries.containsKey(token)) {
+                    entries.put(token, new Entry(retryEntry.provider(), true, result));
+                    session.setAttribute(SESSION_KEY, new Pending(entries));
+                }
+            }
         }
 
         @Override

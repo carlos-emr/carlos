@@ -81,7 +81,7 @@ class LabUploadWsEndpointTest extends CarlosSoapTestBase {
     @Override
     protected Object getServiceBean() {
         ws = new LabUploadWs();
-        injectDependency(ws, "securityInfoManager", authorizeEndpoint("w", "_lab"));
+        injectDependency(ws, "securityInfoManager", authorizeEndpoint("w", "_lab", "_edoc"));
         return ws;
     }
 

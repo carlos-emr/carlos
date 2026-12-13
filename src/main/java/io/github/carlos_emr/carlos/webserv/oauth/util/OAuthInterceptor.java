@@ -39,15 +39,22 @@
  *
  * Responsibilities:
  *   • Detect OAuth 1.0a requests on incoming HTTP messages.
- *   • Pull consumer key and access token directly from request parameters.
- *   • Resolve the providerNo from the access token using OscarOAuthDataProvider.
+ *   • Verify the request signature on the RESOURCE leg: the signing key needs the
+ *     secret of an access token issued to the signing consumer.
+ *   • Resolve the access token only if it belongs to the signing consumer, and its
+ *     provider only if that provider exists and is not inactive (status "0"), the
+ *     same rule interactive login applies.
  *   • Attach a LoggedInInfo object to the HttpServletRequest for downstream use.
  *
  * Design notes:
- *   • This version does NOT perform signature verification — trusted flow assumes
- *     requests reach this point only after valid OAuth handling upstream.
- *   • Keeps state lightweight; avoids DB lookups beyond resolving providerNo → Provider.
- *   • Runs in Phase.PRE_INVOKE to ensure endpoints see authenticated context only.
+ *   • Runs in Phase.READ, before JAXRSInInterceptor (UNMARSHAL) selects the resource
+ *     method and reads the entity body, so an unauthenticated caller never gets a
+ *     body parsed, a provider or filter run, or a 404/OPTIONS answer that maps the
+ *     API. A form-encoded body is still covered by the signature: the
+ *     verifier reads it through getParameterMap(), and CXF's form reader falls back
+ *     to those servlet parameters once the container has consumed the stream.
+ *   • Every refusal after the consumer is known is a 401 or 403 whose reason is
+ *     fixed; nothing about whose token was presented is returned.
  *
  * Error handling:
  *   • Throws OAuth1Exception for missing/invalid consumer keys or providers.
@@ -66,6 +73,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -84,6 +92,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.oauth.Client;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Exception;
+import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Leg;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -110,6 +119,12 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
     private static final String OAUTH_LOGIN_FAILURE = "OAUTH_LOGIN_FAILURE";
     /** OscarLog action recorded once when {@link FailureAuditBudget} starts dropping failure rows (#4429). */
     private static final String OAUTH_LOGIN_FAILURES_SUPPRESSED = "OAUTH_LOGIN_FAILURES_SUPPRESSED";
+    /**
+     * {@code provider.status} of an inactive provider account. Only this value refuses the provider's grants:
+     * Login2Action refuses the same value at sign-in, so a provider who can still sign in (including a row
+     * imported without a status) keeps their OAuth grants.
+     */
+    private static final String INACTIVE_PROVIDER_STATUS = "0";
 
     @Autowired
     private OscarOAuthDataProvider oauthDataProvider;
@@ -120,7 +135,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
     @Resource
     private OAuth1SignatureVerifier verifier;
 
-    private FailureAuditBudget failureAuditBudget = new FailureAuditBudget(System::currentTimeMillis);
+    private FailureAuditBudget failureAuditBudget = new FailureAuditBudget();
 
     /**
      * Consumer keys already warned about holding a token with no granted scopes, so the operator WARN is
@@ -135,10 +150,10 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
      * signature or timestamp check. Kept apart from {@link #failureAuditBudget} so an anonymous flood that
      * exhausts the server-wide budget cannot also hide attempts against a real client's credentials.
      */
-    private FailureAuditBudget knownClientFailureAuditBudget = new FailureAuditBudget(System::currentTimeMillis);
+    private final FailureAuditBudget knownClientFailureAuditBudget = new FailureAuditBudget();
 
     @Override
-    public String getPhase() { return Phase.PRE_INVOKE; }
+    public String getPhase() { return Phase.READ; }
 
     @Override
     public void handleMessage(Message message) throws Fault {
@@ -198,9 +213,10 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             // verifier will:
             //  - collect auth/query/form params
             //  - enforce oauth_timestamp skew (±5m)
-            //  - choose ACCESS token secret for resource calls
-            //  - recompute HMAC-SHA1 and compare safely
-            String tokenFromSig = verifier.verifySignature(req, cfg);
+            //  - sign with the secret of an access token issued to this consumer (RESOURCE leg; the leg
+            //    is fixed here, never inferred from the request path)
+            //  - recompute the HMAC and compare safely
+            String tokenFromSig = verifier.verifySignature(req, cfg, OAuth1Leg.RESOURCE);
 
             // defensively ensure the same token was signed
             if (!token.equals(tokenFromSig)) {
@@ -211,13 +227,21 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             // 5) Resolve provider AND scopes from a single access-token load (the token's provider and its
             //    granted scopes both come off the same ServiceAccessToken, so we avoid a second lookup that
             //    could race token expiry/revocation between the two reads).
-            ServiceAccessToken accessToken = oauthDataProvider.findUnexpiredAccessToken(token);
+            //    The lookup is bound to the signing consumer: a grant issued to another client resolves to
+            //    nothing even if a verifier change ever stopped binding the token secret.
+            ServiceAccessToken accessToken = oauthDataProvider.findUnexpiredAccessToken(token, client.getConsumerKey());
             if (accessToken == null) {
+                logger.warn("OAuth access token refused for consumer {}: unknown, expired or issued to another "
+                        + "consumer", safeConsumerKey(consumerKey));
                 throw new OAuth1Exception(401, "unknown_provider");
             }
             String providerNo = accessToken.getProviderNo();
             Provider provider = providerDao.getProvider(providerNo);
-            if (provider == null) {
+            // An inactive provider's grants stop working with their account; deactivating a provider must
+            // not leave a long-lived OAuth token acting as them.
+            if (provider == null || INACTIVE_PROVIDER_STATUS.equals(provider.getStatus())) {
+                logger.warn("OAuth access token refused for consumer {}: authorizing provider is missing or "
+                        + "inactive", safeConsumerKey(consumerKey));
                 throw new OAuth1Exception(401, "unknown_provider");
             }
 
@@ -345,10 +369,13 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
      *
      * <p>Address windows live in a size-bounded cache, so a flood of distinct addresses cannot grow memory
      * without limit; an address evicted early merely starts a fresh window. Thread-safe.
+     *
+     * <p>Public so the session REST surface's {@code AuthenticationInInterceptor} ({@code /ws/rs}) can bound its
+     * {@code REST WS: NOT AUTHORIZED} rows the same way; each interceptor keeps its own instance.
      */
-    static final class FailureAuditBudget {
+    public static final class FailureAuditBudget {
 
-        enum Decision {
+        public enum Decision {
             /** Write the ordinary failure row. */
             AUDIT,
             /** Write one notice that this address's rows are suppressed for the rest of the window. */
@@ -359,9 +386,9 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             SUPPRESS
         }
 
-        static final long WINDOW_MILLIS = 60_000L;
-        static final int PER_ADDRESS_LIMIT = 10;
-        static final int SERVER_WIDE_LIMIT = 300;
+        public static final long WINDOW_MILLIS = 60_000L;
+        public static final int PER_ADDRESS_LIMIT = 10;
+        public static final int SERVER_WIDE_LIMIT = 300;
         private static final int MAX_TRACKED_ADDRESSES = 10_000;
         private static final String UNKNOWN_ADDRESS = "unknown";
 
@@ -372,19 +399,37 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
                 .build();
         private final Window serverWindow = new Window();
 
-        FailureAuditBudget(LongSupplier clock) {
+        /** A budget on {@link #monotonicMillis()}, the clock every production interceptor uses. */
+        public FailureAuditBudget() {
+            this(FailureAuditBudget::monotonicMillis);
+        }
+
+        /**
+         * @param clock milliseconds from an arbitrary origin, which should never run backwards: a reading
+         *              before the open window's start counts in that window rather than reopening it
+         */
+        public FailureAuditBudget(LongSupplier clock) {
             this.clock = clock;
         }
 
-        Decision admit(String address) {
-            long now = clock.getAsLong();
+        /**
+         * Milliseconds from {@link System#nanoTime()}, which never runs backwards, whatever happens to the
+         * wall clock.
+         *
+         * @return a reading in milliseconds, meaningful only as a difference from another reading
+         */
+        public static long monotonicMillis() {
+            return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+        }
+
+        public Decision admit(String address) {
             String key = (address == null || address.isBlank()) ? UNKNOWN_ADDRESS : address;
-            int addressCount = addressWindows.get(key, k -> new Window()).increment(now);
+            int addressCount = addressWindows.get(key, k -> new Window()).increment(clock);
             if (addressCount > PER_ADDRESS_LIMIT + 1) {
                 return Decision.SUPPRESS;
             }
             // Only rows that would be written count against the server-wide budget.
-            int serverCount = serverWindow.increment(now);
+            int serverCount = serverWindow.increment(clock);
             if (serverCount > SERVER_WIDE_LIMIT + 1) {
                 return Decision.SUPPRESS;
             }
@@ -394,13 +439,24 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             return addressCount == PER_ADDRESS_LIMIT + 1 ? Decision.SUPPRESS_ADDRESS_FROM_NOW : Decision.AUDIT;
         }
 
-        /** A fixed window: the count resets once {@link #WINDOW_MILLIS} has passed since it opened. */
+        /**
+         * A fixed window: the count resets once {@link #WINDOW_MILLIS} has passed since it opened.
+         *
+         * <p>The clock is read inside this lock, so readings reach a window in the order they were taken and a
+         * call paused before counting cannot bring an old time to a window another call has since opened. A
+         * reading before the window's start (only possible with a clock that runs backwards, which the
+         * production clock never does) counts in the open window and never reopens it: reopening would hand
+         * out a second full allowance in the same minute.
+         */
         private static final class Window {
-            private long start = Long.MIN_VALUE;
+            private boolean opened;
+            private long start;
             private int count;
 
-            synchronized int increment(long now) {
-                if (start == Long.MIN_VALUE || now - start >= WINDOW_MILLIS || now < start) {
+            synchronized int increment(LongSupplier clock) {
+                long now = clock.getAsLong();
+                if (!opened || now - start >= WINDOW_MILLIS) {
+                    opened = true;
                     start = now;
                     count = 0;
                 }

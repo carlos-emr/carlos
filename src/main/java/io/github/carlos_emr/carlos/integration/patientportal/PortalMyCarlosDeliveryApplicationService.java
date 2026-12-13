@@ -93,13 +93,28 @@ public final class PortalMyCarlosDeliveryApplicationService {
 
     public static boolean isEnabled() {
         String value = PatientPortalSettings.rawProperty(ENABLED);
-        if (value == null || value.isBlank() || "false".equals(value)) return false;
+        var sender = PortalMyCarlosReadiness.Level.SENDER;
+        if (value == null || value.isBlank() || "false".equals(value)) return PortalMyCarlosReadiness.off(sender);
         if (!"true".equals(value)) throw new PatientPortalConfigurationException(ENABLED + " must be true or false");
-        return PortalMyCarlosStaffApprovalService.isEnabled();
+        if (!PortalMyCarlosStaffApprovalService.isEnabled()) {
+            // In clinic mode an approval gate that is off only because a readiness row failed is not a switched-off
+            // sender. The sender's own check (its rows include the approval rows, so the first failure is the same)
+            // records the failure staffState shows; logging "off" here made the audit flip between the two each view.
+            if (PortalMyCarlosMode.mode() == PortalMyCarlosMode.Mode.CLINIC && PortalMyCarlosReadiness.approvalSwitchesOn()) {
+                PortalMyCarlosReadiness.check(sender);
+                return false;
+            }
+            return PortalMyCarlosReadiness.off(sender);
+        }
+        // Clinic mode: the sender also needs the sealing key material, job credentials and document-ID secret. A failing
+        // row pauses sending exactly as switching the sender off does: queued rows stay staged and resume when it passes
+        // (current() then throws a plain IllegalStateException, never the outbox's fencing Ineligible).
+        if (PortalMyCarlosMode.mode() == PortalMyCarlosMode.Mode.CLINIC) return PortalMyCarlosReadiness.check(sender).ready();
+        return PortalMyCarlosReadiness.demo(sender);
     }
     private Current current() {
         if (!isEnabled()) throw unavailable();
-        String publicBase = PortalMyCarlosStaffApprovalService.canonicalDemoPublicBase(
+        String publicBase = PortalMyCarlosMode.canonicalPublicBase(PortalMyCarlosMode.mode(),
                 PatientPortalSettings.rawProperty(PortalInviteSettings.PUBLIC_BASE_URL_KEY));
         return Current.fromValidated(PatientPortalSettings.fromCarlosProperties(), publicBase, true, true);
     }
@@ -228,8 +243,32 @@ public final class PortalMyCarlosDeliveryApplicationService {
                 throw new IOException("myCarlos document could not be rendered");
             }
         }
-        runtime.sender().send(rowId);
+        sendAudited(info, patient, deliveryId, existing.isEmpty() ? "new" : "retry", runtime.sender()::send, rowId);
         return read(info, patient, documentId, 0, portal);
+    }
+
+    /**
+     * A send is a disclosure of the patient's document outside CARLOS, so its audit entry is written BEFORE the
+     * saved copy can leave: no upload attempt without a log entry. "how" is "new" for a copy staged by this request
+     * and "retry" for a lost reply's saved copy.
+     */
+    static PortalMyCarlosDeliveryOutboxService.SendResult sendAudited(LoggedInInfo info, int patient, String deliveryId,
+            String how, java.util.function.LongFunction<PortalMyCarlosDeliveryOutboxService.SendResult> sender, long rowId) {
+        PortalMyCarlosAuditTrail.delivery(info, PortalMyCarlosAuditTrail.DELIVERY_SEND, patient, deliveryId, how);
+        return sender.apply(rowId);
+    }
+
+    /**
+     * A retry of a saved copy by Check status: logged after the attempt, and only when a copy was really claimed (a
+     * row another worker holds or that is already past sending is not a disclosure by this staff member).
+     */
+    static PortalMyCarlosDeliveryOutboxService.SendResult retryAudited(LoggedInInfo info, int patient, String deliveryId,
+            java.util.function.LongFunction<PortalMyCarlosDeliveryOutboxService.SendResult> sender, long rowId) {
+        var result = sender.apply(rowId);
+        if (result != PortalMyCarlosDeliveryOutboxService.SendResult.NOT_CLAIMED) {
+            PortalMyCarlosAuditTrail.delivery(info, PortalMyCarlosAuditTrail.DELIVERY_RETRY, patient, deliveryId, result.name());
+        }
+        return result;
     }
 
     /** Explicit staff check: retry pending exact bodies, then collect and verify delivery evidence. */
@@ -241,7 +280,7 @@ public final class PortalMyCarlosDeliveryApplicationService {
         var references = transactions.withApprovalState(() -> runtime.outbox().historyReferences(runtime.current().clinic, patient, 0, 20));
         for (var reference : references) {
             var saved = transactions.withApprovalState(() -> runtime.sender().load(runtime.outbox().find(reference.id()).orElseThrow(PortalMyCarlosDeliveryApplicationService::unavailable)));
-            if (source.equals(saved.sourceDocumentId())) runtime.sender().send(reference.id());
+            if (source.equals(saved.sourceDocumentId())) retryAudited(info, patient, saved.deliveryId(), runtime.sender()::send, reference.id());
         }
         String sync = runtime.sync().poll().name().toLowerCase(java.util.Locale.ROOT);
         var state = read(info, patient, documentId, 0, portal);

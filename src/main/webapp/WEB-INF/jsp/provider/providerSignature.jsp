@@ -30,21 +30,21 @@
 --%>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
 
 <%@ page import="io.github.carlos_emr.carlos.providers.data.*" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.data.ProSignatureData" %>
 
 <%
-    if (session.getAttribute("user") == null)
+    if (session.getAttribute("user") == null) {
         response.sendRedirect(request.getContextPath() + "/logout.htm");
+        return;
+    }
     String curUser_no, userfirstname, userlastname;
     curUser_no = (String) session.getAttribute("user");
     ProSignatureData sig = new ProSignatureData();
 %>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 
 <html>
     <head>
@@ -82,7 +82,7 @@
             <td class="MainTableRightColumn">
                 <% boolean hasSig = sig.hasSignature(curUser_no);
                     if (hasSig) {
-                %> <fmt:message key="provider.providerSignature.msgCurrentSignature"/> <u><%=sig.getSignature(curUser_no)%>
+                %> <fmt:message key="provider.providerSignature.msgCurrentSignature"/> <u><carlos:encode value='<%= sig.getSignature(curUser_no) %>' context="html"/>
             </u>
                 <br>
                 <a href="<%= request.getContextPath() %>/provider/ViewEditSignature"><fmt:message key="provider.providerSignature.btnClickHere"/></a> <fmt:message key="provider.providerSignature.msgChangeIt"/> <% } else {%> <fmt:message key="provider.providerSignature.msgSigNotSet"/><br>

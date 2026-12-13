@@ -28,6 +28,18 @@
 <struts>
     <package name="integration" namespace="/" extends="carlos-default" strict-method-invocation="true">
 
+        <interceptors>
+            <!-- Raw callback stack omitting params/checkbox/datetime/multiselect/actionMappingParams
+                 so Struts never consumes the application/x-www-form-urlencoded POST stream before
+                 OneIdAuthorizationFlowService.handleCallback parses the bounded raw body. -->
+            <interceptor-stack name="oneIdRawCallbackStack">
+                <interceptor-ref name="carlosException"/>
+                <interceptor-ref name="servletConfig"/>
+                <interceptor-ref name="httpMethod"/>
+                <interceptor-ref name="prepare"/>
+            </interceptor-stack>
+        </interceptors>
+
         <global-results>
             <result name="securityError">/WEB-INF/jsp/error/securityError.jsp</result>
         </global-results>
@@ -186,6 +198,110 @@
             <result name="methodNotAllowed" type="httpheader">
                 <param name="status">405</param>
             </result>
+        </action>
+
+        <!--
+            ===== Ontario ONE ID Identity & Shared ONE Access Provider Gateway =====
+            Dedicated extensionless slash-named routes. Passive/cross-site protocol
+            endpoints apply explicit per-action carlosBasicStack interceptor references.
+            struts.xml remains 100% untouched.
+        -->
+        <action name="oneId/login" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogin2Action"/>
+        <action name="oneId/connect" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdConnect2Action"/>
+        <action name="oneId/linkStart" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkStart2Action"/>
+        <action name="oneId/linkConfirm" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirm2Action">
+            <result name="success">/WEB-INF/jsp/provider/oneIdLinkConfirm.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
+        </action>
+        <action name="oneId/callback" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallback2Action">
+            <interceptor-ref name="oneIdRawCallbackStack"/>
+        </action>
+        <action name="oneId/callbackContinue" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallbackContinue2Action"/>
+        <action name="oneId/directChallenge" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallenge2Action">
+            <result name="success">/WEB-INF/jsp/login/oneIdDirectChallenge.jsp</result>
+            <result name="caisiPMM" type="redirect">/PMmodule/ProviderInfo</result>
+            <result name="programLocation" type="redirect">/location</result>
+            <result name="patientIntake" type="redirect">/PMmodule/ClientManager/search</result>
+        </action>
+        <action name="oneId/uaoSelect" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelect2Action">
+            <result name="success">/WEB-INF/jsp/provider/oneIdUaoSelect.jsp</result>
+            <result name="caisiPMM" type="redirect">/PMmodule/ProviderInfo</result>
+            <result name="programLocation" type="redirect">/location</result>
+            <result name="patientIntake" type="redirect">/PMmodule/ClientManager/search</result>
+        </action>
+        <action name="oneId/jwks" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdJwks2Action">
+            <interceptor-ref name="carlosBasicStack"/>
+        </action>
+        <action name="oneId/status" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdStatus2Action">
+            <interceptor-ref name="carlosBasicStack"/>
+            <result name="success">/WEB-INF/jsp/login/oneIdStatus.jsp</result>
+        </action>
+        <action name="oneId/disconnect" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdDisconnect2Action"/>
+        <action name="oneId/unlink" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdUnlink2Action"/>
+        <action name="oneId/backchannelLogout" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdBackchannelLogout2Action">
+            <interceptor-ref name="carlosBasicStack"/>
+        </action>
+        <action name="oneId/logoutReturn" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogoutReturn2Action">
+            <interceptor-ref name="carlosBasicStack"/>
+            <result name="success">/WEB-INF/jsp/login/oneIdLogoutReturn.jsp</result>
+        </action>
+        <action name="provider/oneIdAccount" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAccount2Action">
+            <result name="success">/WEB-INF/jsp/provider/oneIdAccount.jsp</result>
+        </action>
+        <action name="admin/oneId/settings" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminSettings2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/settings.jsp</result>
+            <result name="input">/WEB-INF/jsp/common/uploadRejected.jsp</result>
+        </action>
+        <action name="admin/oneId/audit" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminAudit2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/audit.jsp</result>
+        </action>
+        <action name="admin/oneId/gatewayLog" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminGatewayLog2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/gatewayLog.jsp</result>
+        </action>
+        <action name="admin/oneId/recovery" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminRecovery2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/recovery.jsp</result>
+        </action>
+        <action name="admin/oneId/uao" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminUao2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/uao.jsp</result>
+        </action>
+
+        <!-- Ontario DHDR (issue #3983). Each action checks its privilege, then the method, then
+             whether DHDR is available (404 outside Ontario and while it is disabled). -->
+        <action name="dhdr/history" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrHistory2Action">
+            <result name="success">/WEB-INF/jsp/dhdr/history.jsp</result>
+        </action>
+        <action name="dhdr/search" class="io.github.carlos_emr.carlos.integration.dhdr.web.SearchDhdr2Action"/>
+        <action name="dhdr/resume" class="io.github.carlos_emr.carlos.integration.dhdr.web.ResumeDhdrSearch2Action">
+            <result name="success">/WEB-INF/jsp/dhdr/resume.jsp</result>
+        </action>
+        <action name="dhdr/print" class="io.github.carlos_emr.carlos.integration.dhdr.web.PrintDhdrHistory2Action"/>
+        <action name="dhdr/searchDefault" class="io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSearchDefault2Action"/>
+        <!-- Consent override (plan section 6): JSON replies, POST only. -->
+        <action name="dhdr/consentDecision" class="io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrConsentDecision2Action"/>
+        <action name="dhdr/consentContext" class="io.github.carlos_emr.carlos.integration.dhdr.web.SubmitDhdrConsentContext2Action"/>
+        <action name="dhdr/viewletAttempt" class="io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletAttempt2Action"/>
+        <action name="dhdr/viewletOutcome" class="io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletOutcome2Action"/>
+        <action name="dhdr/consentSession" class="io.github.carlos_emr.carlos.integration.dhdr.web.CheckDhdrConsentSession2Action"/>
+        <!-- The DHDR, ODB Formulary and EAP links the prescribing screen loads (Ontario only). -->
+        <action name="dhdr/rxLinks" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrRxLinks2Action">
+            <result name="success">/WEB-INF/jsp/dhdr/rxLinks.jsp</result>
+        </action>
+
+        <!-- DHDR administration (plan section 11.5): full pages in the Administration frame.
+             Each requires _admin.dhdr.config or _admin.dhdr.audit and an Ontario install, and
+             answers whether or not DHDR is switched on. -->
+        <action name="admin/dhdr/settings" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrSettings2Action">
+            <result name="success">/WEB-INF/jsp/admin/dhdr/settings.jsp</result>
+        </action>
+        <action name="admin/dhdr/settings/save" class="io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSettings2Action">
+            <result name="success">/WEB-INF/jsp/admin/dhdr/settings.jsp</result>
+        </action>
+        <!-- The consent unblock report accepts POST so that a last name is never in an address. -->
+        <action name="admin/dhdr/consentReport" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrConsentReport2Action">
+            <result name="success">/WEB-INF/jsp/admin/dhdr/consentReport.jsp</result>
+        </action>
+        <action name="admin/dhdr/transactionLog" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrTransactionLog2Action">
+            <result name="success">/WEB-INF/jsp/admin/dhdr/transactionLog.jsp</result>
         </action>
 
     </package>

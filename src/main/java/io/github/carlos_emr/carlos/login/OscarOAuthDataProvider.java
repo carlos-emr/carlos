@@ -134,9 +134,7 @@ public class OscarOAuthDataProvider {
         if (srt == null) return null;
 
         // expire after 1 hour
-        Calendar cal = Calendar.getInstance();
-        cal.add(Calendar.HOUR, -1);
-        if (srt.getDateCreated().before(cal.getTime())) {
+        if (isRequestTokenExpired(srt)) {
             serviceRequestTokenDao.remove(srt);
             return null;
         }
@@ -244,13 +242,10 @@ public class OscarOAuthDataProvider {
     }
  
 
-    public String getAccessTokenSecret(String accessTokenId) {
-        ServiceAccessToken sat = findUnexpiredAccessToken(accessTokenId);
-        return sat != null ? sat.getTokenSecret() : null;
-    }
-
     /**
-     * Retrieves a signing secret only for an unexpired grant owned by the supplied consumer.
+     * Retrieves a signing secret only for an unexpired grant owned by the supplied consumer. There is
+     * deliberately no lookup by token alone: a token secret is only ever needed to verify a request
+     * signed by the consumer the token was issued to.
      *
      * @param accessTokenId the persisted access-token key
      * @param consumerKey the registered consumer key that must own the grant
@@ -258,12 +253,35 @@ public class OscarOAuthDataProvider {
      *         malformed, or does not belong to an existing client with this consumer key
      */
     public String getAccessTokenSecret(String accessTokenId, String consumerKey) {
+        ServiceAccessToken token = findUnexpiredAccessToken(accessTokenId, consumerKey);
+        return token != null ? token.getTokenSecret() : null;
+    }
+
+    /**
+     * The unexpired access token {@code accessTokenId}, only if it was issued to the client registered
+     * under {@code consumerKey}. The {@code /ws/services} interceptor resolves the acting provider through
+     * this lookup, so a consumer can never act with a grant issued to another consumer.
+     *
+     * @param accessTokenId the persisted access-token key
+     * @param consumerKey the registered consumer key that must own the grant
+     * @return the token, or {@code null} if it is missing, expired (and then removed), has no client,
+     *         or belongs to a different or deleted client
+     */
+    public ServiceAccessToken findUnexpiredAccessToken(String accessTokenId, String consumerKey) {
         ServiceAccessToken token = findUnexpiredAccessToken(accessTokenId);
-        if (token == null || token.getClientId() == null || consumerKey == null) {
+        if (token == null || !isIssuedTo(token.getClientId(), consumerKey)) {
             return null;
         }
-        ServiceClient client = serviceClientDao.find(token.getClientId());
-        return client != null && consumerKey.equals(client.getKey()) ? token.getTokenSecret() : null;
+        return token;
+    }
+
+    /** Whether {@code clientId} names an existing client whose consumer key is exactly {@code consumerKey}. */
+    private boolean isIssuedTo(Integer clientId, String consumerKey) {
+        if (clientId == null || consumerKey == null) {
+            return false;
+        }
+        ServiceClient client = serviceClientDao.find(clientId);
+        return client != null && consumerKey.equals(client.getKey());
     }
 
     public String getProviderNoByAccessToken(String accessTokenId) {
@@ -271,9 +289,32 @@ public class OscarOAuthDataProvider {
         return sat != null ? sat.getProviderNo() : null;
     }
 
-    public String getRequestTokenSecret(String requestTokenId) {
+    /**
+     * The secret of an unexpired request token, only if it was issued to the client registered under
+     * {@code consumerKey}; it signs the token-exchange request (RFC 5849 s2.3). Like
+     * {@link #getRequestToken(String)}, a token older than one hour is removed and treated as unknown.
+     *
+     * @param requestTokenId the persisted request-token key
+     * @param consumerKey the registered consumer key that must own the request token
+     * @return the token secret, or {@code null} if the token is missing, expired or another client's
+     */
+    public String getRequestTokenSecret(String requestTokenId, String consumerKey) {
         ServiceRequestToken srt = serviceRequestTokenDao.findByTokenId(requestTokenId);
-        return srt != null ? srt.getTokenSecret() : null;
+        if (srt == null) {
+            return null;
+        }
+        if (isRequestTokenExpired(srt)) {
+            serviceRequestTokenDao.remove(srt);
+            return null;
+        }
+        return isIssuedTo(srt.getClientId(), consumerKey) ? srt.getTokenSecret() : null;
+    }
+
+    /** Request tokens live for one hour from creation. */
+    private static boolean isRequestTokenExpired(ServiceRequestToken srt) {
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.HOUR, -1);
+        return srt.getDateCreated().before(cal.getTime());
     }
 
     /**

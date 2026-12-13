@@ -732,6 +732,27 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldSkipHrmLoader_whenNoReportsAreAttached() {
+            try (MockedStatic<HRMUtil> loader = Mockito.mockStatic(HRMUtil.class)) {
+                assertThat(consultationManager.getAttachedHRMDocuments(mockLoggedInInfo,
+                        TEST_DEMOGRAPHIC_NO.toString(), TEST_REQUEST_ID.toString(), List.of())).isEmpty();
+                loader.verifyNoInteractions();
+            }
+        }
+
+        @Test
+        void shouldAvoidFalseDenialAudit_whenOptionalHrmReadIsUnavailable() {
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_hrm", "r", (String) null)).thenReturn(false);
+            try (MockedStatic<HRMUtil> loader = Mockito.mockStatic(HRMUtil.class)) {
+                assertThat(consultationManager.getAttachedHRMDocuments(mockLoggedInInfo,
+                        TEST_DEMOGRAPHIC_NO.toString(), TEST_REQUEST_ID.toString(),
+                        List.of(new ConsultDocs(TEST_REQUEST_ID, 128, ConsultDocs.DOCTYPE_HRM, TEST_PROVIDER_NO))))
+                        .isEmpty();
+                loader.verifyNoInteractions();
+            }
+        }
+
+        @Test
         @DisplayName("should match attached HRM documents by Integer value")
         void shouldMatchAttachedHrmDocuments_whenIdsExceedIntegerCacheRange() {
             // Given
@@ -1064,6 +1085,26 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     class OutstandingConsultations {
 
         @Test
+        @DisplayName("a December referral becomes outstanding only after its January anniversary")
+        void shouldAdvanceIntoNextYear_whenCheckingDecemberReferral() {
+            Date referral = java.sql.Date.valueOf("2025-12-31");
+            Date due = java.sql.Date.valueOf("2026-01-31");
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, referral)).isFalse();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, due)).isFalse();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, java.sql.Date.valueOf("2026-02-01"))).isTrue();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(null, due)).isFalse();
+        }
+
+        @Test
+        @DisplayName("a month-end referral uses the last day of a shorter month")
+        void shouldUseLastDayOfFebruary_whenCheckingJanuaryMonthEnd() {
+            Date referral = java.sql.Date.valueOf("2024-01-31");
+            Date due = java.sql.Date.valueOf("2024-02-29");
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, due)).isFalse();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, java.sql.Date.valueOf("2024-03-01"))).isTrue();
+        }
+
+        @Test
         @DisplayName("should return true when consultation referral date is more than one month old")
         void shouldReturnTrue_whenReferralDateMoreThanOneMonthOld() {
             // Given - a referral from 2 months ago
@@ -1111,6 +1152,73 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
 
             // Then
             assertThat(outstanding).isFalse();
+        }
+
+        @Test
+        @DisplayName("should return false when December referral is checked later in the same December")
+        void shouldReturnFalse_whenDecemberReferralCheckedWithinSameMonth() {
+            // Given - December 15 DATE referral checked 5 days later in December (regression for Calendar.roll wrapping to January of same year)
+            Date referralDate = java.sql.Date.valueOf("2026-12-15");
+            List<Object[]> daoResults = new ArrayList<>();
+            daoResults.add(buildRequestSearchRow(TEST_REQUEST_ID, referralDate));
+            when(mockConsultRequestDao.search(any(ConsultationRequestSearchFilter.class)))
+                .thenReturn(daoResults);
+
+            Calendar referenceCal = Calendar.getInstance();
+            referenceCal.set(2026, Calendar.DECEMBER, 20, 14, 30, 0);
+            referenceCal.set(Calendar.MILLISECOND, 0);
+
+            // When
+            boolean outstanding = consultationManager.hasOutstandingConsultations(
+                mockLoggedInInfo, TEST_DEMOGRAPHIC_NO, referenceCal.getTime());
+
+            // Then
+            assertThat(outstanding).isFalse();
+        }
+
+        @Test
+        @DisplayName("should return false when December referral is checked on exact one-month threshold date in January")
+        void shouldReturnFalse_whenDecemberReferralCheckedOnExactOneMonthThresholdInJanuary() {
+            // Given - December 15 DATE referral checked on the afternoon of January 15 of the following year:
+            // guards both year rollover (wrapped 2026-01-15 would falsely be overdue) and same-day midnight DATE skew
+            Date referralDate = java.sql.Date.valueOf("2026-12-15");
+            List<Object[]> daoResults = new ArrayList<>();
+            daoResults.add(buildRequestSearchRow(TEST_REQUEST_ID, referralDate));
+            when(mockConsultRequestDao.search(any(ConsultationRequestSearchFilter.class)))
+                .thenReturn(daoResults);
+
+            Calendar referenceCal = Calendar.getInstance();
+            referenceCal.set(2027, Calendar.JANUARY, 15, 14, 30, 0);
+            referenceCal.set(Calendar.MILLISECOND, 0);
+
+            // When
+            boolean outstanding = consultationManager.hasOutstandingConsultations(
+                mockLoggedInInfo, TEST_DEMOGRAPHIC_NO, referenceCal.getTime());
+
+            // Then
+            assertThat(outstanding).isFalse();
+        }
+
+        @Test
+        @DisplayName("should return true when December referral exceeds one month in the following January")
+        void shouldReturnTrue_whenDecemberReferralExceedsOneMonthInFollowingJanuary() {
+            // Given - December 15 DATE referral checked on January 16 of the following year
+            Date referralDate = java.sql.Date.valueOf("2026-12-15");
+            List<Object[]> daoResults = new ArrayList<>();
+            daoResults.add(buildRequestSearchRow(TEST_REQUEST_ID, referralDate));
+            when(mockConsultRequestDao.search(any(ConsultationRequestSearchFilter.class)))
+                .thenReturn(daoResults);
+
+            Calendar referenceCal = Calendar.getInstance();
+            referenceCal.set(2027, Calendar.JANUARY, 16, 9, 0, 0);
+            referenceCal.set(Calendar.MILLISECOND, 0);
+
+            // When
+            boolean outstanding = consultationManager.hasOutstandingConsultations(
+                mockLoggedInInfo, TEST_DEMOGRAPHIC_NO, referenceCal.getTime());
+
+            // Then
+            assertThat(outstanding).isTrue();
         }
     }
 

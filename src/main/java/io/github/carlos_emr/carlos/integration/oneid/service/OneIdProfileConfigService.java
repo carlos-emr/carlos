@@ -1,0 +1,542 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.oneid.service;
+
+import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdProfileStatus;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfileValidator;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdSchemaReadinessVerifier;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdProfileConfigDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Versioned Draft -> Validate -> Activate administration service for Ontario ONE ID and ONE Access
+ * Provider Gateway configuration (§8.1).
+ *
+ * <p>Enforces:</p>
+ * <ul>
+ *   <li>Optimistic {@code configVersion} locking on every draft mutation.</li>
+ *   <li>Masked secret preservation on unrelated edits (never echoing secrets back to views/errors).</li>
+ *   <li>{@link PathValidationUtils}-validated {@code 0600} keystore storage outside the web root
+ *       with RSA {@code >= 2048}-bit and X.509 expiry validation.</li>
+ *   <li>{@link OneIdSchemaReadinessVerifier} + {@link OneIdRegistrationProfileValidator} gating
+ *       (refusing {@code VALIDATED} while any required field remains in {@code provisionalFields}).</li>
+ *   <li>Single-transaction activation advancing {@code profile_generation}, invalidating grants
+ *       if {@code issuer} or {@code clientId} changes, and writing {@link LogAction#addLogStrict}.</li>
+ * </ul>
+ *
+ * @since 2026-12-05
+ */
+public class OneIdProfileConfigService {
+
+    /** Sentinel displayed in masked secret form inputs; submitting it preserves the existing secret. */
+    public static final String MASKED_SECRET_SENTINEL = "********";
+
+    /** Result of a configuration save, validation, activation, or mode-switch update. */
+    public record ConfigActionOutcome(boolean success, List<String> errors, OneIdProfileConfig config, String supportRef) {
+    }
+
+    /** Injectable strict audit writer defaulting to {@link LogAction#addLogStrict}. */
+    @FunctionalInterface
+    public interface StrictAuditWriter {
+        void writeStrict(String providerNo, String action, String content, String contentId, String ip, String data);
+    }
+
+    private final OneIdProfileConfigDao configDao;
+    private final OneIdBrowserGrantDao browserGrantDao;
+    private final OneIdTokenCleanupQueueDao cleanupQueueDao;
+    private final OneIdAccountLinkDao accountLinkDao;
+    private final OneIdProfileRuntimeLoader runtimeLoader;
+    private final OneIdRegistrationProfileValidator validator;
+    private final OneIdSchemaReadinessVerifier schemaVerifier;
+    private final OneIdKeystoreAccess keystoreAccess;
+    private final OneIdSecurityAuditService auditService;
+    private final StrictAuditWriter strictAuditWriter;
+    private final Clock clock;
+
+    /**
+     * Constructs the profile configuration service with production {@link LogAction#addLogStrict}.
+     */
+    public OneIdProfileConfigService(
+            OneIdProfileConfigDao configDao,
+            OneIdBrowserGrantDao browserGrantDao,
+            OneIdTokenCleanupQueueDao cleanupQueueDao,
+            OneIdAccountLinkDao accountLinkDao,
+            OneIdProfileRuntimeLoader runtimeLoader,
+            OneIdRegistrationProfileValidator validator,
+            OneIdSchemaReadinessVerifier schemaVerifier,
+            OneIdKeystoreAccess keystoreAccess,
+            OneIdSecurityAuditService auditService,
+            Clock clock) {
+        this(configDao, browserGrantDao, cleanupQueueDao, accountLinkDao, runtimeLoader,
+                validator, schemaVerifier, keystoreAccess, auditService,
+                (p, a, c, cid, ip, d) -> LogAction.addLogStrict(p, a, c, cid, ip, null, d),
+                clock);
+    }
+
+    /**
+     * Constructs the profile configuration service with an injectable strict audit writer for tests.
+     */
+    public OneIdProfileConfigService(
+            OneIdProfileConfigDao configDao,
+            OneIdBrowserGrantDao browserGrantDao,
+            OneIdTokenCleanupQueueDao cleanupQueueDao,
+            OneIdAccountLinkDao accountLinkDao,
+            OneIdProfileRuntimeLoader runtimeLoader,
+            OneIdRegistrationProfileValidator validator,
+            OneIdSchemaReadinessVerifier schemaVerifier,
+            OneIdKeystoreAccess keystoreAccess,
+            OneIdSecurityAuditService auditService,
+            StrictAuditWriter strictAuditWriter,
+            Clock clock) {
+        this.configDao = Objects.requireNonNull(configDao, "configDao");
+        this.browserGrantDao = Objects.requireNonNull(browserGrantDao, "browserGrantDao");
+        this.cleanupQueueDao = Objects.requireNonNull(cleanupQueueDao, "cleanupQueueDao");
+        this.accountLinkDao = Objects.requireNonNull(accountLinkDao, "accountLinkDao");
+        this.runtimeLoader = Objects.requireNonNull(runtimeLoader, "runtimeLoader");
+        this.validator = Objects.requireNonNull(validator, "validator");
+        this.schemaVerifier = Objects.requireNonNull(schemaVerifier, "schemaVerifier");
+        this.keystoreAccess = Objects.requireNonNull(keystoreAccess, "keystoreAccess");
+        this.auditService = Objects.requireNonNull(auditService, "auditService");
+        this.strictAuditWriter = Objects.requireNonNull(strictAuditWriter, "strictAuditWriter");
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    /**
+     * Loads the current deployment's configuration row, or returns an unsaved default draft shell.
+     *
+     * @return OneIdProfileConfig existing or default unsaved row
+     */
+    @Transactional(readOnly = true)
+    public OneIdProfileConfig loadOrDefaultConfig() {
+        String deploymentId = runtimeLoader.getTrustRoots().getDeploymentId();
+        byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
+        return configDao.findByDeploymentId(deployBytes).orElseGet(() -> {
+            OneIdProfileConfig fresh = new OneIdProfileConfig();
+            fresh.setDeploymentId(deployBytes);
+            fresh.setProfileStatus(OneIdProfileStatus.DRAFT.name());
+            fresh.setDraftProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(
+                    OneIdRegistrationProfile.defaultDraft(deploymentId, OneIdEnvironment.PST)));
+            return fresh;
+        });
+    }
+
+    /**
+     * Saves a draft registration profile atomically with optimistic {@code configVersion} locking
+     * and masked secret preservation.
+     *
+     * @param expectedVersion long expected {@code config_version} from the admin form
+     * @param draftProfile    OneIdRegistrationProfile submitted draft fields
+     * @param secretUpdates   OneIdProfileRuntimeLoader.ProfileSecrets submitted secret fields (blank/masked preserves existing)
+     * @param actorSecurityNo Integer admin security_no
+     * @param actorProviderNo String admin provider_no
+     * @param remoteIp        String admin client IP
+     * @return ConfigActionOutcome saved config or optimistic-lock/validation errors
+     */
+    @Transactional
+    public ConfigActionOutcome saveDraft(
+            long expectedVersion,
+            OneIdRegistrationProfile draftProfile,
+            OneIdProfileRuntimeLoader.ProfileSecrets secretUpdates,
+            Integer actorSecurityNo,
+            String actorProviderNo,
+            String remoteIp) {
+        String deploymentId = runtimeLoader.getTrustRoots().getDeploymentId();
+        byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
+        Instant now = clock.instant();
+
+        Optional<OneIdProfileConfig> existingOpt = configDao.findByDeploymentIdForUpdate(deployBytes);
+        OneIdProfileConfig cfg;
+        boolean isNew = existingOpt.isEmpty();
+        if (isNew) {
+            if (expectedVersion != 0L) {
+                return new ConfigActionOutcome(false, List.of("Configuration version mismatch; reload and retry."), null, null);
+            }
+            cfg = new OneIdProfileConfig();
+            cfg.setDeploymentId(deployBytes);
+            cfg.setProfileStatus(OneIdProfileStatus.DRAFT.name());
+            cfg.setConfigVersion(0L);
+        } else {
+            cfg = existingOpt.get();
+            long currentVer = cfg.getConfigVersion() != null ? cfg.getConfigVersion() : 0L;
+            if (currentVer != expectedVersion) {
+                return new ConfigActionOutcome(false, List.of("Configuration was modified by another administrator; reload and retry."), cfg, null);
+            }
+        }
+
+        // Preserve existing encrypted draft secrets whenever a secret field is blank or masked ("********").
+        // When ACTIVE, keep the active runtime secrets untouched at the top level and stage draft
+        // secrets in the isolated nested "draft" bundle until activateDraft() promotes them atomically.
+        OneIdProfileRuntimeLoader.ProfileSecrets currentDraftSecrets = isNew
+                ? OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY
+                : runtimeLoader.decryptDraftSecrets(cfg);
+        OneIdProfileRuntimeLoader.ProfileSecrets mergedDraftSecrets = mergeMaskedSecrets(currentDraftSecrets, secretUpdates);
+
+        draftProfile.setDeploymentId(deploymentId);
+        cfg.setDraftProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(draftProfile));
+        if (OneIdProfileStatus.ACTIVE.name().equals(cfg.getProfileStatus())) {
+            OneIdProfileRuntimeLoader.ProfileSecrets activeSecrets = runtimeLoader.decryptSecrets(cfg);
+            cfg.setEncryptedSecretsJson(
+                    runtimeLoader.encryptSecretsWithDraft(deploymentId, activeSecrets, mergedDraftSecrets));
+        } else {
+            cfg.setEncryptedSecretsJson(runtimeLoader.encryptSecrets(deploymentId, mergedDraftSecrets));
+            cfg.setProfileStatus(OneIdProfileStatus.DRAFT.name());
+        }
+        long baseVer = cfg.getConfigVersion() != null ? cfg.getConfigVersion() : 0L;
+        cfg.setConfigVersion(baseVer + 1L);
+        cfg.setUpdatedBySecurityNo(actorSecurityNo);
+        cfg.setUpdatedAt(now);
+
+        if (isNew) {
+            configDao.persist(cfg);
+        } else {
+            configDao.merge(cfg);
+        }
+
+        String ref = auditService.record(
+                deploymentId, "ONEID_CONFIG_DRAFT_SAVED", "SUCCESS", "DRAFT_SAVED",
+                actorSecurityNo, null, null, remoteIp, null, "configVersion=" + cfg.getConfigVersion());
+        return new ConfigActionOutcome(true, List.of(), cfg, ref);
+    }
+
+    /**
+     * Validates the saved draft against {@link OneIdSchemaReadinessVerifier},
+     * {@link OneIdRegistrationProfileValidator} (refusing {@code VALIDATED} while any required field
+     * remains in {@code provisionalFields}), and keystore readability.
+     *
+     * @param validateGateway boolean {@code true} to also enforce Gateway activation fields
+     * @param actorSecurityNo Integer admin security_no
+     * @param remoteIp        String admin client IP
+     * @return ConfigActionOutcome validated status or detailed field errors (never echoing secrets)
+     */
+    @Transactional
+    public ConfigActionOutcome validateDraft(
+            boolean validateGateway, Integer actorSecurityNo, String remoteIp) {
+        String deploymentId = runtimeLoader.getTrustRoots().getDeploymentId();
+        byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
+        Optional<OneIdProfileConfig> cfgOpt = configDao.findByDeploymentIdForUpdate(deployBytes);
+        if (cfgOpt.isEmpty() || cfgOpt.get().getDraftProfileJson() == null) {
+            return new ConfigActionOutcome(false, List.of("No saved draft profile found."), null, null);
+        }
+        OneIdProfileConfig cfg = cfgOpt.get();
+        List<String> errors = new ArrayList<>();
+
+        OneIdSchemaReadinessVerifier.ReadinessReport schemaReport = schemaVerifier.verify();
+        if (!schemaReport.ready()) {
+            errors.add("Database schema is not ready; missing: " + String.join(", ", schemaReport.missingArtifacts()));
+        }
+
+        OneIdRegistrationProfile draft = OneIdProfileRuntimeLoader.parseProfileJson(cfg.getDraftProfileJson());
+        OneIdDeploymentTrustRoots trustRoots = runtimeLoader.getTrustRoots();
+        OneIdProfileRuntimeLoader.ProfileSecrets secrets = runtimeLoader.decryptDraftSecrets(cfg);
+        boolean gtwySecretPresent = secrets.gatewayClientSecret() != null && !secrets.gatewayClientSecret().isBlank();
+
+        OneIdRegistrationProfileValidator.ValidationResult result = validateGateway
+                ? validator.validateForGatewayActivation(draft, trustRoots, gtwySecretPresent)
+                : validator.validateForIdentityActivation(draft, trustRoots);
+        errors.addAll(result.errors());
+
+        if (!errors.isEmpty()) {
+            String ref = auditService.record(
+                    deploymentId, "ONEID_CONFIG_VALIDATE_FAILED", "DENIED", "VALIDATION_FAILED",
+                    actorSecurityNo, null, null, remoteIp, null, "errorCount=" + errors.size());
+            return new ConfigActionOutcome(false, errors, cfg, ref);
+        }
+
+        if (!OneIdProfileStatus.ACTIVE.name().equals(cfg.getProfileStatus())) {
+            cfg.setProfileStatus(OneIdProfileStatus.VALIDATED.name());
+        }
+        cfg.setConfigVersion(cfg.getConfigVersion() + 1L);
+        cfg.setUpdatedBySecurityNo(actorSecurityNo);
+        cfg.setUpdatedAt(clock.instant());
+        configDao.merge(cfg);
+
+        String ref = auditService.record(
+                deploymentId, "ONEID_CONFIG_VALIDATED", "SUCCESS", "VALIDATED",
+                actorSecurityNo, null, null, remoteIp, null, "configVersion=" + cfg.getConfigVersion());
+        return new ConfigActionOutcome(true, List.of(), cfg, ref);
+    }
+
+    /**
+     * Activates a validated draft in a single transaction, checking schema readiness, promoting any
+     * isolated draft secrets atomically, incrementing {@code profile_generation}, revoking active
+     * grants and queuing held tokens for revocation, and writing {@link LogAction#addLogStrict}.
+     *
+     * @param confirmIssuerMigration boolean explicit confirmation required if issuer or clientId changes
+     * @param actorSecurityNo        Integer admin security_no
+     * @param actorProviderNo        String admin provider_no
+     * @param remoteIp               String admin client IP
+     * @return ConfigActionOutcome active config or errors
+     */
+    @Transactional
+    public ConfigActionOutcome activateDraft(
+            boolean confirmIssuerMigration,
+            Integer actorSecurityNo,
+            String actorProviderNo,
+            String remoteIp) {
+        String deploymentId = runtimeLoader.getTrustRoots().getDeploymentId();
+        byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
+        Optional<OneIdProfileConfig> cfgOpt = configDao.findByDeploymentIdForUpdate(deployBytes);
+        if (cfgOpt.isEmpty() || cfgOpt.get().getDraftProfileJson() == null) {
+            return new ConfigActionOutcome(false, List.of("No draft profile available to activate."), null, null);
+        }
+        OneIdProfileConfig cfg = cfgOpt.get();
+
+        // Mandatory schema-readiness check before activating any profile.
+        OneIdSchemaReadinessVerifier.ReadinessReport schemaReport = schemaVerifier.verify();
+        if (!schemaReport.ready()) {
+            return new ConfigActionOutcome(
+                    false,
+                    List.of("Database schema is not ready; missing: " + String.join(", ", schemaReport.missingArtifacts())),
+                    cfg,
+                    null);
+        }
+
+        OneIdRegistrationProfile draft = OneIdProfileRuntimeLoader.parseProfileJson(cfg.getDraftProfileJson());
+        OneIdRegistrationProfileValidator.ValidationResult vr;
+        if (cfg.isGatewayEnabled()) {
+            // The gateway is on, so this draft becomes the profile every gateway call is built
+            // from. It must pass the checks that switching the gateway on applies, or one bad
+            // gateway field would close the gateway for everyone at the moment of activation.
+            OneIdProfileRuntimeLoader.ProfileSecrets draftSecrets = runtimeLoader.decryptDraftSecrets(cfg);
+            boolean gatewaySecretPresent = draftSecrets.gatewayClientSecret() != null
+                    && !draftSecrets.gatewayClientSecret().isBlank();
+            vr = validator.validateForGatewayActivation(draft, runtimeLoader.getTrustRoots(), gatewaySecretPresent);
+        } else {
+            vr = validator.validateForIdentityActivation(draft, runtimeLoader.getTrustRoots());
+        }
+        if (!vr.isValid()) {
+            return new ConfigActionOutcome(false, vr.errors(), cfg, null);
+        }
+
+        Instant now = clock.instant();
+        boolean hadActiveProfile = cfg.getActiveProfileJson() != null && !cfg.getActiveProfileJson().isBlank();
+
+        // Issuer / client_id migration guard: require explicit confirmation before changing identity namespace.
+        if (hadActiveProfile) {
+            OneIdRegistrationProfile prev = OneIdProfileRuntimeLoader.parseProfileJson(cfg.getActiveProfileJson());
+            boolean namespaceChanged = !Objects.equals(prev.getIssuer(), draft.getIssuer())
+                    || !Objects.equals(prev.getClientId(), draft.getClientId());
+            if (namespaceChanged && !confirmIssuerMigration) {
+                return new ConfigActionOutcome(false,
+                        List.of("Changing issuer or client_id invalidates existing grants and requires explicit migration confirmation."),
+                        cfg, null);
+            }
+            // Advancing profile_generation invalidates all prior grants: revoke them and release held cleanup rows atomically.
+            browserGrantDao.clearAccessTokensByDeployment(deployBytes, now);
+            browserGrantDao.revokeAllNonRevokedByDeployment(deployBytes, now);
+            cleanupQueueDao.transitionHeldToPendingByDeployment(deployBytes, now);
+        }
+
+        // Promote isolated draft secrets to active top-level secrets atomically with activation.
+        if (cfg.getEncryptedSecretsJson() != null && !cfg.getEncryptedSecretsJson().isBlank()) {
+            OneIdProfileRuntimeLoader.ProfileSecrets promotedSecrets = runtimeLoader.decryptDraftSecrets(cfg);
+            cfg.setEncryptedSecretsJson(runtimeLoader.encryptSecrets(deploymentId, promotedSecrets));
+        }
+
+        cfg.setActiveProfileJson(cfg.getDraftProfileJson());
+        cfg.setProfileStatus(OneIdProfileStatus.ACTIVE.name());
+        cfg.setProfileGeneration(cfg.getProfileGeneration() + 1L);
+        cfg.setConfigVersion(cfg.getConfigVersion() + 1L);
+        cfg.setUpdatedBySecurityNo(actorSecurityNo);
+        cfg.setUpdatedAt(now);
+        configDao.merge(cfg);
+
+        strictAuditWriter.writeStrict(
+                actorProviderNo != null ? actorProviderNo : "",
+                "ONEID_PROFILE_ACTIVATE",
+                "oneid_profile_config",
+                String.valueOf(cfg.getProfileGeneration()),
+                remoteIp,
+                "activated ONE ID profile generation " + cfg.getProfileGeneration());
+
+        String ref = auditService.record(
+                deploymentId, "ONEID_CONFIG_ACTIVATED", "SUCCESS", "ACTIVATED",
+                actorSecurityNo, null, null, remoteIp, null,
+                "profileGeneration=" + cfg.getProfileGeneration());
+        return new ConfigActionOutcome(true, List.of(), cfg, ref);
+    }
+
+    /**
+     * Updates the three independent mode switches ({@code directLoginEnabled}, {@code stepUpEnabled},
+     * {@code gatewayEnabled}), advancing their respective monotonic generations on every toggle and
+     * revoking/clearing affected grants and transitioning held cleanup rows whenever a mode is disabled.
+     */
+    @Transactional
+    public ConfigActionOutcome updateModeSwitches(
+            boolean directLoginEnabled,
+            boolean stepUpEnabled,
+            boolean gatewayEnabled,
+            Integer actorSecurityNo,
+            String actorProviderNo,
+            String remoteIp) {
+        String deploymentId = runtimeLoader.getTrustRoots().getDeploymentId();
+        byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
+        Optional<OneIdProfileConfig> cfgOpt = configDao.findByDeploymentIdForUpdate(deployBytes);
+        if (cfgOpt.isEmpty() || !OneIdProfileStatus.ACTIVE.name().equals(cfgOpt.get().getProfileStatus())) {
+            return new ConfigActionOutcome(false, List.of("Activate a validated profile before enabling ONE ID modes."), null, null);
+        }
+        OneIdProfileConfig cfg = cfgOpt.get();
+        if (gatewayEnabled) {
+            OneIdRegistrationProfile active = OneIdProfileRuntimeLoader.parseProfileJson(cfg.getActiveProfileJson());
+            OneIdProfileRuntimeLoader.ProfileSecrets secrets = runtimeLoader.decryptSecrets(cfg);
+            boolean secretPresent = secrets.gatewayClientSecret() != null && !secrets.gatewayClientSecret().isBlank();
+            OneIdRegistrationProfileValidator.ValidationResult gwValid =
+                    validator.validateForGatewayActivation(active, runtimeLoader.getTrustRoots(), secretPresent);
+            if (!gwValid.isValid()) {
+                return new ConfigActionOutcome(false, gwValid.errors(), cfg, null);
+            }
+        }
+
+        Instant now = clock.instant();
+        boolean revokeDeploymentGrants = false;
+        boolean transitionCleanupQueue = false;
+        if (cfg.isDirectLoginEnabled() != directLoginEnabled) {
+            cfg.setDirectLoginEnabled(directLoginEnabled);
+            cfg.setDirectModeGeneration(cfg.getDirectModeGeneration() + 1L);
+            if (!directLoginEnabled) {
+                revokeDeploymentGrants = true;
+                transitionCleanupQueue = true;
+            }
+        }
+        if (cfg.isStepUpEnabled() != stepUpEnabled) {
+            cfg.setStepUpEnabled(stepUpEnabled);
+            cfg.setStepUpModeGeneration(cfg.getStepUpModeGeneration() + 1L);
+            if (!stepUpEnabled) {
+                revokeDeploymentGrants = true;
+                transitionCleanupQueue = true;
+            }
+        }
+        if (cfg.isGatewayEnabled() != gatewayEnabled) {
+            cfg.setGatewayEnabled(gatewayEnabled);
+            cfg.setGatewayModeGeneration(cfg.getGatewayModeGeneration() + 1L);
+            if (!gatewayEnabled) {
+                browserGrantDao.clearAccessTokensByDeployment(deployBytes, now);
+                transitionCleanupQueue = true;
+            }
+        }
+        if (revokeDeploymentGrants) {
+            browserGrantDao.revokeAllNonRevokedByDeployment(deployBytes, now);
+        }
+        if (transitionCleanupQueue) {
+            cleanupQueueDao.transitionHeldToPendingByDeployment(deployBytes, now);
+        }
+        long ver = cfg.getConfigVersion() != null ? cfg.getConfigVersion() : 0L;
+        cfg.setConfigVersion(ver + 1L);
+        cfg.setUpdatedBySecurityNo(actorSecurityNo);
+        cfg.setUpdatedAt(now);
+        configDao.merge(cfg);
+
+        strictAuditWriter.writeStrict(
+                actorProviderNo != null ? actorProviderNo : "",
+                "ONEID_MODES_UPDATE",
+                "oneid_profile_config",
+                String.valueOf(cfg.getConfigVersion()),
+                remoteIp,
+                "direct=" + directLoginEnabled + " stepUp=" + stepUpEnabled + " gateway=" + gatewayEnabled);
+
+        String ref = auditService.record(
+                deploymentId, "ONEID_MODES_UPDATED", "SUCCESS", "UPDATED",
+                actorSecurityNo, null, null, remoteIp, null,
+                "direct=" + directLoginEnabled + " stepUp=" + stepUpEnabled + " gateway=" + gatewayEnabled);
+        return new ConfigActionOutcome(true, List.of(), cfg, ref);
+    }
+
+    /**
+     * Validates and atomically installs an uploaded PKCS#12 keystore into the server-configured
+     * keystore directory outside the web root with {@code 0600} permissions using
+     * {@link PathValidationUtils#validateUpload(File, String, File)}.
+     *
+     * @param uploadedFile File staged upload file
+     * @param targetName   String sanitized filename (e.g. {@code oneid-signing.p12})
+     * @param keystorePass char[] keystore password for pre-install RSA >= 2048 &amp; expiry verification
+     * @param keyAlias     String RSA key alias to validate
+     * @return Path installed keystore path
+     * @throws IOException if file installation fails
+     */
+    public Path installValidatedKeystore(
+            File uploadedFile, String targetName, char[] keystorePass, String keyAlias) throws IOException {
+        Path allowedDir = runtimeLoader.getTrustRoots().getKeystoreDir()
+                .orElseThrow(() -> new IllegalStateException("oneid.keystore.dir is not configured"));
+        Files.createDirectories(allowedDir);
+        File safeDest = PathValidationUtils.validateUpload(uploadedFile, targetName, allowedDir.toFile());
+
+        // Validate PKCS#12 RSA >= 2048 & non-expired X.509 certificate BEFORE replacing destination.
+        keystoreAccess.loadValidatedRsaKey(uploadedFile.getAbsolutePath(), keystorePass, keystorePass, keyAlias);
+
+        Path destPath = safeDest.toPath();
+        Files.copy(uploadedFile.toPath(), destPath, StandardCopyOption.REPLACE_EXISTING);
+        try {
+            Files.setPosixFilePermissions(destPath, PosixFilePermissions.fromString("rw-------"));
+        } catch (UnsupportedOperationException ignored) {
+            // Non-POSIX filesystem fallback.
+        }
+        return destPath;
+    }
+
+    private static OneIdProfileRuntimeLoader.ProfileSecrets mergeMaskedSecrets(
+            OneIdProfileRuntimeLoader.ProfileSecrets existing,
+            OneIdProfileRuntimeLoader.ProfileSecrets submitted) {
+        if (submitted == null) {
+            return existing;
+        }
+        return new OneIdProfileRuntimeLoader.ProfileSecrets(
+                pickSecret(existing.signingKeystorePassword(), submitted.signingKeystorePassword()),
+                pickSecret(existing.signingKeyPassword(), submitted.signingKeyPassword()),
+                pickSecret(existing.decryptionKeystorePassword(), submitted.decryptionKeystorePassword()),
+                pickSecret(existing.decryptionKeyPassword(), submitted.decryptionKeyPassword()),
+                pickSecret(existing.oidcMtlsKeystorePassword(), submitted.oidcMtlsKeystorePassword()),
+                pickSecret(existing.gatewayMtlsKeystorePassword(), submitted.gatewayMtlsKeystorePassword()),
+                pickSecret(existing.gatewayClientSecret(), submitted.gatewayClientSecret()));
+    }
+
+    private static String pickSecret(String existing, String submitted) {
+        if (submitted == null || submitted.isBlank() || MASKED_SECRET_SENTINEL.equals(submitted.trim())) {
+            return existing;
+        }
+        return submitted;
+    }
+}

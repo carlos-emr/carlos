@@ -37,7 +37,9 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.LabPatientPhysicianInfo;
 import io.github.carlos_emr.carlos.commn.model.LabTestResults;
@@ -131,6 +133,15 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     }
 
     @Override
+    public List<PatientLabRouting> findDocRoutesByDocumentNos(Collection<Integer> documentNos) {
+        if (documentNos.isEmpty()) return List.of();
+        return entityManager.createQuery("""
+                select x from PatientLabRouting x
+                where x.labNo in :documentNos and x.labType = 'DOC'
+                """, PatientLabRouting.class).setParameter("documentNos", documentNos).getResultList();
+    }
+
+    @Override
     public PatientLabRouting findByLabNo(int labNo) {
         String query = "select x from " + this.modelClass.getName() + " x where x.labNo=?1";
         Query q = entityManager.createQuery(query);
@@ -138,16 +149,27 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
         return this.getSingleResultOrNull(q);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<PatientLabRouting> findByLabNoAndLabType(int labNo, String labType) {
+        return reportRoutings(labNo, labType).getResultList();
+    }
 
-        String query = "select x from " + this.modelClass.getName() + " x where x.labNo=?1 and x.labType=?2";
-        Query q = entityManager.createQuery(query);
-        q.setParameter(1, labNo);
-        q.setParameter(2, labType);
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public List<PatientLabRouting> findByLabNoAndLabTypeForUpdate(int labNo, String labType) {
+        List<PatientLabRouting> rows = reportRoutings(labNo, labType)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        for (PatientLabRouting row : rows) {
+            entityManager.refresh(row, LockModeType.PESSIMISTIC_WRITE);
+        }
+        return rows;
+    }
 
-        return q.getResultList();
+    private TypedQuery<PatientLabRouting> reportRoutings(int labNo, String labType) {
+        return entityManager.createQuery("select x from PatientLabRouting x where x.labNo=?1 and x.labType=?2",
+                        PatientLabRouting.class)
+                .setParameter(1, labNo).setParameter(2, labType);
     }
 
     /**
@@ -324,16 +346,17 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     @Override
     public List<PatientLabRouting> findLabNosByDemographic(Integer demographicNo, String[] labTypes) {
 
-        StringBuilder sb = new StringBuilder();
-        for (String t : labTypes) {
-            sb.append("'" + t + "'");
+        if (demographicNo == null || demographicNo <= 0) {
+            throw new IllegalArgumentException("A positive demographic number is required");
         }
-
-        String query = "select x from " + this.modelClass.getName() + " x where x.labNo=?1 and x.labType in (" + sb.toString()
-                + ")";
-        Query q = entityManager.createQuery(query);
-
-        q.setParameter(1, demographicNo);
+        if (labTypes == null || labTypes.length == 0) return java.util.Collections.emptyList();
+        for (String type : labTypes) {
+            if (type == null || type.isBlank()) throw new IllegalArgumentException("A lab type is required");
+        }
+        Query q = entityManager.createQuery("SELECT x FROM PatientLabRouting x"
+                + " WHERE x.demographicNo = :patient AND x.labType IN :types");
+        q.setParameter("patient", demographicNo);
+        q.setParameter("types", java.util.Arrays.asList(labTypes));
 
         return q.getResultList();
     }

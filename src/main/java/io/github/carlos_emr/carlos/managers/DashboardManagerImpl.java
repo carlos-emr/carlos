@@ -22,16 +22,18 @@
  * Portions contributed by Magenta Health.
  * Now maintained by the CARLOS EMR Project.
  * https://github.com/carlos-emr/carlos
+ * Modifications by CARLOS Contributors, 2026.
  */
 package io.github.carlos_emr.carlos.managers;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
-import java.util.HashMap;
+import java.util.Date;
 import java.util.List;
-import java.util.Map;
 
 import org.apache.logging.log4j.Logger;
+import org.apache.struts2.ActionContext;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.encrypt.Encryptors;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -81,7 +83,8 @@ public class DashboardManagerImpl implements DashboardManager {
     @Autowired
     ClinicDAO clinicDAO;
 
-    private Map<String, String> requestedProviderNumMap = new HashMap<String, String>();
+    private static final String REQUESTED_PROVIDER_ATTRIBUTE =
+            DashboardManagerImpl.class.getName() + ".requestedProviderNo.";
 
     private Logger logger = MiscUtils.getLogger();
 
@@ -218,26 +221,34 @@ public class DashboardManagerImpl implements DashboardManager {
      */
     @Override
     public boolean addDashboard(LoggedInInfo loggedInInfo, Dashboard dashboard) {
+        return addDashboard(loggedInInfo, dashboard, null);
+    }
 
+    @Override
+    public boolean addDashboard(LoggedInInfo loggedInInfo, Dashboard dashboard, String revision) {
         boolean success = Boolean.FALSE;
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardManager", SecurityInfoManager.READ, null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardManager", SecurityInfoManager.WRITE, null)) {
             LogAction.addLog(loggedInInfo, "DashboardManager.addDashboard", null, null, null,
                     "User missing _dashboardManager role with write access");
             return success;
         }
 
-        if (dashboard.getId() == null) {
+        boolean creating = dashboard.getId() == null;
+        if (creating) {
             // all new Dashboards are active.
             dashboard.setActive(Boolean.TRUE);
+            dashboard.setCreator(loggedInInfo.getLoggedInProviderNo());
+            dashboard.setEdited(new Date());
             dashboardDao.persist(dashboard);
-        } else {
-            dashboardDao.merge(dashboard);
+        } else if (!dashboardDao.updateMetadata(dashboard.getId(), dashboard.getName(),
+                dashboard.getDescription(), new Date(), revision)) {
+            return false;
         }
 
         if (dashboard.getId() > 0) {
             LogAction.addLog(loggedInInfo, "DashboardManager.addDashboard", "Dashboard", dashboard.getId() + "", null,
-                    "New Dashboard added with id");
+                    creating ? "Dashboard created" : "Dashboard updated");
             success = Boolean.TRUE;
         }
 
@@ -250,21 +261,23 @@ public class DashboardManagerImpl implements DashboardManager {
      */
     @Override
     public void toggleDashboardActive(LoggedInInfo loggedInInfo, int dashboardId, Boolean state) {
+        toggleDashboardActive(loggedInInfo, dashboardId, state, null);
+    }
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardManager", SecurityInfoManager.READ, null)) {
+    @Override
+    public boolean toggleDashboardActive(LoggedInInfo loggedInInfo, int dashboardId, Boolean state, String revision) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardManager", SecurityInfoManager.WRITE, null)) {
             LogAction.addLog(loggedInInfo, "DashboardManager.toggleDashboardActive", null, null, null,
                     "User missing _dashboardManager role with write access");
-            return;
+            return false;
         }
 
-        Dashboard dashboard = dashboardDao.find(dashboardId);
-
-        if (dashboard != null) {
-            dashboard.setActive(state);
-            LogAction.addLog(loggedInInfo, "DashboardManager.toggleIndicatorActive", "Active State", state + "", null,
-                    "Dashboard Active state set to ");
-            dashboardDao.merge(dashboard);
+        if (dashboardDao.updateActive(dashboardId, state, new Date(), revision)) {
+            LogAction.addLog(loggedInInfo, "DashboardManager.toggleDashboardActive", "Dashboard", dashboardId + "", null,
+                    "Dashboard active state set to " + state);
+            return true;
         }
+        return false;
     }
 
     /**
@@ -590,7 +603,11 @@ public class DashboardManagerImpl implements DashboardManager {
 
     @Override
     public String exportDrilldownQueryResultsToCSV(LoggedInInfo loggedInInfo, String providerNo, int indicatorId) {
+        return exportDrilldownQueryResultsToCSV(loggedInInfo, providerNo, indicatorId, "null");
+    }
 
+    @Override
+    public String exportDrilldownQueryResultsToCSV(LoggedInInfo loggedInInfo, String providerNo, int indicatorId, String metricLabel) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardDrilldown", SecurityInfoManager.READ, null)) {
             LogAction.addLog(loggedInInfo, "DashboardManager.exportDrilldownQueryResultsToCSV", null, null, null,
                     "User missing _dashboardDrilldown role with read access");
@@ -598,13 +615,17 @@ public class DashboardManagerImpl implements DashboardManager {
         }
 
         IndicatorTemplateXML templateXML = getIndicatorTemplateXML(loggedInInfo, indicatorId);
+        if (templateXML == null || (!"null".equals(metricLabel)
+                && (metricLabel == null || !metricLabel.equals(templateXML.getMetricLabel())))) {
+            return null;
+        }
         if (providerNo != null) {
             templateXML.setProviderNo(providerNo);
         }
 
         ExportQueryHandler exportQueryHandler = SpringUtils.getBean(ExportQueryHandler.class);
         exportQueryHandler.setLoggedInInfo(loggedInInfo);
-        exportQueryHandler.setParameters(templateXML.getDrilldownParameters("null"));
+        exportQueryHandler.setParameters(templateXML.getDrilldownParameters(metricLabel));
         exportQueryHandler.setColumns(templateXML.getDrilldownExportColumns());
         exportQueryHandler.setRanges(templateXML.getDrilldownRanges());
         exportQueryHandler.setQuery(templateXML.getDrilldownQuery());
@@ -798,20 +819,39 @@ public class DashboardManagerImpl implements DashboardManager {
         return url + "?" + "encodedParams=" + b64 + "&version=1.1";
     }
 
+    /** Selects a provider only for this request; subsequent window requests carry their own parameter. */
     @Override
     public void setRequestedProviderNo(LoggedInInfo loggedInInfo, String providerNo) {
-        String loggedInInfoStr = loggedInInfo.getLoggedInProviderNo();
-        if (loggedInInfoStr != null && !loggedInInfoStr.isEmpty())
-            this.requestedProviderNumMap.put(loggedInInfoStr, providerNo);
+        HttpServletRequest request = dashboardRequest();
+        if (request != null && loggedInInfo != null && loggedInInfo.getLoggedInProviderNo() != null
+                && !loggedInInfo.getLoggedInProviderNo().isEmpty()) {
+            request.setAttribute(REQUESTED_PROVIDER_ATTRIBUTE + loggedInInfo.getLoggedInProviderNo(),
+                    providerNo == null ? "" : providerNo);
+        }
     }
 
+    /** Resolves this window's provider without retaining any login-wide mutable selection. */
     @Override
     public String getRequestedProviderNo(LoggedInInfo loggedInInfo) {
-        if (loggedInInfo != null) {
-            return this.requestedProviderNumMap.get(loggedInInfo.getLoggedInProviderNo());
-        } else {
+        HttpServletRequest request = dashboardRequest();
+        if (request == null || loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null
+                || loggedInInfo.getLoggedInProviderNo().isEmpty()) {
             return null;
         }
+        String actor = loggedInInfo.getLoggedInProviderNo();
+        Object scoped = request.getAttribute(REQUESTED_PROVIDER_ATTRIBUTE + actor);
+        String provider = scoped instanceof String value ? value : request.getParameter("dashboardProviderNo");
+        if (provider == null || provider.isBlank()) return null;
+        if (!actor.equals(provider)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardChgUser", SecurityInfoManager.READ, null)) {
+            throw new SecurityException("missing required sec object (_dashboardChgUser)");
+        }
+        return provider;
+    }
+
+    private static HttpServletRequest dashboardRequest() {
+        ActionContext context = ActionContext.getContext();
+        return context == null ? null : context.getServletRequest();
     }
 
 }

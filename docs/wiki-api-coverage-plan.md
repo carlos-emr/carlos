@@ -108,7 +108,7 @@ covered, and any re-run must cover:
   `GET /ws/services/oauth/info` (200), a restricted-mode refusal (`403 restricted_endpoint`
   on a schedule read), an always-blocked refusal (`403 blocked_endpoint` on `/jobs/all`),
   an unsigned call (`401 authentication_required`), and a second `exchange`
-  (`401 invalid_verifier`).
+  (`401 token_request_rejected`, the one body every refused exchange answers).
 - SOAP: `login2` (200 with `securityId`/`securityTokenKey`), `getDemographic` with the
   WS-Security header (200), the same without the header (400 `SecurityError` fault), with
   a wrong token (401 `SecurityError` fault), a wrong password at `login2` (generic 500

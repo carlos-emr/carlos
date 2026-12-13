@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MoveMohFiles2Action.java",
+  "kind": "floor",
+  "floor": {
+    "sourceBlob": "4a4b6f00d9b57b1b500e6b5b83d702cef35daea7",
+    "lines": 50.0,
+    "instructions": 38.297872340425535,
+    "branches": 100.0
+  },
+  "evidenceSha256": "e2ae86e0170dd6b0015340769510204cc0d9f22ef57df159d42fdbaff53c9774"
+}

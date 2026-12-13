@@ -1,0 +1,50 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "ccb952b51a7904944f7043009804f67c8b5ca4e5",
+  "baselineLane": "Java 25 prescribing and CDS review regressions, including null stored baseline reconciliation, repeated receipt references, cross-chart medication-history drafts and exact provider identity. All 3317 cases across 53 suites passed. Measured class files match an independent compilation. Existing numerical targets are retained.",
+  "baselineReportSha256": "79cb739f58b5780907edb22cf92499c1b4bfa7953211a0245ae2b502b17118ee",
+  "baselineSourceTree": "285258ecb2145269dde6ea63a0fe27fe9a5c110b",
+  "baselineTestSourceTree": "9cd7f78bb5e3536e57ff25f170303f350a3e35ca",
+  "comparisonSha256": "2f5239d81af6007de8ef6b12cc27ac537a8edd7852bfb2270f00b6eaddc72728",
+  "exclusions": {},
+  "executionDataSha256": "f576aa5d6576aa99a4edf563a657ee0197e2c5299be03680d44f11d013270219",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodec.java": {
+      "branches": 67.6470588235294,
+      "instructions": 92.57485029940119,
+      "lines": 92.81767955801105,
+      "sourceBlob": "6aad002aac6c235c6cefbfa7e23c500f212d18ac"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodec.java": {
+      "previousEvidenceSha256": "194175c8bcd1ec0a06cc12528a80a480ee8a944f3668c678cec104174b1fba70",
+      "previousSourceBlob": "efb20904ff47c4abc4d6e8f8b5824342edb50d75",
+      "previouslyRequired": {
+        "branches": 66.91176470588235,
+        "instructions": 94.64285714285714,
+        "lines": 96.7741935483871
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "285258ecb2145269dde6ea63a0fe27fe9a5c110b",
+  "verificationInputs": [
+    {
+      "name": "Prescribing and CDS tests for missing baseline data, conflicting receipt references and reviewed medication history",
+      "selectedProductionClassCount": 3,
+      "selectedProductionClassSetSha256": "fcebd097eca04ed1500cb1c575aa9e47a61c2dd8d06c3db4dde290bb23a12450",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 3317
+      },
+      "surefireReportSetSha256": "4d6f130bbfc90110180683cb89e25b4f5b0688b94ada518f2b6367ae4e2e549a",
+      "surefireXmlFiles": 53
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

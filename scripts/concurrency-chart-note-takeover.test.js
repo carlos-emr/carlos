@@ -5,13 +5,14 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const h = require('./lib/playwright-harness');
 const support = require('./lib/concurrency-support');
+const expectedLockAlert = 'Your note lock has been lost. Copy your text and reopen the chart.';
 
 // Exercise the workflow's real assertions and diagnostics consumption with deterministic browser
 // and database doubles. Negative cases must fail even when B's original text is still present.
 async function run({ status = 409, extraResponse, extraConsole, revision = false,
   changedText = false, changedIdentity = false, missingB = false, persistedStale = false, kept = true,
   responseUrl,
-  alerts = [{ type: 'alert', text: 'Failed to save note! 409' }] } = {}) {
+  alerts = [{ type: 'alert', text: expectedLockAlert }] } = {}) {
   const recorder = h.createRecorder();
   const marker = 'FAKE-PW-takeover';
   const textB = `${marker} note typed in the window that took the lock`;
@@ -25,15 +26,24 @@ async function run({ status = 409, extraResponse, extraConsole, revision = false
   const chart = stale => {
     let text = '';
     let signPressed = false;
+    let pendingDialog;
     return {
       on() {}, off() {},
+      async waitForTimeout() {},
       get signPressed() { return signPressed; },
+      async evaluate(callback) {
+        return vm.runInNewContext(`(${callback})()`, { window: { noteLockLostError: expectedLockAlert } });
+      },
       async waitForResponse(predicate) {
         const result = response(stale ? status : 200, stale ? responseUrl : undefined);
         assert.equal(predicate(result), true);
         return result;
       },
-      async waitForTimeout() {},
+      waitForEvent(event, { predicate, timeout }) {
+        assert.equal(event, 'dialog');
+        assert.equal(timeout, 30000);
+        return new Promise((resolve, reject) => { pendingDialog = { predicate, resolve, reject }; });
+      },
       locator(selector) {
         if (selector === '#signSaveImg') return { first() { return this; }, async click() {
           signPressed = true;
@@ -47,6 +57,12 @@ async function run({ status = 409, extraResponse, extraConsole, revision = false
           if (status === 409) recorder.consoleIssues.push(resourceError);
           if (extraResponse) recorder.badResponses.push(extraResponse);
           if (extraConsole) recorder.consoleIssues.push(extraConsole);
+          assert.ok(pendingDialog, 'Wait for the alert before clicking Save');
+          const dialog = alerts.map(({ type, text: message }) => ({
+            type: () => type, message: () => message,
+          })).find(pendingDialog.predicate);
+          if (dialog) pendingDialog.resolve(dialog);
+          else pendingDialog.reject(new Error('The stale window gave no lock-specific alert after Save'));
         } };
         return { async waitFor() {}, async click() {}, async fill(value) { text = value; },
           async count() { return staleSaved && !kept ? 0 : 1; }, async inputValue() { return text; } };
@@ -116,8 +132,10 @@ test('one expected save 409 and its console error reach the note and editor asse
   await run();
 });
 
-test('localized save refusal feedback is recognized by its HTTP status', async () => {
-  await run({ alerts: [{ type: 'alert', text: 'Échec de la sauvegarde de la note ! 409' }] });
+test('a generic status-only refusal cannot qualify lost-lock feedback', async () => {
+  for (const text of ['Failed to save note! 409', 'Request blocked.']) {
+    await assert.rejects(run({ alerts: [{ type: 'alert', text }] }), /no lock-specific alert/);
+  }
 });
 
 for (const status of [200, 403, 500]) {
@@ -177,5 +195,5 @@ test('losing the editor after refusal still fails', async () => {
 });
 
 test('silently refusing the save still fails', async () => {
-  await assert.rejects(run({ alerts: [] }), /no alert or visible message/);
+  await assert.rejects(run({ alerts: [] }), /no lock-specific alert/);
 });

@@ -192,7 +192,7 @@ class OscarRequestTokenServiceScopeValidationUnitTest {
         when(parser.parseFromRequest(any())).thenReturn(oreq);
 
         OAuth1SignatureVerifier verifier = mock(OAuth1SignatureVerifier.class);
-        when(verifier.verifySignature(any(), any())).thenReturn(null);
+        when(verifier.verifySignature(any(), any(), any())).thenReturn(null);
 
         OscarRequestTokenService service = new OscarRequestTokenService(dataProvider, parser);
         ReflectionTestUtils.setField(service, "verifier", verifier);

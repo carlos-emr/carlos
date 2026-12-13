@@ -17,7 +17,8 @@ tokens are tested again after all negative cases as independent live controls.
 Native Deny has this release's explicit outcome: HTTP 403 `authorization_denied`,
 visible in the browser, no callback, and no verifier/provider attribution. The
 request remains pending; denial does not permanently revoke it. An unapproved
-exchange must return `invalid_verifier` and issue nothing. Different hosts,
+exchange must return 401 `token_request_rejected` (the uniform body for every
+refused exchange) and issue nothing. Different hosts,
 non-HTTP schemes and lookalike registered paths must be refused by the application
 before any request/access token or redirect is issued. Only the precisely asserted
 native denial response is acknowledged in strict browser diagnostics.

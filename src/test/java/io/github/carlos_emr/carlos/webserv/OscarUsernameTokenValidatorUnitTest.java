@@ -3,7 +3,9 @@ package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.login.LoginCheckLogin;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -15,6 +17,7 @@ import org.apache.wss4j.dom.handler.RequestData;
 import org.apache.wss4j.dom.message.token.UsernameToken;
 import org.apache.wss4j.common.ext.WSSecurityException;
 import org.junit.jupiter.api.*;
+import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -23,11 +26,95 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("security")
 class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
+    private static final String DECOY_HASH = "{bcrypt}$2b$10$YzOXP.2axkRiYS07sVHWkuyvQjcuwR.bGeZd5WHQVJ23py57UES8C";
+
     @BeforeAll
     static void initializeXmlSecurity() { org.apache.xml.security.Init.init(); }
+
+    private MockedConstruction<LoginCheckLogin> lockouts;
+
+    @BeforeEach
+    void isolateLockout() {
+        // The real lockout is application-wide state; these tests only need to see what is recorded.
+        lockouts = mockConstruction(LoginCheckLogin.class);
+    }
+
+    @AfterEach
+    void closeLockout() {
+        lockouts.close();
+    }
+
+    /** Runs the validator for {@code securityId} and {@code credential} against {@code accounts}. */
+    private MockHttpServletRequest validate(SecurityDao accounts, String securityId, String credential) {
+        var token = mock(UsernameToken.class);
+        when(token.getName()).thenReturn(securityId);
+        when(token.getPassword()).thenReturn(credential);
+        var request = new MockHttpServletRequest();
+        var message = new SoapMessage(new MessageImpl());
+        message.put(AbstractHTTPDestination.HTTP_REQUEST, request);
+        var data = new RequestData();
+        data.setMsgContext(message);
+        var validator = new OscarUsernameTokenValidator();
+        injectDependency(validator, "securityDao", accounts);
+        assertThatThrownBy(() -> validator.verifyPlaintextPassword(token, data))
+                .isInstanceOf(WSSecurityException.class);
+        assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
+        return request;
+    }
+
+    @Test
+    void shouldCountAWrongPassword_underTheAccountUserName() {
+        registerActiveProvider();
+        var passwords = mock(SecurityManager.class);
+        registerMock(SecurityManager.class, passwords);
+        registerMock(SoapTokenService.class, mock(SoapTokenService.class));
+        var accounts = mock(SecurityDao.class);
+        var account = new Security();
+        account.setId(41);
+        account.setUserName("FAKE-soap-user");
+        account.setProviderNo("41");
+        // No stored hash is needed: SecurityManager is a mock that rejects every password.
+        // The entity defaults to a pending forced reset; a settled account has it cleared.
+        account.setForcePasswordReset(Boolean.FALSE);
+        when(accounts.find(Integer.valueOf(41))).thenReturn(account);
+
+        var request = validate(accounts, "41", "FAKE-wrong-password");
+
+        // The password was checked against this account, not the decoy, and refused.
+        verify(passwords).validatePassword("FAKE-wrong-password", account);
+        // Shares the web login's counter for this account, whatever identifier the caller used.
+        verify(lockouts.constructed().get(0)).updateLoginList(request.getRemoteAddr(), "FAKE-soap-user");
+    }
+
+    @Test
+    void shouldSpendTheDecoyCheck_whenTheSecurityIdIsUnknown() {
+        registerActiveProvider();
+        var passwords = mock(SecurityManager.class);
+        registerMock(SecurityManager.class, passwords);
+        var tokens = mock(SoapTokenService.class);
+        registerMock(SoapTokenService.class, tokens);
+
+        var request = validate(mock(SecurityDao.class), "99", "FAKE-wrong-password");
+
+        verify(passwords).validatePassword(eq("FAKE-wrong-password"),
+                argThat(candidate -> candidate != null && DECOY_HASH.equals(candidate.getPassword())));
+        verifyNoInteractions(tokens);
+        verify(lockouts.constructed().get(0)).updateLoginList(request.getRemoteAddr(), "securityId:99");
+    }
+
+    private ProviderDao registerActiveProvider() {
+        var providers = mock(ProviderDao.class);
+        var provider = new Provider();
+        provider.setProviderNo("41");
+        provider.setStatus("1");
+        when(providers.getProvider("41")).thenReturn(provider);
+        registerMock(ProviderDao.class, providers);
+        return providers;
+    }
+
     @Test
     void shouldAuthenticatePersistedTokens_throughTheWsSecurityValidatorBoundary() throws Exception {
-        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        registerActiveProvider();
         var passwords = mock(SecurityManager.class);
         registerMock(SecurityManager.class, passwords);
         var tokens = mock(SoapTokenService.class);
@@ -35,7 +122,10 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
         var accounts = mock(SecurityDao.class);
         var account = new Security();
         account.setId(41);
+        account.setProviderNo("41");
         account.setPassword("FAKE-hash");
+        // The entity defaults to a pending forced reset; a settled account has it cleared.
+        account.setForcePasswordReset(Boolean.FALSE);
         when(accounts.find(Integer.valueOf(41))).thenReturn(account);
         String value = "ct1." + "A".repeat(43);
         when(tokens.validate(account, value)).thenReturn(true);

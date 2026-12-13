@@ -61,8 +61,8 @@ public class StringUtils {
      */
     public static String maxLenString(String str, int maxlength, int shorted, String added) {
         String ret = str;
-        if ((str != null && maxlength > shorted) && (str.length() > maxlength)) {
-            ret = str.substring(0, shorted) + added;
+        if ((str != null && maxlength > shorted) && (str.codePointCount(0, str.length()) > maxlength)) {
+            ret = str.substring(0, str.offsetByCodePoints(0, shorted)) + added;
         }
         return ret;
     }

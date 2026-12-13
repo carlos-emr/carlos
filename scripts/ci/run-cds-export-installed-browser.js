@@ -15,13 +15,14 @@ async function main() {
     let formAction = null;
     try {
         // Chromium can discard a streamed no-store body before CDP retrieves it.
-        // Observe a clone in the page while the application reads its own stream.
+        // Observe a clone in the page so the application's reader keeps its stream
+        // and the assertions still inspect the actual server's JSON response.
         await page.addInitScript(() => {
             const originalFetch = globalThis.fetch;
             globalThis.fetch = async function (...args) {
                 const response = await originalFetch.apply(this, args);
                 const method = args[1]?.method || (args[0] instanceof Request ? args[0].method : 'GET');
-                if (method.toUpperCase() === 'POST' && response.url
+                if (method.toUpperCase() === 'POST'
                         && new URL(response.url).pathname.endsWith('/form/cdsExportSubmit')) {
                     globalThis.__cdsExportSubmitJson = response.clone().json()
                         .then(data => ({ok: true, data}), () => ({ok: false}));

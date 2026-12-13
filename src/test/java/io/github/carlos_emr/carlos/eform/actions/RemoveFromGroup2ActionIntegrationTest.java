@@ -60,8 +60,8 @@ class RemoveFromGroup2ActionIntegrationTest extends CarlosWebTestBase {
 
     @Test
     @DisplayName("should remove the form from the group when the provider may write eForms")
-    void shouldRemoveFormFromGroup_whenProviderHasEFormWritePrivilege() {
-        allowPrivilege("_eform", "w");
+    void shouldRemoveFormFromGroup_whenProviderHasLibraryWrite() {
+        allowPrivilege("_admin.eform", "w");
         mockRequest.setParameter("groupName", "Intake");
 
         try (MockedStatic<EFormUtil> eformUtil = mockStatic(EFormUtil.class)) {
@@ -72,14 +72,15 @@ class RemoveFromGroup2ActionIntegrationTest extends CarlosWebTestBase {
 
     @Test
     @DisplayName("should refuse and leave the group unchanged when the provider may not write eForms")
-    void shouldThrowSecurityException_whenProviderLacksEFormWritePrivilege() {
-        denyPrivilege("_eform", "w");
+    void shouldThrowSecurityException_whenProviderLacksLibraryWrite() {
+        denyPrivilege("_admin.eform", "w");
+        denyPrivilege("_admin", "w");
         mockRequest.setParameter("groupName", "Intake");
 
         try (MockedStatic<EFormUtil> eformUtil = mockStatic(EFormUtil.class)) {
             assertThatThrownBy(() -> action.execute())
                     .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_eform)");
+                    .hasMessage("missing required sec object (_admin.eform or _admin)");
             eformUtil.verifyNoInteractions();
         }
     }

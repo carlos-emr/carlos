@@ -72,6 +72,23 @@ import static org.mockito.Mockito.*;
 @Tag("prevention")
 public class PreventionManagerUnitTest extends PreventionUnitTestBase {
 
+    @Test
+    void shouldReturnOnlyReadableRecords_fromAnOrderedSyncBatch() {
+        Date after = new Date(1000);
+        Prevention first = mock(Prevention.class);
+        Prevention second = mock(Prevention.class);
+        when(first.getId()).thenReturn(1);
+        when(second.getId()).thenReturn(2);
+        when(first.getLastUpdateDate()).thenReturn(new Date(2000));
+        when(second.getLastUpdateDate()).thenReturn(new Date(2000));
+        when(mockPreventionDao.findByUpdateDateAndId(after, Integer.MAX_VALUE, 3)).thenReturn(List.of(first, second));
+
+        List<Prevention> visible = preventionManager.getUpdatedAfterDateForSync(mockLoggedInInfo, after, 2,
+                rows -> rows.stream().filter(row -> row == second).toList());
+
+        assertThat(visible).containsExactly(second);
+    }
+
     @Mock
     private PreventionDao mockPreventionDao;
 

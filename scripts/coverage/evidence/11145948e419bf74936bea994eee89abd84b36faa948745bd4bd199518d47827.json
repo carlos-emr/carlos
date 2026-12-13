@@ -1,0 +1,65 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "00100dca688ac8f239c01b460c16d36e71c0f107",
+  "baselineLane": "Focused Java 25 prescribing, clinical exchange and privacy tests. All 3,694 cases in 63 suites passed without skips. They cover written quantities and their units during renewal, missing versus explicit refills and strength units in historical text. Both production sources matched independent compilations and met their existing line, instruction and branch thresholds.",
+  "baselineReportSha256": "817270f2cf82d4c99ed28d54b21fd577de6c027357fb7420da02eb9cbac61c88",
+  "baselineSourceTree": "06a8c67c491e45221ae8fbf5b4afd1d2ef0cc1c2",
+  "baselineTestSourceTree": "6e3adf6afc4d62c23403c273423d751ee347840f",
+  "comparisonSha256": "ecc701d709d2ac712c92dcdc5c1b59dc93d0a2362ae15a1652b727409c800303",
+  "exclusions": {},
+  "executionDataSha256": "fca14c34a896f821ef1f60c79c738db407e48bba3ffd15ac426bb312608e29f7",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "b7b52113763fba104bc43c7061b0c6415d726c63"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "dbbb8845dad84ed77b4c6eade866280249f733f5"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "previousEvidenceSha256": "e9eb5e919192c537a20a2366b8be628b56c2282c1a4c1f5dd169a6b00aaa7f0c",
+      "previousSourceBlob": "8b725d7c0fddd40aac27817e1b303c5b4554f9a3",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "previousEvidenceSha256": "08a74eded10fb31767c09d31e88c06070900c6ddd83a2e260bd03590155dc66d",
+      "previousSourceBlob": "81681a36077ff25b8e4e0ce0c83659169f9ffe32",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "06a8c67c491e45221ae8fbf5b4afd1d2ef0cc1c2",
+  "verificationInputs": [
+    {
+      "name": "Prescribing, clinical exchange and privacy tests",
+      "selectedProductionClassCount": 6,
+      "selectedProductionClassSetSha256": "62eba69ed6f63ad98d3919d74badbf906f28def6108753d8a401f5131864bc88",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 3694
+      },
+      "surefireReportSetSha256": "74bd95e1f4b0bba142646dc40dc0de286cbcfe56888a15a5db2e13318540a025",
+      "surefireXmlFiles": 63
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

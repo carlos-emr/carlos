@@ -26,6 +26,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -82,14 +84,24 @@ class ViewLabForwardingRules2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    @DisplayName("should return success when lab write privilege is granted")
-    void shouldReturnSuccess_whenLabWritePrivilegeGranted() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"_admin", "_admin.misc"})
+    void shouldReturnSuccess_whenLabAndAdminWritePrivilegesAreGranted(String adminObject) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, adminObject, "w", null)).thenReturn(true);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
 
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_lab", "w", null);
+    }
+
+    @Test
+    void shouldRefuseAllProviderRules_whenOnlyLabWriteAndAdminReadAreGranted() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)).thenReturn(true);
+
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+                .hasMessageContaining("_admin");
     }
 
     @Test

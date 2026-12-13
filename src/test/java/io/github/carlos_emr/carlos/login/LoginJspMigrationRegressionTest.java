@@ -28,10 +28,19 @@ import java.nio.file.Path;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.xpath.XPathFactory;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -62,8 +71,15 @@ class LoginJspMigrationRegressionTest {
             Path.of("src/main/webapp/META-INF/context.xml");
     private static final Path CSRF_GUARD =
             Path.of("src/main/webapp/WEB-INF/Owasp.CsrfGuard.properties");
+    /**
+     * The struts-menu configuration nothing loaded (#5479). Its stale links used to be pinned
+     * here; the file is gone, and these tests now pin that it stays gone.
+     */
     private static final Path MENU_CONFIG =
             Path.of("src/main/webapp/WEB-INF/menu-config.xml");
+    /** The unloaded Struts 1 / Quatro bundle removed with it in ae9da405e99a (#5479; #6336 gap test). */
+    private static final Path QUATRO_SHELTER_PROPERTIES =
+            Path.of("src/main/webapp/WEB-INF/QuatroShelter.properties");
     private static final Path PROVIDER_MAIN_MENU =
             Path.of("src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp");
     private static final Path PROVIDER_CONTROL =
@@ -94,6 +110,126 @@ class LoginJspMigrationRegressionTest {
             Path.of("src/main/webapp/WEB-INF/jsp/mfa/mfa_otp_handler.jsp");
     private static final Path LOGIN_FILTER =
             Path.of("src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java");
+
+    /**
+     * A page directive that turns the implicit session off: {@code session="false"} (or {@code 'false'},
+     * spaces allowed around {@code =}) among any of the directive's attributes, never outside it.
+     */
+    private static final Pattern SESSION_FALSE_DIRECTIVE = Pattern.compile(
+            "<%@\\s*page\\b(?:(?!%>).)*?\\bsession\\s*=\\s*([\"'])false\\1", Pattern.DOTALL);
+
+    /**
+     * A call that can create a session: {@code getSession()} or {@code getSession(true)} (or any argument but
+     * a literal {@code false}), whatever it is called on. {@code pageContext.getSession()} never creates one,
+     * but under {@code session="false"} it returns null, so it is refused too.
+     */
+    private static final Pattern SESSION_CREATING_CALL =
+            Pattern.compile("\\bgetSession\\s*\\((?!\\s*false\\s*\\))");
+
+    /** A static include, whose text is compiled into the including page. */
+    private static final Pattern STATIC_INCLUDE =
+            Pattern.compile("<%@\\s*include\\s+file\\s*=\\s*([\"'])(.+?)\\1");
+
+    private static final Path WEBAPP = Path.of("src/main/webapp");
+
+    private static boolean turnsSessionOff(String jsp) {
+        return SESSION_FALSE_DIRECTIVE.matcher(jsp).find();
+    }
+
+    private static boolean callsSessionCreatingMethod(String jsp) {
+        return SESSION_CREATING_CALL.matcher(jsp).find();
+    }
+
+    /** The page and every file it statically includes, directly or through another include. */
+    private static Map<Path, String> withStaticIncludes(Path page) throws IOException {
+        Map<Path, String> sources = new LinkedHashMap<>();
+        Deque<Path> pending = new ArrayDeque<>(List.of(page.normalize()));
+        while (!pending.isEmpty()) {
+            Path file = pending.pop();
+            if (sources.containsKey(file)) {
+                continue;
+            }
+            String text = Files.readString(file, StandardCharsets.UTF_8);
+            sources.put(file, text);
+            Matcher include = STATIC_INCLUDE.matcher(text);
+            while (include.find()) {
+                String target = include.group(2);
+                pending.push((target.startsWith("/") ? WEBAPP.resolve(target.substring(1))
+                        : file.getParent().resolve(target)).normalize());
+            }
+        }
+        return sources;
+    }
+
+    /**
+     * Pages an anonymous caller can reach must not mint a session: each session pins
+     * server memory for its timeout and anchors a CSRF token before anyone has logged in. JSP
+     * pages create one by default, so each says {@code session="false"} and reads nothing from
+     * session scope; neither the page nor anything it includes asks the request for a session that
+     * could be created.
+     */
+    @Test
+    @DisplayName("public login and error pages should not create an HTTP session")
+    void shouldNotCreateSession_forPublicLoginAndErrorPages() throws IOException {
+        List<Path> publicPages = List.of(
+                LOGIN_FAILED_JSP,
+                Path.of("src/main/webapp/WEB-INF/jsp/error/errorpage.jsp"),
+                Path.of("src/main/webapp/WEB-INF/jsp/error/failure.jsp"),
+                Path.of("src/main/webapp/WEB-INF/jsp/error/securityError.jsp"),
+                Path.of("src/main/webapp/WEB-INF/jsp/common/closenreload.jsp"));
+
+        for (Path page : publicPages) {
+            String jsp = Files.readString(page, StandardCharsets.UTF_8);
+            assertThat(turnsSessionOff(jsp)).as("%s declares session=\"false\"", page).isTrue();
+            for (Map.Entry<Path, String> source : withStaticIncludes(page).entrySet()) {
+                assertThat(source.getValue())
+                        .as(source.getKey().toString())
+                        .doesNotContainPattern("\\bsession\\s*=\\s*[\"']true[\"']")
+                        .doesNotContainPattern("\\bsession\\.(get|set|remove)Attribute")
+                        .doesNotContain("sessionScope");
+                assertThat(callsSessionCreatingMethod(source.getValue()))
+                        .as("%s calls getSession() or getSession(true)", source.getKey())
+                        .isFalse();
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<%@ page session=\"false\" %>",
+            "<%@ page language=\"java\" session = \"false\" contentType=\"text/html\" %>",
+            "<%@page session='false'%>",
+            "<%@ page import=\"java.util.List\"\n    session=\"false\" %>"})
+    @DisplayName("should recognise session=\"false\" among any page directive's attributes")
+    void shouldRecognizeSessionOff_inAnyPageDirective(String jsp) {
+        assertThat(turnsSessionOff(jsp)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<%@ page session=\"true\" %>",
+            "<%@ page import=\"java.util.List\" %> session=\"false\"",
+            "<%@ include file=\"header.jspf\" session=\"false\" %>",
+            "<%@ page nosession=\"false\" %>"})
+    @DisplayName("should not mistake anything outside a page directive's session attribute for session=\"false\"")
+    void shouldNotRecognizeSessionOff_outsidePageDirective(String jsp) {
+        assertThat(turnsSessionOff(jsp)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"request.getSession()", "request.getSession(true)", "request.getSession( )",
+            "pageContext.getSession()", "req.getSession(create)"})
+    @DisplayName("should flag every getSession call that may create a session")
+    void shouldFlagSessionCall_whenItMayCreateASession(String call) {
+        assertThat(callsSessionCreatingMethod("<% Object s = " + call + "; %>")).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"request.getSession(false)", "request.getSession( false )"})
+    @DisplayName("should allow getSession(false), which never creates a session")
+    void shouldAllowSessionCall_whenItCannotCreateASession(String call) {
+        assertThat(callsSessionCreatingMethod("<% Object s = " + call + "; %>")).isFalse();
+    }
 
     @Test
     @DisplayName("login page should not steal focus after credential entry begins")
@@ -209,7 +345,6 @@ class LoginJspMigrationRegressionTest {
     @DisplayName("administration section home should keep the clean public route")
     void shouldKeepCleanPublicRoute_forAdministrationSectionHome() throws IOException {
         String integrationStruts = Files.readString(STRUTS_INTEGRATION_XML, StandardCharsets.UTF_8);
-        String menuConfig = Files.readString(MENU_CONFIG, StandardCharsets.UTF_8);
         String personaService = Files.readString(
                 Path.of("src/main/java/io/github/carlos_emr/carlos/webserv/rest/PersonaService.java"),
                 StandardCharsets.UTF_8);
@@ -224,7 +359,7 @@ class LoginJspMigrationRegressionTest {
         assertThat(actionBlock(integrationStruts, "administration"))
                 .contains("class=\"io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndex2Action\"")
                 .contains("<result name=\"success\">/WEB-INF/jsp/administration/index.jsp</result>");
-        assertThat(menuConfig).doesNotContain("/administration/index");
+        assertThat(MENU_CONFIG).doesNotExist();
         assertThat(personaService)
                 .contains("../administration")
                 .doesNotContain("../administration/")
@@ -369,7 +504,6 @@ class LoginJspMigrationRegressionTest {
     @DisplayName("representative public callers should use migrated login routes")
     void shouldUseMigratedLoginRoutes_forRepresentativePublicCallers() throws IOException {
         String csrfGuard = Files.readString(CSRF_GUARD, StandardCharsets.UTF_8);
-        String menuConfig = Files.readString(MENU_CONFIG, StandardCharsets.UTF_8);
 
         assertThat(csrfGuard).contains("CarlosCsrfGuardFilter owns invalid-token responses");
         assertThat(csrfGuard).doesNotContain("org.owasp.csrfguard.action.Redirect.Page=%servletContext%/errorpage");
@@ -378,7 +512,8 @@ class LoginJspMigrationRegressionTest {
         assertThat(csrfGuard).contains("%servletContext%/logoutPage");
         assertThat(csrfGuard).contains("%servletContext%/login");
         assertThat(csrfGuard).doesNotContain("%servletContext%/forcepasswordresetSubmit");
-        assertThat(menuConfig).doesNotContain("location=\"index.jsp\"");
+        assertThat(MENU_CONFIG).doesNotExist();
+        assertThat(QUATRO_SHELTER_PROPERTIES).doesNotExist();
     }
 
     @Test

@@ -35,6 +35,34 @@ class EFormSubjectInputUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldDirectTheSaveAndItsHiddenFieldsToTheFirstLiveForm() {
+        EForm form = new EForm();
+        form.setFid("12");
+        form.setDemographicNo("42");
+        form.setProviderNo("77");
+        form.setFormHtml("""
+                <noscript><form id="fallback" method="get" action="fallback"></form></noscript>
+                <form id="live" action="old-action" method="get"></form>
+                """);
+
+        form.setAction();
+        form.ensureSubjectInput("Synthetic subject");
+        form.ensureNewFormInput();
+        form.setSubmissionToken("test-submission");
+
+        var html = Jsoup.parse(form.getFormHtml());
+        var fallback = html.getElementById("fallback");
+        assertThat(fallback.attr("action")).isEqualTo("fallback");
+        assertThat(fallback.attr("method")).isEqualTo("get");
+        assertThat(fallback.select("input")).isEmpty();
+        var live = html.getElementById("live");
+        assertThat(live.attr("action")).startsWith("../eform/addEForm?efmfid=12&efmdemographic_no=42");
+        assertThat(live.attr("method")).isEqualTo("POST");
+        assertThat(live.attr("name")).isEqualTo("saveEForm");
+        assertThat(live.select("input").eachAttr("value")).contains("Synthetic subject", "true", "test-submission");
+    }
+
+    @Test
     void shouldPreserveStoredSubject_whenTemplateHasNoControl() {
         EForm form = new EForm();
         form.setFormHtml("<html><body><form id='letter'></form></body></html>");

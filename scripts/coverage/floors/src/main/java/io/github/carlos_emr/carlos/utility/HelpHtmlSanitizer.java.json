@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/HelpHtmlSanitizer.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "ab442b46b7e45f00e48673cafbee9c2933c3b656"
+  },
+  "evidenceSha256": "67bd495da9e917f08edd4a87898102ac12d6ea763b4f03254fc3d12577e8a42c"
+}

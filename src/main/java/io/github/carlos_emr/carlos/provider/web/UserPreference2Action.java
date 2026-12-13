@@ -126,7 +126,7 @@ public class UserPreference2Action extends ActionSupport {
         if (!inited) init();
         Map<String, String> prefs = new HashMap<String, String>();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         List<UserProperty> userProperties = userPropertyDao.getDemographicProperties(providerNo);
@@ -146,7 +146,7 @@ public class UserPreference2Action extends ActionSupport {
     }
 
     public String saveGeneral() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String warning = request.getParameter("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
@@ -229,7 +229,7 @@ public class UserPreference2Action extends ActionSupport {
     }
 
     private void changePassword(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String currentPassword = getParameter(request, "current_password");
@@ -265,10 +265,13 @@ public class UserPreference2Action extends ActionSupport {
         if (selectedValue == null) {
             selectedValue = new String();
         }
-        sb.append("<select name=\"" + key + "\">");
+        sb.append("<select name=\"").append(SafeEncode.forHtmlAttribute(key)).append("\">");
         for (LabelValueBean option : options) {
-            String selected = (option.getValue().equals(selectedValue)) ? "selected=\"selected\"" : "";
-            sb.append("<option value=\"" + option.getValue() + "\" " + selected + ">" + option.getLabel() + "</option>\n");
+            String value = option.getValue();
+            String selected = Objects.equals(value, selectedValue) ? "selected=\"selected\"" : "";
+            sb.append("<option value=\"").append(SafeEncode.forHtmlAttribute(value))
+                    .append("\" ").append(selected).append(">")
+                    .append(SafeEncode.forHtmlContent(option.getLabel())).append("</option>\n");
         }
         sb.append("</select>");
         return sb.toString();

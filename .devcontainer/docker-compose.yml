@@ -47,13 +47,15 @@ services:
       dockerfile: Dockerfile
       args:
         DRUGREF_REPO: ${DRUGREF_REPO:-https://github.com/carlos-emr/drugref2026.git}
-        DRUGREF_BRANCH: ${DRUGREF_BRANCH:-master}
+        # Empty: build DrugRef's default branch (see drugref/Dockerfile).
+        DRUGREF_BRANCH: ${DRUGREF_BRANCH:-}
     ports:
       - "8180:8080"
     volumes:
       - ./development/config/shared/volumes/drugref2.properties:/root/drugref2.properties:ro
-      # Override the WAR's restrictive META-INF/context.xml (allow=127.0.0.1 only)
-      # with one that statically permits loopback + RFC1918/CGNAT/link-local/ULA
+      # Replace the WAR's META-INF/context.xml (older DrugRef builds: a valve that
+      # allowed 127.0.0.1 only; builds with the servlet check: no valve)
+      # with one whose valve statically permits loopback + RFC1918/CGNAT/link-local/ULA
       # ranges suitable for container networks. Tomcat's RemoteCIDRValve parses
       # `allow` before system-property substitution, so the list is hardcoded
       # in the descriptor below — edit drugref2.xml directly to tighten or
@@ -74,14 +76,31 @@ services:
       # DRUGREF_CATALINA_OPTS is appended, not substituted, so site-specific tuning (heap, GC)
       # cannot accidentally drop the dialect. The drugref2.xml allow list is NOT configurable
       # through this env var — see the comment on drugref2.xml.
-      CATALINA_OPTS: -Dhibernate.dialect=org.hibernate.dialect.MariaDBDialect ${DRUGREF_CATALINA_OPTS:-}
+      #
+      # DrugRef also checks the caller inside its servlet: loopback, plus
+      # drugref.allowedRemoteAddresses; updateDB/getUpdateStatus need
+      # drugref.adminAllowedRemoteAddresses. CARLOS calls from another container on this bridge
+      # network, so both name the same ranges as the drugref2.xml valve (the admin list keeps
+      # Administration > Update DrugRef working in development). Older DrugRef builds ignore them.
+      CATALINA_OPTS: >-
+        -Dhibernate.dialect=org.hibernate.dialect.MariaDBDialect
+        -Ddrugref.allowedRemoteAddresses=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,169.254.0.0/16,fc00::/7,fe80::/10
+        -Ddrugref.adminAllowedRemoteAddresses=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,169.254.0.0/16,fc00::/7,fe80::/10
+        ${DRUGREF_CATALINA_OPTS:-}
     networks:
       - carlos-network
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://localhost:8080/drugref2/"]
+      # Current XML-RPC servlet accepts POST and answers GET with 405. Older builds also serve GET.
+      # curl prints the status line it received even when the transfer then fails (timeout,
+      # truncated body), so a curl error fails the probe before that status is checked.
+      test:
+        - CMD-SHELL
+        - >-
+          code="$$(curl -sS --max-time 8 -o /dev/null -w '%{http_code}' http://localhost:8080/drugref2/DrugrefService)" || exit 1;
+          case "$$code" in 200|405) exit 0 ;; *) exit 1 ;; esac
       timeout: 10s
       retries: 5
       interval: 30s

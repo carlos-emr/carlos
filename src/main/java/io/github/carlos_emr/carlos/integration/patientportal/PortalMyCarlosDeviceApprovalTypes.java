@@ -70,7 +70,7 @@ final class PortalMyCarlosDeviceApprovalTypes {
     record Scope(String clinicId, String recipientId, String canonicalPublicBase) {
         Scope {
             if (clinicId == null || clinicId.isEmpty() || clinicId.codePointCount(0, clinicId.length()) > 64
-                    || recipientId == null || !recipientId.matches("[\\x00-\\x7f]{1,64}")
+                    || recipientId == null || !PortalMyCarlosDeliveryCodec.RECIPIENT_ID.matcher(recipientId).matches()
                     || canonicalPublicBase == null || canonicalPublicBase.isEmpty()
                     || PortalMyCarlosDeviceApprovalCodec.utf8(canonicalPublicBase).length > 1024) {
                 throw invalid();

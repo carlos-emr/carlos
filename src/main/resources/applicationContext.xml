@@ -118,6 +118,13 @@
 	  not make a deployment without portal configuration fail to start.
 	-->
 	<import resource="classpath:applicationContextPatientPortal.xml" />
+
+	<!--
+	  Ontario ONE ID Identity & Shared ONE Access Provider Gateway integration. Imported explicitly
+	  for the same reason as applicationContextPatientPortal.xml; all beans are lazy-init so BC
+	  deployments and pre-Flyway Ontario installs boot without touching oneid_* tables.
+	-->
+	<import resource="classpath:applicationContextOneId.xml" />
 	<!-- <context:component-scan base-package="io.github.carlos_emr.carlos.commn.dao" /> -->
 	
 	<!-- hibernated DAO -->
@@ -294,6 +301,7 @@
 
 	<bean id="ClientImageManager" class="io.github.carlos_emr.carlos.casemgmt.service.ClientImageManagerImpl" autowire="byName" />
 	<bean id="programManager" class="io.github.carlos_emr.carlos.PMmodule.service.ProgramManagerImpl" autowire="byName">
+		<property name="admissionDao" ref="admissionDaoImpl" />
 		<property name="enabled" value="${pmm.refer.temporaryAdmission.enabled}" />
 	</bean>
 	<bean id="clientManager" class="io.github.carlos_emr.carlos.PMmodule.service.ClientManagerImpl" autowire="byName">
@@ -309,7 +317,6 @@
  	<bean id="demographicManagerT" class="io.github.carlos_emr.carlos.services.DemographicManagerTickler">
 		<property name="demographicDao" ref="demographicDao" />
 	</bean>
-	<bean id="preparedTicklerManagerT" class="io.github.carlos_emr.carlos.wl.prepared.PreparedTicklerManagerImpl" scope="singleton" />
 	<bean id="providerManager" class="io.github.carlos_emr.carlos.PMmodule.service.ProviderManagerImpl" autowire="byName" />
 	<bean id="clientRestrictionManager" class="io.github.carlos_emr.carlos.PMmodule.service.ClientRestrictionManagerImpl" autowire="byName" />
 
@@ -331,9 +338,13 @@
 		<property name="secobjprivilegeDao" ref="secobjprivilegeDao" />
 	</bean>
 
-	<bean id="drilldownQueryHandler" class="io.github.carlos_emr.carlos.dashboard.handler.DrilldownQueryHandler" autowire="byName" />
-	<bean id="indicatorQueryHandler" class="io.github.carlos_emr.carlos.dashboard.handler.IndicatorQueryHandler" autowire="byName" />
-	<bean id="exportQueryHandler" class="io.github.carlos_emr.carlos.dashboard.handler.ExportQueryHandler" autowire="byName" />
+	<!-- Dashboard query handlers keep one request's parameters, query and rows in fields, so each
+	     lookup must get its own instance (#3947): as singletons, two users running an indicator,
+	     drilldown or export at once could see each other's patient rows. Callers fetch them with
+	     SpringUtils.getBean at the start of each request; never inject them into a singleton. -->
+	<bean id="drilldownQueryHandler" class="io.github.carlos_emr.carlos.dashboard.handler.DrilldownQueryHandler" autowire="byName" scope="prototype" />
+	<bean id="indicatorQueryHandler" class="io.github.carlos_emr.carlos.dashboard.handler.IndicatorQueryHandler" autowire="byName" scope="prototype" />
+	<bean id="exportQueryHandler" class="io.github.carlos_emr.carlos.dashboard.handler.ExportQueryHandler" autowire="byName" scope="prototype" />
 		
 	<bean id="extPrintMeasurements" class="io.github.carlos_emr.carlos.casemgmt.service.MeasurementPrint" autowire="byName"/>
 
@@ -436,6 +447,11 @@
 		<task:executor id="taskExecutor" />
 		-->
 		<task:scheduler id="taskScheduler" />
+		<!-- Use the task registrar's private scheduler so a recovery batch cannot delay Oscar jobs. -->
+		<task:scheduled-tasks>
+			<task:scheduled ref="labMeasurementFilingService" method="recoverPendingFilings"
+							initial-delay="10000" fixed-delay="60000" />
+		</task:scheduled-tasks>
 		
 		
 </beans>

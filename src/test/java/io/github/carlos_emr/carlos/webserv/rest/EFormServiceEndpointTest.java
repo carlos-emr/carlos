@@ -70,6 +70,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
     void setUpSecurity() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), any(), any()))
             .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), any()))
+            .thenReturn(true);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(mockLoggedInInfo.getIp()).thenReturn("127.0.0.1");
     }

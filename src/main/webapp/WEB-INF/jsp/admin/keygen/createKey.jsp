@@ -65,7 +65,7 @@
     boolean error = Boolean.TRUE.equals(request.getAttribute("keygenError"));
     String failDisplay = message != null ? "block" : "none";
 %>
-
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>

@@ -20,6 +20,11 @@
  */
 package io.github.carlos_emr.carlos.test.base;
 
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -50,6 +55,12 @@ import org.mockito.MockitoAnnotations;
 
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
+
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.when;
 
 /**
  * Base class for testing CXF JAX-WS SOAP endpoints at the SOAP message level
@@ -146,6 +157,14 @@ public abstract class CarlosSoapTestBase extends CarlosUnitTestBase {
         return serviceAddress;
     }
 
+    /** Registers the persisted metadata lookups for an unfiled document fixture. */
+    protected DocumentDao unfiledDocumentFixtures() {
+        createAndRegisterMock(CtlDocumentDao.class);
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        return createAndRegisterMock(DocumentDao.class);
+    }
+
     /**
      * Sets up the CXF JAX-WS server with local transport before each test.
      */
@@ -160,6 +179,18 @@ public abstract class CarlosSoapTestBase extends CarlosUnitTestBase {
 
         LoggedInInfo.setLoggedInInfoIntoRequest(mockServletRequest, mockLoggedInInfo);
         LoggedInInfo.setLoggedInInfoIntoSession(mockSession, mockLoggedInInfo);
+
+        // Wire-contract fixtures use an authorized caller. Authorization tests can register their own policy.
+        SecurityInfoManager policy = createAndRegisterMock(SecurityInfoManager.class);
+        when(policy.hasPrivilege(same(mockLoggedInInfo), anyString(), anyString(), nullable(String.class)))
+            .thenReturn(true);
+        when(policy.hasPrivilegeOrThrow(same(mockLoggedInInfo), anyString(), anyString(), nullable(String.class)))
+            .thenReturn(true);
+        when(policy.hasPrivilegeReadOnly(same(mockLoggedInInfo), anyString(), anyString(), nullable(String.class)))
+            .thenReturn(true);
+        when(policy.hasPrivilegeReadOnlyOrThrow(same(mockLoggedInInfo), anyString(), anyString(), nullable(String.class)))
+            .thenReturn(true);
+        when(policy.isAllowedAccessToPatientRecord(same(mockLoggedInInfo), anyInt())).thenReturn(true);
 
         JaxWsServerFactoryBean sf = new JaxWsServerFactoryBean();
         sf.setBus(bus);

@@ -44,13 +44,13 @@ class RxRestPrescriptionRollbackIntegrationTest extends CarlosUnitTestBase {
         });
         var observed=mock(DrugDao.class,org.mockito.AdditionalAnswers.delegatesTo(drugs));
         var count=new AtomicInteger();
-        when(observed.addNewDrug(any())).thenAnswer(invocation->{
+        org.mockito.Mockito.doAnswer(invocation->{
             if(count.incrementAndGet()==2) {
                 assertThat(em.createQuery("select count(d) from Drug d where d.demographicId=1007",Long.class).getSingleResult()).isEqualTo(1L);
                 return false;
             }
             return drugs.addNewDrug(invocation.getArgument(0));
-        });
+        }).when(observed).addNewDrug(any());
         var factory=new ProxyFactory(new IsolatedRxManager(observed,headers)); factory.setProxyTargetClass(true);
         factory.addAdvice(new TransactionInterceptor(transactions,new AnnotationTransactionAttributeSource()));
         var manager=(RxManagerImpl)factory.getProxy();

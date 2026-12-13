@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterPdfService.java",
+  "kind": "floor",
+  "floor": {
+    "instructions": 85.88516746411483,
+    "branches": 70.6896551724138,
+    "lines": 81.30841121495327,
+    "sourceBlob": "ffcc9ccbfbb5ebcaf393746c08484b66cc824428"
+  },
+  "evidenceSha256": "91636df8f6c07096b12044e94cd3e4a03355635e172d829cf22df5e7e49b7ecb"
+}

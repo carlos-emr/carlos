@@ -96,6 +96,30 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSurfaceRefusal_whenTheSavedQueryHasAnInvalidColumn() {
+        request.addParameter("patientSet", "1");
+        request.addParameter("prevention", "Flu");
+        request.addParameter("asofDate", "2026-11-01");
+        PreventionReport report = (user, patients, asOf) -> {
+            throw new AssertionError("The report must not run after the saved query is refused");
+        };
+        try (var loaders = org.mockito.Mockito.mockConstruction(RptDemographicQueryLoader.class,
+                     (loader, context) -> when(loader.queryLoader(org.mockito.ArgumentMatchers.any()))
+                             .thenAnswer(call -> call.getArgument(0)));
+             var builders = org.mockito.Mockito.mockConstruction(RptDemographicQueryBuilder.class,
+                     (builder, context) -> when(builder.buildQuery(org.mockito.ArgumentMatchers.eq(loggedInInfo),
+                             org.mockito.ArgumentMatchers.any(RptDemographicReport2Form.class)))
+                             .thenThrow(new IllegalArgumentException("Unknown demographic report column")));
+             MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
+            factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new PreventionReport2Action().execute())
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("Unknown demographic report column");
+        }
+        assertThat(request.getAttribute("returnReport")).isNull();
+    }
+
+    @Test
     @DisplayName("should pass the count of unreadable patients to the page with the report")
     void shouldPublishUnreadableCount_whenTheReportCouldNotReadSomePatients() {
         request.addParameter("patientSet", "1");

@@ -31,6 +31,8 @@
 
 package io.github.carlos_emr.carlos.lab.ca.on.CML.Upload;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.SQLException;
 
 import org.apache.struts2.ActionSupport;
@@ -94,7 +96,7 @@ public class LabUpload2Action extends ActionSupport implements UploadedFilesAwar
         }
 
         //Checks to verify key is matched and file should be saved locally.
-        if (key != null && keyToMatch != null && keyToMatch.equals(key)) {
+        if (uploadKeyMatches(key, keyToMatch)) {
 
             try {
                 // Validate the uploaded file using PathValidationUtils
@@ -308,4 +310,18 @@ public class LabUpload2Action extends ActionSupport implements UploadedFilesAwar
         this.importFile = importFile;
     }
 
+
+    /**
+     * Whether the posted key equals the configured {@code CML_UPLOAD_KEY}. The comparison
+     * takes the same time wherever the first difference is, so the key cannot be learned a byte at
+     * a time from response timing; a blank configured key matches nothing, so leaving the
+     * property empty disables the upload instead of accepting an empty key.
+     */
+    static boolean uploadKeyMatches(String key, String keyToMatch) {
+        if (key == null || keyToMatch == null || keyToMatch.isBlank()) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                key.getBytes(StandardCharsets.UTF_8), keyToMatch.getBytes(StandardCharsets.UTF_8));
+    }
 }

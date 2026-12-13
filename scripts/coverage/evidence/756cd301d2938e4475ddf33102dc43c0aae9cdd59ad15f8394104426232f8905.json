@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "63406a283556206c84f06afccda445cb51cdbeb7",
+  "comparisonSha256": "a9546403963a4d9144c1d4393536f5a27ef9d662a234abed631b206b41ffa272",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/ui/servlet/ContentRenderingServlet.java": {
+      "lines": 97.36842105263158,
+      "instructions": 96.3768115942029,
+      "branches": 85.0,
+      "sourceBlob": "48e13629d1dd0a3df0f64ed3dd33281bd86b8bb8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/LoggedInInfo.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "01c07a0a1af64f6336a6d50be9271e8a411de91b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8c5c5901d4b2adcdc959e24ac27005a9a63ade43"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthRequestParser.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.9090909090909,
+      "sourceBlob": "db61606b881ba290837f17cf4b50e95c087571a4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/AuthenticationInInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "36094724ed13e07aac8c1c6bee1d78d807d9e284"
+    }
+  },
+  "baselineCommit": "0385951f20a149cd5a48f5b0267e0c655140c7e5",
+  "baselineSourceTree": "63406a283556206c84f06afccda445cb51cdbeb7",
+  "baselineTestSourceTree": "97b0ade39c94a42d2d1084dd2f1f753284f25054",
+  "baselineReportSha256": "680035308633b715367c3f1c3f7518a032ef6b5d013da5d80f59fa918a3ee3df",
+  "baselineLane": "focused: SonarCloud new-code fixes",
+  "baselineTestCounts": {
+    "tests": 135,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "dc767f1ee0a9fcb4b2ffd15c7dc09b597699e69bc44ec7d44cc4949ccc1ec937",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.ui.servlet.ContentRenderingServletUnitTest",
+    "io.github.carlos_emr.carlos.utility.LoggedInInfoSessionLookupUnitTest",
+    "io.github.carlos_emr.carlos.utility.LoggedInInfoToStringUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SpringWsBusLimitsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuth1ThreeLeggedFlowUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuth1ParamParserUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorAuditLoggingUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFailureAuditBudgetUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFaultResponseUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorScopeEnforcementUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.AbstractServiceImplLoggedInInfoEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.AuthenticationInInterceptorUnitTest"
+  ],
+  "baselineExecutionDataSha256": "d54a9915ad3714dca637e96dc8289fb60769232cf2aba9f907f97751b891ec89",
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/ui/servlet/ContentRenderingServlet.java": {
+      "coveredLines": 37,
+      "missedLines": 1,
+      "coveredInstructions": 133,
+      "missedInstructions": 5,
+      "coveredBranches": 17,
+      "missedBranches": 3
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/LoggedInInfo.java": {
+      "coveredLines": 4,
+      "missedLines": 0,
+      "coveredInstructions": 28,
+      "missedInstructions": 0,
+      "coveredBranches": 6,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java": {
+      "coveredLines": 20,
+      "missedLines": 0,
+      "coveredInstructions": 93,
+      "missedInstructions": 0,
+      "coveredBranches": 8,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthRequestParser.java": {
+      "coveredLines": 21,
+      "missedLines": 0,
+      "coveredInstructions": 109,
+      "missedInstructions": 0,
+      "coveredBranches": 20,
+      "missedBranches": 2
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/AuthenticationInInterceptor.java": {
+      "coveredLines": 28,
+      "missedLines": 0,
+      "coveredInstructions": 98,
+      "missedInstructions": 0,
+      "coveredBranches": 12,
+      "missedBranches": 0
+    }
+  },
+  "baselineRun": {
+    "kind": "focused",
+    "pullRequest": 6509,
+    "pullRequestHeadBeforeMeasurement": "9453c2ad83f1344d531e2fd4aa2f1a998f01b954",
+    "date": "2026-12-04",
+    "jdk": "Eclipse Temurin OpenJDK 25.0.5.1+2",
+    "maven": "Apache Maven 3.9.11, offline",
+    "surefire": "maven-surefire-plugin 3.5.6, forkCount=1, reuseForks=true",
+    "jacoco": "jacoco-maven-plugin 0.8.16 prepare-agent and report goals",
+    "os": "Ubuntu 24.04.5 LTS",
+    "command": "mvn -o -B jacoco:prepare-agent surefire:test -Djacoco.destFile=<run>/jacoco.exec -Dtest.forkCount=1 -Dtest.jvmArgs=-Xmx1g -Dsurefire.failIfNoSpecifiedTests=false -Dtest.reportsDirectory=<run>/surefire -Dtest=<baselineSelectedTestClasses>; then mvn -o -B jacoco:report -Djacoco.dataFile=<run>/jacoco.exec",
+    "selection": "Every test class under src/test/java whose source names ContentRenderingServlet, OAuthInterceptor, OAuthRequestParser or AuthenticationInInterceptor by simple name, except the helper CarlosRestTestBase, which is not a test class; LoggedInInfo (named by over 900 test classes) is represented only by LoggedInInfoSessionLookupUnitTest and LoggedInInfoToStringUnitTest, as in its previous record.",
+    "scope": "Only the five Java sources changed to clear the SonarCloud findings on the pull request's new code: the OAuth Authorization header split, the content servlet's error statuses, the null-request session lookup and two final audit budgets. This is not the release-lane union and does not qualify release coverage; retained higher floors stay in force."
+  },
+  "productionClasses": {
+    "count": 8557,
+    "manifestSha256": "ccc337bad86a6306640cebef48be2e72c0ab8095ab250220cd2438736fd44f62",
+    "manifestFormat": "SHA-256 of sorted compact UTF-8 JSON mapping class paths under target/classes to byte SHA-256, followed by LF; identical before and after the run."
+  }
+}

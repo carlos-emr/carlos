@@ -1,0 +1,50 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "6ba7098122519e199466e39b72052c8427a4c26c",
+  "baselineLane": "Java 25 consultation, prescribing, lab routing and CDS regressions, including December referrals, month-end deadlines, selected favourites and the clinical prose rules. All 3530 cases across 59 suites passed. Measured class files match an independent compilation. Existing numerical targets are retained.",
+  "baselineReportSha256": "fbb9f64e221a4ca479adb146ac5386169c37b2f2edb389e389ddc9cdfb8d89f4",
+  "baselineSourceTree": "f13c01916edaa794c64b9cd891bdf11cd3fa663f",
+  "baselineTestSourceTree": "cd125661c0aa74091b75d795c3b5b599febe7d5c",
+  "comparisonSha256": "954e63513b5aaeda5951d5526d3c1c999e6a65f3d7a241020f05bdf68865df63",
+  "exclusions": {},
+  "executionDataSha256": "8153f13ade36437810dc02b2c228260ee21d019d332522024c71ffee468700cc",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationManagerImpl.java": {
+      "branches": 100.0,
+      "instructions": 97.22222222222223,
+      "lines": 92.85714285714286,
+      "sourceBlob": "eefb0cc278ecc3f24699bbf25d7998565e710f18"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationManagerImpl.java": {
+      "previousEvidenceSha256": "357ba036e880387690350a01b687da38be49c3bc709c0a6c04852b85fdce2d1a",
+      "previousSourceBlob": "bb309811c7e5922439da9fe6e0680977ea92ae96",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 96.0,
+        "lines": 90.47619047619048
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "f13c01916edaa794c64b9cd891bdf11cd3fa663f",
+  "verificationInputs": [
+    {
+      "name": "Consultation due dates across a year boundary, prescribing, lab routing, medication histories and CDS exchange",
+      "selectedProductionClassCount": 1,
+      "selectedProductionClassSetSha256": "92b54408f9087fbe43a1c48540c358ce5de8171e6c5395d2df095534ff4b6953",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 3530
+      },
+      "surefireReportSetSha256": "03f4ecd9b07ebabcee97e695cd4c0c19195145c0a24caea7ba46fbf709b8fdb9",
+      "surefireXmlFiles": 59
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

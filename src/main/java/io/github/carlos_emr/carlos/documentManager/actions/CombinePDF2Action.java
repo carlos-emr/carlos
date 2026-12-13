@@ -405,7 +405,7 @@ public class CombinePDF2Action extends ActionSupport {
                 SpringUtils.getBean(OutboundEmailArchiveDao.class));
     }
 
-    CombinePDF2Action(
+    public CombinePDF2Action(
             SecurityInfoManager securityInfoManager,
             CtlDocumentDao ctlDocumentDao,
             DocumentDao documentDao,

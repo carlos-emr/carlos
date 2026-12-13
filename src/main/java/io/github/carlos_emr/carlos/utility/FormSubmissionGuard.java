@@ -105,7 +105,13 @@ public final class FormSubmissionGuard {
         /** Appointment Settings location creation. */
         APPOINTMENT_LOCATION_ADD,
         /** Messenger compose submission. */
-        MESSENGER_SEND
+        MESSENGER_SEND,
+        /** Ontario ONE ID explicit account-link confirmation submission. */
+        ONEID_LINK_CONFIRM,
+        /** New patient medication-history form, shared by Save and first Print. */
+        BPMH_REVIEW,
+        /** Indicator Dashboard Manager create form. */
+        DASHBOARD_CREATE
     }
 
     private enum State { ISSUED, SAVING, SAVED }

@@ -12,21 +12,35 @@
  */
 package io.github.carlos_emr.carlos.flowsheet;
 
+import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
+import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
+import java.io.StringReader;
 import java.util.Collections;
+import java.util.Map;
+import java.util.stream.Stream;
 
 import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -59,14 +73,190 @@ class Flowsheet2ActionIntegrationTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(FlowSheetUserCreatedDao.class, mockFlowSheetUserCreatedDao);
         replaceSpringUtilsBean(ValidationsDao.class, mockValidationsDao);
         mockRequest.setMethod("POST");
+        denyPrivilege("_admin", "r");
+        denyPrivilege("_admin", "w");
+        allowPrivilege("_admin.flowsheet", "r");
+        allowPrivilege("_admin.flowsheet", "w");
+    }
+
+    static Stream<String> writes() {
+        return Flowsheet2Action.MUTATING_METHODS.stream().sorted();
+    }
+
+    @ParameterizedTest
+    @MethodSource("writes")
+    void shouldDenyWrite_whenOnlyReadPrivilegeIsGranted(String method) {
+        denyPrivilege("_admin.flowsheet", "w");
+        addRequestParameter("method", method);
+
+        assertThatThrownBy(() -> executeAction(new Flowsheet2Action()))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin or _admin.flowsheet)");
+        verifyNoInteractions(mockFlowSheetUserCreatedDao);
     }
 
     @Test
+    void shouldPersistExactMessage_whenAdminSavesAWarning() throws Exception {
+        var flowsheet = new FlowSheetUserCreated();
+        flowsheet.setXmlContent("""
+                <flowsheet xmlns="flowsheets.oscarehr.org" name="synthetic">
+                  <header display_name="General"><item measurement_type="WT"/></header>
+                </flowsheet>
+                """);
+        when(mockFlowSheetUserCreatedDao.find(1)).thenReturn(flowsheet);
+        String message = "Patient's weight: \"review\" — C:\\clinical";
+        addRequestParameters(Map.of("method", "saveFlowsheetItemWarning", "flowsheetId", "1", "measurementType", "WT",
+                "strength", "warning", "condition", "monthrange", "value", "3 - 6", "message", message));
+
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(200);
+        verify(mockFlowSheetUserCreatedDao).merge(flowsheet);
+        var root = XmlUtils.createSecureSAXBuilder().build(new StringReader(flowsheet.getXmlContent())).getRootElement();
+        var namespace = root.getNamespace();
+        assertThat(root.getChild("header", namespace).getChild("item", namespace)
+                .getChild("rules", namespace).getChild("recommendation", namespace).getAttributeValue("message"))
+                .isEqualTo(message);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"isMale", "isFemale"})
+    void shouldExtendTheExistingTarget_whenAnAdminAddsAConditionWithoutAValue(String type) throws Exception {
+        var flowsheet = new FlowSheetUserCreated();
+        flowsheet.setXmlContent("""
+                <flowsheet xmlns="flowsheets.oscarehr.org" name="synthetic">
+                  <header display_name="General">
+                    <item measurement_type="WT">
+                      <ruleset><rule indicationColor="HIGH"><condition type="getDataAsDouble" value="&gt;75"/></rule></ruleset>
+                    </item>
+                  </header>
+                </flowsheet>
+                """);
+        when(mockFlowSheetUserCreatedDao.find(1)).thenReturn(flowsheet);
+        addRequestParameters(Map.of("method", "saveFlowsheetItemTarget", "flowsheetId", "1", "measurementType", "WT",
+                "indicator", "HIGH", "type", type, "value", ""));
+
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(200);
+        verify(mockFlowSheetUserCreatedDao).merge(flowsheet);
+        var root = XmlUtils.createSecureSAXBuilder().build(new StringReader(flowsheet.getXmlContent())).getRootElement();
+        var namespace = root.getNamespace();
+        var targets = root.getChild("header", namespace).getChild("item", namespace)
+                .getChild("ruleset", namespace).getChildren("rule", namespace);
+        assertThat(targets).hasSize(1);
+        var reloaded = new TargetColour(targets.getFirst());
+        assertThat(reloaded.getIndicationColor()).isEqualTo("HIGH");
+        assertThat(reloaded.getTargetConditions()).satisfiesExactly(
+                threshold -> {
+                    assertThat(threshold.getType()).isEqualTo("getDataAsDouble");
+                    assertThat(threshold.getValue()).isEqualTo(">75");
+                },
+                condition -> {
+                    assertThat(condition.getType()).isEqualTo(type);
+                    assertThat(condition.getValue()).isNull();
+                });
+    }
+
+    @Test
+    void shouldRejectANumericTargetWithoutAThreshold() throws Exception {
+        addRequestParameters(Map.of("method", "saveFlowsheetItemTarget", "flowsheetId", "1", "measurementType", "WT",
+                "indicator", "HIGH", "type", "getDataAsDouble", "value", ""));
+
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockResponse.getContentType()).isEqualTo(JSON_CONTENT_TYPE);
+        assertThat(mockResponse.getContentAsString()).contains("Invalid rule definition");
+        verifyNoInteractions(mockFlowSheetUserCreatedDao);
+    }
+
+    @Test
+    void shouldDenyRead_whenOnlyDemographicPrivilegeIsGranted() {
+        denyPrivilege("_admin.flowsheet", "r");
+        mockRequest.setMethod("GET");
+        addRequestParameter("method", "list");
+
+        assertThatThrownBy(() -> executeAction(new Flowsheet2Action()))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(mockFlowSheetUserCreatedDao);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"saveFlowsheetItemWarning", "saveFlowsheetItemTarget"})
+    void shouldRefuseInvalidRule_beforeLoadingTheStoredDefinition(String method) throws Exception {
+        addRequestParameters(Map.of("method", method, "flowsheetId", "1", "measurementType", "WT",
+                "strength", "warning", "condition", "monthrange", "value", "invalid range",
+                "type", "unknown", "indicator", "HIGH"));
+
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockResponse.getContentAsString()).contains("Invalid rule definition");
+        verifyNoInteractions(mockFlowSheetUserCreatedDao);
+    }
+
+    static Stream<Arguments> staleEditorDefinitions() {
+        return Stream.of(
+                Arguments.of(false, null, 404, "Flowsheet not found"),
+                Arguments.of(true, null, 400, "Unable to read flowsheet definition"),
+                Arguments.of(true, "<preferences/>", 400, "Unable to read flowsheet definition"),
+                Arguments.of(true, "<flowsheet><header><item measurement_type=\"HT\"/></header></flowsheet>",
+                        404, "Flowsheet item not found"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("staleEditorDefinitions")
+    void shouldReportAStaleSave_whenTheStoredFlowsheetOrItemIsUnavailable(
+            boolean recordPresent, String definition, int status, String error) throws Exception {
+        FlowSheetUserCreated stored = null;
+        if (recordPresent) {
+            stored = new FlowSheetUserCreated();
+            stored.setXmlContent(definition);
+        }
+        when(mockFlowSheetUserCreatedDao.find(1)).thenReturn(stored);
+        addRequestParameters(Map.of("method", "saveFlowsheetItemWarning", "flowsheetId", "1",
+                "measurementType", "WT", "strength", "warning", "condition", "monthrange",
+                "value", "3 - 6", "message", "Review weight at the next visit"));
+
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+
+        assertThat(mockResponse.getStatus()).isEqualTo(status);
+        assertThat(mockResponse.getContentType()).isEqualTo(JSON_CONTENT_TYPE);
+        assertThat(mockResponse.getContentAsString()).contains(error);
+        verify(mockFlowSheetUserCreatedDao).find(1);
+        verifyNoMoreInteractions(mockFlowSheetUserCreatedDao);
+        if (stored != null) {
+            assertThat(stored.getXmlContent()).isEqualTo(definition);
+        }
+    }
+
+    @Test
+    void shouldLeaveTheTargetUnchanged_whenTheMeasurementSelectionIsMissing() throws Exception {
+        String definition = "<flowsheet><header><item measurement_type=\"WT\"/></header></flowsheet>";
+        var stored = new FlowSheetUserCreated();
+        stored.setXmlContent(definition);
+        when(mockFlowSheetUserCreatedDao.find(1)).thenReturn(stored);
+        addRequestParameters(Map.of("method", "saveFlowsheetItemTarget", "flowsheetId", "1",
+                "indicator", "HIGH", "type", "isFemale", "value", ""));
+
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+
+        assertThat(mockResponse.getStatus()).isEqualTo(404);
+        assertThat(mockResponse.getContentType()).isEqualTo(JSON_CONTENT_TYPE);
+        assertThat(mockResponse.getContentAsString()).contains("Flowsheet item not found");
+        verify(mockFlowSheetUserCreatedDao).find(1);
+        verifyNoMoreInteractions(mockFlowSheetUserCreatedDao);
+        assertThat(stored.getXmlContent()).isEqualTo(definition);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     @DisplayName("should return NONE after writing JSON when listing flowsheets")
-    void shouldReturnNone_whenListWritesJsonResponse() throws Exception {
+    void shouldReturnNone_whenListWritesJsonResponse(boolean selectListExplicitly) throws Exception {
         when(mockFlowSheetUserCreatedDao.getAllUserCreatedFlowSheets())
                 .thenReturn(Collections.emptyList());
-        addRequestParameter("method", "list");
+        mockRequest.setMethod("GET");
+        if (selectListExplicitly) {
+            addRequestParameter("method", "list");
+        }
 
         String result = executeAction(new Flowsheet2Action());
 

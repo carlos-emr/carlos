@@ -94,6 +94,11 @@ abstract class MessageBannerAction extends ActionSupport {
         if ("edit".equals(mtd)) {
             return edit();
         } else if ("save".equals(mtd)) {
+            if (!"POST".equals(request.getMethod())) {
+                response.setHeader("Allow", "POST");
+                response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+                return NONE;
+            }
             return save();
         }
         return list();

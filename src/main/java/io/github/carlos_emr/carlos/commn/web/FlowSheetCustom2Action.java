@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.commn.web;
 
 import org.apache.logging.log4j.Logger;
 import org.jdom2.Element;
+import org.apache.commons.lang3.StringUtils;
 import org.jdom2.output.Format;
 import org.jdom2.output.XMLOutputter;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
@@ -47,6 +48,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.FlowsheetRuleValidator;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RecommendationCondition;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
@@ -133,6 +136,14 @@ public class FlowSheetCustom2Action extends ActionSupport {
         }
 
         return new ScopeContext(flowsheet, measurement, demographicNo, scope, providerNo);
+    }
+
+    private String invalidRule(String flowsheet, String demographicNo, InvalidRuleDefinitionException failure) {
+        logger.warn("Rejected flowsheet customization rule for {}: {}", LogSafe.sanitize(flowsheet),
+                LogSafe.sanitize(failure.getMessage()));
+        request.setAttribute("errorMessage", "Invalid rule definition.");
+        setResponseAttributes(flowsheet, demographicNo);
+        return ERROR;
     }
 
     /**
@@ -262,7 +273,11 @@ public class FlowSheetCustom2Action extends ActionSupport {
         }
 
         MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
-        MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(flowsheet);
+        MeasurementFlowSheet mFlowsheet = flowsheet == null ? null : templateConfig.getFlowSheet(flowsheet);
+        if (mFlowsheet == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND, "Flowsheet template not found.");
+            return NONE;
+        }
 
         if (request.getParameter("measurement") != null) {
 
@@ -305,6 +320,13 @@ public class FlowSheetCustom2Action extends ActionSupport {
 
             if (h.get("measurement_type") != null) {
                 String measurementType = h.get("measurement_type");
+                try {
+                    for (Recommendation recommendation : ds) {
+                        FlowsheetRuleValidator.validate(recommendation, measurementType);
+                    }
+                } catch (InvalidRuleDefinitionException e) {
+                    return invalidRule(flowsheet, demographicNo, e);
+                }
                 String providerNo = "clinic".equals(scope) ? "" : loggedInInfo.getLoggedInProviderNo();
 
                 // Check for blocking customization from higher level
@@ -356,6 +378,11 @@ public class FlowSheetCustom2Action extends ActionSupport {
 
         LoggedInInfo loggedInInfo = validateCustomizationPermissions(scope, demographicNo);
 
+        if (flowsheet == null || templateConfig.getFlowSheet(flowsheet) == null) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+
         logger.debug("Updating flowsheet customization for demographic-scoped request");
 
         if (request.getParameter("updater") != null) {
@@ -400,7 +427,9 @@ public class FlowSheetCustom2Action extends ActionSupport {
                                 cond.setType(type);
                                 cond.setParam(param);
                                 cond.setValue(value);
-                                if (value != null && !value.trim().equals("")) {
+                                boolean emptyEditorRow = StringUtils.isBlank(value) && StringUtils.isBlank(param)
+                                        && ("monthrange".equals(type) || "lastValueAsInt".equals(type));
+                                if (!emptyEditorRow) {
                                     conds.add(cond);
                                 }
                             }
@@ -431,9 +460,10 @@ public class FlowSheetCustom2Action extends ActionSupport {
                                 cond.setType(type);
                                 cond.setParam(param);
                                 cond.setValue(value);
-                                if (value != null && !value.trim().equals("")) {
-                                    conds.add(cond);
+                                if ((value == null || value.isBlank()) && ("isMale".equals(type) || "isFemale".equals(type))) {
+                                    cond.setValue(null);
                                 }
+                                conds.add(cond);
                             }
                         } else {
                             go = false;
@@ -445,6 +475,16 @@ public class FlowSheetCustom2Action extends ActionSupport {
                         targets.add(tcolour);
                     }
                 }
+            }
+            try {
+                for (TargetColour target : targets) {
+                    FlowsheetRuleValidator.validate(target);
+                }
+                for (Recommendation recommendation : recommendations) {
+                    FlowsheetRuleValidator.validate(recommendation, item.getItemName());
+                }
+            } catch (InvalidRuleDefinitionException e) {
+                return invalidRule(flowsheet, demographicNo, e);
             }
             item.setTargetColour(targets);
             item.setRecommendations(recommendations);
@@ -477,6 +517,11 @@ public class FlowSheetCustom2Action extends ActionSupport {
         logger.debug("IN HIDE");
         ScopeContext ctx = parseScopeContext();
         LoggedInInfo loggedInInfo = validateCustomizationPermissions(ctx.scope, ctx.demographicNo);
+
+        if (ctx.flowsheet == null || MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(ctx.flowsheet) == null) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
 
         // Check for blocking customization from higher level
         CascadeCheckResult cascadeResult = flowSheetCustomizationService.checkCascadingBlocked(

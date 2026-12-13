@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditAddress2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.33333333333333,
+    "instructions": 97.29729729729729,
+    "branches": 91.66666666666667,
+    "sourceBlob": "4b4bd3cddf486cd9b59a9ec8d1bf20b2bea9757f"
+  },
+  "evidenceSha256": "4af3515372e1f6db7aeae9c428326087af12b13867d827d5d311c0faa741ecbc"
+}

@@ -35,11 +35,9 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -52,23 +50,26 @@ public class ProviderRxInteractionWarningLevel2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
+    private UserPropertyDAO propertyDao = SpringUtils.getBean(UserPropertyDAO.class);
 
-    private static final Logger logger = MiscUtils.getLogger();
+    @Override
+    public String execute() throws IOException {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
 
-    private UserPropertyDAO propertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-
-    public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
         }
 
-        return update();
-    }
-
-    public String update() {
         String value = request.getParameter("value");
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (value == null || !value.matches("[0-4]")) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         UserProperty prop = propertyDao.getProp(providerNo, "rxInteractionWarningLevel");
         if (prop == null) {
@@ -79,12 +80,8 @@ public class ProviderRxInteractionWarningLevel2Action extends ActionSupport {
         prop.setValue(value);
         propertyDao.saveProp(prop);
 
-
-        try {
-            response.getWriter().println("ok");
-        } catch (IOException e) {
-            logger.error("error", e);
-        }
-        return null;
+        response.setContentType("text/plain;charset=UTF-8");
+        response.getWriter().println("ok");
+        return NONE;
     }
 }

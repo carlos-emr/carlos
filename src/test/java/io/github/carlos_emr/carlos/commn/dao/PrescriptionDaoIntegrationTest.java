@@ -136,6 +136,8 @@ public class PrescriptionDaoIntegrationTest extends CarlosTestBase {
             List<Prescription> results = prescriptionDao.findByUpdateDate(cal.getTime(), 99);
             assertThat(results).hasSize(1);
             assertThat(results.get(0).getDemographicId()).isEqualTo(DEMO_NO);
+            assertThat(prescriptionDao.findByUpdateDateAndId(cal.getTime(), Integer.MAX_VALUE, 99))
+                    .containsExactlyElementsOf(results);
         }
 
         @Test

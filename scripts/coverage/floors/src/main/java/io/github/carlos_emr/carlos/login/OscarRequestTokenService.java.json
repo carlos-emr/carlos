@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/login/OscarRequestTokenService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 92.85714285714286,
+    "branches": 62.5,
+    "sourceBlob": "4bfb2e2ef188579fe9f6c4c7e877e4463c22a2e4"
+  },
+  "evidenceSha256": "3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae"
+}

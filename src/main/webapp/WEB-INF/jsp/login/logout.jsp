@@ -52,29 +52,46 @@
 
 --%>
 <%@ page session="false" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
 <html><head>
+    <title><fmt:message key="logoutBroadcast.loggedOut"/></title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 <style>
-body{margin:0;display:flex;align-items:center;justify-content:center;
-height:100vh;font-family:sans-serif;font-size:1.5em;color:#333;background:#fff;}
+body{margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+height:100vh;font-family:sans-serif;font-size:1.25em;color:#333;background:#fff;gap:12px;}
+.logout-note{font-size:0.8em;color:#555;max-width:34rem;text-align:center;}
+.logout-btn{padding:8px 16px;font-size:0.9em;cursor:pointer;}
 </style>
 </head><body>
-<span><fmt:message key="logoutBroadcast.loggedOut"/></span>
-<%-- Hidden form used by JavaScript to POST to /logout.
-     A GET redirect (window.location.href or meta refresh) cannot be used because
-     Logout2Action.execute() rejects non-POST requests with 405. --%>
-<form id="logoutForm" action="${pageContext.request.contextPath}/logout" method="post" style="display:none"></form>
-<script>
-(function(){
-    try { var bc = new BroadcastChannel('carlos_logout'); bc.postMessage('logout'); bc.close(); } catch(e) {}
-    try { localStorage.setItem('carlos_logout_signal', '' + Date.now()); } catch(e) {}
-    try { localStorage.removeItem('carlos_logout_signal'); } catch(e) {}
-    // POST to /logout rather than a GET redirect: Logout2Action is a mutating action
-    // (session invalidation, cookie deletion) and only accepts POST.
-    setTimeout(function(){ document.getElementById('logoutForm').submit(); }, 500);
-})();
-</script>
+<c:choose>
+    <c:when test="${logoutCompleted eq true}">
+        <span role="status"><fmt:message key="logoutBroadcast.loggedOut"/></span>
+        <c:if test="${oneIdBrokerLogoutDeferred eq true}">
+            <p class="logout-note"><fmt:message key="oneid.logout.deferredBrokerNotice"/></p>
+        </c:if>
+        <p class="logout-note"><a href="${pageContext.request.contextPath}/index"><fmt:message key="oneid.logout.returnToLogin"/></a></p>
+    </c:when>
+    <c:otherwise>
+        <span role="status"><fmt:message key="oneid.logout.signingOut"/></span>
+        <%-- POST to /logout rather than a GET redirect: Logout2Action is a mutating action
+             (session invalidation, cookie deletion) and only accepts POST. Visible noscript
+             button guarantees keyboard/non-JS completion without claiming logout prematurely. --%>
+        <form id="logoutForm" action="${pageContext.request.contextPath}/logout" method="post">
+            <noscript>
+                <button type="submit" class="logout-btn"><fmt:message key="oneid.logout.completeButton"/></button>
+            </noscript>
+        </form>
+        <script>
+        (function(){
+            try { var bc = new BroadcastChannel('carlos_logout'); bc.postMessage('logout'); bc.close(); } catch(e) {}
+            try { localStorage.setItem('carlos_logout_signal', '' + Date.now()); } catch(e) {}
+            try { localStorage.removeItem('carlos_logout_signal'); } catch(e) {}
+            setTimeout(function(){ document.getElementById('logoutForm').submit(); }, 500);
+        })();
+        </script>
+    </c:otherwise>
+</c:choose>
 </body></html>

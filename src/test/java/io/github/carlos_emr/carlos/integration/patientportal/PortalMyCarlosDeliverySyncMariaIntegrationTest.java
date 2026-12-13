@@ -92,9 +92,10 @@ class PortalMyCarlosDeliverySyncMariaIntegrationTest {
         }
     }
 
-    // Events about something CARLOS has no record of (no binding for the recipient, and no accepted device
-    // or outbox copy they name) are passed over once older than UNKNOWN_SETTLED_SECONDS; anything CARLOS
-    // knows keeps every check above. The always-running counterpart is PortalMyCarlosDeliverySyncSkipUnitTest.
+    // Events about something CARLOS has no record of (a device it never accepted, or a delivery with no
+    // binding for its recipient and no outbox copy) are passed over once older than UNKNOWN_SETTLED_SECONDS;
+    // anything CARLOS knows keeps every check above. The always-running counterpart is
+    // PortalMyCarlosDeliverySyncSkipUnitTest.
     @Test void shouldPassOverSettledUnknownEvents_beforeCollectingTheKnownOne() throws Exception {
         var h = harness();
         var p = pair();

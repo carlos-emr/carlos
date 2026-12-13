@@ -60,7 +60,8 @@ public class LoginWs extends AbstractWs {
     private ProviderDao providerDao = null;
 
     /**
-     * @throws NotAuthorisedException if password is incorrect
+     * @throws NotAuthorisedException if the password is incorrect or the account may not sign in
+     *                                over SOAP (see {@link WsUtils#checkAuthenticationAndSetLoggedInInfo})
      * @deprecated 2015-01-28
      * <p>
      * Returns LoginResultTransfer on valid login, will be provided with a sec token too.
@@ -74,7 +75,7 @@ public class LoginWs extends AbstractWs {
 
         if (securities.size() > 0) security = securities.get(0);
 
-        if (WsUtils.checkAuthenticationAndSetLoggedInInfo(getHttpServletRequest(), security, password)) {
+        if (WsUtils.checkAuthenticationAndSetLoggedInInfo(getHttpServletRequest(), userName, security, password)) {
             LoginResultTransfer result = new LoginResultTransfer();
             result.setSecurityId(security.getSecurityNo());
 
@@ -90,7 +91,8 @@ public class LoginWs extends AbstractWs {
     /**
      * @param password can be the users password or a valid token
      * @return LoginResultTransfer2 on valid login, will be provided with a sec token too.
-     * @throws NotAuthorisedException if password is incorrect
+     * @throws NotAuthorisedException if the password is incorrect or the account may not sign in
+     *                                over SOAP (see {@link WsUtils#checkAuthenticationAndSetLoggedInInfo})
      */
     public LoginResultTransfer2 login2(String userName, String password) throws NotAuthorisedException {
         logger.info("SOAP login attempt");
@@ -100,7 +102,7 @@ public class LoginWs extends AbstractWs {
 
         if (securities.size() > 0) security = securities.get(0);
 
-        if (WsUtils.checkAuthenticationAndSetLoggedInInfo(getHttpServletRequest(), security, password)) {
+        if (WsUtils.checkAuthenticationAndSetLoggedInInfo(getHttpServletRequest(), userName, security, password)) {
             LoginResultTransfer2 result = new LoginResultTransfer2();
             result.setSecurityId(security.getSecurityNo());
 

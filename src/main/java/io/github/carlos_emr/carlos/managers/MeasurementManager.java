@@ -106,6 +106,10 @@ public interface MeasurementManager {
     public List<Measurement> getCreatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateExclusive,
                                                  int itemsToReturn);
 
+    /** Reads the next visible SOAP sync page, including any tie at its final timestamp. */
+    List<Measurement> getCreatedAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Measurement>, List<Measurement>> visible);
+
     /**
      * Retrieves a single measurement by ID with proper security authorization.
      * 

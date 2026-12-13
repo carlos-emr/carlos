@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.email.core.EmailConfigSecrets;
+import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -71,13 +72,18 @@ import java.util.StringJoiner;
  *       page; until then it is absent and counts as empty.</li>
  *   <li>{@code security.mfaSecret} ({@code MfaManagerImpl}).</li>
  *   <li>{@code DigitalSignature.signatureImage} ({@code DigitalSignatureManagerImpl}).</li>
+ *   <li>{@code oneid_*} {@code {ONEID1}} encrypted columns ({@code oneid_profile_config},
+ *       {@code oneid_auth_attempt}, {@code oneid_browser_grant}, {@code oneid_token_cleanup_queue},
+ *       and {@code oneid_notification_outbox}). Absent on BC and pre-migration Ontario schemas,
+ *       where they count cleanly as empty.</li>
  * </ul>
  *
  * <p>String values must pass
  * {@link EncryptionUtils#isWellFormedCiphertext(String)} (the {@code {ENC}} marker plus Base64 of at
- * least an IV and a GCM tag). Signature images carry no marker, and their random IV can start
- * with any image magic bytes. Every signature long enough to be ciphertext is therefore counted
- * conservatively, including legacy plaintext images: without the key they cannot be safely
+ * least an IV and a GCM tag) or {@link OneIdEnvelopeCipher#isWellFormedCiphertext(String)} (the
+ * {@code {ONEID1}} marker and binary v1 header). Signature images carry no marker, and their random
+ * IV can start with any image magic bytes. Every signature long enough to be ciphertext is therefore
+ * counted conservatively, including legacy plaintext images: without the key they cannot be safely
  * distinguished. Only byte lengths are fetched; image contents are not loaded or decoded.</p>
  *
  * <p>A table or column that this schema does not have (an empty schema before Flyway runs, an older
@@ -117,7 +123,9 @@ final class EncryptedDataCountLoader {
         MFA_SECRETS("users with an MFA secret",
                 "reset MFA for each of those users, who cannot log in until it is reset"),
         DIGITAL_SIGNATURES("stored digital signature images",
-                "signature images encrypted with the old key cannot be recovered; legacy plaintext images are unaffected");
+                "signature images encrypted with the old key cannot be recovered; legacy plaintext images are unaffected"),
+        ONEID_CREDENTIALS("Ontario ONE ID encrypted records",
+                "restore the ONE ID keyring or re-enter encrypted ONE ID and gateway secrets in Administration > ONE ID");
 
         private final String label;
         private final String remedy;
@@ -216,12 +224,16 @@ final class EncryptedDataCountLoader {
     /** LIKE pattern for a value that starts with the {@code {ENC}} marker. */
     private static final String STARTS_WITH_MARKER = "{ENC}%";
 
+    /** LIKE pattern for a value that starts with the {@code {ONEID1}} contextual envelope marker. */
+    private static final String STARTS_WITH_ONEID1_MARKER = OneIdEnvelopeCipher.PREFIX + "%";
+
     /*
-     * Fixed SQL, no user input. The {ENC} patterns are bound as parameters, not written as literals,
-     * so no driver can mistake the brace for a JDBC escape. LIKE only narrows the rows fetched; each
-     * value is then checked exactly (utf8mb4_general_ci makes LIKE case-insensitive, which only
-     * fetches more rows). JSON probes read every non-null document: a valid JSON escape can hide
-     * any part of the marker from SQL LIKE while the runtime parser still reads it as ciphertext.
+     * Fixed SQL, no user input. The {ENC} and {ONEID1} patterns are bound as parameters, not
+     * written as literals, so no driver can mistake the brace for a JDBC escape. LIKE only narrows
+     * the rows fetched; each value is then checked exactly (utf8mb4_general_ci makes LIKE
+     * case-insensitive, which only fetches more rows). JSON probes read every non-null document:
+     * a valid JSON escape can hide any part of the marker from SQL LIKE while the runtime parser
+     * still reads it as ciphertext.
      */
     private static final List<Probe> PROBES = List.of(
             new Probe(Kind.EMAIL_CREDENTIALS, "emailConfig.configDetails",
@@ -259,7 +271,57 @@ final class EncryptedDataCountLoader {
                     "SELECT id, OCTET_LENGTH(signatureImage)"
                             + " FROM DigitalSignature WHERE signatureImage IS NOT NULL",
                     List.of(),
-                    row -> row.getLong(2) >= EncryptionUtils.MIN_CIPHERTEXT_BYTES));
+                    row -> row.getLong(2) >= EncryptionUtils.MIN_CIPHERTEXT_BYTES),
+            // Ontario ONE ID & ONE Access Gateway contextual {ONEID1} columns (absent on BC / pre-V1.0.83).
+            new Probe(Kind.ONEID_CREDENTIALS, "oneid_profile_config.encrypted_secrets_json",
+                    "SELECT id, encrypted_secrets_json FROM oneid_profile_config WHERE encrypted_secrets_json IS NOT NULL",
+                    List.of(),
+                    row -> oneIdSecretsHoldCiphertext(row.getString(2))),
+            new Probe(Kind.ONEID_CREDENTIALS, "oneid_auth_attempt.encrypted_pkce_verifier",
+                    "SELECT id, encrypted_pkce_verifier FROM oneid_auth_attempt WHERE encrypted_pkce_verifier LIKE ?",
+                    List.of(STARTS_WITH_ONEID1_MARKER),
+                    row -> OneIdEnvelopeCipher.isWellFormedCiphertext(row.getString(2))),
+            new Probe(Kind.ONEID_CREDENTIALS, "oneid_auth_attempt.encrypted_nonce",
+                    "SELECT id, encrypted_nonce FROM oneid_auth_attempt WHERE encrypted_nonce LIKE ?",
+                    List.of(STARTS_WITH_ONEID1_MARKER),
+                    row -> OneIdEnvelopeCipher.isWellFormedCiphertext(row.getString(2))),
+            new Probe(Kind.ONEID_CREDENTIALS, "oneid_auth_attempt.encrypted_staged_payload",
+                    "SELECT id, encrypted_staged_payload FROM oneid_auth_attempt WHERE encrypted_staged_payload LIKE ?",
+                    List.of(STARTS_WITH_ONEID1_MARKER),
+                    row -> OneIdEnvelopeCipher.isWellFormedCiphertext(row.getString(2))),
+            new Probe(Kind.ONEID_CREDENTIALS, "oneid_browser_grant.encrypted_entitlements",
+                    "SELECT id, encrypted_entitlements FROM oneid_browser_grant WHERE encrypted_entitlements LIKE ?",
+                    List.of(STARTS_WITH_ONEID1_MARKER),
+                    row -> OneIdEnvelopeCipher.isWellFormedCiphertext(row.getString(2))),
+            new Probe(Kind.ONEID_CREDENTIALS, "oneid_browser_grant.encrypted_access_token",
+                    "SELECT id, encrypted_access_token FROM oneid_browser_grant WHERE encrypted_access_token LIKE ?",
+                    List.of(STARTS_WITH_ONEID1_MARKER),
+                    row -> OneIdEnvelopeCipher.isWellFormedCiphertext(row.getString(2))),
+            // Added by on/V1.0.84; absent, and counted as empty, on a schema that stops at V1.0.83.
+            new Probe(Kind.ONEID_CREDENTIALS, "oneid_browser_grant.encrypted_launch_context",
+                    "SELECT id, encrypted_launch_context FROM oneid_browser_grant WHERE encrypted_launch_context LIKE ?",
+                    List.of(STARTS_WITH_ONEID1_MARKER),
+                    row -> OneIdEnvelopeCipher.isWellFormedCiphertext(row.getString(2))),
+            new Probe(Kind.ONEID_CREDENTIALS, "oneid_token_cleanup_queue.encrypted_access_token",
+                    "SELECT id, encrypted_access_token FROM oneid_token_cleanup_queue WHERE encrypted_access_token LIKE ?",
+                    List.of(STARTS_WITH_ONEID1_MARKER),
+                    row -> OneIdEnvelopeCipher.isWellFormedCiphertext(row.getString(2))),
+            new Probe(Kind.ONEID_CREDENTIALS, "oneid_token_cleanup_queue.encrypted_refresh_token",
+                    "SELECT id, encrypted_refresh_token FROM oneid_token_cleanup_queue WHERE encrypted_refresh_token LIKE ?",
+                    List.of(STARTS_WITH_ONEID1_MARKER),
+                    row -> OneIdEnvelopeCipher.isWellFormedCiphertext(row.getString(2))),
+            new Probe(Kind.ONEID_CREDENTIALS, "oneid_token_cleanup_queue.encrypted_id_token_hint",
+                    "SELECT id, encrypted_id_token_hint FROM oneid_token_cleanup_queue WHERE encrypted_id_token_hint LIKE ?",
+                    List.of(STARTS_WITH_ONEID1_MARKER),
+                    row -> OneIdEnvelopeCipher.isWellFormedCiphertext(row.getString(2))),
+            new Probe(Kind.ONEID_CREDENTIALS, "oneid_notification_outbox.encrypted_recipient",
+                    "SELECT id, encrypted_recipient FROM oneid_notification_outbox WHERE encrypted_recipient LIKE ?",
+                    List.of(STARTS_WITH_ONEID1_MARKER),
+                    row -> OneIdEnvelopeCipher.isWellFormedCiphertext(row.getString(2))),
+            new Probe(Kind.ONEID_CREDENTIALS, "oneid_notification_outbox.encrypted_payload",
+                    "SELECT id, encrypted_payload FROM oneid_notification_outbox WHERE encrypted_payload LIKE ?",
+                    List.of(STARTS_WITH_ONEID1_MARKER),
+                    row -> OneIdEnvelopeCipher.isWellFormedCiphertext(row.getString(2))));
 
     private final ConnectionSource connectionSource;
 
@@ -294,7 +356,7 @@ final class EncryptedDataCountLoader {
             return new Result(Map.of(), List.of("database connection (" + describe(e) + ")"));
         }
 
-        Map<Kind, Set<Long>> found = new EnumMap<>(Kind.class);
+        Map<Kind, Set<String>> found = new EnumMap<>(Kind.class);
         List<String> failures = new ArrayList<>();
         List<String> absent = new ArrayList<>();
         try {
@@ -321,9 +383,10 @@ final class EncryptedDataCountLoader {
     // parameter; nothing from a request, the properties file or the database reaches the SQL.
     @SuppressFBWarnings(value = {"SQL_INJECTION_JDBC", "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"},
             justification = "SQL is one of the fixed PROBES constants; values are bound parameters")
-    private static void runProbe(Connection connection, Probe probe, Map<Kind, Set<Long>> found,
+    private static void runProbe(Connection connection, Probe probe, Map<Kind, Set<String>> found,
                                  List<String> failures, List<String> absent) {
-        Set<Long> ids = found.computeIfAbsent(probe.kind(), kind -> new HashSet<>());
+        Set<String> ids = found.computeIfAbsent(probe.kind(), kind -> new HashSet<>());
+        String tablePrefix = tableNamePrefix(probe.location());
         try (PreparedStatement statement = connection.prepareStatement(probe.sql())) {
             statement.setQueryTimeout(30);
             for (int i = 0; i < probe.parameters().size(); i++) {
@@ -332,7 +395,7 @@ final class EncryptedDataCountLoader {
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {
                     if (probe.test().matches(rows)) {
-                        ids.add(rows.getLong(1));
+                        ids.add(tablePrefix + ":" + rows.getLong(1));
                     }
                 }
             }
@@ -347,6 +410,33 @@ final class EncryptedDataCountLoader {
         } catch (RuntimeException e) {
             failures.add(probe.location() + " (" + describe(e) + ")");
         }
+    }
+
+    private static String tableNamePrefix(String location) {
+        int dot = location.indexOf('.');
+        return dot > 0 ? location.substring(0, dot) : location;
+    }
+
+    /**
+     * True when {@code oneid_profile_config.encrypted_secrets_json} holds either a direct
+     * {@code {ONEID1}} envelope or a JSON object whose string values hold a {@code {ONEID1}}
+     * envelope.
+     */
+    private static boolean oneIdSecretsHoldCiphertext(String value) {
+        if (OneIdEnvelopeCipher.isWellFormedCiphertext(value)) {
+            return true;
+        }
+        JsonNode root = jsonObject(value);
+        if (root == null) {
+            return false;
+        }
+        for (JsonNode child : root) {
+            if (child != null && child.isValueNode()
+                    && OneIdEnvelopeCipher.isWellFormedCiphertext(child.asText())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

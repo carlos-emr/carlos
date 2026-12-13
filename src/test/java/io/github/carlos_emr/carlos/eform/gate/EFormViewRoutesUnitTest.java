@@ -31,12 +31,32 @@ class EFormViewRoutesUnitTest {
         assertThat(EFormViewRoutes.resolve("eform/efmformmanager"))
                 .isEqualTo(new EFormViewRoutes.Route(
                         "/WEB-INF/jsp/eform/efmformmanager.jsp",
-                        EFormViewRoutes.Privilege.EFORM_WRITE));
+                        EFormViewRoutes.Privilege.ADMIN_EFORM_WRITE));
 
         assertThat(EFormViewRoutes.resolve("eform/efmpatientformlist"))
                 .isEqualTo(new EFormViewRoutes.Route(
                         "/WEB-INF/jsp/eform/efmpatientformlist.jsp",
                         EFormViewRoutes.Privilege.EFORM_READ));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "efmformmanager", "efmformmanagerdeleted", "efmformmanageredit", "efmimagemanager",
+        "efmmanageformgroups", "Eform_dbtags", "partials/upload", "partials/import",
+        "partials/upload_image", "eformGenerator", "visualEformEditor"
+    })
+    void shouldRequireLibraryWrite_forLibraryManagementRoutes(String page) {
+        assertThat(EFormViewRoutes.resolve("eform/" + page).privilege())
+                .isEqualTo(EFormViewRoutes.Privilege.ADMIN_EFORM_WRITE);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "efmformslistadd", "efmmanageindependent", "efmmanageindependentdeleted"
+    })
+    void shouldKeepClinicalWrite_forPatientFormRoutes(String page) {
+        assertThat(EFormViewRoutes.resolve("eform/" + page).privilege())
+                .isEqualTo(EFormViewRoutes.Privilege.EFORM_WRITE);
     }
 
     @Test
@@ -57,7 +77,7 @@ class EFormViewRoutesUnitTest {
         assertThat(EFormViewRoutes.resolve("eform/Eform_dbtags"))
                 .isEqualTo(new EFormViewRoutes.Route(
                         "/WEB-INF/jsp/eform/Eform_dbtags.html",
-                        EFormViewRoutes.Privilege.EFORM_WRITE));
+                        EFormViewRoutes.Privilege.ADMIN_EFORM_WRITE));
 
         assertThat(EFormViewRoutes.resolve("eform/eformFloatingToolbar/eform_floating_toolbar"))
                 .isEqualTo(new EFormViewRoutes.Route(

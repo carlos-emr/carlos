@@ -83,9 +83,13 @@ class ClinicalProseWafExclusionRegressionTest {
             "^(?-i:drugName_[0-9]+)\\z", "^(?-i:instructions_[0-9]+)\\z", "^(?-i:rxComment_[0-9]+)\\z");
     private static final String[] RX_CARD_ATTACK_TAGS = {
             "attack-lfi", "attack-rfi", "attack-rce", "attack-injection-php"};
-    /** The only non-prose exclusions the AFTER-CRS file may carry (CSRF token, session cookie). */
+    /**
+     * The only non-prose exclusion the AFTER-CRS file may carry: the session cookie. The CSRF token
+     * is no longer exempted here, where a configuration-time exclusion would cover any value on any
+     * route; crs-overrides.conf exempts it per request, and only for a value of the token's shape.
+     */
     private static final List<String> AFTER_CRS_INFRASTRUCTURE_TARGETS = List.of(
-            "!ARGS:CSRF-TOKEN", "!REQUEST_COOKIES:/^JSESSIONID$/");
+            "!REQUEST_COOKIES:/^JSESSIONID$/");
 
     /**
      * The six tag families that misread prose. Unlike exclusion 1010 on the note route,
@@ -119,7 +123,11 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1109", "/carlos/rx/UpdateScript", "POST", List.of("instruction")),
                 Arguments.of("1110", "/carlos/rx/deleteRx", "POST", List.of("comment", "reason", "drugSpecial")),
                 Arguments.of("1111", "/carlos/rx/ViewAddRxComment", "POST", List.of("comment")),
-                Arguments.of("1112", "/carlos/rx/updateFavorite2", "POST", List.of("special", "customName")),
+                Arguments.of("1146", "/carlos/formBPMH", "POST",
+                        List.of("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
+                Arguments.of("1147", "/carlos/rx/(?:addFavorite2|addFavoriteWriteScript)", "POST", List.of("favoriteName")),
+                Arguments.of("1112", "/carlos/rx/updateFavorite2", "POST",
+                        List.of("special", "customName", "favoriteName")),
                 Arguments.of("1113", "/carlos/rx/addAllergy2", "POST", List.of("reactionDescription")),
                 Arguments.of("1114", "/carlos/rx/RxReason", "POST", List.of("comments")),
                 Arguments.of("1115", "/carlos/rx/managePharmacy", "POST", List.of("pharmacyNotes")),
@@ -166,6 +174,8 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1150", "/carlos/admin/saveClinicEmailFooter", "POST", List.of("clinicFooter")),
                 Arguments.of("1151", "/carlos/admin/saveClinicEmailLogo", "POST", List.of("clinicFooterDraft")),
                 Arguments.of("1152", "/carlos/email/saveMyEmailFooter", "POST", List.of("myFooter")),
+                // The DHDR consent override reason (#3983).
+                Arguments.of("1153", "/carlos/dhdr/consentDecision", "POST", List.of("reason")),
                 Arguments.of("1143", "/carlos/casemgmt/ViewForward", "GET", List.of("reason")),
                 Arguments.of("1144", "/carlos/CaseManagementEntry", "GET", List.of("reason")));
     }
@@ -333,6 +343,67 @@ class ClinicalProseWafExclusionRegressionTest {
                 "SecRuleUpdateTargetById 930110 \"TX:carlos_clinical_decoded_path\"");
     }
 
+    /** The DHDR reply rules (#3983): id, route, method and the reply's MIME type. */
+    static Stream<Arguments> dhdrReplyRules() {
+        return Stream.of(
+                Arguments.of("1076", "/carlos/dhdr/search", "POST", "application/json"),
+                Arguments.of("1077", "/carlos/dhdr/consentDecision", "POST", "application/json"),
+                Arguments.of("1078", "/carlos/dhdr/consentContext", "POST", "application/json"),
+                Arguments.of("1079", "/carlos/dhdr/viewletOutcome", "POST", "application/json"),
+                Arguments.of("1081", "/carlos/admin/dhdr/transactionLog", "GET", "text/html"),
+                Arguments.of("1082", "/carlos/admin/dhdr/consentReport", "GET", "text/html"),
+                Arguments.of("1083", "/carlos/admin/dhdr/consentReport", "POST", "text/html"));
+    }
+
+    /** The Java, SQL and web-server error-text detectors, and nothing else. */
+    private static final List<String> DHDR_REPLY_REMOVALS = List.of(
+            "ctl:ruleRemoveTargetById=951100;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=952100;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=952110;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=954100;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=954110;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=954120;RESPONSE_BODY",
+            "ctl:ruleRemoveById=954130");
+
+    @ParameterizedTest(name = "rule {0}: {2} {1}")
+    @MethodSource("dhdrReplyRules")
+    @DisplayName("each DHDR reply rule should lift only the error-text detectors, on its own route's 200 reply")
+    void shouldLiftOnlyErrorTextDetectors_forDhdrReply(String ruleId, String route, String method, String mime)
+            throws IOException {
+        String rule = readExclusionRule(ruleId);
+
+        assertThat(rule)
+                .contains("SecRule REQUEST_URI \"@rx ^" + route + "(?:[;?]|$)\"")
+                .contains("\"id:" + ruleId + ",phase:3,pass,nolog,t:none,chain\"")
+                .contains("SecRule REQUEST_METHOD \"@streq " + method + "\" \"t:none,chain\"")
+                .contains("SecRule RESPONSE_STATUS \"@streq 200\" \"t:none,chain\"")
+                .contains("SecRule RESPONSE_HEADERS:Content-Type \"@rx ^" + mime + "(?:[ \\t]*;|[ \\t]*$)\"")
+                .doesNotContain("ruleRemoveByTag", "ARGS", "953");
+        List<String> removals = Stream.of(rule.split("\n"))
+                .map(String::trim)
+                .filter(line -> line.startsWith("ctl:"))
+                .map(line -> line.replaceAll("[,\"\\\\]+$", ""))
+                .toList();
+        assertThat(removals).as("rule %s removes exactly the error-text detectors", ruleId)
+                .containsExactlyElementsOf(DHDR_REPLY_REMOVALS);
+        assertThat(rule.indexOf("RESPONSE_HEADERS:Content-Type"))
+                .as("rule %s checks the status and MIME type before removing anything", ruleId)
+                .isLessThan(rule.indexOf("ctl:"))
+                .isGreaterThan(rule.indexOf("RESPONSE_STATUS"));
+    }
+
+    @Test
+    @DisplayName("only the DHDR reply rules should lift the Java, SQL and web-server detectors")
+    void shouldConfineErrorTextRemovals_toDhdrReplyRules() throws IOException {
+        String exclusions = read();
+        long removals = Stream.of(exclusions.split("\n"))
+                .map(String::trim)
+                .filter(line -> line.matches("ctl:ruleRemove(?:Target)?ById=95[124]\\d{3}.*"))
+                .count();
+
+        assertThat(removals).isEqualTo(dhdrReplyRules().count() * DHDR_REPLY_REMOVALS.size());
+    }
+
     /**
      * Returns the whole chained SecRule carrying {@code id:<ruleId>}, from its
      * {@code SecRule REQUEST_URI} line to the blank line that separates it from the next rule.
@@ -439,7 +510,7 @@ class ClinicalProseWafExclusionRegressionTest {
         PER_ROW_PROSE_PATTERNS.forEach(pattern -> allowedTargets.add("!ARGS:/" + pattern + "/"));
         RX_CARD_PROSE_PATTERNS.forEach(pattern -> allowedTargets.add("!ARGS:/" + pattern + "/"));
         assertThat(tagsByTarget.keySet())
-                .as("exactly the infrastructure pair, four per-row fields and three Rx card fields")
+                .as("exactly the session cookie, four per-row fields and three Rx card fields")
                 .isEqualTo(allowedTargets);
         assertThat(after)
                 .doesNotContain("\"!ARGS\"")

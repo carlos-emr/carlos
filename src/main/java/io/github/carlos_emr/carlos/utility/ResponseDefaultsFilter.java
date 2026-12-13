@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
@@ -171,14 +172,19 @@ public final class ResponseDefaultsFilter implements Filter {
     }
 
     /**
-     * Disables caching for requests whose URI ends with a configured suffix
+     * Disables caching for requests whose path ends with a configured suffix
      * (e.g. {@code .jsp}) or whose final path segment is extensionless.
      *
-     * @param request  HttpServletRequest the current request (used for URI matching)
+     * <p>The path judged is the one the container runs ({@link ContainerRequestPath}), not the raw
+     * URI: Tomcat strips path parameters before mapping, so {@code /carlos/action;x.png} runs
+     * {@code /action} (and since Struts 7.5 dispatches it) while its raw URI ends in {@code .png}.
+     * Judging the raw URI would leave that action's response cacheable.</p>
+     *
+     * @param request  HttpServletRequest the current request (used for path matching)
      * @param response HttpServletResponse the response to set cache headers on
      */
     private void setCaching(HttpServletRequest request, HttpServletResponse response) {
-        String requestUri = request.getRequestURI();
+        String requestUri = ContainerRequestPath.of(request);
         String[] arr$ = this.noCacheEndings;
         int len$ = arr$.length;
 
