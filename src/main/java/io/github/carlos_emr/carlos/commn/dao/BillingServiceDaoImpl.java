@@ -288,6 +288,18 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         return list.get(list.size() - 1);
     }
 
+    @Override
+    public BillingService findLatestFee(String code, String region, Date serviceDate) {
+        return entityManager.createQuery("select bs from BillingService bs"
+                        + " where bs.serviceCode = :code and bs.region = :region and bs.billingserviceDate <= :day"
+                        + " order by bs.billingserviceDate desc, bs.billingserviceNo desc", BillingService.class)
+                .setParameter("code", code)
+                .setParameter("region", region)
+                .setParameter("day", serviceDate)
+                .setMaxResults(1)
+                .getSingleResultOrNull();
+    }
+
     public BillingService searchPrivateBillingCode(String privateCode, Date billingDate) {
 
         Query query = entityManager.createQuery("select bs from BillingService bs where bs.region is null and bs.serviceCode = ?1 and bs.billingserviceDate = (select max(b2.billingserviceDate) from BillingService b2 where b2.serviceCode = bs.serviceCode and b2.billingserviceDate <= (?2))");

@@ -112,7 +112,8 @@ public class ReportStatusUpdate2Action extends ActionSupport {
         // against a colleague. An encounter link can name a different routed provider, but
         // that must not let this acknowledgement impersonate them; their inbox remains
         // outstanding until they acknowledge it. The macro path uses the same policy.
-        String providerNo = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String providerNo = actor.getLoggedInProviderNo();
         char status = request.getParameter("status").charAt(0);
         String comment = request.getParameter("comment");
         String lab_type = request.getParameter("labType");
@@ -134,8 +135,8 @@ public class ReportStatusUpdate2Action extends ActionSupport {
                 // Resolve the audit patient after waiting and reauthorizing the actual document.
                 // A simultaneous reassignment must not leave this ACK referencing the old chart.
                 String demographic = status == 'A' ? getDemographicIdFromLab(lab_type, labNo) : null;
-                CommonLabResultData.ReportChainUpdate chain = CommonLabResultData.updateReportStatusWithOlderVersionsDetailed(
-                        labNo, providerNo, status, comment, lab_type, false, multiID);
+                CommonLabResultData.ReportChainUpdate chain = CommonLabResultData.updateReviewedReportStatus(
+                        labNo, actor, status, comment, lab_type, false, multiID);
                 return new ReportUpdate(chain, demographic);
             });
             if (status == 'A') {

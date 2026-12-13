@@ -642,7 +642,7 @@ public class DemographicService extends AbstractServiceImpl {
     }
 
     /**
-     * Saves demographic information.
+     * Creates a patient with a server-assigned number. Use PUT to update an existing patient.
      *
      * @param data Detailed demographic data to be saved
      * @return Returns the saved demographic data
@@ -658,6 +658,14 @@ public class DemographicService extends AbstractServiceImpl {
         }
         if (data.getAdmissionProgramId() != null && data.getAdmissionProgramId() != 0) {
             throw new WebApplicationException("Legacy CAISI admissions have been retired", Response.Status.GONE);
+        }
+        // The shared converter also serves PUT. Passing a patient number through it here
+        // would let the DAO merge an existing record during a create.
+        if (data.getDemographicNo() != null) {
+            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST)
+                    .type(MediaType.TEXT_PLAIN)
+                    .entity("Omit demographicNo when creating a patient. Use PUT to update an existing patient.")
+                    .build());
         }
         Demographic demographic = demoConverter.getAsDomainObject(loggedInInfo, data);
         validateFieldLengths(demographic);
