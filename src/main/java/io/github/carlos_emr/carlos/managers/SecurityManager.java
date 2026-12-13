@@ -367,16 +367,22 @@ public class SecurityManager {
         String previous = verified.getPin();
         String password = verified.getPassword();
         String provider = verified.getProviderNo();
-        if (PinCredentials.isHashed(previous) || !PinCredentials.matches(this, raw, previous)) {
+        if (!PinCredentials.matches(this, raw, previous)) {
             return false;
         }
-        String hashed = PinCredentials.encode(this, raw);
         Security current = securityDao.findForUpdate(verified.getId());
-        if (current == null || !java.util.Objects.equals(previous, current.getPin())
-                || !java.util.Objects.equals(password, current.getPassword())
+        if (current == null || !java.util.Objects.equals(password, current.getPassword())
                 || !java.util.Objects.equals(provider, current.getProviderNo())) {
             return false;
         }
+        if (PinCredentials.isHashed(current.getPin())) {
+            // A concurrent eligible login may already have migrated this exact value.
+            return PinCredentials.matches(this, raw, current.getPin());
+        }
+        if (!java.util.Objects.equals(previous, current.getPin())) {
+            return false;
+        }
+        String hashed = PinCredentials.encode(this, raw);
         current.setPin(hashed);
         verified.setPin(hashed);
         return true;

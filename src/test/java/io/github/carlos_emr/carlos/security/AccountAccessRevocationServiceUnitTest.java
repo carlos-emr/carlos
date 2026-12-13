@@ -560,11 +560,17 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
         when(securityDao.findForUpdate(99)).thenReturn(verified);
         var changes = new SelfServiceCredentialService(securityDao,
                 new io.github.carlos_emr.carlos.managers.SecurityManager(), service);
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 5; i++) {
             var request = new MockHttpServletRequest();
-            request.setParameter("pin", i == 5 ? "525043" : "510700");
+            request.setParameter("pin", i == 4 ? "525043" : "510700");
             request.setParameter("newpin", "752817");
             request.setParameter("confirmpin", "752817");
+            if (i == 3) {
+                request.setParameter("current_password", "wrong");
+                request.setParameter("new_password", "SyntheticChange1!");
+                verified.setPassword(new io.github.carlos_emr.carlos.managers.SecurityManager().encodePassword("SyntheticOld1!"));
+                assertThat(changes.changePreferencePassword(actor, request)).isFalse();
+            }
             assertThat(changes.change(actor, request)).isFalse();
         }
         assertThat(verified.getPin()).isEqualTo("525043");

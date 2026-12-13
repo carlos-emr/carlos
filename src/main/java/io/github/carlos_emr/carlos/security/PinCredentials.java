@@ -33,6 +33,19 @@ public final class PinCredentials {
         return stored != null && (stored.startsWith(BCRYPT) || stored.startsWith(LONG_PIN + BCRYPT));
     }
 
+    /** Match the login form's four to six ASCII digits. */
+    public static boolean validForLogin(String raw) {
+        return raw != null && raw.matches("[0-9]{4,6}");
+    }
+
+    /** Never set a credential the login form cannot submit. Empty clears the admin control. */
+    public static String encodeNew(SecurityManager manager, String raw) {
+        if (raw != null && !raw.isEmpty() && !validForLogin(raw)) {
+            throw new IllegalArgumentException("PIN must contain four to six digits");
+        }
+        return encode(manager, raw);
+    }
+
     /** Preserve an omitted or explicitly cleared PIN. */
     public static String encode(SecurityManager manager, String raw) {
         if (raw == null || raw.isEmpty()) {

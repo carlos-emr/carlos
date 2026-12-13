@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SelfServiceCredentialService {
     private static final int LIMIT = 5;
     private final Cache<Integer, Integer> failures = Caffeine.newBuilder()
-            .maximumSize(10_000).expireAfterWrite(Duration.ofMinutes(5)).build();
+            .expireAfterWrite(Duration.ofMinutes(5)).build();
     private final SecurityDao accounts;
     private final SecurityManager passwords;
     private final AccountAccessRevocationService revocation;
@@ -39,6 +39,16 @@ public class SelfServiceCredentialService {
     /** Called from the POST-only provider password gate. A refusal never saves a partial change. */
     @Transactional
     public boolean change(LoggedInInfo actor, HttpServletRequest request) {
+        return change(actor, request, false);
+    }
+
+    /** Use the same account limit for the preferences form and ignore unrelated PIN fields. */
+    @Transactional
+    public boolean changePreferencePassword(LoggedInInfo actor, HttpServletRequest request) {
+        return change(actor, request, true);
+    }
+
+    private boolean change(LoggedInInfo actor, HttpServletRequest request, boolean preferences) {
         Security signedIn = actor == null ? null : actor.getLoggedInSecurity();
         if (signedIn == null || signedIn.getId() == null || actor.getLoggedInProviderNo() == null) {
             return false;
@@ -48,6 +58,8 @@ public class SelfServiceCredentialService {
         if (current == null || !Objects.equals(current.getProviderNo(), actor.getLoggedInProviderNo())) {
             return false;
         }
+        // Only authenticated, locked account IDs can enter this five-minute cache.
+        // No size eviction can shorten an active account's backoff.
         int count = failures.asMap().getOrDefault(id, 0);
         if (count >= LIMIT) {
             return false;
@@ -56,10 +68,10 @@ public class SelfServiceCredentialService {
         String oldPin = request.getParameter("pin");
         String pin = request.getParameter("newpin");
         String confirmPin = request.getParameter("confirmpin");
-        String oldPassword = request.getParameter("oldpassword");
-        String password = request.getParameter("mypassword");
-        String confirmPassword = request.getParameter("confirmpassword");
-        boolean pinChange = supplied(oldPin, pin, confirmPin);
+        String oldPassword = request.getParameter(preferences ? "current_password" : "oldpassword");
+        String password = request.getParameter(preferences ? "new_password" : "mypassword");
+        String confirmPassword = preferences ? password : request.getParameter("confirmpassword");
+        boolean pinChange = !preferences && supplied(oldPin, pin, confirmPin);
         boolean passwordChange = supplied(oldPassword, password, confirmPassword);
         if (!pinChange && !passwordChange) {
             return false;
@@ -67,11 +79,11 @@ public class SelfServiceCredentialService {
         if ((pinChange && !PinCredentials.matches(passwords, oldPin, current.getPin()))
                 || (passwordChange && (oldPassword == null || oldPassword.isEmpty()
                         || !passwords.matchesPassword(oldPassword, current.getPassword())))) {
-            failures.put(id, count + 1);
+            failures.asMap().merge(id, 1, Integer::sum);
             return false;
         }
         CarlosProperties policy = CarlosProperties.getInstance();
-        if (pinChange && (pin == null || !pin.equals(confirmPin) || pin.equals(oldPin)
+        if (pinChange && (!PinCredentials.validForLogin(pin) || !pin.equals(confirmPin) || pin.equals(oldPin)
                 || !PasswordPolicy.validatePinLength(pin, policy).isValid())) {
             return false;
         }
@@ -83,7 +95,7 @@ public class SelfServiceCredentialService {
         }
         boolean saved = revocation.updateOwnCredentials(actor, current,
                 passwordChange ? passwords.encodePassword(password) : null,
-                pinChange ? PinCredentials.encode(passwords, pin) : null, request);
+                pinChange ? PinCredentials.encodeNew(passwords, pin) : null, request);
         if (saved) {
             failures.invalidate(id);
         }

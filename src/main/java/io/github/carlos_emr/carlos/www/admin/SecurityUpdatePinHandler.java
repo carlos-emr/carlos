@@ -23,7 +23,7 @@ public final class SecurityUpdatePinHandler {
      */
     public static void apply(Security security, String submittedPin, SecurityManager manager) {
         if (keepsStoredPin(submittedPin)) return;
-        security.setPin(PinCredentials.encode(manager, submittedPin));
+        security.setPin(PinCredentials.encodeNew(manager, submittedPin));
         security.setPinUpdateDate(new Date());
     }
 

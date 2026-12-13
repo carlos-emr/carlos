@@ -673,7 +673,7 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
             assertThat(account.getPinUpdateDate()).isNull();
             assertThat(PinCredentials.matches(manager, "527640", account.getPin())).isTrue();
             assertThat(PinCredentials.matches(manager, "427640", account.getPin())).isFalse();
-            assertThat(manager.upgradeVerifiedPin(account, "527640")).isFalse();
+            assertThat(manager.upgradeVerifiedPin(account, "527640")).isTrue();
             verify(properties, times(1)).isPINEncripted();
         }
     }

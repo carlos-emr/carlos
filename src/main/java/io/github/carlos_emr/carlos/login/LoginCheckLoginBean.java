@@ -171,6 +171,7 @@ public final class LoginCheckLoginBean {
 
     /** Whether a verified password needs hash migration once caller eligibility checks succeed. */
     private boolean passwordHashUpgradeNeeded = false;
+    private boolean pinHashUpgradeNeeded;
 
     /** Exact stored password value verified by the most recent successful {@link #passwordMatches}. */
     private String verifiedStoredPassword = null;
@@ -253,6 +254,7 @@ public final class LoginCheckLoginBean {
      * @see SecurityManager#upgradeSavePasswordHash for legacy password migration
      */
     public String[] authenticate() {
+        pinHashUpgradeNeeded = false;
         // Retrieve Security record and populate provider info (firstname, lastname, etc.)
         security = getUserID();
 
@@ -303,10 +305,7 @@ public final class LoginCheckLoginBean {
 
         // Return provider information array on successful authentication
         if (auth) {
-            if (requiresPin && !PinCredentials.isHashed(security.getPin())
-                    && !securityManager.upgradeVerifiedPin(security, pin)) {
-                return cleanNullObj(LOG_PRE + "PIN changed during login: " + username);
-            }
+            pinHashUpgradeNeeded = requiresPin && !PinCredentials.isHashed(security.getPin());
             String[] strAuth = new String[7];
             strAuth[0] = security.getProviderNo();
             strAuth[1] = firstname;
@@ -690,4 +689,9 @@ public final class LoginCheckLoginBean {
         return verifiedStoredPassword;
     }
 
+
+    /** The caller may migrate this verified PIN after provider and reset checks pass. */
+    public boolean isPinHashUpgradeNeeded() {
+        return pinHashUpgradeNeeded;
+    }
 }

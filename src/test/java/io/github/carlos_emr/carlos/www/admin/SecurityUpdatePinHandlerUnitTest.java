@@ -95,4 +95,13 @@ class SecurityUpdatePinHandlerUnitTest extends CarlosUnitTestBase {
         assertThat(security.getBLocallockset()).isEqualTo(1);
         assertThat(security.getBRemotelockset()).isZero();
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"123", "1234567", "x123", "１２３４"})
+    void shouldRejectPin_whenLoginCannotSubmitIt(String value) {
+        Security account = record();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                SecurityUpdatePinHandler.apply(account, value, passwords)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(account.getPin()).isEqualTo("stored-credential-marker");
+    }
 }
