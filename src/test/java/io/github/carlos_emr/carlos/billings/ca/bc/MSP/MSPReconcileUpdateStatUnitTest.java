@@ -26,6 +26,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.AfterEach;
@@ -42,6 +43,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /**
@@ -151,6 +153,38 @@ class MSPReconcileUpdateStatUnitTest extends CarlosUnitTestBase {
         verify(reconcile, never()).settleIfBalanced("55");
         verify(history()).createBillingHistoryArchive("56", 2.0, MSPReconcile.PAYTYPE_IA);
         verify(reconcile).settleIfBalanced("56");
+    }
+
+    @Test
+    void shouldWarnOnlyWithTheCount_whenLegacySettlementCannotFindBillingLines() {
+        var remittances = createAndRegisterMock(TeleplanS00Dao.class);
+        var first = new TeleplanS00();
+        first.setOfficeNo("73519");
+        var second = new TeleplanS00();
+        second.setOfficeNo("84526");
+        when(remittances.findBgs()).thenReturn(java.util.List.of(first, second));
+
+        try (LogCapture capture = LogCapture.forLogger(MSPReconcile.class)) {
+            new MSPReconcile().settleBGBills();
+
+            assertThat(capture.messages()).contains("Skipped 2 BG adjustments with missing billing records");
+            assertThat(capture.messages()).allSatisfy(message -> assertThat(message).doesNotContain("73519", "84526"));
+        }
+        verifyNoInteractions(history());
+    }
+
+    @Test
+    void shouldIgnoreZeroOfficeNumbers_withoutAttemptingALegacySettlement() {
+        var remittances = createAndRegisterMock(TeleplanS00Dao.class);
+        var corrupt = bgClaim(0);
+        when(remittances.findBgs()).thenReturn(java.util.List.of(corrupt));
+
+        try (LogCapture capture = LogCapture.forLogger(MSPReconcile.class)) {
+            new MSPReconcile().settleBGBills();
+
+            assertThat(capture.messages()).noneMatch(message -> message.contains("BG adjustments"));
+        }
+        verifyNoInteractions(history());
     }
 
     private TeleplanS00 bgClaim(int number) {
