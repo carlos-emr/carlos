@@ -91,6 +91,15 @@ import io.github.carlos_emr.carlos.encounter.data.EctFormData;
  */
 public interface ConsultationManager {
 
+    /** One page of authorized consultation results and the total across all visible pages. */
+    record VisiblePage<T>(List<T> items, int total) { }
+
+    /** Counts visible requests by chart and loads only the requested page. */
+    VisiblePage<ConsultationRequestSearchResult> searchPage(LoggedInInfo actor, ConsultationRequestSearchFilter filter);
+
+    /** Counts visible responses by chart and loads only the requested page. */
+    VisiblePage<ConsultationResponseSearchResult> searchPage(LoggedInInfo actor, ConsultationResponseSearchFilter filter);
+
     /** Property name for enabling/disabling consultation requests. */
     public final String CON_REQUEST_ENABLED = "consultRequestEnabled";
     /** Property name for enabling/disabling consultation responses. */

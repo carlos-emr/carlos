@@ -32,7 +32,9 @@ public class InboxReportAccess {
             case LabResultData.HRM -> "_hrm";
             default -> "_lab";
         };
-        if (displayedPatient != null && !readablePatient(user, module, displayedPatient)) return false;
+        // The inbox uses -1 for an unmatched report. Its stored routes still apply.
+        if (displayedPatient != null && displayedPatient != -1
+                && !readablePatient(user, module, displayedPatient)) return false;
         if (LabResultData.DOCUMENT.equals(type)) {
             try {
                 IncomingDocumentCapacityResponse.requireStoredDocumentListReadAccess(security, user, report);

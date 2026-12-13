@@ -159,10 +159,8 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
             result.setServiceName("Cardiology");
             results.add(result);
 
-            when(mockConsultationManager.getConsultationCount(any(ConsultationRequestSearchFilter.class)))
-                .thenReturn(1);
-            when(mockConsultationManager.search(any(LoggedInInfo.class), any(ConsultationRequestSearchFilter.class)))
-                .thenReturn(results);
+            when(mockConsultationManager.searchPage(any(LoggedInInfo.class), any(ConsultationRequestSearchFilter.class)))
+                .thenReturn(new ConsultationManager.VisiblePage<>(results, 1));
 
             ObjectMapper mapper = new ObjectMapper();
             ObjectNode json = mapper.createObjectNode();
@@ -185,8 +183,8 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should return 200 with empty results when no consultations match")
         void shouldReturn200WithEmptyResults_whenNoConsultationsMatch() {
-            when(mockConsultationManager.getConsultationCount(any(ConsultationRequestSearchFilter.class)))
-                .thenReturn(0);
+            when(mockConsultationManager.searchPage(any(LoggedInInfo.class), any(ConsultationRequestSearchFilter.class)))
+                .thenReturn(new ConsultationManager.VisiblePage<>(List.of(), 0));
 
             ObjectMapper mapper = new ObjectMapper();
             ObjectNode json = mapper.createObjectNode();

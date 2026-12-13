@@ -212,23 +212,9 @@ public class ConsultationWebService extends AbstractServiceImpl {
             throw new SecurityException("missing required sec object (_con)");
         }
         var filter = convertRequestJSON(json);
-        int start = Math.max(0, filter.getStartIndex());
-        int limit = Math.max(0, filter.getNumToReturn());
-        int count = consultationManager.getConsultationCount(filter);
-        // Apply the offset and limit to visible rows. The raw count only bounds the scan.
-        List<ConsultationRequestSearchResult> page = new java.util.ArrayList<>();
-        int visible = 0;
-        for (int offset = 0; offset < count; ) {
-            int batch = Math.min(200, count - offset);
-            filter.setStartIndex(offset);
-            filter.setNumToReturn(batch);
-            for (var item : consultationManager.search(actor, filter)) {
-                if (visible++ >= start && page.size() < limit) page.add(item);
-            }
-            offset += batch;
-        }
-        rp.setContent(page);
-        rp.setTotal(visible);
+        var page = consultationManager.searchPage(actor, filter);
+        rp.setContent(page.items());
+        rp.setTotal(page.total());
         return rp;
     }
 
@@ -459,23 +445,9 @@ public class ConsultationWebService extends AbstractServiceImpl {
             throw new SecurityException("missing required sec object (_con)");
         }
         var filter = convertResponseJSON(json);
-        int start = Math.max(0, filter.getStartIndex());
-        int limit = Math.max(0, filter.getNumToReturn());
-        int count = consultationManager.getConsultationCount(filter);
-        // Apply the offset and limit to visible rows. The raw count only bounds the scan.
-        List<ConsultationResponseSearchResult> page = new java.util.ArrayList<>();
-        int visible = 0;
-        for (int offset = 0; offset < count; ) {
-            int batch = Math.min(200, count - offset);
-            filter.setStartIndex(offset);
-            filter.setNumToReturn(batch);
-            for (var item : consultationManager.search(actor, filter)) {
-                if (visible++ >= start && page.size() < limit) page.add(item);
-            }
-            offset += batch;
-        }
-        rp.setContent(page);
-        rp.setTotal(visible);
+        var page = consultationManager.searchPage(actor, filter);
+        rp.setContent(page.items());
+        rp.setTotal(page.total());
         return rp;
     }
 

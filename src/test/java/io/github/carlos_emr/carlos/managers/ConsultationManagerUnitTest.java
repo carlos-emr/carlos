@@ -2004,4 +2004,31 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         assertThat(consultationManager.search(mockLoggedInInfo, requestFilter)).isEmpty();
         assertThat(consultationManager.search(mockLoggedInInfo, responseFilter)).isEmpty();
     }
+
+    @Test
+    void shouldCountOnlyVisiblePatients_andLoadOnlyTheRequestedPage() {
+        var requests = new ConsultationRequestSearchFilter();
+        var responses = new ConsultationResponseSearchFilter();
+        requests.setStartIndex(20);
+        responses.setStartIndex(20);
+        requests.setNumToReturn(1);
+        responses.setNumToReturn(1);
+        int excluded = TEST_DEMOGRAPHIC_NO + 1;
+        List<Object[]> counts = List.of(new Object[]{TEST_DEMOGRAPHIC_NO, 201L}, new Object[]{excluded, 80L});
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, excluded)).thenReturn(false);
+        when(mockConsultRequestDao.countsByPatient(requests)).thenReturn(counts);
+        when(mockConsultResponseDao.countsByPatient(responses)).thenReturn(counts);
+        when(mockConsultRequestDao.search(requests, List.of(excluded)))
+                .thenReturn(java.util.Collections.singletonList(buildRequestSearchRow(TEST_REQUEST_ID, new Date())));
+        when(mockConsultResponseDao.search(responses, List.of(excluded)))
+                .thenReturn(java.util.Collections.singletonList(buildResponseSearchRow(TEST_RESPONSE_ID)));
+        var first = consultationManager.searchPage(mockLoggedInInfo, requests);
+        var second = consultationManager.searchPage(mockLoggedInInfo, responses);
+        assertThat(first.total()).isEqualTo(201);
+        assertThat(second.total()).isEqualTo(201);
+        assertThat(first.items()).hasSize(1);
+        assertThat(second.items()).hasSize(1);
+        assertThat(requests.getStartIndex()).isEqualTo(20);
+        assertThat(responses.getStartIndex()).isEqualTo(20);
+    }
 }

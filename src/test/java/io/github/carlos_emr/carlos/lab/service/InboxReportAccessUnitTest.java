@@ -17,7 +17,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class InboxReportAccessUnitTest extends CarlosUnitTestBase {
     @Test
-    void shouldCheckAllStoredPatientsEvenWhenTheCountHasNoDisplayPatient() {
+    void shouldCheckAllStoredPatients_evenWhenTheCountHasNoDisplayPatient() {
         var user = mock(LoggedInInfo.class);
         var security = mock(SecurityInfoManager.class);
         var routes = mock(PatientLabRoutingDao.class);
@@ -29,6 +29,10 @@ class InboxReportAccessUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilegeReadOnly(user, "_lab", "r", "43")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 42)).thenReturn(true);
         assertThat(access.canRead(user, 17, "HL7", null)).isFalse();
+        assertThat(access.canRead(user, 17, "HL7", -1)).isFalse();
+        assertThat(access.canRead(user, 18, "HL7", -1)).isTrue();
+        assertThat(access.canRead(user, 18, "HL7", null)).isTrue();
+        assertThat(access.canRead(user, 18, "HL7", 0)).isFalse();
         assertThat(access.canRead(user, 17, "HL7", 42)).isFalse();
         when(security.isAllowedAccessToPatientRecord(user, 43)).thenReturn(true);
         assertThat(access.canRead(user, 17, "HL7", 42)).isTrue();
