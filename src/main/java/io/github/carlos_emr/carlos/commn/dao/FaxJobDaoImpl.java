@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
@@ -158,9 +159,10 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
     public BlockedWork countBlockedWork(String line) {
         if (line == null || line.isBlank()) return new BlockedWork(0, 0, 0, 0);
         // A provider ID means delivery may already be in progress, even for WAITING.
+        // UNKNOWN means dispatch was claimed or interrupted before confirmation.
         Object[] counts = entityManager.createQuery("""
                 select count(case when j.status = :waiting and j.jobId is null then 1 end),
-                       count(case when j.status = :sent or (j.status = :waiting and j.jobId is not null) then 1 end),
+                       count(case when j.status = :sent or j.status = :unknown or (j.status = :waiting and j.jobId is not null) then 1 end),
                        count(case when j.status = :error and j.direction = :outgoing then 1 end),
                        count(case when j.status = :error and j.direction is null then 1 end)
                 from FaxJob j where j.fax_line in :lines
@@ -168,6 +170,7 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
                 """, Object[].class)
                 .setParameter("waiting", FaxJob.STATUS.WAITING)
                 .setParameter("sent", FaxJob.STATUS.SENT)
+                .setParameter("unknown", FaxJob.STATUS.UNKNOWN)
                 .setParameter("error", FaxJob.STATUS.ERROR)
                 .setParameter("lines", FaxRouting.storedForms(line))
                 .setParameter("outgoing", FaxJob.Direction.OUT)
@@ -176,18 +179,22 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
         return new BlockedWork((Long) counts[0], (Long) counts[1], (Long) counts[2], (Long) counts[3]);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<FaxJob> getReadyToSendFaxes(String number) {
-        Query query = entityManager.createQuery(
-                "select job from FaxJob job where job.status = ?1 and job.fax_line = ?2 and job.jobId is null");
-
+        Set<String> lines = FaxRouting.storedForms(number);
+        if (lines.isEmpty()) {
+            return List.of();
+        }
         // these faxes are "waiting" to be sent
         // they become "sent" after they clear the api
-        query.setParameter(1, FaxJob.STATUS.WAITING);
-        query.setParameter(2, number);
-
-        return query.getResultList();
+        return entityManager.createQuery(
+                        "select job from FaxJob job where job.status = :status and job.fax_line in :lines "
+                                + "and job.jobId is null and (job.direction is null or job.direction <> :incoming)",
+                        FaxJob.class)
+                .setParameter("status", FaxJob.STATUS.WAITING)
+                .setParameter("lines", lines)
+                .setParameter("incoming", FaxJob.Direction.IN)
+                .getResultList();
     }
 
     // The queue scan and the admin page can both hold stale snapshots. Serialize the
@@ -195,7 +202,9 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
     private FaxJob lockWaiting(int id, String faxLine) {
         FaxJob job = findForUpdate(id);
         if (job == null || job.getStatus() != FaxJob.STATUS.WAITING || job.getJobId() != null
-                || job.getDirection() == FaxJob.Direction.IN || faxLine == null || !faxLine.equals(job.getFax_line())) {
+                || job.getDirection() == FaxJob.Direction.IN
+                || faxLine == null || job.getFax_line() == null
+                || !FaxRouting.storedForms(faxLine).contains(job.getFax_line())) {
             return null;
         }
         return job;

@@ -724,4 +724,66 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockWcbDao).merge(claim);
     }
 
+    @Test
+    @DisplayName("should sync service location and billing physician to claim and invoice header")
+    void shouldSyncServiceLocationAndBillingPhysician_toClaimAndInvoiceHeader() throws Exception {
+        providerConstruction.close();
+        providerConstruction = org.mockito.Mockito.mockConstruction(ProviderData.class, (mock, context) -> {
+            when(mock.getBilling_no()).thenReturn("G4321");
+            when(mock.getOhip_no()).thenReturn("54321");
+        });
+
+        Billing header = new Billing();
+        header.setProviderNo("101");
+        header.setProviderOhipNo("11111");
+        header.setStatus("W");
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
+
+        lockedClaim.setServiceLocation("A");
+        lockedClaim.setPayeeNo("G1111");
+        lockedClaim.setPractitionerNo("11111");
+
+        var action = postedSave("Submit");
+        action.setServiceLocation(" E ");
+        action.setProviderNo("202");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(lockedClaim.getServiceLocation()).isEqualTo("E");
+        assertThat(lockedClaim.getPayeeNo()).isEqualTo("G4321");
+        assertThat(lockedClaim.getPractitionerNo()).isEqualTo("54321");
+        assertThat(header.getProviderNo()).isEqualTo("202");
+        assertThat(header.getProviderOhipNo()).isEqualTo("54321");
+        verify(mockBillingDao).merge(header);
+        verify(transactions).commit(transaction);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"O", ""})
+    @DisplayName("should sync settled status to invoice header when adjustment settles the claim")
+    void shouldSyncSettledStatusToInvoiceHeader_whenAdjustmentSettlesClaim(String submittedStatus) throws Exception {
+        Billing header = new Billing();
+        header.setStatus("W");
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
+
+        var action = postedSave("Submit");
+        action.setStatus(submittedStatus);
+        action.setAdjAmount("25.00");
+        action.setAdjType("0");
+
+        try (var reconcile = org.mockito.Mockito.mockConstruction(MSPReconcile.class, (mock, context) ->
+                org.mockito.Mockito.doAnswer(invocation -> {
+                    java.util.function.Consumer<String> setter = invocation.getArgument(1);
+                    setter.accept(MSPReconcile.SETTLED);
+                    return null;
+                }).when(mock).settleIfBalanced(eq("41"), any()))) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        }
+
+        assertThat(lockedClaim.getBillingstatus()).isEqualTo("S");
+        assertThat(header.getStatus()).isEqualTo("S");
+        verify(mockBillingDao).merge(header);
+        verify(transactions).commit(transaction);
+    }
+
 }

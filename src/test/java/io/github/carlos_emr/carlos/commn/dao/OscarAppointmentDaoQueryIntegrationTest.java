@@ -162,6 +162,36 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Tag("read")
+    @Tag("query")
+    void shouldHonorCaseExactAndNullStatuses_whenFindingDoNotBookDates() {
+        SimpleDateFormat dateFmt = new SimpleDateFormat("yyyy-MM-dd");
+        Appointment nullBlock = createAndPersistWithTimes(today, PROVIDER_NO, 0, null, time0900, time1000);
+        nullBlock.setName("Do_Not_Book");
+        Appointment lowerCBlock = createAndPersistWithTimes(tomorrow, PROVIDER_NO, 0, "c", time0900, time1000);
+        lowerCBlock.setName("Do_Not_Book");
+        Appointment lowerDBlock = createAndPersistWithTimes(nextWeek, PROVIDER_NO, 0, "d", time0900, time1000);
+        lowerDBlock.setName("Do_Not_Book");
+        Appointment cancelledBlock = createAndPersistWithTimes(yesterday, PROVIDER_NO, 0, "CS", time0900, time1000);
+        cancelledBlock.setName("Do_Not_Book");
+        Appointment deletedBlock = createAndPersistWithTimes(lastWeek, PROVIDER_NO, 0, "D", time0900, time1000);
+        deletedBlock.setName("Do_Not_Book");
+        entityManager.flush();
+        entityManager.clear();
+
+        Appointment visit = createTestAppointment(today, PROVIDER_NO, 2, "A");
+        visit.setStartTime(time0900);
+        visit.setEndTime(time1000);
+        visit.setProgramId(PROGRAM_ID);
+
+        List<Date> blocked = oscarAppointmentDao.findDoNotBookDates(
+                visit, List.of(today, tomorrow, nextWeek, yesterday, lastWeek));
+
+        assertThat(blocked).extracting(dateFmt::format)
+                .containsExactlyInAnyOrder(dateFmt.format(today), dateFmt.format(tomorrow), dateFmt.format(nextWeek));
+    }
+
+    @Test
     void shouldIgnoreDeletedBookings_butRetainCustomStatuses() {
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "D", time0900, time1000);
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "d", time1100, time1200);
@@ -411,6 +441,35 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
 
             // Then
             assertThat(result).isEmpty();
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should preserve null and lowercase custom statuses while excluding C/CS/CV and uppercase D")
+        void shouldPreserveNullAndLowercaseStatuses_whenSearchingOverlaps() {
+            // Given
+            Appointment nullStatus = createAndPersistWithTimes(today, PROVIDER_NO, 102, null, time0900, time1000);
+            Appointment emptyStatus = createAndPersistWithTimes(today, PROVIDER_NO, 103, "", time0900, time1000);
+            Appointment lowerD = createAndPersistWithTimes(today, PROVIDER_NO, 104, "d", time0900, time1000);
+            Appointment lowerC = createAndPersistWithTimes(today, PROVIDER_NO, 105, "c", time0900, time1000);
+            Appointment upperD = createAndPersistWithTimes(today, PROVIDER_NO, 106, "D", time0900, time1000);
+            Appointment upperC = createAndPersistWithTimes(today, PROVIDER_NO, 107, "C", time0900, time1000);
+            Appointment cancelledCS = createAndPersistWithTimes(today, PROVIDER_NO, 108, "CS", time0900, time1000);
+            Appointment cancelledCV = createAndPersistWithTimes(today, PROVIDER_NO, 109, "CV", time0900, time1000);
+            entityManager.clear();
+
+            // When
+            List<Appointment> result = oscarAppointmentDao.search_appt(
+                    today, PROVIDER_NO,
+                    time0900, time1000,
+                    time0900, time1000,
+                    time0900, time1000,
+                    PROGRAM_ID);
+
+            // Then
+            assertThat(result).extracting(Appointment::getId)
+                    .containsExactlyInAnyOrder(nullStatus.getId(), emptyStatus.getId(), lowerD.getId(), lowerC.getId())
+                    .doesNotContain(upperD.getId(), upperC.getId(), cancelledCS.getId(), cancelledCV.getId());
         }
     }
 

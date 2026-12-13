@@ -133,7 +133,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         return entityManager.createQuery("SELECT a FROM Appointment a WHERE a.providerNo=:provider "
                 + "AND a.appointmentDate BETWEEN :start AND :end "
                 + "AND a.startTime=:startTime AND a.endTime=:endTime "
-                + "AND a.demographicNo=:demographic AND a.programId=:program "
+                + "AND a.demographicNo=:demographic AND COALESCE(a.programId, 0)=:program "
                 + "AND COALESCE(a.name,'')=COALESCE(:name,'') "
                 + "AND REPLACE(REPLACE(COALESCE(a.notes,''),:crlf,:lf),:cr,:lf)=COALESCE(:notes,'') "
                 + "AND REPLACE(REPLACE(COALESCE(a.reason,''),:crlf,:lf),:cr,:lf)=COALESCE(:reason,'') "
@@ -171,14 +171,18 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         return appointment;
     }
 
+    // Compare the first character numerically so even a case-insensitive collation
+    // distinguishes C, CS and CV from a custom lowercase c, and exact uppercase D
+    // from a custom lowercase d. Missing statuses still block.
+    private static final String ACTIVE_STATUS_PREDICATE =
+            "coalesce(ascii(a.status), 0) <> ascii(:cancelled) "
+            + "and (a.status is null or length(a.status) <> 1 or ascii(a.status) <> ascii('D')) ";
+
     @Override
     public boolean hasBooking(String providerNo, Date day, Date start, Date end) {
         // CARLOS stores the last occupied minute, e.g. 09:29 for a 09:00–09:30 booking.
-        // Compare the first character numerically so even a case-insensitive collation
-        // distinguishes C, CS and CV from a custom lowercase c. Missing statuses still block.
         return !entityManager.createQuery("select a.id from Appointment a where a.providerNo = :provider "
-                        + "and a.appointmentDate = :day and coalesce(ascii(a.status), 0) <> ascii(:cancelled) "
-                        + "and (a.status is null or length(a.status) <> 1 or ascii(a.status) <> ascii('D')) "
+                        + "and a.appointmentDate = :day and " + ACTIVE_STATUS_PREDICATE
                         + "and (a.endTime < a.startTime or (a.startTime < :end and a.endTime >= :start))", Integer.class)
                 .setParameter("provider", providerNo).setParameter("day", day)
                 .setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED)
@@ -361,10 +365,11 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                         + "WHERE a.providerNo = :provider "
                         + (byProgram ? "AND a.programId = :program " : "")
                         + "AND a.appointmentDate IN :dates AND LOWER(a.name) = 'do_not_book' "
-                        + "AND (a.status IS NULL OR a.status NOT IN ('C', 'D')) "
+                        + "AND " + ACTIVE_STATUS_PREDICATE
                         + "AND a.startTime <= :endTime AND a.endTime >= :startTime", Date.class)
                 .setParameter("provider", template.getProviderNo())
                 .setParameter("dates", dates)
+                .setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED)
                 .setParameter("startTime", template.getStartTime())
                 .setParameter("endTime", template.getEndTime());
         if (byProgram) query.setParameter("program", template.getProgramId());
@@ -736,25 +741,26 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     @Override
     public List<Appointment> search_appt(Date date, String providerNo, Date startTime1, Date startTime2, Date endTime1,
                                          Date endTime2, Date startTime3, Date endTime3, Integer programId) {
-        String sql = "select a from Appointment a where a.appointmentDate = ?1 and a.providerNo = ?2 and " +
-        "a.status <>'C' and a.status<>'D' and ((a.startTime >= ?3 and a.startTime<= ?4) or " +
-        "(a.endTime>= ?5 and a.endTime<= ?6) or (a.startTime <= ?7 and a.endTime>= ?8) )";
+        String sql = "select a from Appointment a where a.appointmentDate = :appointmentDate and a.providerNo = :providerNo "
+                + "and " + ACTIVE_STATUS_PREDICATE
+                + "and ((a.startTime >= :startTime1 and a.startTime <= :startTime2) or "
+                + "(a.endTime >= :endTime1 and a.endTime <= :endTime2) or "
+                + "(a.startTime <= :startTime3 and a.endTime >= :endTime3))";
         boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
-        if (byProgram) sql += " and a.programId=?9";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, date);
-        query.setParameter(2, providerNo);
-        query.setParameter(3, startTime1);
-        query.setParameter(4, startTime2);
-        query.setParameter(5, endTime1);
-        query.setParameter(6, endTime2);
-        query.setParameter(7, startTime3);
-        query.setParameter(8, endTime3);
-        if (byProgram) query.setParameter(9, programId);
+        if (byProgram) sql += " and a.programId = :programId";
+        TypedQuery<Appointment> query = entityManager.createQuery(sql, Appointment.class);
+        query.setParameter("appointmentDate", date);
+        query.setParameter("providerNo", providerNo);
+        query.setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED);
+        query.setParameter("startTime1", startTime1);
+        query.setParameter("startTime2", startTime2);
+        query.setParameter("endTime1", endTime1);
+        query.setParameter("endTime2", endTime2);
+        query.setParameter("startTime3", startTime3);
+        query.setParameter("endTime3", endTime3);
+        if (byProgram) query.setParameter("programId", programId);
 
-        List<Appointment> rs = query.getResultList();
-
-        return rs;
+        return query.getResultList();
     }
 
     @Override

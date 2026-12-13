@@ -182,6 +182,44 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         assertThat(rows()).hasSize(3).allSatisfy(a -> assertThat(a.getReason()).isEqualTo("Updated\nreason"));
     }
 
+    @Test
+    void shouldManageAndExtendSeriesWithoutDuplicatingAnchor_whenProgramIdIsNull() {
+        values.put("endDate", "31/01/2027");
+        assertThat(service.apply(user, values, 0)).isEqualTo(1);
+        Appointment anchor = rows().getFirst();
+        em.createNativeQuery("UPDATE appointment SET program_id = NULL WHERE appointment_no = :id")
+                .setParameter("id", anchor.getId())
+                .executeUpdate();
+        em.clear();
+
+        values.put("appointment_no", anchor.getId().toString());
+        values.put("endDate", "14/02/2027");
+        assertThat(service.apply(user, values, 0)).isEqualTo(2);
+        em.flush();
+        em.clear();
+        assertThat(rows()).extracting(a -> a.getAppointmentDate().toString())
+                .containsExactly("2027-01-31", "2027-02-07", "2027-02-14");
+
+        values.put("groupappt", "Group Update");
+        values.put("reason", "Updated with null program");
+        assertThat(service.apply(user, values, 0)).isEqualTo(3);
+        em.flush();
+        em.clear();
+        assertThat(rows()).hasSize(3).allSatisfy(a -> assertThat(a.getReason()).isEqualTo("Updated with null program"));
+
+        values.put("groupappt", "Group Cancel");
+        assertThat(service.apply(user, values, 0)).isEqualTo(3);
+        em.flush();
+        em.clear();
+        assertThat(rows()).hasSize(3).allSatisfy(a -> assertThat(a.getStatus()).isEqualTo("C"));
+
+        values.put("groupappt", "Group Delete");
+        assertThat(service.apply(user, values, 0)).isEqualTo(3);
+        em.flush();
+        em.clear();
+        assertThat(rows()).isEmpty();
+    }
+
     @Test void updatesCancelsAndArchivesEveryMatchingDate() {
         service.apply(user, values, 10016);
         values.put("appointment_no", rows().getFirst().getId().toString());
