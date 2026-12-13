@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.integration.patientportal.web;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosClinicKeyAdminService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -62,6 +63,9 @@ public class PortalMyCarlosClinicKey2Action extends ActionSupport {
         this.service = Objects.requireNonNull(service);
     }
 
+    // UNVALIDATED_REDIRECT: the redirect goes to this action's own fixed route with an outcome enum name, never to a
+    // URL from the request. IMPROPER_UNICODE: the Locale.ROOT lowercase is of that ASCII enum name, not a trust decision.
+    @SuppressFBWarnings(value = {"UNVALIDATED_REDIRECT", "IMPROPER_UNICODE"}, justification = "redirect to this action's own fixed route with an ASCII outcome enum name, lowercased with Locale.ROOT; nothing from the request")
     @Override
     public String execute() throws IOException {
         var request = ServletActionContext.getRequest();

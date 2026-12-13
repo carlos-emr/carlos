@@ -3,6 +3,7 @@
  */
 package io.github.carlos_emr.carlos.integration.patientportal;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Bytes;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Kind;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Scope;
@@ -190,6 +191,18 @@ public final class PortalMyCarlosStaffApprovalService {
         return read(info, patient);
     }
 
+    /** The saved removal must still go where this configuration and the portal client would send it now. */
+    // IMPROPER_UNICODE: toASCIIString renders internally built URIs for an exact equals; no case folding or
+    // normalisation decides anything here.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "toASCIIString of internally built URIs compared exactly; no case folding")
+    private static void requireRemovalTarget(String internalOrigin, String savedTarget, int patient, String kid,
+            PatientPortalService portal) {
+        String expected = URI.create(internalOrigin).resolve(PortalMyCarlosDeviceApprovalService.removalPath(patient, kid)).toASCIIString();
+        if (!expected.equals(savedTarget) || !expected.equals(portal.myCarlosDeviceRemovalTarget(patient, kid).toASCIIString())) {
+            throw new IllegalStateException("approval target changed");
+        }
+    }
+
     /** Claim the saved removal's lease, then call the portal with no database transaction held. */
     private void publishRemoval(PortalMyCarlosAcceptedDevice device, int patient, PatientPortalService portal,
             PatientPortalStaffContext staff) {
@@ -200,10 +213,7 @@ public final class PortalMyCarlosStaffApprovalService {
             if (row.publishedAt() != null) return null;
             var cfg = current();
             if (!cfg.hash().equals(row.configHash()) || !cfg.clinic.equals(row.clinicId())) throw new IllegalStateException("approval configuration changed");
-            String expected = URI.create(cfg.internalOrigin).resolve(PortalMyCarlosDeviceApprovalService.removalPath(patient, device.kid())).toASCIIString();
-            if (!expected.equals(row.targetUri()) || !expected.equals(portal.myCarlosDeviceRemovalTarget(patient, device.kid()).toASCIIString())) {
-                throw new IllegalStateException("approval target changed");
-            }
+            requireRemovalTarget(cfg.internalOrigin, row.targetUri(), patient, device.kid(), portal);
             Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
             if (row.nextAttemptAt().isAfter(now) || row.leaseExpiresAt() != null && row.leaseExpiresAt().isAfter(now)) throw new PublicationPending();
             var leased = state(row, row.failures(), now, nonce(), now.plusSeconds(60), null);
