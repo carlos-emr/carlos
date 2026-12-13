@@ -67,6 +67,7 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 public final class RxManagePharmacy2Action extends ActionSupport {
@@ -128,20 +129,12 @@ public final class RxManagePharmacy2Action extends ActionSupport {
         if (StringUtils.isNullOrEmpty(actionType)) {
             return SUCCESS;
         }
-        applyPharmacyAction(actionType);
-
-        return SUCCESS;
-    }
-
-    /** The legacy {@code pharmacyAction} form: add, edit or delete a pharmacy record. */
-    private void applyPharmacyAction(String actionType) {
-        RxPharmacyData pharmacy = new RxPharmacyData();
-        switch (actionType) {
-            case "Add" -> pharmacy.addPharmacy(this.getName(), this.getAddress(), this.getCity(), this.getProvince(), this.getPostalCode(), this.getPhone1(), this.getPhone2(), this.getFax(), this.getEmail(), this.getServiceLocationIdentifier(), this.getNotes());
-            case "Edit" -> pharmacy.updatePharmacy(this.getID(), this.getName(), this.getAddress(), this.getCity(), this.getProvince(), this.getPostalCode(), this.getPhone1(), this.getPhone2(), this.getFax(), this.getEmail(), this.getServiceLocationIdentifier(), this.getNotes());
-            case "Delete" -> pharmacy.deletePharmacy(this.getID());
-            default -> { /* unknown action: nothing to change */ }
-        }
+        return switch (actionType) {
+            case "Add" -> writePharmacy(false, false);
+            case "Edit" -> writePharmacy(true, false);
+            case "Delete" -> { new RxPharmacyData().deletePharmacy(this.getID()); yield SUCCESS; }
+            default -> SUCCESS;
+        };
     }
 
     /** Whether this request names a pharmacy write (a mutating {@code method} or legacy {@code pharmacyAction}). */
@@ -294,83 +287,72 @@ public final class RxManagePharmacy2Action extends ActionSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String add() {
-        RxPharmacyData pharmacy = new RxPharmacyData();
-
-        String status = "{\"success\":true}";
-
-        try {
-            pharmacy.addPharmacy(request.getParameter("pharmacyName"), request.getParameter("pharmacyAddress"), request.getParameter("pharmacyCity"),
-                    request.getParameter("pharmacyProvince"), request.getParameter("pharmacyPostalCode"), request.getParameter("pharmacyPhone1"), request.getParameter("pharmacyPhone2"),
-                    request.getParameter("pharmacyFax"), request.getParameter("pharmacyEmail"), request.getParameter("pharmacyServiceLocationId"), request.getParameter("pharmacyNotes"));
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error adding pharmacy", e);
-            reportIncompleteUpdate();
-            return NONE;
-        }
-
-        ObjectNode jsonObject = objectMapper.createObjectNode();
-
-        try {
-            jsonObject = (ObjectNode) objectMapper.readTree(status);
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Cannot parse status json", e);
-        }
-
-        try {
-            response.setContentType("application/json");
-            response.getWriter().write(jsonObject.toString());
-        } catch (IOException e) {
-            MiscUtils.getLogger().error("Cannot write response", e);
-        }
-
-        return NONE;
+        return writePharmacy(false, true);
     }
 
     public String save() {
+        return writePharmacy(true, true);
+    }
 
-
-        String rawPharmacyId = request.getParameter("pharmacyId");
-        if (rawPharmacyId == null || !rawPharmacyId.trim().matches("\\d{1,9}")) {
-            try {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            } catch (IOException e) {
-                MiscUtils.getLogger().error("Cannot write save response", e);
+    private String writePharmacy(boolean editing, boolean ajax) {
+        String id = ajax ? request.getParameter("pharmacyId") : getID();
+        Integer pharmacyId = editing && id != null ? RxPharmacyData.parsePharmacyId(id.trim()) : null;
+        if (editing && pharmacyId == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        RxPharmacyData data = new RxPharmacyData();
+        try {
+            PharmacyInfo row = editing ? data.getPharmacy(pharmacyId.intValue()) : new PharmacyInfo();
+            if (row == null) {
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
             }
-            return NONE;
-        }
-        RxPharmacyData pharmacy = new RxPharmacyData();
-        PharmacyInfo pharmacyInfo = new PharmacyInfo();
-        pharmacyInfo.setId(Integer.parseInt(rawPharmacyId.trim()));
-        pharmacyInfo.setName(request.getParameter("pharmacyName"));
-        pharmacyInfo.setAddress(request.getParameter("pharmacyAddress"));
-        pharmacyInfo.setCity(request.getParameter("pharmacyCity"));
-        pharmacyInfo.setProvince(request.getParameter("pharmacyProvince"));
-        pharmacyInfo.setPostalCode(request.getParameter("pharmacyPostalCode"));
-        pharmacyInfo.setPhone1(request.getParameter("pharmacyPhone1"));
-        pharmacyInfo.setPhone2(request.getParameter("pharmacyPhone2"));
-        pharmacyInfo.setFax(request.getParameter("pharmacyFax"));
-        pharmacyInfo.setEmail(request.getParameter("pharmacyEmail"));
-        pharmacyInfo.setServiceLocationIdentifier(request.getParameter("pharmacyServiceLocationId"));
-        pharmacyInfo.setNotes(request.getParameter("pharmacyNotes"));
-
-        try {
-            pharmacy.updatePharmacy(request.getParameter("pharmacyId"), request.getParameter("pharmacyName"), request.getParameter("pharmacyAddress"), request.getParameter("pharmacyCity"),
-                    request.getParameter("pharmacyProvince"), request.getParameter("pharmacyPostalCode"), request.getParameter("pharmacyPhone1"), request.getParameter("pharmacyPhone2"),
-                    request.getParameter("pharmacyFax"), request.getParameter("pharmacyEmail"), request.getParameter("pharmacyServiceLocationId"), request.getParameter("pharmacyNotes"));
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error updating pharmacy", e);
-            reportIncompleteUpdate();
-            return NONE;
-        }
-
-        try {
+            var phones = new PhoneColumnForm(request, "pharmacyInfo", "ManagePharmacy.txtfld.label.notes");
+            String label = "ManagePharmacy.txtfld.label.";
+            phones.add("phone1", ajax ? "pharmacyPhone1" : "phone1", label + "phone1", row.getPhone1(),
+                    row::setPhone1, () -> row.phone1AsNumber().stored());
+            phones.add("phone2", ajax ? "pharmacyPhone2" : "phone2", label + "phone2", row.getPhone2(),
+                    row::setPhone2, () -> row.phone2AsNumber().stored());
+            phones.add("fax", ajax ? "pharmacyFax" : "fax", label + "fax", row.getFax(),
+                    row::setFax, () -> row.faxAsNumber().stored());
+            var checked = phones.check();
+            if (checked.refused()) {
+                String error = phones.refuse(checked, response);
+                if (!ajax) {
+                    io.github.carlos_emr.carlos.phone.PhoneFormErrors.retry(request, "/rx/managePharmacy",
+                            java.util.Map.of("phone1", label + "phone1", "phone2", label + "phone2", "fax", label + "fax"),
+                            java.util.List.of("name", "address", "city", "province", "postalCode", "email",
+                                    "serviceLocationIdentifier", "notes"),
+                            editing ? java.util.Map.of("pharmacyAction", "Edit", "ID", pharmacyId.toString())
+                                    : java.util.Map.of("pharmacyAction", "Add"));
+                    return error;
+                }
+                response.setContentType("application/json");
+                objectMapper.writeValue(response.getWriter(), java.util.Map.of(
+                        "success", false, "errors", request.getAttribute("phoneMessagesByInput")));
+                return NONE;
+            }
+            phones.save(checked, () -> {
+                row.setName(ajax ? request.getParameter("pharmacyName") : getName());
+                row.setAddress(ajax ? request.getParameter("pharmacyAddress") : getAddress());
+                row.setCity(ajax ? request.getParameter("pharmacyCity") : getCity());
+                row.setProvince(ajax ? request.getParameter("pharmacyProvince") : getProvince());
+                row.setPostalCode(ajax ? request.getParameter("pharmacyPostalCode") : getPostalCode());
+                row.setEmail(ajax ? request.getParameter("pharmacyEmail") : getEmail());
+                row.setServiceLocationIdentifier(ajax ? request.getParameter("pharmacyServiceLocationId") : getServiceLocationIdentifier());
+                row.setNotes(ajax ? request.getParameter("pharmacyNotes") : getNotes());
+                data.savePharmacy(row);
+            }, row::getId);
+            if (!ajax) return SUCCESS;
             response.setContentType("application/json");
-            objectMapper.writeValue(response.getWriter(), pharmacyInfo);
-
-        } catch (IOException e) {
-            MiscUtils.getLogger().error("Error writing response", e);
+            objectMapper.writeValue(response.getWriter(), editing ? row : java.util.Map.of("success", true));
+        } catch (RuntimeException failure) {
+            MiscUtils.getLogger().error("Cannot save pharmacy ({})", failure.getClass().getSimpleName());
+            reportIncompleteUpdate();
+        } catch (IOException failure) {
+            MiscUtils.getLogger().error("Cannot write pharmacy response ({})", failure.getClass().getSimpleName());
         }
-
         return NONE;
     }
 

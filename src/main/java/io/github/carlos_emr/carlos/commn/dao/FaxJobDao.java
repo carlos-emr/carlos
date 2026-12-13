@@ -44,10 +44,36 @@ public interface FaxJobDao extends AbstractDao<FaxJob> {
      */
     FaxJob findForUpdate(int id);
 
+    String LOCAL_CANCELLATION_MESSAGE = "Cancelled locally only. Remote delivery not verified.";
+
+    /** Explicit, local-only disposition for a blocked outbound job that has no provider ID. */
+    boolean cancelBlockedWaitingJob(int id);
+
     public List<FaxJob> getFaxStatusByDateDemographicProviderStatusTeam(String demographic_no, String provider_no,
                                                                         String status, String team, Date beginDate, Date endDate);
 
+    /** Counts only. No patient, destination or document data is needed for manual migration. */
+    record BlockedWork(long waiting, long unconfirmed, long errors, long unknownDirectionErrors) {}
+
+    BlockedWork countBlockedWork(String line);
+
     public List<FaxJob> getReadyToSendFaxes(String number);
+
+    /**
+     * Claims a queued fax in a separate transaction before contacting the provider.
+     * @param id local fax identifier from the queue scan
+     * @param faxLine sending account number
+     * @return the current outbound job for transmission, or null if no longer available
+     */
+    FaxJob claimForSending(int id, String faxLine);
+
+    /**
+     * Cancels an outbound job only while it is still waiting for a sender.
+     * @param id local fax identifier
+     * @param faxLine sending account number
+     * @return true if this request cancelled the job before dispatch
+     */
+    boolean cancelWaiting(int id, String faxLine);
 
     public List<FaxJob> getInprogressFaxesByJobId();
 

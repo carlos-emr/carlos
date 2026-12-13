@@ -24,6 +24,7 @@ from package_lifecycle import RESUME_ASSERTIONS
 import release_verification as gate
 from junit_evidence import EvidenceError
 from lifecycle_baselines import CANDIDATE_CLI_FLOOR
+from modsecurity_packages import NAMES as MODSECURITY_PACKAGES, install_paths as modsecurity_paths
 from process_group import run_process_group
 from release_deployment import attest, attest_package, package_contents
 from installed_front_door import wait_for_login
@@ -152,6 +153,9 @@ def transition_command(context, mode, output):
         '--emr-sha256', target['emr']['sha256'], '--drugref', target['drugref']['path'],
         '--drugref-sha256', target['drugref']['sha256'], '--ctl', target['ctl']['path'],
         '--candidate-war', context['war']['path'], '--output', str(output)]
+    for name in MODSECURITY_PACKAGES:
+        if name in target:
+            command += ['--modsecurity-deb', target[name]['path'], target[name]['sha256']]
     if mode == 'upgrade':
         command += ['--baseline-tag', context['baseline']['tag'], '--before-package', context['baseline']['emr']['path']]
     return command
@@ -172,7 +176,8 @@ def dependency_contract(context):
         return contract
     before = {'clinical': state.clinical_state(), 'files': state.stored_files(), 'key': state.encryption_key(),
               'dpkgStatus': gate.digest(Path('/var/lib/dpkg/status'))}
-    command = ['apt-get', '-s', 'install', '--no-remove', target['emr']['path'], target['drugref']['path']]
+    command = ['apt-get', '-s', 'install', '--no-remove', target['emr']['path'], target['drugref']['path'],
+               *modsecurity_paths(target)]
     code = run(command, 'older-cli-refusal', environment={**os.environ, 'LC_ALL': 'C'}, timeout=90, check=False)
     text = (OUTPUT / 'older-cli-refusal.log').read_text()
     refused = (code == 100 and f'carlos-ctl (>= {CANDIDATE_CLI_FLOOR})' in text
@@ -260,7 +265,8 @@ def copy_verified_inputs(context, directory):
     copy_input(context['war'], 'candidate.war')
     for group in ('target', 'baseline'):
         if group in context:
-            for name in ('ctl', 'emr', 'drugref'):
+            names = ('ctl', 'emr', 'drugref', *(name for name in MODSECURITY_PACKAGES if name in context[group]))
+            for name in names:
                 copy_input(context[group][name], f'{group}-{name}.deb')
 
 
@@ -366,7 +372,8 @@ def run_cell(context, input_directory):
         run(['apt-get', '-o', 'APT::Update::Error-Mode=any', 'update'], 'apt-update', timeout=300)
         copy_verified_inputs(context, input_directory)
         initial = context['target'] if context['role'] == 'clean' else context['baseline']
-        run(['apt-get', 'install', '-y', '--no-remove', *[initial[n]['path'] for n in ('ctl', 'emr', 'drugref')]],
+        run(['apt-get', 'install', '-y', '--no-remove', *[initial[n]['path'] for n in ('ctl', 'emr', 'drugref')],
+             *modsecurity_paths(initial)],
             'initial-install', environment={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'})
         if Path('/var/lib/carlos-emr/.install-incomplete').exists():
             raise EvidenceError('Installation exited with incomplete provisioning')

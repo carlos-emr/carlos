@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "375a4964decd6bfd7f7fc64fd6600f64b26ecc10",
+  "comparisonSha256": "c6afe8c4c00449018b9ca81e18c40c106b463a80ca1824e3a4aedb2bacbdced0",
+  "baselineCommit": "7299f7b13814a1d49ba2409813d56d9babe807ed",
+  "baselineSourceTree": "375a4964decd6bfd7f7fc64fd6600f64b26ecc10",
+  "baselineReportSha256": "63a978cd05d40ecd93af0c428d4bd5cd7a83578891830a1c71aa266958126e7b",
+  "baselineLane": "Local JDK 25, Maven 3.9.11 and JaCoCo 0.8.16 measurement of the eForm instance and measurement API on 7299f7b1381. Maven compiled the production and test sources, ran the selected H2, endpoint, DAO, audit and OAuth suites, and generated a fresh JaCoCo report. The selection lists 330 test classes. The per-source measurements cover the comparison to the release plan's currentMain commit. Existing higher thresholds are retained. Full release acceptance uses the repository's native-lane union.",
+  "baselineTestCounts": {
+    "tests": 5585,
+    "skipped": 35,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "76daf2e0e286532047f2c51d14ccf65de8cc90337cd0204e09fb91496ad81693",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "7299f7b13814a1d49ba2409813d56d9babe807ed",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultDocsDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b84ab9f8b07df09b953cb7fa0e3064fed7a591e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultDocsDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b6ae704ef997797f885855093f07b0363e997347"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDataDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5391cb0b128a3e35caeb71973a752fe1d0c76e75"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDataDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 98.80952380952381,
+      "branches": 83.33333333333333,
+      "sourceBlob": "fb2e78cdfd8ae444ad85ff317bd9cf67a5f10c2f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDocsDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ed7efaad63e1068a9fb71a5eefd96fb99f7d6694"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDocsDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5556555886d0015e6767a4908f65de6bb45b94be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java": {
+      "lines": 97.41379310344827,
+      "instructions": 97.24195570413707,
+      "branches": 85.01440922190201,
+      "sourceBlob": "09e9230dae0373af9df8147d87673b79f2208963"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "lines": 78.49462365591398,
+      "instructions": 78.52998065764024,
+      "branches": 67.56756756756756,
+      "sourceBlob": "00dc764dfb63bb31e6788139a34088670a2b53b2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "lines": 100.0,
+      "instructions": 99.4692144373673,
+      "branches": 96.96969696969697,
+      "sourceBlob": "9c778aaa5bab8dd6f29d35bd926ec0b26d5d6708"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EFormSelectMarkup.java": {
+      "lines": 100.0,
+      "instructions": 98.57912787849094,
+      "branches": 89.03743315508021,
+      "sourceBlob": "af427a1202b2742c87b19d278eb1310748fd0fc5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/data/EctProgram.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "00e2c7d631618f3d4f53c8f576ec927ccda81082"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/log/LogAction.java": {
+      "lines": 94.73684210526316,
+      "instructions": 95.91836734693878,
+      "branches": 100.0,
+      "sourceBlob": "073a31362ab231915499e3eaa5911a97eaa66271"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EformDataManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "f17ac3f23f82f955177a8885c58e3439b8455e9f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "904ed4de1333f9643ad0f0f23cb27e589ab475e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 77.77777777777777,
+      "sourceBlob": "218be508ddd4e0da4a6e2920a09358d8a0763ded"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthScopes.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "495bf043fd75d6f0901d13f65bac38145780512a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "lines": 90.0,
+      "instructions": 90.69069069069069,
+      "branches": 85.71428571428571,
+      "sourceBlob": "49328e6c598801cc87a7f6c2677d9bea4799e3f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java": {
+      "lines": 100.0,
+      "instructions": 99.09502262443439,
+      "branches": 93.96551724137932,
+      "sourceBlob": "4afac56a61b68ec9aa6d281d6f6fd6ac56996ac2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/EFormInstanceTo1.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "324a1348031b44bcbd4fd705aa33efd4f6d5bf57"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestDateSemantics.java": {
+      "lines": 100.0,
+      "instructions": 99.75308641975309,
+      "branches": 50.0,
+      "sourceBlob": "e399b8b58a4d6d824c13c98f5c39dac533123af1"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

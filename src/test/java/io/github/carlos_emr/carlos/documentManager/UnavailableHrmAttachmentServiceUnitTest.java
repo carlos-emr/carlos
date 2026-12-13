@@ -12,6 +12,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.*;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.*;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationEditVersion;
 import org.springframework.mock.web.MockHttpSession;
 import org.junit.jupiter.api.*;
 import static org.assertj.core.api.Assertions.*;
@@ -19,6 +20,8 @@ import static org.mockito.Mockito.*;
 
 class UnavailableHrmAttachmentServiceUnitTest extends CarlosUnitTestBase {
     private ConsultDocsDao attachments;
+    private ConsultationRequest parent;
+    private ConsultationRequestExtDao extensions;
     private HRMDocumentDao reports;
     private UnavailableHrmAttachmentService service;
     private LoggedInInfo actor;
@@ -29,8 +32,11 @@ class UnavailableHrmAttachmentServiceUnitTest extends CarlosUnitTestBase {
     @BeforeEach void setup() {
         var parents = mock(ConsultationRequestDao.class); attachments = mock(ConsultDocsDao.class);
         reports = mock(HRMDocumentDao.class); var security = mock(SecurityInfoManager.class);
-        var parent = new ConsultationRequest(); org.springframework.test.util.ReflectionTestUtils.setField(parent, "id", 42); parent.setDemographicId(5);
+        extensions = mock(ConsultationRequestExtDao.class);
+        parent = new ConsultationRequest(); org.springframework.test.util.ReflectionTestUtils.setField(parent, "id", 42); parent.setDemographicId(5);
         when(parents.find(42)).thenReturn(parent); when(parents.lockForAttachmentSync(42)).thenReturn(parent);
+        when(parents.lockForEdit(42)).thenReturn(parent);
+        when(attachments.findByRequestId(42)).thenAnswer(c -> rows.stream().filter(r -> r.getDeleted() == null).toList());
         actor = mock(LoggedInInfo.class); when(actor.getLoggedInProviderNo()).thenReturn("7");
         when(security.hasPrivilege(actor, "_con", "w", "5")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 5)).thenReturn(true);
@@ -38,7 +44,7 @@ class UnavailableHrmAttachmentServiceUnitTest extends CarlosUnitTestBase {
         when(attachments.findByRequestIdDocType(42, "H")).thenAnswer(c -> rows.stream().filter(r -> r.getDeleted() == null).toList());
         when(attachments.findByRequestIdDocTypeForUpdate(42, "H")).thenAnswer(c -> rows.stream().filter(r -> r.getDeleted() == null).toList());
         pending = mock(EReferAttachmentDataDao.class);
-        service = new UnavailableHrmAttachmentService(parents, attachments, reports, security, new RecordingTransactionManager(), pending);
+        service = new UnavailableHrmAttachmentService(parents, attachments, reports, security, new RecordingTransactionManager(), pending, extensions);
         session = new MockHttpSession();
     }
     private ConsultDocs row(int id) { var r = new ConsultDocs(42, 17, "H", "7"); r.setId(id); return r; }
@@ -65,6 +71,21 @@ class UnavailableHrmAttachmentServiceUnitTest extends CarlosUnitTestBase {
         service.remove(actor, token, session); service.remove(actor, token, session);
         assertThat(rows.getFirst().getDeleted()).isEqualTo("Y"); verify(attachments).merge(rows.getFirst());
         verify(pending).removeRecentByDocumentId(eq(17), eq("H"), eq(5), any(Date.class));
+    }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void refreshesOnlyTheFormThatWasCurrentBeforeItsOwnDetach(boolean current) {
+        String token = service.prepare(actor, 42, session);
+        String displayed = ConsultationEditVersion.current(parent, extensions, attachments);
+        if (!current) parent.setClinicalInfo("another clinician's update");
+        String refreshed = service.remove(actor, token, session, displayed);
+        assertThat(rows.getFirst().getDeleted()).isEqualTo("Y");
+        if (current) {
+            assertThat(refreshed).isNotEqualTo(displayed).isEqualTo(
+                    ConsultationEditVersion.current(parent, extensions, attachments));
+        } else {
+            assertThat(refreshed).isNull();
+        }
     }
     @Test void shouldKeepAReattachedRelationship_whenTheOldSelectionIsReplayed() {
         String token = service.prepare(actor, 42, session);

@@ -140,7 +140,7 @@ async function workflow(s) {
     ]);
     h.assert(notes.status() === 200, `The chart timeline returned HTTP ${notes.status()} for the undated form`);
     const name = encodeURIComponent(nullableName);
-    const undated = chart.locator(`.view-links a[onclick*="formname=${name}&"][onclick*="formId=${nullableIds[3]}'"]`);
+    const undated = chart.locator(`.view-links a[data-url*="formname=${name}&"][data-url$="formId=${nullableIds[3]}"]`);
     await undated.first().waitFor({ state: 'attached' });
     h.assert(await undated.count() === 1, 'The chart timeline did not show exactly one link to the undated form');
   });

@@ -112,6 +112,11 @@ class EctIncomingEncounterDefaultIssuesUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(EChartDao.class);
         createAndRegisterMock(EncounterWindowDao.class);
         createAndRegisterMock(DrugDao.class);
+        // The provider has never saved a display setting, so a chart open stays in the legacy eChart.
+        when(createAndRegisterMock(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver.class)
+                .resolve(anyString()))
+                .thenReturn(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences.fromStoredValues(
+                        java.util.Map.of()));
         programProviders = createAndRegisterMock(ProgramProviderDAO.class);
         programAccess = createAndRegisterMock(ProgramAccessDAO.class);
         roles = createAndRegisterMock(SecroleDao.class);

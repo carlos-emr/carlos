@@ -72,6 +72,7 @@ class UnlinkDemographic2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setMethod("POST");
         request.setParameter("labNo", "456");
+        request.setParameter("assignmentRevision", "visible-revision");
         request.setParameter("reason", "incorrect match");
         request.setRemoteAddr("127.0.0.1");
         response = new MockHttpServletResponse();
@@ -108,7 +109,7 @@ class UnlinkDemographic2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should report the unlinked patient and the archived readings when the unlink succeeds")
     void shouldReportArchivedReadings_whenUnlinkSucceeds() throws Exception {
-        when(unlinkService.unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1"))
+        when(unlinkService.unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1", "visible-revision"))
                 .thenReturn(new LabPatientUnlinkService.Result(true, 123, 3));
 
         assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
@@ -119,13 +120,13 @@ class UnlinkDemographic2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(answer.get("labNo").asInt()).isEqualTo(456);
         assertThat(answer.get("reason").asText()).isEqualTo("incorrect match");
         assertThat(answer.get("archivedMeasurementCount").asInt()).isEqualTo(3);
-        verify(unlinkService).unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1");
+        verify(unlinkService).unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1", "visible-revision");
     }
 
     @Test
     @DisplayName("should answer success false when the report has no patient routing")
     void shouldReportNoUnlink_whenReportHasNoPatientRouting() throws Exception {
-        when(unlinkService.unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1"))
+        when(unlinkService.unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1", "visible-revision"))
                 .thenReturn(new LabPatientUnlinkService.Result(false, 0, 0));
 
         action().execute();
@@ -175,7 +176,7 @@ class UnlinkDemographic2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should let the service's patient refusal propagate")
     void shouldPropagateRefusal_whenChartIsClosedToCaller() {
-        when(unlinkService.unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1"))
+        when(unlinkService.unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1", "visible-revision"))
                 .thenThrow(new SecurityException("access to patient record is restricted"));
 
         assertThatThrownBy(() -> action().execute())
@@ -186,7 +187,7 @@ class UnlinkDemographic2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should answer 500 and log no exception message when the unlink cannot be saved")
     void shouldAnswerServerError_whenUnlinkCannotBeSaved() throws Exception {
-        when(unlinkService.unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1"))
+        when(unlinkService.unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1", "visible-revision"))
                 .thenThrow(new IllegalStateException("synthetic reading 5.6 could not be archived"));
 
         try (LogCapture capture = LogCapture.forLogger(UnlinkDemographic2Action.class)) {

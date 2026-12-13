@@ -1,15 +1,19 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+import base64
 import copy
+import hashlib
 import importlib.util
 import json
 import os
 import signal
+import runpy
 import sys
 from pathlib import Path
 import tempfile
 import subprocess
 from types import SimpleNamespace
 import unittest
+import zipfile
 from unittest.mock import patch
 
 import release_verification as gate
@@ -21,6 +25,44 @@ from package_lifecycle import RESUME_ASSERTIONS, CELL_ASSERTIONS, validate_confi
 
 
 class PackageLifecycleTest(unittest.TestCase):
+    def test_prebuilt_war_requires_both_phone_entry_points_and_exact_inputs(self):
+        exporter = runpy.run_path(str(gate.ROOT / 'scripts/schema-contract.py'))
+        verify = exporter['verify_phone_payload']
+        classes = 'WEB-INF/classes/'
+        package = classes + 'io/github/carlos_emr/carlos/phone/conversion/'
+        cli = package + 'PhoneNumberConversionCli.class'
+        converter = package + 'PhoneNumberConversion.class'
+        migration = classes + exporter['PHONE_SCRIPT'].replace('.', '/') + '.class'
+        corrections = classes + 'phone/public-source-corrections.json'
+        jar = 'WEB-INF/lib/libphonenumber-1.jar'
+        entries = {key: b'\xca\xfe\xba\xbe' for key in (cli, converter, migration)}
+        entries.update({corrections: b'[]', jar: b'locked metadata'})
+        digest = base64.b64encode(hashlib.sha512(entries[jar]).digest()).decode()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fixture = root / 'scripts/fixtures/phone/public-source-corrections.json'
+            fixture.parent.mkdir(parents=True)
+            fixture.write_bytes(entries[corrections])
+            (root / 'dependencies-lock.json').write_text(json.dumps({'dependencies': [
+                {'artifactId': 'libphonenumber', 'version': '1', 'integrity': 'sha512:' + digest}]}))
+            with patch.dict(verify.__globals__, ROOT=root):
+                for missing in (None, *entries):
+                    with self.subTest(missing=missing), zipfile.ZipFile(root / 'candidate.war', 'w') as archive:
+                        for name, value in entries.items():
+                            if name != missing:
+                                archive.writestr(name, value)
+                        if missing is None:
+                            verify(archive)
+                        else:
+                            with self.assertRaises(SystemExit):
+                                verify(archive)
+                for changed in (corrections, jar):
+                    with self.subTest(changed=changed), zipfile.ZipFile(root / 'candidate.war', 'w') as archive:
+                        for name, value in entries.items():
+                            archive.writestr(name, b'stale' if name == changed else value)
+                        with self.assertRaises(SystemExit):
+                            verify(archive)
+
     def test_packaged_recovery_pairs_cover_published_beta10_and_current_physical_contracts(self):
         root = gate.ROOT / 'database/mysql/schema-contract'
         # Canonical contract hashes from the published beta 10 EMR package.
@@ -29,13 +71,29 @@ class PackageLifecycleTest(unittest.TestCase):
             'bc': 'a5438cc9634b67f12c7f532a78661e0c3d115254e50d3e902b1f20d6d9b74087',
         }
         transitions = json.loads((root / 'o19-pre-copy-transitions.json').read_text())
+        migration_digest = runpy.run_path(str(gate.ROOT / 'scripts/schema-contract.py'))['migration_digest']
         for province, previous in beta10.items():
             with self.subTest(province=province):
-                target = contract_digest(root / (province + '.json'))
+                # Even a SQL-only edit that preserves the physical tables changes the migration digest.
+                contract = root / (province + '.json')
+                self.assertEqual(json.loads(contract.read_text())['migration_sha256'], migration_digest(province))
+                target = contract_digest(contract)
                 matches = [step for step in transitions if step['province'] == province
                            and step['from_contract_sha256'] == previous and step['to_contract_sha256'] == target]
                 self.assertEqual(len(matches), 1)
                 self.assertRegex(matches[0]['from_migrations_sha256'], r'^[0-9a-f]{64}$')
+
+    def test_fresh_history_requires_the_exact_successful_java_phone_migration(self):
+        exporter = runpy.run_path(str(gate.ROOT / 'scripts/schema-contract.py'))
+        scripts = [path for area in ('common', 'on')
+                   for path in (gate.ROOT / 'database/mysql/migration' / area).glob('V*.sql')]
+        history = [f"{path.name[1:].split('__')[0]}\tSQL\t{path.name}\t1" for path in scripts]
+        java = "1.0.59.72\tJDBC\tdb.migration.common.V1_0_59_72__Convert_phone_numbers\t1"
+        exporter['validate_history'](history + [java], 'on')
+        for bad in ([], [java, java], [java[:-1] + '0'], [java.replace('72', '73')],
+                    [java.replace('JDBC', 'SQL')], [java.replace('Convert', 'Rename')]):
+            with self.assertRaises(ValueError):
+                exporter['validate_history'](history + bad, 'on')
 
     def test_resume_requires_all_new_packaged_migrations_and_the_original_history(self):
         previous = ['1', '1.0.1', '1.0.59.62']
@@ -50,8 +108,9 @@ class PackageLifecycleTest(unittest.TestCase):
                 old = shipped_migrations('on')
                 for area, version in [('common', '1.0.59.65'), ('common', '1.0.59.100'), ('on', '1.0.59.64')]:
                     (root / 'migration' / area / ('V' + version + '__fixture.sql')).touch()
-                for province, added in [('on', ['1.0.59.64', '1.0.59.65', '1.0.59.100']),
-                                        ('bc', ['1.0.59.65', '1.0.59.100'])]:
+                (root / 'migration' / 'common' / 'V1_0_59_72__Convert_phone_numbers.java').touch()
+                for province, added in [('on', ['1.0.59.64', '1.0.59.65', '1.0.59.72', '1.0.59.100']),
+                                        ('bc', ['1.0.59.65', '1.0.59.72', '1.0.59.100'])]:
                     new = shipped_migrations(province)
                     self.assertTrue(resumed_migrations_match(previous, previous + added, old, new))
                     for incorrect in (previous + added[:-1], previous + added[::-1], previous[1:] + added,
@@ -133,6 +192,7 @@ class PackageLifecycleTest(unittest.TestCase):
                 patch.object(host, 'require_checkout_playwright'), \
                 patch.object(host, 'required_baselines', return_value=baselines), \
                 patch.object(host, 'candidate_cli', return_value=target['ctl']), \
+                patch.object(host, 'modsecurity_versions', return_value={}), \
                 patch.object(host, 'docker', side_effect=docker), \
                 patch.object(subprocess, 'run', return_value=SimpleNamespace(returncode=0)), \
                 patch.object(host, 'stop_failed_cell', return_value=True), patch.object(host, 'validate_inventory'):
@@ -451,7 +511,7 @@ class PackageLifecycleTest(unittest.TestCase):
         for role in ('clean', *BASELINE_TAGS, 'o19-resume'):
             cell = {'role': role, 'profile': 'ON', 'source': source, 'warSha256': 'c' * 64,
                 'failureType': None, 'assertions': dict.fromkeys(CELL_ASSERTIONS, True),
-                'dependencyContract': {'floor': '1.3.9', 'installedCli': '1.4.0', 'olderCliRefused': True,
+                'dependencyContract': {'floor': '1.5.1', 'installedCli': '1.5.1', 'olderCliRefused': True,
                     'compatibleCliResolved': True, 'statePreserved': True},
                 'initialDeployment': {'scope': 'installed-package-application', 'packageSha256': 'd' * 64,
                     'contentSha256': 'e' * 64},
@@ -516,14 +576,14 @@ class PackageLifecycleTest(unittest.TestCase):
         version = '2026.08.0~beta11'
         rows = (f'carlos-emr\t{version}\tinstall ok installed\n'
                 f'carlos-emr-drugref\t{version}\tinstall ok half-configured\n'
-                'carlos-ctl\t1.4.0\tinstall ok installed\n')
+                'carlos-ctl\t1.5.1\tinstall ok installed\n')
         with patch('o19_package_lifecycle.subprocess.check_output', return_value=rows) as query:
             require_candidate_packages(version, 'half-configured')
             with self.assertRaises(EvidenceError):
                 require_candidate_packages(version, 'installed')
             query.return_value = rows.replace('half-configured', 'installed')
             require_candidate_packages(version, 'installed')
-            query.return_value = query.return_value.replace('1.4.0', '1.3.9')
+            query.return_value = query.return_value.replace('1.5.1', '1.3.7')
             with self.assertRaises(EvidenceError):
                 require_candidate_packages(version, 'installed')
 
@@ -590,7 +650,7 @@ class PackageLifecycleTest(unittest.TestCase):
         dependency = f'carlos-ctl (>= {CANDIDATE_CLI_FLOOR})'
         self.assertIn('\n ' + dependency + ',\n', (gate.ROOT / 'debian/control').read_text())
         packages = {name: {'path': '/' + name + '.deb'} for name in ('emr', 'ctl', 'drugref')}
-        for role, version, below_floor in [('clean', '1.4.0', False), ('previous', '1.3.5', True),
+        for role, version, below_floor in [('clean', '1.5.1', False), ('previous', '1.3.5', True),
                                           ('main', '1.3.1', True), ('historical', '1.3.0', True)]:
             with self.subTest(role=role), tempfile.TemporaryDirectory() as directory, \
                     patch.object(cell, 'OUTPUT', Path(directory)), \
@@ -648,6 +708,17 @@ class PackageLifecycleTest(unittest.TestCase):
             broken = copy.deepcopy(config); broken['packages']['2026.08.0-beta5'].pop(name)
             with self.assertRaises(EvidenceError): validate_config(broken)
 
+        backports = ('libmodsecurity3t64', 'libmodsecurity-dev')
+        with self.assertRaises(EvidenceError):
+            validate_config(config, target_backports=backports)
+        candidate = copy.deepcopy(config)
+        candidate['packages']['target'] = {**packages, **{
+            name: {'path': '/FAKE/' + name + '.deb', 'sha256': 'b' * 64} for name in backports}}
+        validate_config(candidate, target_backports=backports)
+        candidate['packages']['target'].pop('libmodsecurity-dev')
+        with self.assertRaises(EvidenceError):
+            validate_config(candidate, target_backports=backports)
+
     def test_host_collection_and_final_verification_require_lifecycle_byte_binding(self):
         from test_verify_release_evidence import ReleaseEvidenceTest
         helper = ReleaseEvidenceTest('test_clean_source_bound_control_is_ready')
@@ -664,7 +735,7 @@ document={'schemaVersion':1,'source':source,'profile':'ON','warSha256':gate.dige
 for role in ['clean', *BASELINE_TAGS, 'o19-resume']:
  cell={'role':role,'profile':'ON','source':source,'warSha256':gate.digest(artifact),'failureType':None,
   'assertions':dict.fromkeys(CELL_ASSERTIONS,True),
-  'dependencyContract':{'floor':'1.3.9','installedCli':'1.4.0','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
+  'dependencyContract':{'floor':'1.5.1','installedCli':'1.5.1','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
   'initialDeployment':{'scope':'installed-package-application','packageSha256':'d'*64,'contentSha256':'e'*64},
   'candidateDeployment':{'scope':'installed-package-application','warSha256':gate.digest(artifact),'contentSha256':'f'*64}}
  if role!='clean':
@@ -688,12 +759,17 @@ gate.write_json(directory/'lifecycle-result.json',{'schemaVersion':1,'assertions
             'resultContract': {'file': 'lifecycle-result.json', 'assertions': ['complete-lifecycle-core']}}
         helper.plan['checks'].append(check)
         helper.plan['workstreams'][0]['requiredChecks'].append(check['id'])
+        (helper.root / 'debian').mkdir()
+        (helper.root / 'debian/modsecurity.pin').write_text('deb_version=3.0.17-1~carlos26.04.1\n')
         helper.save_plan(); helper.commit(); helper.seed()
         packages = {name: {'path': '/FAKE/' + name + '.deb', 'sha256': 'd' * 64}
                     for name in ('emr', 'drugref', 'ctl')}
         config = {'runtimeImage': 'sha256:' + 'a' * 64, 'caFile': '/FAKE/ca.pem',
             'browserDirectory': '/FAKE/browser', 'packages': {key: packages for key in
                 ('target', *BASELINE_TAGS.values())}}
+        config['packages']['target'] = {**packages, **{
+            name: {'path': f'/FAKE/{name}.deb', 'sha256': 'b' * 64}
+            for name in ('libmodsecurity3t64', 'libmodsecurity-dev')}}
         config_path = helper.base / 'config.json'; gate.write_json(config_path, config)
         def collect():
             with patch.dict(os.environ, {'CARLOS_PACKAGE_LIFECYCLE_CONFIG': str(config_path)}):
@@ -715,3 +791,9 @@ gate.write_json(directory/'lifecycle-result.json',{'schemaVersion':1,'assertions
         refused = collect()
         self.assertEqual(refused['outcome'], 'FAIL')
         self.assertIn('target package', refused['reason'])
+
+        config['packages']['target'].pop('libmodsecurity-dev')
+        config_path.write_text(json.dumps(config))
+        refused = collect()
+        self.assertEqual(refused['outcome'], 'FAIL')
+        self.assertIn('package set is incomplete', refused['reason'])

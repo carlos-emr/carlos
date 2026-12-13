@@ -105,7 +105,13 @@ test('the OMD popup action does not expose patient attributes in a navigation li
       'Patient attributes must not be copied into a navigation link');
   }
   const calls = [];
-  assert.equal(click(control, {popupPage: (...args) => calls.push(args)}), false);
+  let handler;
+  const button = {dataset: {popupUrl: attribute(control, 'data-popup-url')},
+    addEventListener(type, fn) { if (type === 'click') handler = fn; }};
+  const linked = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/encounterHeader.js'), 'utf8');
+  vm.runInNewContext(linked, {document: {getElementById: id => id === 'chartOmdButton' ? button : {addEventListener() {}}},
+    popupPage: (...args) => calls.push(args)});
+  handler.call(button);
   assert.deepEqual(calls, [[600, 175, 'Calculators', '/carlos/common/omdDiseaseList?sex=F&age=55']]);
 });
 

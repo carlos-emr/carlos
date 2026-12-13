@@ -56,40 +56,7 @@
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
         <link rel="stylesheet" type="text/css" media="all" href="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.css"
               title="win2k-cold-1">
-        <script type="text/javascript">
-
-            function validate() {
-                //make sure none of the positions are duplicates
-                if (getTotalPos("R1I1") > 1) {
-                    alert("You have a duplicate for Row 1, Column 1..Please fix.");
-                    return false;
-                }
-                if (getTotalPos("R1I2") > 1) {
-                    alert("You have a duplicate for Row 1, Column 2..Please fix.");
-                    return false;
-                }
-                if (getTotalPos("R2I1") > 1) {
-                    alert("You have a duplicate for Row 2, Column 1..Please fix.");
-                    return false;
-                }
-                if (getTotalPos("R2I2") > 1) {
-                    alert("You have a duplicate for Row 2, Column 2..Please fix.");
-                    return false;
-                }
-                return true;
-            }
-
-            function getTotalPos(value) {
-                var total = 0;
-                jQuery("select").each(function () {
-                    if (jQuery(this).val() == value) {
-                        total++;
-                    }
-                });
-                return total;
-            }
-        </script>
-
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/cppPreferences.js" integrity="sha384-VUxOxkxvnX9sfH4c6daJY9D0kULrYO+cSWli03kdL45jz+CjWyG6aFTdtvl7oHi4"></script>
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
@@ -103,8 +70,7 @@
             <td class="MainTableLeftColumn">&nbsp;</td>
             <td class="MainTableRightColumn">
                 <!-- form starts here -->
-                <form action="${carlos:forHtmlAttribute(ctx)}/provider/CppPreferences?method=save" method="post"
-                      onSubmit="return validate();">
+                <form id="cppPreferences" action="${carlos:forHtmlAttribute(ctx)}/provider/CppPreferences?method=save" method="post">
                     <table width="100%" border="1">
                         <tr>
                             <td colspan="2">

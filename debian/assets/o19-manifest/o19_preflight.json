@@ -2,7 +2,7 @@
  "format": 2,
  "kind": "o19-preflight",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-9+be2bc4fd",
+ "SCHEMA_MAP_VERSION": "o19map-9+a89b57be",
  "O19_PROFILE": "on",
  "SUPPORTED_PROVINCES": [
   "on",
@@ -761,6 +761,7 @@
   "HELP_SEARCH_URL",
   "HL7_A04_TRANSPORT_ADDR",
   "HL7_A04_TRANSPORT_PORT",
+  "NEW_BC_TELEPLAN",
   "OMD_HRM_AUTH_KEY_FILENAME",
   "OMD_HRM_IP",
   "OMD_HRM_PORT",
@@ -1157,7 +1158,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-9+958f564b",
+   "SCHEMA_MAP_VERSION": "o19map-9+d6854da0",
    "O19_PROFILE": "bc",
    "PATIENT_DATA_TABLES": [
     "DrugDispensing",

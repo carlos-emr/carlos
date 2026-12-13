@@ -140,4 +140,16 @@ class DemographicContactCreatorHealthCareTeamUnitTest extends CarlosUnitTestBase
         assertThat(specialistLink.getDetails()).isNull();
         assertThat(specialistLink.getContactName()).isNull();
     }
+    @Test
+    void shouldKeepTheDirectoryExtension_forPickerAndListDisplay() {
+        ProfessionalSpecialist entry = specialist(false);
+        entry.setPhoneNumber("604-555-0100 x22");
+        when(specialists.find(17)).thenReturn(entry);
+        var link = DemographicContactCreator.addContactDetailsToDemographicContact(
+                link(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "17"));
+        assertThat(link.getDetails().getWorkPhone()).isEqualTo("604-555-0100");
+        assertThat(link.getDetails().getWorkPhoneExtension()).isEqualTo("22");
+        assertThat(link.getDetails().workPhoneForDisplay()).isEqualTo("604-555-0100 ext. 22");
+    }
+
 }

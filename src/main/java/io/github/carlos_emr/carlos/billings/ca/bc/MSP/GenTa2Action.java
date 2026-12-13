@@ -35,14 +35,17 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanRemittanceLocks;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS22Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS23Dao;
@@ -55,6 +58,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS23;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS25;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -68,6 +72,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 public class GenTa2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -91,22 +97,73 @@ public class GenTa2Action extends ActionSupport {
     }
 
 
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    public String execute()
-            throws IOException, ServletException, Exception {
+    @Override
+    public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
             throw new SecurityException("missing required sec object (_admin.billing)");
         }
 
+        // An S21 is used as the replay marker for its details. A later conflict must
+        // roll back the entire file, including earlier payments and their archives.
+        var transactions = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+        // An S21 lookup can predate a competing upload's commit. After applyRefusal
+        // locks the claim, its receipt lookup must see that commit even when the
+        // claim was settled and the competing writer did not change its status.
+        transactions.setIsolationLevel(TransactionTemplate.ISOLATION_READ_COMMITTED);
+        try {
+            return transactions.execute(status -> {
+                try {
+                    return importFile();
+                } catch (IOException failed) {
+                    throw new UncheckedIOException(failed);
+                }
+            });
+        } catch (UncheckedIOException failed) {
+            throw failed.getCause();
+        } catch (TeleplanRemittanceFields.IncompleteSplitException incomplete) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                    "error.refusal.teleplanSplit",
+                    "No records from this file were imported. A stored payment has fewer summaries than this file. "
+                    + "Review the split summaries and adjustments before retrying.");
+            return NONE;
+        } catch (TeleplanS23Dao.DuplicateAdjustmentException duplicate) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                    "error.refusal.teleplanAdjustment",
+                    "No records from this file were imported. An adjustment is already recorded. "
+                    + "Compare the adjustments with the original remittance before retrying.");
+            return NONE;
+        } catch (TeleplanS00Dao.DuplicateDetailException duplicate) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                    "error.refusal.teleplanPayment",
+                    "No records from this file were imported. A payment detail is already recorded. "
+                    + "Review the remittance and claim history before retrying.");
+            return NONE;
+        } catch (TeleplanRemittanceLocks.BusyException busy) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                    "error.refusal.teleplanBusy",
+                    "No records from this file were imported. Another import is in progress. "
+                    + "Check payments and refusals after it finishes. Do not retry posted payments.");
+            return NONE;
+        } catch (TeleplanC12Dao.UnconfirmedRefusalException unresolved) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                    "error.refusal.teleplanReview",
+                    "No records from this file were imported. A C12 cannot be matched to one submission. "
+                    + "Review the claim history before retrying.");
+            return NONE;
+        }
+    }
 
-
+    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
+    private String importFile() throws IOException {
         MSPReconcile mspReconcile = new MSPReconcile();
-
-
-        int recFlag = 0;
-        String raNo = "";
+        var summaries = new TeleplanRemittanceFields.Summaries();
+        // C12 has a payee but no payment date. Remember the most recent header for each
+        // payee independently of the S21 detail replay flag.
+        Map<String, Integer> refusalHeaders = new HashMap<>();
+        boolean importDetails = false;
+        int summaryId = 0;
         String filename = (String) request.getAttribute("filename"); // documentBean.getFilename();
 
         String forwardPage = "S21";
@@ -115,6 +172,8 @@ public class GenTa2Action extends ActionSupport {
         File validatedFile = PathValidationUtils.validatePath(filename, docDir);
 
         try (BufferedReader input = new BufferedReader(new InputStreamReader(new FileInputStream(validatedFile)))) {
+        // A summary-only file has no claim folio to serialize its S21 and adjustments.
+        s21Dao.lockForImport(filename);
         String nextline;
 
         while ((nextline = input.readLine()) != null) {
@@ -122,15 +181,14 @@ public class GenTa2Action extends ActionSupport {
             if (header.equals("S21")) {
                 S21 s21 = new S21();
                 s21.parse(nextline);
-                raNo = "";
 
-                List<TeleplanS21> rs = s21Dao.findByFilenamePaymentPayeeNo(filename, s21.getT_payment(), s21.getT_payeeno());
-                for (TeleplanS21 r : rs) {
-                    raNo = String.valueOf(r.getId());
-                }
-                if (raNo.equals("") || raNo == null) {
-                    recFlag = 1;
-                    //persist here
+                // Equal payment dates have no defined SQL order. IDs reflect the order of
+                // insertion, so replay can recover a C12 under its original split summary.
+                Integer previous = summaries.nextHeader(s21.getT_payment(), s21.getT_payeeno(),
+                        () -> s21Dao.findByFilenamePaymentPayeeNo(filename, s21.getT_payment(), s21.getT_payeeno())
+                                .stream().map(TeleplanS21::getId).sorted().toList());
+                importDetails = previous == null;
+                if (importDetails) {
                     TeleplanS21 t = new TeleplanS21();
                     t.setFileName(filename);
                     t.setDataCentre(s21.getT_datacenter());
@@ -148,13 +206,16 @@ public class GenTa2Action extends ActionSupport {
                     t.setFiller(s21.getT_filler());
                     t.setStatus('N');
                     s21Dao.persist(t);
-                    raNo = t.getId().toString();
+                    summaryId = t.getId();
+                } else {
+                    summaryId = previous;
                 }
+                refusalHeaders.put(s21.getT_payeeno(), summaryId);
             } else if (header.equals("S01")) {
                 S01 s01 = new S01(nextline);
-                if (recFlag > 0) {
+                if (importDetails) {
                     TeleplanS00 t = new TeleplanS00();
-                    t.setS21Id(Integer.parseInt(raNo));
+                    t.setS21Id(summaryId);
                     t.setFileName(filename);
                     t.setS00Type(s01.t_s00type);
                     t.setDataCentre(s01.t_datacenter);
@@ -209,17 +270,15 @@ public class GenTa2Action extends ActionSupport {
                     t.setInsurerCode(s01.t_insurercode);
                     t.setFiller(s01.t_filler);
 
-                    s00Dao.persist(t);
+                    s00Dao.importDetail(t);
 
-                    mspReconcile.updateStat(MSPReconcile.SETTLED, s01.getBillingMasterNo());
+                    mspReconcile.applyRemittanceStatus(MSPReconcile.SETTLED, s01.getBillingMasterNo(), t.getDataSeq());
                 }
             } else if (header.equals("S02") || header.equals("S00") || header.equals("S03")) {
                 S02 s02 = new S02(nextline);
-                if (recFlag > 0) {
-                    recFlag = recFlag + 1;
-
+                if (importDetails) {
                     TeleplanS00 t = new TeleplanS00();
-                    t.setS21Id(Integer.parseInt(raNo));
+                    t.setS21Id(summaryId);
                     t.setFileName(filename);
                     t.setS00Type(s02.t_s00type);
                     t.setDataCentre(s02.t_datacenter);
@@ -274,22 +333,21 @@ public class GenTa2Action extends ActionSupport {
                     t.setInsurerCode(s02.t_insurercode);
                     t.setFiller(s02.t_filler);
 
-                    s00Dao.persist(t);
+                    s00Dao.importDetail(t);
 
 
-                    if (header.equals("S02")) { //header.compareTo("S00") == 0 || header.compareTo("S03") == 0){
-                        mspReconcile.updateStat(MSPReconcile.PAIDWITHEXP, s02.getBillingMasterNo());
+                    // §3.2.5 prohibits automatic matching of S00 folios from another data centre.
+                    if (header.equals("S02")) {
+                        mspReconcile.applyRemittanceStatus(MSPReconcile.PAIDWITHEXP, s02.getBillingMasterNo(), t.getDataSeq());
                     } else if (header.equals("S03")) {
-                        mspReconcile.updateStat(MSPReconcile.REFUSED, s02.getBillingMasterNo());
-                    } else if (header.equals("S00")) {
-                        mspReconcile.updateStat(MSPReconcile.DATACENTERCHANGED, s02.getBillingMasterNo());
+                        mspReconcile.applyRemittanceStatus(MSPReconcile.REFUSED, s02.getBillingMasterNo(), t.getDataSeq());
                     }
                 }
             } else if (header.equals("S04")) {
                 S04 s04 = new S04(nextline);
-                if (recFlag > 0) {
+                if (importDetails) {
                     TeleplanS00 t = new TeleplanS00();
-                    t.setS21Id(Integer.parseInt(raNo));
+                    t.setS21Id(summaryId);
                     t.setFileName(filename);
                     t.setS00Type(s04.t_s00type);
                     t.setDataCentre(s04.t_datacenter);
@@ -300,7 +358,7 @@ public class GenTa2Action extends ActionSupport {
                     t.setMspCtlNo(s04.t_mspctlno);
 
                     t.setPractitionerNo(s04.t_practitionerno);
-                    t.setMspRcdDate("");
+                    t.setMspRcdDate(s04.t_msprcddate);
                     t.setInitial("");
                     t.setSurname("");
                     t.setPhn("");
@@ -345,22 +403,23 @@ public class GenTa2Action extends ActionSupport {
                     t.setInsurerCode(s04.t_insurercode);
                     t.setFiller(s04.t_filler);
 
-                    s00Dao.persist(t);
+                    s00Dao.importDetail(t);
 
 
-                    mspReconcile.updateStat(MSPReconcile.HELD, s04.getBillingMasterNo());
+                    mspReconcile.applyRemittanceStatus(MSPReconcile.HELD, s04.getBillingMasterNo(), t.getDataSeq());
                 }
             } else if (header.equals("S23") || header.equals("S24")) {
                 S23 s23 = new S23(nextline);
-                if (recFlag > 0) {
+                if (importDetails) {
                     TeleplanS23 t = new TeleplanS23();
-                    t.setS21Id(Integer.parseInt(raNo));
+                    t.setS21Id(summaryId);
                     t.setFileName(filename);
                     t.setS23Type(s23.t_s23type);
                     t.setDataCentre(s23.t_datacenter);
                     t.setDataSeq(s23.t_dataseq);
                     t.setPayment(s23.t_payment);
                     t.setLineCode(s23.t_linecode.charAt(0));
+                    t.setPayeeNo(s23.t_payeeno);
                     t.setMspCtlNo(s23.t_mspctlno);
                     t.setAjc(s23.t_ajc);
                     t.setAji(s23.t_aji);
@@ -376,14 +435,14 @@ public class GenTa2Action extends ActionSupport {
                     t.setAdjOutstanding(s23.t_adjoutstanding);
                     t.setFiller(s23.t_filler);
 
-                    s23Dao.persist(t);
+                    s23Dao.importAdjustment(t);
 
                 }
             } else if (header.equals("S25")) {
                 S25 s25 = new S25(nextline);
-                if (recFlag > 0) {
+                if (importDetails) {
                     TeleplanS25 t = new TeleplanS25();
-                    t.setS21Id(Integer.parseInt(raNo));
+                    t.setS21Id(summaryId);
                     t.setFileName(filename);
                     t.setS25Type(s25.t_s25type);
                     t.setDataCentre(s25.t_datacenter);
@@ -400,9 +459,9 @@ public class GenTa2Action extends ActionSupport {
                 }
             } else if (header.equals("S22")) {
                 S22 s22 = new S22(nextline);
-                if (recFlag > 0) {
+                if (importDetails) {
                     TeleplanS22 t = new TeleplanS22();
-                    t.setS21Id(Integer.parseInt(raNo));
+                    t.setS21Id(summaryId);
                     t.setFileName(filename);
                     t.setS22Type(s22.t_s22type);
                     t.setDataCentre(s22.t_datacenter);
@@ -419,69 +478,26 @@ public class GenTa2Action extends ActionSupport {
                     s22Dao.persist(t);
                 }
 
-                /*
-                 *C12 records are error records. There are three ways that the program will come to here
-                 *1.File with just C12 records (besides all the VCR ones at the top)
-                 *     one record is added to teleplanS21
-                 *2.File with C12 records at the top before it gets to a S21 record
-                 *     two records are added to teleplanS21, one with a status of D ( the one from the C12 records ) and the other with N
-                 *3.File with C12 records at the bottom.
-                 *     one record with a status of N
-                 *
-                 */
             } else if (header.equals("C12")) {
                 C12 c12 = new C12(nextline);
-                if (raNo.equals("")) {
-
-                    List<TeleplanS21> rs = s21Dao.findByFilenamePaymentPayeeNo(filename, "", "");
-                    for (TeleplanS21 r : rs) {
-                        raNo = String.valueOf(r.getId());
-                    }
-
-                    if (raNo.compareTo("") == 0 || raNo == null) {
-                        recFlag = 1;
-
-                        TeleplanS21 t = new TeleplanS21();
-                        t.setFileName(filename);
-                        t.setDataCentre(c12.getT_datacenter());
-                        t.setDataSeq(c12.getT_dataseq());
-                        t.setPayment("");
-                        t.setPayeeNo(c12.getT_payeeno());
-                        t.setMspCtlNo("");
-                        t.setPayeeName("");
-                        t.setAmountBilled("");
-                        t.setAmountPaid("");
-                        t.setBalanceForward("");
-                        t.setCheque("");
-                        t.setNewBalance("");
-                        t.setFiller("");
-                        t.setStatus('D');
-                        s21Dao.persist(t);
-                        raNo = t.getId().toString();
-                    }
-                }  // This will be +1 if the records are at the bottom
-                if (recFlag > 0) {
-                    TeleplanC12 t = new TeleplanC12();
-                    t.setS21Id(Integer.parseInt(raNo));
-                    t.setFileName(filename);
-                    t.setDataCentre(c12.getT_datacenter());
-                    t.setDataSeq(c12.getT_dataseq());
-                    t.setPayeeNo(c12.getT_payeeno());
-                    t.setPractitionerNo(c12.getT_practitionerno());
-                    t.setExp1(c12.getT_exp1());
-                    t.setExp2(c12.getT_exp2());
-                    t.setExp3(c12.getT_exp3());
-                    t.setExp4(c12.getT_exp4());
-                    t.setExp5(c12.getT_exp5());
-                    t.setExp6(c12.getT_exp6());
-                    t.setExp7(c12.getT_exp7());
-                    t.setOfficeFolioClaimNo(c12.getT_officefolioclaimno());
-                    t.setFiller(c12.getT_filler());
-
-                    c12Dao.persist(t);
-
-                    mspReconcile.updateStat(MSPReconcile.REJECTED, c12.getBillingMasterNo());
-                }
+                TeleplanC12 t = new TeleplanC12();
+                t.setS21Id(refusalHeaders.computeIfAbsent(c12.getT_payeeno(),
+                        payee -> refusalHeader(filename, c12)));
+                t.setFileName(filename);
+                t.setDataCentre(c12.getT_datacenter());
+                t.setDataSeq(c12.getT_dataseq());
+                t.setPayeeNo(c12.getT_payeeno());
+                t.setPractitionerNo(c12.getT_practitionerno());
+                t.setExp1(c12.getT_exp1());
+                t.setExp2(c12.getT_exp2());
+                t.setExp3(c12.getT_exp3());
+                t.setExp4(c12.getT_exp4());
+                t.setExp5(c12.getT_exp5());
+                t.setExp6(c12.getT_exp6());
+                t.setExp7(c12.getT_exp7());
+                t.setOfficeFolioClaimNo(c12.getT_officefolioclaimno());
+                t.setFiller(c12.getT_filler());
+                c12Dao.applyRefusal(t);
                 forwardPage = "C12";
 
             } else if (header.equals("M01")) {
@@ -490,6 +506,30 @@ public class GenTa2Action extends ActionSupport {
         }
         } // end try-with-resources
         return forwardPage;
+    }
+    /** A leading or standalone C12 has neither a payment date nor an S21 line code. */
+    private int refusalHeader(String filename, C12 c12) {
+        List<TeleplanS21> stored = s21Dao.findByFilenamePaymentPayeeNo(filename, "", c12.getT_payeeno());
+        if (!stored.isEmpty()) {
+            return stored.getFirst().getId();
+        }
+        TeleplanS21 header = new TeleplanS21();
+        header.setFileName(filename);
+        header.setDataCentre(c12.getT_datacenter());
+        header.setDataSeq(c12.getT_dataseq());
+        header.setPayment("");
+        header.setPayeeNo(c12.getT_payeeno());
+        header.setMspCtlNo("");
+        header.setPayeeName("");
+        header.setAmountBilled("");
+        header.setAmountPaid("");
+        header.setBalanceForward("");
+        header.setCheque("");
+        header.setNewBalance("");
+        header.setFiller("");
+        header.setStatus('D');
+        s21Dao.persist(header);
+        return header.getId();
     }
 }
 
@@ -522,7 +562,7 @@ class S21 {
         t_balancefwd = nextline.substring(78, 87);
         t_cheque = nextline.substring(87, 96);
         t_newbalance = nextline.substring(96, 105);
-        t_filler = nextline.substring(105, 165);
+        t_filler = TeleplanRemittanceFields.filler(nextline);
 
     }
 
@@ -669,7 +709,7 @@ class S01 {
         t_paidrate = nextline.substring(125, 127);
         t_icbcwcb = nextline.substring(127, 135);
         t_insurercode = nextline.substring(135, 137);
-        t_filler = nextline.substring(137, 165);
+        t_filler = TeleplanRemittanceFields.filler(nextline);
     }
 
     public String getBillingMasterNo() {
@@ -851,7 +891,7 @@ class S02 {//{") == 0 || header.compareTo("S00") == 0 || header.compareTo("S03")
         t_previouspaiddate = nextline.substring(219, 227);
         t_insurercode = nextline.substring(227, 229);
         t_icbcwcb = nextline.substring(229, 237);
-        t_filler = nextline.substring(237, 267);
+        t_filler = TeleplanRemittanceFields.filler(nextline);
     }
 
     public String getBillingMasterNo() {
@@ -972,7 +1012,7 @@ class S04 {
         t_exp7 = nextline.substring(67, 69);
         t_icbcwcb = nextline.substring(69, 77);
         t_insurercode = nextline.substring(77, 79);
-        t_filler = nextline.substring(79, 165);
+        t_filler = TeleplanRemittanceFields.filler(nextline);
 
         MiscUtils.getLogger().debug("held " + MSPReconcile.HELD + " office no " + getBillingMasterNo());
 
@@ -1113,7 +1153,7 @@ class S23 { //S24
         t_balancefwd = nextline.substring(107, 116);
         t_adjmade = nextline.substring(116, 125);
         t_adjoutstanding = nextline.substring(125, 134);
-        t_filler = nextline.substring(134, 165);
+        t_filler = TeleplanRemittanceFields.filler(nextline);
     }
 
 
@@ -1186,7 +1226,7 @@ class S25 {
         t_mspctlno = nextline.substring(29, 35);
         t_practitionerno = nextline.substring(35, 40);
         t_message = nextline.substring(40, 120);
-        t_filler = nextline.substring(120, 165);
+        t_filler = TeleplanRemittanceFields.filler(nextline);
     }
 
 
@@ -1253,7 +1293,7 @@ class S22 {
         t_practitionername = nextline.substring(40, 65);
         t_amtbilled = nextline.substring(65, 74);
         t_amtpaid = nextline.substring(74, 83);
-        t_filler = nextline.substring(83, 165);
+        t_filler = TeleplanRemittanceFields.filler(nextline);
     }
 
 

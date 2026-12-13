@@ -428,7 +428,7 @@ public class RptDemographicQuery2Builder {
                     String fieldName = select[i];
                     String fieldValue = o[i] == null ? null : String.valueOf(o[i]);
 
-                    tempArr.add(fieldValue);
+                    tempArr.add(DemographicReportColumns.display(fieldName, fieldValue));
 
                     if ("demographic_no".equals(fieldName)) {
                         demoNo = fieldValue;

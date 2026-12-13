@@ -66,8 +66,8 @@ function conflictRows(page, yours, current) {
 
 async function workflow(s) {
   const { sql, patient } = s;
-  const phoneB = '555-0187';
-  const phoneB2 = '555-0199';
+  const phoneB = '613-555-0187';
+  const phoneB2 = '613-555-0199';
   const cityA = `CITY-${s.marker.slice(-8)}`;
   const cityA2 = `TOWN-${s.marker.slice(-8)}`;
   const col = (name) => sql.value(`SELECT IFNULL(${name},'') FROM demographic WHERE demographic_no=${patient}`);
@@ -90,7 +90,7 @@ async function workflow(s) {
     await openEditForm(b.master, TIMEOUT);
     await b.master.locator('[name="phone"]').first().fill(phoneB);
     await save(b.master);
-    h.assert(col('phone') === phoneB, 'Session B\'s phone number did not reach the database');
+    h.assert(col('phone') === '+16135550187', 'Session B\'s phone number did not reach the database');
   });
 
   await s.step('session A\'s stale save is refused with its entries and the newer values shown, and nothing is written', async () => {
@@ -101,8 +101,8 @@ async function workflow(s) {
       'The conflict page does not show the city session A typed beside the record\'s current (blank) city');
     h.assert(await conflictRows(s.master, '', phoneB) === 1,
       'The conflict page does not show the stale blank phone beside the number session B saved');
-    h.assert(col('phone') === phoneB && col('city') === '',
-      `The refused save changed the record (phone ${col('phone') === phoneB ? 'kept' : 'changed'}, city ${col('city') === '' ? 'blank' : 'written'})`);
+    h.assert(col('phone') === '+16135550187' && col('city') === '',
+      `The refused save changed the record (phone ${col('phone') === '+16135550187' ? 'kept' : 'changed'}, city ${col('city') === '' ? 'blank' : 'written'})`);
   });
 
   const saveMine = s.master.locator('#saveMyEntries button[type="submit"]');
@@ -117,7 +117,7 @@ async function workflow(s) {
     s.master.off('request', listener);
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Saving over the current record asked for no confirmation');
     h.assert(posts.length === 0, 'A cancelled confirmation still posted the refused entries');
-    h.assert(col('phone') === phoneB && col('city') === '', 'A cancelled confirmation changed the record');
+    h.assert(col('phone') === '+16135550187' && col('city') === '', 'A cancelled confirmation changed the record');
   });
 
   await s.step('accepting it saves the refused entries deliberately and returns to the Master Record', async () => {
@@ -137,7 +137,7 @@ async function workflow(s) {
     await openEditForm(b.master, TIMEOUT);
     await b.master.locator('[name="phone"]').first().fill(phoneB2);
     await save(b.master);
-    h.assert(col('phone') === phoneB2, 'Session B\'s second phone number did not reach the database');
+    h.assert(col('phone') === '+16135550199', 'Session B\'s second phone number did not reach the database');
 
     await s.master.locator('[name="city"]').first().fill(cityA2);
     await staleSave(s, s.master);
@@ -152,7 +152,7 @@ async function workflow(s) {
       'The current record does not show session B\'s newer phone number');
     await current.locator('[name="city"]').first().fill(cityA2);
     await save(current);
-    h.assert(col('phone') === phoneB2 && col('city') === cityA2,
+    h.assert(col('phone') === '+16135550199' && col('city') === cityA2,
       'Re-applying the change on the current record did not keep both users\' changes');
     await current.close().catch(() => {});
   });

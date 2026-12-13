@@ -32,6 +32,8 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -60,6 +62,11 @@ public interface ScheduleManager {
      *
      */
     public DayWorkSchedule getDayWorkSchedule(String providerNo, Calendar date);
+
+    /** Whether the entire clinic-local window [start, end) is scheduled and unoccupied. */
+    default boolean isProviderAvailable(String providerNo, LocalDate day, LocalTime start, LocalTime end) {
+        throw new UnsupportedOperationException("This manager cannot check provider availability");
+    }
 
     public List<Appointment> getDayAppointments(LoggedInInfo loggedInInfo, String providerNo, Date date);
 
@@ -176,7 +183,7 @@ public interface ScheduleManager {
      * @param loggedInInfo LoggedInInfo the authenticated caller
      * @param updatedAfterThisDateExclusive Date exclusive lower bound on the update timestamp
      * @param itemsToReturn int requested page size; zero returns an empty list
-     * @return List&lt;Appointment&gt; the page, after the provider-specific consent policy
+     * @return List&lt;Appointment&gt; the page, after patient access checks
      */
     public List<Appointment> getAppointmentUpdatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateExclusive, int itemsToReturn);
 

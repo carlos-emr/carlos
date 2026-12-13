@@ -244,6 +244,23 @@ public class LogAction {
     }
 
     /**
+     * Returns after the required audit commits independently of the clinical read transaction.
+     * @param caller authenticated user
+     * @param action audited operation
+     * @param content chart data category
+     * @param contentId record identifier
+     * @param demographicNo patient identifier
+     * @param data optional audit detail
+     * @throws IllegalStateException when the entry cannot identify its actor
+     * @throws org.springframework.dao.DataAccessException when persistence fails
+     * @since 2026-12-11
+     */
+    public static void addLogStrictInNewTransaction(LoggedInInfo caller, String action, String content,
+            String contentId, String demographicNo, String data) {
+        getOscarLogDao().persistInNewTransaction(buildEntry(caller, action, content, contentId, demographicNo, data));
+    }
+
+    /**
      * @throws IllegalStateException when there is no signed-in user to record the entry for, as
      *         when a caller asks the session for its user after the session has ended. The entry
      *         is not written: a row that names nobody answers no audit question.

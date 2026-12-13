@@ -307,8 +307,11 @@
                             $('#firstName').val(physician.firstName);
                             $('#lastName').val(physician.lastName);
                             $('#address').val(physician.address);
-                            $('#phone').val(physician.phone);
-                            $('#fax').val(physician.fax);
+                            for (const id of ['phone', 'fax']) {
+                                const input = document.getElementById(id);
+                                if (window.carlosPhoneInput) window.carlosPhoneInput.setValue(input, physician[id]);
+                                else input.value = physician[id] ?? '';
+                            }
                             container.hide();
                         });
 
@@ -328,6 +331,7 @@
     </head>
 
     <body>
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <div class="container-fluid">
         <div class="page-header-bar">
             <h5 class="page-header-title"><%=transactionType%></h5>
@@ -472,29 +476,29 @@
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="phone" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.phone"/></label>
-                            <input type="text" name="phone" id="phone" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.phone}' context="htmlAttribute"/>"/>
+                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="phone" id="phone" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.phone}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-6">
                             <label for="fax" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.fax"/></label>
-                            <input type="text" name="fax" id="fax" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.fax}' context="htmlAttribute"/>"/>
+                            <input data-carlos-phone="fax" data-carlos-phone-notes="annotation" type="text" name="fax" id="fax" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.fax}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
 
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="privatePhoneNumber" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.privatePhoneNumber"/></label>
-                            <input type="text" name="privatePhoneNumber" id="privatePhoneNumber" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.privatePhoneNumber}' context="htmlAttribute"/>"/>
+                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="privatePhoneNumber" id="privatePhoneNumber" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.privatePhoneNumber}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-6">
                             <label for="cellPhoneNumber" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.cellPhoneNumber"/></label>
-                            <input type="text" name="cellPhoneNumber" id="cellPhoneNumber" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.cellPhoneNumber}' context="htmlAttribute"/>"/>
+                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="cellPhoneNumber" id="cellPhoneNumber" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.cellPhoneNumber}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
 
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="pagerNumber" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.pagerNumber"/></label>
-                            <input type="text" name="pagerNumber" id="pagerNumber" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.pagerNumber}' context="htmlAttribute"/>"/>
+                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="pagerNumber" id="pagerNumber" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.pagerNumber}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-6">
                             <label for="salutation" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.salutation"/></label>

@@ -108,7 +108,7 @@ class AddReferralDoc2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     /** The values the form posts, set the way Struts binds them. */
-    private static AddReferralDoc2Action postedForm() {
+    private AddReferralDoc2Action postedForm() {
         AddReferralDoc2Action action = new AddReferralDoc2Action();
         action.setReferral_no("90001");
         action.setLast_name("FAKE-Last");
@@ -119,8 +119,10 @@ class AddReferralDoc2ActionUnitTest extends CarlosUnitTestBase {
         action.setCity("Faketown");
         action.setProvince("BC");
         action.setPostal("V0V0V0");
-        action.setPhone("555-0100");
-        action.setFax("555-0101");
+        mockRequest.setParameter("phone", "604-555-0100");
+        action.setPhone(mockRequest.getParameter("phone"));
+        mockRequest.setParameter("fax", "604-555-0101");
+        action.setFax(mockRequest.getParameter("fax"));
         return action;
     }
 
@@ -151,7 +153,7 @@ class AddReferralDoc2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(doctor.getAddress1()).isEqualTo("1 FAKE Street");
         assertThat(doctor.getAddress2()).isEqualTo("Unit FAKE");
         assertThat(doctor.getCity()).isEqualTo("Faketown");
-        assertThat(doctor.getFax()).isEqualTo("555-0101");
+        assertThat(doctor.getFax()).isEqualTo("604-555-0101");
     }
 
     @Test

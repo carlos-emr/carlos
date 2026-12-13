@@ -71,6 +71,15 @@ class RxPrescriptionDataDoseDisplayUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getRxDisplay()).startsWith("FAKE BRAND " + expected + " BID");
     }
 
+    @ParameterizedTest
+    @CsvSource({"null, Week", "0.5, Week", "1.0, Week", "1.5, Weeks", "2.5, Weeks"})
+    void shouldDisplayFractionalDuration_whenTheCourseIsWrittenInWeeks(String duration, String unit) {
+        var rx = prescription(1f, 1f);
+        rx.setDuration(duration);
+        rx.setDurationUnit("W");
+        assertThat(rx.getRxDisplay()).startsWith("FAKE BRAND 1 BID " + duration + " " + unit);
+    }
+
     @Test
     @DisplayName("should give the Rx page the text that reads back as the stored dose")
     void shouldGiveTextThatReadsBack_forMinimumAndMaximumFields() {

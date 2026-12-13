@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheck.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.15254237288136,
+    "instructions": 97.24137931034483,
+    "branches": 87.5,
+    "sourceBlob": "73738e18c39c1711631bbfa29fb6d1f605951246"
+  },
+  "evidenceSha256": "3ed8a8c42dc94d64900ed276aa0220cbd83880e141201ab18bae74efe49badc5"
+}

@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fcd98432e0d1179771375abe6a28b27992c4314a",
+  "comparisonSha256": "8cbab3b4fb402c9538716ac71dde65910e426d6aa4ab20cfea1b34b90c106150",
+  "baselineCommit": "e463e59488492a555f7a0fc2469add49f7f25f8f",
+  "baselineSourceTree": "fcd98432e0d1179771375abe6a28b27992c4314a",
+  "baselineReportSha256": "a9861c601e9012f8ca639c258c25206e1814d2b87bb7a3f4aef703f8373e2c7d",
+  "baselineLane": "Focused JDK 25.0.3 and Maven 3.9.11 run on e463e594884. Maven compiled the production and test sources and ran the focused package build with JaCoCo 0.8.16, covering the correction and availability APIs, OAuth scopes, manager, DAO, schedule sync, appointment audit, H2 integration and native CDS appointment and measurement export tests. The native exports used a separate disposable MariaDB schema. Counts use individual Surefire testcase records. Measurements use the release plan currentMain comparison. The separate Flyway measurement and booking test run is excluded. Higher existing thresholds are retained.",
+  "baselineTestCounts": {
+    "tests": 986,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "baselineTestReportsSha256": "e4c5b9b8d9612966a3518fef6d78882fe808a488f0bc0b1dd22954d248d4e664",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "e463e59488492a555f7a0fc2469add49f7f25f8f",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ab9fe7babc4e321690b152bba2f148c0350f796a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ba6c6cf15f82a6acf3db2066458b5750cb5ecbeb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cd610613d9726433f5b4cdc76c9fee3e0b8a8108"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 71.42857142857143,
+      "instructions": 65.78947368421052,
+      "branches": 25.0,
+      "sourceBlob": "8a9256a5a44ceea6522adf3be342e83a1ebf3372"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "de61d1e7d66ec67b7030587301c90619607f639a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "648d9632d78824b1f9069894c94f81f5eddb389b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1be7b462e59dfe8707ed3d67e898ddcb88cf7d4f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4f6d301d0869b153e90bda8b8cae684e6bf0216d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java": {
+      "lines": 100.0,
+      "instructions": 99.42594718714122,
+      "branches": 94.44444444444444,
+      "sourceBlob": "d63375008c14a6bdd581e6d07a497a8200d332fb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ScheduleService.java": {
+      "lines": 94.68085106382979,
+      "instructions": 94.75374732334048,
+      "branches": 87.59689922480621,
+      "sourceBlob": "d4c995b2c56d2846adc8070e9d8b8e1f34f55fcc"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "306a83db7ed4a2b20a0865bc10e23b1f33cbfe8c",
+  "comparisonSha256": "7c12240d428a8ddd299e3608998a65a3a8b78765ae3442b5fd8c3a26938c7f25",
+  "baselineCommit": "05bc78a3bf08257f6f7b2bb41794599d3de39abb",
+  "baselineSourceTree": "306a83db7ed4a2b20a0865bc10e23b1f33cbfe8c",
+  "baselineReportSha256": "9870264bba7b9863c7790714228788c1c4a6ad36b55e0a5e145e6e6d851cc63e",
+  "baselineLane": "Focused JDK 25.0.3 and Maven 3.9.11 run on 05bc78a3bf0. Recompiled the changed application and test sources with javac on the JDK 25 Maven package classpath and ran Maven Surefire. JaCoCo 0.8.16 measured the PR Java tests plus eForm, chart action, attachment, DAO, consultation, privilege, JDBC and mutator regression suites. Counts use individual Surefire testcase records. Measurements use the release plan currentMain comparison. The separate MariaDB run is excluded. Higher existing thresholds are retained.",
+  "baselineTestCounts": {
+    "tests": 2495,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "ccf7d6f0a1d04cc92f547a23a4bf2a17d5dc59bee9283ac36af762e8f079a2a2",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "05bc78a3bf08257f6f7b2bb41794599d3de39abb",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDataDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "92bbcbde74a3dfb81102aa422fe1cc8e7c181b81"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDataDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 99.57627118644068,
+      "branches": 93.33333333333333,
+      "sourceBlob": "ef58b4cfcf6610f237e5fa4a2ba61bd028427674"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java": {
+      "lines": 98.46153846153847,
+      "instructions": 98.19233550253072,
+      "branches": 89.86175115207374,
+      "sourceBlob": "8472ef70e1ca7f32ab7423e4befbafba816762b2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/RemEForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "98e96467056cd3a6adec4bebd18e6efbaeb804cd"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

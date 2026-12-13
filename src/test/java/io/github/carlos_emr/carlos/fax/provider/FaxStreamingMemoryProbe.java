@@ -30,92 +30,54 @@ public final class FaxStreamingMemoryProbe {
 
     public static void main(String[] args) throws Exception {
         Path directory = Path.of(args[0]);
-        System.setProperty("carlos.fax.middleware.allowedHosts", "127.0.0.1");
-        System.setProperty("carlos.fax.middleware.allowLoopbackHttp", "true");
         AtomicReference<Path> currentFile = new AtomicReference<>();
         AtomicReference<byte[]> receivedDigest = new AtomicReference<>();
         AtomicReference<Throwable> serverFailure = new AtomicReference<>();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             try (InputStream request = new java.io.BufferedInputStream(exchange.getRequestBody())) {
-                String route = exchange.getRequestURI().getPath();
-                boolean middleware = route.startsWith("/fax");
-                boolean outbound = middleware && route.contains("/send/");
                 // SRFax's action appears before its binary field. For that endpoint read a
                 // small form prefix once, then decide whether this is send or Retrieve_Fax.
-                if (!middleware) {
-                    seek(request, "action=", 16384);
-                    String action = readUntil(request, '&', 16384);
-                    outbound = action.equals("Queue_Fax");
-                    if (outbound) {
-                        seek(request, "sFileContent_1=", 16384);
-                    } else {
-                        request.transferTo(OutputStream.nullOutputStream());
-                    }
+                seek(request, "action=", 16384);
+                String action = readUntil(request, '&', 16384);
+                boolean outbound = action.equals("Queue_Fax");
+                if (outbound) {
+                    seek(request, "sFileContent_1=", 16384);
+                } else {
+                    request.transferTo(OutputStream.nullOutputStream());
                 }
                 if (outbound) {
-                    InputStream binary;
-                    if (middleware) {
-                        seek(request, "<document>", 16384);
-                        binary = new FilterInputStream(request) {
-                            @Override
-                            public int read() throws java.io.IOException {
-                                int value = in.read();
-                                return value == '<' ? -1 : value;
+                    InputStream binary = new FilterInputStream(request) {
+                        @Override
+                        public int read() throws java.io.IOException {
+                            int value = in.read();
+                            if (value == '%') {
+                                return (Character.digit(in.read(), 16) << 4) | Character.digit(in.read(), 16);
                             }
-                            @Override
-                            public int read(byte[] bytes, int offset, int length) throws java.io.IOException {
-                                int value = read();
-                                if (value < 0) {
-                                    return -1;
-                                }
-                                bytes[offset] = (byte) value;
-                                return 1;
+                            return value == '+' ? ' ' : value;
+                        }
+                        @Override
+                        public int read(byte[] bytes, int offset, int length) throws java.io.IOException {
+                            int value = read();
+                            if (value < 0) {
+                                return -1;
                             }
-                        };
-                    } else {
-                        binary = new FilterInputStream(request) {
-                            @Override
-                            public int read() throws java.io.IOException {
-                                int value = in.read();
-                                if (value == '%') {
-                                    return (Character.digit(in.read(), 16) << 4) | Character.digit(in.read(), 16);
-                                }
-                                return value == '+' ? ' ' : value;
-                            }
-                            @Override
-                            public int read(byte[] bytes, int offset, int length) throws java.io.IOException {
-                                int value = read();
-                                if (value < 0) {
-                                    return -1;
-                                }
-                                bytes[offset] = (byte) value;
-                                return 1;
-                            }
-                        };
-                    }
+                            bytes[offset] = (byte) value;
+                            return 1;
+                        }
+                    };
                     receivedDigest.set(digest(Base64.getDecoder().wrap(binary)));
                     request.transferTo(OutputStream.nullOutputStream());
-                    if (middleware) {
-                        exchange.sendResponseHeaders(200, 0);
-                        OutputStream response = exchange.getResponseBody();
-                        response.write("<FaxJob><document>".getBytes(StandardCharsets.UTF_8));
-                        writeBase64(response, currentFile.get());
-                        response.write(("</document><jobId>3512</jobId><status>SENT</status></FaxJob>")
-                                .getBytes(StandardCharsets.UTF_8));
-                    } else {
-                        byte[] response = "{\"Status\":\"Success\",\"Result\":\"3512\"}".getBytes(StandardCharsets.UTF_8);
-                        exchange.sendResponseHeaders(200, response.length);
-                        exchange.getResponseBody().write(response);
-                    }
+                    byte[] response = "{\"Status\":\"Success\",\"Result\":\"3512\"}".getBytes(StandardCharsets.UTF_8);
+                    exchange.sendResponseHeaders(200, response.length);
+                    exchange.getResponseBody().write(response);
                 } else {
                     request.transferTo(OutputStream.nullOutputStream());
                     exchange.sendResponseHeaders(200, 0); // Deliberately chunked: no honest Content-Length shortcut.
                     OutputStream response = exchange.getResponseBody();
-                    response.write((middleware ? "{\"document\":\"" : "{\"Result\":\"").getBytes(StandardCharsets.UTF_8));
+                    response.write("{\"Result\":\"".getBytes(StandardCharsets.UTF_8));
                     writeBase64(response, currentFile.get());
-                    response.write((middleware ? "\",\"status\":\"RECEIVED\"}"
-                            : "\",\"Status\":\"Success\"}").getBytes(StandardCharsets.UTF_8));
+                    response.write("\",\"Status\":\"Success\"}".getBytes(StandardCharsets.UTF_8));
                 }
             } catch (Throwable failure) {
                 serverFailure.set(failure);
@@ -134,56 +96,48 @@ public final class FaxStreamingMemoryProbe {
                 try (var input = Files.newInputStream(original)) {
                     expected = digest(input);
                 }
-                for (boolean middleware : new boolean[] {false, true}) {
-                    FaxProviderClient client = middleware ? new MiddlewareFaxProviderClient() : new SRFaxProviderClient(endpoint);
-                    FaxConfig config = new FaxConfig() {
-                        @Override
-                        public String getFaxPasswd() {
-                            return "dummy";
-                        }
-                        @Override
-                        public String getPasswd() {
-                            return "dummy";
-                        }
-                    };
-                    config.setProviderType(middleware ? FaxConfig.ProviderType.MIDDLEWARE : FaxConfig.ProviderType.SRFAX);
-                    config.setFaxUser("dummy");
-                    config.setSiteUser("dummy");
-                    config.setFaxNumber("9055551234");
-                    config.setSenderEmail("fax@example.invalid");
-                    config.setUrl(endpoint);
-                    config.setId(3512);
-                    FaxJob fax = new FaxJob();
-                    fax.setFile_name("synthetic.pdf");
-                    fax.setDestination("9055551234");
-                    fax.setUser("dummy");
-                    measure((middleware ? "middleware" : "srfax") + " inbound sizeMiB=" + size, () -> {
-                        FaxJob downloaded = client.downloadFax(config, fax);
-                        if (downloaded.getDocument() != null) {
-                            throw new AssertionError("Download materialized base64");
-                        }
-                        Path incoming = quarantine(directory, config, fax, downloaded);
-                        if (incoming == null) {
-                            throw new AssertionError("PDF did not pass quarantine validation");
-                        }
-                        try (var input = Files.newInputStream(incoming)) {
-                            if (!MessageDigest.isEqual(expected, digest(input))) {
-                                throw new AssertionError("Inbound digest mismatch");
-                            }
-                        } finally {
-                            Files.delete(incoming);
-                        }
-                    });
-                    measure((middleware ? "middleware" : "srfax") + " outbound sizeMiB=" + size, () -> {
-                        FaxJob sent = client.sendFax(config, fax, original);
-                        if (!Long.valueOf(3512).equals(sent.getJobId())
-                                || !MessageDigest.isEqual(expected, receivedDigest.get())) {
-                            throw new AssertionError("Outbound digest/job mismatch");
-                        }
-                    });
-                    if (serverFailure.get() != null) {
-                        throw new AssertionError("Mock provider failed", serverFailure.get());
+                FaxProviderClient client = new SRFaxProviderClient(endpoint);
+                FaxConfig config = new FaxConfig() {
+                    @Override
+                    public String getFaxPasswd() {
+                        return "dummy";
                     }
+                };
+                config.setProviderType(FaxConfig.ProviderType.SRFAX);
+                config.setFaxUser("dummy");
+                config.setFaxNumber("9055551234");
+                config.setSenderEmail("fax@example.invalid");
+                config.setId(3512);
+                FaxJob fax = new FaxJob();
+                fax.setFile_name("synthetic.pdf");
+                fax.setDestination("9055551234");
+                fax.setUser("dummy");
+                measure("srfax inbound sizeMiB=" + size, () -> {
+                    FaxJob downloaded = client.downloadFax(config, fax);
+                    if (downloaded.getDocument() != null) {
+                        throw new AssertionError("Download materialized base64");
+                    }
+                    Path incoming = quarantine(directory, config, fax, downloaded);
+                    if (incoming == null) {
+                        throw new AssertionError("PDF did not pass quarantine validation");
+                    }
+                    try (var input = Files.newInputStream(incoming)) {
+                        if (!MessageDigest.isEqual(expected, digest(input))) {
+                            throw new AssertionError("Inbound digest mismatch");
+                        }
+                    } finally {
+                        Files.delete(incoming);
+                    }
+                });
+                measure("srfax outbound sizeMiB=" + size, () -> {
+                    FaxJob sent = client.sendFax(config, fax, original);
+                    if (!Long.valueOf(3512).equals(sent.getJobId())
+                            || !MessageDigest.isEqual(expected, receivedDigest.get())) {
+                        throw new AssertionError("Outbound digest/job mismatch");
+                    }
+                });
+                if (serverFailure.get() != null) {
+                    throw new AssertionError("Mock provider failed", serverFailure.get());
                 }
                 Files.delete(original);
             }

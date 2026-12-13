@@ -131,7 +131,7 @@ public final class DemographicEditVersion {
 
     /** The extension keys every edit form writes, in the order {@link DemographicUpdate2Action} saves them. */
     private static final List<String> BASE_EXTENSION_KEYS = List.of(
-            "demo_cell", "aboriginal", "hPhoneExt", "wPhoneExt", "cytolNum", "ethnicity", "area");
+            "demo_cell", "phone_preference", "aboriginal", "hPhoneExt", "wPhoneExt", "cytolNum", "ethnicity", "area");
 
     /** Written when {@code FIRST_NATIONS_MODULE=true}. */
     private static final List<String> FIRST_NATIONS_KEYS = List.of("statusNum", "fNationCom", "labelfNationCom");

@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
 
@@ -82,6 +83,21 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
  * @see io.github.carlos_emr.carlos.managers.MeasurementManager
  */
 public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatientTableReadDao {
+
+    /** Lock an active reading on this patient for the duration of a correction. */
+    default Measurement findForCorrection(int patient, int id) {
+        throw new UnsupportedOperationException("This DAO cannot lock readings for correction");
+    }
+
+    /** Whether this patient already has an archive row for the supplied original id. */
+    default boolean isArchived(int patient, int id) {
+        throw new UnsupportedOperationException("This DAO cannot check the measurement archive");
+    }
+
+    /** Archive candidates for a dated retry. The caller checks text exactly after database comparison. */
+    default List<MeasurementsDeleted> findArchivedForRetry(Measurement reading) {
+        throw new UnsupportedOperationException("This DAO cannot check dated retries against the archive");
+    }
 
     /**
      * CDS export only: this patient's HL7 results filed as measurements (a {@code lab_no}
@@ -340,6 +356,11 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
      * @return List<Measurement> all measurements of the specified type
      */
     public List<Measurement> findByType(Integer demographicId, String type);
+
+    /** One page in chart order. Every row is scoped to the requested patient and type. */
+    default List<Measurement> findHistoryPage(Integer demographicId, String type, int offset, int limit) {
+        throw new UnsupportedOperationException("This DAO cannot page measurement history");
+    }
 
     /**
      * Finds measurements of a specific type for a patient after a given date.

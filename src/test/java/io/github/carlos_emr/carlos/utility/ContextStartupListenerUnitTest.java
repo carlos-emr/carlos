@@ -23,15 +23,12 @@ package io.github.carlos_emr.carlos.utility;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
-import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Facility;
-import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
-import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.commn.jobs.OscarJobUtils;
 import io.github.carlos_emr.carlos.fax.core.FaxSchedulerJob;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMFixMissingReportHelper;
@@ -197,24 +194,19 @@ class ContextStartupListenerUnitTest {
         } finally {MiscUtils.setShutdownSignaled(false);}
     }
 
-    @Test void shouldRollbackAllDefaultCreation_whenSiteCreationFails() {
+    @Test void shouldRollbackDefaultFacility_whenSiteCreationFailsWithProgramsDisabled() {
         var programDao = mock(ProgramDao.class);
         var providerDao = mock(ProgramProviderDAO.class);
-        var roleDao = mock(SecroleDao.class);
         var facilityDao = mock(FacilityDao.class);
         var siteDao = mock(SiteDao.class);
         var providerSiteDao = mock(ProviderSiteDao.class);
-        var program = new Program(); program.setId(10);
-        var facility = new Facility(); facility.setId(1);
-        var role = new Secrole(); role.setId(1L);
-        when(programDao.getProgramByName("OSCAR")).thenReturn(null, program);
-        when(facilityDao.findAll(null)).thenReturn(List.of(facility));
-        when(roleDao.getRoleByName("doctor")).thenReturn(role);
+        when(facilityDao.findAll(null)).thenReturn(List.of());
         when(siteDao.getAllSites()).thenReturn(List.of());
-        doAnswer(call -> { assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue(); return null; })
-                .when(programDao).saveProgram(any());
-        doAnswer(call -> { assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue(); return null; })
-                .when(providerDao).saveProgramProvider(any());
+        doAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            call.<Facility>getArgument(0).setId(1);
+            return null;
+        }).when(facilityDao).persist(any());
         doAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
             throw new IllegalStateException("new hold before site write");
@@ -224,14 +216,14 @@ class ContextStartupListenerUnitTest {
         try (var spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(ProgramDao.class)).thenReturn(programDao);
             spring.when(() -> SpringUtils.getBean(ProgramProviderDAO.class)).thenReturn(providerDao);
-            spring.when(() -> SpringUtils.getBean(SecroleDao.class)).thenReturn(roleDao);
             spring.when(() -> SpringUtils.getBean(FacilityDao.class)).thenReturn(facilityDao);
             spring.when(() -> SpringUtils.getBean(SiteDao.class)).thenReturn(siteDao);
             spring.when(() -> SpringUtils.getBean(ProviderSiteDao.class)).thenReturn(providerSiteDao);
             assertThatThrownBy(() -> listener.initializeDefaultData(transactionManager))
                     .isInstanceOf(IllegalStateException.class);
         }
-        verify(programDao).saveProgram(any()); verify(providerDao).saveProgramProvider(any());
+        verify(facilityDao).persist(any());
+        verifyNoInteractions(programDao, providerDao);
         assertThat(transactionManager.rollbacks).isEqualTo(1);
         assertThat(transactionManager.commits).isZero();
         assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();

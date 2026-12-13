@@ -1,0 +1,233 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8732c693b3b8543adf493824fd0b365b6411ce26",
+  "comparisonSha256": "06e94ea0561336d18b473cfba8c9beb507285b7b5218077f50c8105b3669f296",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appointment/dto/PatientAppointmentExportRow.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3295e8d29580f553d5ea9229d51ae25a66a99fb8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java": {
+      "lines": 78.92156862745098,
+      "instructions": 76.89562890276538,
+      "branches": 69.23076923076923,
+      "sourceBlob": "cbc9de0bd3c626cccd78a5797a6e120ebc8a3dbb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppointmentDaySheetRow.java": {
+      "lines": 100.0,
+      "instructions": 98.34254143646409,
+      "branches": 83.33333333333333,
+      "sourceBlob": "cf449960d4870e678b8a39fff2ccd5098ddbc0ca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ContactDaoImpl.java": {
+      "lines": 58.333333333333336,
+      "instructions": 47.05882352941177,
+      "branches": 75.0,
+      "sourceBlob": "c8aa38a245dfda2c2d0223657748bdeb907008bc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "lines": 39.66942148760331,
+      "instructions": 38.700947225981054,
+      "branches": 35.0210970464135,
+      "sourceBlob": "c113776f912e2eb00e3d27041554830c29b8f68c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PhoneSearchPredicate.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f171a63cae229e99dfc88513f8b093b2d34f4981"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProfessionalContactDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 91.17647058823529,
+      "branches": 50.0,
+      "sourceBlob": "0ac5c65adb1bc25a5b1b4d9e6d38599f80e34741"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProfessionalSpecialistDaoImpl.java": {
+      "lines": 13.793103448275861,
+      "instructions": 14.285714285714286,
+      "branches": 9.090909090909092,
+      "sourceBlob": "ae800d243936598bf6d54382c5a32360038681ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "lines": 45.08196721311475,
+      "instructions": 37.096774193548384,
+      "branches": 22.727272727272727,
+      "sourceBlob": "a44ba73ad338ba7f6361e8dbbf7ada1eb7a6e6e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2Action.java": {
+      "lines": 97.01492537313433,
+      "instructions": 94.9874686716792,
+      "branches": 85.13513513513513,
+      "sourceBlob": "b7c78b214f1743f9404a9d1cb790739dd6c1285d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapper.java": {
+      "lines": 96.40522875816994,
+      "instructions": 96.48241206030151,
+      "branches": 89.39393939393939,
+      "sourceBlob": "9359a6bc95f9f10534a44f23e77666a7f66abbfa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapper.java": {
+      "lines": 96.27329192546584,
+      "instructions": 96.82926829268293,
+      "branches": 85.57692307692308,
+      "sourceBlob": "88ca5c6544fb7931aeea503ced1e352f3ee274c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarriedValuesResolver.java": {
+      "lines": 89.4150417827298,
+      "instructions": 85.07055075102413,
+      "branches": 68.80952380952381,
+      "sourceBlob": "da1e5368760344cb8c08be83612ca4ffc4f17436"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicPersister.java": {
+      "lines": 85.63218390804597,
+      "instructions": 81.70011806375443,
+      "branches": 68.9873417721519,
+      "sourceBlob": "70ad8c1e17b464df3d235a92027e5835c73faed1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhoneForm.java": {
+      "lines": 94.44444444444444,
+      "instructions": 94.04255319148936,
+      "branches": 86.84210526315789,
+      "sourceBlob": "8c78591da6219a26992ec979f1fcf85b5d2e08b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostback.java": {
+      "lines": 96.29629629629629,
+      "instructions": 93.90756302521008,
+      "branches": 78.08219178082192,
+      "sourceBlob": "fca354db3c376d8f773c7c70a304853ad334715a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2Action.java": {
+      "lines": 75.64102564102564,
+      "instructions": 80.04926108374384,
+      "branches": 84.61538461538461,
+      "sourceBlob": "b800cf071c2235a6403da484d92be86a94b56a14"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "lines": 33.56164383561644,
+      "instructions": 33.66583541147132,
+      "branches": 32.8125,
+      "sourceBlob": "73b12ccd452bf03fec44bb82b85ef6c0224795d3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtil.java": {
+      "lines": 95.23809523809524,
+      "instructions": 90.8256880733945,
+      "branches": 75.0,
+      "sourceBlob": "ef0347f394d5fffaff9be2937ea9050a36c23afd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxDestination.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.83333333333333,
+      "sourceBlob": "ba08db84729c8b8808a23af0192c143d0d2d2fa7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmBCHPRecord.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "47c9ca70b54ec97824e3b7096bee895616a684d1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/manager/OscarFhirResourceManager.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "379f74b4720965259eb68edbe88b5e17182c0c76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/model/Patient.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 85.71428571428571,
+      "sourceBlob": "6397ccdb3338018c60489e59dfe13c87916c631e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/BasePhsStarHandler.java": {
+      "lines": 71.42857142857143,
+      "instructions": 77.27272727272727,
+      "branches": 50.0,
+      "sourceBlob": "910b07112ec8b95c6b6cd8b08da17b31a9ddd86e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/PhsStarHandler.java": {
+      "lines": 38.46153846153846,
+      "instructions": 35.22012578616352,
+      "branches": 50.0,
+      "sourceBlob": "1d9bd48c5489801fcd1457445472374ef34e00e8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneColumn.java": {
+      "lines": 91.37931034482759,
+      "instructions": 88.88888888888889,
+      "branches": 79.72972972972973,
+      "sourceBlob": "88c5bbe28bd10f72c82377bb08a26869cb0f3fad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/data/ProviderFaxUpdater.java": {
+      "lines": 78.04878048780488,
+      "instructions": 70.2439024390244,
+      "branches": 63.63636363636363,
+      "sourceBlob": "0aac6a2d3d7aef9fb541ad97288fd867bf345d6e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/web/PrescriptionQrCodeUIBean.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "696a99c7a6ef3030842997924a219b94806b4000"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": {
+      "lines": 86.5079365079365,
+      "instructions": 76.80491551459293,
+      "branches": 63.829787234042556,
+      "sourceBlob": "d464d388191408f9f7ae0816c97a96dddf1f82bd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverter.java": {
+      "lines": 90.0,
+      "instructions": 81.5126050420168,
+      "branches": 63.1578947368421,
+      "sourceBlob": "7e5eb611447fbb45d6b169c1d7d154f456deac1a"
+    }
+  },
+  "baselineCommit": "19e560c7324650448fea5524d21586198f8a49ef",
+  "baselineSourceTree": "8732c693b3b8543adf493824fd0b365b6411ce26",
+  "baselineReportSha256": "cd17940be80d29ee6c1cf80e96765be05a8a53b67b80baf06ced4b918fd3f618",
+  "baselineLane": "Focused JDK 25 Maven Surefire and JaCoCo 0.8.16 run of patient phone forms and REST writes, H2 directory searches, CDS transfer, inbound HL7, prescription QR, FHIR, fax routing, eForms and provincial reports.",
+  "baselineTestCounts": {
+    "tests": 506,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "baselineTestReportsSha256": "af1876f0cc8741d5f4fa7961c60e5a18fbc16f7711b1f8e28da8f853938f3b29",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.appointment.service.AppointmentDaySheetServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcileHistoryUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.RejectionReportTemplateUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.AppointmentPhoneProjectionUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.ContactDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.web.DemographicExtService2ActionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicPhonesMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicSupportingMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsDemographicCarrierRoundTripUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsDemographicNativeColumnsIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicPhonePostbackUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicUpdate2ActionStaleFormUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormApColumnLookupIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.EFormApValuesUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormFax2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestUtilUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxDestinationUnitTest",
+    "io.github.carlos_emr.carlos.form.FrmBCHPRecordPhoneUnitTest",
+    "io.github.carlos_emr.carlos.form.FrmBCINRRecordPhoneUnitTest",
+    "io.github.carlos_emr.carlos.integration.fhir.model.PatientUnitTest",
+    "io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerXmlBoundaryUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneRawReaderPolicyUnitTest",
+    "io.github.carlos_emr.carlos.prescript.RxFaxPipelineRegressionUnitTest",
+    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2ActionUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest",
+    "io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBeanUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.DemographicServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicContactFewConverterUnitTest"
+  ]
+}

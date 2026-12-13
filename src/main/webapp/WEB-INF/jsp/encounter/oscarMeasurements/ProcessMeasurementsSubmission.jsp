@@ -63,7 +63,7 @@
         </ul>
     </div>
     </c:if>
-    Processing...
+    <c:if test="${not empty actionErrors}"><button type="button" onclick="history.back()"><fmt:message key="global.btnBack"/></button></c:if>
 
     </body>
 </html>

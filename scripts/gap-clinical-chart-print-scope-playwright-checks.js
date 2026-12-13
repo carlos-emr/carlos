@@ -221,7 +221,7 @@ async function workflow(s) {
         'French date-range printing did not preserve the selected calendar day');
       await print.openPrintDialog(chart);
       const today = await print.pressPrint(chart, scratch,
-        () => chart.locator('#printOps a[onclick*="printToday"]').click());
+        () => chart.locator('#printOps a[data-encounter-action="today"]').click());
       h.assert(today.text.includes(token.now) && !today.text.includes(token.old) && !today.text.includes(token.mid),
         'Today did not preserve its scope on the French chart');
     } finally {

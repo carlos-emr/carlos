@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/PreventionBlockLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 71.81818181818181,
+    "instructions": 74.4721689059501,
+    "branches": 86.76470588235294,
+    "sourceBlob": "deb92f86e45d22d51cc8c5fbdaf81fab22e17627"
+  },
+  "evidenceSha256": "9c98c39fc17bd87a09c48ebeb6b0b444e16ad018e3d5016978c5bb14bd1574a6"
+}

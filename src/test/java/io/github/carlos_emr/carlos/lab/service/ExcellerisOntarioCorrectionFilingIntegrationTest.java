@@ -120,6 +120,7 @@ class ExcellerisOntarioCorrectionFilingIntegrationTest extends CarlosTestBase {
             var demo = new Demographic();
             demo.setFirstName("Workflow");
             demo.setLastName(surname);
+            demo.setPrefName("");
             demo.setHin(hin);
             demo.setYearOfBirth("1980");
             demo.setMonthOfBirth("01");
@@ -235,6 +236,22 @@ class ExcellerisOntarioCorrectionFilingIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldFileTheCriticalFlagAndItsSource_whenANormalFlagComesFirst() throws Exception {
+        int report = upload(original().replace("|7.4|mmol/L|||||F", "|7.4|mmol/L||N~AA|||F"));
+        assertThat(activeLabNumbers()).containsExactly(Integer.toString(report));
+        tx.executeWithoutResult(status -> {
+            var flags = em.createQuery("""
+                    select e.val from MeasurementsExt e join Measurement m on m.id=e.measurementId
+                    where m.demographicId=:patient and m.type=:type and e.keyVal in ('abnormal', 'abnormal_source')
+                    """, String.class).setParameter("patient", patient).setParameter("type", target).getResultList();
+            assertThat(flags).containsExactlyInAnyOrder("A", "N~AA");
+            var rows = io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues
+                    .findValuesByLoinc(Integer.toString(patient), loinc);
+            assertThat(rows).singleElement().satisfies(row -> assertThat(row).containsEntry("abn", "A"));
+        });
+    }
+
+    @Test
     void shouldKeepOnlyTheCorrection_whenTheOriginalIsReEnvelopedAfterIt() throws Exception {
         String original = original();
         int first = upload(original);
@@ -306,14 +323,33 @@ class ExcellerisOntarioCorrectionFilingIntegrationTest extends CarlosTestBase {
 
         // A resend of the original carries a new message time (MSH-7) and control ID (MSH-10).
         // Those identify the transmission, not the report; it must not become the newest version.
-        String resent = original.replaceFirst("(?m)^(MSH(?:\\|[^|\\r\\n]*){5})\\|[^|\\r\\n]*((?:\\|[^|\\r\\n]*){2})\\|[^|\\r\\n]*",
-                "$1|20260313090000$2|RESENT-CONTROL-ID");
-        assertThat(resent).contains("|20260313090000||ORU^R01|RESENT-CONTROL-ID|").isNotEqualTo(original);
-        int retransmission = upload(resent);
+        int retransmission = upload(resentCopy(original));
+        assertThat(Hl7textResultsData.getMatchingLabsForReview(String.valueOf(retransmission)))
+                .isEqualTo(String.valueOf(retransmission));
         assertThat(Hl7textResultsData.getMatchingLabs(Integer.toString(retransmission)).split(","))
                 .contains(String.valueOf(first), String.valueOf(correction), String.valueOf(retransmission));
         assertThat(active()).containsExactly("8.1");
         assertThat(activeLabNumbers()).containsExactly(String.valueOf(correction));
+    }
+
+    @Test
+    void shouldFileAllDeliveries_whenReviewingAResentCurrentCorrection() throws Exception {
+        String original = original();
+        int first = upload(original);
+        String amended = correctionOf(original);
+        int correction = upload(amended);
+        int retransmission = upload(resentCopy(amended));
+
+        assertThat(Hl7textResultsData.getMatchingLabsForReview(String.valueOf(retransmission)).split(","))
+                .containsExactly(String.valueOf(first), String.valueOf(correction), String.valueOf(retransmission));
+        assertThat(activeLabNumbers()).containsExactly(String.valueOf(correction));
+    }
+
+    private static String resentCopy(String original) {
+        String resent = original.replaceFirst("(?m)^(MSH(?:\\|[^|\\r\\n]*){5})\\|[^|\\r\\n]*((?:\\|[^|\\r\\n]*){2})\\|[^|\\r\\n]*",
+                "$1|20260313090000$2|RESENT-CONTROL-ID");
+        assertThat(resent).contains("|20260313090000||ORU^R01|RESENT-CONTROL-ID|").isNotEqualTo(original);
+        return resent;
     }
 
     @Test

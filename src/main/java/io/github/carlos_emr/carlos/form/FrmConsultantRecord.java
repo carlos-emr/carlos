@@ -65,7 +65,7 @@ public class FrmConsultantRecord extends FrmRecord {
                     props.setProperty("p_address1", Misc.getString(rs, "address"));
                     props.setProperty("p_address2", Misc.getString(rs, "address2"));
                     props.setProperty("p_birthdate", UtilDateUtilities.DateToString(date, "yyyy/MM/dd"));
-                    props.setProperty("p_phone", Misc.getString(rs, "phone"));
+                    props.setProperty("p_phone", patientPhone(rs, "phone"));
                     props.setProperty("p_healthcard", Misc.getString(rs, "hic"));
                 }
             }

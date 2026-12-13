@@ -45,4 +45,18 @@ public interface ConsultDocsDao extends AbstractDao<ConsultDocs> {
     List<Object[]> findLabs(Integer consultationId);
     List<ConsultDocs> findByRequestIdDocTypeForUpdate(Integer id, String docType);
 
+    /**
+     * Lock active attachments by document number across all patients. For eForm
+     * revisions use {@link #findActiveEFormLinksForUpdate(Integer, int)}.
+     *
+     * @param docType the attached document's type, such as {@link io.github.carlos_emr.carlos.commn.model.ConsultDocs#DOCTYPE_EFORM}
+     * @param documentNo the attached document's id
+     * @return the active (not deleted) attachment rows naming it
+     */
+    List<ConsultDocs> findActiveByAttachedDocumentForUpdate(String docType, Integer documentNo);
+
+    /** Lock active links owned by this patient in ID order before moving them to a revision. */
+    default List<ConsultDocs> findActiveEFormLinksForUpdate(Integer fdid, int patient) {
+        throw new UnsupportedOperationException("This DAO cannot lock patient eForm attachments");
+    }
 }

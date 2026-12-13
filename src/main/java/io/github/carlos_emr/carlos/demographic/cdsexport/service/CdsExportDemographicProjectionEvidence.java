@@ -271,7 +271,14 @@ public final class CdsExportDemographicProjectionEvidence {
             boolean proven = true;
             var changed = new HashSet<String>();
             for (String column : group.columns()) {
-                proven &= matches(baseline, column, expected.get(column));
+                String projected = expected.get(column);
+                boolean exact = matches(baseline, column, projected);
+                if (!exact && ("phone".equals(column) || "phone2".equals(column))) {
+                    String normalized = io.github.carlos_emr.carlos.phone.PhoneColumn.assign(
+                            null, projected, io.github.carlos_emr.carlos.phone.PhoneFieldKind.PATIENT_PHONE);
+                    exact = matches(baseline, column, java.util.Objects.toString(normalized, ""));
+                }
+                proven &= exact;
                 if (difference.changedColumns().contains(column)) changed.add(column);
             }
             deferred.removeAll(group.columns());

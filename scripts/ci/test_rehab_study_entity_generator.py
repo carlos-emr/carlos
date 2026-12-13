@@ -62,6 +62,13 @@ class RehabStudyEntityGeneratorTest(unittest.TestCase):
         for table in set(MODULE.TABLES) - {"formSF36", "formSF36Caregiver"}:
             self.assertIn("extends RehabStudyAssessment", generated[f"{MODULE.TABLES[table][0]}.java"])
 
+    def test_maps_a_later_widening_instead_of_the_baseline_type(self):
+        self.assertEqual(MODULE.LATER_WIDENINGS, {("formIntakeInfo", "phone"): "varchar(40)"})
+        phone = [column for column in self.tables["formIntakeInfo"] if column[0] == "phone"]
+        self.assertEqual(phone, [("phone", "varchar(40)", "DEFAULT NULL")])
+        self.assertIn('@Column(name = "phone", columnDefinition = "varchar(40)")',
+                      MODULE.sources(self.tables)["FormIntakeInfo.java"])
+
     def test_refuses_to_share_answers_between_tables_that_differ(self):
         tables = dict(self.tables)
         tables["formSF36Caregiver"] = [column for column in tables["formSF36Caregiver"] if column[0] != "Q1Ex"]

@@ -263,7 +263,7 @@ async function issueChange(s, { restricted, restrictedToken, fullToken, name, ca
     await chart.locator('textarea[name="caseNote_note"]').first().waitFor({ state: 'visible', timeout: TIMEOUT });
     // A script reveals what no control reveals (finding 227); it proves the request, not a clinician path.
     await chart.evaluate(() => { document.getElementById('noteIssues-unresolved').style.display = 'block'; });
-    await chart.locator('#noteIssues-unresolved a[onclick^="return displayIssue"]').click({ timeout: TIMEOUT });
+    await chart.locator('#noteIssues-unresolved a[data-note-action="displayIssue"]').click({ timeout: TIMEOUT });
     const radio = chart.locator('#noteIssues-unresolved input[type="radio"][name$=".issue.resolved"][value="true"]');
     await radio.waitFor({ state: 'visible', timeout: TIMEOUT });
     captured = await captureChartPost(chart, 'issueChange', () => radio.check({ timeout: TIMEOUT }));

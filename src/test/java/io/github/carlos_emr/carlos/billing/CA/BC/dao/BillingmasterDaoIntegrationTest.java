@@ -187,6 +187,8 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> outside.executeWithoutResult(status -> dao.save(new Billingmaster())))
                 .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> outside.executeWithoutResult(status -> dao.updateWcbCorrectionUnits("1", 40)))
+                .isInstanceOf(IllegalTransactionStateException.class);
     }
 
     @Test
@@ -212,6 +214,26 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
         assertThat(rowCount("SELECT COUNT(*) FROM billing WHERE billing_no=?", billing.getId())).isZero();
         assertThat(rowCount("SELECT COUNT(*) FROM billingmaster WHERE billingmaster_no=?",
                 master.getBillingmasterNo())).isZero();
+    }
+
+    @Test
+    void shouldRollBackBothClaimStatusAndUnits_whenTheWcbFormCannotBeSaved() throws Exception {
+        Billingmaster master = new Billingmaster();
+        master.setBillingNo(9556077);
+        master.setBillingstatus("O");
+        master.setBillingUnit("1");
+        committed(master);
+
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        transaction.executeWithoutResult(status -> {
+            dao.lockForRemittance(master.getBillingmasterNo()).setBillingstatus("S");
+            assertThat(dao.updateWcbCorrectionUnits("2", master.getBillingNo())).isOne();
+            status.setRollbackOnly();
+        });
+
+        assertThat(rowCount("SELECT COUNT(*) FROM billingmaster WHERE billingmaster_no=?"
+                + " AND billingstatus='O' AND billing_unit='1'", master.getBillingmasterNo())).isOne();
     }
 
     @Test

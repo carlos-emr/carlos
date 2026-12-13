@@ -462,10 +462,12 @@ class TestDroppedPrefixesTrackTheFileRules(unittest.TestCase):
         # a key classified by NAME rather than by prefix has the same
         # problem one level down: dropped from oscar.properties while
         # its `property` table row survives and CARLOS reads it back
-        from carlos_ctl import o19_preflight
+        # Import mode loads the installed CARLOS manifest over the CLI's embedded fallback.
+        installed = o19manifest.load("o19-preflight")
         derived = sorted(k for k, spec in o19map_props.KEYS.items()
                          if spec.get("d") == "dropped-flag")
-        self.assertEqual(sorted(o19_preflight.DROPPED_PROP_KEYS), derived)
+        self.assertEqual(sorted(installed["DROPPED_PROP_KEYS"]), derived)
+        self.assertIn("NEW_BC_TELEPLAN", derived)
         self.assertTrue(derived)
 
 
@@ -517,6 +519,8 @@ class TestPreflightDriftLock(unittest.TestCase):
                          if generator.EQUIVALENT_PREVENTION_CODES.get(old) == new})
 
     def _assert_all_profiles(self, pf, schema):
+        self.assertEqual(sorted(pf.DROPPED_PROP_KEYS), sorted(
+            key for key, rule in o19map_props.KEYS.items() if rule.get("d") == "dropped-flag"))
         default = schema["O19_PROFILE"]
         # Returning to the default must restore installed ON data after BC,
         # rather than the older snapshot embedded in the CLI release.
