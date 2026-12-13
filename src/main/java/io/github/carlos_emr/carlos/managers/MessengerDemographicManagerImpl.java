@@ -108,16 +108,16 @@ public class MessengerDemographicManagerImpl implements MessengerDemographicMana
      */
     public String getAttachedDemographicNamesAndAges(LoggedInInfo loggedInInfo, int messageId) {
         List<Demographic> demographicList = getAttachedDemographics(loggedInInfo, messageId);
-        StringBuilder stringBuilder = new StringBuilder("");
-        String separator = "";
+
+        StringJoiner joiner = new StringJoiner("; ");
         for (Demographic demographic : demographicList) {
+            StringBuilder stringBuilder = new StringBuilder("");
             stringBuilder.append(demographic.getLastName() + ", ");
             stringBuilder.append(demographic.getFirstName() + " ");
             stringBuilder.append(demographic.getAge() + " years");
-            stringBuilder.append(separator);
-            separator = "; ";
+            joiner.append(stringBuilder.toString());
         }
-        return stringBuilder.toString();
+        return joiner.toString();
     }
 
     /**
