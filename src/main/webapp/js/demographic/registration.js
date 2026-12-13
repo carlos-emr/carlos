@@ -359,7 +359,7 @@ function autoFillHin() {
 
         var sex = document.getElementById('sex').value;
         if (sex == 'F') {
-            mob = parseInt(mob) + 50;
+            mob = Number.parseInt(mob, 10) + 50;
         }
 
         if (hinField) {

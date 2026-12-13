@@ -116,7 +116,7 @@
         <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js" integrity="sha384-StMZt8yDV5kjGuNhmkGfTleu8cc3UIz74xLVJ7Hj6zF5ukq32gIZzR04Hvkmmvy3"></script>
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-tmdo3A8mu5ZhPdDIXZKgrD5m6wsgVoisMLJX2VJgy+SM+x9nQYwbZBB/5wuKLTkv"></script>
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
-        <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-TKR+cvjSxmgjAPw4wyPZvJV4xkb5cX1D9f4Sc0cOZ9iq2zsgGDREEyglnBqErcoU"></script>
+        <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-BAQNeTUDUM+6QcRN6PkKuZfBMPr3FIfxiJf5k6lsdf48LeJMRgC4AfQxoXME4WW1"></script>
 
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/popup.js" integrity="sha384-6YHUk/C2Pr7AeEImmAjJzjQ75286pUo/FJ+nbU5r1Vkynp8HGqZHGrH6H/eog1/f"></script>
 
@@ -169,7 +169,7 @@
             <script src="${pageContext.request.contextPath}/js/demographic/record-appointments.js" integrity="sha384-1O5FDZrMfRNa+Y/WkLc8b25t/ZyfuxPkhHp7G/Cn2vYexeWJ9mMVomCYmAsguBbe"></script>
             <% } %>
         </security:oscarSec>
-        <script src="${pageContext.request.contextPath}/js/demographic/record-details.js" integrity="sha384-+pwu6AVF7iwWsdnIuBi+4OUqPv+5EOT6KAEHLnlCTAV1IEK+q/eTSxvsuX/wvLP6"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-details.js" integrity="sha384-HcJdoBIyqEJS78Ztz0rp5RPqZJ5UyexPk3gFoEMdRonrpl3Xk8SrKXaQM4jEq10u"
                 data-patient="<carlos:encode value='<%= demographic_no %>' context="htmlAttribute"/>"
                 data-current-program="<%= SafeEncode.forHtmlAttribute(currentProgram) %>"
                 data-context-path="${pageContext.request.contextPath}"></script>

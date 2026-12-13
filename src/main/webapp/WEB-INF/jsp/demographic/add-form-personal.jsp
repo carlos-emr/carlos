@@ -186,7 +186,7 @@
                         <h2 class="record-heading"><i class="fa-solid fa-id-card" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></h2>
                         <div class="row mb-2 align-items-center" id="rowWithLastName">
                             <div class="col-sm-2 text-end">
-                                <label class="fw-bold col-form-label py-0"><span style="color:red;">*</span><fmt:message key="demographic.demographicaddrecordhtm.formLastName"/>:</label>
+                                <label for="last_name" class="fw-bold col-form-label py-0"><span style="color:red;">*</span><fmt:message key="demographic.demographicaddrecordhtm.formLastName"/>:</label>
                             </div>
                             <div class="col-sm-4" id="lastName">
                                 <input type="text" name="last_name" id="last_name" data-record-blur="up-case-ctrl"
@@ -197,7 +197,7 @@
                                 </div>
                             </div>
                             <div class="col-sm-2 text-end" id="firstNameLbl">
-                                <label class="fw-bold col-form-label py-0"><span style="color:red;">*</span><fmt:message key="demographic.demographicaddrecordhtm.formFirstName"/>:</label>
+                                <label for="first_name" class="fw-bold col-form-label py-0"><span style="color:red;">*</span><fmt:message key="demographic.demographicaddrecordhtm.formFirstName"/>:</label>
                             </div>
                             <div class="col-sm-4" id="firstName">
                                 <input type="text" name="first_name" id="first_name" data-record-blur="up-case-ctrl"
@@ -211,7 +211,7 @@
 
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formMiddleNames"/>:</label>
+                                <label for="middleNames" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formMiddleNames"/>:</label>
                             </div>
                             <div class="col-sm-4" id="middleName">
                                 <input type="text" name="middleNames" id="middleNames" data-record-blur="up-case-ctrl"
@@ -238,7 +238,7 @@
                                 </select>
                             </div>
                             <div class="col-sm-2 text-end" id="titleLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.msgDemoTitle"/>:</label>
+                                <label for="title" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.msgDemoTitle"/>:</label>
                             </div>
                             <div class="col-sm-4" id="titleCell">
                                 <select id="title" name="title" data-record-change="check-title-sex" class="form-select">
@@ -683,7 +683,7 @@
                                 <% } %>
                             </div>
                             <div class="col-sm-2 text-end">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formResidentialPostal"/>:</label>
+                                <label for="residentialPostal" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formResidentialPostal"/>:</label>
                             </div>
                             <div class="col-sm-4">
                                 <input type="text" id="residentialPostal" name="residentialPostal" class="form-control" data-record-blur="up-case-ctrl" value="<carlos:encode value='<%= prefillPostal %>' context="htmlAttribute"/>">
@@ -835,12 +835,12 @@
                         <h2 class="record-heading"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgHealthIns"/></h2>
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end" id="hinLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formHIN"/>:</label>
+                                <label for="hin" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formHIN"/>:</label>
                             </div>
                             <div class="col-sm-4" id="hinVer">
                                 <div class="d-flex gap-1 align-items-center">
                                     <input type="text" name="hin" id="hin" class="form-control" data-record-focus="auto-fill-hin" data-record-blur="parse-h-i-nfor-v-c" value="<carlos:encode value='<%= prefillHin %>' context="htmlAttribute"/>">
-                                    <span class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.formVer"/>:</span>
+                                    <label for="ver" class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.formVer"/>:</label>
                                     <input type="text" id="ver" name="ver" class="form-control" style="width:4em" data-record-blur="up-case-ctrl" value="<carlos:encode value='<%= prefillVer %>' context="htmlAttribute"/>">
                                 </div>
                             </div>
