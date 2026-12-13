@@ -568,6 +568,229 @@ const eformDataUriCarrier = (function () {
 })();
 // </eform-data-uri-carrier>
 
+/*
+ * Clinical prose in author-named eForm fields (#7058). Author-defined field names cannot be listed
+ * in ModSecurity rules, so ordinary clinical wording ("day 3 post op", "; find attached", "head CT",
+ * "<?>", pasted internal IP links) in a clinic's own eForm fields triggers CRS PL1 rules and 403s
+ * the save. Using the same carrier pattern as eformDataUriCarrier above, this moves non-structural
+ * prose values into the fixed "carlos-eform-prose" argument (covered by rule 1168 for the six
+ * clinical-prose families only; attack-xss stays enabled) and leaves "carlos-eform-prose:<nonce>:<n>"
+ * in place for AddEForm2Action to restore through EFormProseCarrier.
+ */
+// <eform-prose-carrier>
+const eformProseCarrier = (function () {
+    const PARAMETER = "carlos-eform-prose";
+    const NONCE_PARAMETER = "carlos-eform-prose-nonce";
+    const REFERENCE_PREFIX = "carlos-eform-prose:";
+    // Keep aligned with EFormProseCarrier.MAX_VALUES and MAX_VALUE_CHARS.
+    const MAX_VALUES = 512;
+    const MAX_VALUE_CHARS = 256 * 1024;
+    const DATA_URI_REFERENCE_PREFIX = "carlos-data-uri:";
+    const SAFE_NUMERIC_OR_DATE = /^[0-9./:\-+, ]+$/;
+    const SAFE_SIMPLE_TOKEN = /^[A-Za-z0-9_-]{1,32}$/;
+    const RESERVED = new Set([
+        "efmfid",
+        "efmdemographic_no",
+        "efmprovider_no",
+        "eform_link",
+        "parentajaxid",
+        "newform",
+        "subject",
+        "letter",
+        "faxeform",
+        "print",
+        "skipsave",
+        "saveasedoc",
+        "saveanddownloadeform",
+        "emaileform",
+        "docno",
+        "labno",
+        "formno",
+        "eformno",
+        "hrmno",
+        "recipient",
+        "recipientfaxnumber",
+        "letterheadfax",
+        "csrf-token",
+        "carloseformsubmission",
+        "carlos-image-link",
+        "carlos-data-uri",
+        "carlos-data-uri-nonce",
+        PARAMETER,
+        NONCE_PARAMETER,
+    ]);
+
+    function isReservedName(name) {
+        return typeof name !== "string" || name.length === 0 || RESERVED.has(name.toLowerCase());
+    }
+
+    /** True when this author-named field value should travel via carlos-eform-prose. */
+    function isCarriable(name, value) {
+        if (isReservedName(name) || typeof value !== "string" || value.length === 0 || value.length > MAX_VALUE_CHARS) {
+            return false;
+        }
+        if (value.lastIndexOf(DATA_URI_REFERENCE_PREFIX, 0) === 0 || value.lastIndexOf("data:image/", 0) === 0) {
+            return false;
+        }
+        if (SAFE_NUMERIC_OR_DATE.test(value) || SAFE_SIMPLE_TOKEN.test(value)) {
+            return false;
+        }
+        return true;
+    }
+
+    function postsToEFormSave(form, submitter) {
+        if (!(form instanceof HTMLFormElement)) {
+            return false;
+        }
+        const overrides = function (name) {
+            return typeof submitter?.hasAttribute === "function" && submitter.hasAttribute(name);
+        };
+        const method = overrides("formmethod") ? submitter.getAttribute("formmethod") : form.getAttribute("method");
+        if (String(method || "").toLowerCase() !== "post") {
+            return false;
+        }
+        let action;
+        try {
+            action = new URL((overrides("formaction") ? submitter.getAttribute("formaction")
+                : form.getAttribute("action")) || "", document.baseURI);
+        } catch (e) {
+            return false;
+        }
+        return action.origin === window.location.origin && /\/eform\/addEForm(?:;[^/]*)?$/.test(action.pathname);
+    }
+
+    const submitters = new WeakMap();
+    function rememberSubmitter(form, submitter) {
+        if (!(form instanceof HTMLFormElement)) return;
+        submitters.set(form, submitter || null);
+        setTimeout(function () {
+            if (submitters.get(form) === (submitter || null)) submitters.delete(form);
+        }, 0);
+    }
+
+    function newNonce() {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        return Array.from(bytes, function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join("");
+    }
+
+    function plan(entries, nonce) {
+        const replacements = new Map();
+        const carried = [];
+        const positions = new Map();
+        entries.forEach(function (entry, i) {
+            const name = entry[0];
+            const value = entry[1];
+            if (!isCarriable(name, value)) return;
+            let position = positions.get(value);
+            if (position === undefined) {
+                if (carried.length >= MAX_VALUES) return;
+                position = carried.length;
+                positions.set(value, position);
+                carried.push(value);
+            }
+            replacements.set(i, REFERENCE_PREFIX + nonce + ":" + position);
+        });
+        return {replacements: replacements, carried: carried, nonce: nonce};
+    }
+
+    function carryFormData(formData) {
+        if (formData.getAll(PARAMETER).length > 0) return 0;
+        const entries = Array.from(formData.entries());
+        const result = plan(entries, newNonce());
+        if (result.carried.length === 0) return 0;
+        new Set(entries.map(function (entry) { return entry[0]; })).forEach(function (name) {
+            formData.delete(name);
+        });
+        entries.forEach(function (entry, i) {
+            formData.append(entry[0], result.replacements.has(i) ? result.replacements.get(i) : entry[1]);
+        });
+        result.carried.forEach(function (value) { formData.append(PARAMETER, value); });
+        formData.append(NONCE_PARAMETER, result.nonce);
+        return result.carried.length;
+    }
+
+    function carryControls(form) {
+        if (form.querySelector('input[name="' + PARAMETER + '"]:not(:disabled)')) return 0;
+        const controls = Array.prototype.filter.call(form.elements, function (control) {
+            const tag = control.tagName;
+            return control.name && !control.matches(":disabled")
+                && (tag === "TEXTAREA" || (tag === "INPUT"
+                    && !/^(?:button|checkbox|file|image|radio|reset|submit)$/i.test(control.type)));
+        });
+        const result = plan(controls.map(function (control) { return [control.name, control.value]; }),
+            newNonce());
+        if (result.carried.length === 0) return 0;
+        const added = [];
+        function addHidden(name, value, after) {
+            const input = document.createElement("input");
+            input.type = "hidden";
+            input.name = name;
+            input.value = value;
+            if (after) {
+                if (after.hasAttribute("form")) input.setAttribute("form", after.getAttribute("form"));
+                after.after(input);
+            } else {
+                form.appendChild(input);
+            }
+            added.push(input);
+        }
+        const disabled = [];
+        result.replacements.forEach(function (reference, i) {
+            const control = controls[i];
+            control.disabled = true;
+            disabled.push(control);
+            addHidden(control.name, reference, control);
+        });
+        result.carried.forEach(function (value) { addHidden(PARAMETER, value); });
+        addHidden(NONCE_PARAMETER, result.nonce);
+        setTimeout(function () {
+            added.forEach(function (input) { input.remove(); });
+            disabled.forEach(function (control) { control.disabled = false; });
+        }, 0);
+        return result.carried.length;
+    }
+
+    const nativeSubmit = HTMLFormElement.prototype.submit;
+    if (eformFormDataEventSupported) {
+        document.addEventListener("submit", function (event) {
+            rememberSubmitter(event.target, event.submitter);
+        }, true);
+        HTMLFormElement.prototype.submit = function () {
+            submitters.delete(this);
+            return nativeSubmit.apply(this, arguments);
+        };
+        document.addEventListener("formdata", function (event) {
+            if (event.formData && postsToEFormSave(event.target, submitters.get(event.target))) {
+                carryFormData(event.formData);
+            }
+        }, true);
+    } else {
+        HTMLFormElement.prototype.submit = function () {
+            if (postsToEFormSave(this, null)) carryControls(this);
+            return nativeSubmit.apply(this, arguments);
+        };
+        let clicked = null;
+        document.addEventListener("click", function (event) {
+            const control = event.target instanceof Element
+                ? event.target.closest("button, input[type=submit], input[type=image]") : null;
+            if (!control || (control.type !== "submit" && control.type !== "image")) return;
+            clicked = control;
+            setTimeout(function () { clicked = null; }, 0);
+        }, true);
+        document.addEventListener("submit", function (event) {
+            const submitter = event.submitter || (clicked?.form === event.target ? clicked : null);
+            if (!event.defaultPrevented && postsToEFormSave(event.target, submitter)) {
+                carryControls(event.target);
+            }
+        });
+    }
+
+    return {isCarriable: isCarriable, isReservedName: isReservedName, plan: plan, carryFormData: carryFormData,
+        carryControls: carryControls, postsToEFormSave: postsToEFormSave};
+})();
+// </eform-prose-carrier>
+
 function submitEForm() {
 	const ef = getEForm();
 	if (!ef) {
