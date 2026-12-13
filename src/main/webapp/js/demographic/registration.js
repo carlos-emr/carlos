@@ -469,6 +469,9 @@ if (registrationData.isoEnabled === 'true') {
                 }
                 defaultCountry = defaultProvince.substring(0, defaultProvince.indexOf('-'));
 
+                defaultProvince = document.getElementById('province')?.dataset?.phonePostback ?? defaultProvince;
+                defaultCountry = document.getElementById('country')?.dataset?.phonePostback
+                    ?? defaultProvince.split('-')[0];
                 jQuery('#country').val(defaultCountry);
                 updateProvinces(defaultProvince);
             }
@@ -495,6 +498,9 @@ if (registrationData.isoEnabled === 'true') {
                 }
                 defaultCountry = defaultProvince.substring(0, defaultProvince.indexOf('-'));
 
+                defaultProvince = document.getElementById('residentialProvince')?.dataset?.phonePostback ?? defaultProvince;
+                defaultCountry = document.getElementById('residentialCountry')?.dataset?.phonePostback
+                    ?? defaultProvince.split('-')[0];
                 jQuery('#residentialCountry').val(defaultCountry);
                 updateResidentialProvinces(defaultProvince);
             }

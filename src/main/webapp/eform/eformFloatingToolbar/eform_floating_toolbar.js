@@ -774,7 +774,15 @@ function checkEFormPhoneInputs() {
     if (!window.carlosPhoneInput) return true;
     const form = getEForm();
     const fax = document.getElementById('remoteFaxNumber');
-    return (!form || window.carlosPhoneInput.check(form)) && (!fax || window.carlosPhoneInput.check(fax));
+    for (const scope of [form, fax]) {
+        if (!scope || window.carlosPhoneInput.check(scope)) continue;
+        const invalid = scope.querySelector?.('[aria-invalid="true"]') || scope;
+        const section = invalid.closest?.('details');
+        if (section) section.open = true;
+        invalid.focus?.();
+        return false;
+    }
+    return true;
 }
 
 	/**
@@ -1314,6 +1322,7 @@ function remotePrint() {
     }
     // Same reason as remoteSaveOnly above: Print saves, and must not inherit a cancelled Fax's intent.
     clearWorkflowFlags();
+    if (!checkEFormPhoneInputs()) return;
 
     if (typeof formPrint === "function") {
         try {

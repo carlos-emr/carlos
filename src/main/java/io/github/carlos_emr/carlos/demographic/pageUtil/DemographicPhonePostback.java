@@ -107,6 +107,13 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
             String[] values = request.getParameterValues(name);
             if (control.normalName().equals("select")) {
                 if (values != null || control.hasAttr("multiple")) {
+                    // The ISO lists are populated asynchronously. Keep an explicit blank
+                    // distinct from an absent control so the configured default stays cleared.
+                    if (values != null && values.length > 0 && Set.of("province", "residentialProvince",
+                            "country", "residentialCountry", "fNationCom", "paper_chart_archived").contains(name)) {
+                        control.attr("data-phone-postback", values[0]);
+                        replaceOpening(edits, control, "");
+                    }
                     List<String> selected = values == null ? List.of() : Arrays.asList(values);
                     for (Element option : control.select("option")) {
                         if (option.closest("[disabled]") != null) continue;

@@ -97,7 +97,9 @@ function openPage(record, failing = '') {
   };
 
   const context = {
-    jQuery, document: { updatedelete: { postal }, currentScript: { dataset: {
+    jQuery, document: {
+      getElementById: id => ({dataset: {phonePostback: record.postback?.[id]}}),
+      updatedelete: { postal }, currentScript: { dataset: {
       ...record, defaultProvince: record.configuredDefault, contextPath: '/carlos',
     } } },
     console: { log() {}, error() {} },
@@ -113,6 +115,16 @@ function openPage(record, failing = '') {
 
 const record = (province, residentialProvince = '', configuredDefault = '') =>
   ({ province, residentialProvince, configuredDefault });
+
+test('phone error restores the submitted provinces even if a default is configured', () => {
+  const stored = record('CA-ON', 'CA-QC', 'CA-ON');
+  const postback = {country: 'CA', province: 'CA-BC', residentialCountry: 'CA', residentialProvince: 'CA-AB'};
+  const page = openPage({...stored, postback});
+  assert.equal(page.posted('#province'), 'CA-BC');
+  assert.equal(page.posted('#residentialProvince'), 'CA-AB');
+  const cleared = openPage({...stored, postback: {...postback, province: ''}});
+  assert.equal(cleared.posted('#province') || '', '');
+});
 
 for (const [stored, expected] of [['BC', 'CA-BC'], ['AB', 'CA-AB'], ['QC', 'CA-QC'], ['ON', 'CA-ON'], ['bc', 'CA-BC'], ['YT', 'CA-YT']]) {
   test(`shouldStartOnTheSameProvince_whenTheRecordHoldsTheBareCode ${stored}`, () => {

@@ -3,4 +3,4 @@
     request.setAttribute("carlosLinkedScripts", Boolean.TRUE);
     response.addHeader("Content-Security-Policy", "script-src 'self'; script-src-attr 'none'");
 %>
-<script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-HxcTQd8HrHut1ndIwOe9Dgjb48NKKoGom714PXX8bihS1UbMXYTA/AD+a1fvK33/"></script>
+<script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-o9dx/lFAEN3hJbLTpH5bKU9oJYveAB+hy1UcSAOVq+By1kj533AOUbDIoW2r9MDG"></script>

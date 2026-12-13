@@ -53,3 +53,18 @@ for (const action of ['remoteSave', 'remoteFax']) {
         ]);
     });
 }
+
+test('Print exposes a collapsed invalid fax before printing or saving', () => {
+    const {context, calls} = toolbar(true);
+    const fax = context.document.getElementById('remoteFaxNumber');
+    const options = {open: false};
+    fax.closest = () => options;
+    fax.focus = () => calls.push('focus');
+    context.window.carlosPhoneInput.check = field => field !== fax;
+    context.formPrint = () => calls.push('print');
+    context.saveAfterPrint = () => calls.push('save');
+    vm.runInNewContext(block('function remotePrint()', '/**'), context);
+    context.remotePrint();
+    assert.equal(options.open, true);
+    assert.deepEqual(calls, ['focus']);
+});

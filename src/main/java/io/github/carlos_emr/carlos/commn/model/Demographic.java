@@ -349,6 +349,11 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
      *         allowed length
      */
     public List<String> validateFieldLengths() {
+        return validateFieldLengths(true);
+    }
+
+    /** REST checks other fields first, then validates the complete record after phone normalization. */
+    public List<String> validateFieldLengths(boolean includePhones) {
         List<String> errors = new ArrayList<>();
 
         addFieldLengthError(errors, "Last name", lastName, LAST_NAME_MAX_LENGTH);
@@ -371,10 +376,12 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
         addFieldLengthError(errors, "Residential city", residentialCity, RESIDENTIAL_CITY_MAX_LENGTH);
         addFieldLengthError(errors, "Residential province", residentialProvince, RESIDENTIAL_PROVINCE_MAX_LENGTH);
         addFieldLengthError(errors, "Residential postal code", residentialPostal, RESIDENTIAL_POSTAL_MAX_LENGTH);
-        // The column holds the stored form, so that is what must fit, not the typed text: a
-        // typed "(604) 555-0123 extension 1234567890" is stored in 27 characters.
-        addFieldLengthError(errors, "Phone", phoneAsNumber().stored(), PHONE_MAX_LENGTH);
-        addFieldLengthError(errors, "Alternate phone", phone2AsNumber().stored(), PHONE_MAX_LENGTH);
+        if (includePhones) {
+            // The column holds the stored form, so that is what must fit, not the typed text: a
+            // typed "(604) 555-0123 extension 1234567890" is stored in 27 characters.
+            addFieldLengthError(errors, "Phone", phoneAsNumber().stored(), PHONE_MAX_LENGTH);
+            addFieldLengthError(errors, "Alternate phone", phone2AsNumber().stored(), PHONE_MAX_LENGTH);
+        }
         addFieldLengthError(errors, "Email", email, EMAIL_MAX_LENGTH);
         addFieldLengthError(errors, "Sex", sex, SEX_MAX_LENGTH);
         addFieldLengthError(errors, "Month of birth", monthOfBirth, MONTH_OF_BIRTH_MAX_LENGTH);

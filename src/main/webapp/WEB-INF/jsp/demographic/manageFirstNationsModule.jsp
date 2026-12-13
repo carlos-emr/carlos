@@ -93,7 +93,7 @@
     If not begins with "T", "N", "B" or "9-digit number starting with a "1" and ending with a "5"" all have less than
     10 digits.
  --%>
-<script src="${pageContext.request.contextPath}/js/demographic/first-nations.js" integrity="sha384-fybBDsStb3Nn5gUy6g8ZAc/1u+tK4XIRNQWBEUjy226a/A8LwRV57Dg4+Q76uEZq"></script>
+<script src="${pageContext.request.contextPath}/js/demographic/first-nations.js" integrity="sha384-38vgutuMaZpOu/iwOLvDO6uoNGQ1twCK2yGpGuSUHb+OmbDvEbfNF0uS374V9nxP"></script>
 
 <%-- Shared by a grid on Add and a spanning cell on Edit. Keep every label bound in both layouts. --%>
 <div class="col-12">

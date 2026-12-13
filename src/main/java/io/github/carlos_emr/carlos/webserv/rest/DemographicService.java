@@ -660,9 +660,10 @@ public class DemographicService extends AbstractServiceImpl {
             throw new WebApplicationException("Legacy CAISI admissions have been retired", Response.Status.GONE);
         }
         Demographic demographic = demoConverter.getAsDomainObject(loggedInInfo, data);
-        validateFieldLengths(demographic);
+        refuseFieldLengthErrors(demographic.validateFieldLengths(false));
         var phones = new RestPatientPhones(demographic, loggedInInfo.getLoggedInProviderNo(), List.of());
         phones.apply(new Demographic(), data);
+        validateFieldLengths(demographic);
         try {
             demographicManager.createDemographic(loggedInInfo, demographic, data.getAdmissionProgramId());
             phones.record();
@@ -711,6 +712,7 @@ public class DemographicService extends AbstractServiceImpl {
         // Reject the whole request before custom fields or waiting-list entries can be changed.
         validateFieldLengths(demographic, data);
         var phones = applyIdentifierWritePolicy(loggedInInfo, data, demographic);
+        validateFieldLengths(demographic);
         //update demographiccust
         if (data.getNurse() != null || data.getResident() != null || data.getAlert() != null || data.getMidwife() != null || data.getNotes() != null) {
             // The stored row used to be read here and changed in place. Inside this transaction that
@@ -827,7 +829,7 @@ public class DemographicService extends AbstractServiceImpl {
      * both are VARCHAR(255) and are checked with the patient row before anything is written (#5869).
      */
     private static void validateFieldLengths(Demographic demographic, DemographicTo1 data) {
-        List<String> errors = new ArrayList<>(demographic.validateFieldLengths());
+        List<String> errors = new ArrayList<>(demographic.validateFieldLengths(false));
         DemographicCust posted = new DemographicCust();
         posted.setNurse(data.getNurse());
         posted.setResident(data.getResident());

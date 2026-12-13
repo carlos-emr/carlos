@@ -177,7 +177,7 @@
             <%
             if("true".equals(oscarProps.getProperty("iso3166.2.enabled"))) {
             %>
-        <script src="${pageContext.request.contextPath}/js/demographic/record-provinces.js" integrity="sha384-tto1xGJmzvmd5xwiGIeIcRvY0a0EvfW8efpHqRXB8fuDCnq5yGpUw+0O0gNorVU/"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-provinces.js" integrity="sha384-/emwqITPaN7W+eS22bWxyzA7U5IYlrlUOmon2pN6fpinklqdxj5DsdR7YtlRJQiy"
                 data-province="<carlos:encode value='<%= demographic.getProvince() %>' context="htmlAttribute"/>"
                 data-residential-province="<carlos:encode value='<%= demographic.getResidentialProvince() %>' context="htmlAttribute"/>"
                 data-default-province="${carlos:forHtmlAttribute(recordScripts.defaultProvince)}"

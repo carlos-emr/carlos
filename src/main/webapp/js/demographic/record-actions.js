@@ -64,6 +64,9 @@
     bind('change', 'update-paper-archive', function () {
         updatePaperArchive();
     });
+    if (document.getElementById('paper_chart_archived')?.dataset?.phonePostback !== undefined) {
+        updatePaperArchive();
+    }
     bind('change', 'update-patient-status-date', function () {
         updatePatientStatusDate();
     });

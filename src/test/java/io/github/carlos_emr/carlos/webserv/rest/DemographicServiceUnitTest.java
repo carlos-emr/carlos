@@ -626,6 +626,27 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldPreserveBothCellRowsOnUnchangedRoundTrip() throws Exception {
+            var patient = new Demographic();
+            patient.setDemographicNo(42);
+            var first = new DemographicExt("p", 42, "demo_cell", "+14165550100");
+            first.setId(11);
+            var latest = new DemographicExt("p", 42, "demo_cell", "+14165550101");
+            latest.setId(12);
+            patient.setExtras(new DemographicExt[]{first, latest});
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter();
+            var sent = converter.getAsTransferObject(loggedInInfo, patient);
+            assertThat(sent.getCellPhone()).isEqualTo(io.github.carlos_emr.carlos.phone.PhoneWire.shown(latest.getValue()));
+            sent.setPhone("(604) 555-0123 extension 1234567890*");
+            var row = converter.getAsDomainObject(loggedInInfo, sent);
+            new RestPatientPhones(row, "p", List.of(first, latest)).apply(patient, sent);
+            assertThat(row.getExtras()).filteredOn(e -> "demo_cell".equals(e.getKey()))
+                    .extracting(DemographicExt::getValue).containsExactly(first.getValue(), latest.getValue());
+            assertThat(row.phoneAsNumber().stored()).isEqualTo("+16045550123;ext=1234567890");
+            assertThat(row.validateFieldLengths()).isEmpty();
+        }
+
+        @Test
         void shouldPreserveLegacyPhoneBytes_whenWholeRecordEditDoesNotChangeThem() throws Exception {
             Demographic stored = new Demographic();
             ReflectionTestUtils.setField(stored, "phone", "416-555-0100");

@@ -43,6 +43,24 @@ import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class DemographicPhonePostbackUnitTest {
+    @Test
+    void shouldSeedEmptyIsoListsAndExplicitClears() {
+        var request = new MockHttpServletRequest();
+        request.setParameter("province", "CA-BC");
+        request.setParameter("residentialProvince", "");
+        request.setParameter("fNationCom", "77");
+        var html = """
+                <form id="updatedelete">
+                <select name="province"></select><select name="residentialProvince"></select>
+                <select name="fNationCom"><option value="77">Test community</option></select>
+                </form>""";
+        var result = Jsoup.parse(DemographicPhonePostback.restore(html, request, "updatedelete", "csrf", Map.of()));
+        assertThat(result.select("[name=province]").attr("data-phone-postback")).isEqualTo("CA-BC");
+        assertThat(result.select("[name=residentialProvince]").hasAttr("data-phone-postback")).isTrue();
+        assertThat(result.select("[name=residentialProvince]").attr("data-phone-postback")).isEmpty();
+        assertThat(result.select("[name=fNationCom]").attr("data-phone-postback")).isEqualTo("77");
+    }
+
     @org.junit.jupiter.api.Test
     void shouldRestoreOnlySingleClearFlagsForRenderedConsentGroups() {
         var request = new MockHttpServletRequest();
