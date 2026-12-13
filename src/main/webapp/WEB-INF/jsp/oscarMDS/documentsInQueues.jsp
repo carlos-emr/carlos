@@ -976,10 +976,15 @@
             else
                 url = "";
 
-            //oscarLog('url='+url);
-            var data = "segmentID=" + docNo + "&providerNo=" + providerNo + "&searchProviderNo=" + searchProviderNo + "&status=" + status + "&demoName=" + demoName;
+            // A patient name or status may hold "&", "%", "+" or "#": encode every parameter
+            // so Tomcat 11 never rejects the request or splits the query string (#6909, W3B-D01-04).
+            var data = "segmentID=" + encodeURIComponent(docNo == null ? "" : docNo)
+                + "&providerNo=" + encodeURIComponent(providerNo == null ? "" : providerNo)
+                + "&searchProviderNo=" + encodeURIComponent(searchProviderNo == null ? "" : searchProviderNo)
+                + "&status=" + encodeURIComponent(status == null ? "" : status)
+                + "&demoName=" + encodeURIComponent(demoName == null ? "" : demoName);
             if (inQueue)
-                data += "&inQueue=" + inQueue;
+                data += "&inQueue=" + encodeURIComponent(inQueue);
             // oscarLog('url='+url+'+-+ \n data='+data+"----div:"+div);
             var placeholder = document.getElementById('docPlaceholder_' + docNo);
             var ajaxOptions = {

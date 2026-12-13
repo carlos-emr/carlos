@@ -1261,7 +1261,9 @@
             annotations: state.annotations.map(function (a) {
                 var out = { type: a.type, page: a.page, color: a.color };
                 if (a.type === 'ink') {
-                    out.points = a.points;
+                    // Encode as a flat numeric string so large ink strokes stay one JSON scalar
+                    // under ModSecurity SecArgumentsLimit rather than two arguments per point.
+                    out.points = a.points.map(function (pt) { return pt[0] + ',' + pt[1]; }).join(',');
                     out.strokeWidth = a.strokeWidth;
                 } else {
                     out.x = a.x; out.y = a.y; out.w = a.w; out.h = a.h;
@@ -1304,6 +1306,18 @@
                         headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest',
                             'CSRF-TOKEN': csrfToken()}, body: body
                     });
+                    var contentType = (response.headers && typeof response.headers.get === 'function'
+                        ? response.headers.get('content-type') : '') || '';
+                    if (!response.ok && contentType.toLowerCase().indexOf('application/json') === -1) {
+                        // A non-JSON 4xx (WAF 400/403, CSRF 403, auth 401, payload 413) rejected
+                        // the request before the server filed a copy: keep Save enabled so the
+                        // clinician is not permanently locked out of their marks.
+                        if (response.status === 400 || response.status === 401 || response.status === 403
+                                || response.status === 405 || response.status === 413 || response.status === 429) {
+                            return {ok: false, data: {success: false, retryable: true, error: null}};
+                        }
+                        throw new Error('Unexpected HTTP ' + response.status);
+                    }
                     var data = await response.json();
                     if (response.status !== 503 || !data || data.success !== false || data.retryable !== true) {
                         return {ok: response.ok, data: data};

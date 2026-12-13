@@ -60,6 +60,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.EFormOpenerLinks;
 import io.github.carlos_emr.carlos.eform.EFormDataUriCarrier;
+import io.github.carlos_emr.carlos.eform.EFormProseCarrier;
 import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
@@ -306,6 +307,13 @@ public class AddEForm2Action extends ActionSupport {
         String carriedDataUriNonce = request.getParameter(EFormDataUriCarrier.NONCE_PARAMETER);
 
         /*
+         * Clinical prose the page moved out of author-named fields so WAF rule 1168 can exclude
+         * clinical-prose signatures on one fixed argument while keeping attack-xss active (#7058).
+         */
+        String[] carriedProse = request.getParameterValues(EFormProseCarrier.PARAMETER);
+        String carriedProseNonce = request.getParameter(EFormProseCarrier.NONCE_PARAMETER);
+
+        /*
          * An eform developer may add these to the eForm in order to auto
          * populate fax information.
          */
@@ -331,7 +339,9 @@ public class AddEForm2Action extends ActionSupport {
              */
             if (curField.equalsIgnoreCase("carlos-image-link")
                     || curField.equals(EFormDataUriCarrier.PARAMETER)
-                    || curField.equals(EFormDataUriCarrier.NONCE_PARAMETER)) {
+                    || curField.equals(EFormDataUriCarrier.NONCE_PARAMETER)
+                    || curField.equals(EFormProseCarrier.PARAMETER)
+                    || curField.equals(EFormProseCarrier.NONCE_PARAMETER)) {
                 continue;
             }
 
@@ -360,6 +370,15 @@ public class AddEForm2Action extends ActionSupport {
             // error result: efmshowform_data.jsp renders a SAVED eForm and fails without an fdid.
             logger.warn("Rejected eForm submission: {}", e.getMessage());
             return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitDataUriRefused"));
+        }
+
+        // Restore carried prose after data URIs so carried prose can never forge a data-URI reference
+        // and structural parameters read above can never be influenced by it.
+        try {
+            EFormProseCarrier.restore(paramNames, paramValues, submittedValues, carriedProse, carriedProseNonce);
+        } catch (EFormProseCarrier.InvalidCarriedProseException e) {
+            logger.warn("Rejected eForm submission: {}", e.getMessage());
+            return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
         }
 
         EForm curForm = new EForm(fid, demographic_no, providerNo);

@@ -342,50 +342,17 @@ document.addEventListener("formdata", function (event) {
  * AJAX post of that form to addEForm needs.
  */
 // <eform-data-uri-carrier>
-const eformDataUriCarrier = (function () {
-    const PARAMETER = "carlos-data-uri";
-    const NONCE_PARAMETER = "carlos-data-uri-nonce";
-    const REFERENCE_PREFIX = "carlos-data-uri:";
-    // EFormDataUriCarrier.MAX_VALUES and MAX_BASE64_CHARS (at most 5 MiB decoded).
-    const MAX_VALUES = 256;
-    const MAX_PAYLOAD_CHARS = 6990504;
-    const RASTER = /^data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
-    const JSIGNATURE = /^data:image\/jsignature;base30,(\w*)$/;
-    const FILE_SIGNATURES = {
-        png: [[0, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]]],
-        jpeg: [[0, [0xFF, 0xD8, 0xFF]]],
-        gif: [[0, [0x47, 0x49, 0x46, 0x38]]],
-        webp: [[0, [0x52, 0x49, 0x46, 0x46]], [8, [0x57, 0x45, 0x42, 0x50]]],
-    };
-
-    function startsLikeFormat(format, payload) {
-        let head;
-        try {
-            // 16 Base64 characters are the first 12 bytes, enough for every signature above.
-            head = atob(payload.slice(0, 16));
-        } catch (e) {
-            return false;
-        }
-        return FILE_SIGNATURES[format].every(function (part) {
-            const offset = part[0];
-            return part[1].every(function (byte, i) { return head.codePointAt(offset + i) === byte; });
-        });
-    }
-
-    /** True when EFormDataUriCarrier will accept {@code value} as a carried image. */
-    function isCarriable(value) {
-        if (typeof value !== "string" || value.lastIndexOf("data:image/", 0) !== 0) {
-            return false;
-        }
-        const raster = RASTER.exec(value);
-        if (raster) {
-            const payload = raster[2];
-            return payload.length <= MAX_PAYLOAD_CHARS && payload.length % 4 === 0
-                && startsLikeFormat(raster[1], payload);
-        }
-        const strokes = JSIGNATURE.exec(value);
-        return !!strokes && strokes[1].length <= MAX_PAYLOAD_CHARS;
-    }
+// <eform-field-carrier>
+/**
+ * Builds a client-side eForm field carrier that moves selected values into a fixed WAF-scoped
+ * parameter before POSTing to /eform/addEForm and leaves "<referencePrefix><nonce>:<n>" in place.
+ */
+function createEFormFieldCarrier(options) {
+    const PARAMETER = options.parameter;
+    const NONCE_PARAMETER = options.nonceParameter;
+    const REFERENCE_PREFIX = options.referencePrefix;
+    const MAX_VALUES = options.maxValues;
+    const shouldCarry = options.shouldCarry;
 
     /**
      * True when this submission is a same-origin POST to the eForm save route. A submit button's
@@ -427,7 +394,7 @@ const eformDataUriCarrier = (function () {
         }, 0);
     }
 
-    /** 128 random bits as 32 lower-case hex digits: EFormDataUriCarrier's nonce shape. */
+    /** 128 random bits as 32 lower-case hex digits: carrier nonce shape. */
     function newNonce() {
         const bytes = new Uint8Array(16);
         crypto.getRandomValues(bytes);
@@ -444,8 +411,9 @@ const eformDataUriCarrier = (function () {
         const carried = [];
         const positions = new Map();
         entries.forEach(function (entry, i) {
+            const name = entry[0];
             const value = entry[1];
-            if (entry[0] === PARAMETER || !isCarriable(value)) return;
+            if (!shouldCarry(name, value)) return;
             let position = positions.get(value);
             if (position === undefined) {
                 if (carried.length >= MAX_VALUES) return;
@@ -563,10 +531,151 @@ const eformDataUriCarrier = (function () {
         });
     }
 
-    return {isCarriable: isCarriable, plan: plan, carryFormData: carryFormData, carryControls: carryControls,
+    return {plan: plan, carryFormData: carryFormData, carryControls: carryControls,
         postsToEFormSave: postsToEFormSave};
+}
+// </eform-field-carrier>
+const eformDataUriCarrier = (function () {
+    const PARAMETER = "carlos-data-uri";
+    const NONCE_PARAMETER = "carlos-data-uri-nonce";
+    const REFERENCE_PREFIX = "carlos-data-uri:";
+    // EFormDataUriCarrier.MAX_VALUES and MAX_BASE64_CHARS (at most 5 MiB decoded).
+    const MAX_VALUES = 256;
+    const MAX_PAYLOAD_CHARS = 6990504;
+    const RASTER = /^data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
+    const JSIGNATURE = /^data:image\/jsignature;base30,(\w*)$/;
+    const FILE_SIGNATURES = {
+        png: [[0, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]]],
+        jpeg: [[0, [0xFF, 0xD8, 0xFF]]],
+        gif: [[0, [0x47, 0x49, 0x46, 0x38]]],
+        webp: [[0, [0x52, 0x49, 0x46, 0x46]], [8, [0x57, 0x45, 0x42, 0x50]]],
+    };
+
+    function startsLikeFormat(format, payload) {
+        let head;
+        try {
+            // 16 Base64 characters are the first 12 bytes, enough for every signature above.
+            head = atob(payload.slice(0, 16));
+        } catch (e) {
+            return false;
+        }
+        return FILE_SIGNATURES[format].every(function (part) {
+            const offset = part[0];
+            return part[1].every(function (byte, i) { return head.codePointAt(offset + i) === byte; });
+        });
+    }
+
+    /** True when EFormDataUriCarrier will accept {@code value} as a carried image. */
+    function isCarriable(value) {
+        if (typeof value !== "string" || value.lastIndexOf("data:image/", 0) !== 0) {
+            return false;
+        }
+        const raster = RASTER.exec(value);
+        if (raster) {
+            const payload = raster[2];
+            return payload.length <= MAX_PAYLOAD_CHARS && payload.length % 4 === 0
+                && startsLikeFormat(raster[1], payload);
+        }
+        const strokes = JSIGNATURE.exec(value);
+        return !!strokes && strokes[1].length <= MAX_PAYLOAD_CHARS;
+    }
+
+    const carrier = createEFormFieldCarrier({
+        parameter: PARAMETER,
+        nonceParameter: NONCE_PARAMETER,
+        referencePrefix: REFERENCE_PREFIX,
+        maxValues: MAX_VALUES,
+        shouldCarry: function (name, value) { return name !== PARAMETER && isCarriable(value); },
+    });
+
+    return {isCarriable: isCarriable, plan: carrier.plan, carryFormData: carrier.carryFormData,
+        carryControls: carrier.carryControls, postsToEFormSave: carrier.postsToEFormSave};
 })();
 // </eform-data-uri-carrier>
+
+/*
+ * Clinical prose in author-named eForm fields (#7058). Author-defined field names cannot be listed
+ * in ModSecurity rules, so ordinary clinical wording ("day 3 post op", "; find attached", "head CT",
+ * "<?>", pasted internal IP links) in a clinic's own eForm fields triggers CRS PL1 rules and 403s
+ * the save. Using the same carrier pattern as eformDataUriCarrier above, this moves non-structural
+ * prose values into the fixed "carlos-eform-prose" argument (covered by rule 1168 for the six
+ * clinical-prose families only; attack-xss stays enabled) and leaves "carlos-eform-prose:<nonce>:<n>"
+ * in place for AddEForm2Action to restore through EFormProseCarrier.
+ */
+// <eform-prose-carrier>
+const eformProseCarrier = (function () {
+    const PARAMETER = "carlos-eform-prose";
+    const NONCE_PARAMETER = "carlos-eform-prose-nonce";
+    const REFERENCE_PREFIX = "carlos-eform-prose:";
+    // Keep aligned with EFormProseCarrier.MAX_VALUES and MAX_VALUE_CHARS.
+    const MAX_VALUES = 512;
+    const MAX_VALUE_CHARS = 256 * 1024;
+    const DATA_URI_REFERENCE_PREFIX = "carlos-data-uri:";
+    const SAFE_NUMERIC_OR_DATE = /^[0-9./:\-+, ]+$/;
+    const SAFE_SIMPLE_TOKEN = /^[A-Za-z0-9_-]{1,32}$/;
+    const RESERVED = new Set([
+        "efmfid",
+        "efmdemographic_no",
+        "efmprovider_no",
+        "eform_link",
+        "parentajaxid",
+        "newform",
+        "subject",
+        "letter",
+        "faxeform",
+        "print",
+        "skipsave",
+        "saveasedoc",
+        "saveanddownloadeform",
+        "emaileform",
+        "docno",
+        "labno",
+        "formno",
+        "eformno",
+        "hrmno",
+        "recipient",
+        "recipientfaxnumber",
+        "letterheadfax",
+        "csrf-token",
+        "carloseformsubmission",
+        "carlos-image-link",
+        "carlos-data-uri",
+        "carlos-data-uri-nonce",
+        PARAMETER,
+        NONCE_PARAMETER,
+    ]);
+
+    function isReservedName(name) {
+        return typeof name !== "string" || name.length === 0 || RESERVED.has(name.toLowerCase());
+    }
+
+    /** True when this author-named field value should travel via carlos-eform-prose. */
+    function isCarriable(name, value) {
+        if (isReservedName(name) || typeof value !== "string" || value.length === 0 || value.length > MAX_VALUE_CHARS) {
+            return false;
+        }
+        if (value.lastIndexOf(DATA_URI_REFERENCE_PREFIX, 0) === 0 || value.lastIndexOf("data:image/", 0) === 0) {
+            return false;
+        }
+        if (SAFE_NUMERIC_OR_DATE.test(value) || SAFE_SIMPLE_TOKEN.test(value)) {
+            return false;
+        }
+        return true;
+    }
+
+    const carrier = createEFormFieldCarrier({
+        parameter: PARAMETER,
+        nonceParameter: NONCE_PARAMETER,
+        referencePrefix: REFERENCE_PREFIX,
+        maxValues: MAX_VALUES,
+        shouldCarry: isCarriable,
+    });
+
+    return {isCarriable: isCarriable, isReservedName: isReservedName, plan: carrier.plan,
+        carryFormData: carrier.carryFormData, carryControls: carrier.carryControls,
+        postsToEFormSave: carrier.postsToEFormSave};
+})();
+// </eform-prose-carrier>
 
 function submitEForm() {
 	const ef = getEForm();

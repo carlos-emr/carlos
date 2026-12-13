@@ -201,6 +201,47 @@ function buildIndicatorPanel(html, target, id) {
     }
 }
 
+function findCsrfToken() {
+    if (typeof document.querySelectorAll === 'function') {
+        var inputs = document.querySelectorAll('input[name="CSRF-TOKEN"]');
+        for (const input of inputs) {
+            if (input.value) {
+                return input.value;
+            }
+        }
+        return '';
+    }
+    var single = typeof document.querySelector === 'function'
+        ? document.querySelector('input[name="CSRF-TOKEN"]')
+        : null;
+    return single?.value || '';
+}
+
+function resolveCsrfToken() {
+    var existing = findCsrfToken();
+    if (existing) {
+        return Promise.resolve(existing);
+    }
+    var ready = window.csrfTokenReady;
+    var waitReady = (ready && typeof ready.then === 'function')
+        ? ready.catch(function () { return null; })
+        : Promise.resolve(null);
+    return waitReady
+        .then(function () {
+            var token = findCsrfToken();
+            if (token || typeof fetchCsrfToken !== 'function') {
+                return token;
+            }
+            return fetchCsrfToken(ctx);
+        })
+        .then(function (resolved) {
+            return (typeof resolved === 'string' && resolved) ? resolved : findCsrfToken();
+        })
+        .catch(function () {
+            return '';
+        });
+}
+
 function sendData(path, param, target) {
     if (target === "indicatorId") {
         // AJAX load for indicator panels — sanitize HTML before DOM insertion
@@ -224,39 +265,45 @@ function sendData(path, param, target) {
     } else {
         // Full-page navigation — use form submission so the browser handles
         // the response natively (including scripts, stylesheets, etc.)
-        var form = document.createElement('form');
-        form.method = 'POST';
-        form.action = dashboardProviderUrl(ctx + path);
-        if (typeof param === 'string') {
-            param.split('&').forEach(function(pair) {
-                var parts = pair.split('=', 2);
-                var input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = decodeURIComponent(parts[0]);
-                input.value = decodeURIComponent(parts[1] || '');
-                form.appendChild(input);
-            });
-        } else {
-            Object.keys(param).forEach(function(key) {
-                var input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = key;
-                input.value = param[key];
-                form.appendChild(input);
-            });
+        function submitWithToken(token) {
+            var form = document.createElement('form');
+            form.method = 'POST';
+            form.action = dashboardProviderUrl(ctx + path);
+            if (typeof param === 'string') {
+                param.split('&').forEach(function(pair) {
+                    var parts = pair.split('=', 2);
+                    var input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = decodeURIComponent(parts[0]);
+                    input.value = decodeURIComponent(parts[1] || '');
+                    form.appendChild(input);
+                });
+            } else {
+                Object.keys(param).forEach(function(key) {
+                    var input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = key;
+                    input.value = param[key];
+                    form.appendChild(input);
+                });
+            }
+            if (token) {
+                var csrfInput = document.createElement('input');
+                csrfInput.type = 'hidden';
+                csrfInput.name = 'CSRF-TOKEN';
+                csrfInput.value = token;
+                form.appendChild(csrfInput);
+            } else {
+                console.warn('CSRF token not found on page; form submission may be rejected by server.');
+            }
+            document.body.appendChild(form);
+            form.submit();
         }
-        // Explicitly add CSRF token rather than relying on MutationObserver timing
-        var csrfTokenEl = document.querySelector('input[name="CSRF-TOKEN"]');
-        if (csrfTokenEl) {
-            var csrfInput = document.createElement('input');
-            csrfInput.type = 'hidden';
-            csrfInput.name = 'CSRF-TOKEN';
-            csrfInput.value = csrfTokenEl.value;
-            form.appendChild(csrfInput);
+        var immediateToken = findCsrfToken();
+        if (immediateToken) {
+            submitWithToken(immediateToken);
         } else {
-            console.warn('CSRF token not found on page; form submission may be rejected by server.');
+            resolveCsrfToken().then(submitWithToken);
         }
-        document.body.appendChild(form);
-        form.submit();
     }
 }
