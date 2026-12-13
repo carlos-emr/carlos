@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.commn.service.FieldNoteDateRange;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.EpsilonHandler;
 import io.github.carlos_emr.carlos.test.base.MariaDbTestUrl;
@@ -65,12 +66,19 @@ final class EpsilonApplicationProbe {
         }
         dao.write(jdbc -> jdbc.prepareStatement("""
                 INSERT INTO measurementType(type,typeDisplayName,typeDescription,measuringInstruction,validation,createDate)
-                VALUES('EPRB','Probe','Synthetic','Synthetic','',CURRENT_TIMESTAMP)
+                VALUES('EPRB','Probe','Synthetic','Synthetic','',CURRENT_TIMESTAMP),
+                      ('EALT','Alternate','Synthetic','Synthetic','',CURRENT_TIMESTAMP)
                 """));
         dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO measurementMap(loinc_code,ident_code,name,lab_type)"
                 + " VALUES('EPRB-TEST','EPRB','Probe','FLOWSHEET')"));
         dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO measurementMap(loinc_code,ident_code,name,lab_type)"
                 + " VALUES('EPRB-TEST','EPS-TEST','Probe','PATHL7')"));
+        for (String target : List.of("EPRB", "EALT")) {
+            dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO measurementMap(loinc_code,ident_code,name,lab_type)"
+                    + " VALUES('EPRB-MIX',?,'Probe','FLOWSHEET')"), target);
+        }
+        dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO measurementMap(loinc_code,ident_code,name,lab_type)"
+                + " VALUES('EPRB-MIX','EPS-MIX','Probe','PATHL7')"));
     }
 
     private static String healthNumber(int patient) {
@@ -227,6 +235,13 @@ final class EpsilonApplicationProbe {
         try (var files = Files.list(documents)) {
             assertThat(files.filter(path -> path.toString().endsWith(".hl7"))).hasSize(1);
         }
+        // Separate commits for two replacements of the already filed accession. The first
+        // observation is valid in each. The second has either zero or two destinations.
+        for (String code : List.of("EPS-NONE", "EPS-MIX")) {
+            String replacement = report(new Sample("PROBE-1", PATIENT, 1, 1, "20250701130000-0400"), "8.1")
+                    + "OBX|2|NM|" + code + "^Probe||8.2|mg||N|||F|||20250701130100-0400\r";
+            assertThat(store(documents, replacement)).isEqualTo(FileUploadCheck.StoreOutcome.STORED);
+        }
     }
 
     private static FileUploadCheck.StoreOutcome store(Path documents, String body) throws Exception {
@@ -247,17 +262,19 @@ final class EpsilonApplicationProbe {
     static List<String> verify(TemporalPilotDao read, List<Sample> cases, List<TemporalPilotDao.Source> delivered)
             throws SQLException {
         boolean controls = read.settings.sender().isEmpty();
-        assertThat(delivered).hasSize(cases.size() + (controls ? 2 : 0));
-        assertThat(delivered).extracting(TemporalPilotDao.Source::file).containsOnly(delivered.getFirst().file());
+        assertThat(delivered).hasSize(cases.size() + (controls ? 4 : 0));
+        var batch = controls ? delivered.subList(0, delivered.size() - 2) : delivered;
+        assertThat(batch).extracting(TemporalPilotDao.Source::file).containsOnly(delivered.getFirst().file());
+        assertThat(delivered.stream().map(TemporalPilotDao.Source::file).distinct()).hasSize(controls ? 3 : 1);
         assertThat(read.<Integer>one(jdbc -> jdbc.prepareStatement(
                 "SELECT COUNT(*) FROM fileUploadCheck WHERE provider_no=?"), r -> r.getInt(1), PROVIDER))
-                .isEqualTo(controls ? 2 : 1);
+                .isEqualTo(controls ? 4 : 1);
         assertThat(read.rows(jdbc -> jdbc.prepareStatement("SELECT lab_no FROM labMeasurementFilingQueue"), r -> r.getInt(1))).isEmpty();
         if (controls) verifyControls(read);
         var rows = new ArrayList<String>();
         for (int i = 0; i < cases.size(); i++) {
             var sample = cases.get(i);
-            var source = delivered.get(i + (controls ? 2 : 0));
+            var source = batch.get(i + (controls ? 2 : 0));
             assertThat(source.patient()).as(sample.id()).isEqualTo(sample.patient());
             var group = read.verify(source).group();
             var target = group.results().getLast();
@@ -306,11 +323,18 @@ final class EpsilonApplicationProbe {
         var reports = read.rows(jdbc -> jdbc.prepareStatement("""
                 SELECT t.lab_no FROM lab_temporal_report t
                 JOIN providerLabRouting p ON p.lab_no=t.lab_no AND p.lab_type='HL7' AND p.provider_no=?
-                WHERE t.run_id=? AND t.patient_no=? AND t.evidence_kind='FILE' ORDER BY t.message_no
+                WHERE t.run_id=? AND t.patient_no=? AND t.evidence_kind='FILE' ORDER BY t.lab_no
                 """), r -> r.getInt(1), PROVIDER, read.run, PATIENT);
-        assertThat(reports).hasSize(2);
+        assertThat(reports).hasSize(4);
+        assertThat(read.rows(jdbc -> jdbc.prepareStatement("""
+                SELECT i.lab_no FROM hl7TextInfo i JOIN lab_temporal_report t ON t.report_id=i.id
+                WHERE t.run_id=? AND t.patient_no=? AND i.accessionNum='EPS-PROBE-1' ORDER BY i.lab_no
+                """), r -> r.getInt(1), read.run, PATIENT))
+                .containsExactly(reports.getFirst(), reports.get(2), reports.get(3));
         assertThat(read.rows(jdbc -> jdbc.prepareStatement("SELECT disposition FROM lab_temporal_attempt WHERE run_id=? AND patient_no=? ORDER BY lab_no"),
-                r -> r.getString(1), read.run, PATIENT)).containsExactly("FILED", "HELD");
+                r -> r.getString(1), read.run, PATIENT)).containsExactly("FILED", "HELD", "HELD", "HELD");
+        assertThat(read.rows(jdbc -> jdbc.prepareStatement("SELECT id FROM measurementsDeleted WHERE demographicNo=?"),
+                r -> r.getInt(1), PATIENT)).isEmpty();
         assertThat(read.rows(jdbc -> jdbc.prepareStatement("""
                 SELECT t.lab_no,m.type,m.dataField,m.dateObserved FROM measurements m
                 LEFT JOIN lab_measurement_time t ON t.measurement_id=m.id AND t.run_id=?
@@ -319,9 +343,14 @@ final class EpsilonApplicationProbe {
                 .containsExactly(List.of(reports.getFirst(), "EPRB", "9.7", "2025-07-01 12:34:56"));
         var history = read.observations(PATIENT, Set.copyOf(reports));
         assertThat(history.rows()).extracting(TemporalObservationHistory.Observation::lab)
-                .containsExactly(reports.getLast(), reports.getFirst());
-        assertThat(history.rows().getFirst().held()).isTrue();
-        assertThat(history.rows().getFirst().display(read.settings.clinic().zone())).isEqualTo("2025-07-01T12:34:56.1250-04:00");
+                .containsExactly(reports.get(2), reports.get(3), reports.get(2), reports.get(3),
+                        reports.get(1), reports.getFirst());
+        assertThat(history.rows().subList(0, 5)).allMatch(TemporalObservationHistory.Observation::held);
+        var zone = read.settings.clinic().zone();
+        assertThat(history.rows().get(4).display(zone)).isEqualTo("2025-07-01T12:34:56.1250-04:00");
+        var graph = history.graph(FieldNoteDateRange.parse("2025-07-01", "2025-07-01", zone));
+        assertThat(graph.held()).isEqualTo(5);
+        assertThat(graph.plotted()).containsExactly(history.rows().getLast());
         assertThat(history.unambiguousLatest(true)).isEmpty();
         assertThat(history.rows().getLast().held()).isFalse();
         assertThat(history.rows().getLast().instant()).contains(Instant.parse("2025-07-01T16:34:56Z"));
