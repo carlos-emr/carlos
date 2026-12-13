@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9e520de799a4ca55ba7825d8de36351f459af56a",
+  "comparisonSha256": "8ddf2ac96d9eec1c721c6724e6289d3a199de057dbccda0747b859e1fc6475a7",
+  "baselineCommit": "1ada71f0e512129b03ad74e68a295fccb323061f",
+  "baselineSourceTree": "9e520de799a4ca55ba7825d8de36351f459af56a",
+  "baselineReportSha256": "4382769c055ad7aeba51904c09a56133f2e40c71454855b129909c8df19d0aa7",
+  "baselineLane": "Focused signature, eForm, consultation request and prescription PDF/fax checks (unit, H2 integration and rendered JSPs). Temurin 25.0.5+8, JaCoCo 0.8.16, one Surefire fork. The complete release lane is separate.",
+  "baselineTestCounts": {
+    "tests": 1875,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestRunCommit": "1ada71f0e512129b03ad74e68a295fccb323061f",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted Surefire manifest, one <sha256>  <filename> line per report",
+  "baselineTestReportsSha256": "fe02e8fabc37c49c9ffae89a18fa824fed1af5530d6cb386f5db0aacbc73b7a1",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "lines": 100.0,
+      "instructions": 99.41,
+      "branches": 96.58,
+      "missedLines": [],
+      "missedBranchLines": [
+        483,
+        493,
+        1114,
+        1132,
+        1316
+      ],
+      "executableLines": 191,
+      "sourceBlob": "f6dafa03df0cee6805edb7aa4b97b6e2495b538a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2Action.java": {
+      "lines": 90.09,
+      "instructions": 90.18,
+      "branches": 84.17,
+      "missedLines": [
+        424,
+        450,
+        457,
+        476,
+        477,
+        479,
+        480,
+        481,
+        482,
+        483,
+        484,
+        503,
+        837,
+        846,
+        847,
+        942,
+        944,
+        951,
+        1097,
+        1141,
+        1316,
+        1317
+      ],
+      "missedBranchLines": [
+        423,
+        434,
+        456,
+        475,
+        502,
+        551,
+        560,
+        562,
+        569,
+        836,
+        1083,
+        1096,
+        1140,
+        1315
+      ],
+      "executableLines": 222,
+      "sourceBlob": "7bd02d9fcc35b6a39f485de87751df185a114474"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "lines": 95.12,
+      "instructions": 95.27,
+      "branches": 92.59,
+      "missedLines": [
+        490,
+        491,
+        492,
+        548,
+        549,
+        1831,
+        1832,
+        1874,
+        1876,
+        1878
+      ],
+      "missedBranchLines": [
+        298,
+        451,
+        494,
+        545,
+        897,
+        1333
+      ],
+      "executableLines": 205,
+      "sourceBlob": "c4e301f1d5b90cf91e16b7321db83515aabb45ca"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}
