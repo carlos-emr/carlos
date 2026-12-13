@@ -137,7 +137,7 @@ public class Security extends AbstractModel<Integer> {
         if (mfaLastFailureMs == null || now - mfaLastFailureMs >= MFA_BACKOFF_MS) {
             return 0;
         }
-        return mfaFailureCount == null ? 0 : mfaFailureCount;
+        return java.util.Objects.requireNonNullElse(mfaFailureCount, 0);
     }
 
 

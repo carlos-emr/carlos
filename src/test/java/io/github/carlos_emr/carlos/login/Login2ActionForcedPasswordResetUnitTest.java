@@ -713,6 +713,65 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldRefuseNewChallenge_whenAccountBlockedOrAtCapacity(boolean blocked) throws Exception {
+        String password = VALID_PASSWORD;
+        Security security = spy(forcedResetSecurity());
+        if (blocked) {
+            org.mockito.Mockito.doReturn(5).when(security).recentMfaFailures(org.mockito.ArgumentMatchers.anyLong());
+        } else {
+            for (int i = 0; i < 3; i++) {
+                stagePendingMfaChallenge(security.getSecurityNo(), security.getProviderNo(), STR_AUTH, null);
+            }
+        }
+        security.setForcePasswordReset(Boolean.FALSE);
+        security.setUsingMfa(true);
+        MockHttpSession originalSession = (MockHttpSession) request.getSession();
+        originalSession.setAttribute("user", "already-authenticated");
+
+        request.setParameter("forcedpasswordchange", "false");
+        when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
+        when(providerDao.getProvider("999998")).thenReturn(activeProvider());
+        when(mfaManager.isMfaRegistrationRequired(security.getId())).thenReturn(false);
+
+        try (MockedStatic<MfaManager> mfaManagerStatic = mockStatic(MfaManager.class);
+             MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
+                (mock, context) -> {
+                    when(mock.auth(USERNAME, password, "2026", request.getRemoteAddr()))
+                            .thenReturn(new String[]{"999998", "Test", "Provider", "", "doctor", "0"});
+                    when(mock.getSecurity()).thenReturn(security);
+                    when(mock.isBlock(anyString(), anyString())).thenReturn(false);
+                })) {
+            mfaManagerStatic.when(MfaManager::isOscarMfaEnabled).thenReturn(true);
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(password);
+            action.setPin("2026");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo("error");
+            assertThat(originalSession.isInvalid()).isTrue();
+            assertThat(request.getSession().getAttribute(PENDING_MFA_TOKEN_ATTR)).isNull();
+        }
+    }
+
+    @Test
+    void shouldCloseFirstAttempt_whenAnotherSessionExhaustedAccountRetries() throws Exception {
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        when(securityDao.recordMfaAttempt(security, null)).thenReturn(SecurityDao.MfaAttempt.BLOCKED);
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("000000")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+            assertThat(action.execute()).isEqualTo("error");
+            assertPendingMfaCleared();
+        }
+    }
+
     @Test
     @DisplayName("should not preserve authenticated session when MFA challenge starts")
     void shouldNotPreserveAuthenticatedSession_whenMfaChallengeStarts() throws Exception {

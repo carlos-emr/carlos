@@ -109,6 +109,18 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
             assertThat(securityDao.recordMfaAttempt(first, 42L)).isEqualTo(MfaAttempt.INVALID);
             assertThat(securityDao.recordMfaAttempt(first, 43L)).isEqualTo(MfaAttempt.ACCEPTED);
             assertThat(securityDao.find(first.getId()).recentMfaFailures(System.currentTimeMillis())).isZero();
+            first.setProviderNo("955103");
+            assertThat(securityDao.recordMfaAttempt(first, 44L)).isEqualTo(MfaAttempt.BLOCKED);
+            first.setProviderNo("955101");
+            first.setMfaSecret("changed");
+            assertThat(securityDao.recordMfaAttempt(first, 44L)).isEqualTo(MfaAttempt.BLOCKED);
+            first.setMfaSecret(null);
+            transaction.executeWithoutResult(status ->
+                    entityManager.find(Security.class, other.getId()).setUsingMfa(false));
+            assertThat(securityDao.recordMfaAttempt(other, 43L)).isEqualTo(MfaAttempt.BLOCKED);
+            transaction.executeWithoutResult(status ->
+                    entityManager.find(Security.class, other.getId()).setForcePasswordReset(true));
+            assertThat(securityDao.recordMfaAttempt(other, 43L)).isEqualTo(MfaAttempt.BLOCKED);
             first.setPassword("stale");
             assertThat(securityDao.recordMfaAttempt(first, 44L)).isEqualTo(MfaAttempt.BLOCKED);
         } finally {
