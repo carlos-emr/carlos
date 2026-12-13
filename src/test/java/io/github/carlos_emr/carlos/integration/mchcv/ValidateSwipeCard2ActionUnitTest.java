@@ -110,10 +110,20 @@ class ValidateSwipeCard2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         ArgumentCaptor<HCMagneticStripe> card = ArgumentCaptor.forClass(HCMagneticStripe.class);
         verify(request).setAttribute(eq("hcMagneticStripe"), card.capture());
+        verify(request).setAttribute("localCardCheck", false);
         verify(request).setAttribute("validationResult", result);
         assertThat(card.getValue().getHealthNumber()).isEqualTo("9267294685");
         assertThat(card.getValue().getFirstName()).isEqualTo("AMANDA");
         assertThat(card.getValue().getBirthDate()).isEqualTo("19800407");
+        verifyNoInteractions(response);
+    }
+
+    @Test
+    void localValidationIdentifiesFormatOnlyCheck() throws Exception {
+        factory.when(HCValidationFactory::getHCValidator).thenReturn(new SimpleHCValidator());
+        action.setMagneticStripe(TRACK);
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(request).setAttribute("localCardCheck", true);
         verifyNoInteractions(response);
     }
 

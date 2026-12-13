@@ -110,7 +110,7 @@ class RenameSideEffectsRegressionTest {
     @DisplayName("should not show users the renamed word in alerts, errors and placeholders")
     void shouldNotShowRenamedWord_inUserText() throws IOException {
         List<Path> files = List.of(
-                JSP.resolve("billing/CA/BC/billingSim.jsp"), JSP.resolve("billing/CA/ON/billingOHIPsimulation.jsp"),
+                JSP.resolve("billing/CA/BC/TeleplanSimulation.jsp"), JSP.resolve("billing/CA/ON/billingOHIPsimulation.jsp"),
                 JSP.resolve("billing/CA/ON/billingON.jsp"), JSP.resolve("billing/CA/ON/billingShortcutPg1.jsp"),
                 JSP.resolve("billing/CA/ON/billingONStatus.jsp"), JSP.resolve("admin/admindisplaymygroup.jsp"),
                 JSP.resolve("admin/providerRole.jsp"), JSP.resolve("oscarMDS/SelectProviderAltView.jsp"),

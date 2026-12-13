@@ -395,14 +395,27 @@
      * @returns {Object} the controller, as create() returns it
      */
     function attach(doc) {
+        // Only Edit has these additional fields. Keep the labels and the rest of the
+        // footer in place when clearing the previous patient's contact information.
+        function updateDetails(item) {
+            var chart = doc.getElementById('chart_no');
+            var phone = doc.getElementById('appointmentPatientPhone');
+            var roster = doc.getElementById('appointmentPatientRoster');
+            if (chart) chart.value = text(item.chartNo);
+            if (phone) phone.textContent = text(item.phone);
+            if (roster) roster.textContent = text(item.rosterStatus);
+        }
+
         return create({
             nameField: doc.getElementById('keyword'),
             demographicField: doc.getElementById('demographic_no'),
             providerField: doc.getElementById('mrp'),
             onCommit: function (item) {
+                updateDetails(item);
                 showPatientBanners(doc, item);
             },
             onUnlink: function () {
+                updateDetails({});
                 hidePatientBanners(doc);
             }
         });

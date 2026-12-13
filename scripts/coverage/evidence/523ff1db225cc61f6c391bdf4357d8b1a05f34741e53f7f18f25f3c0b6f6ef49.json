@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c7447fd4d2fb6ee99da0301da349ba4da10ccc56",
+  "comparisonSha256": "0585f3014d0f4d776e43c218cdf320c7c0118d44fcba5431daeeefdd9f15e912",
+  "baselineSourceTree": "c7447fd4d2fb6ee99da0301da349ba4da10ccc56",
+  "baselineCommit": "f759ea5550abe896d9d00e03f09735f2e74f6814",
+  "baselineLane": "Focused Java 25 Maven Surefire run with H2, two forks and JaCoCo 0.8.16. This measures the release audit changes only. Full release coverage requires the native test lanes.",
+  "baselineTestSelection": "ReceivePayment2ActionUnitTest,FormSubmissionGuardUnitTest,StrutsBillingConfigTest,FaxJobDaoIntegrationTest,FaxJobLockUnitTest,FaxSenderTest,ManageFaxes2ActionUnitTest,BillingOnHeaderCreationServiceUnitTest,BillingOnHeaderCreationServiceIntegrationTest,BatchBillingSubmissionTransactionIntegrationTest,BatchBillingSubmissionServiceUnitTest,TeleplanCorrectionActionWCB2ActionUnitTest,WcbSbHtmlUnitTest,HtmlTeleplanHelperUnitTest,BillingServiceDaoIntegrationTest,BillingServiceDaoRuleProjectionUnitTest,CaseManagementEntryRequestIsolationUnitTest,CaseManagementAutosaveContextUnitTest,CaseManagementEntryPatientIsolationUnitTest,CaseManagementNoteRevisionConflictUnitTest,ChartNotesAjaxPatientIsolationUnitTest,SearchDemographicAutoComplete2ActionTest,SearchDemographicNextAppointmentUnitTest,AppointmentStaleEditFormUnitTest,GenericLabVersionFilingIntegrationTest,CommonLabResultDataAcknowledgeUnitTest,LabAcknowledgementAuditIntegrationTest,LabFilingServiceUnitTest,LabFilingServiceIntegrationTest,LabVersionChainUnitTest,Hl7textResultsDataUnitTest,CommonLabResultDataFilingUnitTest,CmlVersionFilingIntegrationTest,ExcellerisOntarioCorrectionFilingIntegrationTest,LabMeasurementFilingServiceUnitTest,LabMeasurementFilingServiceIntegrationTest,CmlCorrectedVersionUnitTest,DtapIpvPreventionRulesDroolsUnitTest,PreventionDaoIntegrationTest,MamPreventionRulesDroolsUnitTest,InfPreventionRulesDroolsUnitTest,TdPreventionRulesDroolsUnitTest,CdsClinicalNormalizationServiceUnitTest,RxUtil*UnitTest,RxWriteScript2Action*Test,RxRePrescribe2ActionUnitTest,RxPrescriptionDataRenewalDefaultsUnitTest,CdsClinicalPersisterUnitTest,CdsClinicalSyntheticDatesUnitTest,CdsCoreProjectionUnitTest,CdsMedicationResidualReaderUnitTest,CdsSourceContextRestorationUnitTest,CdsContractCorpusUnitTest,CdsImmunizationProjectionIntegrationTest,CdsHistoryProjectionIntegrationTest,DrugDaoIntegrationTest,BillingHistoryDAOUnitTest,MSPReconcileUpdateStatUnitTest,MiddlewareFaxProviderClientValidationTest,SRFaxProviderClient*Test,FaxManagerImplUnitTest,FaxManagerImplTransactionIntegrationTest,MSPReconcileHistoryUnitTest,FaxResponseAbortIntegrationTest,MiddlewareFaxProviderClientCancelUnitTest,FaxDocumentStreamingUnitTest",
+  "baselineTestCounts": {
+    "tests": 3423,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineReportSha256": "bc4be7bfcdc113a5c30587ae26312bbdf6f721e144b81e72fcfc2d3dead146a6",
+  "baselineTestReportsSha256": "de7bff7c3178381edac208d0e71809c7d3cd9862af946caeb2b40dea4b765d9f",
+  "baselineTestReportsHashFormat": "SHA-256 of name-to-SHA-256 JSON for TEST-*.xml, sorted keys, compact separators and final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java": {
+      "lines": 78.13953488372093,
+      "instructions": 76.38888888888889,
+      "branches": 68.18181818181819,
+      "sourceBlob": "d54b4bd8b29e343e41436c7df4d395d7d516d27e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingHistoryDAO.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4a62214d180cc2ab15e1a3bb75c48e75e47bb759"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxes2Action.java": {
+      "lines": 70.83333333333333,
+      "instructions": 79.03225806451613,
+      "branches": 87.5,
+      "sourceBlob": "206f63574a678792133d4111fdc1800cf7fc5027"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxSender.java": {
+      "lines": 89.70588235294117,
+      "instructions": 90.28776978417267,
+      "branches": 87.5,
+      "sourceBlob": "3dd897521072bcd71dfdf01d4e150ac87e83218b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderException.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f1da7ff262f271eb67effea15754468673e00fe8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/MiddlewareFaxProviderClient.java": {
+      "lines": 83.33333333333333,
+      "instructions": 79.54545454545455,
+      "branches": 87.5,
+      "sourceBlob": "64b37fb5f72f189c3d150726f87995ed7b9bb275"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/SRFaxProviderClient.java": {
+      "lines": 81.25,
+      "instructions": 85.29411764705883,
+      "branches": 66.66666666666667,
+      "sourceBlob": "8ceda68d96f18988e1aadfc76b56f466e3deff84"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 98.82352941176471,
+      "instructions": 96.98558322411533,
+      "branches": 83.203125,
+      "sourceBlob": "8be52c87cc9e7266f7f844816bf5e7cfb455ac30"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/FaxManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "43e69d9357129111038f684fe5654a6f08976821"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/FaxManagerImpl.java": {
+      "lines": 76.92307692307692,
+      "instructions": 76.81159420289855,
+      "branches": 86.36363636363636,
+      "sourceBlob": "3e4966b5b466aaaae03437d45929d7a329450aac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "lines": 96.19326500732065,
+      "instructions": 96.21212121212122,
+      "branches": 86.0635696821516,
+      "sourceBlob": "902c04e2bb49add6a44d8d3a1cc48e3143a5a828"
+    }
+  }
+}

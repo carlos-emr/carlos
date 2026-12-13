@@ -11,7 +11,8 @@ const fakePage = () => ({ locator: selector => ({ selector }) });
 
 test('shouldMatchTheNavigationHrefOrAnOnclick_forOneFragment', () => {
   assert.equal(masterRecordLink(fakePage(), '/rx/choosePatient').selector,
-    '.patient-nav a[href*="/rx/choosePatient"], a[onclick*="/rx/choosePatient"], '
+    'a[data-popup-url*="/rx/choosePatient"], a[href*="/rx/choosePatient"][data-popup], '
+    + '.patient-nav a[href*="/rx/choosePatient"], a[onclick*="/rx/choosePatient"], '
     + 'a[href*="/rx/choosePatient"][onclick*="this.href"]');
 });
 
@@ -23,7 +24,8 @@ test('shouldMatchAnHrefOpenedByItsOnclick_forTheContextPathLinks', () => {
 
 test('shouldRequireEveryFragment_inEachForm', () => {
   assert.equal(masterRecordLink(fakePage(), '/billing?', 'apptProvider_no=none').selector,
-    '.patient-nav a[href*="/billing?"][href*="apptProvider_no=none"], a[onclick*="/billing?"][onclick*="apptProvider_no=none"], '
+    'a[data-popup-url*="/billing?"][data-popup-url*="apptProvider_no=none"], a[href*="/billing?"][href*="apptProvider_no=none"][data-popup], '
+    + '.patient-nav a[href*="/billing?"][href*="apptProvider_no=none"], a[onclick*="/billing?"][onclick*="apptProvider_no=none"], '
     + 'a[href*="/billing?"][href*="apptProvider_no=none"][onclick*="this.href"]');
 });
 

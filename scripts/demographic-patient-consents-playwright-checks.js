@@ -18,6 +18,8 @@ const { authenticatedProbe } = require('./lib/authenticated-probe');
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
+const { withoutReader, isUpdate } = require('./phone-numbers-playwright-checks');
+const { failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
 const { prepareOwnedMasterPostal, assertOwnedMasterPostal } = require('./lib/owned-master-postal');
 
 const TIMEOUT = 20000;
@@ -99,12 +101,38 @@ async function workflow(s) {
   });
 
   await s.step('Clear, once confirmed, marks the consent deleted and the read view no longer lists it', async () => {
-    const dialogs = await h.withExpectedDialogs(master, () => master.locator(`input[name="clearRadio_${TYPE}_btn"]`).click());
-    h.assert(dialogs.length === 1, 'Clear did not ask for confirmation');
-    h.assert(!(await master.locator(`#optin_${TYPE}`).isChecked()) && !(await master.locator(`#optout_${TYPE}`).isChecked()),
-      'Clear left a consent choice ticked');
-    h.assert(await master.locator(`#deleteConsent_${TYPE}`).inputValue() === '1', 'Clear did not mark the stored consent for deletion');
-    await update(s);
+    await withoutReader(master, async () => {
+      await openEdit(master);
+      const dialogs = await h.withExpectedDialogs(master, () => master.locator(`input[name="clearRadio_${TYPE}_btn"]`).click());
+      h.assert(dialogs.length === 1, 'Clear did not ask for confirmation');
+      h.assert(!(await master.locator(`#optin_${TYPE}`).isChecked()) && !(await master.locator(`#optout_${TYPE}`).isChecked()),
+        'Clear left a consent choice ticked');
+      h.assert(await master.locator(`#deleteConsent_${TYPE}`).inputValue() === '1', 'Clear did not mark the stored consent for deletion');
+      await assertOwnedMasterPostal(s);
+      const home = master.locator('#editDemographic input[name="phone"]');
+      const original = await home.inputValue();
+      const before = JSON.stringify(consents());
+      await home.fill('555-0177');
+      const mark = failureMark(s.recorder);
+      const path = /\/demographic\/DemographicUpdate$/;
+      const [response] = await Promise.all([
+        master.waitForResponse(r => isUpdate(r.request())),
+        master.locator('#updateButton input[type="submit"]').first().click(),
+      ]);
+      h.assert(response.status() === 400, 'Expected the server to refuse the short phone number');
+      await master.locator('#editDemographicWrapper.editing #editDemographic [data-carlos-phone-server-error]').first()
+        .waitFor({ state: 'visible', timeout: TIMEOUT });
+      consumeExpectedFailure(s.recorder, mark, {status: 400, path});
+      h.assert(JSON.stringify(consents()) === before, 'Phone refusal partially saved the consent');
+      h.assert(await master.locator(`#deleteConsent_${TYPE}`).inputValue() === '1', 'Phone refusal lost Clear');
+      // The refused POST stays on DemographicUpdate. Verify the bound form owner
+      // again because the URL no longer carries the edit page's patient number.
+      h.assert(await master.locator('#updatedelete input[name="demographic_no"]').inputValue() === String(patient),
+        'The phone correction form changed patient');
+      await home.fill(original);
+      await ui.clickAndAwaitReload(master, master.locator('#updateButton input[type="submit"]').first(),
+        { timeout: TIMEOUT, label: 'Correct phone and clear consent' });
+    }, 'page', s.recorder);
     const rows = consents();
     h.assert(rows.length === 1 && rows[0][0] === consentId && rows[0][5] === '1', `After Clear the consent rows are ${JSON.stringify(rows)}`);
     const shown = (await consentSection().innerText()).replace(/\s+/g, ' ');

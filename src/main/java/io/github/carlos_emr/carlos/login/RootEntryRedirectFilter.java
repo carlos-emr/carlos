@@ -70,6 +70,8 @@ public class RootEntryRedirectFilter extends HttpFilter {
                 rejectNonViewMethod(request, response, requestUri, "login entry view");
                 return;
             }
+            // The bare context root has no action name or JSP suffix for ResponseDefaultsFilter.
+            response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
             request.getRequestDispatcher(LOGIN_JSP).forward(request, response);
             return;
         }

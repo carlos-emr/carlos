@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b4520f64777a9a55fc23d0c660c65143286fd250",
+  "comparisonSha256": "c157d309efe31ffd27fc9756bdbe6a989ec7b639962986d8039f2b2146a60e9a",
+  "baselineSourceTree": "b4520f64777a9a55fc23d0c660c65143286fd250",
+  "baselineCommit": "5e001240e598030949c2f38c56b73451c7b9e75c",
+  "baselineLane": "Focused Java 25 Maven Surefire run with H2, two forks and JaCoCo 0.8.16. This measures the release audit changes only. Full release coverage requires the native test lanes.",
+  "baselineTestSelection": "ReceivePayment2ActionUnitTest,FormSubmissionGuardUnitTest,StrutsBillingConfigTest,FaxJobDaoIntegrationTest,FaxJobLockUnitTest,FaxSenderTest,ManageFaxes2ActionUnitTest,BillingOnHeaderCreationServiceUnitTest,BillingOnHeaderCreationServiceIntegrationTest,BatchBillingSubmissionTransactionIntegrationTest,BatchBillingSubmissionServiceUnitTest,TeleplanCorrectionActionWCB2ActionUnitTest,WcbSbHtmlUnitTest,HtmlTeleplanHelperUnitTest,BillingServiceDaoIntegrationTest,BillingServiceDaoRuleProjectionUnitTest,CaseManagementEntryRequestIsolationUnitTest,CaseManagementAutosaveContextUnitTest,CaseManagementEntryPatientIsolationUnitTest,CaseManagementNoteRevisionConflictUnitTest,ChartNotesAjaxPatientIsolationUnitTest,SearchDemographicAutoComplete2ActionTest,SearchDemographicNextAppointmentUnitTest,AppointmentStaleEditFormUnitTest,GenericLabVersionFilingIntegrationTest,CommonLabResultDataAcknowledgeUnitTest,LabAcknowledgementAuditIntegrationTest,LabFilingServiceUnitTest,LabFilingServiceIntegrationTest,LabVersionChainUnitTest,Hl7textResultsDataUnitTest,CommonLabResultDataFilingUnitTest,CmlVersionFilingIntegrationTest,ExcellerisOntarioCorrectionFilingIntegrationTest,LabMeasurementFilingServiceUnitTest,LabMeasurementFilingServiceIntegrationTest,CmlCorrectedVersionUnitTest,DtapIpvPreventionRulesDroolsUnitTest,PreventionDaoIntegrationTest,MamPreventionRulesDroolsUnitTest,InfPreventionRulesDroolsUnitTest,TdPreventionRulesDroolsUnitTest,CdsClinicalNormalizationServiceUnitTest,RxUtil*UnitTest,RxWriteScript2Action*Test,RxRePrescribe2ActionUnitTest,RxPrescriptionDataRenewalDefaultsUnitTest,CdsClinicalPersisterUnitTest,CdsClinicalSyntheticDatesUnitTest,CdsCoreProjectionUnitTest,CdsMedicationResidualReaderUnitTest,CdsSourceContextRestorationUnitTest,CdsContractCorpusUnitTest,CdsImmunizationProjectionIntegrationTest,CdsHistoryProjectionIntegrationTest",
+  "baselineTestCounts": {
+    "tests": 3019,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineReportSha256": "d01c16e426acbe9e48f2579bafed281bd3fee5ce253ee3d87aa0d02f12273148",
+  "baselineTestReportsSha256": "2dcd1cc275341cf788d6a26d53355cd6e0c0d965457a6455475ba53d165b5e7c",
+  "baselineTestReportsHashFormat": "SHA-256 of name-to-SHA-256 JSON for TEST-*.xml, sorted keys, compact separators and final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.11320754716981,
+      "branches": 83.33333333333333,
+      "sourceBlob": "2e2d54c33ad3a0a603546822626104542b7c01b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ReceivePayment2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "623a1cf7c67b2a8350099a24ad0f1b63a4f5b84a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewReceivePayment2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2a0fbad425704bf984e448e8eed82998009d9260"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnHeaderCreationService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.44444444444444,
+      "sourceBlob": "844a48f08e1f9f6ca24e15ae4490a96848f0e97c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "lines": 51.29682997118156,
+      "instructions": 51.85792349726776,
+      "branches": 47.6,
+      "sourceBlob": "e39465f8813c3f629656f56502322f06d7df8e4e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/formbeans/CaseManagementEntryFormBean.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "03884479bb247301ff48a64a558c660d9268e25a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingServiceDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "708a239cb844aa101b3a924dd5a6af1730d4617f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingServiceDaoImpl.java": {
+      "lines": 66.66666666666667,
+      "instructions": 69.377990430622,
+      "branches": 40.0,
+      "sourceBlob": "c311d2f1ddfbad49d7e43b9365154d1650489666"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4df5683b41ba90b795522aa247b1e2e98fe7dc76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 81.25,
+      "sourceBlob": "627a7c072026afae528c207768faf09741107e76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PreventionMergedDemographicDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5ce445e3f588bb182b07e331d41ee83382cb3550"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/SearchDemographicAutoComplete2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 83.33333333333333,
+      "sourceBlob": "5cc13507ac15e16a677a5b40db97219563c7860a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "lines": 89.51965065502183,
+      "instructions": 89.51201747997086,
+      "branches": 74.91103202846975,
+      "sourceBlob": "85fc81352999719218419a231c564ebde68113f0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxes2Action.java": {
+      "lines": 66.66666666666667,
+      "instructions": 67.74193548387096,
+      "branches": 100.0,
+      "sourceBlob": "c5e865165e4389ed0792853408c5dd3264033823"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxSender.java": {
+      "lines": 70.58823529411765,
+      "instructions": 76.59574468085107,
+      "branches": 100.0,
+      "sourceBlob": "673e4eeb7dfe7ec47c9eb80b57cec93e60ad7ce7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 98.8,
+      "instructions": 96.63752521856087,
+      "branches": 82.4,
+      "sourceBlob": "09fdc9b211a2abe4fd77fe8e64e04b81685cf40c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabResultData.java": {
+      "lines": 48.91304347826087,
+      "instructions": 48.8517745302714,
+      "branches": 47.916666666666664,
+      "sourceBlob": "9ed70535324507c20d83d13d91e942406791f012"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/service/LabFilingService.java": {
+      "lines": 50.0,
+      "instructions": 71.42857142857143,
+      "branches": 100.0,
+      "sourceBlob": "b91e2f82c8c14dbbac7e9d504d4cfcfc93fec3e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "lines": 82.99492385786802,
+      "instructions": 83.82352941176471,
+      "branches": 76.58998646820027,
+      "sourceBlob": "823481ef42f3c2bb4a25a86cc84f235355e6d1cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "lines": 95.90288315629742,
+      "instructions": 95.91836734693878,
+      "branches": 85.64231738035265,
+      "sourceBlob": "520b3fa292ccffce998e5583472714156bb3ffa0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fee24377723d3a5c84218d29c86dbaff429432a9"
+    }
+  }
+}

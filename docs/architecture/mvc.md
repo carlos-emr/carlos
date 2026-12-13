@@ -18,21 +18,43 @@ Name classes by responsibility. Existing modules often use `*2Action`. ChartSpac
 
 Use the smallest useful subset. A small JSON read can return a DTO directly. A write that only redirects needs no page assembler. Reuse an existing loader or service when it already owns the rule. Follow [layer names](layer-names.md) and [library conventions](library-conventions.md). Moving an entire package or creating one interface per class adds no requirement to this pattern.
 
+## Browser scripts and Content Security Policy
+
+Apply this contract to every new or migrated view, including its shared head, fragments, optional modules, dialogs, result pages and HTML added by filters. The [Master Record](../master-record.md) uses this approach.
+
+1. **Keep code out of the response markup.** Serve JavaScript from same-origin files under `src/main/webapp/js/`. Use real links and buttons, bind events with `addEventListener` and preserve keyboard activation, focus, submit validation and cancellation. Prohibit inline executable blocks, event attributes, `javascript:` URLs, string timers, dynamic code evaluation and handlers assembled as HTML. A nonce or a hash of an inline handler does not meet this rule.
+2. **Pass values through the page model.** The action and assembler supply only the authorized values, feature flags, translated text and routes needed by this view. Encode scalar values for HTML attributes on the relevant element. Read them with `dataset`, explicitly parsing flags and numbers. Serialize structured values with the project JSON library before attribute encoding or use an authorized JSON endpoint. Treat values as data and render text with `textContent`. Recheck permissions and input on the server.
+3. **Pin each static dependency.** Link first-party and vendor scripts with Subresource Integrity (SRI). Use `integrity="sha384-…"` with the Base64 SHA-384 digest of the exact served bytes. Keep each digest with its link, including every conditional locale and shared asset. Regenerate it when bytes change and deploy markup and scripts together. Preserve script ordering and initialization timing. The browser refuses to execute a mismatched asset. Do not fall back to unverified code.
+4. **Enforce the view policy.** Preserve the [application baseline](../security/content-security-policy.md) and add `script-src 'self'` and `script-src-attr 'none'` or a stricter policy. CSP controls permitted sources and SRI verifies file contents. Do not enable inline scripts or eval. Document any unavoidable per-session linked service such as CSRFGuard, whose response changes with the session and cannot use a fixed build digest. Keep the service same-origin and preserve token handling. A dynamic service is not an exception for page logic.
+5. **Test the delivered page.** Check hashes against packaged files in CI. Fail on missing, stale or unknown assets and executable markup. In Playwright observe script load errors, uncaught exceptions and enforced policy violations from initial navigation through interaction. Exercise optional features, locale selection, forms, failed saves, popups and keyboard paths. Verify that browser behavior and persisted values still match the server contract.
+
+Initialize replaced fragments explicitly and bind each control once. Keep patient data and translated messages out of script URLs. Set integrity before inserting lazy-loaded scripts and preserve the page nonce where required. The shared logout filter pins its linked script in Java.
+
+Run `node scripts/chart-script-integrity.js --write` after changing a linked chart asset, then `node --test scripts/chart-script-integrity.test.js`. For Master Record assets run `node scripts/sync-master-record-integrity.js --write`, then run the same command without `--write` to verify. Include new views in these checks. The legacy same-origin endpoints `/csrfguard`, `/casemgmt/ViewNewEncounterLayoutJs` and `/js/newCaseManagementView.js.jsp` currently generate request-specific responses. A static digest cannot describe those responses. New code must separate data from static behavior.
+
 ## DTOs and caches
 
 Use an immutable record for a fixed response shape. Project only the fields the consumer needs. Preserve wire names, numeric types, null handling and the distinction between a partial read and an empty result. A collection component needs its own immutable snapshot. Avoid logging DTOs with patient data.
 
 Use Caffeine for repeated, measured work with a clear freshness limit. Define a size or weight bound, an expiry policy and the change that makes a value stale. Include every dimension that affects the value in a typed key. Check permissions on every request. Keep mutable entities and request objects out of caches. A failed load should be retryable. Test changes of patient, provider and program as well as expiry and invalidation. See [the ChartSpace examples](../chartspace/design.md#dtos-and-caffeine).
 
-## Browser scripts and Content Security Policy
+### Choose what can be reused
 
-Keep executable JavaScript in linked files. This applies to pages, included fragments, server filters, HTML built by scripts and content inserted after a request. Use native links or buttons and register listeners in the linked script. Do not emit inline script bodies, event attributes, JavaScript URLs, string timers or code to evaluate from a response.
+| Data | Lifetime and owner | Verification |
+| --- | --- | --- |
+| Patient, merge links, role decisions, provider preferences, programs, encounter context and version tokens | Build fresh DTOs per authorized request. Read again on writes. | Switch patient and provider. Revoke a permission. Check stale submissions and denied reads. |
+| Common reference options | A Spring service may cache immutable projections in Caffeine after confirming repeated loads. Document the query, key dimensions, size, expiry and update path. | Count DAO calls across multiple renders. Check mutation isolation, expiry, explicit invalidation, application isolation and retry after a failed load. |
+| Mutable or user-specific lists | Keep them on the request unless an owner can guarantee correct isolation, freshness and invalidation across deployments. | Test a change in another session before allowing reuse. |
 
-Pass request data as HTML-attribute-encoded `data-*` values or encoded text nodes. Serialize structured data before encoding and read it with `JSON.parse`. Use an explicit initializer after replacing a fragment. Bind controls once, including when the same fragment is rendered again. Keep patient data and translated messages out of script URLs.
+Use a single cache key only for a query with a single result scope. For a filtered query account for clinic, tenant, locale, role, filter and version wherever they affect the result. Bind the cache to its data source, bound memory and use atomic loading. Return an immutable snapshot in the DTO. Keep current selections, form defaults and rendered HTML out of shared entries. A cache miss must be safe. Never turn a lookup failure into an empty cached result.
 
-Pin each static script with Subresource Integrity (`integrity="sha384-…"`) over its exact deployed bytes. Set `integrity` before inserting lazy-loaded scripts as well. Preserve the page nonce where required. The browser checks the bytes against the integrity value and separately checks whether CSP permits the script source, nonce or hash. Do not relax the policy to allow inline execution.
+For example, the [Master Record country directory](../../src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordCountries.java) serves one immutable list of code and label pairs to both forms. It has one entry per application context for the all-locales reference query. A five-minute expiry bounds staleness after an external reference-table update. Invalidate the entry immediately after a local refresh. The action resolves the selected option from the same snapshot on each request.
 
-Run `node scripts/chart-script-integrity.js --write` after changing a linked chart asset, then `node --test scripts/chart-script-integrity.test.js`. Include new views in the check. The logout filter also pins its linked file in Java. The legacy same-origin endpoints `/csrfguard`, `/casemgmt/ViewNewEncounterLayoutJs` and `/js/newCaseManagementView.js.jsp` currently generate request-specific responses. A static digest cannot describe those responses. New code must separate data from static behavior. Verify both the initial render and subsequent interactions in a browser with script restrictions enabled.
+## Choose controls and helpers
+
+Start with the server-rendered form contract. Prefer labelled native controls and the installed Bootstrap utilities for layout, spacing and focus. Use a small linked helper for page behaviour. Reuse the shared phone, date and submission controls where their contracts fit. Keep a single owner for each event and avoid initializing a widget twice when a fragment refreshes.
+
+Before adding a library, identify the task it improves and compare it with the existing keyboard path. Check maintenance, licensing, bundled size, localization, assistive technology support and compatibility with the script policy. Pin and serve approved assets locally. Verify the submitted names, identifiers, disabled state, focus and recovery when loading fails. The [Master Record control choices](../master-record.md#choosing-controls-for-a-dense-record) illustrate the trade-offs for long lists.
 
 ## Two examples to copy
 
