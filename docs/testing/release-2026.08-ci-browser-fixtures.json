@@ -101,6 +101,16 @@
       "minimumAssertions": 87
     },
     {
+      "id": "eform-pdf-import-browser-check",
+      "command": [
+        "node",
+        "scripts/eform-pdf-import-browser-check.js"
+      ],
+      "source": "scripts/eform-pdf-import-browser-check.js",
+      "sourceSha256": "e7c067efdf2244c18ecd47b5d40294e9e4917d685cbbd08ac021334f3aa911a0",
+      "minimumAssertions": 88
+    },
+    {
       "id": "dashboard-tickler-picker-browser-check",
       "command": [
         "node",
@@ -257,5 +267,5 @@
       "minimumAssertions": 160
     }
   ],
-  "workflowSha256": "16030542603468ca795453bbec7e9821a3408e34d7da085ff3cf8bd257466455"
+  "workflowSha256": "3c29d7bc542855b8bce3b635c5d2487c5de99a5e0989bdf57c7c1ae10ea01886"
 }
