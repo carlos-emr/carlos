@@ -116,7 +116,7 @@ class PreventionCigRulesDateReviewDroolsUnitTest {
         entry.addPreventionExt(provenance);
         entry.setPreventionType(type);
         entry.setPreventionDate(java.sql.Date.valueOf(LocalDate.now().minusDays(daysAgo)));
-        return new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), format));
+        return new PreventionItem(entry, PreventionDateDTO.from(entry.getPreventionDate(), format));
     }
 
     private static Prevention patientBornDaysAgo(int days) {
