@@ -189,6 +189,9 @@ public class EmailSend2Action extends ActionSupport {
         EmailLog emailLog;
         try {
             emailLog = sendEmail(request, attachments.get());
+        } catch (io.github.carlos_emr.carlos.commn.dao.EmailLogDao.RecipientsChangedException e) {
+            emailComposeManager.discardPreparedAttachments(attachments.get().attachments());
+            return refuseSend();
         } catch (EmailFieldLengthException e) {
             return rejectOverLengthFields(e);
         }
@@ -197,7 +200,14 @@ public class EmailSend2Action extends ActionSupport {
         request.setAttribute("isEmailSuccessful", isEmailSuccessful);
         var prepared = attachments.get();
         if (isEmailSuccessful && prepared.deleteAfterSend()) {
-            eformDataManager.removeEFormData(loggedInInfo, prepared.formDataId(), prepared.demographicNo());
+            try {
+                eformDataManager.removeEFormData(loggedInInfo, prepared.formDataId(), prepared.demographicNo());
+            } catch (RuntimeException failure) {
+                logger.warn("Email delivered but eForm retirement failed ({})", failure.getClass().getSimpleName());
+                request.setAttribute("isEmailError", true);
+                request.setAttribute("emailErrorMessage", "Email sent. The eForm could not be retired. "
+                        + "Check the chart before removing the form. Do not resend the email.");
+            }
         }
         request.setAttribute("isOpenEForm", request.getParameter("openEFormAfterEmail"));
         request.setAttribute("fdid", prepared.formDataId() == null ? null : prepared.formDataId().toString());
@@ -228,6 +238,9 @@ public class EmailSend2Action extends ActionSupport {
         EmailLog emailLog;
         try {
             emailLog = sendEmail(request, attachments.get());
+        } catch (io.github.carlos_emr.carlos.commn.dao.EmailLogDao.RecipientsChangedException e) {
+            emailComposeManager.discardPreparedAttachments(attachments.get().attachments());
+            return refuseSend();
         } catch (EmailFieldLengthException e) {
             return rejectOverLengthFields(e);
         }
@@ -421,13 +434,7 @@ public class EmailSend2Action extends ActionSupport {
         } catch (EmailFieldLengthException e) {
             // Validation consumed the original key. Give this window a fresh key even when it
             // has no attachments, so a corrected retry can send exactly once.
-            EmailAttachmentStaging.Staged retry = EmailAttachmentStaging.stage(
-                    request.getSession(), attachments.demographicNo(), attachments.attachments(),
-                    attachments.formDataId(), attachments.deleteAfterSend());
-            request.setAttribute("fdid", attachments.formDataId() == null ? null : attachments.formDataId().toString());
-            request.setAttribute("deleteEFormAfterEmail", attachments.deleteAfterSend());
-            request.setAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE, retry.key());
-            request.setAttribute("emailAttachmentList", retry.prepared().attachments());
+            stageRetry(request, attachments);
             throw e;
         }
     }
@@ -461,17 +468,37 @@ public class EmailSend2Action extends ActionSupport {
             logger.warn("Email send refused: no attachments are staged for this compose window");
             return Optional.empty();
         }
+        if (!verifyAttachments(request, prepared)) {
+            if (!Boolean.TRUE.equals(request.getAttribute("recipientCheckUnavailable"))) {
+                emailComposeManager.discardPreparedAttachments(prepared.attachments());
+            }
+            return Optional.empty();
+        }
+        return Optional.of(prepared);
+    }
+
+    private void stageRetry(HttpServletRequest request, EmailAttachmentStaging.Prepared attachments) {
+        EmailAttachmentStaging.Staged retry = EmailAttachmentStaging.stage(
+                request.getSession(), attachments.demographicNo(), attachments.attachments(),
+                attachments.formDataId(), attachments.deleteAfterSend());
+        request.setAttribute("fdid", attachments.formDataId() == null ? null : attachments.formDataId().toString());
+        request.setAttribute("deleteEFormAfterEmail", attachments.deleteAfterSend());
+        request.setAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE, retry.key());
+        request.setAttribute("emailAttachmentList", retry.prepared().attachments());
+    }
+
+    private boolean verifyAttachments(HttpServletRequest request, EmailAttachmentStaging.Prepared prepared) {
         Integer demographicNo = parseDemographicNo(request.getParameter("demographicId"));
         if (demographicNo == null || demographicNo != prepared.demographicNo()) {
             logger.warn("Email send refused: the email's patient is not the patient its attachments were prepared for");
-            return Optional.empty();
+            return false;
         }
         Map<DocumentType, List<Integer>> idsByType = new EnumMap<>(DocumentType.class);
         for (EmailAttachment attachment : prepared.attachments()) {
             DocumentType type = attachment.getDocumentType();
             if (type == null) {
                 logger.warn("Email send refused: an attachment has no document type");
-                return Optional.empty();
+                return false;
             }
             if (type != DocumentType.FORM) {
                 idsByType.computeIfAbsent(type, t -> new ArrayList<>()).add(attachment.getDocumentId());
@@ -483,16 +510,22 @@ public class EmailSend2Action extends ActionSupport {
         }
         if (!attachmentOwnershipService.allBelongToDemographic(idsByType, demographicNo)) {
             logger.warn("Email send refused: an attachment does not belong to the email's patient");
-            return Optional.empty();
+            return false;
         }
         var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (prepared.deleteAfterSend() && (!securityInfoManager.hasPrivilege(actor, "_eform", SecurityInfoManager.DELETE, null)
                 || !securityInfoManager.hasPrivilege(actor, "_eform", SecurityInfoManager.DELETE, demographicNo.toString())
                 || !securityInfoManager.isAllowedAccessToPatientRecord(actor, demographicNo))) {
-            return Optional.empty();
+            return false;
         }
-        if (!currentRecipients(request, demographicNo)) return Optional.empty();
-        return Optional.of(prepared);
+        try {
+            return currentRecipients(request, demographicNo);
+        } catch (RuntimeException failure) {
+            logger.warn("Email recipient lookup unavailable ({})", failure.getClass().getSimpleName());
+            stageRetry(request, prepared);
+            request.setAttribute("recipientCheckUnavailable", true);
+            return false;
+        }
     }
 
     private boolean currentRecipients(HttpServletRequest request, Integer patient) {
@@ -509,6 +542,10 @@ public class EmailSend2Action extends ActionSupport {
 
     /** Reports a refused send on the compose page, which alerts and closes the window. */
     private String refuseSend() {
+        if (Boolean.TRUE.equals(request.getAttribute("recipientCheckUnavailable"))) {
+            restoreComposeForm();
+            return SUCCESS;
+        }
         request.setAttribute("isEmailError", true);
         request.setAttribute("emailErrorMessage", ATTACHMENTS_REFUSED_MESSAGE);
         return SUCCESS;

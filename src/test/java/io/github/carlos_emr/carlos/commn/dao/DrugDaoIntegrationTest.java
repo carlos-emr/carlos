@@ -223,7 +223,7 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldReturnOnlyDistinctDirectionsForThisPatientAndPrescriber() {
+    void shouldReturnDistinctDirections_forThisPatientAndPrescriber() {
         for (int index = 0; index < 55; index++) {
             Drug row = createDrug(DEMO_NO, "Synthetic", "X01", false);
             row.setSpecial("Take " + index + " with food.");

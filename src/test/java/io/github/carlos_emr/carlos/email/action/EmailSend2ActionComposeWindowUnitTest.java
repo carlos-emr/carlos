@@ -72,6 +72,7 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
 
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private EmailManager emailManager;
+    private io.github.carlos_emr.carlos.managers.EmailComposeManager compose;
     private EformDataManager eformDataManager;
     private AttachmentOwnershipService ownership;
     private final MockHttpSession session = new MockHttpSession();
@@ -87,7 +88,7 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
         registerMock(EmailManager.class, emailManager);
         registerMock(EformDataManager.class, eformDataManager);
         registerMock(AttachmentOwnershipService.class, ownership);
-        var compose = createAndRegisterMock(io.github.carlos_emr.carlos.managers.EmailComposeManager.class);
+        compose = createAndRegisterMock(io.github.carlos_emr.carlos.managers.EmailComposeManager.class);
         when(compose.getRecipients(any(), eq(10001))).thenReturn(new List<?>[]{
                 List.of("fake-10001@example.com"), List.of()});
         registerMock(io.github.carlos_emr.carlos.managers.DemographicManager.class,
@@ -172,7 +173,7 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldIgnorePostedDeletionWhenThisWindowNeverRequestedIt() {
+    void shouldIgnorePostedDeletion_whenThisWindowNeverRequestedIt() {
         var key = EmailAttachmentStaging.stage(session, 10001, List.of(), 501, false).key();
         sendFrom(key, "10001").sendEFormEmail();
         verify(ownership).allBelongToDemographic(Map.of(DocumentType.EFORM, List.of(501)), 10001);
@@ -181,7 +182,50 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseAnyUnlistedRecipientForBothSendPaths() {
+    void shouldKeepSuccessfulStatus_whenRetirementFailsAfterDelivery() {
+        org.mockito.Mockito.doThrow(new IllegalStateException()).when(eformDataManager)
+                .removeEFormData(any(), eq(501), eq(10001));
+        var key = EmailAttachmentStaging.stage(session, 10001, List.of(), 501, true).key();
+        var action = sendFrom(key, "10001");
+        assertThat(action.sendEFormEmail()).isEqualTo("success");
+        assertThat(action.request.getAttribute("isEmailSuccessful")).isEqualTo(true);
+        assertThat(action.request.getAttribute("emailErrorMessage").toString()).contains("Do not resend");
+        assertThat(EmailAttachmentStaging.take(session, key)).isNull();
+        verify(emailManager).sendEmail(any(), any());
+    }
+
+    @Test
+    void shouldReissueOneUseKey_whenRecipientLookupIsUnavailable() {
+        when(compose.getRecipients(any(), eq(10001))).thenThrow(new IllegalStateException());
+        when(compose.getEmailConsentStatus(any(), eq(10001))).thenReturn(new String[]{"", ""});
+        var key = EmailAttachmentStaging.stage(session, 10001,
+                List.of(attachment(DocumentType.EFORM, 501)), 501, true).key();
+        var action = sendFrom(key, "10001");
+        assertThat(action.sendEFormEmail()).isEqualTo("success");
+        assertThat(action.request.getAttribute("recipientCheckUnavailable")).isEqualTo(true);
+        String retry = (String) action.request.getAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE);
+        assertThat(retry).isNotNull().isNotEqualTo(key);
+        assertThat(EmailAttachmentStaging.take(session, key)).isNull();
+        assertThat(EmailAttachmentStaging.take(session, retry).formDataId()).isEqualTo(501);
+        verify(compose, never()).discardPreparedAttachments(any());
+        verify(emailManager, never()).sendEmail(any(), any());
+    }
+
+    @Test
+    void shouldDiscardFiles_whenFinalPatientAddressCheckFails() {
+        when(emailManager.sendEmail(any(), any())).thenThrow(
+                new io.github.carlos_emr.carlos.commn.dao.EmailLogDao.RecipientsChangedException());
+        var key = EmailAttachmentStaging.stage(session, 10001,
+                List.of(attachment(DocumentType.EFORM, 501)), 501, true).key();
+        var action = sendFrom(key, "10001");
+        assertThat(action.sendEFormEmail()).isEqualTo("success");
+        assertThat(action.request.getAttribute("isEmailError")).isEqualTo(true);
+        verify(compose).discardPreparedAttachments(any());
+        verifyNoInteractions(eformDataManager);
+    }
+
+    @Test
+    void shouldRefuseAnyUnlistedRecipient_forBothSendPaths() {
         for (boolean direct : List.of(true, false)) {
             var key = EmailAttachmentStaging.stage(session, 10001, List.of()).key();
             var action = sendFrom(key, "10001");
@@ -189,10 +233,11 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
             request.setParameter("receiverEmailAddress", "fake-10001@example.com", "other@example.com");
             assertRefused(action, direct ? action.sendDirectEmail() : action.sendEFormEmail());
         }
+        verify(compose, org.mockito.Mockito.times(2)).discardPreparedAttachments(any());
     }
 
     @Test
-    void shouldKeepTheStagedFormAfterDeliveryFailure() {
+    void shouldKeepTheStagedForm_afterDeliveryFailure() {
         var failed = new EmailLog();
         failed.setStatus(EmailStatus.FAILED);
         when(emailManager.sendEmail(any(), any())).thenReturn(failed);

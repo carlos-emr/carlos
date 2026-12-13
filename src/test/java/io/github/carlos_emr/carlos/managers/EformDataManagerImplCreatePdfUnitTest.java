@@ -211,8 +211,9 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(eFormBrowserPdfService);
     }
     @org.junit.jupiter.api.Test
-    void shouldRecheckTheOwnerUnderLockBeforeRemovingASentEform() {
+    void shouldRecheckTheOwnerUnderLock_beforeRemovingASentEform() {
         var stored = new io.github.carlos_emr.carlos.commn.model.EFormData();
+        stored.setCurrent(true);
         stored.setDemographicId(43);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.DELETE, null)).thenReturn(true);
         when(eFormDataDao.lockForAttachmentSync(901)).thenReturn(stored);
@@ -223,6 +224,7 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(true);
         manager.removeEFormData(loggedInInfo, 901, 42);
         verify(eFormDataDao).merge(stored);
+        org.assertj.core.api.Assertions.assertThat(stored.isCurrent()).isFalse();
     }
 
 }

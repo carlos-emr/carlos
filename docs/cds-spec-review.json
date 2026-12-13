@@ -4338,7 +4338,8 @@
     "2026-12-12 medication review (#7210) applies the existing concentration and rate reconciliation rule to written denominators such as 250 mg per 5 mL and 25 mcg per hour. A single matching dose unit still needs no reconciliation. RxUtil preserves counted schedules and decimal courses. The parser separates monitoring intervals and digits in measurement names from dose amounts. A closed monitoring note keeps the surrounding course intact. Test strip directions retain the testing frequency. These parsing changes leave the CDS supply and timing mappings unchanged. RxWriteScript2Action clears explicitly emptied refill limits. The source description, standard Strength, wire paths and schema pins are unchanged.",
     "2026-12-13 medication review (#7210) covers dose calculations in RxUtil. The editor separates monitoring schedules from dosing, preserves testing supply instructions and checks written dispensing counts against the complete course. These checks affect suggestions when editing directions. CDS continues to store the recorded quantity, dispensing unit, course and dates independently and retains the source wording.",
     "2026-12-13 review (#7229) confirms that DemographicService rejects a supplied demographicNo on patient creation before conversion or storage. RxUtil distinguishes monitoring from medication schedules, including conditional doses, indications and use of testing supplies. The CDS patient identity and prescription mappings are unchanged. CDS still uses the recorded directions, quantities and course dates.",
-    "Reviewed #7239 H20. Prescription history suggestions are scoped to the authorized patient and signed-in provider. Shared suggestions use only curated templates. Neither change modifies the CDS medication fields, import/export mappings, or prescription units."
+    "Reviewed #7239 H20. Prescription history suggestions are scoped to the authorized patient and signed-in provider. Shared suggestions use only curated templates. Neither change modifies the CDS medication fields, import/export mappings, or prescription units.",
+    "Reviewed the parameter binding for patient and prescriber instruction lookups in DrugDaoImpl. The CDS export reference query and field mappings are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
@@ -4347,7 +4348,7 @@
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": "5327d234bd60118ee9c4fdc5cde1a8ae0a6ff294c530bc7b1015d635855018bf",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNoteExt.java": "fcb75e43347139bf853c54f7e646226c93c20c71e7ebb1006a3fe8b9e7798a5b",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportPreparationDao.java": "ca97ea93aa4b479ae64c473d8f33b71c270b1d09423ab3ca66ca115fa1168d62",
-    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": "cf3cb18859f73242bdb0174b4c8ee0d59ec6d333485376165c0d0669bf2f1fd8",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": "ffb734ff23e5f4b5ab018d1cd465f53eef1b1611f77f112c6555082ccb070084",
     "src/main/java/io/github/carlos_emr/carlos/commn/dto/CdsExportSelectionRowDto.java": "2377a866f37f75dac3d865e7475199353d00c2a5a337a42592d4bfda89c35812",
     "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": "3d748d4d6a40b333662d2651bedaf9b08af782873532b7547d193911ea782837",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java": "b9cb65ce78692d09bbe7199c1de8c8c09703796bced85dc3148700ba63bf1440",

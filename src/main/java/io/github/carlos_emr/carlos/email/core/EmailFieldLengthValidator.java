@@ -100,7 +100,8 @@ public final class EmailFieldLengthValidator {
         checkBytes(violations, "email.compose.msg.encryptedMessageTooLong", emailData.getEncryptedMessage());
         if (emailData.getIsEncrypted()) {
             String password = emailData.getPassword() == null ? "" : emailData.getPassword().strip();
-            int length = password.codePointCount(0, password.length());
+            int length = (int) password.codePoints()
+                    .filter(c -> !Character.isWhitespace(c) && !Character.isSpaceChar(c)).count();
             if (length < 5) {
                 violations.add(new Violation("email.compose.msg.passwordMinLength", length, 5));
             }

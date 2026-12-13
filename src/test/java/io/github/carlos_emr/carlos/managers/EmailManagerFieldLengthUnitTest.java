@@ -86,8 +86,8 @@ class EmailManagerFieldLengthUnitTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "      ", " 1234 ", "12\r\n34"})
-    void shouldRequireFivePasswordCharactersBeforeCreatingAnEncryptedOutboxEntry(String password) {
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "      ", " 1234 ", "12\r\n34", "1  234", "1\u00a0234"})
+    void shouldRequireFivePasswordCharacters_beforeCreatingAnEncryptedOutboxEntry(String password) {
         EmailData data = emailData();
         data.setIsEncrypted(true);
         data.setEncryptedMessage("synthetic");

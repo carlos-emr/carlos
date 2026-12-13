@@ -54,7 +54,7 @@ public class CtlSpecialInstructionsDaoIntegrationTest extends CarlosTestBase {
     private CtlSpecialInstructionsDao dao;
 
     @Test
-    void shouldMatchLiteralPunctuationAndReturnDistinctBoundedTemplates() {
+    void shouldMatchLiteralPunctuation_whenReturningDistinctBoundedTemplates() {
         for (int i = 0; i < 55; i++) {
             var entry = new CtlSpecialInstructions();
             entry.setDescription("Take 1/2, 5%_! " + i);

@@ -638,9 +638,12 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
             throw new IllegalArgumentException("Unsupported parameter: " + parameter);
         }
         String sql = "select special, special_instruction from drugs where demographic_no = :patient "
-                + "and provider_no = :provider and " + parameter + " = :value "
+                + "and provider_no = :provider and ((:field = 'BN' and BN = :value) "
+                + "or (:field = 'customName' and customName = :value) "
+                + "or (:field = 'regional_identifier' and regional_identifier = :value)) "
                 + "and special is not null group by special, special_instruction order by max(drugid) desc";
         Query query = entityManager.createNativeQuery(sql);
+        query.setParameter("field", parameter);
         query.setParameter("value", value);
         query.setParameter("patient", patient);
         query.setParameter("provider", provider);
