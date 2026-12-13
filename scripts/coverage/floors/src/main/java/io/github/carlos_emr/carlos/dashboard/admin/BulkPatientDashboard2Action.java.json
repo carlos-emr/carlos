@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/admin/BulkPatientDashboard2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.42,
+    "sourceBlob": "5f5fc2e1387e53bf3d205dc366d2aa62e9f006ed",
+    "instructions": 98.5,
+    "branches": 93.75
+  },
+  "evidenceSha256": "ae329f6b7503098b8629e04f31649d0fc33fd699aed5f175b1057963271d6d3e"
+}

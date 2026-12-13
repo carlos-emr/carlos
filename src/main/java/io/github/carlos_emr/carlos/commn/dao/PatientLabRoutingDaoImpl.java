@@ -300,7 +300,10 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     @SuppressWarnings("unchecked")
     @Override
     public List<Object[]> findHl7InfoForRoutingsAndTests(Integer demoNo, String labType, String testName) {
-        String sql = "SELECT p, m, pi, r, x, c FROM PatientLabRouting p, Hl7Msh m, Hl7Pid pi, Hl7Obr r, Hl7Obx x, Hl7Orc c WHERE p.labType = ?1 AND p.demographicNo = ?2 AND x.observationIdentifier like ?3 AND p.labNo = m.messageId AND pi.messageId = m.messageId AND r.pidId = pi.id AND c.pidId = pi.id AND r.id = x.id ORDER BY r.oberservationDateTime";
+        // A result belongs to the order its obr_id names. Joining the two rows' own ids, as OSCAR 19
+        // did, dropped the patient's results and showed another patient's result whose obx_id
+        // happened to equal this patient's obr_id (#6912).
+        String sql = "SELECT p, m, pi, r, x, c FROM PatientLabRouting p, Hl7Msh m, Hl7Pid pi, Hl7Obr r, Hl7Obx x, Hl7Orc c WHERE p.labType = ?1 AND p.demographicNo = ?2 AND x.observationIdentifier like ?3 AND p.labNo = m.messageId AND pi.messageId = m.messageId AND r.pidId = pi.id AND c.pidId = pi.id AND r.id = x.obrId ORDER BY r.oberservationDateTime";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, labType);
         query.setParameter(2, demoNo);

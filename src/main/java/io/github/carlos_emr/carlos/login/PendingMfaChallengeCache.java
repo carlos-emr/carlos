@@ -28,7 +28,7 @@ import java.util.Objects;
  * {@link Login2Action}. Retryable invalid-code submissions use {@link #peek(String)} so the same
  * challenge can remain live until success, explicit failure, exhaustion, or TTL expiry.</p>
  */
-final class PendingMfaChallengeCache {
+public final class PendingMfaChallengeCache {
     private static final long MAX_SIZE = 10_000L;
     private static final Duration TTL = Duration.ofMinutes(5);
     private static final int TOKEN_BYTES = 32;
@@ -50,7 +50,7 @@ final class PendingMfaChallengeCache {
                 .build();
     }
 
-    static PendingMfaChallengeCache getInstance() {
+    public static PendingMfaChallengeCache getInstance() {
         return INSTANCE;
     }
 
@@ -85,6 +85,29 @@ final class PendingMfaChallengeCache {
         cache.invalidate(token);
     }
 
+    /**
+     * Evicts all pending MFA challenges associated with {@code securityNo} so administrative
+     * edits, password changes, MFA resets, deletions, or provider deactivations immediately abort
+     * any in-flight MFA login window.
+     *
+     * @param securityNo Integer the target {@code security_no}
+     * @return int number of pending challenges removed
+     */
+    public int evictBySecurityNo(Integer securityNo) {
+        if (securityNo == null) {
+            return 0;
+        }
+        int[] removed = {0};
+        cache.asMap().entrySet().removeIf(entry -> {
+            if (securityNo.equals(entry.getValue().securityNo())) {
+                removed[0]++;
+                return true;
+            }
+            return false;
+        });
+        return removed[0];
+    }
+
     long size() {
         cache.cleanUp();
         return cache.estimatedSize();
@@ -101,10 +124,24 @@ final class PendingMfaChallengeCache {
      *
      * <p>The {@code authResult} array is copied on construction and access because it is the
      * legacy {@link LoginCheckLogin#auth} success contract. The optional registration secret is
-     * present only while the user is proving ownership of a newly generated MFA seed.</p>
+     * present only while the user is proving ownership of a newly generated MFA seed. The
+     * {@code verifiedPasswordHash} pins the exact stored password hash verified before the MFA
+     * challenge so a concurrent password rotation aborts completion. The optional password-upgrade
+     * pair carries the expected prior stored value and newly computed BCrypt hash so legacy hash
+     * migration runs via conditional {@code UPDATE} only after OTP verification succeeds.
+     * The authentication epoch tracks revocation from the start of password verification.</p>
      */
     static record PendingMfaChallenge(Integer securityNo, String providerNo, String[] authResult,
-                                      String registrationSecret) {
+                                      String registrationSecret,
+                                      String verifiedPasswordHash,
+                                      String pendingUpgradeExpectedHash,
+                                      String pendingUpgradeNewHash,
+                                      long authStartEpoch) {
+
+        PendingMfaChallenge(Integer securityNo, String providerNo, String[] authResult,
+                            String registrationSecret) {
+            this(securityNo, providerNo, authResult, registrationSecret, null, null, null, 0L);
+        }
 
         PendingMfaChallenge {
             Objects.requireNonNull(securityNo, "securityNo must not be null");
@@ -119,6 +156,11 @@ final class PendingMfaChallengeCache {
         @Override
         public String[] authResult() {
             return Arrays.copyOf(authResult, authResult.length);
+        }
+
+        @Override
+        public String toString() {
+            return "PendingMfaChallenge[securityNo=" + securityNo + ", providerNo=" + providerNo + "]";
         }
     }
 }

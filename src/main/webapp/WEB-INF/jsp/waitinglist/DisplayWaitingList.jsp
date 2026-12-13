@@ -56,6 +56,9 @@
 --%>
 
 <%@page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
+<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference" %>
 <%
     if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
@@ -170,11 +173,9 @@
                                         <%}%>
                                 </select> <INPUT type="button" onClick="goToPage()" value="<fmt:message key='oscarwaitinglist.displayWaitingList.generateReport'/>">
                                         <%
-        String userRole = "";
-        if(session.getAttribute("userrole") != null){
-                userRole = (String)session.getAttribute("userrole");
-        }
-        if(userRole.indexOf("admin") >= 0){
+        SecurityInfoManager wlSecurityInfoManager = OscarRoleObjectPrivilege.findSecurityInfoManager();
+        LoggedInInfo wlLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (OscarRoleObjectPrivilege.hasExactActiveRole(wlSecurityInfoManager, wlLoggedInInfo, "admin")) {
 %> <a href="#" onclick="popupEditWlNamePage();"
       style="color: #000000; text-decoration: none;"><fmt:message key='oscarwaitinglist.displayWaitingList.createList'/></a> <%
         }

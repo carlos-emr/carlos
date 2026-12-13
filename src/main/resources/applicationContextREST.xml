@@ -118,8 +118,16 @@
         </property>
     </bean>
 
+    <!-- Early request-size and authenticated-session guard for /ws/oauth/* (issues #6677 / #6854) -->
+    <bean id="oauthRequestGuardInInterceptor"
+          class="io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestGuardInInterceptor"/>
+
     <!-- OAuth 1.0a handshake endpoints at /carlos/ws/oauth/* (initiate, authorize, token) -->
     <jaxrs:server id="oauthEndpoints" address="/oauth">
+
+        <jaxrs:inInterceptors>
+            <ref bean="oauthRequestGuardInInterceptor"/>
+        </jaxrs:inInterceptors>
 
         <jaxrs:serviceBeans>
             <!-- Step 1: Request token (initiate) -->
@@ -135,15 +143,22 @@
         <jaxrs:providers>
             <ref bean="oauthJaxbProvider"/>
             <ref bean="oauthJsonProvider"/>
-            <!-- Optional: accept x-www-form-urlencoded bodies -->
-            <bean class="org.apache.cxf.jaxrs.provider.FormEncodingProvider"/>
+            <!-- Accept x-www-form-urlencoded bodies with strict 8 KiB parameter size cap -->
+            <bean class="org.apache.cxf.jaxrs.provider.FormEncodingProvider">
+                <property name="formParamsMaxSize" value="8192"/>
+            </bean>
             <!-- Render OAuth1Exception with its carried HTTP status instead of a 500 -->
             <bean class="io.github.carlos_emr.carlos.webserv.oauth.OAuth1ExceptionMapper"/>
         </jaxrs:providers>
 
+        <jaxrs:properties>
+            <entry key="maxFormParameterSize" value="8192"/>
+            <entry key="maxFormParameterCount" value="16"/>
+        </jaxrs:properties>
+
         <jaxrs:extensionMappings>
-            <entry key="xml"  value="application/xml"/>
-            <entry key="json" value="application/json"/>
+            <entry key="#{T(io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestGuardInInterceptor).XML_MEDIA_EXTENSION}" value="application/xml"/>
+            <entry key="#{T(io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestGuardInInterceptor).JSON_MEDIA_EXTENSION}" value="application/json"/>
         </jaxrs:extensionMappings>
 
     </jaxrs:server>

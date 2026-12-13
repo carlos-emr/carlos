@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "0920bba22f2aa07f04af4a1596721544dcdc3acb89e26791ce752bee4b47d074",
+ "migration_sha256": "2d9c4dbd60ca1ba6f151a7dff0e3fee75687d231a11d1d956089bf741145a4df",
  "province": "on",
  "schema": {
   "checks": [
@@ -9521,6 +9521,30 @@
    ],
    [
     "billactivity",
+    "teleplan_html_practitioners",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    17
+   ],
+   [
+    "billactivity",
+    "teleplan_msp_practitioners",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    16
+   ],
+   [
+    "billactivity",
     "total",
     "varchar(20)",
     "YES",
@@ -10290,7 +10314,7 @@
    [
     "billing_on_cheader1",
     "hin",
-    "char(10)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -11334,7 +11358,7 @@
    [
     "billing_on_filename",
     "providerohipno",
-    "varchar(6)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -11526,7 +11550,7 @@
    [
     "billing_on_header",
     "provider_reg_num",
-    "varchar(6)",
+    "varchar(255)",
     "YES",
     "''",
     "",
@@ -11574,7 +11598,7 @@
    [
     "billing_on_header",
     "specialty",
-    "char(2)",
+    "varchar(255)",
     "YES",
     "'00'",
     "",
@@ -117150,7 +117174,7 @@
    [
     "hl7TextInfo",
     "discipline",
-    "varchar(100)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -121074,7 +121098,7 @@
    [
     "measurementMap",
     "lab_type",
-    "varchar(10)",
+    "varchar(255)",
     "NO",
     null,
     "",
@@ -149585,6 +149609,50 @@
     "PRIMARY",
     0,
     1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    1,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    3,
+    "date_time",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    4,
     "id",
     "A",
     null,

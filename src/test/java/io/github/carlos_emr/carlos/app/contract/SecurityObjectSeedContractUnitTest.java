@@ -136,7 +136,13 @@ class SecurityObjectSeedContractUnitTest {
             "_newCasemgmt.eforms",
             "_pmm_management",
             // Present in secObjectName but granted to no role.
+            // _admin.consult: the consultation-configuration actions have long gated on it only
+            // inside "_admin,_admin.consult" lists, which this scan cannot read. Release/2026.08's
+            // institution list (EctConShowAllInstitutions2Action) names it on its own beside
+            // _admin, so _admin still reaches every such page. Surfaced, not introduced, by the
+            // 2026.08.0-beta11 forward-merge.
             "_admin.backup",
+            "_admin.consult",
             "_admin.encounter",
             "_admin.messenger",
             "_admin.resource",

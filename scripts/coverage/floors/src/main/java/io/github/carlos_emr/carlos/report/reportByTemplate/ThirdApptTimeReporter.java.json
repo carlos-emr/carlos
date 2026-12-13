@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ThirdApptTimeReporter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 87.5,
+    "instructions": 89.16876574307305,
+    "branches": 64.86486486486487,
+    "sourceBlob": "53184302e60e67bd9abeb17d0750bee22598d1a3"
+  },
+  "evidenceSha256": "2e6a18bd114da444c834485ee5905212bad57612ec55dec4b234816908a580f0"
+}

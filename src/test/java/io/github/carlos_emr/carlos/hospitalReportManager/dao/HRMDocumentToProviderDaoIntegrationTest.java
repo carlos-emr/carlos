@@ -23,6 +23,9 @@ package io.github.carlos_emr.carlos.hospitalReportManager.dao;
 
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.PatientSearch;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import org.junit.jupiter.api.DisplayName;
@@ -106,6 +109,52 @@ public class HRMDocumentToProviderDaoIntegrationTest extends CarlosTestBase {
         assertThat(bounded).as("the bound is inclusive: midnight is in, a second before is out")
                 .extracting(HRMDocumentToProvider::getId)
                 .containsExactlyInAnyOrder(signedOffThisMorning.getId(), signedOffAtMidnight.getId());
+    }
+
+    @Test
+    void shouldFindTheRoutedChartBeyondTheFirstHundredNamesWithoutRequiringInsuranceOrAdmission() {
+        for (int index = 0; index < 100; index++) {
+            patient("Earlier" + index, "Clinic-Surname", null);
+        }
+        Demographic uninsured = patient("FamilyGiven", "Clinic-Surname", null);
+        uninsured.setAlias("FamilyAlias");
+        Demographic other = patient("OtherGiven", "Second-Surname", "0000000000");
+        HRMDocumentToProvider route = routeSignedOffReport("2026-10-15 09:12:00");
+        for (Demographic chart : List.of(uninsured, other)) {
+            HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+            link.setHrmDocumentId(route.getHrmDocumentId());
+            link.setDemographicNo(chart.getDemographicNo());
+            entityManager.persist(link);
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(search(null, "clinic-surname", null)).extracting(HRMDocumentToProvider::getId)
+                .containsExactly(route.getId());
+        assertThat(search("familyalias", "Surname", null)).extracting(HRMDocumentToProvider::getId)
+                .containsExactly(route.getId());
+        assertThat(search("OtherGiven", "second", "00000")).extracting(HRMDocumentToProvider::getId)
+                .containsExactly(route.getId());
+        assertThat(search("FamilyGiven", "Clinic", "00000")).isEmpty();
+        assertThat(search(null, "NoSuchFamily", null)).isEmpty();
+    }
+
+    private List<HRMDocumentToProvider> search(String firstName, String lastName, String hin) {
+        return hrmDocumentToProviderDao.findForInbox("778802", List.of(),
+                PatientSearch.from(firstName, lastName, hin), null, null, 2, 1, true, 0, 10, null);
+    }
+
+    private Demographic patient(String firstName, String surname, String hin) {
+        Demographic patient = new Demographic();
+        patient.setFirstName(firstName);
+        patient.setLastName(surname);
+        patient.setPrefName("");
+        patient.setSex("F");
+        patient.setProviderNo("778802");
+        patient.setPatientStatus("AC");
+        patient.setHin(hin);
+        entityManager.persist(patient);
+        return patient;
     }
 
     private HRMDocumentToProvider routeSignedOffReport(String signedOffAt) {

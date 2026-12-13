@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "06661d7e49d84148a6d6495cfd81fd21bf719c19",
+  "comparisonSha256": "f85c9caf4f61ba5428defc36b387ebffe5a5df685c71c7f7b7f1a43b47065462",
+  "baselineCommit": "885302e8de4793e65b046b71f6f558e1a4bd6090",
+  "baselineSourceTree": "06661d7e49d84148a6d6495cfd81fd21bf719c19",
+  "baselineReportSha256": "b1836a4cc0855418664ab8b9d926c31231606bda98a44559cfa3ae40486141cf",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 480,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityAdminWriteActionsUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.SecurityAndOAuthTokenDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.SecurityDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.login.Login2ActionForcedPasswordResetUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginCredentialCacheUnitTest",
+    "io.github.carlos_emr.carlos.security.AccountAccessRevocationServiceUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest",
+    "io.github.carlos_emr.carlos.www.admin.SecurityEditVersionUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/SecurityRecordUpdateService.java": {
+      "lines": 100.0,
+      "instructions": 99.52380952380952,
+      "branches": 87.5,
+      "sourceBlob": "507b822f989dd63c6dcaef7a97bd13e33f3ba34d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityUpdate2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f98a37160d768ec97a0cef94831988b5b9a73c3e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecurityDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c6a0cc5fc297906330a14448e25cdfd6c8da4edd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecurityDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f03fee14bf9027df471005a015d0a295c9a08043"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "66795734283ee546d7cd6a1d813e15adf6fefa88"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/LoginCredentialCache.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1f8e38626956ab89c93eaa228456fedd79a68107"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/AccountAccessRevocationService.java": {
+      "lines": 94.44444444444444,
+      "instructions": 94.31664411366712,
+      "branches": 63.72549019607843,
+      "sourceBlob": "2014cdf362756077381301f7ae4c6df9b6887572"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/www/admin/SecurityEditVersion.java": {
+      "lines": 90.47619047619048,
+      "instructions": 94.61538461538461,
+      "branches": 100.0,
+      "sourceBlob": "d3f534aa5086bf5620b2f2f1c6205b6ad4e2b6fb"
+    }
+  },
+  "exclusions": {}
+}

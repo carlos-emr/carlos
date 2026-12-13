@@ -76,6 +76,9 @@ public final class ScheduleDateFinal2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_admin.schedule or _appointment)");
         }
 
+        ScheduleSiteAccessValidator.requireProviderAccess(
+                securityInfoManager, loggedInInfo, request.getParameter("provider_no"), false);
+
         return SUCCESS;
     }
 }

@@ -63,7 +63,7 @@
 
         <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/form/annualStyle.css">
         <link rel="stylesheet" type="text/css" media="print" href="${pageContext.request.contextPath}/form/print.css">
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
     </head>
 
     <%

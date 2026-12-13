@@ -59,6 +59,33 @@ public class ScratchData {
 		return dao.findAllDatesByProviderNo(providerNo);
 	}
 
+	/**
+	 * Returns a paginated page of lightweight scratchpad version summaries (id and date only).
+	 *
+	 * @param providerNo String the owning provider number
+	 * @param offset     int zero-based page offset
+	 * @param limit      int maximum summaries to return
+	 * @return List&lt;ScratchPadDao.ScratchPadVersionSummary&gt; lightweight version summaries
+	 */
+	public List<ScratchPadDao.ScratchPadVersionSummary> getDateSummaries(String providerNo, int offset, int limit) {
+		ScratchPadDao dao = SpringUtils.getBean(ScratchPadDao.class);
+		return dao.findDateSummariesByProviderNo(providerNo, offset, limit);
+	}
+
+	/**
+	 * Returns one bounded page of lightweight scratchpad version summaries with an exact
+	 * {@code hasMore} continuation flag.
+	 *
+	 * @param providerNo String the owning provider number
+	 * @param offset     int zero-based page offset
+	 * @param limit      int maximum summaries to return
+	 * @return ScratchPadDao.ScratchPadHistoryPage page of summaries and continuation flag
+	 */
+	public ScratchPadDao.ScratchPadHistoryPage getDateSummaryPage(String providerNo, int offset, int limit) {
+		ScratchPadDao dao = SpringUtils.getBean(ScratchPadDao.class);
+		return dao.findDateSummaryPageByProviderNo(providerNo, offset, limit);
+	}
+
 	public Map<String, String> getLatest(String providerNo) {
 		ScratchPadDao dao = SpringUtils.getBean(ScratchPadDao.class);
 		ScratchPad scratchPad = dao.findByProviderNo(providerNo);

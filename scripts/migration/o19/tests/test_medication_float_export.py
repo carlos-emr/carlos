@@ -38,11 +38,15 @@ class DumpCompletionTest(unittest.TestCase):
 
 class FixtureImporterGateTest(unittest.TestCase):
     def _make_oscar_stub(self, root: Path) -> Path:
-        sql_dir = root / "oscar" / "database" / "mysql"
+        oscar = root / "oscar"
+        sql_dir = oscar / "database" / "mysql"
         sql_dir.mkdir(parents=True)
         (sql_dir / "oscarinit.sql").write_text("-- stub\n", encoding="utf-8")
         (sql_dir / "oscarinit_on.sql").write_text("-- stub\n", encoding="utf-8")
-        return root / "oscar"
+        editor = oscar / "src/main/webapp/share/javascript/eforms/editControl.js"
+        editor.parent.mkdir(parents=True)
+        editor.write_text("/* Stub editor for the rehearsal checkout. */\n", encoding="utf-8")
+        return oscar
 
     def _make_mysql_stub(self, root: Path, marker: Path) -> Path:
         stub = root / "fake-mariadb"

@@ -19,12 +19,27 @@ function assertOwnedLock(rows, { patient, note, provider, sessions }) {
   return row;
 }
 
-/** Only the selected owned row's browser session may change during recovery. */
-function assertRecoveryRows(before, after, { columns, id, sessions }) {
-  h.assert(new Set(columns).size === columns.length && ['id', 'session_id'].every(name => columns.includes(name)),
+const LOCK_TIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/;
+
+/**
+ * updateNoteLock restarts the lease of the lock it moves, the same session's included (#6992), so the
+ * owned row's lock_acquired may move forward to the second the request ran in, never back or to nothing.
+ * Both values are MariaDB DATETIME text, which orders as it reads.
+ */
+function renewedLease(before, after) {
+  return LOCK_TIME.test(before) && LOCK_TIME.test(after) && after >= before;
+}
+
+/**
+ * Only the selected owned row may change during recovery: its browser session must move to the
+ * recovering browser (or, with sameSession, stay exactly as it was) and its lease may be renewed.
+ */
+function assertRecoveryRows(before, after, { columns, id, sessions, sameSession = false }) {
+  h.assert(new Set(columns).size === columns.length && ['id', 'session_id', 'lock_acquired'].every(name => columns.includes(name)),
     'Native lock recovery column identity is incomplete');
   const key = columns.indexOf('id');
   const session = columns.indexOf('session_id');
+  const acquired = columns.indexOf('lock_acquired');
   const map = values => {
     h.assert(values.every(row => row.length === columns.length && /^[1-9]\d*$/.test(row[key])),
       'Native lock recovery snapshot shape changed');
@@ -38,9 +53,13 @@ function assertRecoveryRows(before, after, { columns, id, sessions }) {
   for (const [value, row] of original) {
     const wanted = row.slice();
     if (value === String(id)) {
-      const actualSession = current.get(value)[session];
-      h.assert(sessions.has(actualSession) && actualSession !== row[session], 'Native lock recovery kept the wrong browser session');
+      const actual = current.get(value);
+      const actualSession = actual[session];
+      h.assert(sessions.has(actualSession) && (sameSession ? actualSession === row[session] : actualSession !== row[session]),
+        'Native lock recovery kept the wrong browser session');
+      h.assert(renewedLease(row[acquired], actual[acquired]), 'Native lock recovery moved the lease back or cleared it');
       wanted[session] = actualSession;
+      wanted[acquired] = actual[acquired];
     }
     h.assert(JSON.stringify(current.get(value)) === JSON.stringify(wanted),
       'Native lock recovery changed a foreign row or unexpected lock metadata');
@@ -143,7 +162,17 @@ async function checkNativeNoteLocks(s, { fixture, patients, notes, readLogin, sn
       await request(first, 'updateNoteLock', openPatient, openNote, 403);
       unchanged(beforeRefusal, 'foreign-provider takeover refusal');
       await request(first, 'updateNoteLock', openPatient, null, 200);
-      unchanged(beforeRefusal, 'classic no-noteId recovery preserves the current owned lock/cache');
+      // The classic chart's no-noteId recovery from the browser that already holds the lock keeps that
+      // lock where it is; it only restarts the lease, so lock_acquired may reach the current second.
+      for (const [index, patient] of patients.entries()) {
+        const after = snapshot(sql, patient);
+        assertPatientStateUnchanged({ ...beforeRefusal[index], locks: [] }, { ...after, locks: [] },
+          'classic no-noteId recovery clinical/draft preservation');
+        if (patient === openPatient) assertRecoveryRows(beforeRefusal[index].locks, after.locks,
+          { columns: lockColumns, id: own[0], sessions: first.sessions, sameSession: true });
+        else h.assert(JSON.stringify(beforeRefusal[index].locks) === JSON.stringify(after.locks),
+          'classic no-noteId recovery changed another patient lock');
+      }
       const beforeTakeover = state();
       await request(second, 'updateNoteLock', openPatient, 0, 200);
       const recovered = assertOwnedLock(rows(openPatient, 0, doctor.providerNo), {
@@ -191,4 +220,4 @@ async function checkNativeNoteLocks(s, { fixture, patients, notes, readLogin, sn
   }
 }
 
-module.exports = { checkNativeNoteLocks, assertOwnedLock, sessionsForCookie, assertRecoveryRows, recordCleanupFailures };
+module.exports = { checkNativeNoteLocks, assertOwnedLock, sessionsForCookie, assertRecoveryRows, renewedLease, recordCleanupFailures };

@@ -60,6 +60,10 @@ class BulkPatientDashboard2ActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(user), anyString(), anyString(), isNull())).thenReturn(true);
+        SecurityInfoManager.PrivilegeSnapshot snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(snapshot.isAllowedAccessToPatientRecord(anyInt())).thenReturn(true);
+        when(snapshot.hasPrivilege(anyString(), anyString(), anyString())).thenReturn(true);
+        when(security.readOnlySnapshot(eq(user), any())).thenReturn(snapshot);
         registry = mock(DiseaseRegistryHandler.class);
         // Mockito defaults boxed Integer returns to zero; the real skip result is null.
         when(registry.addToDiseaseRegistry(anyInt(), anyString(), anyString())).thenReturn(null);
@@ -202,6 +206,23 @@ class BulkPatientDashboard2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(400);
         logActionMock.verifyNoInteractions();
         verifyNoInteractions(messages);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"addToDiseaseRegistry", "excludePatients", "setPatientsInactive"})
+    void shouldRefuseBulkMutationWithForbidden_whenAnyPatientIsLockedOut(String method) {
+        request.setMethod("POST");
+        request.setParameter("method", method);
+        request.setParameter("indicatorId", "42");
+        SecurityInfoManager.PrivilegeSnapshot lockedSnapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(lockedSnapshot.isAllowedAccessToPatientRecord(101)).thenReturn(true);
+        when(lockedSnapshot.isAllowedAccessToPatientRecord(102)).thenReturn(false);
+        when(lockedSnapshot.hasPrivilege(anyString(), anyString(), anyString())).thenReturn(true);
+        when(security.readOnlySnapshot(eq(user), any())).thenReturn(lockedSnapshot);
+
+        assertThat(action.execute()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(registry, exclusions, statuses, messages);
     }
 
 }

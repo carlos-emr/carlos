@@ -300,7 +300,7 @@
         </tr>
         <tr class="b">
             <td>
-                <a href="javascript:void(0)" onclick="return openProgramSignatures('${carlos:forJavaScript(requestScope.id)}');">
+                <a href="javascript:void(0)" onclick="return openProgramSignatures('${carlos:forJavaScriptAttribute(requestScope.id)}');">
                     <img alt="View details" src="${pageContext.request.contextPath}/images/details.gif" border="0"/>
                 </a>
             </td>

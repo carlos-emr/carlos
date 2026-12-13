@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2cefc99fd81be2417a69061a964d3c9d34fa2323",
+  "comparisonSha256": "d87d663b7d3a7e2e95d5484e7e2e62e7075040664079bf0cc36a6ca8c78bd1f1",
+  "baselineCommit": "3c48775d4aa83a5ea4ba4ab7790f352adaff43f9",
+  "baselineSourceTree": "2cefc99fd81be2417a69061a964d3c9d34fa2323",
+  "baselineReportSha256": "779811e5cd41961e1fbebdea1cc08c46b65a0172e2397c700938da5612738750",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 20,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.web.SecurityAdminWriteActionsUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityUpdate2ActionUnitTest"
+  ],
+  "baselineTestReportsSha256": "318c21eb464206795bd7d70fd7ba69260214f3600a0227f901f62631358a7575",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityUpdate2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "dd723b760ac16549fb0c7c622969f1508248fca4",
+      "instructions": 99.62,
+      "branches": 96.66
+    }
+  }
+}

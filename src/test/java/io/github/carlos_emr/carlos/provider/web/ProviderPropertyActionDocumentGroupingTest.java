@@ -31,6 +31,7 @@ class ProviderPropertyActionDocumentGroupingTest {
         when(viewer.getLoggedInProviderNo()).thenReturn("viewer");
         when(security.hasPrivilege(viewer, "_pref", "w", null)).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
         request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", viewer);
         if (submitted != null) request.setParameter(UserProperty.ECHART_GROUP_DOCUMENTS_BY_TYPE, submitted);
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {

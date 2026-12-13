@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4e5e0f63ab1e007d37d411d41765b6cb7e4a83ad",
+  "comparisonSha256": "01cc407ae4e2f2a69012a1b253a88a9f45c62b0359031af2c8b178449af96ae4",
+  "baselineCommit": "d25504813a15a8493637f8fcbb7092e52031a433",
+  "baselineSourceTree": "4e5e0f63ab1e007d37d411d41765b6cb7e4a83ad",
+  "baselineReportSha256": "9ede80476706ba6e6ad583bb05af854567c3f348d9efbcd8c9e708cf1603a72b",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 33,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloadsUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.SpringXmlClassReferenceUnitTest"
+  ],
+  "baselineTestReportsSha256": "92ee0ba59dbcbb0980af21fea05226e89c626a2f7b5c5cb7002f554c5ded3553",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportCsvDownloads.java": {
+      "lines": 94.82,
+      "sourceBlob": "fbd446caaa627865b73e33edcccc728df91903b0",
+      "instructions": 96.07,
+      "branches": 91.4
+    }
+  }
+}

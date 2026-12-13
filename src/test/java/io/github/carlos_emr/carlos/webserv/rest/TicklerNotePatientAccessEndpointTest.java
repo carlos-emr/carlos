@@ -24,7 +24,7 @@ class TicklerNotePatientAccessEndpointTest extends CarlosRestTestBase {
     @Mock private CaseManagementManager notes;
     @Mock private ProviderManager providers;
     @Override protected java.util.List<Object> additionalServerProviders() {
-        return java.util.List.of(new io.github.carlos_emr.carlos.webserv.rest.util.AccessDeniedExceptionMapper());
+        return java.util.List.of(new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapper());
     }
     @Override protected Object getServiceBean() {
         var service = new NotesService();

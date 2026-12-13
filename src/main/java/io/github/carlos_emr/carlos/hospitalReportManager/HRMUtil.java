@@ -358,6 +358,7 @@ public class HRMUtil {
 
     private static String getHRMDocumentDisplayName(Integer hrmId) {
         HRMDocument hrmDocument = hrmDocumentDao().find(hrmId);
-        return getHRMDocumentDisplayName(hrmDocument.getDescription(), "", hrmDocument.getReportType(), hrmDocument.getReportStatus());
+        return hrmDocument == null ? "Unavailable report"
+                : getHRMDocumentDisplayName(hrmDocument.getDescription(), "", hrmDocument.getReportType(), hrmDocument.getReportStatus());
     }
 }
