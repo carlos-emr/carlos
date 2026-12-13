@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/waitinglist/util/WLWaitingListNameUtil.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      102
+    ],
+    "missedBranchLines": [
+      41
+    ],
+    "executableLines": 13,
+    "sourceBlob": "7fafcf4ef88a0a232823480b97cf5dd36654a10c"
+  },
+  "evidenceSha256": "dab3a18190dcf037da7d582ac48f3fd4c65f8108fcb2425c36bc2a89ea848062"
+}

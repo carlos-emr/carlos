@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/service/FlowSheetCustomizationService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 3,
+    "sourceBlob": "23d39968028d570e59325bfaa6ba2eb1c00671b0"
+  },
+  "evidenceSha256": "dab3a18190dcf037da7d582ac48f3fd4c65f8108fcb2425c36bc2a89ea848062"
+}

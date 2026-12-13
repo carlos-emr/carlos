@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLRemoveFromWaitingList2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 11,
+    "sourceBlob": "6db5b5a981c5686c13d38189a22eb322e47b8a65"
+  },
+  "evidenceSha256": "dab3a18190dcf037da7d582ac48f3fd4c65f8108fcb2425c36bc2a89ea848062"
+}

@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "62004861439008d24627618ad90fe000e10645ef",
+  "comparisonSha256": "2d648c4e0d4607dca33ccac1245043d285081306384ce6619aacd5bd03a4a348",
+  "baselineCommit": "806f4756312bf9dbc80a8072224ccdb25dacf4da",
+  "baselineSourceTree": "62004861439008d24627618ad90fe000e10645ef",
+  "baselineReportSha256": "787f4230f716ba62a18de2638446514f7a61bb1e0f7b67c1311b093a75e9216c",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 access. 520 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appointment/gate/ViewEditAppointmentWrite2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 8,
+      "sourceBlob": "048d8a5e29b5fd24c5c6e2e530c29979d803925d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/pageUtil/AppointmentGroupAccess.java": {
+      "lines": 96.0,
+      "instructions": 90.9090909090909,
+      "branches": 72.22222222222223,
+      "missedLines": [
+        28
+      ],
+      "missedBranchLines": [
+        21,
+        22,
+        27,
+        30,
+        38,
+        42,
+        43
+      ],
+      "executableLines": 25,
+      "sourceBlob": "c15e6668d00c561197b78cfcfb5180d0325b96dd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/service/AppointmentStatusTransitionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 70.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        74,
+        75
+      ],
+      "executableLines": 18,
+      "sourceBlob": "2e2e436d37947c6cd11ffff558d8665d829ce4d3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/service/RecurringAppointmentService.java": {
+      "lines": 91.30434782608695,
+      "instructions": 96.28252788104089,
+      "branches": 91.11111111111111,
+      "missedLines": [
+        112,
+        198,
+        199,
+        281
+      ],
+      "missedBranchLines": [
+        106,
+        111,
+        277,
+        278
+      ],
+      "executableLines": 46,
+      "sourceBlob": "6dfa6b4bd32855c990c73592e4d581d3e926b493"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnCorrectionViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 12,
+      "sourceBlob": "2313093fd807b8fc48d69ed7de9d9487bfe0e1f2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionAccess.java": {
+      "lines": 95.74468085106383,
+      "instructions": 95.78947368421052,
+      "branches": 87.93103448275862,
+      "missedLines": [
+        93,
+        94
+      ],
+      "missedBranchLines": [
+        44,
+        47,
+        53,
+        79,
+        83,
+        92
+      ],
+      "executableLines": 47,
+      "sourceBlob": "dea60e645a25569d7f0451ea2f773411d5b37161"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 89.70588235294117,
+      "missedLines": [],
+      "missedBranchLines": [
+        654,
+        734,
+        735,
+        851,
+        876,
+        877,
+        888,
+        889,
+        891,
+        904,
+        905,
+        907,
+        908,
+        910,
+        917,
+        953,
+        954,
+        1003,
+        1053,
+        1054,
+        1056,
+        1057,
+        1061,
+        1062,
+        1063
+      ],
+      "executableLines": 249,
+      "sourceBlob": "57eaefde360d64d55d176db0f4759bb87c6779c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/service/FlowSheetCustomizationService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 3,
+      "sourceBlob": "23d39968028d570e59325bfaa6ba2eb1c00671b0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2Action.java": {
+      "lines": 99.1869918699187,
+      "instructions": 99.05660377358491,
+      "branches": 96.20253164556962,
+      "missedLines": [
+        670
+      ],
+      "missedBranchLines": [
+        669,
+        687
+      ],
+      "executableLines": 123,
+      "sourceBlob": "bb90f3e5223a3bea082771648ba2bcebb7826eac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLAdd2WaitingList2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 9,
+      "sourceBlob": "49ea8c5b2fe69103acf24481b98dd47261e05925"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLRemoveFromWaitingList2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 11,
+      "sourceBlob": "6db5b5a981c5686c13d38189a22eb322e47b8a65"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/waitinglist/util/WLWaitingListNameUtil.java": {
+      "lines": 92.3076923076923,
+      "instructions": 93.15068493150685,
+      "branches": 70.0,
+      "missedLines": [
+        102
+      ],
+      "missedBranchLines": [
+        41
+      ],
+      "executableLines": 13,
+      "sourceBlob": "7fafcf4ef88a0a232823480b97cf5dd36654a10c"
+    }
+  }
+}
