@@ -1651,6 +1651,18 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
                 gen.JAVA_ROOT)})
         self.assertEqual(o19map_schema.PRIMITIVE_COLUMNS, expected)
 
+    def test_nullable_program_survives_live_and_archived_appointments(self):
+        self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
+        rows = [(table, "program_id", "int", "int(11)", "YES", "0", "NULL", "")
+                for table in ("appointment", "appointmentArchive")]
+        for province in ("on", "bc"):
+            with self.subTest(province=province):
+                self.assertEqual(o19map_schema.bind(province), province)
+                columns = o19etl.introspect_columns(lambda query: rows, "target")
+                for table, *_ in rows:
+                    self.assertEqual(o19etl.sanitize_expr("s.`program_id`", columns[table]["program_id"]),
+                                     "s.`program_id`")
+
     def test_a_missing_legacy_billing_appointment_stays_null_in_both_provinces(self):
         self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
         rows = [("billing", name, "int", "int(11)", "YES", "0", "NULL", "")
