@@ -43,10 +43,11 @@ public final class FlywayRunnerNotesTest {
         logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_71"));
         logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_contact_engine_711"));
         logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_711"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_form_76"));
         require(sink.events.isEmpty(), "expected existing-object notes must not look like warnings");
         require(summary(notes).equals("schema setup: 1 index(es) and 1 column(s) were already present; "
                 + "kept their existing definitions." + System.lineSeparator()
-                + "schema setup: 11 temporary procedure(s) were already absent before creation."
+                + "schema setup: 12 temporary procedure(s) were already absent before creation."
                 + System.lineSeparator()), "summary must explain the no-ops");
 
         // Only the exact message/state/code combination is an expected note.
@@ -66,6 +67,7 @@ public final class FlywayRunnerNotesTest {
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_71_clinic"),
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_contact_engine_711_clinic"),
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_711_clinic"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_form_76_clinic"),
                 PROCEDURE.replace("1305", "1304"), INDEX.replace("State:  ", "State: 01000 "),
                 COLUMN.replace("1060", "1062"),
                 "different prefix: " + INDEX, INDEX + " more details", "duplicate key", "DB: other warning");

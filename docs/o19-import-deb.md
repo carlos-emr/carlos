@@ -464,13 +464,15 @@ Findings that can proceed with the clinic's sign-off name an explicit
 | `no-pre-backup` | no pre-import snapshot, or the backup unit failed |
 | `unverified-bundle` | open a bundle whose SHA-256 was never conveyed |
 | `carry-credentials` | live OAuth secrets and signing keys are copied verbatim |
+| `locked-notes` | notes locked with a password in OSCAR 19 become readable to every chart reader after cutover (CARLOS has no note lock; each note, its locked flag and its plain-text password are copied unchanged) |
 | `content-transfer` | the restored staging schema does not match the content digests the clinic took before the dump |
 | `no-content-digests` | the transfer's content could not be fully verified (usually: no content digests were shipped) |
 | `content-migration` | a preserved copy, or a copied row's twin, holds the right number of rows but not the same values |
 
-The standalone assessment can evaluate only eight of them (`archived-forms`,
+The standalone assessment can evaluate only nine of them (`archived-forms`,
 `unknown-as-archive`, `olis-gone`, `dropped-columns`, `carry-credentials`,
-`charset-repair`, `keep-unrepairable-text`, `appointment-status-codes`). On the CARLOS host,
+`charset-repair`, `keep-unrepairable-text`, `appointment-status-codes`,
+`locked-notes`). On the CARLOS host,
 `--dry-run` also checks staged document references against the source tar.
 
 Phases (state under `/var/lib/carlos-emr/o19-import/`): stock-deploy gate
