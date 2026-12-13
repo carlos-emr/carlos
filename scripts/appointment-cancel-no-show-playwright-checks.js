@@ -6,14 +6,14 @@
  * appointment-lifecycle cancels through the status select instead, so no check pressed either button.
  *
  * User path (throwaway login, its own day sheet): Schedule ▸ the appointment's own link ▸ edit popup
- * (appointment/editappointment) ▸ No show; another appointment ▸ Cancel Appt; a billed appointment ▸
- * Cancel Appt ▸ the "has been Billed" confirmation, dismissed and then accepted.
+ * (appointment/editappointment) ▸ No show; another appointment ▸ Cancel Appt; two billed appointments ▸
+ * No show or Cancel Appt ▸ the billed confirmation, dismissed and then accepted.
  * Asserted: No show stores status N and Cancel Appt status C, with the throwaway as lastupdateuser and
  * every other field as it was; each writes one appointmentArchive row holding the status before; the
  * popup closes and the day sheet reloads, greys the cell (class Cancelled) and drops the appointment
  * from the provider's count. Dismissing the billed confirmation sends nothing and leaves the popup open.
  * Fixtures: the throwaway login (lib/gap-provider-fixture.js, a number owning no appointment rows), the
- * owned FAKE- patient and three appointments for today seeded by SQL. Cleanup deletes the appointment
+ * owned FAKE- patient and four appointments for today seeded by SQL. Cleanup deletes the appointment
  * and archive rows by the throwaway's number, then the throwaway, and asserts they are gone.
  */
 const h = require('./lib/playwright-harness');
@@ -38,7 +38,7 @@ async function workflow(s) {
   const marked = h.sqlString(marker);
   const short = h.sqlString(`p${marker.slice(-8)}`);
   const seeded = {};
-  for (const [label, start, status] of [['noShow', '09:00:00', 't'], ['cancel', '10:00:00', 't'], ['billed', '11:00:00', 'B']]) {
+  for (const [label, start, status] of [['noShow', '09:00:00', 't'], ['cancel', '10:00:00', 't'], ['billed', '11:00:00', 'B'], ['billedNoShow', '12:00:00', 'B']]) {
     seeded[label] = sql.value(`INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,name,demographic_no,reason,notes,
         location,resources,type,style,billing,remarks,urgency,status,createdatetime,updatedatetime,creator,lastupdateuser)
       VALUES (${owner},${h.sqlString(dateKey)},${h.sqlString(start)},${h.sqlString(start.replace(':00:00', ':14:00'))},${h.sqlString(name)},${patient},
@@ -70,27 +70,34 @@ async function workflow(s) {
     return edit;
   };
   // The result page calls opener.refresh() (a reload of the day sheet) and closes itself.
-  const pressAndAwaitClose = async (edit, button, body = () => button.click({ noWaitAfter: true })) => {
+  const pressAndAwaitClose = async (edit, button, expectedPrompt) => {
     const reloaded = schedule.waitForEvent('framenavigated', { predicate: frame => frame === schedule.mainFrame(), timeout: 20000 })
       .then(() => true, () => false);
     const closed = edit.waitForEvent('close', { timeout: 20000 }).then(() => true, () => false);
     // Chromium can report the popup's own window.close() before it acknowledges the click.
-    await body().catch(async error => { if (!await closed) throw error; });
+    const click = () => button.click({ noWaitAfter: true }).catch(async error => { if (!await closed) throw error; });
+    if (expectedPrompt) {
+      const accepted = await h.withExpectedDialogs(edit, click, { accept: true });
+      h.assert(accepted.length === 1 && accepted[0].type === 'confirm' && accepted[0].text === expectedPrompt,
+        'Expected the same billed prompt');
+    } else {
+      await click();
+    }
     h.assert(await closed, 'The edit popup did not close after the save');
     h.assert(await reloaded, 'The day sheet did not reload after the popup saved');
     await schedule.waitForLoadState('domcontentloaded');
   };
   const archived = id => sql.value(`SELECT COALESCE(GROUP_CONCAT(status ORDER BY id), '') FROM appointmentArchive WHERE appointment_no=${id}`);
 
-  await s.step('the day sheet lists the three appointments and counts them', async () => {
+  await s.step('the day sheet lists the four appointments and counts them', async () => {
     for (const id of Object.values(seeded)) {
       await link(id).waitFor({ state: 'attached' });
       h.assert(!/\bCancelled\b/.test(await cell(id).getAttribute('class')), `Appointment ${id} is greyed before any change`);
     }
-    h.assert(await count() === 3, `The provider heading counts ${await count()} appointments, not 3`);
+    h.assert(await count() === 4, `The provider heading counts ${await count()} appointments, not 4`);
   });
 
-  for (const [label, buttonId, status, remaining] of [['noShow', '#noShowButton', 'N', 2], ['cancel', '#cancelButton', 'C', 1]]) {
+  for (const [label, buttonId, status, remaining] of [['noShow', '#noShowButton', 'N', 3], ['cancel', '#cancelButton', 'C', 2]]) {
     const id = seeded[label];
     await s.step(`${buttonId === '#noShowButton' ? 'No show' : 'Cancel Appt'} stores status ${status}, archives the booking and leaves the rest`, async () => {
       const edit = await openEdit(id, `edit-${label}`);
@@ -109,28 +116,31 @@ async function workflow(s) {
     });
   }
 
-  await s.step('Cancel Appt on a billed appointment asks first; dismissing sends nothing', async () => {
-    const id = seeded.billed;
-    const edit = await openEdit(id, 'edit-billed');
-    const posts = [];
-    edit.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
-    const dialogs = await h.withExpectedDialogs(edit, () => edit.locator('#cancelButton').click(), { accept: false });
-    h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm' && /billed/i.test(dialogs[0].text),
-      `Cancelling a billed appointment did not ask about the bill: ${JSON.stringify(dialogs)}`);
-    await edit.waitForTimeout(500);
-    h.assert(!edit.isClosed() && posts.length === 0, 'Dismissing the confirmation still sent the form');
-    h.assert(sql.value(`SELECT status FROM appointment WHERE appointment_no=${id}`) === 'B' && archived(id) === '',
-      'Dismissing the confirmation changed the billed appointment');
+  for (const [label, buttonId, action, status, remaining] of [
+    ['billed', '#cancelButton', 'Cancel Appt', 'C', 1],
+    ['billedNoShow', '#noShowButton', 'No Show', 'N', 0],
+  ]) {
+    await s.step(`${action} on a billed appointment asks first; dismissing sends nothing`, async () => {
+      const id = seeded[label];
+      const edit = await openEdit(id, `edit-${label}`);
+      const posts = [];
+      edit.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
+      const dialogs = await h.withExpectedDialogs(edit, () => edit.locator(buttonId).click(), { accept: false });
+      h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm' && /billed/i.test(dialogs[0].text),
+        `${action} on a billed appointment did not ask about the bill: ${JSON.stringify(dialogs)}`);
+      h.assert(!edit.isClosed() && posts.length === 0, 'Dismissing the confirmation still sent the form');
+      h.assert(sql.value(`SELECT status FROM appointment WHERE appointment_no=${id}`) === 'B' && archived(id) === '',
+        'Dismissing the confirmation changed the billed appointment');
 
-    await pressAndAwaitClose(edit, edit.locator('#cancelButton'), () => h.withExpectedDialogs(edit,
-      () => edit.locator('#cancelButton').click({ noWaitAfter: true }), { accept: true }));
-    await expectValue(sql, `SELECT status FROM appointment WHERE appointment_no=${id}`, 'C', 'Accepting did not cancel the billed appointment');
-    h.assert(kept(id) === before.billed, 'Cancelling the billed appointment changed more than the status');
-    h.assert(archived(id) === 'B', `The archive holds "${archived(id)}", not the billed booking (B)`);
-    await link(id).waitFor({ state: 'attached' });
-    h.assert(/\bCancelled\b/.test(await cell(id).getAttribute('class')) && await count() === 0,
-      'The day sheet does not grey the cancelled billed appointment and count none');
-  });
+      await pressAndAwaitClose(edit, edit.locator(buttonId), dialogs[0].text);
+      await expectValue(sql, `SELECT status FROM appointment WHERE appointment_no=${id}`, status, `Accepting did not set status ${status}`);
+      h.assert(kept(id) === before[label], 'Updating the billed appointment changed more than the status');
+      h.assert(archived(id) === 'B', `The archive holds "${archived(id)}", not the billed booking (B)`);
+      await link(id).waitFor({ state: 'attached' });
+      h.assert(/\bCancelled\b/.test(await cell(id).getAttribute('class')) && await count() === remaining,
+        `Expected a greyed appointment and a count of ${remaining}`);
+    });
+  }
 }
 
 if (require.main === module) runWorkflow('appointment-cancel-no-show', workflow, { openPatient: true, openMaster: false });

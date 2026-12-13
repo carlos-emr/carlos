@@ -114,6 +114,7 @@
 
 <fmt:message key="report.appointmentReceipt.title" var="appointmentReceiptTitle"/>
 <fmt:message key="appointment.editappointment.msgReceiptPending" var="appointmentReceiptPending"/>
+<fmt:message key="appointment.editappointment.msgNoShowBilledConfirmation" var="noShowBilledConfirmation"/>
 
 
 
@@ -458,6 +459,17 @@
                     receiptDocument.title = '${carlos:forJavaScript(appointmentReceiptTitle)}';
                     receiptDocument.body.textContent = '${carlos:forJavaScript(appointmentReceiptPending)}';
                 }
+            }
+
+            function onButNoShow() {
+                var form = document.EDITAPPT;
+                if (form.status.value.indexOf('B') === 0 && !confirm('${carlos:forJavaScript(noShowBilledConfirmation)}')) {
+                    return;
+                }
+                form.action = '<%=request.getContextPath() %>/appointment/UpdateRecord';
+                form.displaymode.value = 'Update Appt';
+                form.buttoncancel.value = 'No Show';
+                CarlosAppointmentPatientLink.submitForm(form);
             }
 
             function onButCancel() {
@@ -1499,7 +1511,7 @@
                     <input type="button"
                            name="noShowButton" id="noShowButton" class="btn btn-secondary"
                            value="<fmt:message key="appointment.editappointment.btnNoShow"/>"
-                           onClick="document.EDITAPPT.action='<%=request.getContextPath() %>/appointment/UpdateRecord';document.EDITAPPT.displaymode.value='Update Appt';document.EDITAPPT.buttoncancel.value='No Show';CarlosAppointmentPatientLink.submitForm(document.EDITAPPT);">
+                           onClick="onButNoShow();">
                     <br>
                     <a class="btn"
                        onClick="window.location='<%=request.getContextPath() %>/appointment/appointmentviewrecordcard?appointment_no=' + encodeURIComponent(document.forms['EDITAPPT'].appointment_no.value)">
