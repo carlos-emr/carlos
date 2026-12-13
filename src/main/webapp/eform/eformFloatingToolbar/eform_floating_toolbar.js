@@ -513,12 +513,12 @@ function createEFormFieldCarrier(options) {
 
     /** Rewrites a FormData in place, keeping every entry's position. Returns the number carried. */
     function carryFormData(formData) {
-        if (formData.getAll(PARAMETER).length > 0) return 0;
         const entries = Array.from(formData.entries());
         const violation = checkEntriesLimit(entries);
         if (violation) {
             throw new RangeError("eForm carrier limit exceeded: " + violation);
         }
+        if (formData.getAll(PARAMETER).length > 0) return 0;
         const result = plan(entries, newEFormCarrierNonce());
         if (result.carried.length === 0) return 0;
         new Set(entries.map(function (entry) { return entry[0]; })).forEach(function (name) {
@@ -538,8 +538,8 @@ function createEFormFieldCarrier(options) {
      * browser has built the request by then). A cancelled submission is undone the same way.
      */
     function carryControls(form, submitter) {
-        if (form.querySelector('input[name="' + PARAMETER + '"]:not(:disabled)')) return 0;
         if (checkFormLimits(form, submitter || null)) return -1;
+        if (form.querySelector('input[name="' + PARAMETER + '"]:not(:disabled)')) return 0;
         const collected = collectEFormCarrierControls(form);
         const controls = collected.controls;
         const result = plan(collected.entries, newEFormCarrierNonce());
@@ -633,7 +633,7 @@ function createEFormFieldCarrier(options) {
     }
 
     return {plan: plan, carryFormData: carryFormData, carryControls: carryControls,
-        postsToEFormSave: postsToEFormSave};
+        checkFormLimits: checkFormLimits, postsToEFormSave: postsToEFormSave};
 }
 // </eform-field-carrier>
 const eformDataUriCarrier = (function () {
@@ -811,8 +811,8 @@ const eformProseCarrier = (function () {
     });
 
     return {isCarriable: isCarriable, isReservedName: isReservedName, findLimitViolation: findLimitViolation,
-        plan: carrier.plan, carryFormData: carrier.carryFormData, carryControls: carrier.carryControls,
-        postsToEFormSave: carrier.postsToEFormSave};
+        checkFormLimits: carrier.checkFormLimits, plan: carrier.plan, carryFormData: carrier.carryFormData,
+        carryControls: carrier.carryControls, postsToEFormSave: carrier.postsToEFormSave};
 })();
 // </eform-prose-carrier>
 
@@ -827,6 +827,11 @@ function submitEForm() {
 		clearWorkflowFlags();
 		HideSpin();
 		showErrorAlert();
+		return false;
+	}
+	if (typeof eformProseCarrier !== "undefined"
+			&& eformProseCarrier.postsToEFormSave(ef, null)
+			&& eformProseCarrier.checkFormLimits(ef, null)) {
 		return false;
 	}
 	ef.submit();
@@ -1061,6 +1066,12 @@ function remoteSave() {
 		// submit-bound spinner is armed: an abort after those leaves the toolbar's inputs on a form
 		// the user is still editing.
 		if (eFormValidationBlocked()) {
+			return false;
+		}
+		const proseForm = getEForm();
+		if (proseForm && typeof eformProseCarrier !== "undefined"
+				&& eformProseCarrier.postsToEFormSave(proseForm, null)
+				&& eformProseCarrier.checkFormLimits(proseForm, null)) {
 			return false;
 		}
 

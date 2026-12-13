@@ -1261,12 +1261,23 @@
         return Math.round(value * 10000) / 10000;
     }
 
-    function bodySizeWithinLimit(body) {
-        if (body.length > MAX_BODY_BYTES) { return false; }
+    function utf8ByteLength(text) {
         if (typeof TextEncoder === 'function') {
-            return new TextEncoder().encode(body).length <= MAX_BODY_BYTES;
+            return new TextEncoder().encode(text).length;
         }
-        return true;
+        var bytes = 0;
+        for (var i = 0; i < text.length; i++) {
+            var cp = text.codePointAt(i);
+            if (cp > 0xFFFF) { bytes += 4; i++; }
+            else if (cp >= 0x800) { bytes += 3; }
+            else if (cp >= 0x80) { bytes += 2; }
+            else { bytes += 1; }
+        }
+        return bytes;
+    }
+
+    function bodySizeWithinLimit(body) {
+        return body.length <= MAX_BODY_BYTES && utf8ByteLength(body) <= MAX_BODY_BYTES;
     }
 
     /** The model as the save endpoint takes it. */

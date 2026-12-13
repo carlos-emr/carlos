@@ -192,4 +192,15 @@ test('rejects submissions with a clear error when a prose field exceeds 256 KiB 
     preventDefault() { mixedPrevented = true; },
   });
   assert.equal(mixedPrevented, true, 'select and checked checkbox prose values are counted before submission');
+
+  // Existing carrier parameter must not bypass prose limit checks.
+  const preCarried = new FormData();
+  preCarried.append('carlos-eform-prose', 'existing note');
+  preCarried.append('ClinicalNotes', oversized);
+  assert.throws(() => carrier.carryFormData(preCarried), /value-too-large/);
+
+  const preCarriedForm = new FakeForm({ elements: controls });
+  preCarriedForm.querySelector = () => ({ name: 'carlos-eform-prose' });
+  assert.equal(carrier.carryControls(preCarriedForm), -1, 'carryControls rejects over-limit forms even when carrier input exists');
+  assert.equal(carrier.checkFormLimits(mixedForm, null), 'too-many-values');
 });
