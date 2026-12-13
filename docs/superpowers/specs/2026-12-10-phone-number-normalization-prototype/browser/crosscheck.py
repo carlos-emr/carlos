@@ -26,7 +26,7 @@ STY = ["{a}{b}{c}", "{a}-{b}-{c}", "({a}) {b}-{c}", "({a}){b}-{c}", "{a}.{b}.{c}
 EXTS = ["", "", " x{e}", " ext {e}", " ext. {e}", ", ext {e}", " X{e}", " #{e}", " extension {e}", " poste {e}", ";ext={e}", " ex {e}", " loc {e}", " (ext. {e})", " Ext #{e}", " x", " ext."]
 for _ in range(60000):
     a = "%d%02d" % (random.randint(2, 9), random.randint(0, 99)); b = "%d%02d" % (random.randint(2, 9), random.randint(0, 99)); c = "%04d" % random.randint(0, 9999)
-    e = str(random.randint(1, 10 ** random.randint(1, 6) - 1) if True else 1); d = str(random.randint(0, 9))
+    e = str(random.randint(1, 10 ** random.randint(1, 6) - 1)); d = str(random.randint(0, 9))
     v = random.choice(STY).format(a=a, b=b, c=c, d=d, e=e) + random.choice(EXTS).format(e=e)
     corpus.add((random.choice(["phone", "fax", "patient"]), v))
 corpus = sorted(corpus)
