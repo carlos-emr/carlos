@@ -189,8 +189,7 @@
 %>
 <table bgcolor='silver' width='100%' cellspacing=0 cellpadding=0>
     <tr>
-        <td><font color='blue'><%= SafeEncode.forHtmlContent(patientName) %> <%= SafeEncode.forHtmlContent(sex) %> <%= age %>
-        </font></td>
+        <td style="color: blue"><%= SafeEncode.forHtmlContent(patientName) %> <%= SafeEncode.forHtmlContent(sex) %> <%= age %></td>
         <td align="right"><input type="button" name="submit"
                                  value="Print" onclick="window.print();"/> <input type="button"
                                                                                   value="  Exit  "

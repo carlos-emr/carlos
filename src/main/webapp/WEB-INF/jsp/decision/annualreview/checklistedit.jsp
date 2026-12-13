@@ -72,8 +72,9 @@
     <input type="hidden" name="revision" value="<%= SafeEncode.forHtmlAttribute(revision == null ? "" : revision) %>">
     <table border="0" cellspacing="0" cellpadding="0" width="100%">
         <tr bgcolor="#486ebd">
-            <th align=CENTER><font face="Arial, Helvetica, sans-serif"
-                                   color="#FFFFFF">Annual Review Checklist</font></th>
+            <th style="text-align: center; color: white; font-family: Arial, Helvetica, sans-serif">
+                <label for="annualReviewXml">Annual Review Checklist</label>
+            </th>
             <th width="25%" nowrap>
                 <div align="right"><input type='submit' name='submit'
                                           value=' Save '> <input type="button" name="Button"
@@ -83,8 +84,9 @@
             </th>
         </tr>
         <tr>
-            <td align=CENTER colspan="2"><font
-                    face="Times New Roman, Times, serif"> <textarea name="checklist" cols="100" rows="32" style="width: 100%"><%= SafeEncode.forHtmlContent(editorXml) %></textarea> </font></td>
+            <td colspan="2">
+                <textarea id="annualReviewXml" name="checklist" cols="100" rows="32" style="width: 100%"><%= SafeEncode.forHtmlContent(editorXml) %></textarea>
+            </td>
         </tr>
         <TR>
             <td>Use XML entities for special characters in text (&amp;amp;, &amp;lt; and &amp;gt;).
