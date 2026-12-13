@@ -64,16 +64,15 @@ final class EpsilonApplicationProbe {
                     VALUES(?,'Synthetic','Patient','1980','01','15','F',?,?,CURRENT_TIMESTAMP)
                     """), patient, healthNumber(patient), PROVIDER);
         }
-        dao.write(jdbc -> jdbc.prepareStatement("""
-                INSERT INTO measurementType(type,typeDisplayName,typeDescription,measuringInstruction,validation,createDate)
-                VALUES('EPRB','Probe','Synthetic','Synthetic','',CURRENT_TIMESTAMP),
-                      ('EALT','Alternate','Synthetic','Synthetic','',CURRENT_TIMESTAMP)
-                """));
         dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO measurementMap(loinc_code,ident_code,name,lab_type)"
                 + " VALUES('EPRB-TEST','EPRB','Probe','FLOWSHEET')"));
         dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO measurementMap(loinc_code,ident_code,name,lab_type)"
                 + " VALUES('EPRB-TEST','EPS-TEST','Probe','PATHL7')"));
         for (String target : List.of("EPRB", "EALT")) {
+            dao.write(jdbc -> jdbc.prepareStatement("""
+                    INSERT INTO measurementType(type,typeDisplayName,typeDescription,measuringInstruction,validation,createDate)
+                    VALUES(?,'Probe','Synthetic','Synthetic','',CURRENT_TIMESTAMP)
+                    """), target);
             dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO measurementMap(loinc_code,ident_code,name,lab_type)"
                     + " VALUES('EPRB-MIX',?,'Probe','FLOWSHEET')"), target);
         }
