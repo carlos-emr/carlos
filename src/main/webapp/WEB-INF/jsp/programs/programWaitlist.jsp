@@ -162,11 +162,11 @@
                                     </c:if>
                                 </td>
                                 <td>
-                                    <a href="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forHtmlAttribute(row.referral.demographicNo)}"
+                                    <a href="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forHtmlAttribute(row.displayDemographicNo)}"
                                        target="_blank" rel="noopener">
                                         ${carlos:forHtml(row.patientName)}
                                     </a>
-                                    <div class="small text-muted">#${carlos:forHtml(row.referral.demographicNo)}</div>
+                                    <div class="small text-muted">#${carlos:forHtml(row.displayDemographicNo)}</div>
                                 </td>
                                 <td>
                                     <c:choose>

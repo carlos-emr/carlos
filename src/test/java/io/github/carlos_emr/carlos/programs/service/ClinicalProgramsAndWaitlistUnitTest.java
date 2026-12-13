@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.programs.web.ProgramReferral2Action;
 import io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.PersistenceException;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -57,12 +58,20 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.SQLDataException;
+import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -73,6 +82,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -149,6 +159,165 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("Referral creation and confidentiality")
     class ReferralCreationTests {
+
+        private ProgramReferralFormDto referralTo(ClinicalProgram program) {
+            when(demographicDao.getDemographicById(100)).thenReturn(patient(100, "999998"));
+            when(programDao.findForUpdate(program.getId())).thenReturn(program);
+            ProgramReferralFormDto form = new ProgramReferralFormDto();
+            form.setDemographicNo(100);
+            form.setProgramId(program.getId());
+            return form;
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        @DisplayName("should keep the form and report a failed insert for both confidential and standard programs")
+        void shouldKeepFormAndReportFailure_whenInsertFailsWithoutDuplicate(boolean confidential) throws Exception {
+            ClinicalProgram program = activeProgram(10, "Counselling", true, confidential);
+            when(programDao.findForUpdate(10)).thenReturn(program);
+            when(programDao.findActive()).thenReturn(List.of(program));
+            when(demographicDao.getDemographicById(100)).thenReturn(patient(100, "999998"));
+            doThrow(new DataIntegrityViolationException("write failure",
+                    new SQLDataException("data too long", "22001", 1406))).when(referralDao).persist(any());
+
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/programs/ProgramReferral");
+            attachLoggedInInfo(request, loggedInInfo);
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class);
+                 MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+                context.when(ServletActionContext::getRequest).thenReturn(request);
+                context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+                ProgramReferral2Action action = new ProgramReferral2Action();
+                action.setMethod("refer");
+                action.getReferralForm().setProgramId(10);
+                action.getReferralForm().setDemographicNo(100);
+                action.getReferralForm().setReason("Follow up");
+
+                assertThat(action.execute()).isEqualTo("form");
+                assertThat(request.getAttribute("referralSaved")).isNull();
+                assertThat(action.getActionMessages()).isEmpty();
+                assertThat(action.getActionErrors()).containsExactly("The referral could not be saved. Please try again.");
+                assertThat(action.getReferralForm().getReason()).isEqualTo("Follow up");
+                verify(referralDao, never()).findActiveByProgramAndDemographic(any(), any());
+                logActionMock.verifyNoInteractions();
+            }
+        }
+
+        @Test
+        @DisplayName("should reject a duplicate key error without a matching active referral")
+        void shouldRejectUnrelatedDuplicate_whenNoActiveReferralExists() {
+            ProgramReferralFormDto form = referralTo(activeProgram(10, "Counselling", true, true));
+            DuplicateKeyException failure = new DuplicateKeyException("unrelated key");
+            doThrow(failure).when(referralDao).flush();
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+                assertThatThrownBy(() -> referralManager.referPatient(loggedInInfo, form))
+                        .isInstanceOf(IllegalStateException.class).hasCause(failure)
+                        .hasMessageContaining("could not be saved");
+                verify(referralDao).findActiveByProgramAndDemographic(10, 100);
+                logActionMock.verifyNoInteractions();
+            }
+        }
+
+        @Test
+        @DisplayName("should report the existing referral after a confirmed standard program duplicate")
+        void shouldReportDuplicate_whenActiveStandardReferralWinsRace() {
+            ProgramReferralFormDto form = referralTo(activeProgram(10, "Counselling", true, false));
+            doThrow(new DataIntegrityViolationException("unique key",
+                    new SQLIntegrityConstraintViolationException("duplicate key", "23505"))).when(referralDao).flush();
+            when(referralDao.findActiveByProgramAndDemographic(10, 100)).thenReturn(new ClinicalProgramReferral());
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+                assertThatThrownBy(() -> referralManager.referPatient(loggedInInfo, form))
+                        .isInstanceOf(IllegalStateException.class).hasMessageContaining("already has an active referral");
+            }
+        }
+
+        @Test
+        @DisplayName("should suppress a concurrent confidential duplicate only after confirming the active referral")
+        void shouldConfirmConfidentialDuplicate_whenConcurrentInsertWins() {
+            ProgramReferralFormDto form = referralTo(activeProgram(10, "Counselling", true, true));
+            doThrow(new PersistenceException(new SQLIntegrityConstraintViolationException(
+                    "duplicate key", "23000", 1062))).when(referralDao).persist(any());
+            when(referralDao.findActiveByProgramAndDemographic(10, 100)).thenReturn(new ClinicalProgramReferral());
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+                ClinicalProgramReferral result = referralManager.referPatient(loggedInInfo, form);
+                assertThat(result.getId()).isNull();
+                assertThat(result.getStatus()).isEqualTo(ClinicalProgramReferral.STATUS_WAITLISTED);
+                verify(referralDao).findActiveByProgramAndDemographic(10, 100);
+                logActionMock.verify(() -> LogAction.addLogSynchronousInNewTransaction(
+                        eq(loggedInInfo), eq("ClinicalProgramReferral.duplicateSuppressed"),
+                        eq("ClinicalProgramReferral"), eq("10"), eq("100"), any()));
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        @DisplayName("should queue a full confidential direct referral until staff confirm enrollment")
+        void shouldRequireStaffReview_whenConfidentialDirectProgramIsFull(boolean confirmOverCapacity) {
+            ClinicalProgram program = activeProgram(10, "Counselling", false, true);
+            program.setCapacity(1);
+            ProgramReferralFormDto form = referralTo(program);
+            form.setConfirmOverCapacity(confirmOverCapacity);
+            when(referralDao.countEnrolledByProgram(10)).thenReturn(1L);
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+                ClinicalProgramReferral pending = referralManager.referPatient(loggedInInfo, form);
+                verify(referralDao).persist(pending);
+                assertThat(pending.getStatus()).isEqualTo(ClinicalProgramReferral.STATUS_WAITLISTED);
+                assertThat(pending.getEnrolledAt()).isNull();
+                assertThat(pending.getActiveKey()).isEqualTo(ClinicalProgramReferral.ACTIVE_KEY_ACTIVE);
+
+                pending.setId(42);
+                when(referralDao.findAuthProjection(42))
+                        .thenReturn(new ClinicalProgramReferralDao.ReferralAuthProjection(10, 100, null, true));
+                when(referralDao.findForUpdate(42)).thenReturn(pending);
+                when(staffDao.isActiveStaff(10, "999998")).thenReturn(true);
+                assertThatThrownBy(() -> referralManager.transitionReferral(loggedInInfo, 42, "enroll", false, null))
+                        .isInstanceOf(IllegalStateException.class).hasMessageContaining("at capacity");
+                ClinicalProgramReferral confirmed = referralManager.transitionReferral(loggedInInfo, 42, "enroll", true, null);
+                assertThat(confirmed.getStatus()).isEqualTo(ClinicalProgramReferral.STATUS_ENROLLED);
+                assertThat(confirmed.getEnrolledAt()).isNotNull();
+            }
+        }
+
+        @Test
+        @DisplayName("should require explicit staff confirmation before exceeding capacity on direct enrollment")
+        void shouldRequireConfirmation_whenProgramStaffReferAtCapacity() {
+            ClinicalProgram program = activeProgram(10, "Counselling", false, true);
+            program.setCapacity(1);
+            ProgramReferralFormDto form = referralTo(program);
+            when(staffDao.isActiveStaff(10, "999998")).thenReturn(true);
+            when(referralDao.countEnrolledByProgram(10)).thenReturn(1L);
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+                assertThatThrownBy(() -> referralManager.referPatient(loggedInInfo, form))
+                        .isInstanceOf(IllegalStateException.class).hasMessageContaining("at capacity");
+                verify(referralDao, never()).persist(any());
+                form.setConfirmOverCapacity(true);
+                ClinicalProgramReferral enrolled = referralManager.referPatient(loggedInInfo, form);
+                assertThat(enrolled.getStatus()).isEqualTo(ClinicalProgramReferral.STATUS_ENROLLED);
+            }
+        }
+
+        @Test
+        @DisplayName("should keep direct enrollment for confidential referrals when room remains")
+        void shouldEnrollDirectly_whenConfidentialProgramHasCapacity() {
+            ClinicalProgram program = activeProgram(10, "Counselling", false, true);
+            program.setCapacity(2);
+            ProgramReferralFormDto form = referralTo(program);
+            when(referralDao.countEnrolledByProgram(10)).thenReturn(1L);
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+                ClinicalProgramReferral enrolled = referralManager.referPatient(loggedInInfo, form);
+                assertThat(enrolled.getStatus()).isEqualTo(ClinicalProgramReferral.STATUS_ENROLLED);
+                assertThat(enrolled.getEnrolledAt()).isNotNull();
+            }
+        }
 
         @Test
         @DisplayName("should strictly disable Tickler creation for confidential programs even when requested")
@@ -522,6 +691,38 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("Confidential chart masking, merged charts, small-cell suppression, and CSV escaping")
     class PrivacyAndReportingTests {
+
+        @Test
+        @DisplayName("should use the surviving chart for the waitlist name, number and link after a merge")
+        void shouldLinkToSurvivingChart_whenReferralPredatesMerge() throws Exception {
+            ClinicalProgramReferral referral = new ClinicalProgramReferral();
+            referral.setProgramId(70);
+            referral.setDemographicNo(501);
+            referral.setStatus(ClinicalProgramReferral.STATUS_WAITLISTED);
+            DemographicMerged link = new DemographicMerged();
+            link.setDemographicNo(501);
+            link.setMergedTo(500);
+            Demographic head = patient(500, "999998");
+            head.setLastName("Surviving");
+            when(programDao.findAllOrdered()).thenReturn(List.of(activeProgram(70, "Care", true, false)));
+            when(referralDao.findForWaitlist(any(), any(), any())).thenReturn(List.of(referral));
+            when(demographicMergedDao.findCurrentByDemographicNos(List.of(501))).thenReturn(List.of(link));
+            when(demographicDao.getDemographics(any())).thenReturn(List.of(patient(501, "999998"), head));
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+                var rows = referralManager.getWaitlistRows(loggedInInfo, 70, "ACTIVE", null);
+                assertThat(rows).singleElement().satisfies(row -> {
+                    assertThat(row.getPatientName()).isEqualTo("Surviving, FAKE");
+                    assertThat(row.getDisplayDemographicNo()).isEqualTo(500);
+                    assertThat(row.getReferral().getDemographicNo()).isEqualTo(501);
+                });
+            }
+            assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/programs/programWaitlist.jsp")))
+                    .contains("DemographicEdit?demographic_no=${carlos:forHtmlAttribute(row.displayDemographicNo)}",
+                            "#${carlos:forHtml(row.displayDemographicNo)}")
+                    .doesNotContain("row.referral.demographicNo");
+        }
 
         @Test
         @DisplayName("should mask confidential program for non-staff, strip IDs, and resolve merged demographic cluster")

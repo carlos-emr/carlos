@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.programs.dto.PatientProgramSummary;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReferralFormDto;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReportRowDto;
 import io.github.carlos_emr.carlos.programs.dto.WaitlistRowDto;
+import io.github.carlos_emr.carlos.utility.DatabaseWriteConflict;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.persistence.PersistenceException;
@@ -49,6 +50,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -59,6 +61,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -309,19 +312,18 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
                     throw new IllegalStateException("Patient already has an active referral or enrollment in this program.");
                 }
 
-                if (!confidentialNonStaff) {
-                    long enrolled = referralDao.countEnrolledByProgram(programId);
-                    boolean atCapacity = program.getCapacity() != null && enrolled >= program.getCapacity();
-                    if (atCapacity && !form.isConfirmOverCapacity()) {
-                        if (program.isWaitlistEnabled()) {
-                            throw new IllegalStateException(
-                                    "This program is currently at capacity (" + enrolled + "/" + program.getCapacity()
-                                            + "). Confirm over-capacity referral to add the patient to the waitlist.");
-                        }
+                Integer capacity = program.getCapacity();
+                long enrolled = capacity == null ? 0L : referralDao.countEnrolledByProgram(programId);
+                boolean atCapacity = capacity != null && enrolled >= capacity;
+                if (atCapacity && !confidentialNonStaff && !form.isConfirmOverCapacity()) {
+                    if (program.isWaitlistEnabled()) {
                         throw new IllegalStateException(
-                                "This program is at capacity (" + enrolled + "/" + program.getCapacity()
-                                        + ") and does not use a waitlist. Confirm over-capacity enrollment to proceed.");
+                                "This program is currently at capacity (" + enrolled + "/" + capacity
+                                        + "). Confirm over-capacity referral to add the patient to the waitlist.");
                     }
+                    throw new IllegalStateException(
+                            "This program is at capacity (" + enrolled + "/" + capacity
+                                    + ") and does not use a waitlist. Confirm over-capacity enrollment to proceed.");
                 }
 
                 Date now = new Date();
@@ -339,7 +341,9 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
                 referral.setCreatedAt(now);
                 referral.setUpdatedAt(now);
 
-                if (program.isWaitlistEnabled()) {
+                // Only program staff can confirm a confidential over-capacity enrollment.
+                // Keep the request for their review, even for a normally direct-enrollment program.
+                if (program.isWaitlistEnabled() || (confidentialNonStaff && atCapacity)) {
                     referral.setStatus(ClinicalProgramReferral.STATUS_WAITLISTED);
                 } else {
                     referral.setStatus(ClinicalProgramReferral.STATUS_ENROLLED);
@@ -364,6 +368,10 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
                 return referral;
             });
         } catch (DataIntegrityViolationException | PersistenceException ex) {
+            if (!isConcurrentReferralDuplicate(ex, programId, canonicalDemographicNo)) {
+                logger.error("Clinical program referral could not be saved ({})", ex.getClass().getSimpleName());
+                throw new IllegalStateException("The referral could not be saved. Please try again.", ex);
+            }
             if (confidentialNonStaffHolder[0]) {
                 return absorbConfidentialDuplicate(
                         loggedInInfo, programId, waitlistEnabledHolder[0], canonicalDemographicNo);
@@ -371,6 +379,15 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
             throw new IllegalStateException(
                     "Patient already has an active referral or enrollment in this program.", ex);
         }
+    }
+
+    private boolean isConcurrentReferralDuplicate(Throwable failure, Integer programId, Integer demographicNo) {
+        // MariaDB reports duplicate keys as 1062. H2 uses SQLState 23505. Either can refer to
+        // another constraint, so confirm the active row after the write transaction rolls back.
+        boolean duplicateKey = DatabaseWriteConflict.hasCause(failure, cause ->
+                cause instanceof DuplicateKeyException
+                        || (cause instanceof SQLException sql && (sql.getErrorCode() == 1062 || "23505".equals(sql.getSQLState()))));
+        return duplicateKey && referralDao.findActiveByProgramAndDemographic(programId, demographicNo) != null;
     }
 
     private ClinicalProgramReferral absorbConfidentialDuplicate(
@@ -605,7 +622,7 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
                 continue;
             }
             Integer headDemoNo = canonicalHeads.getOrDefault(ref.getDemographicNo(), ref.getDemographicNo());
-            Demographic displayDemo = demographicsById.getOrDefault(headDemoNo, demographicsById.get(ref.getDemographicNo()));
+            Demographic displayDemo = demographicsById.get(headDemoNo);
             long enrolledCount = enrolledCounts.getOrDefault(prog.getId(), 0L);
             boolean atCap = prog.getCapacity() != null && enrolledCount >= prog.getCapacity();
             long waitDays = computeWaitDays(ref, now);
@@ -624,6 +641,7 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
                     atCap,
                     enrolledCount,
                     prog.getCapacity(),
+                    headDemoNo,
                     formatPatientName(displayDemo),
                     waitDays,
                     assignedName,

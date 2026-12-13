@@ -36,6 +36,7 @@ public class WaitlistRowDto {
     private final boolean atCapacity;
     private final long enrolledCount;
     private final Integer capacity;
+    private final Integer displayDemographicNo;
     private final String patientName;
     private final long waitDays;
     private final String assignedProviderName;
@@ -48,6 +49,7 @@ public class WaitlistRowDto {
             boolean atCapacity,
             long enrolledCount,
             Integer capacity,
+            Integer displayDemographicNo,
             String patientName,
             long waitDays,
             String assignedProviderName,
@@ -58,6 +60,7 @@ public class WaitlistRowDto {
         this.atCapacity = atCapacity;
         this.enrolledCount = enrolledCount;
         this.capacity = capacity;
+        this.displayDemographicNo = displayDemographicNo;
         this.patientName = patientName;
         this.waitDays = waitDays;
         this.assignedProviderName = assignedProviderName;
@@ -86,6 +89,11 @@ public class WaitlistRowDto {
 
     public Integer getCapacity() {
         return capacity;
+    }
+
+    /** The current chart for display and navigation. The referral retains its original chart. */
+    public Integer getDisplayDemographicNo() {
+        return displayDemographicNo;
     }
 
     public String getPatientName() {

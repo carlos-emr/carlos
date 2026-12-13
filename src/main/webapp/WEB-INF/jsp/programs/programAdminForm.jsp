@@ -143,6 +143,7 @@
                             <input type="hidden" id="__checkbox_progWaitlist" name="__checkbox_programForm.waitlistEnabled" value="true"/>
                             <label class="form-check-label" for="progWaitlist">Enable Waitlist Queue</label>
                         </div>
+                        <div class="form-text">When a confidential program is full, referrals from non-staff wait for staff review even if this option is off.</div>
                     </div>
                     <div class="col-md-4">
                         <div class="form-check mt-2">
