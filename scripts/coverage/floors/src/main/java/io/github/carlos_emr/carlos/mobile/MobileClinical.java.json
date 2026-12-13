@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileClinical.java",
   "kind": "floor",
   "floor": {
-    "lines": 62.732919254658384,
-    "instructions": 55.91586327782647,
-    "branches": 37.106918238993714,
-    "sourceBlob": "184f0b7a66d0b782b2389bd45b70a299068c3fb8"
+    "lines": 68.15642458100558,
+    "instructions": 62.88743882544861,
+    "branches": 44.84848484848485,
+    "sourceBlob": "e092ae299e8f7e134d17d49842a584beabe92f2a"
   },
-  "evidenceSha256": "e096815a9f0b988f00698d364ee9d3b19dedb0482ebb19ef388d95613635e649"
+  "evidenceSha256": "daef6665cdbb1124a7d9fc2b30ed4d112d2c9a38a53b0aca952b71e73df9fa39"
 }

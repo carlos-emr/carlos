@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/service/RecurringAppointmentService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.1891891891892,
+    "instructions": 95.16908212560386,
+    "branches": 87.87878787878788,
+    "sourceBlob": "65c187c67efde8ae9bbf1ebd54e0d4cdd6452563"
+  },
+  "evidenceSha256": "daef6665cdbb1124a7d9fc2b30ed4d112d2c9a38a53b0aca952b71e73df9fa39"
+}

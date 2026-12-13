@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileAuthorizations.java",
   "kind": "floor",
   "floor": {
-    "lines": 90.72164948453609,
-    "instructions": 86.51079136690647,
-    "branches": 57.77777777777778,
-    "sourceBlob": "6f993842a646a43e05a7bb920f788126193dcbd7"
+    "lines": 92.85714285714286,
+    "instructions": 88.79003558718861,
+    "branches": 59.78260869565217,
+    "sourceBlob": "cb32120191c793e8489a2a34c632e7c545619fc5"
   },
-  "evidenceSha256": "bd9e3049ef186aa8959ef4915609158622e6f756b2fa5b02d16cd4fb2fe7f5aa"
+  "evidenceSha256": "daef6665cdbb1124a7d9fc2b30ed4d112d2c9a38a53b0aca952b71e73df9fa39"
 }
