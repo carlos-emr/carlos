@@ -84,4 +84,9 @@ public interface AppointmentStatusDao extends AbstractDao<AppointmentStatus>, Cd
      * @return the index of the first inactive status in use, or {@code -1} when none are in use
      */
     public int checkStatusUsuage(List<AppointmentStatus> allStatus);
+    /** Complete catalogue read from the caller's transaction without consulting or populating the shared cache. */
+    default List<AppointmentStatus> findSnapshot(boolean includeInactive) {
+        throw new UnsupportedOperationException("Snapshot status catalogue unavailable");
+    }
+
 }

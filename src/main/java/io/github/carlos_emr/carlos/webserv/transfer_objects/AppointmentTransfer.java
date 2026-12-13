@@ -265,8 +265,9 @@ public final class AppointmentTransfer {
         // Preserve BeanUtils' null-target contract and make it explicit before date writes.
         if (appointment == null) throw new IllegalArgumentException("Target must not be null");
 
-        String[] ignored = {"id", "appointmentDate", "startTime", "endTime", "createDateTime", "updateDateTime", "creator", "lastUpdateUser", "creatorSecurityId"};
+        String[] ignored = {"id", "programId", "appointmentDate", "startTime", "endTime", "createDateTime", "updateDateTime", "creator", "lastUpdateUser", "creatorSecurityId"};
         BeanUtils.copyProperties(this, appointment, ignored);
+        appointment.applyProgramId(programId);
 
         if (appointmentStartDateTime != null) {
             appointment.setAppointmentDate(appointmentStartDateTime.getTime());

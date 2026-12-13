@@ -43,11 +43,12 @@ public class AppointmentConverter extends AbstractConverter<Appointment, Appoint
      * Identity and server-managed audit fields that must never be taken from a client-supplied
      * transfer object. Copying these from the DTO would allow over-posting (e.g. spoofing
      * {@code creator}/{@code lastUpdateUser}) and would clobber the original {@code createDateTime}
-     * with the DTO's {@code new Date()} default on every update.
+     * with the DTO's {@code new Date()} default on every update. Apply the program separately
+     * because its primitive wire value cannot distinguish a missing ID from an explicit zero.
      */
-    private static final String[] SERVER_MANAGED_PROPERTIES = {
+    private static final String[] COPY_EXCLUSIONS = {
             "id", "createDateTime", "updateDateTime", "creator", "creatorSecurityId",
-            "lastUpdateUser", "bookingSource"
+            "lastUpdateUser", "bookingSource", "programId"
     };
 
     private boolean includeDemographic;
@@ -87,7 +88,7 @@ public class AppointmentConverter extends AbstractConverter<Appointment, Appoint
 
     /**
      * Copies only the client-editable properties from {@code source} onto {@code target}, leaving
-     * the target's identity and server-managed audit fields ({@link #SERVER_MANAGED_PROPERTIES})
+     * the target's identity and server-managed audit fields ({@link #COPY_EXCLUSIONS})
      * untouched. Used by the update flow to apply changes onto a loaded appointment without
      * over-posting or corrupting audit data.
      */
@@ -97,7 +98,8 @@ public class AppointmentConverter extends AbstractConverter<Appointment, Appoint
             justification = "Spring BeanUtils.copyProperties copies fixed JavaBean descriptors between " +
                     "known CARLOS types; no user-controlled property name reaches the sink")
     public void applyEditableProperties(AppointmentTo1 source, Appointment target) {
-        BeanUtils.copyProperties(source, target, SERVER_MANAGED_PROPERTIES);
+        BeanUtils.copyProperties(source, target, COPY_EXCLUSIONS);
+        target.applyProgramId(source.getProgramId());
     }
 
     @Override

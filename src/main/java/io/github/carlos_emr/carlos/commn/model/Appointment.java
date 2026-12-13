@@ -442,4 +442,19 @@ public class Appointment extends AbstractModel<Integer> implements Serializable,
         }
     }
 
+    /** Raw value for exact series matching. Keep the historical JavaBean property primitive. */
+    public Integer storedProgramId() {
+        return programId;
+    }
+
+    /** Preserves an unset legacy program when a transfer echoes its primitive display value. */
+    public void applyProgramId(int value) {
+        if (value != 0 || programId != null) programId = value;
+    }
+
+    /** Carries the exact stored value into a new occurrence of this booking. */
+    public void copyProgramFrom(Appointment source) {
+        programId = source.storedProgramId();
+    }
+
 }

@@ -312,4 +312,12 @@ public interface DemographicManager {
      */
     public List<DemographicListItemDTO> searchDemographicDTOs(LoggedInInfo loggedInInfo, String searchString,
                                                               int startIndex, int itemsToReturn);
+    /**
+     * Reads the header within an operation that owns its mandatory audit after snapshot completion.
+     * The caller must withhold the result if the audit fails. Ordinary header reads keep their own audit.
+     */
+    default DemographicHeaderDTO getHeaderForAuditedRead(LoggedInInfo actor, int patient) {
+        throw new UnsupportedOperationException("Audited header projection unavailable");
+    }
+
 }

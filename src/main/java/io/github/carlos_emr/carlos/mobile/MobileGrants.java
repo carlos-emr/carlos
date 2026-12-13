@@ -163,8 +163,11 @@ public class MobileGrants {
         if (consent == null || !flow.scopes().equals(consent.getScopes())
                 || !flow.scopes().equals(identity.allowed(actor, flow.scopes()))) throw new MobileError(400, "invalid_grant");
         Instant now = Instant.now();
-        dao.reserve(proof, now.getEpochSecond(), 400, flow.device().login());
         long expiry = Math.min(flow.device().expiry(), now.getEpochSecond() + 900);
+        if (expiry <= now.getEpochSecond() || flow.expiry() <= now.getEpochSecond()) {
+            throw new MobileError(400, "invalid_grant");
+        }
+        dao.reserve(proof, now.getEpochSecond(), 400, flow.device().login());
         var token = new OAuth2AccessToken(OAuth2AccessToken.TokenType.DPOP, MobileProof.random(), now,
                 Instant.ofEpochSecond(expiry), flow.scopes());
         authorizations.save(OAuth2Authorization.from(authorization).accessToken(token).build());
@@ -189,7 +192,8 @@ public class MobileGrants {
         dao.reserve(proof, Instant.now().getEpochSecond(), 401, actor.getLoggedInSecurity().getId());
         if (logout) {
             authorizations.remove(grant);
-            administration.queue(actor.getLoggedInProviderNo(), "logout", grant.getId(), actor.getCurrentFacility().getId());
+            administration.queue(actor.getLoggedInProviderNo(), "logout", grant.getId(),
+                    actor.getCurrentFacility().getId(), actor.getLoggedInSecurity().getId());
             return null;
         }
         return new Access(actor, grant, identity.allowed(actor, grant.getAuthorizedScopes()));

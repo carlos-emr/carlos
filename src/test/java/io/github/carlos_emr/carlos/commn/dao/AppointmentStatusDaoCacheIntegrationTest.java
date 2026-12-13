@@ -428,4 +428,20 @@ class AppointmentStatusDaoCacheIntegrationTest extends CarlosTestBase {
         assertThat(cache).isNotNull();
         return ((Cache<Object, Object>) cache.getNativeCache()).estimatedSize();
     }
+    @Test
+    void snapshotQueriesDoNotPopulateTheSharedCacheAndObserveDeactivation() {
+        AppointmentStatus seeded = persistSeed("Z", "active");
+        transactionTemplate.executeWithoutResult(status -> assertThat(appointmentStatusDao.findSnapshot(false))
+                .extracting(AppointmentStatus::getId).contains(seeded.getId()));
+        assertThat(cacheEntryCount()).isZero();
+        transactionTemplate.executeWithoutResult(status -> appointmentStatusDao.changeStatus(seeded.getId(), 0));
+        transactionTemplate.executeWithoutResult(status -> {
+            assertThat(appointmentStatusDao.findSnapshot(false)).extracting(AppointmentStatus::getId)
+                    .doesNotContain(seeded.getId());
+            assertThat(appointmentStatusDao.findSnapshot(true)).anyMatch(row ->
+                    row.getId().equals(seeded.getId()) && row.getActive() == 0);
+        });
+        assertThat(cacheEntryCount()).isZero();
+    }
+
 }

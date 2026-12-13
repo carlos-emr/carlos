@@ -2783,4 +2783,19 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
                 .containsEntry(12, "Doe").containsEntry(13, "Jane").containsEntry(14, null);
     }
 
+    @Test
+    void auditedProjectionPreservesBothChecksWithoutStartingAHeaderAudit() {
+        when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_demographic", "r", null))
+                .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_demographic", "r", "12"))
+                .thenReturn(false, true);
+        assertThatThrownBy(() -> manager.getHeaderForAuditedRead(mockLoggedInInfo, 12))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        verify(mockDemographicDao, never()).getDemographicHeader(12);
+        var header = new io.github.carlos_emr.carlos.demographic.dto.DemographicHeaderDTO();
+        when(mockDemographicDao.getDemographicHeader(12)).thenReturn(header);
+        assertThat(manager.getHeaderForAuditedRead(mockLoggedInInfo, 12)).isSameAs(header);
+        logActionMock.verifyNoInteractions();
+    }
+
 }

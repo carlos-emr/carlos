@@ -277,9 +277,12 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
     }
 
 
-    /** Minimal schedule fields. Keep nullable mappings intact until the caller excludes non-visits. */
-    record VisitRow(Integer id, String provider, Integer patient, Date date, Date start, Date end,
-                    String status, Integer program, Integer facility, boolean imported) {
+    /**
+     * Raw SQL calendar fields avoid JDBC timezone conversion and TIME wrapping. Resolve eligible
+     * rows only. A native time edit changes an imported exclusive end to the scheduler convention.
+     */
+    record VisitRow(Integer id, String provider, Integer patient, String date, String start, String end,
+                    String status, Integer program, Integer facility, boolean exclusiveEnd) {
         @Override
         public String toString() {
             return "VisitRow[protected]";

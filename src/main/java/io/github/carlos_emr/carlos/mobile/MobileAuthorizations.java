@@ -150,6 +150,7 @@ public class MobileAuthorizations implements OAuth2AuthorizationService {
         if (value.getAccessToken() != null) {
             OAuth2AccessToken token = value.getAccessToken().getToken();
             if (!OAuth2AccessToken.TokenType.DPOP.equals(token.getTokenType()) || token.getExpiresAt() == null
+                    || token.getExpiresAt().getEpochSecond() <= now
                     || token.getExpiresAt().getEpochSecond() > Math.min(now + 900, flow.device().expiry())) {
                 throw new MobileError(400, "invalid_grant");
             }

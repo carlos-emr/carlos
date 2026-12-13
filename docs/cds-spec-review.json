@@ -4348,7 +4348,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": "88e1fe3dbc72d619222d0916372810b6041051bb6937019781f7f1e46f4dbdd7",
     "src/main/java/io/github/carlos_emr/carlos/commn/dto/CdsExportSelectionRowDto.java": "2377a866f37f75dac3d865e7475199353d00c2a5a337a42592d4bfda89c35812",
     "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": "3d748d4d6a40b333662d2651bedaf9b08af782873532b7547d193911ea782837",
-    "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java": "e5c3fc724bfa7642d192ab8f89607f54160000e509bb355edaa04f789fbaa53e",
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java": "9f53da59330b61f1088da07315aa08fa392720e79e21df1fd13e72ccf4533b1c",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Contact.java": "c2fa31242f54c485f00f1ea6767d4cef3048f75889346234e89318bdedacff6b",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java": "182a2e004bc4606df872dd11feb10ea03080d91a8914a9f3d33f57b0583109da",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java": "d5f4136f10342873ab4a36513e67c22d10e2e449d4c4ab68bc2d0fea69bf26d5",

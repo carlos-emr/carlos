@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.conversion;
 
+import io.github.carlos_emr.carlos.webserv.transfer_objects.AppointmentTransfer;
 import java.util.Date;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -144,4 +145,37 @@ class AppointmentConverterUnitTest extends CarlosUnitTestBase {
     void shouldReturnNull_whenTransferObjectIsNull() throws Exception {
         assertThat(new AppointmentConverter().getAsDomainObject(null, null)).isNull();
     }
+    @Test
+    void restAndSoapNotesEditsRetainTheStoredProgram() {
+        var converter = new AppointmentConverter();
+        for (Integer original : new Integer[] {null, 0, 10001}) {
+            Appointment appointment = new Appointment();
+            appointment.setAppointmentDate(java.sql.Date.valueOf("2026-08-20"));
+            appointment.setStartTime(java.sql.Time.valueOf("09:30:00"));
+            appointment.setEndTime(java.sql.Time.valueOf("09:44:00"));
+            appointment.setCreateDateTime(new Date());
+            appointment.setUpdateDateTime(new Date());
+            org.springframework.test.util.ReflectionTestUtils.setField(appointment, "programId", original);
+            var rest = converter.getAsTransferObject(null, appointment);
+            rest.setNotes("REST");
+            converter.applyEditableProperties(rest, appointment);
+            assertThat(appointment.getNotes()).isEqualTo("REST");
+            assertThat(appointment.storedProgramId()).isEqualTo(original);
+            var soap = AppointmentTransfer.toTransfer(appointment, false);
+            soap.setNotes("SOAP");
+            soap.copyTo(appointment);
+            assertThat(appointment.getNotes()).isEqualTo("SOAP");
+            assertThat(appointment.storedProgramId()).isEqualTo(original);
+            var occurrence = new Appointment();
+            occurrence.copyProgramFrom(appointment);
+            assertThat(occurrence.storedProgramId()).isEqualTo(original);
+            soap.setProgramId(123);
+            soap.copyTo(appointment);
+            assertThat(appointment.storedProgramId()).isEqualTo(123);
+            rest.setProgramId(0);
+            converter.applyEditableProperties(rest, appointment);
+            assertThat(appointment.storedProgramId()).isZero();
+        }
+    }
+
 }

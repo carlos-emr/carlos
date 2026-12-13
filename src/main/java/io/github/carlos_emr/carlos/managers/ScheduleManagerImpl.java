@@ -660,7 +660,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
         if (!securityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)) {
             throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
         }
-        return includeInactive ? appointmentStatusDao.findAll() : appointmentStatusDao.findActive();
+        return appointmentStatusDao.findSnapshot(includeInactive);
     }
 
     @Override

@@ -303,7 +303,7 @@ public class RecurringAppointmentService {
     private static Appointment copy(Appointment source) {
         Appointment target = new Appointment();
         applyDetails(target, source, true, true);
-        target.setProgramId(source.getProgramId());
+        target.copyProgramFrom(source);
         target.setCreateDateTime(source.getCreateDateTime());
         target.setCreator(source.getCreator());
         target.setCreatorSecurityId(source.getCreatorSecurityId());

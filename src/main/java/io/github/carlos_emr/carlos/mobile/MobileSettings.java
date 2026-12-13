@@ -16,6 +16,8 @@ import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Properties;
+
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsCalendarZone;
 import java.util.Locale;
 
 /** External addresses come only from the clinic configuration, never from forwarded headers. */
@@ -38,6 +40,10 @@ public class MobileSettings {
     }
 
     record Config(String issuer, String redirect, ZoneId zone, boolean issuance, boolean clinical) {
+        void requireContext(String contextPath) {
+            if (!URI.create(issuer).getPath().equals(contextPath)) throw new MobileError(503, "issuer_context_mismatch");
+        }
+
         String audience() {
             return issuer + "/mobile/v1";
         }
@@ -62,7 +68,9 @@ public class MobileSettings {
         String base = System.getProperty("catalina.base");
         Path directory = base == null ? marker().getParent()
                 : PathValidationUtils.resolveConfiguredDirectory(base, "catalina.base").toPath().resolve("work");
-        return directory.resolve(".carlos-mobile-active-" + MobileProof.digest(properties.getProperty("BASE_DOCUMENT_DIR", "")));
+        // Lexical normalization does not require the document volume to be online.
+        String documents = Path.of(properties.getProperty("BASE_DOCUMENT_DIR", "")).toAbsolutePath().normalize().toString();
+        return directory.resolve(".carlos-mobile-active-" + MobileProof.digest(documents));
     }
 
     void suspend() {
@@ -88,11 +96,24 @@ public class MobileSettings {
             if (issuer.endsWith("/") || zone == null || !ZoneId.getAvailableZoneIds().contains(zone)) {
                 throw new IllegalArgumentException();
             }
-            return new Config(issuer, redirect, ZoneId.of(zone), flag("issuance"), flag("clinical"));
+            ZoneId selected = ZoneId.of(zone);
+            boolean clinical = flag("clinical");
+            if (clinical) requireClinicZone(selected);
+            return new Config(issuer, redirect, selected, flag("issuance"), clinical);
         } catch (IllegalArgumentException e) {
             LogManager.getLogger(MobileSettings.class).error("Check mobile issuer, redirect, zone and switches");
             throw new MobileError(503, "configuration_unavailable");
         }
+    }
+
+    private static void requireClinicZone(ZoneId selected) {
+        try {
+            if (selected.getRules().equals(CdsCalendarZone.requireCurrentCalendarRules().getRules())) return;
+        } catch (io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException invalid) {
+            LogManager.getLogger(MobileSettings.class).error("Unsupported runtime clinic calendar");
+        }
+        LogManager.getLogger(MobileSettings.class).error("Align mobile.zone with the CARLOS runtime calendar");
+        throw new MobileError(503, "clinic_zone_mismatch");
     }
 
     boolean mappingConfigured() {

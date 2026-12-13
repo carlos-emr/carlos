@@ -176,4 +176,14 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         assertThat(disabled.getHeader("Location")).isNull();
     }
 
+    @Test
+    void extractsOnlyTheDatabaseCodeThroughTransactionAndStorageWrappers() {
+        var cause = new java.sql.SQLException("synthetic", "08004", 1040, new IllegalStateException());
+        assertThat(MobileProtocol.databaseErrorCode(new org.springframework.transaction.CannotCreateTransactionException(
+                "synthetic", new IllegalStateException(cause)))).isEqualTo(1040);
+        assertThat(MobileProtocol.databaseErrorCode(new org.springframework.dao.DataAccessResourceFailureException(
+                "synthetic", cause))).isEqualTo(1040);
+        assertThat(MobileProtocol.databaseErrorCode(new IllegalStateException())).isNull();
+    }
+
 }

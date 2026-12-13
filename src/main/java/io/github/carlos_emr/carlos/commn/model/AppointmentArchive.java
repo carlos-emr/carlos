@@ -78,7 +78,7 @@ public class AppointmentArchive extends AbstractModel<Integer> {
     private int demographicNo;
 
     @Column(name = "program_id")
-    private int programId;
+    private Integer programId = 0;
 
     private String notes;
     private String reason;
@@ -161,7 +161,7 @@ public class AppointmentArchive extends AbstractModel<Integer> {
     }
 
     public int getProgramId() {
-        return programId;
+        return programId == null ? 0 : programId;
     }
 
     public void setProgramId(int programId) {
@@ -322,5 +322,10 @@ public class AppointmentArchive extends AbstractModel<Integer> {
         this.bookingSource = bookingSource;
     }
 
+
+    /** Preserve a missing program in history even though the legacy getter displays zero. */
+    public void copyProgramFrom(Appointment source) {
+        programId = source.storedProgramId();
+    }
 
 }

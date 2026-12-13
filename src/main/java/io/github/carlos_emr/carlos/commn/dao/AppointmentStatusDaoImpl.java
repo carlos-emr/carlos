@@ -311,4 +311,11 @@ public class AppointmentStatusDaoImpl extends AbstractDaoImpl<AppointmentStatus>
         }
         return -1;
     }
+    @Override
+    public List<AppointmentStatus> findSnapshot(boolean includeInactive) {
+        String query = includeInactive ? "select a from AppointmentStatus a order by a.id"
+                : "select a from AppointmentStatus a where a.active=1 order by a.id";
+        return copyStatuses(entityManager.createQuery(query, AppointmentStatus.class).getResultList());
+    }
+
 }

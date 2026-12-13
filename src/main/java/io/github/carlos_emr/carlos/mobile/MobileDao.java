@@ -30,7 +30,17 @@ public class MobileDao {
     record Device(String key, int login, String provider, int facility, long expiry, boolean active) {}
     record Flow(String id, Device device, String state, String challenge, Set<String> scopes, long issued,
                 long expiry, boolean approved, boolean exchanged, String codeHash) {}
-    record Event(String id, String actor, String operation, String subject, Integer facility, long time) {}
+    record Event(String id, String actor, String operation, String subject, Integer facility, long time, Integer login) {
+        // lastUpdateUser previously held an untagged provider number. Never attribute an old
+        // or automatic event to a security account solely because its provider was numeric.
+        String updatedBy() {
+            return login == null ? actor : "security:" + login;
+        }
+
+        static Integer initiatingLogin(String value) {
+            return value.startsWith("security:") ? Integer.valueOf(value.substring("security:".length())) : null;
+        }
+    }
     record Listing(String key, String assignment, int login, String provider, int facility, long expires, boolean active,
                    boolean expired, String grant, Long grantExpiry, Long issued, String scopes) {
         String status() {
@@ -214,8 +224,19 @@ public class MobileDao {
     }
 
     int disable(String actor) {
+        return disable(actor, false);
+    }
+
+    // Only startup reconciliation may purge stale assignments on an already inactive client.
+    int invalidateRegistration() {
+        lockClient();
+        return disable("system", true);
+    }
+
+    private int disable(String actor, boolean reconcile) {
         int count = db.update("UPDATE mobile_client SET enabled=0,lastUpdateUser=?,lastUpdateDate=CURRENT_TIMESTAMP"
                 + " WHERE client_id=? AND enabled=1", actor, MobileSettings.CLIENT);
+        if (count == 0 && !reconcile) return 0;
         return count + db.update("DELETE FROM mobile_device WHERE client_id=?", MobileSettings.CLIENT);
     }
 
@@ -223,13 +244,13 @@ public class MobileDao {
         db.update("""
                 INSERT INTO mobile_revocation (event_id,actor,operation,subject_ref,facility_id,occurred_at,lastUpdateUser)
                 VALUES (?,?,?,?,?,?,?)
-                """, event.id(), event.actor(), event.operation(), event.subject(), event.facility(), event.time(), event.actor());
+                """, event.id(), event.actor(), event.operation(), event.subject(), event.facility(), event.time(), event.updatedBy());
     }
 
     List<Event> deliveries() {
         return db.query("SELECT * FROM mobile_revocation ORDER BY occurred_at,event_id LIMIT 50 FOR UPDATE",
                 (r, i) -> new Event(r.getString(1), r.getString(2), r.getString(3), r.getString(4),
-                        r.getObject(5, Integer.class), r.getLong(6)));
+                        r.getObject(5, Integer.class), r.getLong(6), Event.initiatingLogin(r.getString("lastUpdateUser"))));
     }
 
     void delivered(String id) {
@@ -237,13 +258,21 @@ public class MobileDao {
     }
 
     void clean(long now) {
-        // InnoDB range deletes lock the expiry index before the primary row, including
-        // the next live grant. Consent updates take those locks in the opposite order.
-        // Discover candidates without locks and follow issuance order for the deletes.
-        deleteExpired("SELECT jkt FROM mobile_device WHERE expires_at<=? ORDER BY expires_at,jkt LIMIT 500",
-                "DELETE FROM mobile_device WHERE jkt=? AND expires_at<=?", now);
-        deleteExpired("SELECT flow_id FROM mobile_authorization WHERE expires_at<=? ORDER BY expires_at,flow_id LIMIT 5000",
-                "DELETE FROM mobile_authorization WHERE flow_id=? AND expires_at<=?", now);
+        // Serialize both cascades with account withdrawal. Defer a busy registration
+        // until the next tick without delaying consent or the independent proof sweep.
+        if (one("SELECT client_id FROM mobile_client WHERE client_id=? FOR UPDATE SKIP LOCKED",
+                (row, index) -> row.getString(1), MobileSettings.CLIENT) != null) {
+            // InnoDB range deletes lock the expiry index before the primary row, including
+            // the next live grant. Consent updates take those locks in the opposite order.
+            // Discover candidates without locks and follow issuance order for the deletes.
+            deleteExpired("SELECT flow_id FROM mobile_authorization WHERE expires_at<=? ORDER BY expires_at,flow_id LIMIT 5000",
+                    "DELETE FROM mobile_authorization WHERE flow_id=? AND expires_at<=?", now);
+            // Drain children first. A cascading device delete must never bypass the
+            // per-tick authorization budget. Recheck both predicates on deletion.
+            String empty = " AND NOT EXISTS (SELECT 1 FROM mobile_authorization a WHERE a.jkt=mobile_device.jkt)";
+            deleteExpired("SELECT jkt FROM mobile_device WHERE expires_at<=?" + empty + " ORDER BY expires_at,jkt LIMIT 500",
+                    "DELETE FROM mobile_device WHERE jkt=? AND expires_at<=?" + empty, now);
+        }
         deleteExpired("SELECT proof_hash FROM mobile_proof WHERE expires_at<=? ORDER BY expires_at,proof_hash LIMIT 5000",
                 "DELETE FROM mobile_proof WHERE proof_hash=? AND expires_at<=?", now);
     }

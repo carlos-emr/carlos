@@ -18,7 +18,6 @@ import java.time.Year;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -101,21 +100,33 @@ final class MobileVisits {
         return new MobileError(503, "status_mapping_unavailable");
     }
 
-    static LocalDate day(Date value, ZoneId zone) {
-        if (value == null) throw new MobileError(503, "invalid_visit_date");
-        return value instanceof java.sql.Date date ? date.toLocalDate() : value.toInstant().atZone(zone).toLocalDate();
+    private static LocalDate day(String value) {
+        if (value == null || !value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+            throw new MobileError(503, "invalid_visit_date");
+        }
+        try {
+            return LocalDate.parse(value);
+        } catch (DateTimeException invalid) {
+            throw new MobileError(503, "invalid_visit_date");
+        }
     }
 
-    private static LocalTime time(Date value, ZoneId zone) {
-        if (value == null) throw new MobileError(503, "invalid_visit_time");
-        return value instanceof java.sql.Time time ? time.toLocalTime() : value.toInstant().atZone(zone).toLocalTime();
+    private static LocalTime time(String value) {
+        if (value == null || !value.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}([.]0{1,9})?")) {
+            throw new MobileError(503, "invalid_visit_time");
+        }
+        try {
+            return LocalTime.parse(value);
+        } catch (DateTimeException invalid) {
+            throw new MobileError(503, "invalid_visit_time");
+        }
     }
 
     static Visit project(VisitRow appointment, ZoneId zone, String status) {
-        LocalDate day = day(appointment.date(), zone);
-        LocalTime start = time(appointment.start(), zone);
-        LocalTime end = time(appointment.end(), zone);
-        int minutes = CdsAppointmentSourceContract.minutes(start, end, !appointment.imported());
+        LocalDate day = day(appointment.date());
+        LocalTime start = time(appointment.start());
+        LocalTime end = time(appointment.end());
+        int minutes = CdsAppointmentSourceContract.minutes(start, end, !appointment.exclusiveEnd());
         var from = atClinic(day.atTime(start), zone);
         var until = atClinic((end.isBefore(start) ? day.plusDays(1) : day).atTime(end), zone);
         // Use the stored end for gap/fold validation. The native last minute may precede a DST gap.
@@ -138,6 +149,9 @@ final class MobileVisits {
         try {
             if (missing(year)) return null;
             if (!year.matches("[0-9]{4}")) throw new MobileError(503, "invalid_birth_date");
+            if (!missing(month) && !month.matches("[0-9]{1,2}") || !missing(day) && !day.matches("[0-9]{1,2}")) {
+                throw new MobileError(503, "invalid_birth_date");
+            }
             if (missing(month)) return year;
             Year y = Year.parse(year);
             YearMonth ym = y.atMonth(Integer.parseInt(month));
@@ -150,4 +164,11 @@ final class MobileVisits {
     private static boolean missing(String value) {
         return value == null || value.isBlank() || value.matches("0+");
     }
+    /** A historical start and status do not imply that a duration was recorded. */
+    static Visit history(VisitRow appointment, ZoneId zone, String status) {
+        if (appointment.id() == null) throw new MobileError(503, "invalid_appointment");
+        var start = day(appointment.date()).atTime(time(appointment.start()));
+        return new Visit(appointment.id(), appointment.patient(), atClinic(start, zone), 0, status);
+    }
+
 }

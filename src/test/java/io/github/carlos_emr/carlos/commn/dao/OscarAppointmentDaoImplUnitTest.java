@@ -73,7 +73,8 @@ class OscarAppointmentDaoImplUnitTest {
         when(entityManager.createQuery(statement.capture(), eq(VisitRow.class))).thenReturn(history);
         when(history.getResultList()).thenReturn(List.of(slot));
         assertThat(dao.getProviderHistory(101, "999001", 7, day, day, 100, 25)).containsExactly(slot);
-        assertThat(statement.getValue()).contains("a.demographicNo=:patient", "a.providerNo=:provider",
+        assertThat(statement.getValue()).contains("clinician.providerNo", "join Provider clinician",
+                "a.demographicNo=:patient", "a.providerNo=:provider",
                 "p.facilityId=:facility", "p.facilityId is null", "a.startTime desc, a.id desc");
         verify(history).setParameter("patient", 101);
         verify(history).setParameter("provider", "999001");
@@ -86,7 +87,8 @@ class OscarAppointmentDaoImplUnitTest {
         verify(history).setMaxResults(101);
         when(history.getSingleResultOrNull()).thenReturn(slot);
         assertThat(dao.getProviderVisit("999001", 101, 77)).isSameAs(slot);
-        assertThat(statement.getValue()).contains("a.demographicNo=:patient", "a.providerNo=:provider", "a.id=:id");
+        assertThat(statement.getValue()).contains("clinician.providerNo", "join Provider clinician",
+                "a.demographicNo=:patient", "a.providerNo=:provider", "a.id=:id");
     }
 
     @Test

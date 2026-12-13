@@ -1720,15 +1720,15 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
                 .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
         when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_appointment", "r", null))
                 .thenReturn(true);
-        when(mockAppointmentStatusDao.findActive()).thenReturn(java.util.List.of(new AppointmentStatus()));
-        when(mockAppointmentStatusDao.findAll()).thenReturn(java.util.Collections.nCopies(120, new AppointmentStatus()));
+        when(mockAppointmentStatusDao.findSnapshot(false)).thenReturn(java.util.List.of(new AppointmentStatus()));
+        when(mockAppointmentStatusDao.findSnapshot(true)).thenReturn(java.util.Collections.nCopies(120, new AppointmentStatus()));
         assertThat(scheduleManager.getStatusCatalogue(mockLoggedInInfo, false)).hasSize(1);
         assertThat(scheduleManager.getStatusCatalogue(mockLoggedInInfo, true)).hasSize(120);
     }
     @Test
     void shouldKeepUnknownStatusAndDeduplicatePatientChecks_whenReadingAnOwnDay() {
         var day = java.sql.Date.valueOf("2026-08-03");
-        var row = new VisitRow(1, "7217", 100, day, null, null, null, 10, 7, false);
+        var row = new VisitRow(1, "7217", 100, day.toString(), null, null, null, 10, 7, false);
         when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_appointment", "r", null))
                 .thenReturn(true);
         when(mockOscarAppointmentDao.getProviderDay(mockLoggedInInfo.getLoggedInProviderNo(), day, 101))

@@ -19,7 +19,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.net.URI;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -59,9 +58,7 @@ public class MobileProtocol extends OncePerRequestFilter {
         var body = new ByteArrayOutputStream();
         try {
             var config = settings.read();
-            if (!URI.create(config.issuer()).getPath().equals(request.getContextPath())) {
-                throw new MobileError(503, "issuer_context_mismatch");
-            }
+            config.requireContext(request.getContextPath());
             if (!request.isSecure()) throw new MobileError(400, "https_required");
             if (request.getContentLengthLong() > 4096 || request.getHeader("Transfer-Encoding") != null
                     || request.getQueryString() != null && request.getQueryString().length() > 4096) {
@@ -81,10 +78,13 @@ public class MobileProtocol extends OncePerRequestFilter {
             error(body, id, code);
         } catch (Exception e) {
             LogManager.getLogger(MobileProtocol.class).error("Mobile failure {} ({})", id, e.getClass().getName());
-            if (e instanceof DataAccessException storage && storage.getMostSpecificCause() instanceof java.sql.SQLException sql) {
-                LogManager.getLogger(MobileProtocol.class).error("Mobile database failure {} (vendor code {})", id, sql.getErrorCode());
-            }
             boolean unavailable = e instanceof DataAccessException || e instanceof TransactionException;
+            if (unavailable) {
+                var vendorCode = databaseErrorCode(e);
+                if (vendorCode != null) {
+                    LogManager.getLogger(MobileProtocol.class).error("Mobile database failure {} (vendor code {})", id, vendorCode);
+                }
+            }
             response.setStatus(unavailable ? 503 : 500);
             error(body, id, unavailable ? "temporarily_unavailable" : "server_error");
         }
@@ -123,9 +123,14 @@ public class MobileProtocol extends OncePerRequestFilter {
             MobileGrants.checkClient(config, parameters);
             String state = parameters.get("state");
             if (!MobileRedirect.validState(state)) throw new MobileError(400, "invalid_request");
+            // The staff consent page is unavailable during import maintenance. Use
+            // the normal pause path so start still verifies the stored redirect first.
+            var admission = config.issuance() && maintenance.blocksClinicalAccess(req)
+                    ? new MobileSettings.Config(config.issuer(), config.redirect(), config.zone(), false, config.clinical())
+                    : config;
             try {
                 long started = Instant.now().getEpochSecond();
-                String id = grants.start(config, parameters, req.getRemoteAddr());
+                String id = grants.start(admission, parameters, req.getRemoteAddr());
                 String target;
                 try {
                     target = MobileBrowser.stage(req, id, started);
@@ -137,7 +142,7 @@ public class MobileProtocol extends OncePerRequestFilter {
                 res.setHeader("Location", ContainerRequestPath.localPath(req, target));
             } catch (MobileError error) {
                 // Only start() can report a planned pause after confirming the stored callback.
-                boolean paused = !config.issuance() && error.status == 503 && "temporarily_unavailable".equals(error.code);
+                boolean paused = !admission.issuance() && error.status == 503 && "temporarily_unavailable".equals(error.code);
                 if ("invalid_client".equals(error.code) || error.status >= 500 && !paused) throw error;
                 MobileStaff.deny(req, res, config, state, error.status == 401 ? "access_denied" : error.code);
             }
@@ -241,4 +246,13 @@ public class MobileProtocol extends OncePerRequestFilter {
                 "dpop_signing_alg_values_supported", List.of("ES256"),
                 "authorization_response_iss_parameter_supported", true);
     }
+    static Integer databaseErrorCode(Throwable error) {
+        // Inspect wrappers without ever logging SQL, exception messages or connection details.
+        var seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Throwable, Boolean>());
+        for (Throwable cause = error; cause != null && seen.add(cause); cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLException sql) return sql.getErrorCode();
+        }
+        return null;
+    }
+
 }

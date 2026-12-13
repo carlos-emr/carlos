@@ -1405,9 +1405,11 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     }
     @Test
     void shouldProjectNullableFieldsBeforeFiltering_whenReadingOwnDayAndHistory() {
-        var unknown = createAndPersist(today, PROVIDER_NO, 7217, null);
-        var cancelled = createAndPersist(today, PROVIDER_NO, 7217, "CS");
-        var imported = createAndPersist(today, PROVIDER_NO, 7217, "t");
+        createAndPersistProvider(PROVIDER_NO, "Test", "Clinician");
+        int patient = createAndPersistDemographic("Test", "Example", "ON", "").getDemographicNo();
+        var unknown = createAndPersist(today, PROVIDER_NO, patient, null);
+        var cancelled = createAndPersist(today, PROVIDER_NO, patient, "CS");
+        var imported = createAndPersist(today, PROVIDER_NO, patient, "t");
         imported.setImportedStatus("synthetic");
         entityManager.flush();
         entityManager.createNativeQuery("update appointment set program_id=null where appointment_no=?1")
@@ -1421,24 +1423,85 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         var day = oscarAppointmentDao.getProviderDay(PROVIDER_NO, today, 100);
         assertThat(day).anyMatch(row -> row.id().equals(unknown.getId()) && row.status() == null)
                 .anyMatch(row -> row.id().equals(cancelled.getId()) && row.program() == null && "CS".equals(row.status()))
-                .anyMatch(row -> row.id().equals(imported.getId()) && row.imported());
-        var history = oscarAppointmentDao.getProviderHistory(7217, PROVIDER_NO, 7, today, today, 0, 100);
+                .anyMatch(row -> row.id().equals(imported.getId()) && row.exclusiveEnd());
+        var history = oscarAppointmentDao.getProviderHistory(patient, PROVIDER_NO, 7, today, today, 0, 100);
         assertThat(history).anyMatch(row -> row.id().equals(cancelled.getId()) && row.program() == null);
-        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, 7217, cancelled.getId()).program()).isNull();
-        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO_2, 7217, cancelled.getId())).isNull();
+        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, cancelled.getId()).program()).isNull();
+        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO_2, patient, cancelled.getId())).isNull();
     }
 
     @Test
-    void providerDayExcludesDeletedChartsEvenWithoutNameLookup() {
+    void shouldExcludeMissingAndDeletedCharts_withoutNameLookup() {
+        createAndPersistProvider(PROVIDER_NO, "Test", "Clinician");
         var chart = createAndPersistDemographic("Test", "Example", "ON", "");
         var visit = createAndPersist(today, PROVIDER_NO, chart.getDemographicNo(), "t");
+        var missing = createAndPersist(today, PROVIDER_NO, 999999, "t");
+        entityManager.createQuery("update Demographic d set d.patientStatus=null where d.demographicNo=?1")
+                .setParameter(1, chart.getDemographicNo()).executeUpdate();
         assertThat(oscarAppointmentDao.getProviderDay(PROVIDER_NO, today, 100))
-                .anyMatch(row -> row.id().equals(visit.getId()));
+                .anyMatch(row -> row.id().equals(visit.getId()))
+                .noneMatch(row -> row.id().equals(missing.getId()));
         assertThat(entityManager.createQuery("update Demographic d set d.patientStatus='DE' where d.demographicNo=?1")
                 .setParameter(1, chart.getDemographicNo()).executeUpdate()).isOne();
         entityManager.clear();
         assertThat(oscarAppointmentDao.getProviderDay(PROVIDER_NO, today, 100))
                 .noneMatch(row -> row.id().equals(visit.getId()));
+    }
+
+    @Test
+    void shouldKeepWallTimeAndUseInclusiveEnd_afterNativeEdit() {
+        createAndPersistProvider(PROVIDER_NO, "Test", "Clinician");
+        int patient = createAndPersistDemographic("Test", "Example", "ON", "").getDemographicNo();
+        var imported = createAndPersist(today, PROVIDER_NO, patient, "t");
+        int id = imported.getId();
+        entityManager.createNativeQuery("update appointment set imported_status='synthetic',"
+                + " start_time='09:30:00', end_time='09:45:00' where appointment_no=?1")
+                .setParameter(1, id).executeUpdate();
+        entityManager.clear();
+        var original = oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, id);
+        assertThat(original.start()).isEqualTo("09:30:00");
+        assertThat(original.end()).isEqualTo("09:45:00");
+        assertThat(original.exclusiveEnd()).isTrue();
+        var archived = new io.github.carlos_emr.carlos.commn.model.AppointmentArchive();
+        org.springframework.beans.BeanUtils.copyProperties(entityManager.find(Appointment.class, id), archived, "id");
+        archived.setAppointmentNo(id);
+        entityManager.persist(archived);
+        entityManager.flush();
+        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, id).exclusiveEnd()).isTrue();
+        entityManager.createNativeQuery("update appointment set end_time='09:44:00' where appointment_no=?1")
+                .setParameter(1, id).executeUpdate();
+        assertThat(oscarAppointmentDao.getProviderDay(PROVIDER_NO, today, 100))
+                .anyMatch(row -> id == row.id() && !row.exclusiveEnd() && "09:44:00".equals(row.end()));
+        entityManager.createNativeQuery("update appointment set end_time='09:30:00' where appointment_no=?1")
+                .setParameter(1, id).executeUpdate();
+        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, id).exclusiveEnd()).isFalse();
+    }
+
+    @Autowired
+    private AppointmentArchiveDao archiveDao;
+
+    @Test
+    void shouldDistinguishMissingAndZeroPrograms_inSeriesAndArchives() {
+        var first = createAndPersist(today, PROVIDER_NO, 7217, "t");
+        var other = createAndPersist(today, PROVIDER_NO, 7217, "t");
+        other.setCreateDateTime(first.getCreateDateTime());
+        other.setProgramId(0);
+        entityManager.flush();
+        entityManager.createNativeQuery("update appointment set program_id=null where appointment_no=?1")
+                .setParameter(1, first.getId()).executeUpdate();
+        entityManager.clear();
+        for (var row : List.of(first, other)) {
+            var anchor = entityManager.find(Appointment.class, row.getId());
+            assertThat(oscarAppointmentDao.findRecurringSeries(anchor, tomorrow)).containsExactly(anchor);
+            archiveDao.archiveAppointment(anchor);
+            oscarAppointmentDao.archiveAppointment(anchor.getId());
+            entityManager.flush();
+            entityManager.clear();
+            var stored = entityManager.createQuery("select a.programId from AppointmentArchive a where a.appointmentNo=:id",
+                    Integer.class).setParameter("id", row.getId()).getResultList();
+            Integer expected = row == first ? null : 0;
+            assertThat(stored).containsExactly(expected, expected);
+        }
     }
 
 }

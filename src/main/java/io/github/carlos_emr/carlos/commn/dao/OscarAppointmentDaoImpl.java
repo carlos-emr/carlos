@@ -133,7 +133,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         return entityManager.createQuery("SELECT a FROM Appointment a WHERE a.providerNo=:provider "
                 + "AND a.appointmentDate BETWEEN :start AND :end "
                 + "AND a.startTime=:startTime AND a.endTime=:endTime "
-                + "AND a.demographicNo=:demographic AND a.programId=:program "
+                + "AND a.demographicNo=:demographic AND a.programId is not distinct from :program "
                 + "AND COALESCE(a.name,'')=COALESCE(:name,'') "
                 + "AND REPLACE(REPLACE(COALESCE(a.notes,''),:crlf,:lf),:cr,:lf)=COALESCE(:notes,'') "
                 + "AND REPLACE(REPLACE(COALESCE(a.reason,''),:crlf,:lf),:cr,:lf)=COALESCE(:reason,'') "
@@ -143,7 +143,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                 .setParameter("provider", anchor.getProviderNo())
                 .setParameter("start", anchor.getAppointmentDate()).setParameter("end", endDate)
                 .setParameter("startTime", anchor.getStartTime()).setParameter("endTime", anchor.getEndTime())
-                .setParameter("demographic", anchor.getDemographicNo()).setParameter("program", anchor.getProgramId())
+                .setParameter("demographic", anchor.getDemographicNo()).setParameter("program", anchor.storedProgramId())
                 .setParameter("name", anchor.getName()).setParameter("notes", Appointment.normalizeLineEndings(anchor.getNotes()))
                 .setParameter("reason", Appointment.normalizeLineEndings(anchor.getReason())).setParameter("creator", anchor.getCreator())
                 .setParameter("crlf", "\r\n").setParameter("lf", "\n").setParameter("cr", "\r")
@@ -262,8 +262,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         Appointment appointment = this.find(appointmentNo);
         if (appointment != null) {
             AppointmentArchive apptArchive = new AppointmentArchive();
-            String[] ignores = {"id"};
-            BeanUtils.copyProperties(appointment, apptArchive, ignores);
+            BeanUtils.copyProperties(appointment, apptArchive, "id", "programId");
+            apptArchive.copyProgramFrom(appointment);
             apptArchive.setAppointmentNo(appointment.getId());
             entityManager.persist(apptArchive);
         }
@@ -1145,11 +1145,18 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
 
 
     // Keep SQL NULL distinct from the legacy getter’s zero for unresolved programs.
-    // Project the import marker without returning the imported free text.
+    // The scheduler archives the prior clock values before a native edit. A status-only edit
+    // preserves the original convention. Do not return the imported free text or archive fields.
     private static final String VISIT = """
-            select a.id, a.providerNo, a.demographicNo, a.appointmentDate, a.startTime, a.endTime,
-                   a.status, a.programId, p.facilityId, case when a.importedStatus is null then false else true end
-            from Appointment a left join Program p on p.id=a.programId
+            select a.id, clinician.providerNo, a.demographicNo, cast(a.appointmentDate as string),
+                   cast(a.startTime as string), cast(a.endTime as string),
+                   a.status, a.programId, p.facilityId,
+                   case when a.importedStatus is null then false
+                        when exists (select prior.id from AppointmentArchive prior where prior.appointmentNo=a.id
+                             and (prior.startTime<>a.startTime or prior.endTime<>a.endTime)) then false
+                        else true end
+            from Appointment a join Provider clinician on clinician.providerNo=a.providerNo
+            left join Program p on p.id=a.programId
             """;
 
     @Override
@@ -1157,8 +1164,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         if (limit < 1) throw new IllegalArgumentException("Invalid day limit");
         return entityManager.createQuery(VISIT + """
                 where a.providerNo=:provider and a.appointmentDate=:day
-                  and not exists (select d.demographicNo from Demographic d
-                                  where d.demographicNo=a.demographicNo and d.patientStatus='DE')
+                  and exists (select d.demographicNo from Demographic d where d.demographicNo=a.demographicNo
+                              and (d.patientStatus is null or d.patientStatus<>'DE'))
                 order by a.startTime, a.id
                 """, VisitRow.class)
                 .setParameter("provider", provider).setParameter("day", day)

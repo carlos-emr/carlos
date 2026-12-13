@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.login.gate;
 
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -117,8 +118,8 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
         }
 
         String providerNo = String.valueOf(session.getAttribute("user"));
-        String facilityIdString = request.getParameter(Login2Action.SELECTED_FACILITY_ID);
-        if (facilityIdString == null || !facilityIdString.matches("\\d{1,9}")) {
+        Integer parsedId = AsciiStrings.positiveId(request.getParameter(Login2Action.SELECTED_FACILITY_ID));
+        if (parsedId == null) {
             LOGGER.warn("Rejected /select_facility: invalid facility id for provider={}, remote={}",
                     LogSafe.sanitize(providerNo), LogSafe.sanitize(request.getRemoteAddr()));
             return redirectToFacilitySelection(request, response);
@@ -137,7 +138,7 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
             return redirectToFacilitySelection(request, response);
         }
 
-        int facilityId = Integer.parseInt(facilityIdString);
+        int facilityId = parsedId;
         List<Integer> allowedFacilityIds = providerDao.getFacilityIds(providerNo);
         if (allowedFacilityIds == null || !allowedFacilityIds.contains(facilityId)) {
             // provider and remote address use LogSafe.sanitize; facilityId is a parsed int.

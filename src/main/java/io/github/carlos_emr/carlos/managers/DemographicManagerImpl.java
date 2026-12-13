@@ -1682,4 +1682,16 @@ public class DemographicManagerImpl implements DemographicManager {
         return result;
     }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public DemographicHeaderDTO getHeaderForAuditedRead(LoggedInInfo actor, int patient) {
+        if (patient <= 0 || !securityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_demographic", "r", null)
+                || !securityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_demographic", "r", Integer.toString(patient))) {
+            throw new jakarta.ws.rs.ForbiddenException("Demographic access denied");
+        }
+        // The enclosing operation must finish its read before it acquires the audit connection.
+        return demographicDao.getDemographicHeader(patient);
+    }
+
 }

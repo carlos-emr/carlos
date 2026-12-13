@@ -411,4 +411,25 @@ class SelectFacility2ActionUnitTest extends CarlosUnitTestBase {
     private SelectFacility2Action action() {
         return new SelectFacility2Action(providerDao, facilityDao, serviceRequestTokenDao);
     }
+    @Test
+    void acceptsTenDigitFacilityAfterMembershipCheck() throws Exception {
+        int id = 1234567890;
+        Facility facility = new Facility();
+        facility.setId(id);
+        request.addParameter(Login2Action.SELECTED_FACILITY_ID, Integer.toString(id));
+        request.addParameter("nextPage", "provider");
+        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(3, id));
+        when(facilityDao.find(id)).thenReturn(facility);
+        assertThat(action().execute()).isEqualTo("provider");
+        assertThat(request.getSession(false).getAttribute(SessionConstants.CURRENT_FACILITY)).isSameAs(facility);
+    }
+
+    @Test
+    void rejectsOverflowBeforeMembershipLookup() throws Exception {
+        request.addParameter(Login2Action.SELECTED_FACILITY_ID, "2147483648");
+        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/select_facility");
+        verifyNoInteractions(providerDao, facilityDao);
+    }
+
 }

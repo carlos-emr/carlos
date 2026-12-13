@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
@@ -71,7 +72,10 @@ public class MobileStaff extends OncePerRequestFilter {
             }
         } catch (MobileError failure) {
             res.setStatus(failure.status);
-            res.getWriter().write(SafeEncode.forHtmlContent(failure.code));
+            String message = "invalid_assignment".equals(failure.code)
+                    ? "Check the login, provider and active facility membership, then retry enrolment."
+                    : failure.code;
+            res.getWriter().write(SafeEncode.forHtmlContent(message));
         } catch (DuplicateKeyException duplicate) {
             res.setStatus(409);
             res.getWriter().write("Device already enrolled. Revoke the old assignment first.");
@@ -159,6 +163,7 @@ public class MobileStaff extends OncePerRequestFilter {
             String operation = required(req, "operation");
             if ("enrol".equals(operation)) {
                 if (!"verified".equals(req.getParameter("verified"))) throw new MobileError(400, "verify_key");
+                settings.read().requireContext(req.getContextPath());
                 admin.enrol(staff, required(req, "key"), number(req, "login"), required(req, "provider"), number(req, "facility"));
             } else {
                 admin.revoke(staff, operation, "client".equals(operation) ? MobileSettings.CLIENT : required(req, "ref"));
@@ -198,14 +203,8 @@ public class MobileStaff extends OncePerRequestFilter {
     }
 
     static int number(HttpServletRequest req, String name) {
-        String value = required(req, name);
-        if (!value.matches("[0-9]{1,10}")) throw new MobileError(400, "invalid_request");
-        try {
-            int id = Integer.parseInt(value);
-            if (id <= 0) throw new MobileError(400, "invalid_request");
-            return id;
-        } catch (NumberFormatException overflow) {
-            throw new MobileError(400, "invalid_request");
-        }
+        Integer id = AsciiStrings.positiveId(required(req, name));
+        if (id == null) throw new MobileError(400, "invalid_request");
+        return id;
     }
 }

@@ -59,9 +59,10 @@ public class MobileMaintenanceIntegrationTest {
         var props = new Properties();
         props.setProperty("mobile.enabled", "true");
         props.setProperty("mobile.clinical", "true");
+        props.setProperty("mobile.issuance", "true");
         props.setProperty("mobile.issuer", "https://clinic.example");
         props.setProperty("mobile.redirect", "https://app.example/return");
-        props.setProperty("mobile.zone", "America/Toronto");
+        props.setProperty("mobile.zone", java.time.ZoneId.systemDefault().getId());
         var settings = new MobileSettings(props);
         settings.initialized();
         var key = new ECKeyGenerator(Curve.P_256).generate();
@@ -111,6 +112,20 @@ public class MobileMaintenanceIntegrationTest {
         when(hold.isClinicalAccessBlocked()).thenReturn(true);
         try (var beans = mockStatic(SpringUtils.class)) {
             beans.when(() -> SpringUtils.getBean(CdsImportMaintenanceService.class)).thenReturn(hold);
+            String authorize = "/oauth2/authorize";
+            var request = new MockHttpServletRequest("GET", authorize);
+            request.setSecure(true);
+            request.setServletPath(authorize);
+            request.setParameter("client_id", MobileSettings.CLIENT);
+            request.setParameter("redirect_uri", "https://app.example/return");
+            request.setParameter("state", "original-state");
+            var response = new MockHttpServletResponse();
+            filter.doFilter(request, response, (req, res) -> { throw new AssertionError(); });
+            assertThat(response.getStatus()).isEqualTo(303);
+            assertThat(response.getHeader("Location")).isEqualTo("https://app.example/return?error=temporarily_unavailable"
+                    + "&state=original-state&iss=https%3A%2F%2Fclinic.example");
+            assertThat(request.getSession(false)).isNull();
+            assertThat(sql.queryForObject("select count(*) from mobile_authorization", Integer.class)).isOne();
             var read = invoke(filter, key, token, "GET", "/mobile/v1/schedule");
             assertThat(read.getStatus()).isEqualTo(503);
             assertThat(read.getHeader("Retry-After")).isEqualTo("60");
