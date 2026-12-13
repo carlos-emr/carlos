@@ -74,7 +74,6 @@ class MasterRecordReadViewEncodingJspUnitTest {
             "demographic.getRosterStatusDisplay(LocaleUtils.resolveBundleLocale(request))",
             "StringUtils.trimToEmpty(demographic.getTitle())",
             "StringUtils.trimToEmpty(demographic.getOfficialLanguage())",
-            "countryCode.getCountryName()",
             "sp_lang",
             "sin",
             "StringUtils.trimToEmpty((String) relHash.get(\"relation\"))",
@@ -89,7 +88,6 @@ class MasterRecordReadViewEncodingJspUnitTest {
             "StringUtils.trimToEmpty(demographic.getChartNo())",
             "OtherIdManager.getDemoOtherId(demographic_no, \"meditech_id\")",
             "StringUtils.trimToEmpty(demoExt.get(\"cytolNum\"))",
-            "alert",
             "archivedDate",
             "archivedProgram",
             "privacyConsent",
@@ -118,6 +116,12 @@ class MasterRecordReadViewEncodingJspUnitTest {
         assertThat(jsp).doesNotContain("<%=" + value + "%>");
         assertThat(occurrences(jsp, "<%= " + value + " %>")).as("printed outside the encode tag")
                 .isEqualTo(occurrences(jsp, "value='<%= " + value + " %>'"));
+    }
+
+    @Test
+    void shouldEncodeSelectedCountryFromTheDirectorySnapshot() throws Exception {
+        assertThat(editView()).contains("${carlos:forHtml(requestScope.selectedCountry.countryName)}")
+                .doesNotContain("ccDAO.getCountryCode(");
     }
 
     @Test

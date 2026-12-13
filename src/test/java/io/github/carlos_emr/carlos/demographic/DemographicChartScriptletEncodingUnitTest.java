@@ -162,14 +162,14 @@ class DemographicChartScriptletEncodingUnitTest {
     }
 
     @Test
-    @DisplayName("should encode the referral doctor values the edit form writes into its script")
-    void shouldEncodeReferralDoctorValues_forJavaScript() throws Exception {
+    @DisplayName("should encode each referral number on its own option and read the selected option")
+    void shouldEncodeReferralDoctorValues_forOptionAttributes() throws Exception {
         String form = Files.readString(EDIT_FORM_CLINICAL_JSP);
 
+        assertThat(Files.readString(Path.of("src/main/webapp/js/demographic/record-actions.js")))
+                .contains("this.form.elements.r_doctor_ohip.value = this.selectedOptions[0]?.dataset.referralNo || ''");
         assertThat(form)
-                .contains("if (refName == \"<%=SafeEncode.forJavaScript("
-                        + "prop.getProperty(\"last_name\")+\",\"+prop.getProperty(\"first_name\"))%>\") {")
-                .contains("refNo = '<%=SafeEncode.forJavaScript(prop.getProperty(\"referral_no\", \"\"))%>';")
+                .contains("data-referral-no=\"<%=SafeEncode.forHtmlAttribute(prop.getProperty(\"referral_no\"))%>\"")
                 .contains("value=\"<%=SafeEncode.forHtmlAttribute("
                         + "prop.getProperty(\"last_name\")+\",\"+prop.getProperty(\"first_name\"))%>\"")
                 .contains("<%=SafeEncode.forHtmlContent("

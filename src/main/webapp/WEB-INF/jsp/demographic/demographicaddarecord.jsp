@@ -48,20 +48,13 @@
 
 <html>
 <head>
+        <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-    <script language="JavaScript">
-        function start() {
-            this.focus();
-            this.resizeTo(1000, 700);
-        }
-        function closeit() {
-            close();
-        }
-    </script>
+    <script src="${pageContext.request.contextPath}/js/demographic/registration-result.js" integrity="sha384-Cz6UaU07ZKUC0vUjIzwoFuTJIvzjaeBZaPgVb4rYmHfxWvqzvOIp3y3FMDMA5NoA"></script>
 </head>
-<body onload="start()" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
+<body data-record-load="start" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
 <div class="container">
     <table border="0" cellspacing="0" cellpadding="0" width="100%">
         <tr bgcolor="#486ebd">
@@ -113,14 +106,17 @@
     %>
 
     <%-- HIN duplicate result --%>
-    <% if (fieldLengthValidationErrors != null && !fieldLengthValidationErrors.isEmpty()) { %>
+    <% if (Boolean.TRUE.equals(request.getAttribute("invalidConsent"))) { %>
+        <p role="alert"><fmt:message key="demographic.consent.invalidChoice"/></p>
+        <button type="button" data-record-click="back"><fmt:message key="global.btnBack"/></button>
+    <% } else if (fieldLengthValidationErrors != null && !fieldLengthValidationErrors.isEmpty()) { %>
     <span style="color:red;">One or more demographic fields exceed the maximum allowed length.</span><br><br>
     <ul>
         <% for (String validationError : fieldLengthValidationErrors) { %>
         <li><carlos:encode value='<%= validationError %>'/></li>
         <% } %>
     </ul>
-    <a href="#" onClick="history.go(-1);return false;"><b>&lt;-
+    <a href="#" data-record-click="back"><b>&lt;-
         <fmt:message key="global.btnBack"/></b></a>
     <% } else if (hinDuplicateDemo != null) { %>
     <span style="color:red;">
@@ -128,7 +124,7 @@
     <fmt:message key="demographic.msgDuplicatedHINDetail"/>
     <a href="DemographicEdit?demographic_no=<carlos:encode value='<%= hinDuplicateDemo.getDemographicNo().toString() %>' context="uriComponent"/>">
         <carlos:encode value='<%= hinDuplicateDemo.getLastName() + ", " + hinDuplicateDemo.getFirstName() %>' context="html"/></a><br><br>
-    <a href="#" onClick="history.go(-1);return false;"><b>&lt;-
+    <a href="#" data-record-click="back"><b>&lt;-
         <fmt:message key="global.btnBack"/></b></a>
     <% } else { %>
 
@@ -136,14 +132,9 @@
     <% if (appointmentReturn) { %>
     <form method="post" name="addappt">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-        <script language="JavaScript">
-            <%-- URL parameters are encoded with forUriComponent(), whose output alphabet
-                 (A-Za-z0-9-._~ and %XX hex sequences) contains no JS-unsafe characters,
-                 making this encoding sufficient for both the URL parameter context and
-                 the containing JS string. See Encode.forUriComponent() JavaDoc. --%>
-            document.addappt.action = "<%= request.getContextPath() %>/appointment/addappointment?user_id=<carlos:encode value='<%= creator != null ? creator : "" %>' context="uriComponent"/>&provider_no=<carlos:encode value='<%= provider_no2 != null ? provider_no2 : "" %>' context="uriComponent"/>&bFirstDisp=<carlos:encode value='<%= bFirstDisp2 != null ? bFirstDisp2 : "" %>' context="uriComponent"/>&appointment_date=<carlos:encode value='<%= appointmentDate != null ? appointmentDate : "" %>' context="uriComponent"/>&year=<carlos:encode value='<%= year2 != null ? year2 : "" %>' context="uriComponent"/>&month=<carlos:encode value='<%= month2 != null ? month2 : "" %>' context="uriComponent"/>&day=<carlos:encode value='<%= day2 != null ? day2 : "" %>' context="uriComponent"/>&start_time=<carlos:encode value='<%= start_time2 != null ? start_time2 : "" %>' context="uriComponent"/>&end_time=<carlos:encode value='<%= end_time2 != null ? end_time2 : "" %>' context="uriComponent"/>&duration=<carlos:encode value='<%= duration2 != null ? duration2 : "" %>' context="uriComponent"/>&name=<carlos:encode value='<%= bufName != null ? bufName : "" %>' context="uriComponent"/>&chart_no=<carlos:encode value='<%= bufChart != null ? bufChart : "" %>' context="uriComponent"/>&demographic_no=<carlos:encode value='<%= dem != null ? dem : "" %>' context="uriComponent"/>&messageID=<carlos:encode value='<%= messageId != null ? messageId : "" %>' context="uriComponent"/>&doctor_no=<carlos:encode value='<%= bufDoctorNo != null ? bufDoctorNo : "" %>' context="uriComponent"/>&notes=<carlos:encode value='<%= notes != null ? notes : "" %>' context="uriComponent"/>&reason=<carlos:encode value='<%= reason != null ? reason : "" %>' context="uriComponent"/>&location=<carlos:encode value='<%= location != null ? location : "" %>' context="uriComponent"/>&resources=<carlos:encode value='<%= resources != null ? resources : "" %>' context="uriComponent"/>&type=<carlos:encode value='<%= type != null ? type : "" %>' context="uriComponent"/>&style=<carlos:encode value='<%= style != null ? style : "" %>' context="uriComponent"/>&billing=<carlos:encode value='<%= billing != null ? billing : "" %>' context="uriComponent"/>&status=<carlos:encode value='<%= status != null ? status : "" %>' context="uriComponent"/>&createdatetime=<carlos:encode value='<%= createdatetime != null ? createdatetime : "" %>' context="uriComponent"/>&creator=<carlos:encode value='<%= creator != null ? creator : "" %>' context="uriComponent"/>&remarks=<carlos:encode value='<%= remarks != null ? remarks : "" %>' context="uriComponent"/>";
-            document.addappt.submit();
-        </script>
+        <script src="${pageContext.request.contextPath}/js/demographic/schedule-appointment.js" integrity="sha384-0KisiEAnWEOw85KPScklGDxus1/IMRaLFJcoaUC/jHF5sQqcdrWj3qMZEPFr8dFz"
+                data-context-path="${pageContext.request.contextPath}"
+                data-appointment-url="${pageContext.request.contextPath}/appointment/addappointment?user_id=<carlos:encode value='<%= creator != null ? creator : "" %>' context="uriComponent"/>&provider_no=<carlos:encode value='<%= provider_no2 != null ? provider_no2 : "" %>' context="uriComponent"/>&bFirstDisp=<carlos:encode value='<%= bFirstDisp2 != null ? bFirstDisp2 : "" %>' context="uriComponent"/>&appointment_date=<carlos:encode value='<%= appointmentDate != null ? appointmentDate : "" %>' context="uriComponent"/>&year=<carlos:encode value='<%= year2 != null ? year2 : "" %>' context="uriComponent"/>&month=<carlos:encode value='<%= month2 != null ? month2 : "" %>' context="uriComponent"/>&day=<carlos:encode value='<%= day2 != null ? day2 : "" %>' context="uriComponent"/>&start_time=<carlos:encode value='<%= start_time2 != null ? start_time2 : "" %>' context="uriComponent"/>&end_time=<carlos:encode value='<%= end_time2 != null ? end_time2 : "" %>' context="uriComponent"/>&duration=<carlos:encode value='<%= duration2 != null ? duration2 : "" %>' context="uriComponent"/>&name=<carlos:encode value='<%= bufName != null ? bufName : "" %>' context="uriComponent"/>&chart_no=<carlos:encode value='<%= bufChart != null ? bufChart : "" %>' context="uriComponent"/>&demographic_no=<carlos:encode value='<%= dem != null ? dem : "" %>' context="uriComponent"/>&messageID=<carlos:encode value='<%= messageId != null ? messageId : "" %>' context="uriComponent"/>&doctor_no=<carlos:encode value='<%= bufDoctorNo != null ? bufDoctorNo : "" %>' context="uriComponent"/>&notes=<carlos:encode value='<%= notes != null ? notes : "" %>' context="uriComponent"/>&reason=<carlos:encode value='<%= reason != null ? reason : "" %>' context="uriComponent"/>&location=<carlos:encode value='<%= location != null ? location : "" %>' context="uriComponent"/>&resources=<carlos:encode value='<%= resources != null ? resources : "" %>' context="uriComponent"/>&type=<carlos:encode value='<%= type != null ? type : "" %>' context="uriComponent"/>&style=<carlos:encode value='<%= style != null ? style : "" %>' context="uriComponent"/>&billing=<carlos:encode value='<%= billing != null ? billing : "" %>' context="uriComponent"/>&status=<carlos:encode value='<%= status != null ? status : "" %>' context="uriComponent"/>&createdatetime=<carlos:encode value='<%= createdatetime != null ? createdatetime : "" %>' context="uriComponent"/>&creator=<carlos:encode value='<%= creator != null ? creator : "" %>' context="uriComponent"/>&remarks=<carlos:encode value='<%= remarks != null ? remarks : "" %>' context="uriComponent"/>"></script>
     </form>
     <% } %>
 
@@ -159,7 +150,7 @@
             <br/>
             <a href="<%= request.getContextPath() %>/PMmodule/ClientManager?id=<carlos:encode value='<%= dem != null ? dem : "" %>' context="uriComponent"/>">
                 <fmt:message key="demographic.demographicaddarecord.goToCaisiRecord"/></a>
-            (<a href="#" onclick="popup(700,1027,'DemographicEdit?demographic_no=<carlos:encode value='<%= dem != null ? dem : "" %>' context="uriComponent"/>')">New Window</a>)
+            (<a href="#" data-popup="named" data-height="700" data-width="1027" data-popup-url="DemographicEdit?demographic_no=<carlos:encode value='<%= dem != null ? dem : "" %>' context="uriComponent"/>">New Window</a>)
         </caisi:isModuleLoad>
 
     </p>

@@ -7,7 +7,7 @@
  *
  * Step 1: an extra sent with a client-chosen demographicNo is linked to the new patient anyway: the
  * extension row carries the new demographic_no, the client's number gets no row, and the summary
- * endpoint shows the value as the patient's cell phone. Before the fix the row was stored
+ * endpoint shows the value in the patient's cellPhone field. Before the fix the row was stored
  * under the number the client sent (or null), so the patient never showed it.
  * Step 2: an extra sent without a demographicNo is likewise stored under the new patient.
  * Step 3: an extra sent with the id of another patient's existing extension row is created as a new
@@ -39,23 +39,22 @@ async function workflow(s) {
   const patientIds = 'SELECT demographic_no FROM demographic WHERE last_name LIKE ? AND provider_no=?';
   const owners = [likeMarker, s.provider];
   const phoneRows = `key_val='demo_cell' AND value IN (${phones.map(() => '?').join(',')})`;
-  const ownedExtras = `demographic_no IN (${patientIds}) OR
-      ((demographic_no IS NULL OR demographic_no=?) AND ${phoneRows})`;
-  const extraArgs = [...owners, CLIENT_CHOSEN_NO, ...phones];
+  // Phone values can reveal a misplaced extra. Only the marked patients establish ownership.
+  const ownedExtras = `demographic_no IN (${patientIds})`;
   h.assert(s.sql.rows(patientIds, owners).length === 0
     && s.sql.value(`SELECT COUNT(*) FROM demographicExt WHERE ${phoneRows}`, phones) === '0',
-  'The REST fixture marker or telephone numbers already exist');
+    'The REST fixture marker or telephone numbers already exist');
   s.cleanup(() => {
     // Canonical numbers need no repair. Preserve any unexpected audit evidence and report it.
     const archived = s.sql.value(`SELECT COUNT(*) FROM phone_number_original
       WHERE route='rest' AND table_name='demographicExt'
-      AND row_key IN (SELECT CAST(id AS CHAR) FROM demographicExt WHERE ${ownedExtras})`, extraArgs);
-    s.sql.execute(`DELETE FROM demographicExt WHERE ${ownedExtras}`, extraArgs);
+      AND row_key IN (SELECT CAST(id AS CHAR) FROM demographicExt WHERE ${ownedExtras})`, owners);
+    s.sql.execute(`DELETE FROM demographicExt WHERE ${ownedExtras}`, owners);
     s.sql.execute(`DELETE FROM admission WHERE client_id IN (${patientIds})`, owners);
     s.sql.execute('DELETE FROM demographic WHERE last_name LIKE ? AND provider_no=?', owners);
     h.assert(s.sql.rows(patientIds, owners).length === 0, 'Owned REST patients were not removed');
     h.assert(s.sql.value(`SELECT COUNT(*) FROM demographicExt WHERE ${phoneRows}`, phones) === '0',
-      'Owned extension rows were not removed');
+      'A phone extension was left outside the owned patient rows');
     h.assert(archived === '0', 'Canonical fixture phones unexpectedly required repair or normalization');
   });
 
@@ -108,17 +107,19 @@ async function workflow(s) {
   });
 
   await s.step('a client-supplied extension id never re-points another patient\'s extension', async () => {
-    // A victim patient with an extension row the request tries to claim by id. Both carry this run's
-    // marker, so the cleanup above removes them.
+    // This marked patient owns the extension row that the request tries to claim by id.
     const victimName = `${s.marker}-V`;
     s.sql.execute(`INSERT INTO demographic (last_name,first_name,year_of_birth,month_of_birth,date_of_birth,
       sex,patient_status,provider_no,hc_type,province,roster_status,lastUpdateDate)
       VALUES (?,'Victim','1975','05','06','M','AC',?,'ON','ON','NR',NOW())`, [victimName, s.provider]);
-    const victim = s.sql.value('SELECT demographic_no FROM demographic WHERE last_name=?', [victimName]);
+    const victim = s.sql.value('SELECT demographic_no FROM demographic WHERE last_name=? AND provider_no=?',
+      [victimName, s.provider]);
     h.assert(/^[1-9]\d*$/.test(victim), 'The victim patient fixture was not created');
     s.sql.execute(`INSERT INTO demographicExt (demographic_no,provider_no,key_val,value,date_time)
       VALUES (?,?,'demo_cell',?,NOW())`, [Number(victim), s.provider, victimValue]);
-    const victimExt = s.sql.value('SELECT id FROM demographicExt WHERE value=?', [victimValue]);
+    const victimExt = s.sql.value(
+      "SELECT id FROM demographicExt WHERE demographic_no=? AND key_val='demo_cell' AND value=?",
+      [Number(victim), victimValue]);
     h.assert(/^[1-9]\d*$/.test(victimExt), 'The victim extension fixture was not created');
 
     const response = await s.context.request.post(endpoint, {

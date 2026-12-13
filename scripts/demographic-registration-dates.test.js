@@ -27,10 +27,10 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const root = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/demographic');
-const source = fs.readFileSync(path.join(root, 'add.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(root, '../../../js/demographic/registration.js'), 'utf8');
 const dateFields = ['roster_date', 'date_joined', 'end_date', 'hc_renew_date', 'eff_date'];
 function functionSource(name) {
-  const functions = [...source.matchAll(/^            function (\w+)\([^)]*\) \{[\s\S]*?^            \}/gm)];
+  const functions = [...source.matchAll(/^function (\w+)\([^)]*\) \{[\s\S]*?^\}/gm)];
   const match = functions.find(candidate => candidate[1] === name);
   assert.ok(match, `Missing production function ${name}`);
   return match[0];
@@ -103,6 +103,7 @@ test('submission synchronizes current date values before validating or checking 
   // A stale previous selection must not survive a cleared visible field.
   fields.end_date.value = '';
   for (const suffix of ['_year', '_month', '_date']) fields['end_date' + suffix].value = 'stale';
+  fields.reportValidity = () => true;
   fields.roster_status = { value: 'RO' };
   fields.roster_enrolled_to = { value: '999998' };
   Object.assign(context, {
@@ -115,8 +116,87 @@ test('submission synchronizes current date values before validating or checking 
     alert: message => assert.fail(`Unexpected validation alert: ${message}`),
     i18n: { msgEnrolledToRequired: 'Provider required', msgRosterDateRequired: 'Date required' },
   });
-  // The only JSP directives in aSubmit conditionally enable postal validation;
-  // keep that validation branch, as on the tested Ontario installation.
-  vm.runInContext(functionSource('aSubmit').replace(/<%[\s\S]*?%>/g, ''), context);
+  context.registrationData = { validatePostal: 'true' };
+  vm.runInContext(functionSource('aSubmit'), context);
   assert.equal(context.aSubmit(), true);
+});
+
+function registration() {
+  const { fields, context } = harness([], ['aSubmit', 'checkName', 'ignoreDuplicates', 'isPostalCode', 'isCanadian']);
+  vm.runInContext(fs.readFileSync(path.join(root, '../../../js/demographic/record-inputs.js'), 'utf8'), context);
+  const counts = { sent: 0, prompts: 0, focused: 0, alerts: [] };
+  fields.last_name = { value: " O'Neil ", focus() { counts.focused++; } };
+  fields.first_name = { value: ' Zoë ' };
+  fields.province = { value: 'CA-ON' };
+  fields.postal = { value: ' K1A 0B1 ', focus() { counts.focused++; } };
+  fields.eform_iframe = { contentWindow: { document: { forms: [{ submit() { counts.sent++; } }] } } };
+  fields.reportValidity = () => true;
+  Object.assign(context, {
+    registrationData: { contextPath: '/carlos', validatePostal: 'true', msgNameRequired: 'Name required',
+      msgDuplicateUnavailable: 'Retry the duplicate check' },
+    i18n: { msgInvalidPostalCode: 'Postal code invalid', confirmDuplicatePatient: 'Duplicate' },
+    parseHINforVC() {}, syncInputDobParts() {}, syncDateFields() {},
+    checkFormTypeIn() { return context.checkName(); },
+    confirm() { counts.prompts++; return false; },
+    alert(text) { counts.alerts.push(text); },
+    showAlert(text) { counts.alerts.push(text); },
+    jQuery: { ajax(request) {
+      assert.equal(request.data.firstName, 'Zoë');
+      assert.equal(request.data.lastName, "O'Neil");
+      assert.equal(request.data.method, 'checkForDuplicates');
+      return { status: 200, responseJSON: { hasDuplicates: false } };
+    } },
+  });
+  return { fields, context, counts };
+}
+
+test('a valid registration submits intake once and preserves the entered name and postal spacing', () => {
+  const { fields, context, counts } = registration();
+  assert.equal(context.aSubmit(), true);
+  assert.equal(counts.sent, 1);
+  assert.equal(fields.last_name.value, " O'Neil ");
+  assert.equal(fields.postal.value, ' K1A 0B1 ');
+  assert.equal(counts.prompts, 0);
+});
+
+test('invalid names or postal codes focus the field and do not send the intake', () => {
+  const { fields, context, counts } = registration();
+  fields.last_name.value = '   ';
+  assert.equal(context.aSubmit(), false);
+  fields.last_name.value = "O'Neil";
+  fields.postal.value = 'sK1A0B1';
+  assert.equal(context.aSubmit(), false);
+  assert.deepEqual(counts.alerts, ['Name required', 'Postal code invalid']);
+  assert.equal(counts.focused, 2);
+  assert.equal(counts.sent, 0);
+});
+
+test('rejected or malformed duplicate checks keep both forms unsent and allow a retry', () => {
+  const { context, counts } = registration();
+  for (const response of [{ status: 503 }, { status: 200 }, { status: 200, responseJSON: { hasDuplicates: 'false' } }]) {
+    context.jQuery.ajax = () => response;
+    assert.equal(context.aSubmit(), false);
+    assert.equal(counts.alerts.at(-1), 'Retry the duplicate check');
+  }
+  assert.equal(counts.alerts.length, 3);
+  context.jQuery.ajax = () => ({ status: 200, responseJSON: { hasDuplicates: true } });
+  assert.equal(context.aSubmit(), false);
+  assert.equal(counts.prompts, 1);
+  assert.equal(counts.sent, 0);
+  context.confirm = () => true;
+  assert.equal(context.aSubmit(), true);
+  assert.equal(counts.sent, 1);
+});
+
+test('both date-of-birth pathways accept today and leap days and reject future and impossible dates', () => {
+  const { context } = registration();
+  const inputs = vm.runInContext('recordInputs', context);
+  const today = new Date(2024, 1, 29, 12);
+  for (const earliest of [1800, 1900]) {
+    assert.equal(inputs.birthDateAllowed('2024', '02', '29', earliest, today), true);
+    assert.equal(inputs.birthDateAllowed('2023', '02', '29', earliest, today), false);
+    assert.equal(inputs.birthDateAllowed('2024', '03', '01', earliest, today), false);
+    assert.equal(inputs.birthDateAllowed('2024', '00', '11', earliest, today), false);
+  }
+  assert.equal(inputs.foldName('ÉÇ œ Æ'), 'ecoeae');
 });

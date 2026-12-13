@@ -92,8 +92,8 @@ async function checkViewport(browser, config, viewport) {
     await masterPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     h.assert(requests === 0, 'Hovering or focusing eligibility must not request Teleplan');
 
-    const chartLink = masterRecordLink(masterPage, 'popupEChart').first();
-    // The Invoice List link is a plain href here (its onclick only reads this.href), outside any .patient-nav.
+    const chartLink = masterRecordLink(masterPage, '/encounter/IncomingEncounter').first();
+    // Check the clickable centre of the invoice link as well as the chart link.
     const invoiceLink = masterPage.locator('a[href*="/billing/CA/BC/reprocessBill"]').first();
     for (const link of [chartLink, invoiceLink]) await assertCenterIsClickable(link);
     const invoice = await ui.clickOpensPopup(masterPage, invoiceLink, {

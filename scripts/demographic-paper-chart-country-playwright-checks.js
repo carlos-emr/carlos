@@ -92,6 +92,20 @@ async function workflow(s) {
     h.assert(await master.locator('#countryOfOrigin').inputValue() === countryId, 'The Edit form lost the country of origin');
   });
 
+  await s.step('a lowercase stored country survives an unrelated chart update', async () => {
+    sql.execute(`UPDATE demographic SET country_of_origin=LOWER(country_of_origin) WHERE demographic_no=${patient}`);
+    await master.reload({ waitUntil: 'load' });
+    await openEdit(master);
+    const submitted = await master.locator('#countryOfOrigin').evaluate(el => new FormData(el.form).get(el.name));
+    h.assert(submitted === countryId, 'The selected country is missing from the submitted form');
+    await update(s);
+    h.assert(sql.value(`SELECT country_of_origin FROM demographic WHERE demographic_no=${patient}`) === countryId,
+      'An unrelated update discarded the country');
+    await expectValue(sql, `SELECT COUNT(*) FROM demographicArchive WHERE demographic_no=${patient}`, '2',
+      'The second update did not archive the patient exactly once more');
+    await openEdit(master);
+  });
+
   await s.step('No clears the date and program, stores NO, and Not Set takes the country away from the read view', async () => {
     await master.locator('#paper_chart_archived').selectOption('NO');
     h.assert(await master.locator('#paper_chart_archived_date').inputValue() === ''
@@ -106,8 +120,8 @@ async function workflow(s) {
     h.assert(values[0] === 'No' && values[1] === '' && values[2] === '', `The read view's paper chart section shows ${JSON.stringify(values)}`);
     const text = (await master.locator('body').innerText()).replace(/\s+/g, ' ');
     h.assert(!text.includes(countryName), 'The read view still shows the cleared country of origin');
-    await expectValue(sql, `SELECT COUNT(*) FROM demographicArchive WHERE demographic_no=${patient}`, '2',
-      'The second update did not archive the patient exactly once more');
+    await expectValue(sql, `SELECT COUNT(*) FROM demographicArchive WHERE demographic_no=${patient}`, '3',
+      'The third update did not archive the patient exactly once more');
   });
 }
 

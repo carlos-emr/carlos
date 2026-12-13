@@ -32,8 +32,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.Teleplan;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.CarlosProperties;
@@ -41,7 +39,7 @@ import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.HtmlTeleplanHelper;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
-import io.github.carlos_emr.carlos.billings.ca.bc.MSP.ExtractBean;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
 
 import java.text.Format;
 import java.text.SimpleDateFormat;
@@ -53,25 +51,31 @@ import java.util.Date;
 public class WCBTeleplanSubmission {
     private static Logger log = MiscUtils.getLogger();
 
-    private DemographicManager demographicManager = null;
+    private final Demographic worker;
+    private final String registration;
 
-    //Misc misc = new Misc();
+    /** Use one validated chart and P102 for the report and all four claim records. */
+    public WCBTeleplanSubmission(Demographic worker, String registration) {
+        this.worker = worker;
+        this.registration = registration;
+    }
+
     public String getHtmlLine(WCB wcb, Billingmaster bm) {
-        return getHtmlLine("" + bm.getBillingmasterNo(), "" + bm.getBillingNo(), wcb.getW_lname() + "," + wcb.getW_fname(), wcb.getW_phn(), dateFormat(wcb.getW_servicedate()), bm.getBillingCode(), bm.getBillAmount(), bm.getDxCode1(), "", "");
-
-
+        return getHtmlLine(String.valueOf(bm.getBillingmasterNo()), String.valueOf(bm.getBillingNo()),
+                worker.getLastName() + "," + worker.getFirstName(), registration, bm.getServiceDate(),
+                bm.getBillingCode(), bm.getBillAmount(), bm.getDxCode1(), "", "");
     }
 
     /**
      * Builds one encoded WCB claim row for the Teleplan submission report; delegates to
-     * {@link HtmlTeleplanHelper#htmlLine} so worker name, PHN and codes are HTML-encoded.
+     * {@link HtmlTeleplanHelper#wcbHtmlLine} so worker name, PHN and codes are HTML-encoded.
      */
     public String getHtmlLine(String billingMasterNo, String invNo, String demoName, String phn, String serviceDate, String billingCode, String billAmount, String dx1, String dx2, String dx3) {
-        return HtmlTeleplanHelper.htmlLine(billingMasterNo, invNo, demoName, phn, dateFormat(serviceDate), billingCode, billAmount, dx1, dx2, dx3);
+        return HtmlTeleplanHelper.wcbHtmlLine(billingMasterNo, invNo, demoName, phn, dateFormat(serviceDate), billingCode, billAmount, dx1, dx2, dx3);
     }
 
 
-    public boolean isFormNeeded(Billingmaster bm) {
+    public static boolean isFormNeeded(Billingmaster bm) {
         return WCBCodes.getInstance().isFormNeeded(bm.getBillingCode());
     }
 
@@ -117,48 +121,48 @@ public class WCBTeleplanSubmission {
         }
 
 
-        return HtmlTeleplanHelper.adjustBillErrorRow("" + bm.getBillingmasterNo(), m.toString());
+        return HtmlTeleplanHelper.wcbCorrectionErrorRow("" + bm.getBillingmasterNo(), m.toString());
     }
 
 
-    public String Line1(LoggedInInfo loggedInInfo, String dsn, Billingmaster bm, WCB wcb) {
-        return this.Claim1(loggedInInfo, dsn, bm, wcb);
+    public String Line1(String dsn, Billingmaster bm, WCB wcb) {
+        return this.Claim1(dsn, bm, wcb);
     }
 
     public String Line2(String dsn, Billingmaster bm, WCB wcb) {
         return this.Note1(dsn, bm, wcb);
     }
 
-    public String Line3(LoggedInInfo loggedInInfo, String dsn, Billingmaster bm, WCB wcb) {
-        return this.Claim2(loggedInInfo, dsn, bm, wcb);
+    public String Line3(String dsn, Billingmaster bm, WCB wcb) {
+        return this.Claim2(dsn, bm, wcb);
     }
 
     public String Line4(String dsn, Billingmaster bm, WCB wcb) {
         return this.Note2(dsn, bm, wcb);
     }
 
-    public String Line5(LoggedInInfo loggedInInfo, String dsn, Billingmaster bm, WCB wcb) {
-        return this.Claim3(loggedInInfo, dsn, bm, wcb);
+    public String Line5(String dsn, Billingmaster bm, WCB wcb) {
+        return this.Claim3(dsn, bm, wcb);
     }
 
     public String Line6(String dsn, Billingmaster bm, WCB wcb) {
         return this.Note3(dsn, bm, wcb);
     }
 
-    public String Line7(LoggedInInfo loggedInInfo, String dsn, Billingmaster bm, WCB wcb) {
-        return this.Claim4(loggedInInfo, dsn, bm, wcb);
+    public String Line7(String dsn, Billingmaster bm, WCB wcb) {
+        return this.Claim4(dsn, bm, wcb);
     }
 
     public String Line8(String dsn, Billingmaster bm, WCB wcb) {
         return this.Note4(dsn, bm, wcb);
     }
 
-    public String Line9(LoggedInInfo loggedInInfo, String dsn, Billingmaster bm, WCB wcb) {
-        return this.Claim5(loggedInInfo, dsn, bm, wcb);
+    public String Line9(String dsn, Billingmaster bm, WCB wcb) {
+        return this.Claim5(dsn, bm, wcb);
     }
 
-    private String Claim1(LoggedInInfo loggedInInfo, String logNo, Billingmaster bm, WCB wcb) {
-        return this.Claim(loggedInInfo, logNo, bm.getBillAmount(), bm.getBillingCode(), TeleplanFileWriter.roundUp(bm.getBillingUnit()), "N", bm, wcb);
+    private String Claim1(String logNo, Billingmaster bm, WCB wcb) {
+        return this.Claim(logNo, bm.getBillAmount(), bm.getBillingCode(), TeleplanFileWriter.roundUp(bm.getBillingUnit()), "N", bm, wcb);
     }
 
 
@@ -209,8 +213,8 @@ public class WCBTeleplanSubmission {
                         + ((wcb.getW_reporttype().compareTo("F") == 0) ? Misc.backwardSpace("Y", 2) : Misc.forwardSpace("Y", 2)) + Misc.space(70)), bm, wcb);
     }
 
-    private String Claim2(LoggedInInfo loggedInInfo, String logNo, Billingmaster bm, WCB wcb) {
-        return this.Claim(loggedInInfo, logNo, "0", "19333", "N", bm, wcb);
+    private String Claim2(String logNo, Billingmaster bm, WCB wcb) {
+        return this.Claim(logNo, "0", "19333", "N", bm, wcb);
     }
 
     private String Note2(String logNo, Billingmaster bm, WCB wcb) {
@@ -218,16 +222,16 @@ public class WCBTeleplanSubmission {
                 Misc.backwardSpace(((wcb.getW_problem().compareTo("") == 0) ? "Intentionally left blank" : wcb.getW_problem()), 160), Misc.backwardSpace(wcb.getW_capreason(), 240), bm, wcb);
     }
 
-    private String Claim3(LoggedInInfo loggedInInfo, String logNo, Billingmaster bm, WCB wcb) {
-        return this.Claim(loggedInInfo, logNo, "0", "19334", "N", bm, wcb);
+    private String Claim3(String logNo, Billingmaster bm, WCB wcb) {
+        return this.Claim(logNo, "0", "19334", "N", bm, wcb);
     }
 
     private String Note3(String logNo, Billingmaster bm, WCB wcb) {
         return this.Note(logNo, Misc.backwardSpace(wcb.getW_clinicinfo(), 400), bm, wcb);
     }
 
-    private String Claim4(LoggedInInfo loggedInInfo, String logNo, Billingmaster bm, WCB wcb) {
-        return this.Claim(loggedInInfo, logNo, "0", "19335", "N", bm, wcb);
+    private String Claim4(String logNo, Billingmaster bm, WCB wcb) {
+        return this.Claim(logNo, "0", "19335", "N", bm, wcb);
     }
 
     private String Note4(String logNo, Billingmaster bm, WCB wcb) {
@@ -235,8 +239,8 @@ public class WCBTeleplanSubmission {
         return this.Note(logNo, Misc.backwardSpace(((length >= 400) ? wcb.getW_clinicinfo().substring(400, length) : "Clinical Information Complete"), 400), bm, wcb);
     }
 
-    private String Claim5(LoggedInInfo loggedInInfo, String logNo, Billingmaster bm, WCB wcb) {
-        return this.Claim(loggedInInfo, logNo, bm.getBillAmount(), bm.getBillingCode(), TeleplanFileWriter.roundUp(bm.getBillingUnit()), "0", bm, wcb);
+    private String Claim5(String logNo, Billingmaster bm, WCB wcb) {
+        return this.Claim(logNo, bm.getBillAmount(), bm.getBillingCode(), TeleplanFileWriter.roundUp(bm.getBillingUnit()), "0", bm, wcb);
     }
 
     private String Note(String logNo, String a, Billingmaster bm, WCB wcb) {
@@ -244,7 +248,9 @@ public class WCBTeleplanSubmission {
     }
 
     private String Note(String logNo, String a, String b, Billingmaster bm, WCB wcb) {
-        return "N01" + this.ClaimNote1Head(logNo, bm.getPayeeNo(), bm.getPractitionerNo()) + "W" + replaceExtendedAskiiValues(a) + replaceExtendedAskiiValues(b);
+        String note = "N01" + this.ClaimNote1Head(logNo, bm.getPayeeNo(), bm.getPractitionerNo())
+                + "W" + replaceExtendedAskiiValues(a) + replaceExtendedAskiiValues(b);
+        return TeleplanClaimFields.wireRecord(note, 426);
     }
 
 
@@ -258,15 +264,13 @@ public class WCBTeleplanSubmission {
     }
 
 
-    private String Claim(LoggedInInfo loggedInInfo, String logNo, String billedAmount, String feeitem, String correspondenceCode, Billingmaster bm, WCB wcb) {
+    private String Claim(String logNo, String billedAmount, String feeitem, String correspondenceCode, Billingmaster bm, WCB wcb) {
         String billingUnit = "1";
-        return Claim(loggedInInfo, logNo, billedAmount, feeitem, billingUnit, correspondenceCode, bm, wcb);
+        return Claim(logNo, billedAmount, feeitem, billingUnit, correspondenceCode, bm, wcb);
     }
 
-    private String Claim(LoggedInInfo loggedInInfo, String logNo, String billedAmount, String feeitem, String billingUnit, String correspondenceCode, Billingmaster bm, WCB wcb) {
+    private String Claim(String logNo, String billedAmount, String feeitem, String billingUnit, String correspondenceCode, Billingmaster bm, WCB wcb) {
         StringBuilder dLine = new StringBuilder();
-
-        Demographic d = demographicManager.getDemographic(loggedInInfo, "" + bm.getDemographicNo());
 
         dLine.append("C02");
         dLine.append(this.ClaimNote1Head(logNo, bm.getPayeeNo(), bm.getPractitionerNo()));
@@ -279,7 +283,7 @@ public class WCBTeleplanSubmission {
         dLine.append(Misc.forwardZero(billingUnit, 3)); // SR#: 7153 v1.9 Section 6.1.1 SEQ P20
         dLine.append(Misc.zero(2 + 2 + 1 + 2)); //clarification
         dLine.append(Misc.forwardZero(feeitem, 5));
-        dLine.append(ExtractBean.wireClaimAmount(billedAmount));
+        dLine.append(TeleplanClaimFields.wireClaimAmount(billedAmount));
         dLine.append(Misc.zero(1));
         dLine.append(dateFormat(bm.getServiceDate()));
         dLine.append(Misc.zero(2));
@@ -306,27 +310,18 @@ public class WCBTeleplanSubmission {
         dLine.append(Misc.zero(8 + 20 + 5 + 5));
         dLine.append(Misc.space(58)); //Part II of Claim 1
         dLine.append("WC");
-        //+ Misc.backwardZero(wcb.getW_phn(), 12)
-        dLine.append(Misc.backwardZero(d.getHin(), 12));
+        dLine.append(registration);
         dLine.append(Misc.forwardZero(bm.getBirthDate(), 8));
-        //+ dateFormat(wcb.getW_dob())
-        //+ Misc.backwardSpace(wcb.getW_fname(), 12)
-        dLine.append(Misc.backwardSpace(d.getFirstName(), 12));
-        dLine.append(Misc.backwardSpace(" ", 1));  // we don't store the middle name,  should i reference it from the WCB form??? or just send it as blank
-        //+ Misc.backwardSpace(wcb.getW_mname(), 1)
-        //+ Misc.backwardSpace(wcb.getW_lname(), 18)
-        dLine.append(Misc.backwardSpace(d.getLastName(), 18));
-
-
-        dLine.append(Misc.backwardSpace(d.getSex(), 1));    //WHAT TO DO ABOUT TRANSGENDERED!!??
-
-        //+ Misc.backwardSpace(wcb.getW_gender(), 1)
+        dLine.append(TeleplanClaimFields.textField(worker.getFirstName(), 12));
+        dLine.append(' '); // Middle initial
+        dLine.append(TeleplanClaimFields.textField(worker.getLastName(), 18));
+        dLine.append(Misc.backwardSpace(worker.getSex(), 1));
         dLine.append(Misc.backwardSpace(dateFormat(wcb.getW_doi()), 25));
         dLine.append(Misc.backwardSpace(Misc.backwardSpace(wcb.getW_bp(), 5) + Misc.backwardSpace(wcb.getW_side(), 2), 25));
         dLine.append(Misc.backwardSpace(wcb.getW_noi(), 25));
         dLine.append(Misc.backwardSpace(wcb.getW_wcbno(), 25));
         dLine.append(Misc.space(6));
-        return dLine.toString();
+        return TeleplanClaimFields.wireRecord(dLine.toString(), 424);
     }
 
     private String ClaimNote1Head(String logNo, String w_payeeno, String w_pracno) {
@@ -335,12 +330,4 @@ public class WCBTeleplanSubmission {
                 + Misc.forwardZero(w_payeeno, 5)
                 + Misc.forwardZero(w_pracno, 5);
     }
-
-
-    public void setDemographicManager(
-            DemographicManager demographicManager) {
-        this.demographicManager = demographicManager;
-    }
-
-
 }

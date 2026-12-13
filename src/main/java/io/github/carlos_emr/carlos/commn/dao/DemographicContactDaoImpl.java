@@ -196,4 +196,26 @@ public class DemographicContactDaoImpl extends AbstractDaoImpl<DemographicContac
         }
         return dContacts;
     }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void updateTeamRole(int id, int patient, String contactId, int type, String role) {
+        var rows = entityManager.createQuery("""
+                select d from DemographicContact d where d.id = :id and d.demographicNo = :patient
+                  and d.contactId = :contactId and d.type = :type and d.category = :category and d.deleted = false
+                """, DemographicContact.class)
+                .setParameter("id", id)
+                .setParameter("patient", patient)
+                .setParameter("contactId", contactId)
+                .setParameter("type", type)
+                .setParameter("category", DemographicContact.CATEGORY_PROFESSIONAL)
+                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+        if (rows.isEmpty()) {
+            throw new org.springframework.dao.OptimisticLockingFailureException("Professional association changed");
+        }
+        DemographicContact current = rows.getFirst();
+        entityManager.refresh(current, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        current.setRole(role);
+    }
 }

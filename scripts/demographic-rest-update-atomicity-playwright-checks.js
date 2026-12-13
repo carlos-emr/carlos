@@ -103,7 +103,7 @@ async function workflow(s) {
   s.sql.execute('INSERT INTO demographiccust (demographic_no,cust3,content) VALUES (?,?,?)',
     [patient, `${s.marker}-alert0`, `${s.marker}-notes0`]);
   s.sql.execute(`INSERT INTO demographicExt (demographic_no,provider_no,key_val,value,date_time)
-    VALUES (?,?,'demo_cell',?,NOW())`, [patient, s.provider, `${s.marker}-cell0`]);
+    VALUES (?,?,'demo_cell',?,NOW())`, [patient, s.provider, '+16135550180']);
   const cell = Number(s.sql.value("SELECT id FROM demographicExt WHERE demographic_no=? AND key_val='demo_cell'", [patient]));
   h.assert(Number.isSafeInteger(cell) && cell > 0, 'The stored extension fixture was not created');
 
@@ -126,7 +126,9 @@ async function workflow(s) {
     updateAudits: audits(UPDATE_AUDIT),
   });
   const update = (firstName, suffix, extras) => ({
-    ...stored, firstName, extras,
+    // This client writes demo_cell through extras only. Reposting the original
+    // summary value after step 1 would explicitly change the number back.
+    ...stored, cellPhone: undefined, firstName, extras,
     alert: `${s.marker}-alert${suffix}`, notes: `${s.marker}-notes${suffix}`,
     waitingListID: list, waitingListNote: `${s.marker}-note${suffix}`,
   });
@@ -136,7 +138,7 @@ async function workflow(s) {
     const auditsBefore = audits(UPDATE_AUDIT);
     const accessBefore = audits(ACCESS_SUCCESS);
     const response = await s.context.request.put(endpoint, {
-      data: update('Updated', 1, [extra('demo_cell', `${s.marker}-cell1`, cell), extra('hPhoneExt', `${s.marker}-ext1`)]),
+      data: update('Updated', 1, [extra('demo_cell', '+16135550181', cell), extra('hPhoneExt', '241')]),
       maxRedirects: 0,
     });
     h.assert(response.status() === 200, `update expected HTTP 200, received ${response.status()}`);
@@ -153,9 +155,9 @@ async function workflow(s) {
       `The custom-field archive is ${JSON.stringify(now.customArchive)}, expected one copy of the previous alert and notes`);
     h.assert(JSON.stringify(now.waitingList) === JSON.stringify([[`${s.marker}-note0`, '1', 'Y'], [`${s.marker}-note1`, '1', 'N']]),
       `The waiting-list entries are ${JSON.stringify(now.waitingList)}, expected the old entry kept as history and one current entry`);
-    h.assert(JSON.stringify(now.extensions) === JSON.stringify([['demo_cell', `${s.marker}-cell1`], ['hPhoneExt', `${s.marker}-ext1`]]),
+    h.assert(JSON.stringify(now.extensions) === JSON.stringify([['demo_cell', '+16135550181'], ['hPhoneExt', '241']]),
       `The extensions are ${JSON.stringify(now.extensions)}, expected the changed cell phone and the new extension`);
-    h.assert(JSON.stringify(now.extensionArchive) === JSON.stringify([['demo_cell', `${s.marker}-cell0`]]),
+    h.assert(JSON.stringify(now.extensionArchive) === JSON.stringify([['demo_cell', '613-555-0180']]),
       `The extension archive is ${JSON.stringify(now.extensionArchive)}, expected one copy of the previous cell phone`);
     h.assert(now.updateAudits === auditsBefore + 1, 'The update wrote no audit row for the signed-in provider');
     h.assert(count('SELECT COUNT(*) FROM log WHERE action=? AND provider_no=? AND data=?',
@@ -190,7 +192,7 @@ async function workflow(s) {
 
   await s.step('an update whose last extension is refused leaves every record as it was', async () => {
     await expectDuplicateKeyConflict('a duplicate-key update',
-      update('Refused', 2, [extra('demo_cell', `${s.marker}-cell2`, cell),
+      update('Refused', 2, [extra('demo_cell', '+16135550182', cell),
         extra('cytolNum', `${s.marker}-dupA`), extra('cytolNum', `${s.marker}-dupB`)]),
       `${s.marker}-dup%`);
   });
@@ -205,7 +207,7 @@ async function workflow(s) {
   await s.step('a stored extension can give up the key a new one takes in the same update', async () => {
     const auditsBefore = audits(UPDATE_AUDIT);
     const response = await s.context.request.put(endpoint, {
-      data: update('Reordered', 4, [extra('cytolNum', `${s.marker}-cell4`, cell), extra('demo_cell', `${s.marker}-new4`)]),
+      data: update('Reordered', 4, [extra('cytolNum', `${s.marker}-cell4`, cell), extra('demo_cell', '+16135550183')]),
       maxRedirects: 0,
     });
     h.assert(response.status() === 200, `an update valid in the order given expected HTTP 200, received ${response.status()}`);
@@ -216,10 +218,10 @@ async function workflow(s) {
       `The patient row is ${JSON.stringify(now.patient)}, expected the new first name`);
     // Ordered by id: the stored row under its new key, step 1's extension, then the new row.
     h.assert(JSON.stringify(now.extensions) === JSON.stringify([['cytolNum', `${s.marker}-cell4`],
-      ['hPhoneExt', `${s.marker}-ext1`], ['demo_cell', `${s.marker}-new4`]]),
+      ['hPhoneExt', '241'], ['demo_cell', '+16135550183']]),
       `The extensions are ${JSON.stringify(now.extensions)}, expected the stored row renamed and a new demo_cell row`);
-    h.assert(JSON.stringify(now.extensionArchive) === JSON.stringify([['demo_cell', `${s.marker}-cell0`],
-      ['demo_cell', `${s.marker}-cell1`]]),
+    h.assert(JSON.stringify(now.extensionArchive) === JSON.stringify([['demo_cell', '613-555-0180'],
+      ['demo_cell', '613-555-0181']]),
       `The extension archive is ${JSON.stringify(now.extensionArchive)}, expected a copy of the stored row before each change`);
     h.assert(now.updateAudits === auditsBefore + 1, 'The update wrote no audit row for the signed-in provider');
   });
