@@ -85,6 +85,29 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
                 .thenReturn(CascadeCheckResult.allowed());
     }
 
+    @Test
+    void shouldCheckTheStoredChartBeforeArchivingAPatientCustomization() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
+                .thenReturn(true);
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        addRequestParameters(Map.of("method", "archiveMod", "flowsheet", "synthetic", "id", "7",
+                "scope", "patient", "demographic", "42"));
+        var row = new FlowSheetCustomization();
+        row.setFlowsheet("synthetic");
+        row.setProviderNo("999998");
+        row.setDemographicNo("42");
+        when(mockFlowSheetCustomizationDao.getFlowSheetCustomization(7)).thenReturn(row);
+        when(mockFlowSheetCustomizationService.checkCanArchive(row, "patient", "999998", "42"))
+                .thenReturn(CascadeCheckResult.allowed());
+        when(mockFlowSheetCustomizationService.getScopeLevelName(row)).thenReturn("patient");
+        var action = new FlowSheetCustom2Action();
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, action::archiveMod);
+        verify(mockFlowSheetCustomizationDao, never()).merge(any());
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
+        assertThat(action.archiveMod()).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockFlowSheetCustomizationDao).merge(row);
+    }
+
     @ParameterizedTest
     @CsvSource({"save,monthrange,invalid range", "update,target,invalid range", "update,target,''", "update,recommendation,''"})
     void shouldRefuseInvalidRule_beforeStoringCustomization(String method, String rule, String value) throws Exception {

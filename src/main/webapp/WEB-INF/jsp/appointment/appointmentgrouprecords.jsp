@@ -92,6 +92,14 @@
     if (request.getParameter("groupappt") != null) {
         boolean bSucc = false;
         if (request.getParameter("groupappt").equals("Add Group Appointment")) {
+            try {
+                io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentGroupAccess.requireSelection(
+                        request, io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
+                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), appointmentDao);
+            } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+                response.sendError(403);
+                return;
+            }
             String[] param = new String[20];
             int rowsAffected = 0, datano = 0;
             StringBuffer strbuf = null;
@@ -207,6 +215,14 @@
             // turned into audit rows only once the whole group action has committed.
             java.util.List<String[]> groupAudit = new java.util.ArrayList<String[]>();
             try {
+            try {
+                io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentGroupAccess.requireSelection(
+                        request, io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
+                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), appointmentDao);
+            } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+                response.sendError(403);
+                return;
+            }
             if (AppointmentEditConflict.staleUnderLock(appointmentDao, request)) {
                 groupTxManager.rollback(groupTx);
                 groupTxEnded = true;
@@ -226,8 +242,8 @@
 
                 if (request.getParameter("groupappt").equals("Group Cancel")) {
                     Appointment appt = appointmentDao.find(Integer.parseInt(request.getParameter("appointment_no" + datano)));
-                    appointmentArchiveDao.archiveAppointment(appt);
                     if (appt != null) {
+                        appointmentArchiveDao.archiveAppointment(appt);
                         appt.setStatus("C");
                         // appointment.lastupdateuser is varchar(6) and holds a provider number everywhere else. The display
                         // name used to go here: a permissive sql_mode cut it to six characters of "Last, First", and a strict

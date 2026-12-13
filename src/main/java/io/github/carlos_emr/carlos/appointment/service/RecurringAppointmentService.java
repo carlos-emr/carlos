@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.sql.Date;
 import java.sql.Time;
@@ -62,7 +63,15 @@ public class RecurringAppointmentService {
         if (!Set.of("Add Group Appointment", "Group Update", "Group Cancel", "Group Delete").contains(operation)) {
             throw new IllegalArgumentException("Choose a recurring appointment action.");
         }
+        boolean deleting = "Group Delete".equals(operation);
+        if (deleting && !security.hasPrivilege(user, "_appointment", "d", null)) {
+            throw new SecurityException("Missing appointment delete privilege");
+        }
+        String right = deleting ? "d" : "w";
         Appointment template = template(values, programId, user.getLoggedInProviderNo());
+        if (operation.equals("Group Update") || operation.equals("Add Group Appointment")) {
+            AppointmentPatientAccess.require(user, security, template.getDemographicNo(), "w");
+        }
         LocalDate start = Date.valueOf(values.get("appointment_date")).toLocalDate();
         LocalDate end;
         try {
@@ -85,6 +94,7 @@ public class RecurringAppointmentService {
         // These fields have no controls in the standard edit form. Absence is
         // not a request to erase existing scheduling/billing metadata.
         if (anchor != null) {
+            AppointmentPatientAccess.require(user, security, anchor.getDemographicNo(), right);
             if (!values.containsKey("style")) template.setStyle(anchor.getStyle());
             if (!values.containsKey("billing")) template.setBilling(anchor.getBilling());
         }
@@ -112,6 +122,10 @@ public class RecurringAppointmentService {
                 : appointments.findRecurringSeries(anchor, Date.valueOf(end));
         if (existing.size() > 366) {
             throw new IllegalArgumentException("This range exceeds 366 appointments. Choose an earlier end date.");
+        }
+        // Check the complete selection before the first archive, write or deletion.
+        for (Appointment occurrence : existing) {
+            AppointmentPatientAccess.require(user, security, occurrence.getDemographicNo(), right);
         }
         Set<LocalDate> existingDates = existing.stream()
                 .map(a -> new Date(a.getAppointmentDate().getTime()).toLocalDate())
