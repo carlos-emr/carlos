@@ -173,6 +173,22 @@ test('the completion JSP encodes each request attribute once in JavaScript conte
   assert.doesNotMatch(jsp, /write2Parent|self\.open\.window|onunload|request\.getAttribute\("diagnosisVT"\)/);
 });
 
+test('the form popup waits for appended scripts before updating and closing once', () => {
+  const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form/formSaveAndExit.jsp'), 'utf8');
+  const script = jsp.match(/<script>([\s\S]+?)<\/script>/)[1]
+    .replace('${carlos:forJavaScript(requestScope.demographicNo)}', '123')
+    .replace('${carlos:forJavaScript(requestScope.diagnosisVT)}', 'See Vascular Tracker Template');
+  const f = fixture();
+  const events = new EventTarget();
+  f.popup.addEventListener = events.addEventListener.bind(events);
+  require('node:vm').runInNewContext(script, {window: f.popup, completeEncounterForm});
+  assert.deepEqual(f.actions, []);
+  events.dispatchEvent(new Event('load'));
+  events.dispatchEvent(new Event('load'));
+  assert.equal(f.editor.value, 'Existing draft\nSee Vascular Tracker Template');
+  assert.deepEqual(f.actions.map(action => action[0]), ['event', 'event', 'refresh', 'refresh', 'close']);
+});
+
 test('Save and Exit refreshes only the owning patient Forms list and never reloads another chart', () => {
   for (const patient of ['123', '456']) {
     const f = fixture({globalId: undefined, query: `?demographic_no=${patient}`, hidden: []});
