@@ -730,6 +730,13 @@ HCV and MCEDT callers enable these diagnostics when their respective
 `hcv.logging.skip` or `mcedt.logging.skip` setting is absent. Transport diagnostics
 leave message and attachment streams for their normal consumers.
 
+## OAuth query encoding
+
+OAuth clients should encode a literal plus sign as `%2B` in query names
+and values. In accordance with RFC 5849 section 3.4.1.3.1, the verifier
+and the live check now interpret an unescaped `+` in a query as a space.
+Clients that already percent-encode literal plus signs need no change.
+
 ## REST appointment update compatibility
 
 Existing schedule integrations can continue updating appointments without sending
@@ -1527,3 +1534,6 @@ OAuth JSON date properties now use declared calendar/clock semantics even on the
 `DrugTransfer` JSON members remain alphabetical on both REST surfaces. `AppointmentExtTo` retains its restored explicit order. Integrations comparing JSON text should follow the [JSON property-order notice](rest-json-order-notice.md).
 
 Demographic name/attribute SOAP searches and REST search pages/totals now respect per-patient read restrictions. Offsets count permitted patients, and blocked raw pages do not terminate an authorized search. Name/attribute request sizes are retained while internal scans use bounded batches.
+
+Measurement write (`POST /ws/services/measurements/{demographicNo}/new`) and correction (`PUT /ws/services/measurements/{demographicNo}`, `POST /ws/services/measurements/{demographicNo}/{measurementId}/correct`) routes enforce strict JSON parsing (rejecting unknown or duplicate fields and trailing tokens) with a 512 KiB request size cap, verify provider identity before patient lookup, retain UTC offsets for repeated autumn DST local times without blocking clinician corrections, and record a distinct retry audit action (`MeasurementManager.addMeasurementUnlessStored.existing`) when a provider replays a dated write. OAuth 1.0a token exchange binds request and access tokens to the authenticated consumer key and reports scope refusals with `insufficient_scope`.
+

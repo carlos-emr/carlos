@@ -76,3 +76,70 @@ test('a header built with a token signs it, and two headers never share a nonce'
   const nonce = (header) => /oauth_nonce="([^"]+)"/.exec(header)[1];
   assert.notEqual(nonce(first), nonce(make()));
 });
+
+test('RFC 5849 query signing treats unescaped plus as space, preserves %2B, signs formParams, and rejects malformed escapes', () => {
+  const baseParams = {
+    oauth_consumer_key: 'key',
+    oauth_nonce: 'nonce123',
+    oauth_signature_method: 'HMAC-SHA1',
+    oauth_timestamp: '1700000000',
+    oauth_version: '1.0',
+  };
+  const withPlus = oauthSignature({
+    method: 'GET',
+    url: 'https://127.0.0.1/carlos/ws/services/demographics?q=a+b',
+    oauthParams: baseParams,
+    consumerSecret: 'secret',
+  });
+  const withPctSpace = oauthSignature({
+    method: 'GET',
+    url: 'https://127.0.0.1/carlos/ws/services/demographics?q=a%20b',
+    oauthParams: baseParams,
+    consumerSecret: 'secret',
+  });
+  const withLiteralPlus = oauthSignature({
+    method: 'GET',
+    url: 'https://127.0.0.1/carlos/ws/services/demographics?q=a%2Bb',
+    oauthParams: baseParams,
+    consumerSecret: 'secret',
+  });
+  assert.equal(withPlus, withPctSpace);
+  assert.notEqual(withPlus, withLiteralPlus);
+
+  const withForm = oauthSignature({
+    method: 'POST',
+    url: 'https://127.0.0.1/carlos/ws/oauth/initiate',
+    oauthParams: baseParams,
+    formParams: [['scope', 'measurement.read measurement.write']],
+    consumerSecret: 'secret',
+  });
+  const withQuery = oauthSignature({
+    method: 'POST',
+    url: 'https://127.0.0.1/carlos/ws/oauth/initiate?scope=measurement.read%20measurement.write',
+    oauthParams: baseParams,
+    consumerSecret: 'secret',
+  });
+  assert.equal(withForm, withQuery);
+
+  const withRawPercent = oauthSignature({
+    method: 'GET',
+    url: 'https://127.0.0.1/carlos/ws/services/demographics?q=%ZZ',
+    oauthParams: baseParams,
+    consumerSecret: 'secret',
+  });
+  const withEncodedPercent = oauthSignature({
+    method: 'GET',
+    url: 'https://127.0.0.1/carlos/ws/services/demographics?q=%25ZZ',
+    oauthParams: baseParams,
+    consumerSecret: 'secret',
+  });
+  assert.equal(withRawPercent, withEncodedPercent);
+
+  assert.throws(() => oauthSignature({
+    method: 'GET',
+    url: 'https://127.0.0.1/carlos/ws/services/demographics?q=%FF',
+    oauthParams: baseParams,
+    consumerSecret: 'secret',
+  }), TypeError);
+});
+

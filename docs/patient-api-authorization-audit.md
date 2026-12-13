@@ -6,7 +6,7 @@ The initial source inventory at 90f57841b59ab3838cc4fe00bd8356ad3bc674f4 found 1
 
 | Family | Disposition |
 | --- | --- |
-| MeasurementService patient measurements | Already enforces scoped measurement read and record restrictions in the base; retain its negative and positive endpoint tests. |
+| MeasurementService patient measurements | Enforce patient-specific `_measurement` read or write privilege and chart access. Creation requires a provider identity. A dated write also requires patient-specific read privilege because the retry may return an existing record. With OAuth scope enforcement enabled, reads require `measurement.read` and creation requires `measurement.write`. |
 | Tickler overdue count, JSON patient filter and legacy patient list filter | Enforce scoped tickler read and chart restrictions before count/list queries. Empty optional filters retain their existing global discovery meaning. |
 | DiseaseRegistryService patient read/add | Enforce scoped registry read/write and chart restrictions before the row query or mutation. Catalogue/quick-list lookup remains global. |
 | RecordUxService record menu and summary definitions | Require chart access and evaluate each optional capability with a readonly patient-specific check, avoiding session-lock side effects from hidden optional capabilities. |
