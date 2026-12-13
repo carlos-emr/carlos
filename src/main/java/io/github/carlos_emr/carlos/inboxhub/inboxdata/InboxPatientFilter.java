@@ -39,11 +39,14 @@ public final class InboxPatientFilter {
     public boolean lab(int id, String type, Integer displayed) {
         if (actor == null || id <= 0 || type == null || type.isBlank()
                 || !security.hasPrivilegeReadOnly(actor, "_lab", "r", null)) return false;
-        boolean matched = displayed != null && displayed != -1;
+        boolean matched = displayed != null && displayed != -1 && !PatientLabRoutingDao.UNMATCHED.equals(displayed);
         if (matched && !readable(displayed)) return false;
         boolean found = !matched;
         for (var link : SpringUtils.getBean(PatientLabRoutingDao.class).findByLabNoAndLabType(id, type)) {
             Integer patient = link.getDemographicNo();
+            // Unlinking retains a routing row with a zero patient. Other linked patients
+            // still need to be checked, even when this row is shown as unmatched.
+            if (PatientLabRoutingDao.UNMATCHED.equals(patient)) continue;
             if (patient == null || !readable(patient)) return false;
             if (patient.equals(displayed)) found = true;
         }

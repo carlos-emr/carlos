@@ -131,6 +131,14 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         assertThat(filter.lab(10, "HL7", null)).isFalse();
         assertThat(filter.lab(11, "HL7", 42)).isTrue();
         assertThat(filter.lab(12, "HL7", 42)).isFalse();
+        var unlinked = mock(io.github.carlos_emr.carlos.commn.model.PatientLabRouting.class);
+        when(unlinked.getDemographicNo()).thenReturn(PatientLabRoutingDao.UNMATCHED);
+        when(links.findByLabNoAndLabType(13, "HL7")).thenReturn(List.of(unlinked));
+        when(links.findByLabNoAndLabType(14, "HL7")).thenReturn(List.of(unlinked, locked));
+        assertThat(filter.lab(13, "HL7", 0)).isTrue();
+        assertThat(filter.lab(13, "HL7", null)).isTrue();
+        assertThat(filter.lab(13, "HL7", 42)).isFalse();
+        assertThat(filter.lab(14, "HL7", 0)).isFalse();
         assertThat(new InboxPatientFilter(security, null).document(40)).isFalse();
     }
 
@@ -248,6 +256,41 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         query.setPatientLastName("");
         query.setPatientHealthNumber("");
         return query;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPreservePaginationOnFullyFilteredDocumentOrLabPage(boolean documentsOnly) {
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        var documents = mock(InboxResultsDao.class);
+        var hidden = report("99", "Patient A", "N");
+        if (documentsOnly) {
+            when(documents.readDocumentResults(anyString(), any(), anyString(), anyString(), anyString(),
+                    anyString(), anyBoolean(), anyInt(), anyInt(), anyBoolean(), any(), any(), any(), any()))
+                    .thenReturn(new io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults(
+                            new ArrayList<>(List.of(hidden)), 0));
+        }
+        springUtilsMock.when(() -> SpringUtils.getBean("inboxResultsDao")).thenReturn(documents);
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        try (var servlet = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class);
+             var labs = mockConstruction(CommonLabResultData.class, (mock, context) -> {
+                 if (!documentsOnly) {
+                     when(mock.populateLabResultsData(any(), anyString(), any(), anyString(), anyString(),
+                             anyString(), anyString(), anyBoolean(), anyInt(), anyInt(), anyBoolean(),
+                             any(), any(), any(), any())).thenReturn(new ArrayList<>(List.of(hidden)));
+                 }
+             })) {
+            servlet.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
+            var query = allTypesQuery("N");
+            query.setDoc(documentsOnly);
+            query.setLab(!documentsOnly);
+            assertThat(new LabDataController().getLabData(null, query)).isEmpty();
+            assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(Boolean.TRUE);
+            assertThat(request.getAttribute("inboxDocumentsIncomplete")).isNull();
+        }
     }
 
     @Test

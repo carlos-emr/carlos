@@ -362,6 +362,7 @@ public class LabDataController {
         InboxResultsDao inboxResultsDao = (InboxResultsDao) SpringUtils.getBean("inboxResultsDao");
         ArrayList<LabResultData> labDocs = new ArrayList<LabResultData>();
 
+        boolean sourcePageOccupied = false;
         var visibility = new InboxPatientFilter(
                 SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), loggedInInfo);
         Boolean all = (!query.getDoc() && !query.getLab() && !query.getHrm());
@@ -370,6 +371,7 @@ public class LabDataController {
         if (query.getDoc() || all) {
             var documents = inboxResultsDao.readDocumentResults(query.getSearchProviderNo(), query.getDemographicNo(), query.getPatientFirstName(),
                 query.getPatientLastName(), query.getPatientHealthNumber(), query.getStatusFilter().getValue(), isPaged, page, pageSize, mixLabsAndDocs, query.getAbnormalBool(), startDate, endDate, acknowledgedSince);
+            sourcePageOccupied = !documents.items().isEmpty();
             for (var row : documents.items()) {
                 var id = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getSegmentID());
                 if (id != null && visibility.document(id)) labDocs.add(row);
@@ -385,6 +387,7 @@ public class LabDataController {
             // made All disagree with New/Acknowledged/Filed, and disagreed with the
             // database counts. Version history belongs in the lab viewer, not in a
             // second lossy filter over one page of an already-filtered result set.
+            sourcePageOccupied |= !labs.isEmpty();
             for (var row : labs) {
                 var id = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getSegmentID());
                 var patient = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getLabPatientId());
@@ -399,6 +402,9 @@ public class LabDataController {
             String searchProvider = query.getProviderSearchFilter().equals(ProviderSearchFilter.ANY_PROVIDER) ? "" : query.getSearchProviderNo();
             labDocs.addAll(hrmResult.populateHRMdocumentsResultsData(loggedInInfo, searchProvider, query.getPatientFirstName(),
                 query.getPatientLastName(), query.getPatientHealthNumber(), query.getDemographicNo(), query.getStatusFilter().getValue(), newest, startDate, isPaged, page, pageSize, acknowledgedSince));
+        }
+        if (sourcePageOccupied && labDocs.isEmpty()) {
+            org.apache.struts2.ServletActionContext.getRequest().setAttribute("inboxPageFiltered", true);
         }
         return labDocs;
     }
