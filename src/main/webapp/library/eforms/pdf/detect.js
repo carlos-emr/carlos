@@ -194,9 +194,10 @@ const OWNER_CUES = [
         'guardian',
         /\b(partners?|spouses?|wives|wife|husbands?|moms?|mums?|dads?|siblings?|brothers?|sisters?|aunts?|uncles?|cousins?|nieces?|nephews?|relatives?|(grand|step)?(parents?|mothers?|fathers?|sons?|daughters?|child|children))\d*\b/,
     ],
+    // Re-tagging lowercases PDF paths, so EmergencyContact1 may become emergencycontact1.
     [
         'guardian',
-        /\b(guardians?|caregivers?|next of kin|(legal )?representatives?|directors?|emergency contact|in case of emergency|substitute decision maker|witness(es)?|support (persons?|people|contacts?)|names? of supports?|personal supports?|pharmac(y|ies)|friends?|family members?)\d*\b/,
+        /\b(guardians?|caregivers?|next ?of ?kin|(legal ?)?representatives?|directors?|emergency ?contact|in ?case ?of ?emergency|substitute ?decision ?maker|witness(es)?|support ?(persons?|people|contacts?)|names? ?of ?supports?|personal ?supports?|pharmac(y|ies)|friends?|family ?members?)\d*\b/,
     ],
     [
         'clinician',

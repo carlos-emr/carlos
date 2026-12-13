@@ -103,6 +103,7 @@ async function checkReviewCases(page) {
         "Wife's DOB",
         "Child's PHN",
         'Child2 DOB',
+        'EmergencyContact1 DOB',
         'Aunt PHN',
         'Patient health card expiry date',
         'Dependent PHN',
