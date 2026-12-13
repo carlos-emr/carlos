@@ -4337,7 +4337,8 @@
     "PR #7199 recognizes a dose after a parenthesized frequency, incomplete limits, 2× daily, explicit bilateral drop counts and follow-up after a stop instruction. These changes affect prescription entry. CDS readers still use the recorded quantity, dose, site and timing fields.",
     "2026-12-12 medication review (#7210) applies the existing concentration and rate reconciliation rule to written denominators such as 250 mg per 5 mL and 25 mcg per hour. A single matching dose unit still needs no reconciliation. RxUtil preserves counted schedules and decimal courses. The parser separates monitoring intervals and digits in measurement names from dose amounts. A closed monitoring note keeps the surrounding course intact. Test strip directions retain the testing frequency. These parsing changes leave the CDS supply and timing mappings unchanged. RxWriteScript2Action clears explicitly emptied refill limits. The source description, standard Strength, wire paths and schema pins are unchanged.",
     "2026-12-13 medication review (#7210) covers dose calculations in RxUtil. The editor separates monitoring schedules from dosing, preserves testing supply instructions and checks written dispensing counts against the complete course. These checks affect suggestions when editing directions. CDS continues to store the recorded quantity, dispensing unit, course and dates independently and retains the source wording.",
-    "2026-12-13 review (#7229) confirms that DemographicService rejects a supplied demographicNo on patient creation before conversion or storage. RxUtil distinguishes monitoring from medication schedules, including conditional doses, indications and use of testing supplies. The CDS patient identity and prescription mappings are unchanged. CDS still uses the recorded directions, quantities and course dates."
+    "2026-12-13 review (#7229) confirms that DemographicService rejects a supplied demographicNo on patient creation before conversion or storage. RxUtil distinguishes monitoring from medication schedules, including conditional doses, indications and use of testing supplies. The CDS patient identity and prescription mappings are unchanged. CDS still uses the recorded directions, quantities and course dates.",
+    "Reviewed #7239 H20. Prescription history suggestions are scoped to the authorized patient and signed-in provider. Shared suggestions use only curated templates. Neither change modifies the CDS medication fields, import/export mappings, or prescription units."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
@@ -4346,7 +4347,7 @@
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": "5327d234bd60118ee9c4fdc5cde1a8ae0a6ff294c530bc7b1015d635855018bf",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNoteExt.java": "fcb75e43347139bf853c54f7e646226c93c20c71e7ebb1006a3fe8b9e7798a5b",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportPreparationDao.java": "ca97ea93aa4b479ae64c473d8f33b71c270b1d09423ab3ca66ca115fa1168d62",
-    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": "88e1fe3dbc72d619222d0916372810b6041051bb6937019781f7f1e46f4dbdd7",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": "cf3cb18859f73242bdb0174b4c8ee0d59ec6d333485376165c0d0669bf2f1fd8",
     "src/main/java/io/github/carlos_emr/carlos/commn/dto/CdsExportSelectionRowDto.java": "2377a866f37f75dac3d865e7475199353d00c2a5a337a42592d4bfda89c35812",
     "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": "3d748d4d6a40b333662d2651bedaf9b08af782873532b7547d193911ea782837",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java": "b9cb65ce78692d09bbe7199c1de8c8c09703796bced85dc3148700ba63bf1440",
@@ -4470,11 +4471,11 @@
     "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java": "387827d927a2daa2d34531984fe4e785e8b7c85bf106144f799148c3e6ec49c7",
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "ec4aa900130416002a6839363aa853bf5ed4cecaf80582acfc2b19131918a788",
     "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": "686e372f6ea9c0a6fb371e49f5359180a26b7b1fc7e0bd726b6a444e1d08b51a",
-    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": "9c9fc5a46189bb2df278a8d5126245ff6a10b31b8152a6391696f10fabba8ff3",
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": "2afa752b991e60be522a55cdcde2562dcf9f458478e924e678fa788f83ccef44",
     "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": "d0d06bc25fa27e7cdf62dee72a38fe2acfefaab558924458ca25ac9fd30a34ea",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "cb0d0a0d50e46c5fdf8f6c1211d6c431b44c47885c3603a2a1654f511d4b8df7",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": "93da5d4db3b582f836ae3cf44e0ec137abd42700ec1a882c50d7dae72f379923",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "6fb114d2ad0722e463d5fe37897988d4f982b1f615c5721cc19d7875047e524b",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": "18dbe99e0f2c58dc921511572aff8ec8a149b421e73e1a590b945265213fdd83",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "7c8dee6042a79a24f1d9f741dd15569c2f6fdc790852c57def03003b14b7e031",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "18b51f8d5979549d64bb99860bb7de63abb38026f94ee0ddd9a753332bbe92c5",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "00880107b469203d9378148eba91673d47f9c0b69744112b89ddd998b653d4bc",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "d2b14d19c3912947a52b06045cbb5a375ff9814f0ec9d5689dd716b764b38022",

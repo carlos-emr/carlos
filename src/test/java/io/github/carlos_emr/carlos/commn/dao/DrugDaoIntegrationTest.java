@@ -222,6 +222,34 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
                 });
     }
 
+    @Test
+    void shouldReturnOnlyDistinctDirectionsForThisPatientAndPrescriber() {
+        for (int index = 0; index < 55; index++) {
+            Drug row = createDrug(DEMO_NO, "Synthetic", "X01", false);
+            row.setSpecial("Take " + index + " with food.");
+            entityManager.persist(row);
+        }
+        Drug duplicate = createDrug(DEMO_NO, "Synthetic", "X01", false);
+        duplicate.setSpecial("Take 54 with food.");
+        entityManager.persist(duplicate);
+        Drug otherPatient = createDrug(DEMO_NO_2, "Synthetic", "X01", false);
+        otherPatient.setSpecial("Other patient");
+        entityManager.persist(otherPatient);
+        Drug otherProvider = createDrug(DEMO_NO, "Synthetic", "X01", false);
+        otherProvider.setProviderNo("998877");
+        otherProvider.setSpecial("Other provider");
+        entityManager.persist(otherProvider);
+        entityManager.flush();
+        var rows = drugDao.findByParameter("BN", "Synthetic", DEMO_NO, PROVIDER_NO);
+        assertThat(rows).hasSize(50);
+        assertThat(rows.stream().map(row -> row[0].toString()).toList())
+                .doesNotHaveDuplicates().doesNotContain("Other patient", "Other provider")
+                .startsWith("Take 54 with food.");
+        assertThat(drugDao.findByParameter("BN", "Missing", DEMO_NO, PROVIDER_NO)).isEmpty();
+        assertThat(drugDao.findByParameter("BN", "Synthetic", DEMO_NO, "")).isEmpty();
+    }
+
+
     private Drug createDrug(int demoNo, String brandName, String atc, boolean archived) {
         Drug drug = new Drug();
         drug.setDemographicId(demoNo);

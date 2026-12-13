@@ -54,6 +54,19 @@ public class CtlSpecialInstructionsDaoIntegrationTest extends CarlosTestBase {
     private CtlSpecialInstructionsDao dao;
 
     @Test
+    void shouldMatchLiteralPunctuationAndReturnDistinctBoundedTemplates() {
+        for (int i = 0; i < 55; i++) {
+            var entry = new CtlSpecialInstructions();
+            entry.setDescription("Take 1/2, 5%_! " + i);
+            dao.persist(entry);
+        }
+        assertThat(dao.findDescriptionsMatching("5%_!")).hasSize(50).doesNotHaveDuplicates();
+        assertThat(dao.findDescriptionsMatching("take 1/2, 5%_! 54")).containsExactly("Take 1/2, 5%_! 54");
+        assertThat(dao.findDescriptionsMatching("%!")).isEmpty();
+        assertThat(dao.findDescriptionsMatching("  ")).isEmpty();
+    }
+
+    @Test
     @Tag("create")
     @DisplayName("should persist entity and assign generated ID")
     void shouldPersistEntity_withGeneratedId() throws Exception {

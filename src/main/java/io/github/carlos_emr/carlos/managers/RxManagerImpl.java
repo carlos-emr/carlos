@@ -752,14 +752,9 @@ public class RxManagerImpl implements RxManager {
             return Collections.emptySet();
         }
 
-        List<String> specialInstructions = this.ctlSpecialInstructionsDao.findDescriptionsMatching(storedInstructQuery);
-        List<String> drugStoredInstructions = this.drugDao.findSpecialInstructionsMatching(storedInstructQuery);
-
-        Set<String> matchingResult = new HashSet<>();
-
-        matchingResult.addAll(specialInstructions);
-        matchingResult.addAll(drugStoredInstructions);
-
+        // This control has no patient context. Only the curated catalogue is appropriate here.
+        Set<String> matchingResult = new LinkedHashSet<>(
+                ctlSpecialInstructionsDao.findDescriptionsMatching(storedInstructQuery.trim()));
         return matchingResult;
     }
 

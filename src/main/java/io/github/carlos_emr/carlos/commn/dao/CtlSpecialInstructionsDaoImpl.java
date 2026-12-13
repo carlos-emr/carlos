@@ -67,12 +67,13 @@ public class CtlSpecialInstructionsDaoImpl extends AbstractDaoImpl<CtlSpecialIns
 	 */
 	@Override
 	public List<String> findDescriptionsMatching(String descQuery) {
-		String query = "SELECT x.description FROM CtlSpecialInstructions x WHERE " +
-				"x.description IS NOT NULL AND x.description LIKE :searchString";
-
-		TypedQuery<String> typedQuery = super.entityManager.createQuery(query, String.class);
-		typedQuery.setParameter("searchString", "%" + descQuery + "%");
-
+        if (descQuery == null || descQuery.isBlank()) return List.of();
+        String query = "SELECT DISTINCT x.description FROM CtlSpecialInstructions x WHERE "
+                + "lower(x.description) LIKE lower(:searchString) ESCAPE '!' ORDER BY x.description";
+        TypedQuery<String> typedQuery = super.entityManager.createQuery(query, String.class);
+        String literal = descQuery.trim().replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        typedQuery.setParameter("searchString", "%" + literal + "%");
+        typedQuery.setMaxResults(50);
 		return typedQuery.getResultList();
 	}
 }
