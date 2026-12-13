@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/gate/BaseProviderEncounterGate2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 66.66666666666667,
+    "instructions": 79.16666666666667,
+    "branches": 50.0,
+    "missedLines": [
+      41,
+      42,
+      46,
+      47
+    ],
+    "missedBranchLines": [
+      40,
+      45
+    ],
+    "executableLines": 12,
+    "sourceBlob": "83d0db3f5206fe0e587233d7d8371e1a6fd2b205"
+  },
+  "evidenceSha256": "6db1e90697c5201f4bbc3469b4543f02edddefe96aea38728629b10a9d2f86a6"
+}

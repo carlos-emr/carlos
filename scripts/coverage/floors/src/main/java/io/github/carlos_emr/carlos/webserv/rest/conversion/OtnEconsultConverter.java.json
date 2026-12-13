@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/OtnEconsultConverter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      98,
+      99
+    ],
+    "missedBranchLines": [
+      84
+    ],
+    "executableLines": 21,
+    "sourceBlob": "7de5c16c28060ef68d0d5ad98d135fdccbeadfb1"
+  },
+  "evidenceSha256": "6db1e90697c5201f4bbc3469b4543f02edddefe96aea38728629b10a9d2f86a6"
+}
