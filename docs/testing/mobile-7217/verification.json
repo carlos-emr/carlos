@@ -1002,5 +1002,184 @@
         "observed": "The BC pilot on b962e4e7346 returned 403 on narrowed grants but had no matching denial records. Before the change, two assertions failed and one Mockito verification reported mismatched audit arguments. After the change, all 12 cases passed. The wider 50-case mobile and account revocation run passed without skips."
       }
     ]
+  },
+  "releaseReview": {
+    "base": "5c90bf5ef34b41d2284f7c769c910694d564ee63",
+    "candidate": "63adb1a65290f92ba96640611a8ab45a7eb32f84",
+    "manifests": "d83d7b807a4288785383bd4eb5a05c0141106659",
+    "fixtureCorrection": "27aa1a0c25a6e5b19edf528502b0ab695bae790d",
+    "sha256": {
+      "carlos-ctl_1.5.1_all.deb": "223f47ac4f033a1a0e7f722752654b95a70478517bba474e708e520cf62b3395",
+      "carlos-emr-drugref_2026.09.0~snapshot33_all.deb": "2c04fd85b0089b9bab53d93a54cfe9941ddbd18bdc7c3c43db63996bbc11e806",
+      "carlos-emr_2026.09.0~snapshot33_amd64.deb": "72492faeecce82b4f2ba769442a5ed14e8ca42aacbf6a5cc9aa54ee7d8fdcdab",
+      "carlos.war": "132a2386b090292b4f3968f05eea9bb3c820f043d7ee7c19d39307ba4f9f9071"
+    },
+    "checks": [
+      {
+        "test": "Maven package, WAR contents and schema contracts",
+        "configuration": "Java 25 with the release merge, mobile and related scheduling, authentication, audit, migration and account lifecycle tests.",
+        "expected": "All selected tests execute. Packaged bytecode and schema contracts match the build.",
+        "observed": "3,767 passed with zero failures, errors or skips. Checked 101 compiled files, seven web files, five resources and 261 packaged libraries."
+      },
+      {
+        "test": "dpkg-buildpackage, dpkg -i, dpkg --audit, carlos-ctl db-validate and db-migrate",
+        "configuration": "Ubuntu 26.04.1 container, installed ON clinic with Tomcat 11, nginx and MariaDB 11.8.6. Local build used the earlier packaging recipe from 5891fb74175 with the specified WAR and updated OSCAR 19 manifests. The new Statistics Canada address archive was unavailable locally. Started the installed launchers directly because systemd was unavailable.",
+        "expected": "Verify the installed program, both importer manifests and all three schema contracts, then repeat the migration.",
+        "observed": "EMR and DrugRef packages installed. The dpkg audit was empty. All 95 selected installed files matched the build, both manifests and all three contracts matched, and Flyway stayed at 1.0.59.78. This does not establish the address data or systemd installation."
+      },
+      {
+        "test": "scripts/ci/run-installed-mobile.py",
+        "configuration": "Synthetic ON packaged service and BC Tomcat with the same WAR, MFA, clinic time in Toronto and a separate booking account. BC also ran with --test-facility-selection.",
+        "expected": "Show only approved visits and chart data. A SOAP booking becomes visible in the expected clinic slot. Verify consent, paging, withdrawal and refusal of the other facility.",
+        "observed": [
+          {
+            "browserVersion": "149.0.7827.55",
+            "checks": {
+              "authorized-clinical-pages": true,
+              "denial-and-issuer": true,
+              "exchange-and-proof": true,
+              "facility-mode": true,
+              "initiating-tab": true,
+              "locked-chromium": true,
+              "logout-and-session": true,
+              "metadata": true,
+              "mfa-and-consent": true,
+              "scope-narrowing": true,
+              "single-use-code": true,
+              "withdrawal": true
+            },
+            "facilityMode": "single",
+            "profile": "ON",
+            "unapprovedSelectionDenied": false
+          },
+          {
+            "browserVersion": "149.0.7827.55",
+            "checks": {
+              "authorized-clinical-pages": true,
+              "denial-and-issuer": true,
+              "exchange-and-proof": true,
+              "facility-mode": true,
+              "initiating-tab": true,
+              "locked-chromium": true,
+              "logout-and-session": true,
+              "metadata": true,
+              "mfa-and-consent": true,
+              "scope-narrowing": true,
+              "single-use-code": true,
+              "withdrawal": true
+            },
+            "facilityMode": "single",
+            "profile": "BC",
+            "unapprovedSelectionDenied": false
+          },
+          {
+            "browserVersion": "149.0.7827.55",
+            "checks": {
+              "authorized-clinical-pages": true,
+              "denial-and-issuer": true,
+              "exchange-and-proof": true,
+              "facility-mode": true,
+              "initiating-tab": true,
+              "locked-chromium": true,
+              "logout-and-session": true,
+              "metadata": true,
+              "mfa-and-consent": true,
+              "scope-narrowing": true,
+              "single-use-code": true,
+              "withdrawal": true
+            },
+            "facilityMode": "multiple",
+            "profile": "BC",
+            "unapprovedSelectionDenied": true
+          }
+        ]
+      },
+      {
+        "test": "Playwright session, link and restart scenarios",
+        "configuration": "Same ON and BC synthetic clinics. Suspend clinical access, disable, start with an invalid zone and re-enable.",
+        "expected": "Reset cancels consent, attempts stay independent, incompatible chart links are withheld and a withdrawn grant cannot return after restart.",
+        "observed": [
+          {
+            "checks": {
+              "approved-facility-selection": true,
+              "forced-reset-cancels-flow": true,
+              "metadata": true,
+              "same-provider-other-login-denied": true,
+              "tabs-resume-initiating-state": true,
+              "unapproved-facility-denied": true,
+              "unassigned-at-login-no-consent": true
+            },
+            "profile": "ON"
+          },
+          {
+            "checks": {
+              "different-key-and-url": true,
+              "exchange-and-proof": true,
+              "expired-attempt": true,
+              "metadata": true,
+              "mfa-and-consent": true,
+              "parallel-consent": true,
+              "single-use-code": true,
+              "stale-pages-and-links": true
+            },
+            "profile": "BC"
+          },
+          {
+            "checks": {
+              "exchange-and-proof": true,
+              "full-disable": true,
+              "invalid-setup": true,
+              "legacy-off": true,
+              "metadata": true,
+              "mfa-and-consent": true,
+              "reactivation": true,
+              "restart-suspended-logout": true,
+              "single-use-code": true
+            },
+            "profile": "BC"
+          }
+        ]
+      },
+      {
+        "test": "Scoped OAuth 1.0a compatibility",
+        "configuration": "Ontario installed clinic with scope enforcement, signed requests and clinical permissions.",
+        "expected": "Match all expected epoch fields and complete the clinical workflows.",
+        "observed": [
+          {
+            "mode": "epoch",
+            "success": true,
+            "checked": [
+              "DemographicTo1.lastUpdateDate",
+              "AllergyTo1.lastUpdateDate",
+              "MeasurementTo1.dateObserved",
+              "MeasurementTo1.createDate",
+              "AllergyResponse AllergyTo1.lastUpdateDate",
+              "AppointmentTo1.createDateTime",
+              "AppointmentTo1.updateDateTime"
+            ]
+          },
+          {
+            "mode": "clinical",
+            "success": true,
+            "checked": [
+              "signed OAuth request-token and access-token flow",
+              "all API workflow(s)"
+            ]
+          }
+        ]
+      },
+      {
+        "test": "TestPrimitiveColumnManifest and OSCAR 19 release tests",
+        "configuration": "Reproduce the shipped-map failure before regeneration. Scan the current ON and BC model and refresh the matching preflight versions.",
+        "expected": "Keep nullable program references distinct from zero and verify the imported schema maps.",
+        "observed": "All seven manifest cases passed. The full OSCAR 19 run executed 330 cases and reported PASS. GitHub Debian Python regressions also passed on 27aa1a0c25a."
+      },
+      {
+        "test": "DemographicMergedDaoIntegrationTest, OscarAppointmentDaoQueryIntegrationTest and RecurringAppointmentServiceIntegrationTest",
+        "configuration": "Fresh ON and BC Flyway schemas on MariaDB 11.8.8 with the preferred name populated in the synthetic fixture.",
+        "expected": "Compare merged IDs and current lookups, test nullable assignments and archives, start and end times, deleted charts, unassigned recurrence and blocked days.",
+        "observed": "All seven selected cases on each schema passed without errors, failures or skips."
+      }
+    ]
   }
 }
