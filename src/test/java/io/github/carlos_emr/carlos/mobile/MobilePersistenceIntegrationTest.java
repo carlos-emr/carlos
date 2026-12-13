@@ -187,7 +187,8 @@ class MobilePersistenceIntegrationTest {
         dao.enrol(new MobileDao.Device(expiredKey, 17, "720001", 3, now, false), 17, now - 600);
         dao.begin(expiredId, key, MobileProof.random(), MobileProof.random(), "profile.read", now - 300);
         dao.reserve(new MobileProof(key, MobileProof.random()), now - 90, 401, 17);
-        dao.reserve(new MobileProof(key, MobileProof.random()), now, 401, 17);
+        var liveProof = new MobileProof(key, MobileProof.random());
+        dao.reserve(liveProof, now, 401, 17);
         var other = new TransactionTemplate(tx.getTransactionManager());
         other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         tx.executeWithoutResult(outer -> {
@@ -200,7 +201,9 @@ class MobilePersistenceIntegrationTest {
         assertThat(dao.flow(activeId)).isNotNull();
         assertThat(dao.flow(expiredId)).isNull();
         assertThat(dao.lockDevice(expiredKey)).isNull();
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM mobile_proof", Integer.class)).isEqualTo(1);
+        assertThat(sql.queryForObject("SELECT proof_hash FROM mobile_proof", String.class)).isEqualTo(liveProof.replayKey());
+        dao.clean(now + 90);
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM mobile_proof", Integer.class)).isZero();
     }
 
     /** Use distinct logins and active grants so a provider-wide delete cannot pass the login test. */
