@@ -4995,6 +4995,7 @@
     {
       "name": "note-browser-controls",
       "script": "scripts/note-browser-controls-playwright-checks.js",
+      "notes": "Requires pdftotext to verify the selected note in the downloaded PDF attachment.",
       "tiers": [
         "core"
       ],
@@ -17422,7 +17423,7 @@
         "RX_RENAME_ACTION"
       ],
       "fixtures": "Owned patient and one custom medication; all clinical rows removed and verified.",
-      "notes": "Edit a staged custom medication name using the actual keyup handler; save once and require exact quoted name on the stored drug and profile."
+      "notes": "Commit a staged custom medication name on blur, save once and verify the exact quoted name on the stored drug and reopened patient profile."
     },
     {
       "name": "rx-product-name-change-confirmation",
