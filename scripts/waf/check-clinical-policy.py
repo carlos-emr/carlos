@@ -1213,7 +1213,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         # formHtml carries the six document families; pdfPages.pngs carries the three Base64
         # families (941120/932140/942100). formName, pdfPages.names.*, RFI/LFI/PHP on pngs,
         # and lookalike routes stay fully inspected.
-        page_names = [f"pdf-{'1' * 32}.png", f"pdf-{'2' * 32}.png", f"pdf-{'3' * 32}.png"]
+        page_names = [f"pdf-20261213-{'1' * 32}.png", f"pdf-20261213-{'2' * 32}.png", f"pdf-{'3' * 32}.png"]
         noisy_pngs = ",".join((lab_upload_blob(5756), lab_upload_blob(1106), LAB_UPLOAD_SQLI))
         pdf_payload = {
             "formName": "Imported Template",

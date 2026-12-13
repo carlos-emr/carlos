@@ -47,7 +47,22 @@ public interface EFormDao extends AbstractDao<EForm> {
 
     public List<EForm> findByNameSimilar(String name);
 
+    int DEFAULT_MAX_SYNC_IMAGE_SCAN_ROWS = 10_000;
+
+    enum ImageReferenceStatus {
+        UNUSED,
+        REFERENCED,
+        SCAN_LIMIT_EXCEEDED
+    }
+
     public EForm findById(Integer formId);
+
+    /**
+     * Persists a new active template when its name is unused, or returns the existing active
+     * template on an exact idempotent retry of a PDF-page create. Returns null if another active
+     * template already holds the name.
+     */
+    EForm createActiveTemplate(EForm candidate, boolean allowIdempotentRetry);
 
     /** Updates only the name and HTML of an active, unchanged visual template under a row lock. */
     boolean updateActiveTemplate(Integer id, String baseName, String baseFingerprint, String name, String html);
@@ -57,6 +72,12 @@ public interface EFormDao extends AbstractDao<EForm> {
 
     /** Checks all templates and saved eForm snapshots, including retired versions. */
     boolean referencesImage(String filename);
+
+    /**
+     * Checks templates and filed snapshots (bounded by createdDate minus clock-skew buffer when
+     * known, plus null-dated legacy rows), refusing synchronous full scans above maxSyncScanRows.
+     */
+    ImageReferenceStatus checkImageReferences(String filename, java.time.LocalDate createdDate, int maxSyncScanRows);
 
     public List<EForm> findAll(Boolean current);
 

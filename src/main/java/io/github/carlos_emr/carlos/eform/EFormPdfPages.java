@@ -20,6 +20,11 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -27,7 +32,10 @@ import java.util.regex.Pattern;
 
 /** Publishes the editor's blank page images with a library-authorized template save. */
 public final class EFormPdfPages {
-    private static final Pattern PAGE = Pattern.compile("pdf-[0-9a-f]{32}\\.png");
+    private static final Pattern PAGE = Pattern.compile("pdf-(?:(\\d{8})-)?[0-9a-f]{32}\\.png");
+    private static final DateTimeFormatter PAGE_DATE = DateTimeFormatter.ofPattern("uuuuMMdd")
+            .withResolverStyle(ResolverStyle.STRICT);
+    private static final LocalDate MIN_PAGE_DATE = LocalDate.of(2026, 1, 1);
     private static final int MAX_PAGES = 20;
     private static final int MAX_ENCODED = 12 * 1024 * 1024;
     private static final int MAX_EDGE = 2000;
@@ -39,10 +47,60 @@ public final class EFormPdfPages {
         return canonicalPageName(filename) != null;
     }
 
+    /** Return the server UTC date stamp used in newly generated PDF page filenames. */
+    public static String currentPageDate() {
+        return LocalDate.now(ZoneOffset.UTC).format(PAGE_DATE);
+    }
+
     /** Return the exact ASCII name used in template HTML, or null for an ordinary library image. */
     public static String canonicalPageName(String filename) {
+        if (filename == null) {
+            return null;
+        }
         String canonical = filename.toLowerCase(java.util.Locale.ROOT);
-        return PAGE.matcher(canonical).matches() ? canonical : null;
+        var match = PAGE.matcher(canonical);
+        if (!match.matches()) {
+            return null;
+        }
+        if (match.group(1) != null && parseDate(match.group(1)) == null) {
+            return null;
+        }
+        return canonical;
+    }
+
+    /** Return the UTC date embedded in a generated page filename, or null for undated or ordinary names. */
+    public static LocalDate pageDate(String filename) {
+        if (filename == null) {
+            return null;
+        }
+        var match = PAGE.matcher(filename.toLowerCase(java.util.Locale.ROOT));
+        if (!match.matches() || match.group(1) == null) {
+            return null;
+        }
+        return parseDate(match.group(1));
+    }
+
+    private static LocalDate parseDate(String digits) {
+        try {
+            return LocalDate.parse(digits, PAGE_DATE);
+        } catch (DateTimeParseException _) {
+            return null;
+        }
+    }
+
+    private static boolean isValidPublishName(String name, LocalDate todayUtc) {
+        if (name == null) {
+            return false;
+        }
+        var match = PAGE.matcher(name);
+        if (!match.matches()) {
+            return false;
+        }
+        if (match.group(1) == null) {
+            return true;
+        }
+        LocalDate date = parseDate(match.group(1));
+        return date != null && !date.isBefore(MIN_PAGE_DATE) && !date.isAfter(todayUtc);
     }
 
     /** Whether the visual editor may import PDFs. The eform.pdf_import.enabled property defaults to true. */
@@ -81,11 +139,12 @@ public final class EFormPdfPages {
         Path staging = Files.createTempDirectory(parent, "pdf-");
         Map<Path, Path> staged = new LinkedHashMap<>();
         try {
+            LocalDate todayUtc = LocalDate.now(ZoneOffset.UTC);
             int remaining = MAX_ENCODED;
             for (int i = 0; i < names.size(); i++) {
                 String name = names.get(i).textValue();
                 String encoded = encodedPages[i];
-                if (name == null || !PAGE.matcher(name).matches() || !html.contains("${oscar_image_path}" + name)
+                if (!isValidPublishName(name, todayUtc) || !html.contains("${oscar_image_path}" + name)
                         || encoded.isEmpty() || encoded.length() > remaining) {
                     throw new IOException("Invalid PDF page");
                 }

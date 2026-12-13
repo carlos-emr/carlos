@@ -55,20 +55,34 @@ class EFormPdfPagesUnitTest {
     @Test
     void shouldRecognizeReservedNames_whenLibraryUsesDifferentCase() {
         String upper = "PDF-" + "A".repeat(32) + ".PNG";
+        String dated = "PDF-20261213-" + "B".repeat(32) + ".PNG";
+        assertThat(EFormPdfPages.canonicalPageName(null)).isNull();
+        assertThat(EFormPdfPages.isPageName(null)).isFalse();
+        assertThat(EFormPdfPages.pageDate(null)).isNull();
         assertThat(EFormPdfPages.canonicalPageName(upper)).isEqualTo("pdf-" + "a".repeat(32) + ".png");
+        assertThat(EFormPdfPages.canonicalPageName(dated)).isEqualTo("pdf-20261213-" + "b".repeat(32) + ".png");
+        assertThat(EFormPdfPages.pageDate(dated)).isEqualTo(java.time.LocalDate.of(2026, 12, 13));
+        assertThat(EFormPdfPages.pageDate(upper)).isNull();
+        assertThat(EFormPdfPages.canonicalPageName("pdf-20260230-" + "b".repeat(32) + ".png")).isNull();
+        assertThat(EFormPdfPages.pageDate("pdf-20260230-" + "b".repeat(32) + ".png")).isNull();
         assertThat(EFormPdfPages.isPageName(upper)).isTrue();
+        assertThat(EFormPdfPages.isPageName(dated)).isTrue();
         assertThat(EFormPdfPages.isPageName("ordinary.png")).isFalse();
         assertThat(EFormPdfPages.canonicalPageName(upper + ".bak")).isNull();
+        assertThat(EFormPdfPages.currentPageDate()).matches("\\d{8}");
     }
 
     @Test
     @DisplayName("should publish both images before saving the template")
     void shouldPublishBothImages_whenSavingTemplate() throws Exception {
-        EFormPdfPages.publish(images.toFile(), pages(), HTML, () -> {
-            assertThat(images.resolve(ONE)).isRegularFile();
-            assertThat(images.resolve(TWO)).isRegularFile();
+        String dated = "pdf-" + EFormPdfPages.currentPageDate() + "-" + "9".repeat(32) + ".png";
+        String past = "pdf-20260101-" + "8".repeat(32) + ".png";
+        String datedHtml = "${oscar_image_path}" + dated + " ${oscar_image_path}" + past;
+        EFormPdfPages.publish(images.toFile(), pages(new String[] { dated, past }, png(3), png(4)), datedHtml, () -> {
+            assertThat(images.resolve(dated)).isRegularFile();
+            assertThat(images.resolve(past)).isRegularFile();
         });
-        assertThat(ImageIO.read(images.resolve(TWO).toFile()).getWidth()).isEqualTo(4);
+        assertThat(ImageIO.read(images.resolve(past).toFile()).getWidth()).isEqualTo(4);
     }
 
     @Test
@@ -129,6 +143,11 @@ class EFormPdfPagesUnitTest {
             manyPngs.append(small);
         }
         tooMany.put("pngs", manyPngs.toString());
+        String future = "pdf-20991231-" + "5".repeat(32) + ".png";
+        String tooOld = "pdf-20251231-" + "6".repeat(32) + ".png";
+        String badDate = "pdf-20260230-" + "7".repeat(32) + ".png";
+        String badDateHtml = HTML + " ${oscar_image_path}" + future + " ${oscar_image_path}" + tooOld
+                + " ${oscar_image_path}" + badDate;
         for (var batch : java.util.List.of(
                 JsonNodeFactory.instance.arrayNode(),
                 JsonNodeFactory.instance.objectNode(),
@@ -142,10 +161,13 @@ class EFormPdfPagesUnitTest {
                 pages(new String[] { ONE, ONE }, png(3), png(4)),
                 pages(new String[] { ONE, TWO }, png(3), ""),
                 pages(new String[] { ONE, "logo.png" }, png(3), png(4)),
+                pages(new String[] { future }, png(3)),
+                pages(new String[] { tooOld }, png(3)),
+                pages(new String[] { badDate }, png(3)),
                 pages(new String[] { ONE, TWO }, png(3), "bad!"),
                 pages(new String[] { ONE, TWO }, png(3), png(2001)),
                 pages(new String[] { ONE, TWO }, png(3), "AAAA"))) {
-            assertThatThrownBy(() -> EFormPdfPages.publish(images.toFile(), batch, HTML, () -> fail()))
+            assertThatThrownBy(() -> EFormPdfPages.publish(images.toFile(), batch, badDateHtml, () -> fail()))
                     .isInstanceOf(IOException.class);
         }
         var unreferenced = pages();

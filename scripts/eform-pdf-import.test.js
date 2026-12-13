@@ -135,3 +135,250 @@ test('visual detection finds empty boxes and writing lines without OCR', async (
     labelFields(fields, [{ x: 100, y: 60, w: 85, h: 18, text: 'Patient Name' }], width);
     assert.equal(fields[0].label, 'Patient Name');
 });
+
+test('vendored PDF and OCR assets match vendor/manifest.json SHA-256 digests with no untracked files', () => {
+    const crypto = require('node:crypto');
+    const vendorDir = path.resolve(__dirname, '../src/main/webapp/library/eforms/pdf/vendor');
+    const manifest = JSON.parse(fs.readFileSync(path.join(vendorDir, 'manifest.json'), 'utf8'));
+    assert.equal(manifest.schemaVersion, 1);
+    assert.ok(Array.isArray(manifest.packages) && manifest.packages.length >= 4);
+
+    const declared = new Map();
+    for (const pkg of manifest.packages) {
+        assert.match(pkg.purl, /^pkg:npm\/.+@.+$/);
+        assert.ok(pkg.license && pkg.name && pkg.version);
+        for (const [rel, expectedHash] of Object.entries(pkg.files)) {
+            assert.ok(!declared.has(rel), 'duplicate manifest entry: ' + rel);
+            assert.match(expectedHash, /^[0-9a-f]{64}$/);
+            declared.set(rel, expectedHash);
+        }
+    }
+
+    const actual = [];
+    const walk = (dir) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) walk(full);
+            else if (entry.name !== 'manifest.json') actual.push(path.relative(vendorDir, full).replace(/\\/g, '/'));
+        }
+    };
+    walk(vendorDir);
+    assert.deepEqual(actual.sort(), Array.from(declared.keys()).sort());
+    for (const [rel, expectedHash] of declared) {
+        const digest = crypto.createHash('sha256').update(fs.readFileSync(path.join(vendorDir, rel))).digest('hex');
+        assert.equal(digest, expectedHash, 'SHA-256 mismatch for ' + rel);
+    }
+});
+
+test('initPdfEditor binds solely through the explicit host adapter and guards busy saves', async () => {
+    const { pathToFileURL } = require('node:url');
+    const { initPdfEditor } = await import(
+        pathToFileURL(path.resolve(__dirname, '../src/main/webapp/library/eforms/pdf/editor.js')).href
+    );
+
+    const makeEl = (tag) => {
+        const attrs = new Map();
+        const el = {
+            tagName: tag.toUpperCase(),
+            children: [],
+            options: [],
+            dataset: {},
+            style: {},
+            disabled: false,
+            hidden: false,
+            open: false,
+            value: '',
+            textContent: '',
+            classList: { add() {}, remove() {} },
+            append(...nodes) {
+                this.children.push(...nodes);
+            },
+            add(opt) {
+                this.options.push(opt);
+            },
+            replaceChildren() {
+                this.children = [];
+            },
+            setAttribute(k, v) {
+                attrs.set(k, v);
+                if (k === 'src') this.src = v;
+            },
+            removeAttribute(k) {
+                attrs.delete(k);
+            },
+            hasAttribute(k) {
+                return attrs.has(k);
+            },
+            addEventListener() {},
+            showModal() {
+                this.open = true;
+            },
+            close() {
+                this.open = false;
+            },
+            querySelectorAll() {
+                return [];
+            },
+            querySelector() {
+                return null;
+            },
+        };
+        return el;
+    };
+
+    const elements = new Map();
+    for (const id of [
+        'pdfReview',
+        'pdfStatus',
+        'pdfResults',
+        'pdfScope',
+        'pdfApply',
+        'pdfUndo',
+        'pdfMessages',
+        'pdfAppend',
+        'pdfCancel',
+        'pdfImport',
+        'pdfFile',
+        'pdfDetect',
+        'pdfTag',
+        'pdfTools',
+        'pdfMode',
+        'inputForm',
+        'oscarDbTagSelect',
+    ]) {
+        elements.set(id, makeEl('div'));
+    }
+    elements.get('pdfTools').hidden = true;
+    elements.get('pdfMode').value = 'background';
+    elements.get('inputForm').elements = [];
+    for (const key of ['error', 'unsupported', 'limit', 'empty', 'unread', 'untagged', 'signature', 'missing', 'reading', 'name']) {
+        const span = makeEl('span');
+        span.dataset.key = key;
+        span.textContent = key;
+        elements.get('pdfMessages').children.push(span);
+    }
+
+    const fakePage = makeEl('div');
+    const fakeImg = makeEl('img');
+    fakeImg.id = 'img1';
+    fakeImg.src = 'data:image/png;base64,QUJD';
+    fakeImg.isConnected = true;
+    elements.get('inputForm').querySelectorAll = (sel) => (sel === 'img.gen-layer1' ? [fakeImg] : []);
+    const pageWrapper = {
+        0: fakePage,
+        width: () => 800,
+        height: () => 1000,
+        find: () => [],
+        remove() {},
+    };
+    const imgWrapper = {
+        0: fakeImg,
+        css() {},
+        remove() {},
+    };
+    const ctrlWrapper = {
+        appendTo() {
+            return this;
+        },
+        detach() {
+            return this;
+        },
+        prependTo() {},
+        remove() {},
+    };
+
+    let busy = true;
+    const alerts = [];
+    const savedImages = [];
+    const host = {
+        getFid: () => 0,
+        isBusy: () => busy,
+        getBusyAlert: () => 'busy-now',
+        getDisplayImageSrc: () => '../eform/displayImage?imagefile=',
+        getPageDate: () => '20261213',
+        isDragEnabled: () => false,
+        isXboxBordersVisible: () => true,
+        isTextBordersVisible: () => true,
+        nextWidgetId: () => 'w1',
+        nextInputId: () => 'i1',
+        createNewPage: () => pageWrapper,
+        addBackgroundImage: (_, url) => {
+            fakeImg.src = url;
+            return imgWrapper;
+        },
+        createPageControlDiv: () => ctrlWrapper,
+        createBasicDraggableDiv: () => ctrlWrapper,
+        createInputOverrideDiv: () => makeEl('div'),
+        cloneSignaturePad: () => ctrlWrapper,
+        makeDraggable() {},
+        makeResizable() {},
+        setDragEnabled() {},
+        setNoborderStyle() {},
+        wrap: () => pageWrapper,
+        firstPageControl: () => ctrlWrapper,
+        pagesControlGroup: () => ctrlWrapper,
+        registerSavedImage: (name) => savedImages.push(name),
+        alert: (msg) => alerts.push(msg),
+    };
+
+    const doc = {
+        getElementById: (id) => elements.get(id) || null,
+        querySelectorAll: () => [],
+        createElement: makeEl,
+    };
+    class FakeOption {
+        constructor(text, value) {
+            this.text = text;
+            this.value = value;
+        }
+    }
+    class FakeImage {}
+
+    const api = initPdfEditor(host, {
+        document: doc,
+        Option: FakeOption,
+        Image: FakeImage,
+        MutationObserver: null,
+        cssEscape: (v) => v,
+        hex: () => 'a'.repeat(32),
+        readPdf: async () => [{ url: 'data:image/png;base64,QUJD', width: 800, height: 1000, fields: [], unread: false }],
+    });
+
+    assert.equal(elements.get('pdfTools').hidden, false);
+    // Busy host blocks starting an import before opening the modal.
+    elements.get('pdfFile').onchange({ target: { files: [{}], value: 'a.pdf' } });
+    assert.deepEqual(alerts, ['busy-now']);
+    assert.equal(elements.get('pdfReview').open, false);
+
+    // Once idle, importing and applying creates a date-prefixed pending PNG and serializes cleanly.
+    busy = false;
+    elements.get('pdfFile').onchange({ target: { files: [{}], value: 'a.pdf' } });
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(elements.get('pdfReview').open, true);
+    elements.get('pdfApply').onclick();
+    assert.equal(elements.get('pdfReview').open, false);
+
+    // Busy host also blocks undo while a save is in flight.
+    busy = true;
+    elements.get('pdfUndo').onclick();
+    assert.deepEqual(alerts, ['busy-now', 'busy-now']);
+
+    const clonedImg = makeEl('img');
+    const root = {
+        querySelectorAll: () => [fakeImg],
+        cloneNode: () => ({
+            querySelector: (sel) => (sel === '#img1' ? clonedImg : null),
+            innerHTML: '<serialized/>',
+        }),
+        innerHTML: '<raw/>',
+    };
+    const payload = {};
+    assert.equal(api.serialize(root, payload), '<serialized/>');
+    assert.deepEqual(payload.names, ['pdf-20261213-' + 'a'.repeat(32) + '.png']);
+    assert.equal(payload.pngs, 'QUJD');
+    assert.equal(clonedImg.src, '../eform/displayImage?imagefile=pdf-20261213-' + 'a'.repeat(32) + '.png');
+
+    api.saved(payload);
+    assert.deepEqual(savedImages, ['pdf-20261213-' + 'a'.repeat(32) + '.png']);
+    assert.equal(fakeImg.src, '../eform/displayImage?imagefile=pdf-20261213-' + 'a'.repeat(32) + '.png');
+});

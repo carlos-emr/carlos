@@ -187,12 +187,47 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         assertThat(dir.resolve(name)).isRegularFile();
         assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
         verify(mockEFormDao, never()).merge(any());
-        assertThat(service.saveWithPdfPages(json.toString()).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
-        verify(mockEFormDao).persist(any(EForm.class));
+        EForm created = buildValidEForm(41, "test", json.get("formHtml").asText());
+        when(mockEFormDao.createActiveTemplate(any(EForm.class), org.mockito.ArgumentMatchers.eq(true)))
+                .thenReturn(created, created);
+        RestResponse<EFormTo1> firstCreate = service.saveWithPdfPages(json.toString());
+        assertThat(firstCreate.getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+        assertThat(firstCreate.getBody().getId()).isEqualTo(41);
+        RestResponse<EFormTo1> retryCreate = service.saveWithPdfPages(json.toString());
+        assertThat(retryCreate.getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+        assertThat(retryCreate.getBody().getId()).isEqualTo(41);
+        verify(mockEFormDao, never()).persist(any(EForm.class));
         json.remove("pdfPages");
         json.put("baseFormName", "renamed elsewhere");
         assertThat(service.updateEFormJson(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        when(mockEFormDao.updateActiveTemplate(7, "renamed elsewhere", EFormEditorResolver.fingerprint("old"), "test",
+                json.get("formHtml").asText())).thenReturn(true);
+        assertThat(service.updateEFormJson(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
         verify(mockEFormDao, never()).merge(any());
+    }
+
+    @Test
+    void shouldRollbackPdfPagesAndReportDuplicateName_whenCreateActiveTemplateConflicts(@TempDir Path dir) throws Exception {
+        CarlosProperties props = mock(CarlosProperties.class);
+        oscarPropertiesMock.when(CarlosProperties::getInstance).thenReturn(props);
+        when(props.getProperty("eform.pdf_import.enabled", "true")).thenReturn("true");
+        when(props.getEformImageDirectory()).thenReturn(dir.toString());
+        String name = "pdf-20261213-" + "5".repeat(32) + ".png";
+        var png = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", png);
+        var json = JsonNodeFactory.instance.objectNode()
+                .put("formName", "test").put("formHtml", "${oscar_image_path}" + name);
+        var pdfPages = json.putObject("pdfPages");
+        pdfPages.putArray("names").add(name);
+        pdfPages.put("pngs", Base64.getEncoder().encodeToString(png.toByteArray()));
+        when(mockEFormDao.createActiveTemplate(any(EForm.class), org.mockito.ArgumentMatchers.eq(true)))
+                .thenReturn(null);
+
+        RestResponse<EFormTo1> response = service.saveWithPdfPages(json.toString());
+
+        assertThat(response.getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(response.getError().getMessage()).isEqualTo("EForm Name Already in Use");
+        assertThat(dir.resolve(name)).doesNotExist();
     }
 
     @Test
@@ -210,7 +245,7 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         pdfPages.putArray("names").add(name);
         pdfPages.put("pngs", Base64.getEncoder().encodeToString(png.toByteArray()));
         org.mockito.Mockito.doThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate"))
-                .when(mockEFormDao).persist(any(EForm.class));
+                .when(mockEFormDao).createActiveTemplate(any(EForm.class), org.mockito.ArgumentMatchers.eq(true));
 
         RestResponse<EFormTo1> response = service.saveWithPdfPages(json.toString());
 

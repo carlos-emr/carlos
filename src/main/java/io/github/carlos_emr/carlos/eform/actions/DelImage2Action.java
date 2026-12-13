@@ -107,11 +107,18 @@ public class DelImage2Action extends ActionSupport {
                 return SUCCESS;
             }
 
-            // Scan templates and filed patient snapshots outside the publication lock so large
+            // Scan templates and date-bounded filed snapshots outside the publication lock so large
             // eform_data tables do not stall concurrent image uploads or imports.
             EFormDao eFormDao = SpringUtils.getBean(EFormDao.class);
-            if (eFormDao.referencesImage(pdfPage)) {
+            EFormDao.ImageReferenceStatus refStatus = eFormDao.checkImageReferences(
+                    pdfPage, EFormPdfPages.pageDate(pdfPage), EFormDao.DEFAULT_MAX_SYNC_IMAGE_SCAN_ROWS);
+            if (refStatus == EFormDao.ImageReferenceStatus.REFERENCED) {
                 response.sendError(HttpServletResponse.SC_CONFLICT, "An eForm still uses this PDF page");
+                return NONE;
+            }
+            if (refStatus == EFormDao.ImageReferenceStatus.SCAN_LIMIT_EXCEEDED) {
+                response.sendError(HttpServletResponse.SC_CONFLICT,
+                        "Too many filed eForms since this PDF page was created to verify deletion synchronously");
                 return NONE;
             }
             boolean inUse;

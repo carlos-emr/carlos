@@ -240,10 +240,12 @@ public class EFormService extends AbstractServiceImpl {
 		boolean patientIndependent = jsonObject.path("patientIndependent").asBoolean(false);
 
 
-		EForm nameMatch = eFormDao.findByName(formName);
-		if (nameMatch != null) {
-			logger.warn("EForm Name Already in Use. Save Aborted");
-			return RestResponse.errorResponse("EForm Name Already in Use");
+		if (!withPages) {
+			EForm nameMatch = eFormDao.findByName(formName);
+			if (nameMatch != null) {
+				logger.warn("EForm Name Already in Use. Save Aborted");
+				return RestResponse.errorResponse("EForm Name Already in Use");
+			}
 		}
 
 		EForm eForm = new EForm();
@@ -260,19 +262,39 @@ public class EFormService extends AbstractServiceImpl {
 		eForm.setRoleType(roleType);
 
 		if (isValidEformData(eForm)) {
+			EForm persisted = eForm;
 			try {
-				EFormPdfPages.save(jsonObject.get(PDF_PAGES), formHtml, () -> eFormDao.persist(eForm));
+				if (withPages) {
+					var saved = new java.util.concurrent.atomic.AtomicReference<EForm>();
+					EFormPdfPages.save(jsonObject.get(PDF_PAGES), formHtml, () -> {
+						EForm created = eFormDao.createActiveTemplate(eForm, true);
+						if (created == null) {
+							throw new DuplicateTemplateNameException();
+						}
+						saved.set(created);
+					});
+					persisted = saved.get();
+				} else {
+					eFormDao.persist(eForm);
+				}
+			} catch (DuplicateTemplateNameException e) {
+				logger.warn("EForm Name Already in Use. Save Aborted");
+				return RestResponse.errorResponse("EForm Name Already in Use");
 			} catch (IOException | SecurityException | PersistenceException | org.springframework.dao.DataAccessException e) {
 				logger.error("Failed to persist eForm from JSON", e);
 				return RestResponse.errorResponse("Failed to save EForm");
 			}
 			LogAction.addLog(getLoggedInInfo().getLoggedInProviderNo(), LogConst.ADD,
-					LogConst.CON_FORM, String.valueOf(eForm.getId()), getLoggedInInfo().getIp());
+					LogConst.CON_FORM, String.valueOf(persisted.getId()), getLoggedInInfo().getIp());
 
-			EFormTo1 transferObj = new EFormConverter(true).getAsTransferObject(getLoggedInInfo(), eForm);
+			EFormTo1 transferObj = new EFormConverter(true).getAsTransferObject(getLoggedInInfo(), persisted);
 			return RestResponse.successResponse(transferObj);
 		}
 		return RestResponse.errorResponse("Invalid Eform Data");
+	}
+
+	private static final class DuplicateTemplateNameException extends RuntimeException {
+		private static final long serialVersionUID = 1L;
 	}
 
 	/**

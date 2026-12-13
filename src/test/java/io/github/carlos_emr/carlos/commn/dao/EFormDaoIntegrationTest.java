@@ -191,6 +191,114 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
         assertThat(updated.getFormHtml()).isEqualTo("new");
     }
 
+    @Test
+    void shouldCreateOrReuseActiveTemplate_whenRetryingIdenticalPdfCreate() {
+        EForm first = new EForm();
+        first.setFormName("PDF_CREATE_RETRY");
+        first.setSubject("intake");
+        first.setCreator("999001");
+        first.setFormHtml("<img src='${oscar_image_path}pdf-20261213-" + "d".repeat(32) + ".png'>");
+        first.setCurrent(true);
+        first.setRoleType("doctor");
+        first.setShowLatestFormOnly(false);
+        first.setPatientIndependent(false);
+
+        EForm saved = dao.createActiveTemplate(first, true);
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+        assertThat(saved).isNotNull();
+        assertThat(saved.getId()).isNotNull();
+
+        EForm retry = new EForm();
+        retry.setFormName("PDF_CREATE_RETRY");
+        retry.setSubject("intake");
+        retry.setCreator("999001");
+        retry.setFormHtml(first.getFormHtml());
+        retry.setCurrent(true);
+        retry.setRoleType("doctor");
+        retry.setShowLatestFormOnly(false);
+        retry.setPatientIndependent(false);
+        EForm reused = dao.createActiveTemplate(retry, true);
+        assertThat(reused).isNotNull();
+        assertThat(reused.getId()).isEqualTo(saved.getId());
+
+        assertThat(dao.createActiveTemplate(retry, false)).isNull();
+
+        retry.setFormHtml("<form>different html</form>");
+        assertThat(dao.createActiveTemplate(retry, true)).isNull();
+        retry.setFormHtml(first.getFormHtml());
+        retry.setCreator("999002");
+        assertThat(dao.createActiveTemplate(retry, true)).isNull();
+        retry.setCreator("999001");
+        retry.setSubject("other");
+        assertThat(dao.createActiveTemplate(retry, true)).isNull();
+        retry.setSubject("intake");
+        retry.setRoleType("nurse");
+        assertThat(dao.createActiveTemplate(retry, true)).isNull();
+        retry.setRoleType("doctor");
+        retry.setShowLatestFormOnly(true);
+        assertThat(dao.createActiveTemplate(retry, true)).isNull();
+        retry.setShowLatestFormOnly(false);
+        retry.setPatientIndependent(true);
+        assertThat(dao.createActiveTemplate(retry, true)).isNull();
+    }
+
+    @Test
+    void shouldBoundFiledImageScanByDateNullDatesAndRowCap_whenCheckingImageReferences() {
+        String dated = "pdf-20261213-" + "e".repeat(32) + ".png";
+        String nullDated = "pdf-20261213-" + "f".repeat(32) + ".png";
+        String unused = "pdf-20261213-" + "0".repeat(32) + ".png";
+
+        EFormData oldFiled = new EFormData();
+        oldFiled.setFormId(activeFormId);
+        oldFiled.setFormName("OLD");
+        oldFiled.setFormDate(java.sql.Date.valueOf("2020-01-15"));
+        oldFiled.setFormTime(java.sql.Time.valueOf("09:00:00"));
+        oldFiled.setDemographicId(100);
+        oldFiled.setProviderNo("999001");
+        oldFiled.setCurrent(true);
+        oldFiled.setFormData("<img src='/carlos/eform/displayImage?imagefile=" + dated + "'>");
+        hibernateTemplate.save(oldFiled);
+
+        EFormData nullDateFiled = new EFormData();
+        nullDateFiled.setFormId(activeFormId);
+        nullDateFiled.setFormName("OSCAR_LEGACY");
+        nullDateFiled.setFormDate(null);
+        nullDateFiled.setFormTime(null);
+        nullDateFiled.setDemographicId(100);
+        nullDateFiled.setProviderNo("999001");
+        nullDateFiled.setCurrent(true);
+        nullDateFiled.setFormData("<img src='/carlos/eform/displayImage?imagefile=" + nullDated + "'>");
+        hibernateTemplate.save(nullDateFiled);
+
+        EFormData recentFiled = new EFormData();
+        recentFiled.setFormId(activeFormId);
+        recentFiled.setFormName("RECENT");
+        recentFiled.setFormDate(java.sql.Date.valueOf("2026-12-12"));
+        recentFiled.setFormTime(java.sql.Time.valueOf("10:00:00"));
+        recentFiled.setDemographicId(100);
+        recentFiled.setProviderNo("999001");
+        recentFiled.setCurrent(true);
+        recentFiled.setFormData("<form>unrelated recent form</form>");
+        hibernateTemplate.save(recentFiled);
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+
+        java.time.LocalDate created = java.time.LocalDate.of(2026, 12, 13);
+        // Historical rows well before the image date are skipped via idx_eform_data_from_date.
+        assertThat(dao.checkImageReferences(dated, created, 10)).isEqualTo(EFormDao.ImageReferenceStatus.UNUSED);
+        // Undated checks scan all non-null rows and still find the historical reference.
+        assertThat(dao.checkImageReferences(dated, null, 10)).isEqualTo(EFormDao.ImageReferenceStatus.REFERENCED);
+        // Null-dated legacy/OSCAR rows are checked defensively regardless of createdDate.
+        assertThat(dao.checkImageReferences(nullDated, created, 10)).isEqualTo(EFormDao.ImageReferenceStatus.REFERENCED);
+        // Row cap stops synchronous scans before reading MEDIUMTEXT blobs.
+        assertThat(dao.checkImageReferences(unused, created, 0))
+                .isEqualTo(EFormDao.ImageReferenceStatus.SCAN_LIMIT_EXCEEDED);
+        assertThat(dao.checkImageReferences(unused, null, 0))
+                .isEqualTo(EFormDao.ImageReferenceStatus.SCAN_LIMIT_EXCEEDED);
+        assertThat(dao.checkImageReferences(unused, created, 10)).isEqualTo(EFormDao.ImageReferenceStatus.UNUSED);
+    }
+
     @Nested
     @DisplayName("findByStatus tests")
     @Tag("read")

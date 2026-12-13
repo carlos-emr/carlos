@@ -11,10 +11,12 @@ const resources = fs.readFileSync(path.join(web, '../resources/oscarResources_en
 const labels = Object.fromEntries(
     resources.split('\n').map((line) => [line.split('=')[0], line.slice(line.indexOf('=') + 1)])
 );
+const pageDate = new Date().toISOString().slice(0, 10).replace(/-/g, '');
 const editor = fs
     .readFileSync(path.join(web, 'WEB-INF/jsp/eform/visualEformEditor.jsp'), 'utf8')
     .replace(/<%= visualEditorInitialFid %>/g, '0')
     .replace(/<%[^]*?%>/g, '')
+    .replace(/\$\{carlos:forHtmlAttribute\(pdfPageDate\)\}/g, pageDate)
     .replace(/\$\{carlos:forJavaScript\(\w+\)\}/g, 'fixture')
     .replace(/\$\{carlos:forUri\(pageContext.request.contextPath\)\}/g, '')
     .replace(/\$\{pageContext.request.contextPath\}/g, '')
@@ -326,6 +328,9 @@ async function run() {
         const errors = [],
             external = [];
         let saved;
+        const creates = [];
+        let holdSecondCreate = null;
+        let secondCreateArrived = null;
         const updates = [];
         page.on('console', (m) => {
             if (['error', 'warning'].includes(m.type())) console.log(m.text().slice(0, 500));
@@ -334,7 +339,7 @@ async function run() {
             errors.push(err.message);
             console.error(err);
         });
-        await page.route('**/*', (route) => {
+        await page.route('**/*', async (route) => {
             const req = route.request(),
                 url = new URL(req.url()),
                 p = url.pathname;
@@ -351,7 +356,16 @@ async function run() {
                 }
                 if (req.method() === 'POST') {
                     assert.ok(p.endsWith('/pdf-pages'));
-                    saved = req.postDataJSON();
+                    const payload = req.postDataJSON();
+                    creates.push(payload);
+                    if (creates.length === 1) {
+                        return route.fulfill({ json: { status: 'ERROR', error: { message: 'Retry create' } } });
+                    }
+                    if (creates.length === 2 && holdSecondCreate) {
+                        if (secondCreateArrived) secondCreateArrived();
+                        await holdSecondCreate;
+                    }
+                    saved = payload;
                 }
                 if (req.method() === 'PUT') {
                     updates.push({ path: p, ...req.postDataJSON() });
@@ -474,13 +488,46 @@ async function run() {
         await page.click('#pdfTag');
         await page.click('#pdfApply');
         await page.selectOption('#inputForm .pdf-choice', 'Two');
+        // First POST fails to verify create retry preserves identical date-prefixed names and bytes.
         await page.evaluate(() => {
             window.custom_alert = () => {};
             eformName = 'Synthetic';
             saveToOscarEforms(false);
         });
+        await page.waitForFunction(() => !eformSavePending);
+        assert.equal(creates.length, 1);
+        assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 3);
+
+        // Hold the retried POST to verify async save disables double-submit and snapshots savedName.
+        let releaseCreate;
+        holdSecondCreate = new Promise((resolve) => {
+            releaseCreate = resolve;
+        });
+        const arrived = new Promise((resolve) => {
+            secondCreateArrived = resolve;
+        });
+        await page.evaluate(() => {
+            saveToOscarEforms(false);
+        });
+        await arrived;
+        assert.equal(await page.evaluate(() => eformSavePending), true);
+        assert.equal(await page.locator('#saveToOscarButton').isDisabled(), true);
+        await page.evaluate(() => {
+            saveToOscarEforms(false); // ignored while in flight
+            eformName = 'Mutated mid-save';
+        });
+        assert.equal(creates.length, 2);
+        releaseCreate();
+        await page.waitForFunction(() => !eformSavePending);
+        assert.equal(await page.locator('#saveToOscarButton').isDisabled(), false);
+        assert.equal(await page.evaluate(() => eFormBaseName), 'Synthetic');
+        assert.deepEqual(creates[0].pdfPages.names, creates[1].pdfPages.names);
+        assert.equal(creates[0].pdfPages.pngs, creates[1].pdfPages.pngs);
         assert.deepEqual(Object.keys(saved.pdfPages).sort(), ['names', 'pngs']);
         assert.equal(saved.pdfPages.names.length, 3);
+        for (const pageName of saved.pdfPages.names) {
+            assert.match(pageName, new RegExp('^pdf-' + pageDate + '-[0-9a-f]{32}\\.png$'));
+        }
         assert.equal(saved.pdfPages.pngs.split(',').length, 3);
         assert.doesNotMatch(saved.formHtml, /data:image\/png;base64,|pdfEditor|tesseract/);
         assert.equal(await page.evaluate((html) => isVisualEditorAuthored(html), saved.formHtml), true);
@@ -508,8 +555,10 @@ async function run() {
             eformName = 'Edited name';
             saveToOscarEforms(false);
         });
+        await page.waitForFunction(() => !eformSavePending);
         assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 3);
         await page.evaluate(() => saveToOscarEforms(false));
+        await page.waitForFunction(() => !eformSavePending);
         assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 0);
         assert.equal(updates[0].path, '/ws/rs/eform/42/pdf-pages');
         assert.equal(updates[0].formName, 'Edited name');
@@ -523,6 +572,7 @@ async function run() {
         assert.deepEqual(updates[0].pdfPages.names, updates[1].pdfPages.names);
         assert.equal(updates[0].pdfPages.pngs, updates[1].pdfPages.pngs);
         await page.evaluate(() => saveToOscarEforms(false));
+        await page.waitForFunction(() => !eformSavePending);
         assert.equal(updates[2].path, '/ws/rs/eform/42/json');
         assert.equal(updates[2].pdfPages, undefined);
         assert.equal(updates[2].baseFormName, 'Edited name');

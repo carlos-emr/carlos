@@ -127,19 +127,26 @@ at a time. OCR has 60 seconds per page, including the time to load its language 
 times out or misses a label, place or tag the field manually. For a large scan, import smaller sections.
 
 Administrators can disable import with `eform.pdf_import.enabled=false`. Existing templates continue
-to use the ordinary eForm image directory. Saves with new pages use `POST /ws/rs/eform/pdf-pages`
+to use the ordinary eForm image directory. Saves run asynchronously with an in-flight lock so large
+page batches do not freeze the editor tab. Saves with new pages use `POST /ws/rs/eform/pdf-pages`
 or `PUT /ws/rs/eform/{id}/pdf-pages` and require library write access; subsequent visual edits
 without new pages use `PUT /ws/rs/eform/{id}/json`. On any visual editor update, the editor sends
 the original library name (`baseFormName`) and HTML fingerprint (`baseFingerprint`), and the server
 checks both against the active template under a row lock. If someone else renamed or edited it,
-reopen the current version before applying changes again. A retry of an identical save is safe.
+reopen the current version before applying changes again. Retrying an identical create or update
+save after a lost response is safe and reuses the published template and page images.
 
 ### Background recovery
 
 The Image Library prevents replacement of generated page images. It also blocks deletion while
-any template or saved patient form still uses the image, including retired versions. To change a
-reviewed background, import its replacement in the editor.
+any template or saved patient form still uses the image, including retired versions. Newly
+generated pages embed the server UTC date (`pdf-YYYYMMDD-<32 hex digits>.png`, with legacy
+`pdf-<32 hex digits>.png` still recognized) so deletion checks bound the `eform_data` lookup to
+the existing `form_date` index (plus any null-dated legacy rows) and refuse synchronous deletion
+if more than 10,000 filed forms exist in that window. To change a reviewed background, import its
+replacement in the editor.
 Normal save failures roll back newly published files. A process interruption can leave unreferenced
 pages behind. After recovery, a library administrator can compare the image list with the affected
-save and remove confirmed, unused `pdf-<32 hex digits>.png` pages through the Image Library. Check
-for an interrupted save waiting to retry first. Do not remove files directly from shared storage.
+save and remove confirmed, unused `pdf-YYYYMMDD-<32 hex digits>.png` (or legacy
+`pdf-<32 hex digits>.png`) pages through the Image Library. Check for an interrupted save waiting
+to retry first. Do not remove files directly from shared storage.

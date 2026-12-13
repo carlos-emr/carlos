@@ -55,6 +55,10 @@
 	// only its parsed integer reaches the page, and 0 opens the editor blank for a new eForm.
 	Object visualEditorInitialFidAttr = request.getAttribute("visualEditorInitialFid");
 	int visualEditorInitialFid = (visualEditorInitialFidAttr instanceof Integer) ? (Integer) visualEditorInitialFidAttr : 0;
+	boolean pdfImportEnabled = io.github.carlos_emr.carlos.eform.EFormPdfPages.enabled();
+	if (pdfImportEnabled) {
+		pageContext.setAttribute("pdfPageDate", io.github.carlos_emr.carlos.eform.EFormPdfPages.currentPageDate());
+	}
 %>
 <!DOCTYPE html>
 <html>
@@ -1587,6 +1591,8 @@ var EFORM_I18N = {
         // True while a stored form is being fetched: saving then would POST a new copy, because
         // the editor is not attached to the stored form until the load completes.
         var eformLoadPending = false;
+        // True while an async save request is in flight: blocks double-submits and concurrent loads/imports.
+        var eformSavePending = false;
 
         // store the list of images on the oscar server so only one load is needed.
         var eFormImageList = [];
@@ -2160,38 +2166,57 @@ var EFORM_I18N = {
             return download(generate_eform_source_html(false, include_fax), name, 'text/html');
         }
 
-        /** Save the eform html as a new eform */
+        /** Save the eform html as a new or updated eform asynchronously without blocking the UI thread. */
         function saveToOscarEforms(include_fax) {
             if (eformLoadPending) {
                 // Not attached to the stored form yet: saving now would create a copy of it.
                 custom_alert(EFORM_I18N.alertLoadPending);
                 return;
             }
+            if (eformSavePending) {
+                return;
+            }
+            var savedName = eformName;
+            var savedFid = eFormFid;
             var pdfPages = window.pdfEditor ? {} : null;
             var eformCode = generate_eform_source_html(false, include_fax, pdfPages);
             var hasPages = pdfPages && Array.isArray(pdfPages.names) && pdfPages.names.length > 0;
-            var url = OSCAR_EFORM_ENTITY_URL + ((eFormFid > 0) ? eFormFid + "/" : "") + (hasPages ? "pdf-pages" : "json");
-            var type = (eFormFid > 0) ? "PUT" : "POST";
+            var url = OSCAR_EFORM_ENTITY_URL + ((savedFid > 0) ? savedFid + "/" : "") + (hasPages ? "pdf-pages" : "json");
+            var type = (savedFid > 0) ? "PUT" : "POST";
+            var $saveBtn = $("#saveToOscarButton");
+
+            eformSavePending = true;
+            $saveBtn.prop("disabled", true);
+            if ($saveBtn.length && $saveBtn.hasClass("ui-button")) {
+                $saveBtn.button("disable");
+            }
 
             $.ajax({
                 type: type,
                 url: url,
                 contentType: "application/json; charset=utf-8",
                 dataType: 'json',
-                async: false,
+                async: true,
                 data: JSON.stringify({
-                    "id": eFormFid,
-                    "formName": eformName,
+                    "id": savedFid,
+                    "formName": savedName,
                     "formHtml": eformCode,
-                    "baseFormName": eFormFid > 0 ? eFormBaseName : undefined,
-                    "baseFingerprint": eFormFid > 0 ? eFormBaseFingerprint : undefined,
+                    "baseFormName": savedFid > 0 ? eFormBaseName : undefined,
+                    "baseFingerprint": savedFid > 0 ? eFormBaseFingerprint : undefined,
                     "pdfPages": hasPages ? pdfPages : undefined
                 }),
+                complete: function() {
+                    eformSavePending = false;
+                    $saveBtn.prop("disabled", false);
+                    if ($saveBtn.length && $saveBtn.hasClass("ui-button")) {
+                        $saveBtn.button("enable");
+                    }
+                },
                 success: function(data) {
                     console.info(data);
                     var status = data.status;
                     if (status === "SUCCESS") {
-                        eFormBaseName = eformName;
+                        eFormBaseName = savedName;
                         eFormBaseFingerprint = eformFingerprint(eformCode);
                         if (pdfPages) window.pdfEditor.saved(pdfPages);
                         custom_alert(EFORM_I18N.alertSaveSuccessful);
@@ -3056,6 +3081,10 @@ var EFORM_I18N = {
          * so the reader is told so, and pointed at the HTML source editor that keeps them.
          */
         function loadEformById(id) {
+            if (eformSavePending) {
+                custom_alert(EFORM_I18N.alertLoadPending);
+                return;
+            }
             var seq = ++eformLoadSeq;
             eformLoadPending = true;
             $.ajax({
@@ -4893,6 +4922,41 @@ var EFORM_I18N = {
                 loadEformById(INITIAL_EFORM_FID);
             }
         }
+
+        /** Explicit host adapter passed to library/eforms/pdf/editor.js so the PDF module has no implicit globals. */
+        function buildPdfEditorHost() {
+            return {
+                getFid: function() { return eFormFid; },
+                isBusy: function() { return eformLoadPending || eformSavePending; },
+                getBusyAlert: function() { return EFORM_I18N.alertLoadPending; },
+                getDisplayImageSrc: function() { return OSCAR_DISPLAY_IMG_SRC; },
+                getPageDate: function() {
+                    var el = document.getElementById("pdfTools");
+                    var stamp = el && el.dataset ? el.dataset.pageDate : "";
+                    return /^\d{8}$/.test(stamp) ? stamp : new Date().toISOString().slice(0, 10).replace(/-/g, "");
+                },
+                isDragEnabled: function() { return dragAndDropEnabled; },
+                isXboxBordersVisible: function() { return xboxBordersVisibleState; },
+                isTextBordersVisible: function() { return textBordersVisibleState; },
+                nextWidgetId: function() { return getUniqueId(baseWidgetName); },
+                nextInputId: function() { return getUniqueId(baseInputName); },
+                createNewPage: function() { return createNewPage(); },
+                addBackgroundImage: function(page, url) { return addBackgroundImage(page, url); },
+                createPageControlDiv: function(page) { return createPageControlDiv(page); },
+                createBasicDraggableDiv: function(id, w, h, cls) { return createBasicDraggableDiv(id, w, h, cls); },
+                createInputOverrideDiv: function() { return createInputOverrideDiv(); },
+                cloneSignaturePad: function(parent, style) { return cloneWidgetAt(parent, style, $("#signaturePad")); },
+                makeDraggable: function(widget) { makeDraggable(widget, false, ".gen-layer1, .gen-layer2, .gen-layer3"); },
+                makeResizable: function(widget) { makeResizable(widget); },
+                setDragEnabled: function(enabled) { dragAndDropEnable(enabled); },
+                setNoborderStyle: function(input, visible) { setNoborderStyle($(input), visible); },
+                wrap: function(el) { return $(el); },
+                firstPageControl: function() { return $("#pagesControlGroup .page_control_item").first(); },
+                pagesControlGroup: function() { return $("#pagesControlGroup"); },
+                registerSavedImage: function(name) { eFormImageList.push(name); },
+                alert: function(msg) { custom_alert(msg); }
+            };
+        }
     </script>
 
     <script id="link_script" class="toSource">
@@ -5553,9 +5617,9 @@ var EFORM_I18N = {
             $('#subject').val($('#subject').val()+text+" ");
         }
     </script>
-<% if (io.github.carlos_emr.carlos.eform.EFormPdfPages.enabled()) { %>
+<% if (pdfImportEnabled) { %>
     <link rel="stylesheet" href="${carlos:forUri(pageContext.request.contextPath)}/library/eforms/pdf/editor.css">
-    <script type="module" src="${carlos:forUri(pageContext.request.contextPath)}/library/eforms/pdf/editor.js"></script>
+    <script type="module" src="${carlos:forUri(pageContext.request.contextPath)}/library/eforms/pdf/boot.js"></script>
     <% } %>
 </head>
 <body onload="if (!runStandaloneVersion) { init(); }">
@@ -5591,8 +5655,8 @@ var EFORM_I18N = {
                 </div>
                 <h3><fmt:message key="eform.visual.editor.heading.pageSetup"/></h3>
                 <div id="control_menu_1-page_setup" class="flexV">
-                    <% if (io.github.carlos_emr.carlos.eform.EFormPdfPages.enabled()) { %>
-                    <div id="pdfTools" class="carlos-eform-ui" hidden>
+                    <% if (pdfImportEnabled) { %>
+                    <div id="pdfTools" class="carlos-eform-ui" data-page-date="${carlos:forHtmlAttribute(pdfPageDate)}" hidden>
                         <select id="pdfMode" aria-label="<fmt:message key="eform.visual.pdf.import"/>">
                             <option value="auto"><fmt:message key="eform.visual.pdf.automatic"/></option>
                             <option value="visual"><fmt:message key="eform.visual.pdf.visual"/></option>
@@ -5621,7 +5685,7 @@ var EFORM_I18N = {
             </div>
         </div>
     </div>
-<% if (io.github.carlos_emr.carlos.eform.EFormPdfPages.enabled()) { %>
+<% if (pdfImportEnabled) { %>
 <dialog id="pdfReview" class="carlos-eform-ui" aria-labelledby="pdfHeading">
     <header><strong id="pdfHeading"><fmt:message key="eform.visual.pdf.review"/></strong> <output id="pdfStatus"></output></header>
     <p><fmt:message key="eform.visual.pdf.notice"/> <b id="pdfAppend"><fmt:message key="eform.visual.pdf.append"/></b></p>

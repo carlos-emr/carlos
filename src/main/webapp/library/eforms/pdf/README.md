@@ -4,9 +4,11 @@ Detection and label rules adapted from jw098/eform-generator, eForm_Generator.ht
 at 6c71460806daf88985c430673a5cbc81cafc787b (see LICENSE-generator.txt).
 The application only serves local assets. No npm install is needed in a WAR build.
 
-The vendor directory contains unmodified files from the following npm distributions.
-Use npm pack with the exact versions below to refresh them, keep the adjacent notices
-and run the PDF import browser check before updating.
+The vendor directory contains unmodified files from the following npm distributions,
+pinned by package PURL and SHA-256 in `vendor/manifest.json` (verified by
+`scripts/eform-pdf-import.test.js`). Use `npm pack` with the exact versions below to
+refresh them, update `vendor/manifest.json`, keep the adjacent notices and run both
+`scripts/eform-pdf-import.test.js` and the PDF import browser check before updating.
 
 * pdfjs-dist 6.5.438 (Apache-2.0), build/pdf.min.mjs and build/pdf.worker.min.mjs
   with .js extensions for Tomcat, standard_fonts and wasm except QuickJS.

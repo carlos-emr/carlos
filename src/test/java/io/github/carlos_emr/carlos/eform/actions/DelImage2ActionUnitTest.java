@@ -32,7 +32,8 @@ import static org.mockito.Mockito.when;
 class DelImage2ActionUnitTest {
     @Test
     void shouldProtectImportedImage_whenInUseAndAllowOrphanCleanup(@TempDir Path images) throws Exception {
-        String name = "pdf-" + "a".repeat(32) + ".png";
+        String name = "pdf-20261213-" + "a".repeat(32) + ".png";
+        java.time.LocalDate pageDate = java.time.LocalDate.of(2026, 12, 13);
         Path original = Files.writeString(images.resolve(name), "reviewed");
         Path upload = Files.writeString(images.resolve("upload.png"), "replacement");
         var request = new MockHttpServletRequest("POST", "/eform/deleteImage");
@@ -45,7 +46,11 @@ class DelImage2ActionUnitTest {
         var properties = mock(CarlosProperties.class);
         when(properties.getEformImageDirectory()).thenReturn(images.toString());
         var dao = mock(EFormDao.class);
-        when(dao.referencesImage(name)).thenReturn(true, false, false);
+        when(dao.checkImageReferences(name, pageDate, EFormDao.DEFAULT_MAX_SYNC_IMAGE_SCAN_ROWS)).thenReturn(
+                EFormDao.ImageReferenceStatus.REFERENCED,
+                EFormDao.ImageReferenceStatus.SCAN_LIMIT_EXCEEDED,
+                EFormDao.ImageReferenceStatus.UNUSED,
+                EFormDao.ImageReferenceStatus.UNUSED);
         when(dao.referencesTemplateImage(name)).thenReturn(true, false);
         try (var spring = mockStatic(SpringUtils.class);
              var servlet = mockStatic(ServletActionContext.class);
@@ -61,6 +66,12 @@ class DelImage2ActionUnitTest {
             assertThat(new DelImage2Action().execute()).isEqualTo(ActionSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(images.resolve("extractFolder")).doesNotExist();
+            assertThat(original).hasContent("reviewed");
+            // Reject outside the publication lock when synchronous eform_data verification exceeds the row cap.
+            var capResponse = new MockHttpServletResponse();
+            servlet.when(ServletActionContext::getResponse).thenReturn(capResponse);
+            assertThat(new DelImage2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(capResponse.getStatus()).isEqualTo(409);
             assertThat(original).hasContent("reviewed");
             // Reject replacement via Image Library upload.
             var action = new ImageUpload2Action();
