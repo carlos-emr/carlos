@@ -1742,6 +1742,26 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
     class FrequencyPhrases {
 
         @ParameterizedTest
+        @ValueSource(strings = {"0 times weekly", "100 times daily", "1.5 times weekly"})
+        void shouldRejectInvalidDoseCountsInBothDirections(String rate) {
+            var rx = prescriptionWithSpecial("Take 1 tablet " + rate + " for 4 weeks");
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getFrequencyCode()).isEmpty();
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(RxUtil.wholeDurationUnits("28", 1f, rate, "D")).isNull();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"Dispense 7 tablets for 7 days", "Take 1 tablet. BP checks in 7 days"})
+        void shouldLeaveTheFrequencyUnset_whenOnlyASupplyOrCheckIsScheduled(String text) {
+            var rx = prescriptionWithSpecial(text);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getFrequencyCode()).isEmpty();
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(rx.getSpecial()).isEqualTo(text);
+        }
+
+        @ParameterizedTest
         @CsvSource({"daily,1", "BID,2", "TID,3", "QID,4"})
         void shouldReconcileTheRoundedCourseAcrossSupplyAndMonitoringNotes(String rate, int perDay) {
             for (int days : new int[] {1, 3, 7, 14}) {
@@ -1848,6 +1868,9 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         @CsvSource(delimiter = '|', value = {
             "Take 1 tab TWICE\tdaily x 1.5days | BID | 3",
             "Take 1 tab twice a week for 4 weeks | twice weekly | 8",
+            "Take 1 tablet thrice weekly for 4 weeks | 3 times weekly | 12",
+            "Take 1 tablet thrice daily for 7 days | TID | 21",
+            "Take 1 tablet PO OD x 7 days. BP checks in 2 days. | OD | 7",
             "Monitor glucose twice weekly; take 1 tablet BID for 7 days | BID | 14",
             "Monitor glucose twice weekly. Take half a tablet BID for 7 days | BID | 7",
             "Monitor BP daily. Inhale 2 puffs BID x 7 days | BID | 28",
