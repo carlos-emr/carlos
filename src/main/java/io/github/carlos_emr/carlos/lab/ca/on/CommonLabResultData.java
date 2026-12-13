@@ -1011,7 +1011,7 @@ public class CommonLabResultData {
                     ProviderLabRouting routing = new ProviderLabRouting();
                     for (ForwardVersion version : versions) {
                         if (LabResultData.HRM.equals(version.type())) continue;
-                        requireReportWrite(actor, version.id(), version.type(), expectedPatient);
+                        requireReportWrite(actor, version.id(), version.type(), expectedPatient, expectedPatient == null);
                         for (String provider : providersArray) routing.routeMagic(version.id(), provider, version.type());
                         for (ProviderLabRoutingModel unassigned : providerLabRoutingDao.findByLabNoAndLabTypeAndProviderNo(
                                 version.id(), version.type(), "0")) {
@@ -1198,6 +1198,11 @@ public class CommonLabResultData {
 
     /** Recheck all stored owners while the caller holds the routing lock. */
     private static void requireReportWrite(LoggedInInfo actor, int id, String type, Integer expectedPatient) {
+        requireReportWrite(actor, id, type, expectedPatient, false);
+    }
+
+    private static void requireReportWrite(LoggedInInfo actor, int id, String type, Integer expectedPatient,
+                                           boolean providerForward) {
         if (actor == null) {
             throw new SecurityException("Authenticated report context required");
         }
@@ -1220,6 +1225,12 @@ public class CommonLabResultData {
         if (expectedPatient != null && (owners.isEmpty()
                 || owners.stream().anyMatch(owner -> !expectedPatient.equals(owner.getDemographicNo())))) {
             throw new LabAssignmentReviewService.Changed();
+        }
+        // Unmatched incoming labs must still be forwardable to a provider for review.
+        // This exception never permits filing, comments or a patient-specific mutation.
+        if (owners.isEmpty() && providerForward
+                && securityInfoManager.hasPrivilege(actor, "_lab", SecurityInfoManager.WRITE, (String) null)) {
+            return;
         }
         if (owners.isEmpty() || owners.stream().anyMatch(owner ->
                 owner.getDemographicNo() == null || owner.getDemographicNo() <= 0)) {
