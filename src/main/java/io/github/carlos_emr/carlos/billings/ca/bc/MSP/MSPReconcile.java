@@ -1476,7 +1476,7 @@ public class MSPReconcile {
         if (!failOnReadError) log.debug("amtPaid = totalPaidFromHistory + totalPaidFromS00; " + totalPaidFromHistory + "+" + totalPaidFromS00);
         double amtPaid = totalPaidFromHistory + totalPaidFromS00;
         if (!failOnReadError) log.debug("amtPaid " + amtPaid);
-        double dblAmountOwing = amtPaid < 0 ? dbltBilled + amtPaid : dbltBilled - amtPaid;
+        double dblAmountOwing = dbltBilled - amtPaid;
         dblAmountOwing = UtilMisc.toCurrencyDouble(dblAmountOwing);
         if (!Double.isFinite(dblAmountOwing)) throw new NumberFormatException("Billing balance is unavailable");
         return dblAmountOwing;

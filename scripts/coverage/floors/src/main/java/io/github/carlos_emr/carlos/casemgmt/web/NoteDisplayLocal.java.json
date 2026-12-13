@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteDisplayLocal.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "3ed49e7f69adb197f238c54c03dc29701e9eb400",
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "9903e1ec3d1529971c37f623cc70713174a0b401d0c1712f9c02c72258c05581"
+}

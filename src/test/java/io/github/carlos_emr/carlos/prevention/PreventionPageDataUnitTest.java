@@ -212,7 +212,9 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         assertThat(pageData.getDateOfBirth()).isEqualTo(patient.getBirthDay().getTime());
         verify(demographicManager).getDemographic(user, PATIENT);
         verifyNoMoreInteractions(demographicManager);
-        // Each distinct type is still read, once, alongside the single patient lookup.
+        // Each distinct type is still read, once, alongside the single patient lookup. "Flu" is a
+        // retired code, so it is read under the current "Inf" as well (issue #6987).
+        verify(preventionDao).findByTypeAndDemoNo("Inf", 7);
         verify(preventionDao).findByTypeAndDemoNo("Flu", 7);
         verify(preventionDao).findByTypeAndDemoNo("PAP", 7);
         verify(preventionDao).findByTypeAndDemoNo("MMR", 7);

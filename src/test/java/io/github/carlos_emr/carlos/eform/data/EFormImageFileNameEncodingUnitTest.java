@@ -66,6 +66,17 @@ class EFormImageFileNameEncodingUnitTest {
     }
 
     @Test
+    @DisplayName("should fold the OSCAR 19 slash after the marker so the asset route gets a base name")
+    void shouldFoldLeadingSlash_afterImagePathMarker() {
+        // NDDS follow-up forms write ${oscar_image_path}/NDDS_6month.png; "imagefile=/NDDS..." is
+        // refused with 403 by DisplayImage2Action's base-name check (#7050).
+        String html = substituted("<img src=\"${oscar_image_path}/NDDS_6month.png\">");
+
+        assertThat(html).contains("/carlos/eform/displayImage?imagefile=NDDS_6month.png")
+                .doesNotContain("imagefile=/");
+    }
+
+    @Test
     @DisplayName("should leave URL-structural characters untouched")
     void shouldLeaveUrlStructuralCharacters_untouched() {
         // Encoding '/', '?', '&' or '=' would break references that work today, so the encoded set

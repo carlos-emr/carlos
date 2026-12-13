@@ -31,6 +31,7 @@ import ca.ontario.health.edt.TypeListResult;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
+import io.github.carlos_emr.carlos.integration.mcedt.McedtResourceIdException;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -72,13 +73,16 @@ import org.springframework.mock.web.MockHttpServletResponse;
  * session, and the error answers. FAKE data only; the EDT service is a recording stand-in and every file is
  * written under a private temporary directory, never a real endpoint or inbox.
  *
+ * <p>The resource ids of the page list are sorted as numbers. The ticked ids are read as whole numbers of
+ * any size, and an id that is not a number stops {@code download} and {@code userDownload} with a
+ * {@link McedtResourceIdException} (answered with HTTP 400) before any service is asked. {@code changeDisplay} always replaces the rows
+ * kept under {@code resourceListDL}: with an empty list, and the service's own message or the failure as an
+ * action error, when the service refuses the list or fails.</p>
+ *
  * <p>Pinned as it is, for a maintainer to judge: the {@code getLastDownloadedID} method value answers the
- * stored id itself as the Struts result name; the resource ids of the page list are sorted as text (so 10
- * comes before 9, and the checkpoint written after the last file can then be lower than a file already
- * fetched); {@code download} reads the session list outside its {@code try}, so a missing list throws; a
- * name the file validator refuses stops the run after the earlier files were written; and
- * {@code changeDisplay} throws a {@link NullPointerException} from its own error handler when the service
- * fails before answering.</p>
+ * stored id itself as the Struts result name; {@code download} reads the session list outside its
+ * {@code try}, so a missing list throws; and a name the file validator refuses stops the run after the
+ * earlier files were written.</p>
  */
 @Tag("unit")
 @Tag("mcedt")
@@ -610,17 +614,41 @@ class Download2ActionUnitTest {
         }
     }
 
-    @Test
-    @DisplayName("should send 0 for an id that is not a number")
-    void shouldSendZero_whenTheResourceIdIsNotANumber() throws Exception {
-        try (Scenario scenario = new Scenario(temp, "POST", "download")) {
+    @ParameterizedTest(name = "{0} is refused before any service call")
+    @ValueSource(strings = {"download", "userDownload"})
+    @DisplayName("should refuse the download, before asking any service, when a ticked id is not a number")
+    void shouldRefuseWithoutCallingTheService_whenTheResourceIdIsNotANumber(String method) throws Exception {
+        try (Scenario scenario = new Scenario(temp, "POST", method)) {
             scenario.request.setParameter("resourceId", "abc");
-            scenario.session().setAttribute(LIST_KEY, new ArrayList<>(List.of(listed(5, "SVC5", "Downloading"))));
-            scenario.edt("").answers.put("download", args -> downloaded());
+            List<DetailDataCustom> list = new ArrayList<>(List.of(listed(5, "SVC5", "Downloading")));
+            scenario.session().setAttribute(LIST_KEY, list);
+            scenario.edt("SVC5").answers.put("download", args -> downloaded(part(5, "A.TXT", "AAA")));
+            Download2Action action = scenario.action();
 
-            scenario.action().execute();
+            // The ids are read before each method's try, so the parse failure leaves the action.
+            assertThatThrownBy(action::execute).isInstanceOf(McedtResourceIdException.class);
+            assertThat(scenario.serviceIdsAsked).isEmpty();
+            assertThat(scenario.calls).isEmpty();
+            assertThat(scenario.inboxFiles()).isEmpty();
+            assertThat(scenario.session().getAttribute(LIST_KEY)).isSameAs(list);
+            assertThat(list).extracting(DetailDataCustom::getDownloadStatus).containsExactly("Downloading");
+        }
+    }
 
-            assertThat(idsOfDownloadCall(scenario, "")).containsExactly(BigInteger.ZERO);
+    @Test
+    @DisplayName("should find the listed resource and send an id larger than an int unchanged")
+    void shouldSendTheIdIntact_whenItIsLargerThanAnInt() throws Exception {
+        try (Scenario scenario = new Scenario(temp, "POST", "download")) {
+            scenario.request.setParameter("resourceId", "3000000000");
+            scenario.session().setAttribute(LIST_KEY,
+                    new ArrayList<>(List.of(listed(3_000_000_000L, "SVC3", "Downloading"))));
+            scenario.edt("SVC3").answers.put("download", args -> downloaded());
+
+            String result = scenario.action().execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.serviceIdsAsked).containsExactly("SVC3");
+            assertThat(idsOfDownloadCall(scenario, "SVC3")).containsExactly(new BigInteger("3000000000"));
         }
     }
 
@@ -903,17 +931,21 @@ class Download2ActionUnitTest {
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
             assertThat(scenario.serviceIdsAsked).containsExactly("SVC1");
+            assertThat(scenario.calls).containsExactly("SVC1.list", "SVC1.getTypeList");
             assertThat(scenario.edt("SVC1").argsSeen.get(0))
                     .containsExactly("TY", ResourceStatus.DOWNLOADABLE, BigInteger.valueOf(2));
             @SuppressWarnings("unchecked")
-            List<DetailDataCustom> shown = (List<DetailDataCustom>) scenario.session().getAttribute("resourceListSent");
+            List<DetailDataCustom> shown = (List<DetailDataCustom>) scenario.session().getAttribute("resourceListDL");
             assertThat(shown).extracting(DetailDataCustom::getResourceID)
                     .containsExactly(BigInteger.valueOf(5), BigInteger.valueOf(6));
             assertThat(shown).extracting(DetailDataCustom::getServiceId).containsOnly("SVC1");
             assertThat(shown).extracting(DetailDataCustom::getResourceType).containsOnly("Type description");
-            assertThat(scenario.session().getAttribute("resourceListDL")).isSameAs(shown);
+            assertThat(scenario.session().getAttribute("resultSize")).isEqualTo(BigInteger.valueOf(2));
+            // The re-submit page's list is left alone.
+            assertThat(scenario.session().getAttribute("resourceListSent")).isNull();
             assertThat(scenario.session().getAttribute(TYPE_LIST_KEY)).isNotNull();
             assertThat(scenario.privilegeQuestions).containsExactly("_admin.billing r");
+            assertThat(action.getActionErrors()).isEmpty();
         }
     }
 
@@ -947,23 +979,33 @@ class Download2ActionUnitTest {
         }
     }
 
+    /** Rows an earlier display left in the session, which each changeDisplay replaces. */
+    private static void keepEarlierDisplayRows(Scenario scenario) {
+        scenario.session().setAttribute("resourceListDL", new ArrayList<>(List.of(listed(1, "SVC1", "Waiting"))));
+        scenario.session().setAttribute("resultSize", BigInteger.ONE);
+    }
+
     @Test
-    @DisplayName("should store no list for the display when the answer holds no rows")
-    void shouldStoreNoList_whenChangeDisplayGetsNoRows() throws Exception {
+    @DisplayName("should replace the display rows with an empty list when the answer holds no rows")
+    void shouldStoreAnEmptyList_whenChangeDisplayGetsNoRows() throws Exception {
         try (Scenario scenario = new Scenario(temp, "GET", "changeDisplay")) {
+            keepEarlierDisplayRows(scenario);
             scenario.session().setAttribute(TYPE_LIST_KEY, typeList());
             scenario.edt("null").answers.put("list", args -> unchecked(() -> detail()));
+            Download2Action action = scenario.action();
 
-            String result = scenario.action().execute();
+            String result = action.execute();
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(scenario.session().getAttribute("resourceListDL")).isNull();
-            assertThat(scenario.session().getAttribute("resourceListSent")).isEqualTo(new ArrayList<DetailDataCustom>());
+            assertThat((List<?>) scenario.session().getAttribute("resourceListDL")).isEmpty();
+            assertThat(scenario.session().getAttribute("resultSize")).isEqualTo(BigInteger.ZERO);
+            assertThat(scenario.session().getAttribute("resourceListSent")).isNull();
+            assertThat(action.getActionErrors()).isEmpty();
         }
     }
 
     @Test
-    @DisplayName("should call no service and keep an empty list when the session already holds the details")
+    @DisplayName("should call no service and store an empty list when the session already holds the details")
     void shouldCallNothing_whenTheSessionAlreadyHoldsTheDetails() throws Exception {
         try (Scenario scenario = new Scenario(temp, "GET", "changeDisplay")) {
             scenario.session().setAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST, new Detail());
@@ -972,15 +1014,18 @@ class Download2ActionUnitTest {
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
             assertThat(scenario.calls).isEmpty();
-            assertThat(scenario.session().getAttribute("resourceListSent")).isEqualTo(new ArrayList<DetailDataCustom>());
+            assertThat(scenario.serviceIdsAsked).isEmpty();
+            assertThat((List<?>) scenario.session().getAttribute("resourceListDL")).isEmpty();
+            assertThat(scenario.session().getAttribute("resultSize")).isNull();
+            assertThat(scenario.session().getAttribute("resourceListSent")).isNull();
         }
     }
 
     @Test
-    @DisplayName("should add the service's own message and drop the stored list when the answer has no size")
+    @DisplayName("should add the service's own message and store an empty list when the answer has no size")
     void shouldAddTheServiceMessage_whenTheAnswerHasNoSize() throws Exception {
         try (Scenario scenario = new Scenario(temp, "GET", "changeDisplay")) {
-            scenario.session().setAttribute("resourceListDL", new ArrayList<DetailDataCustom>());
+            keepEarlierDisplayRows(scenario);
             scenario.session().setAttribute(TYPE_LIST_KEY, typeList());
             Detail refused = detail(5);
             refused.setResultSize(null);
@@ -993,22 +1038,36 @@ class Download2ActionUnitTest {
             String result = action.execute();
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            verify(action).getText(eq("resourceAction.getResourceList.fault"), eq("fake denied"));
+            ArgumentCaptor<String[]> text = ArgumentCaptor.forClass(String[].class);
+            verify(action).getText(eq("resourceAction.getResourceList.fault"), text.capture());
+            assertThat(text.getValue()).containsExactly("fake denied");
             assertThat(action.getActionErrors()).containsExactly("TEXT");
-            assertThat(scenario.session().getAttribute("resourceListDL")).isNull();
+            assertThat((List<?>) scenario.session().getAttribute("resourceListDL")).isEmpty();
+            assertThat(scenario.session().getAttribute("resultSize")).isNull();
         }
     }
 
     @Test
-    @DisplayName("should throw a null pointer, after logging, when the service fails before it answers")
-    void shouldThrowNullPointer_whenTheServiceFailsBeforeAnswering() throws Exception {
+    @DisplayName("should log the failure, add it as an action error and store an empty list when the service fails")
+    void shouldAnswerSuccessWithAnError_whenTheServiceFailsBeforeAnswering() throws Exception {
         try (Scenario scenario = new Scenario(temp, "GET", "changeDisplay");
                 LogCapture logs = LogCapture.forLogger(Download2Action.class)) {
+            keepEarlierDisplayRows(scenario);
             scenario.edt("null").answers.put("list", args -> {
                 throw new IllegalStateException("fake failure");
             });
+            Download2Action action = scenario.action();
 
-            assertThatThrownBy(() -> scenario.action().execute()).isInstanceOf(NullPointerException.class);
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.calls).containsExactly("null.list");
+            ArgumentCaptor<String[]> text = ArgumentCaptor.forClass(String[].class);
+            verify(action).getText(eq("resourceAction.getResourceList.fault"), text.capture());
+            assertThat(text.getValue()).containsExactly("fake failure");
+            assertThat(action.getActionErrors()).containsExactly("TEXT");
+            assertThat((List<?>) scenario.session().getAttribute("resourceListDL")).isEmpty();
+            assertThat(scenario.session().getAttribute("resultSize")).isNull();
             assertThat(logs.messages()).containsExactly("Unable to load resource list ");
         }
     }
@@ -1098,20 +1157,21 @@ class Download2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should sort the resource ids as text, so 10 comes before 9")
-    void shouldSortTheIdsAsText_whenThePageIsOpened() throws Exception {
+    @DisplayName("should sort the resource ids as numbers, so 9 comes before 10")
+    void shouldSortTheIdsAsNumbers_whenThePageIsOpened() throws Exception {
         try (Scenario scenario = new Scenario(temp, "GET", null)) {
             scenario.edt("default").answers.put("getTypeList", args -> typeList());
-            scenario.edt("SVC1").answers.put("list", args -> unchecked(() -> detail(9, 10)));
+            // Listed as 10 then 9: sorting as text would keep this order, sorting as numbers reverses it.
+            scenario.edt("SVC1").answers.put("list", args -> unchecked(() -> detail(10, 9)));
             Download2Action action = scenario.action();
 
             action.execute();
 
             assertThat(action.getData()).extracting(DetailDataCustom::getResourceID)
-                    .containsExactly(BigInteger.valueOf(10), BigInteger.valueOf(9));
+                    .containsExactly(BigInteger.valueOf(9), BigInteger.valueOf(10));
             assertThat(action.getData()).extracting(DetailDataCustom::getDownloadStatus)
                     .containsExactly("Downloading", "Waiting");
-            assertThat(scenario.session().getAttribute(ID_KEY)).isEqualTo(BigInteger.TEN);
+            assertThat(scenario.session().getAttribute(ID_KEY)).isEqualTo(BigInteger.valueOf(9));
         }
     }
 
@@ -1225,19 +1285,23 @@ class Download2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should answer success with an error when the designated services are not configured")
-    void shouldAnswerSuccessWithAnError_whenTheDesignatedServicesAreNotConfigured() throws Exception {
+    @DisplayName("should list only the main service, with no error, when the designated services are not configured")
+    void shouldListOnlyTheMainService_whenTheDesignatedServicesAreNotConfigured() throws Exception {
         try (Scenario scenario = new Scenario(temp, "GET", null); LogCapture logs = LogCapture.forLogger(Download2Action.class)) {
             scenario.properties.remove("mcedt.service.designated.ids");
             scenario.edt("default").answers.put("getTypeList", args -> typeList());
+            scenario.edt("SVC1").answers.put("list", args -> unchecked(() -> detail(5)));
             Download2Action action = scenario.action();
 
             String result = action.execute();
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(action.getActionErrors()).containsExactly("TEXT");
-            assertThat(scenario.serviceIdsAsked).isEmpty();
-            assertThat(logs.messages()).containsExactly("Unable to load resource list ");
+            assertThat(action.getActionErrors()).isEmpty();
+            assertThat(scenario.serviceIdsAsked).containsExactly("SVC1");
+            assertThat(action.getData()).extracting(DetailDataCustom::getResourceID)
+                    .containsExactly(BigInteger.valueOf(5));
+            assertThat(scenario.session().getAttribute(ID_KEY)).isEqualTo(BigInteger.valueOf(5));
+            assertThat(logs.messages()).isEmpty();
         }
     }
 

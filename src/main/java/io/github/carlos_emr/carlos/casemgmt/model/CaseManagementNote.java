@@ -437,6 +437,7 @@ public class CaseManagementNote extends BaseObject {
     /**
      * deprecated too inefficient and too many dependencies use CaseManagementIssueNotesDao
      */
+    @org.hibernate.annotations.BatchSize(size = 32)
     @jakarta.persistence.ManyToMany(fetch = jakarta.persistence.FetchType.EAGER)
     @jakarta.persistence.JoinTable(name = "casemgmt_issue_notes", joinColumns = @jakarta.persistence.JoinColumn(name = "note_id"), inverseJoinColumns = @jakarta.persistence.JoinColumn(name = "id"))
     public Set<CaseManagementIssue> getIssues() {

@@ -234,14 +234,15 @@ class DxresearchReport2ActionUnitTest extends CarlosWebTestBase {
         }
 
         @Test
-        @DisplayName("should accept valid provider_no")
+        @DisplayName("should accept valid provider_no and export token-bound cohort")
         void shouldAccept_whenProviderNoIsValid() throws Exception {
             addRequestParameter("method", "patientExcelReport");
             addRequestParameter("provider_no", "doc1");
-            setSessionAttribute("listview", new ArrayList<>(List.of(new DxRegistedPTInfo(
-                    "Test", "Patient", "X", "2000-01-01", "555-0100", "TEST-HIN",
-                    "icd9", "250", "2026-01-01", "2026-08-06", "A"))));
-            setSessionAttribute("radiovaluestatus", "patientRegistedAll");
+            String token = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.putDxRegistry(
+                    getMockSession(), TEST_PROVIDER, List.of(new DxRegistedPTInfo(
+                            "Test", "Patient", "X", "2000-01-01", "555-0100", "TEST-HIN",
+                            "icd9", "250", "2026-01-01", "2026-08-06", "A"))).orElseThrow();
+            addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
 
             // patientExcelReport returns NONE after writing directly to the output stream
             String result = executeAction(action);
@@ -249,31 +250,121 @@ class DxresearchReport2ActionUnitTest extends CarlosWebTestBase {
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(getMockResponse().getContentType())
                     .isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            assertThat(getMockResponse().getHeader("Content-disposition"))
-                    .isEqualTo("attachment; filename=dxResearchReport.xlsx");
+            assertThat(getMockResponse().getHeader("Content-Disposition"))
+                    .isEqualTo("attachment; filename=\"dxResearchReport.xlsx\"");
+            assertThat(getMockResponse().getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+            assertThat(getMockResponse().getHeader("Cache-Control")).isEqualTo("no-store");
             assertThat(getMockResponse().getContentAsByteArray())
                     .startsWith((byte) 0x50, (byte) 0x4B, (byte) 0x03, (byte) 0x04);
         }
     }
 
     @Test
-    void shouldReturnBadRequest_whenExcelSessionRowsAreMissing() throws Exception {
+    void shouldReturnBadRequest_whenExportTokenIsMissing() throws Exception {
         addRequestParameter("method", "patientExcelReport");
         addRequestParameter("provider_no", "doc1");
         assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
-        assertThat(getMockResponse().getHeader("Content-disposition")).isNull();
+        assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
     }
 
     @Test
-    void shouldDiscardExcelOutput_whenSessionContainsAnInvalidRow() throws Exception {
+    void shouldReturnGone_whenExportTokenIsUnknownOrExpired() throws Exception {
         addRequestParameter("method", "patientExcelReport");
         addRequestParameter("provider_no", "doc1");
-        setSessionAttribute("listview", List.of("synthetic invalid row"));
+        addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, "0".repeat(64));
         assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
-        assertThat(getMockResponse().getStatus()).isEqualTo(500);
-        assertThat(getMockResponse().getHeader("Content-disposition")).isNull();
+        assertThat(getMockResponse().getStatus()).isEqualTo(410);
+        assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
         assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    void shouldIsolateConcurrentCohortsAcrossTwoTabs_withoutStoringListviewInSession() throws Exception {
+        DxRegistedPTInfo cohortA = new DxRegistedPTInfo(
+                "CohortAlpha", "Synthetic", "F", "1990-01-01", "555-0100", "9000000001",
+                "icd9", "250", "2026-01-01", "2026-08-06", "A");
+        DxRegistedPTInfo cohortB = new DxRegistedPTInfo(
+                "CohortBeta", "Synthetic", "M", "1985-05-05", "555-0101", "9000000002",
+                "icd9", "401", "2026-02-01", "2026-08-06", "A");
+
+        // Tab 1 runs Cohort A
+        addRequestParameter("method", "patientRegistedAll");
+        addRequestParameter("provider_no", TEST_PROVIDER);
+        when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn(List.of(cohortA));
+        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        String tokenA = (String) getMockRequest().getAttribute(DxresearchReport2Action.EXPORT_TOKEN_ATTRIBUTE);
+        assertThat(tokenA).isNotBlank();
+        assertThat(getMockRequest().getAttribute("radiovaluestatus")).isEqualTo("patientRegistedAll");
+        assertThat(getMockSession().getAttribute("listview")).isNull();
+
+        // Tab 2 runs Cohort B in the SAME session
+        getMockRequest().removeAllParameters();
+        addRequestParameter("method", "patientRegistedActive");
+        addRequestParameter("provider_no", TEST_PROVIDER);
+        when(mockDxresearchDAO.patientRegistedActive(any(), any())).thenReturn(List.of(cohortB));
+        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        String tokenB = (String) getMockRequest().getAttribute(DxresearchReport2Action.EXPORT_TOKEN_ATTRIBUTE);
+        assertThat(tokenB).isNotBlank().isNotEqualTo(tokenA);
+        assertThat(getMockRequest().getAttribute("radiovaluestatus")).isEqualTo("patientRegistedActive");
+        assertThat(getMockSession().getAttribute("listview")).isNull();
+
+        // Tab 1 clicks Download Excel with tokenA -> must receive CohortAlpha, NOT CohortBeta!
+        getMockRequest().removeAllParameters();
+        addRequestParameter("method", "patientExcelReport");
+        addRequestParameter("provider_no", TEST_PROVIDER);
+        addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, tokenA);
+        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(getMockResponse().getStatus()).isEqualTo(200);
+        try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(getMockResponse().getContentAsByteArray()))) {
+            StringBuilder xml = new StringBuilder();
+            java.util.zip.ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                if (entry.getName().endsWith(".xml")) {
+                    xml.append(new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+            assertThat(xml.toString()).contains("CohortAlpha").doesNotContain("CohortBeta");
+        }
+    }
+
+    @Test
+    void shouldReturnServerErrorWithoutAttachment_whenExcelGenerationFails() throws Exception {
+        DxRegistedPTInfo patient = new DxRegistedPTInfo(
+                "CohortErr", "Synthetic", "F", "1990-01-01", "555-0100", "9000000003",
+                "icd9", "250", "2026-01-01", "2026-08-06", "A");
+        String token = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts
+                .putDxRegistry(getMockSession(), TEST_PROVIDER, List.of(patient)).orElseThrow();
+        addRequestParameter("method", "patientExcelReport");
+        addRequestParameter("provider_no", TEST_PROVIDER);
+        addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
+
+        try (var excel = mockStatic(io.github.carlos_emr.carlos.report.export.DxResearchExcel.class)) {
+            excel.when(() -> io.github.carlos_emr.carlos.report.export.DxResearchExcel.write(any(), any()))
+                    .thenThrow(new java.io.IOException("synthetic disk full"));
+
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(getMockResponse().getStatus()).isEqualTo(500);
+            assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
+        }
+    }
+
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void shouldHandleNullOrMixedCohortEntries_whenPublishingResults() throws Exception {
+        addRequestParameter("method", "patientRegistedAll");
+        addRequestParameter("provider_no", TEST_PROVIDER);
+        when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn(null);
+        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(getMockRequest().getAttribute(DxresearchReport2Action.EXPORT_TOKEN_ATTRIBUTE)).isNull();
+        assertThat(getMockSession().getAttribute("Counter")).isEqualTo(0);
+
+        List mixed = new ArrayList();
+        mixed.add("ignored-non-dto");
+        when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn((List<DxRegistedPTInfo>) mixed);
+        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(getMockRequest().getAttribute(DxresearchReport2Action.EXPORT_TOKEN_ATTRIBUTE)).isNull();
+        assertThat(getMockSession().getAttribute("Counter")).isEqualTo(0);
     }
 
     // ── patientRegistedActive ───────────────────────────────────────────
@@ -593,10 +684,11 @@ class DxresearchReport2ActionUnitTest extends CarlosWebTestBase {
         void shouldNotBuildQuickLists_whenExcelExportStreams() throws Exception {
             addRequestParameter("method", "patientExcelReport");
             addRequestParameter("provider_no", TEST_PROVIDER);
-            setSessionAttribute("listview", new ArrayList<>(List.of(new DxRegistedPTInfo(
-                    "Test", "Patient", "X", "2000-01-01", "555-0100", "TEST-HIN",
-                    "icd9", "250", "2026-01-01", "2026-08-06", "A"))));
-            setSessionAttribute("radiovaluestatus", "patientRegistedAll");
+            String token = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.putDxRegistry(
+                    getMockSession(), TEST_PROVIDER, List.of(new DxRegistedPTInfo(
+                            "Test", "Patient", "X", "2000-01-01", "555-0100", "TEST-HIN",
+                            "icd9", "250", "2026-01-01", "2026-08-06", "A"))).orElseThrow();
+            addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
 
             assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
 
@@ -705,13 +797,14 @@ class DxresearchReport2ActionUnitTest extends CarlosWebTestBase {
      * Administration menu must therefore seed an empty list, not a placeholder bean.
      */
     @Test
-    @DisplayName("should seed an empty result list, not a placeholder bean, on the default path")
+    @DisplayName("should seed an empty result list on request scope, not in session, on the default path")
     void shouldSeedEmptyResultList_whenNoMethodIsRequested() throws Exception {
         setSessionAttribute("radiovaluestatus", "patientRegistedAll");
 
         executeAction(action);
 
-        Object listview = getMockRequest().getSession().getAttribute("listview");
+        assertThat(getMockRequest().getSession().getAttribute("listview")).isNull();
+        Object listview = getMockRequest().getAttribute("listview");
         assertThat(listview).isInstanceOf(java.util.List.class);
         assertThat((java.util.List<?>) listview).isEmpty();
     }

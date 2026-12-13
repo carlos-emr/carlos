@@ -130,6 +130,7 @@ public class BillingBillingManager implements Serializable {
             } else
                 billingItem.price = 0.00;
             billingItem.setLineNo(m.getBillingmasterNo());
+            billingItem.setBillingNo(String.valueOf(m.getBillingNo()));
 
             billingItemsArray.add(billingItem);
         }
@@ -269,6 +270,7 @@ public class BillingBillingManager implements Serializable {
         boolean gstFlag = false;
         double gstTotal = 0;
         int lineNo;
+        String billingNo;
 
         public BillingItem(String service_code, String description, String price1, String percentage1, double units1) {
             this.service_code = service_code;
@@ -332,6 +334,23 @@ public class BillingBillingManager implements Serializable {
 
         public void setLineNo(int lineNo) {
             this.lineNo = lineNo;
+        }
+
+        /**
+         * The bill this line was saved under. A private receipt combines several bills (one per
+         * service line), so a line's bill is not always the receipt's first bill.
+         *
+         * @param billingNo the line's own {@code billing_no}
+         */
+        public void setBillingNo(String billingNo) {
+            this.billingNo = billingNo;
+        }
+
+        /**
+         * @return the line's own {@code billing_no}, or null for a line built before it was saved
+         */
+        public String getBillingNo() {
+            return this.billingNo;
         }
 
         public int getLineNo() {

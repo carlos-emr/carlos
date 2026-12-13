@@ -37,4 +37,24 @@ class TicklerCommentProviderJspRegressionTest {
         // The name is never written raw: only inside SafeEncode or a <carlos:encode value='...'>.
         assertThat(source).doesNotContainPattern("(?<!value=')<%=\\s*commentProvider\\.get");
     }
+
+    /**
+     * Edit Tickler shows the creator ("Added by") and an inactive assignee. Both were read through the
+     * tickler's lazy provider references, which are null, or an unloadable proxy, for a provider number with
+     * no provider row, and the page failed. They are looked up by number, and the number is shown without a row.
+     * The browser check tickler-edit-inactive-assignee opens such a tickler.
+     */
+    @org.junit.jupiter.api.Test
+    @DisplayName("should look the creator and assignee up by number on Edit Tickler")
+    void shouldLookProvidersUpByNumber_forTheCreatorAndAssignee() throws IOException {
+        String source = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/tickler/ticklerEdit.jsp"), StandardCharsets.UTF_8);
+
+        assertThat(source)
+                .doesNotContain("t.getProvider()")
+                .doesNotContain("t.getAssignee()")
+                .contains("providerDao.getProvider(creatorNo)")
+                .contains("providerDao.getProvider(assignedNo)")
+                .containsPattern("if \\(creator == null\\) \\{ %><carlos:encode value='<%= creatorNo %>'")
+                .containsPattern("if \\(assignee == null\\) \\{ %><carlos:encode value='<%= assignedNo %>'");
+    }
 }

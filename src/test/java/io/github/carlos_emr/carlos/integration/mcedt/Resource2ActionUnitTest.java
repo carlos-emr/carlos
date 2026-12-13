@@ -71,28 +71,22 @@ import org.springframework.mock.web.MockHttpServletResponse;
  * (the helper asks the read right for {@code requireRead} and the write right for {@code requireWrite});
  * this class pins which of them each method of this action asks, and in which order.</p>
  *
- * <p>Pinned as it is, for a maintainer to judge: {@code changeDisplay}, {@code reset}, {@code delete}
- * (after its service call) and a successful {@code submit} end in {@code reset()}, which calls
- * {@code execute()} again with the same {@code method} parameter, so each of them dispatches to itself
- * again. The tests stop that second dispatch with an {@link Error} thrown from the second read-privilege
- * question and count the service calls made before it, to show that the second pass began; they claim nothing
- * about what happens without the stop.</p>
+ * <p>{@code changeDisplay} and {@code reset} drop the cached resource list from the session and show the
+ * list page once. {@code delete} (after its service call, whether that call succeeded or failed) and a
+ * successful {@code submit} do the same before they add their success messages; a failed {@code submit}
+ * adds its error and fetches no list. The list page is built once per
+ * request: the privilege questions are asked once, and the type list and the resource list are each asked
+ * for at most once (the type list only when the session holds none). {@code ResourceRefreshUnitTest} pins the
+ * same single refresh with the security helper mocked out; this class pins the privilege questions, the order
+ * of the service calls and what ends up in the session.</p>
  *
- * <p>The code after {@code reset()} in {@code delete} and {@code submit} (the success messages and the
- * result) is reached by a separate kind of case: the stand-in service switches the request's {@code method}
- * to a value the dispatch does not recognise before it answers, so the second pass shows the list page and
- * returns. That is a hypothetical second pass, there to pin those lines as written; it says nothing about
- * what a real request with the same {@code method} does.</p>
+ * <p>The ticked resource ids are read as whole numbers of any size. An id that is not a number stops the
+ * request with a {@link McedtResourceIdException} (answered with HTTP 400) before any service is asked.</p>
  */
 @Tag("unit")
 @Tag("mcedt")
 @DisplayName("MCEDT Resource2Action: gates, dispatch, lists and download")
 class Resource2ActionUnitTest {
-
-    /** Thrown from a stand-in to stop a call that would otherwise re-enter {@code execute()}. */
-    private static final class Stop extends Error {
-        private static final long serialVersionUID = 1L;
-    }
 
     /** A recording EDT service: each call is noted by name, and each method answers from a table. */
     private static final class FakeEdt {
@@ -206,17 +200,6 @@ class Resource2ActionUnitTest {
             doAnswer(call -> {
                 privilegeQuestions.add(call.getArgument(1) + " " + call.getArgument(2));
                 return McedtSecurity.PRIVILEGE.equals(call.getArgument(1)) && granted.contains(call.getArgument(2));
-            }).when(securityInfoManager).hasPrivilege(any(), anyString(), anyString(), isNull());
-        }
-
-        /** Every right is granted, but the second question about the read right throws {@link Stop}. */
-        void grantAllButStopAtTheSecondReadQuestion() {
-            doAnswer(call -> {
-                privilegeQuestions.add(call.getArgument(1) + " " + call.getArgument(2));
-                if ("r".equals(call.getArgument(2)) && privilegeQuestions.stream().filter("_admin.billing r"::equals).count() > 1) {
-                    throw new Stop();
-                }
-                return true;
             }).when(securityInfoManager).hasPrivilege(any(), anyString(), anyString(), isNull());
         }
 
@@ -388,77 +371,90 @@ class Resource2ActionUnitTest {
         }
     }
 
-    // ---- dispatch that comes back to execute() ----
+    // ---- dispatch that drops the cached details and shows the list once ----
 
-    @Test
-    @DisplayName("should dispatch changeDisplay to itself again: execute() is entered a second time")
-    void shouldEnterExecuteAgain_whenChangeDisplayComes() {
-        try (Scenario scenario = new Scenario("GET", "changeDisplay")) {
-            scenario.grantAllButStopAtTheSecondReadQuestion();
+    @ParameterizedTest(name = "{0} drops the cached details and shows the list once")
+    @ValueSource(strings = {"changeDisplay", "reset"})
+    @DisplayName("should drop the cached details and show the list once, asking the read right once")
+    void shouldShowTheListOnce_whenTheListIsRefreshed(String method) throws Exception {
+        try (Scenario scenario = new Scenario("GET", method)) {
+            scenario.request.getSession().setAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST, new Detail());
+            TypeListResult types = new TypeListResult();
+            Detail fresh = new Detail();
+            scenario.edt.answers.put("getTypeList", args -> types);
+            scenario.edt.answers.put("list", args -> fresh);
             Resource2Action action = scenario.action();
 
-            assertThatThrownBy(action::execute).isInstanceOf(Stop.class);
-            assertThat(scenario.privilegeQuestions).containsExactly("_admin.billing r", "_admin.billing r");
-            assertThat(scenario.edt.calls).isEmpty();
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.privilegeQuestions).containsExactly("_admin.billing r");
+            assertThat(scenario.edt.calls).containsExactly("getTypeList", "list");
+            assertThat(action.getTypeListResult()).isSameAs(types);
+            assertThat(action.getDetail()).isSameAs(fresh);
+            assertThat(scenario.request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST))
+                    .isSameAs(fresh);
+            assertThat(action.getActionErrors()).isEmpty();
         }
     }
 
     @Test
-    @DisplayName("should dispatch reset to itself again, after dropping the cached details")
-    void shouldEnterExecuteAgain_whenResetComes() {
+    @DisplayName("should keep the cached type list, and not ask for it again, when the details are reset")
+    void shouldKeepTheTypeList_whenTheDetailsAreReset() throws Exception {
         try (Scenario scenario = new Scenario("GET", "reset")) {
-            scenario.grantAllButStopAtTheSecondReadQuestion();
+            TypeListResult types = new TypeListResult();
+            scenario.request.getSession().setAttribute(McedtConstants.SESSION_KEY_TYPE_LIST, types);
             scenario.request.getSession().setAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST, new Detail());
             Resource2Action action = scenario.action();
 
-            assertThatThrownBy(action::execute).isInstanceOf(Stop.class);
-            assertThat(scenario.request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST)).isNull();
-            assertThat(scenario.privilegeQuestions).filteredOn("_admin.billing r"::equals).hasSize(2);
-        }
-    }
+            String result = action.execute();
 
-    @Test
-    @DisplayName("should keep the cached type list when the details are reset")
-    void shouldKeepTheTypeList_whenTheDetailsAreReset() {
-        try (Scenario scenario = new Scenario("GET", "reset")) {
-            scenario.grantAllButStopAtTheSecondReadQuestion();
-            TypeListResult types = new TypeListResult();
-            scenario.request.getSession().setAttribute(McedtConstants.SESSION_KEY_TYPE_LIST, types);
-            Resource2Action action = scenario.action();
-
-            assertThatThrownBy(action::execute).isInstanceOf(Stop.class);
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.edt.calls).containsExactly("list");
+            assertThat(action.getTypeListResult()).isSameAs(types);
             assertThat(scenario.request.getSession().getAttribute(McedtConstants.SESSION_KEY_TYPE_LIST)).isSameAs(types);
         }
     }
 
     @Test
-    @DisplayName("should call the delete service once with the ticked ids in order, then enter execute() again")
-    void shouldDeleteTheTickedIds_thenEnterExecuteAgain() {
+    @DisplayName("should delete the ticked ids in order, then drop the cached details and show the list once")
+    void shouldDeleteTheTickedIds_thenShowTheListOnce() throws Exception {
         try (Scenario scenario = new Scenario("POST", "delete")) {
-            scenario.grantAllButStopAtTheSecondReadQuestion();
             scenario.request.setParameter("resourceId", "5", "7");
+            scenario.request.getSession().setAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST, new Detail());
+            Detail fresh = new Detail();
             scenario.edt.answers.put("delete", args -> resourceResult());
+            scenario.edt.answers.put("list", args -> fresh);
             Resource2Action action = scenario.action();
 
-            assertThatThrownBy(action::execute).isInstanceOf(Stop.class);
-            assertThat(scenario.edt.calls).containsExactly("delete");
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.edt.calls).containsExactly("delete", "getTypeList", "list");
             assertThat(idsOfCall(scenario, 0))
                     .containsExactly(BigInteger.valueOf(5), BigInteger.valueOf(7));
+            assertThat(scenario.privilegeQuestions).containsExactly("_admin.billing r", "_admin.billing w");
+            assertThat(action.getDetail()).isSameAs(fresh);
+            assertThat(scenario.request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST))
+                    .isSameAs(fresh);
         }
     }
 
     @Test
-    @DisplayName("should still enter execute() again after a failed delete, with the failure as an action error")
-    void shouldEnterExecuteAgain_whenTheDeleteFails() {
+    @DisplayName("should still show the list once after a failed delete, with the failure as an action error")
+    void shouldStillShowTheListOnce_whenTheDeleteFails() throws Exception {
         try (Scenario scenario = new Scenario("POST", "delete")) {
-            scenario.grantAllButStopAtTheSecondReadQuestion();
             scenario.request.setParameter("resourceId", "5");
             scenario.edt.answers.put("delete", args -> {
                 throw new IllegalStateException("fake failure");
             });
             Resource2Action action = scenario.action();
 
-            assertThatThrownBy(action::execute).isInstanceOf(Stop.class);
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.edt.calls).containsExactly("delete", "getTypeList", "list");
+            assertThat(scenario.privilegeQuestions).containsExactly("_admin.billing r", "_admin.billing w");
             ArgumentCaptor<String[]> text = ArgumentCaptor.forClass(String[].class);
             verify(action).getText(eq("resourceAction.delete.fault"), text.capture());
             assertThat(text.getValue()).containsExactly("fake failure");
@@ -466,15 +462,7 @@ class Resource2ActionUnitTest {
         }
     }
 
-    // ---- the lines after reset(): reached only through a hypothetical second pass ----
-
-    /** The stand-in service answers {@code result}, after switching the method so the second pass ends. */
-    private static Function<Object[], Object> answerAfterSwitchingTheMethod(Scenario scenario, Object result) {
-        return args -> {
-            scenario.request.setParameter("method", "other");
-            return result;
-        };
-    }
+    // ---- the messages added after the list is shown again ----
 
     private static ResourceResult twoResponses() {
         ResourceResult result = new ResourceResult();
@@ -496,12 +484,13 @@ class Resource2ActionUnitTest {
         try (Scenario scenario = new Scenario("POST", "delete")) {
             scenario.request.setParameter("resourceId", "5", "6");
             ResourceResult deleted = twoResponses();
-            scenario.edt.answers.put("delete", answerAfterSwitchingTheMethod(scenario, deleted));
+            scenario.edt.answers.put("delete", args -> deleted);
             Resource2Action action = scenario.action();
 
             String result = action.execute();
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.edt.calls).containsExactly("delete", "getTypeList", "list");
             ArgumentCaptor<String[]> text = ArgumentCaptor.forClass(String[].class);
             verify(action, org.mockito.Mockito.times(2)).getText(eq("resourceAction.delete.success"), text.capture());
             assertThat(text.getAllValues().get(0))
@@ -519,7 +508,6 @@ class Resource2ActionUnitTest {
         try (Scenario scenario = new Scenario("POST", "delete"); LogCapture logs = LogCapture.forLogger(Resource2Action.class)) {
             scenario.request.setParameter("resourceId", "5");
             scenario.edt.answers.put("delete", args -> {
-                scenario.request.setParameter("method", "other");
                 throw new IllegalStateException("fake failure");
             });
             Resource2Action action = scenario.action();
@@ -541,12 +529,13 @@ class Resource2ActionUnitTest {
         try (Scenario scenario = new Scenario("POST", "submit")) {
             scenario.request.setParameter("resourceId", "5", "6");
             ResourceResult submitted = twoResponses();
-            scenario.edt.answers.put("submit", answerAfterSwitchingTheMethod(scenario, submitted));
+            scenario.edt.answers.put("submit", args -> submitted);
             Resource2Action action = scenario.action();
 
             String result = action.execute();
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.edt.calls).containsExactly("submit", "getTypeList", "list");
             ArgumentCaptor<String[]> text = ArgumentCaptor.forClass(String[].class);
             verify(action).getText(eq("resourceAction.submit.success"), text.capture());
             assertThat(text.getValue()).containsExactly(McedtMessageCreator.resourceResultToString(submitted));
@@ -599,17 +588,26 @@ class Resource2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should enter execute() again after a successful submit, before it adds its success message")
-    void shouldEnterExecuteAgain_whenTheSubmitSucceeds() {
+    @DisplayName("should drop the cached details and show the list once after a successful submit, asking each right once")
+    void shouldShowTheListOnce_whenTheSubmitSucceeds() throws Exception {
         try (Scenario scenario = new Scenario("POST", "submit")) {
-            scenario.grantAllButStopAtTheSecondReadQuestion();
             scenario.request.setParameter("resourceId", "11");
+            scenario.request.getSession().setAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST, new Detail());
+            Detail fresh = new Detail();
             scenario.edt.answers.put("submit", args -> resourceResult());
+            scenario.edt.answers.put("list", args -> fresh);
             Resource2Action action = scenario.action();
 
-            assertThatThrownBy(action::execute).isInstanceOf(Stop.class);
-            assertThat(scenario.edt.calls).containsExactly("submit");
-            assertThat(action.getActionMessages()).isEmpty();
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.edt.calls).containsExactly("submit", "getTypeList", "list");
+            assertThat(scenario.privilegeQuestions).containsExactly("_admin.billing r", "_admin.billing w");
+            assertThat(action.getDetail()).isSameAs(fresh);
+            assertThat(scenario.request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST))
+                    .isSameAs(fresh);
+            assertThat(action.getActionMessages()).containsExactly("TEXT");
+            assertThat(action.getActionErrors()).isEmpty();
         }
     }
 
@@ -731,17 +729,35 @@ class Resource2ActionUnitTest {
         }
     }
 
-    @Test
-    @DisplayName("should turn a blank or non-numeric resource id into 0 and keep the order of the others")
-    void shouldTurnABadIdIntoZero_whenTheDownloadIsAsked() throws Exception {
-        try (Scenario scenario = new Scenario("POST", "download")) {
+    @ParameterizedTest(name = "{0} is refused before any service call")
+    @ValueSource(strings = {"delete", "submit", "download"})
+    @DisplayName("should refuse a mutating method, before asking any service, when a ticked id is not a number")
+    void shouldRefuseWithoutCallingTheService_whenTheResourceIdIsNotANumber(String method) {
+        try (Scenario scenario = new Scenario("POST", method)) {
             scenario.request.setParameter("resourceId", "12", "abc", "", "34");
+            scenario.edt.answers.put("delete", args -> resourceResult());
+            scenario.edt.answers.put("submit", args -> resourceResult());
+            scenario.edt.answers.put("download", args -> new DownloadResult());
+            Resource2Action action = scenario.action();
+
+            // The ids are read before each method's try, so the parse failure leaves the action.
+            assertThatThrownBy(action::execute).isInstanceOf(McedtResourceIdException.class);
+            assertThat(scenario.edt.calls).isEmpty();
+            assertThat(scenario.response.calls).isEmpty();
+            assertThat(scenario.response.getContentAsByteArray()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("should send an id larger than an int to the download service unchanged")
+    void shouldSendTheIdIntact_whenItIsLargerThanAnInt() throws Exception {
+        try (Scenario scenario = new Scenario("POST", "download")) {
+            scenario.request.setParameter("resourceId", "3000000000");
             scenario.edt.answers.put("download", args -> new DownloadResult());
 
             scenario.action().execute();
 
-            assertThat(idsOfCall(scenario, 0))
-                    .containsExactly(BigInteger.valueOf(12), BigInteger.ZERO, BigInteger.ZERO, BigInteger.valueOf(34));
+            assertThat(idsOfCall(scenario, 0)).containsExactly(new BigInteger("3000000000"));
         }
     }
 

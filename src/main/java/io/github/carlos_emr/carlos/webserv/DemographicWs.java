@@ -39,7 +39,6 @@ import jakarta.jws.WebMethod;
 import jakarta.jws.WebParam;
 import jakarta.jws.WebService;
 
-import org.apache.cxf.annotations.GZIP;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.Gender;
 import io.github.carlos_emr.carlos.commn.model.Consent;
@@ -56,7 +55,6 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class DemographicWs extends AbstractWs {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String DEMOGRAPHIC_OBJECT = "_demographic";

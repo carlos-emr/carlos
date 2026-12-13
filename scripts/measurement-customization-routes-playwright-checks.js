@@ -163,4 +163,6 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow(NAME, workflow, {openPatient: false});
-module.exports = {workflow};
+// LINKS is shared with forwarded-port-base-href-playwright-checks.js, which walks the same links
+// through a port-forward.
+module.exports = {workflow, LINKS};

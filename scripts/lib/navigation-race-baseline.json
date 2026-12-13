@@ -41,7 +41,6 @@
     "eform-saved-render-playwright-checks.js": 1,
     "lab-acknowledge-playwright-checks.js": 1,
     "login-playwright-checks.js": 3,
-    "logout-broadcast-playwright-checks.js": 1,
     "logout-redirect-playwright-checks.js": 1,
     "logout-session-invalidation-playwright-checks.js": 1,
     "messenger-inbox-actions-playwright-checks.js": 6,

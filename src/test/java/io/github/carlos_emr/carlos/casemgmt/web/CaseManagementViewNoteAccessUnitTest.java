@@ -319,6 +319,18 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         verifyNoMoreInteractions(manager);
     }
 
+    @Test
+    void editorReadsExactStoredTextAndPatientIdentity() throws Exception {
+        request.setParameter("format", "json");
+        note.setNote("  synthetic <sample> & café\nsecond line\n  ");
+        assertThat(action.execute()).isEqualTo("none");
+        var result = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+        assertThat(result.path("noteId").asText()).isEqualTo("51");
+        assertThat(result.path("patient").asText()).isEqualTo("101");
+        assertThat(result.path("text").asText()).isEqualTo(note.getNote());
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+    }
+
     private void prepareGroupRecipient() {
         note.setDemographic_no("202");
         request.setParameter("raw", "false");

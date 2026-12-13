@@ -548,6 +548,38 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         assertThat(request.getAttribute("listRxDrugs")).isNull();
     }
 
+    @Test
+    @DisplayName("should draw a ReRx card for each of two saved drugs of one brand, and one card for a repeated drug")
+    void shouldDrawOneCardPerStagedCopy_whenTwoSavedDrugsShareABrand() {
+        RxSessionBean bean = new RxSessionBean();
+        bean.setDemographicNo(1);
+        java.util.List<RxPrescriptionData.Prescription> cards = new java.util.ArrayList<>();
+        try (var _ = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) ->
+                when(mock.getCurrentATCCodesByPatient(org.mockito.ArgumentMatchers.anyInt())).thenReturn(new java.util.Vector<>()))) {
+            // Two saved drugs of the same product with different directions: two copies, two cards.
+            RxRePrescribe2Action.stageReRxCopy(mockLoggedInInfo, bean, copyOf(5, 101L), 5, cards);
+            RxRePrescribe2Action.stageReRxCopy(mockLoggedInInfo, bean, copyOf(7, 102L), 7, cards);
+            // The first drug renewed again: addStashItem keeps the card already staged, so no new card.
+            RxRePrescribe2Action.stageReRxCopy(mockLoggedInInfo, bean, copyOf(5, 103L), 5, cards);
+        }
+
+        assertThat(bean.getStashSize()).isEqualTo(2);
+        assertThat(cards).hasSize(2);
+        assertThat(cards).extracting(RxPrescriptionData.Prescription::getDrugReferenceId).containsExactly(5, 7);
+        assertThat(cards).containsExactly(bean.getStashItem(0), bean.getStashItem(1));
+        assertThat(bean.getReRxDrugIdList()).containsExactly("5", "7");
+    }
+
+    /** A staged copy of saved drug {@code sourceDrugId}; every copy is the same brand and GCN. */
+    private static RxPrescriptionData.Prescription copyOf(int sourceDrugId, long randomId) {
+        RxPrescriptionData.Prescription copy = new RxPrescriptionData.Prescription(0, "999998", 1);
+        copy.setBrandName("SYNTHETIC BRAND 10 MG");
+        copy.setGCN_SEQNO("12345");
+        copy.setDrugReferenceId(sourceDrugId);
+        copy.setRandomId(randomId);
+        return copy;
+    }
+
     private static org.mockito.MockedConstruction<RxPrescriptionData> stagingData(RxPrescriptionData.Prescription source) {
         return org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) -> {
             when(mock.getPrescription(source.getDrugId())).thenReturn(source);

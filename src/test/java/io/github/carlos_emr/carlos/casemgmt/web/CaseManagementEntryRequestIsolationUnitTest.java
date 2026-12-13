@@ -773,6 +773,8 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
             otherLock.setNoteId(501L);
             otherLock.setProviderNo("888888");
             otherLock.setSessionId("another-session");
+            // The other provider's editor is open: it renewed its lock a moment ago.
+            otherLock.setLockAcquired(new java.util.Date());
             when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
         }
         try (var props = mockStatic(CarlosProperties.class);
@@ -794,6 +796,190 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(rendered.getCaseNote().getId()).isEqualTo(locked ? null : 501L);
         if (!explicit) assertThat(request.getParameter("noteId")).isNull();
         verify(locks, never()).removeForSession(any(), any(), any(), any());
+        var cached = (io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock101");
+        String marker = io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys.noteLockedElsewhere("101");
+        if (locked) {
+            // The new note opened in its place is this provider's own editor, with its own lock
+            // (#6992): the other provider's lock is neither cached nor changed.
+            assertThat(cached.getNoteId()).isZero();
+            assertThat(cached.getProviderNo()).isEqualTo("999998");
+            assertThat(cached.getSessionId()).isEqualTo(session.getId());
+            assertThat(cached.isLocked()).isFalse();
+            verify(locks).persist(cached);
+            verify(locks, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
+            assertThat(session.getAttribute(marker)).isEqualTo(Boolean.TRUE);
+        } else {
+            assertThat(cached.getNoteId()).isEqualTo(501L);
+            assertThat(session.getAttribute(marker)).isNull();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldOpenTheChartOnTheRestoredDraft_whenItsNoteIsFreeOrBeingEditedElsewhere(boolean locked) throws Exception {
+        MockHttpServletRequest request = request("101");
+        ChartProgramContext.remember(request, "11");
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no("11");
+        original.setNote("Saved text of the note");
+        original.setHistory("Existing history");
+        // This provider closed the chart with an unsaved edit of note 501.
+        io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave draft =
+                new io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave();
+        draft.setNoteId(501);
+        draft.setNote("Unsaved edit of the note");
+        when(manager.restoreTmpSave("999998", "101", "11")).thenReturn(draft);
+        when(manager.getNote("501")).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
+        if (locked) {
+            io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock otherLock =
+                    new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+            otherLock.setId(55L);
+            otherLock.setNoteId(501L);
+            otherLock.setProviderNo("888888");
+            otherLock.setSessionId("another-session");
+            otherLock.setLockAcquired(new java.util.Date());
+            when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
+        }
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(
+                ChartProgramContext.formKey(request, "101"));
+        // Either way the typed text is in the editor. With the note being edited elsewhere it is
+        // carried into the new note opened in its place: a blank one would have its first
+        // autosave replace the stored draft (#6992).
+        assertThat(rendered.getCaseNote().getNote()).isEqualTo("Unsaved edit of the note");
+        assertThat(rendered.getCaseNote().getId()).isEqualTo(locked ? null : 501L);
+        assertThat(request.getAttribute("noteId")).isEqualTo(locked ? "0" : "501");
+        assertThat(original.getNote()).as("the stored note is not edited in place").isEqualTo("Saved text of the note");
+        var cached = (io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock101");
+        assertThat(cached.getNoteId()).isEqualTo(locked ? 0L : 501L);
+        assertThat(cached.getProviderNo()).isEqualTo("999998");
+        assertThat(session.getAttribute(ChartSessionKeys.noteLockedElsewhere("101")))
+                .isEqualTo(locked ? Boolean.TRUE : null);
+        verify(manager, never()).getLastSaved(any(), any(), any());
+    }
+
+    /**
+     * The new note opened in place of a note another provider is editing can be saved (#6992), so
+     * it must not carry that note's ticked issues or its include-issues setting, and the page has
+     * to be told it is a new note. The form is filled from the requested note before the lock is
+     * checked; everything that described that note has to be replaced.
+     */
+    @ParameterizedTest
+    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+    void shouldTickTheIssuesOfTheNoteInTheEditor_whenTheRequestedNoteIsFreeOrBeingEditedElsewhere(
+            boolean locked, boolean currentChart) throws Exception {
+        MockHttpServletRequest request = request("101");
+        ChartProgramContext.remember(request, "11");
+        request.setParameter("noteId", "501");
+        session.setAttribute("newCaseManagement", String.valueOf(currentChart));
+        Issue hypertension = new Issue();
+        hypertension.setId(9L);
+        hypertension.setCode("HTN");
+        CaseManagementIssue patientIssue = new CaseManagementIssue();
+        patientIssue.setId(7L);
+        patientIssue.setIssue(hypertension);
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no("11");
+        original.setNote("Existing unsigned clinical note");
+        original.setHistory("Existing history");
+        original.setIncludeissue(true);
+        original.getIssues().add(patientIssue);
+        when(manager.getNote("501")).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
+        if (locked) {
+            io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock otherLock =
+                    new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+            otherLock.setId(55L);
+            otherLock.setNoteId(501L);
+            otherLock.setProviderNo("888888");
+            otherLock.setSessionId("another-session");
+            otherLock.setLockAcquired(new java.util.Date());
+            when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
+        }
+        // The patient's issue list, as the chart's issue query answers it: one check box per
+        // issue, none ticked, a new list on every call.
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class, (view, context) -> doAnswer(call -> {
+                 ArrayList<CheckBoxBean> issues = call.getArgument(1);
+                 CheckBoxBean box = new CheckBoxBean();
+                 box.setIssue(patientIssue);
+                 box.getIssueDisplay().code = "HTN";
+                 issues.add(box);
+                 return null;
+             }).when(view).addLocalIssues(any(), any(), any(), anyBoolean(), any()))) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(
+                ChartProgramContext.formKey(request, "101"));
+        assertThat(rendered.getIssueCheckList()).singleElement()
+                .satisfies(box -> assertThat(box.getChecked()).isEqualTo(locked ? "off" : "on"));
+        assertThat(rendered.getCaseNote().getIssues()).hasSize(locked ? 0 : 1);
+        // A new note includes its issues by default; nothing of the locked note decides this.
+        assertThat(rendered.getIncludeIssue()).isEqualTo("on");
+        assertThat(request.getAttribute("newNote")).isEqualTo(locked ? "true" : "false");
+        if (locked) {
+            assertThat(request.getAttribute("issueStatusChanged")).isEqualTo("false");
+            assertThat(request.getAttribute("noteId")).isEqualTo("0");
+            // The new note lists its author as the normal new-note path does.
+            verify(manager).getEditors(rendered.getCaseNote());
+        }
+        assertThat(original.getIssues()).as("the note being edited elsewhere keeps its issues").containsExactly(patientIssue);
+    }
+
+    /** The include-issues setting of the locked note does not follow into the new note. */
+    @Test
+    void shouldResetIncludeIssues_whenANewNoteReplacesANoteBeingEditedElsewhere() throws Exception {
+        MockHttpServletRequest request = request("101");
+        ChartProgramContext.remember(request, "11");
+        request.setParameter("noteId", "501");
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no("11");
+        original.setNote("Existing unsigned clinical note");
+        original.setHistory("Existing history");
+        original.setIncludeissue(false);
+        when(manager.getNote("501")).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
+        io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock otherLock =
+                new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+        otherLock.setId(55L);
+        otherLock.setNoteId(501L);
+        otherLock.setProviderNo("888888");
+        otherLock.setSessionId("another-session");
+        otherLock.setLockAcquired(new java.util.Date());
+        when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(
+                ChartProgramContext.formKey(request, "101"));
+        assertThat(rendered.getCaseNote().getId()).isNull();
+        assertThat(rendered.getIncludeIssue()).isEqualTo("on");
     }
 
     @ParameterizedTest
@@ -913,7 +1099,9 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         other.setNoteId(0L);
         other.setProviderNo("999998");
         other.setSessionId("another-session");
-        when(locks.findByNoteDemo(101, 0L)).thenReturn(other);
+        // That other window is open: it renewed its lock a moment ago.
+        other.setLockAcquired(new java.util.Date());
+        when(locks.findNewNoteLocks(101, "999998")).thenReturn(List.of(other));
         var entry = action(request);
         try (var props = mockStatic(CarlosProperties.class);
              var _ = mockConstruction(CaseManagementView2Action.class)) {
@@ -922,8 +1110,35 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         }
         assertThat(entry.response.getStatus()).isEqualTo(409);
         verify(locks, never()).persist(any());
+        verify(locks, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
         verify(locks, never()).removeForSession(any(), any(), any(), any());
         assertThat(forms).isEmpty();
+    }
+
+    @Test
+    void shouldTakeOverItsOwnNewNoteLock_whenTheOtherSessionStoppedRenewingIt() throws Exception {
+        var request = request("101");
+        request.setParameter("previousNoteId", "501");
+        var abandoned = new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+        abandoned.setId(55L);
+        abandoned.setNoteId(0L);
+        abandoned.setDemographicNo(101);
+        abandoned.setProviderNo("999998");
+        abandoned.setSessionId("a-session-whose-window-is-gone");
+        abandoned.setLockAcquired(new java.util.Date(System.currentTimeMillis() - 3_600_000L));
+        when(locks.findNewNoteLocks(101, "999998")).thenReturn(List.of(abandoned));
+        when(locks.claimIdle(eq(55L), any(), any(), any(), eq("999998"), any(), eq(session.getId()), any())).thenReturn(1);
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+        // No second row and no "continue in this window?": the lock simply becomes this window's.
+        verify(locks, never()).persist(any());
+        assertThat(abandoned.getSessionId()).isEqualTo(session.getId());
+        assertThat(abandoned.isLockedBySameUser()).isFalse();
+        assertThat(session.getAttribute("casemgmtNoteLock101")).isSameAs(abandoned);
+        verify(locks).removeForSession("999998", 101, 501L, session.getId());
     }
 
     @Test
@@ -935,12 +1150,17 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         other.setNoteId(0L);
         other.setProviderNo("888888");
         other.setSessionId("another-session");
+        other.setLockAcquired(new java.util.Date());
+        // A lookup by patient and note 0 alone used to return whichever provider's row came
+        // first. New-note locks are now read per provider, so this one is never consulted.
         when(locks.findByNoteDemo(101, 0L)).thenReturn(other);
         try (var props = mockStatic(CarlosProperties.class);
              var _ = mockConstruction(CaseManagementView2Action.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
+        verify(locks).findNewNoteLocks(101, "999998");
+        verify(locks, never()).findByNoteDemo(101, 0L);
         verify(locks).persist(argThat((io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock lock) ->
                 lock.getNoteId() == 0L && "999998".equals(lock.getProviderNo()) && session.getId().equals(lock.getSessionId())));
         verify(locks).removeForSession("999998", 101, 501L, session.getId());

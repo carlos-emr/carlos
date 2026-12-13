@@ -96,4 +96,28 @@ class DemographicPdfLabel2ActionUnitTest extends CarlosWebTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
     }
+
+    @Test
+    @DisplayName("should reject non-canonical demographic_no aliases and enforce patient record lockout")
+    void shouldRejectNonCanonicalOrLockedPatient_whenDemographicNoProvided() throws Exception {
+        allowPrivilege("_demographic", "r");
+        // Record access is granted, so an alias can only be refused by canonicalization itself.
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(
+                org.mockito.ArgumentMatchers.eq(mockLoggedInInfo), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+        for (String alias : java.util.List.of("00123", "+123", " 123", "42,_demographic")) {
+            addRequestParameter("demographic_no", alias);
+            assertThatThrownBy(() -> executeAction(action))
+                    .isInstanceOf(SecurityException.class);
+        }
+        org.mockito.Mockito.verify(mockSecurityInfoManager, org.mockito.Mockito.never())
+                .isAllowedAccessToPatientRecord(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt());
+
+        addRequestParameter("demographic_no", "123");
+        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
+        assertThatThrownBy(() -> executeAction(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("Patient record access denied");
+    }
 }

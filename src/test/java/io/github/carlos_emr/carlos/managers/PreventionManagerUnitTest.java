@@ -37,6 +37,12 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -524,8 +530,6 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
             Property existingProp = new Property();
             existingProp.setName("hide_prevention_item");
             existingProp.setValue("Flu");
-            when(mockPropertyDao.findByName("hide_prevention_item"))
-                .thenReturn(List.of(existingProp));
             when(mockPropertyDao.checkByName("hide_prevention_item"))
                 .thenReturn(existingProp);
 
@@ -534,7 +538,29 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
 
             // Then
             verify(mockPropertyDao).merge(existingProp);
+            verify(mockPropertyDao, never()).persist(any());
             assertThat(existingProp.getValue()).isEqualTo("Flu,Td,HPV");
+        }
+
+        @Test
+        @DisplayName("should create the property when the row it was read from is gone")
+        void shouldCreateTheProperty_whenTheRowIsGoneBeforeTheSave() {
+            // Given: a listing still sees the setting, but the single read used for the save finds
+            // no row (another session removed it in between). The save must not fail on it.
+            Property listed = new Property();
+            listed.setName("hide_prevention_item");
+            when(mockPropertyDao.findByName("hide_prevention_item")).thenReturn(List.of(listed));
+            when(mockPropertyDao.checkByName("hide_prevention_item")).thenReturn(null);
+
+            // When
+            preventionManager.addCustomPreventionItems("Flu");
+
+            // Then
+            verify(mockPropertyDao, never()).merge(any());
+            verify(mockPropertyDao).persist(argThat(prop ->
+                prop instanceof Property
+                && "hide_prevention_item".equals(((Property) prop).getName())
+                && "Flu".equals(((Property) prop).getValue())));
         }
 
         @Test
@@ -715,6 +741,109 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
 
             // Then
             assertThat(result).isFalse();
+        }
+
+        @Test
+        @DisplayName("should answer from the full stop-sign setting while another day sheet is still reading it (#6894)")
+        void shouldAnswerFromFullStopSigns_whileAnotherRequestIsStillReadingThem() throws Exception {
+            // Given: the first read of the setting stalls inside the database call
+            Property itemsProp = new Property();
+            itemsProp.setName("hide_prevention_stop_signs");
+            itemsProp.setValue("[Flu][Td]");
+            CountDownLatch firstReadStarted = new CountDownLatch(1);
+            CountDownLatch releaseFirstRead = new CountDownLatch(1);
+            AtomicInteger reads = new AtomicInteger();
+            when(mockPropertyDao.findByName("hide_prevention_stop_signs")).thenAnswer(invocation -> {
+                if (reads.incrementAndGet() == 1) {
+                    firstReadStarted.countDown();
+                    releaseFirstRead.await(10, TimeUnit.SECONDS);
+                }
+                return List.of(itemsProp);
+            });
+            ExecutorService requests = Executors.newFixedThreadPool(2);
+            try {
+                Future<Boolean> stalledRead = requests.submit(() -> preventionManager.isPrevDisabled("Flu"));
+                assertThat(firstReadStarted.await(10, TimeUnit.SECONDS)).isTrue();
+
+                // When: a second request asks while the first is still reading
+                Future<Boolean> askedMeanwhile = requests.submit(() -> preventionManager.isPrevDisabled("Flu"));
+                releaseFirstRead.countDown();
+
+                // Then: both see Flu's stop sign as hidden
+                assertThat(askedMeanwhile.get(10, TimeUnit.SECONDS)).isTrue();
+                assertThat(stalledRead.get(10, TimeUnit.SECONDS)).isTrue();
+            } finally {
+                releaseFirstRead.countDown();
+                requests.shutdownNow();
+            }
+        }
+
+        @Test
+        @DisplayName("should publish the setting read last when two day sheets read it at once (#6894)")
+        void shouldPublishTheSettingReadLast_whenTwoReadsOverlap() throws Exception {
+            // Given: the first read stalls inside the database call with the setting as it was
+            Property before = new Property();
+            before.setName("hide_prevention_stop_signs");
+            before.setValue("[Flu]");
+            Property after = new Property();
+            after.setName("hide_prevention_stop_signs");
+            after.setValue("[Td]");
+            CountDownLatch firstReadStarted = new CountDownLatch(1);
+            CountDownLatch releaseFirstRead = new CountDownLatch(1);
+            AtomicInteger reads = new AtomicInteger();
+            when(mockPropertyDao.findByName("hide_prevention_stop_signs")).thenAnswer(invocation -> {
+                if (reads.incrementAndGet() == 1) {
+                    firstReadStarted.countDown();
+                    releaseFirstRead.await(10, TimeUnit.SECONDS);
+                    return List.of(before);
+                }
+                return List.of(after);
+            });
+            ExecutorService requests = Executors.newFixedThreadPool(2);
+            try {
+                Future<Boolean> firstRead = requests.submit(() -> preventionManager.isDisabled());
+                assertThat(firstReadStarted.await(10, TimeUnit.SECONDS)).isTrue();
+
+                // When: a second day sheet reads the setting meanwhile
+                Future<Boolean> secondRead = requests.submit(() -> preventionManager.isDisabled());
+
+                // Then: it does not query the database until the first read has published. Had it queried first
+                // (before a settings change) and published last, the older setting would have stayed published.
+                assertThatThrownBy(() -> secondRead.get(300, TimeUnit.MILLISECONDS))
+                        .isInstanceOf(java.util.concurrent.TimeoutException.class);
+                assertThat(reads).hasValue(1);
+
+                releaseFirstRead.countDown();
+                firstRead.get(10, TimeUnit.SECONDS);
+                secondRead.get(10, TimeUnit.SECONDS);
+                assertThat(reads).hasValue(2);
+                assertThat(preventionManager.getPreventionStopSigns()).containsExactly("Td");
+                assertThat(preventionManager.isPrevDisabled("Flu")).isFalse();
+            } finally {
+                releaseFirstRead.countDown();
+                requests.shutdownNow();
+            }
+        }
+
+        @Test
+        @DisplayName("should reuse the set the day sheet refreshed and refuse changes to it (#6894)")
+        void shouldReuseUnmodifiableSnapshot_afterDaySheetRefresh() {
+            // Given
+            Property itemsProp = new Property();
+            itemsProp.setName("hide_prevention_stop_signs");
+            itemsProp.setValue("[Flu]");
+            when(mockPropertyDao.findByName("hide_prevention_stop_signs"))
+                .thenReturn(List.of(itemsProp));
+
+            // When
+            boolean disabled = preventionManager.isDisabled();
+            Set<String> stopSigns = preventionManager.getPreventionStopSigns();
+
+            // Then
+            assertThat(disabled).isFalse();
+            assertThat(stopSigns).containsExactly("Flu");
+            assertThatThrownBy(() -> stopSigns.add("Td")).isInstanceOf(UnsupportedOperationException.class);
+            verify(mockPropertyDao, times(1)).findByName("hide_prevention_stop_signs");
         }
     }
 

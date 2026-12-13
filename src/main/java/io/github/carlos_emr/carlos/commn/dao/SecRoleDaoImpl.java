@@ -47,6 +47,17 @@ public class SecRoleDaoImpl extends AbstractDaoImpl<SecRole> implements SecRoleD
     }
 
     @Override
+    public void lockRoleAdministration() {
+        // Every installation with assignable roles has a first role. Role edits are infrequent.
+        // A database lock also orders changes made by different application instances.
+        if (entityManager.createQuery("select r from SecRole r order by r.id", SecRole.class)
+                .setMaxResults(1).setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultList().isEmpty()) {
+            throw new IllegalStateException("No clinic roles are configured.");
+        }
+    }
+
+    @Override
     public List<SecRole> findAll() {
         StringBuilder sb = new StringBuilder();
         sb.append("select x from SecRole x");

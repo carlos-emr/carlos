@@ -30,7 +30,10 @@
 <body class="p-4">
 <div class="alert alert-warning" role="alert" id="reportResultUnavailable">
     <h5 class="alert-heading"><fmt:message key="report.byTemplate.resultUnavailableTitle"/></h5>
-    <p class="mb-0"><fmt:message key="report.byTemplate.resultUnavailable"/></p>
+    <p class="mb-0"><c:choose>
+        <c:when test="${not empty errormsg}">${carlos:forHtml(errormsg)}</c:when>
+        <c:otherwise><fmt:message key="report.byTemplate.resultUnavailable"/></c:otherwise>
+    </c:choose></p>
 </div>
 <c:choose>
     <c:when test="${not empty templateid}">

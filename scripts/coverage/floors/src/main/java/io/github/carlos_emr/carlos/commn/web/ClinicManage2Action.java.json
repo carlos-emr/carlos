@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/ClinicManage2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 80.64,
+    "sourceBlob": "7e703c832d03783a4433cc4e338aa52001438443",
+    "instructions": 82.3,
+    "branches": 66.66
+  },
+  "evidenceSha256": "0a885ba4614d915bf9f92fe0911f85949a685c6162ac6960160e370930e417f4"
+}

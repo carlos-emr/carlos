@@ -157,17 +157,34 @@ function assert(condition, message) {
   }
 }
 
+// Rows the application writes for the fixture provider without being asked to: the add form
+// files a bill-centre row (provideraddarecord.jsp) and the first page that needs preferences
+// creates them (ProviderPreferencesUIBean.getProviderPreference). Cleanup must remove them too:
+// a bill-centre row left behind makes a later add of that provider number fail on its primary key.
+const BILL_CENTRE_TABLE = 'providerbillcenter';
+const PROVIDER_PREFERENCE_TABLES = ['ProviderPreferenceAppointmentScreenEForm', 'ProviderPreferenceAppointmentScreenForm',
+  'ProviderPreferenceAppointmentScreenQuickLink', 'ProviderPreference'];
+
+/** Counts the rows any table the check can write still holds for one provider number. */
+function rowsOwnedBy(providerNo, username) {
+  const no = escapeSql(providerNo);
+  const counts = [
+    `(SELECT COUNT(*) FROM provider WHERE provider_no='${no}')`,
+    `(SELECT COUNT(*) FROM security WHERE provider_no='${no}'${username ? ` OR user_name='${escapeSql(username)}'` : ''})`,
+    ...['program_provider', 'provider_facility', 'secUserRole', 'providersite', BILL_CENTRE_TABLE]
+      .map((table) => `(SELECT COUNT(*) FROM ${table} WHERE provider_no='${no}')`),
+    ...PROVIDER_PREFERENCE_TABLES.map((table) => `(SELECT COUNT(*) FROM ${table} WHERE providerNo='${no}')`),
+  ];
+  return Number(sql(`SELECT ${counts.join(' + ')}`));
+}
+
 function chooseFixture() {
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const providerNo = String(randomInt(700000, 790000));
     const username = `pw${providerNo.slice(1)}`;
-    const count = Number(sql(
-      `SELECT`
-        + ` (SELECT COUNT(*) FROM provider WHERE provider_no='${escapeSql(providerNo)}') +`
-        + ` (SELECT COUNT(*) FROM security WHERE user_name='${escapeSql(username)}' OR provider_no='${escapeSql(providerNo)}')`
-    ));
-
-    if (count === 0) {
+    // Unused everywhere the check writes, not just provider and security: an older run's
+    // bill-centre or preference row under this number would make the add fail or be inherited.
+    if (rowsOwnedBy(providerNo, username) === 0) {
       return { providerNo, username };
     }
   }
@@ -295,6 +312,9 @@ function cleanupRows(providerNo, username, firstName) {
     `DELETE FROM program_provider WHERE ${ownedProvider}`,
     `DELETE FROM provider_facility WHERE ${ownedProvider}`,
     `DELETE FROM secUserRole WHERE ${ownedProvider}`,
+    `DELETE FROM ${BILL_CENTRE_TABLE} WHERE ${ownedProvider}`,
+    ...PROVIDER_PREFERENCE_TABLES.map((table) => `DELETE FROM ${table} WHERE providerNo='${escapeSql(providerNo)}'`
+      + (nameMatch ? ` OR providerNo IN (SELECT provider_no FROM provider WHERE ${nameMatch})` : '')),
     `DELETE FROM security WHERE user_name='${escapeSql(username)}' OR provider_no='${escapeSql(providerNo)}'`,
     `DELETE FROM providersite WHERE provider_no='${escapeSql(providerNo)}'`
       + (nameMatch ? ` OR provider_no IN (SELECT provider_no FROM provider WHERE ${nameMatch})` : ''),
@@ -314,6 +334,10 @@ function cleanupRows(providerNo, username, firstName) {
   if (errors.length > 0) {
     throw new Error(`Cleanup failed:\n${errors.join('\n')}`);
   }
+  // Prove it: a table the statements above miss would otherwise leave rows silently.
+  const remaining = rowsOwnedBy(providerNo, username)
+    + (nameMatch ? Number(sql(`SELECT COUNT(*) FROM provider WHERE ${nameMatch}`)) : 0);
+  assert(remaining === 0, `Cleanup left ${remaining} row(s) for the fixture provider`);
 }
 
 function wirePage(page, label) {

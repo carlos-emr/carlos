@@ -30,15 +30,19 @@
 
 package io.github.carlos_emr.carlos.scratch;
 
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.commn.dao.ScratchPadDao;
 import io.github.carlos_emr.carlos.commn.model.JSONAction;
 import io.github.carlos_emr.carlos.commn.model.ScratchPad;
+import io.github.carlos_emr.carlos.utility.DateUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import java.util.List;
+import java.util.Locale;
 
 /**
  * Displays and saves the session provider's scratchpad and manages owned versions.
@@ -116,6 +120,7 @@ public class Scratch2Action extends JSONAction {
         if (providerNo == null) return rejectRequest(HttpServletResponse.SC_UNAUTHORIZED, SESSION_PROVIDER_REQUIRED);
         String method = request.getParameter("method");
         if ("showVersion".equals(method)) return showVersion();
+        if ("listVersions".equals(method)) return listVersions();
         if ("delete".equals(method)) return delete();
         if (method != null && !method.isBlank() && !"save".equals(method)) {
             return rejectRequest(HttpServletResponse.SC_BAD_REQUEST, "Unknown scratchpad operation");
@@ -132,6 +137,10 @@ public class Scratch2Action extends JSONAction {
         }
         String text = request.getParameter("scratchpad");
         if (text == null) return rejectRequest(HttpServletResponse.SC_BAD_REQUEST, "Scratchpad text is required");
+        if (ScratchPad.exceedsMaxTextBytes(text)) {
+            return rejectRequest(HttpServletResponse.SC_BAD_REQUEST,
+                    "Scratchpad text exceeds the maximum size of " + ScratchPad.MAX_TEXT_UTF8_BYTES + " UTF-8 bytes.");
+        }
         int expectedId;
         try {
             expectedId = Integer.parseInt(request.getParameter("id"));
@@ -156,6 +165,62 @@ public class Scratch2Action extends JSONAction {
             MiscUtils.getLogger().error("Unable to save scratchpad ({})", ex.getClass().getSimpleName());
             return rejectRequest(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Scratchpad could not be saved. Your unsaved text has been kept; please retry.");
         }
+        return NONE;
+    }
+
+    /**
+     * Returns a bounded, paginated JSON page of lightweight version summaries (id and display
+     * timestamp only, never {@code scratch_text}) owned by the signed-in session provider.
+     *
+     * @return {@link #NONE}; writes JSON directly with HTTP 200, 400, 401, or 405
+     */
+    public String listVersions() {
+        String providerNo = sessionProviderNo();
+        if (providerNo == null) return rejectRequest(HttpServletResponse.SC_UNAUTHORIZED, SESSION_PROVIDER_REQUIRED);
+        String httpMethod = request.getMethod();
+        if (!"GET".equals(httpMethod) && !"HEAD".equals(httpMethod)) {
+            response.setHeader("Allow", "GET, HEAD");
+            return rejectRequest(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "GET or HEAD required");
+        }
+        int offset = 0;
+        int limit = ScratchPadDao.DEFAULT_HISTORY_PAGE_SIZE;
+        try {
+            String rawOffset = request.getParameter("offset");
+            if (rawOffset != null && !rawOffset.isBlank()) {
+                offset = Integer.parseInt(rawOffset.trim());
+                if (offset < 0) throw new NumberFormatException();
+            }
+            String rawLimit = request.getParameter("limit");
+            if (rawLimit != null && !rawLimit.isBlank()) {
+                limit = Integer.parseInt(rawLimit.trim());
+                if (limit < 1 || limit > ScratchPadDao.MAX_HISTORY_PAGE_SIZE) throw new NumberFormatException();
+            }
+        } catch (NumberFormatException _) {
+            return rejectRequest(HttpServletResponse.SC_BAD_REQUEST, "Valid offset and limit parameters required");
+        }
+
+        String historyDay = request.getParameter("historyDay");
+        ScratchPadDao.ScratchPadHistoryPage historyPage = historyDay == null
+                ? scratchPadDao.findDateSummaryPageByProviderNo(providerNo, offset, limit)
+                : scratchPadDao.findDateSummaryPageByProviderNo(providerNo, offset, limit, historyDay);
+        List<ScratchPadDao.ScratchPadVersionSummary> page = historyPage.versions();
+        boolean hasMore = historyPage.hasMore();
+
+        Locale locale = request.getLocale() != null ? request.getLocale() : Locale.getDefault();
+        ObjectNode result = objectMapper.createObjectNode();
+        result.put(SUCCESS_FIELD, true);
+        ArrayNode versions = result.putArray("versions");
+        for (ScratchPadDao.ScratchPadVersionSummary summary : page) {
+            ObjectNode item = versions.addObject();
+            item.put("id", summary.id().toString());
+            item.put("label", summary.dateTime() != null ? DateUtils.formatDateTime(summary.dateTime(), locale) : "");
+        }
+        result.put("hasMore", hasMore);
+        boolean historyReset = historyDay != null && !historyDay.equals(historyPage.historyDay());
+        result.put("historyDay", historyPage.historyDay());
+        result.put("historyReset", historyReset);
+        result.put("nextOffset", (historyReset ? 0 : offset) + page.size());
+        jsonResponse(result);
         return NONE;
     }
 

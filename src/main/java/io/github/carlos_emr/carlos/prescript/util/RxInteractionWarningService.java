@@ -71,6 +71,8 @@ public class RxInteractionWarningService {
         CHECKED,
         /** The warning level is {@link RxInteractionWarningLevelResolver#NONE}; nothing was checked. */
         OFF,
+        /** The catalogue refused the complete medication list because it exceeds its ATC limit. */
+        TOO_MANY_CODES,
         /** DrugRef could not answer; nothing is known about interactions. */
         UNAVAILABLE
     }
@@ -141,8 +143,10 @@ public class RxInteractionWarningService {
      * @param unchecked the staged cards whose drug has no ATC code, so DrugRef could not compare them
      *                  with anything; empty unless {@link Status#CHECKED}. A blank card must not read
      *                  as "no interactions".
+     * @param maxCodes  the catalogue's reported distinct ATC limit for {@link Status#TOO_MANY_CODES},
+     *                  or {@code null} if the catalogue supplied no usable limit
      */
-    public record Result(Status status, int level, List<Warning> warnings, List<Long> unchecked) {
+    public record Result(Status status, int level, List<Warning> warnings, List<Long> unchecked, Integer maxCodes) {
 
         public Result {
             warnings = List.copyOf(warnings);
@@ -152,6 +156,10 @@ public class RxInteractionWarningService {
         /** A result with no unchecked cards. */
         public Result(Status status, int level, List<Warning> warnings) {
             this(status, level, warnings, List.of());
+        }
+
+        public Result(Status status, int level, List<Warning> warnings, List<Long> unchecked) {
+            this(status, level, warnings, unchecked, null);
         }
     }
 
@@ -205,8 +213,18 @@ public class RxInteractionWarningService {
             return new Result(Status.CHECKED, level, List.of(), unchecked);
         }
 
-        List<Map<?, ?>> interactions = interactionsAmong(codes);
+        List<Map<?, ?>> interactions;
+        try {
+            interactions = lookup.interactionsAmong(new ArrayList<>(codes));
+        } catch (RxDrugRef.InteractionLimitException limit) {
+            return new Result(Status.TOO_MANY_CODES, level, List.of(), List.of(), limit.getMaxCodes());
+        } catch (Exception e) {
+            // The class name only: the ATC codes and DrugRef's text describe this patient's medications.
+            logger.error("Drug interaction check unavailable ({})", e.getClass().getSimpleName());
+            return new Result(Status.UNAVAILABLE, level, List.of());
+        }
         if (interactions == null) {
+            logger.error("Drug interaction check unavailable (no answer from DrugRef)");
             return new Result(Status.UNAVAILABLE, level, List.of());
         }
         Set<Warning> warnings = new LinkedHashSet<>();
@@ -216,21 +234,6 @@ public class RxInteractionWarningService {
         List<Warning> sorted = new ArrayList<>(warnings);
         sorted.sort(MOST_SERIOUS_FIRST);
         return new Result(Status.CHECKED, level, sorted, unchecked);
-    }
-
-    /** DrugRef's interactions among the codes, or {@code null} when it could not answer. */
-    private List<Map<?, ?>> interactionsAmong(Set<String> codes) {
-        try {
-            List<Map<?, ?>> interactions = lookup.interactionsAmong(new ArrayList<>(codes));
-            if (interactions == null) {
-                logger.error("Drug interaction check unavailable (no answer from DrugRef)");
-            }
-            return interactions;
-        } catch (Exception e) {
-            // The class name only: the ATC codes and DrugRef's text describe this patient's medications.
-            logger.error("Drug interaction check unavailable ({})", e.getClass().getSimpleName());
-            return null;
-        }
     }
 
     /** The warnings one interaction record puts on the staged cards it involves. */

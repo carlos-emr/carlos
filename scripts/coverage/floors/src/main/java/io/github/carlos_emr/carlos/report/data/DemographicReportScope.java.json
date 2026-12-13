@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/DemographicReportScope.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 86.36363636363636,
+    "instructions": 93.4959349593496,
+    "branches": 66.66666666666667,
+    "sourceBlob": "97943dc37c16348203e4d7d664cfef178d25c363"
+  },
+  "evidenceSha256": "4ee79ee35bd74c5cb416dc76615fbfa591df576c99c9ab7455e9df1c49daf6aa"
+}

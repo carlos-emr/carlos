@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7c7003c84ee2fc07140b246d07f47ebb50177068",
+  "comparisonSha256": "035be012829088e0dff32f3db882427be908a369acdaab4e5c69c32edb2ddaf4",
+  "baselineCommit": "04bbcbe12ce3dad2f27a8a9c4ff007bf32ebdf60",
+  "baselineSourceTree": "7c7003c84ee2fc07140b246d07f47ebb50177068",
+  "baselineReportSha256": "fb4f8eee23c2dd0338f8d52c9b43e27ace5bc3578e6a21c66c7145c35baa38d0",
+  "baselineLane": "Focused OpenJDK 25 OAuth consent/exchange locking and JavaMelody JSP timing suites with JaCoCo XML on the PR revision (#6854)",
+  "baselineTestCounts": {
+    "tests": 922,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "42466346e52e9d2d820b45fabeca4de94da3737517638a39ff2f118f6ff63f38",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosMonitoringFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a4c92a8ce5c7d37ec0c3b3f173654f39c0825fc8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ServiceRequestTokenDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "957595d21c0a5da4e8714cf8a80c02b1703e8bd6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ServiceRequestTokenDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ed11d27c5059af0fbe7483d9829a06b744fd64a3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/OscarOAuthDataProvider.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.22222222222223,
+      "sourceBlob": "645434ea460431d0807227e1efd2ddb407292a7c"
+    }
+  }
+}

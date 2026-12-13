@@ -198,18 +198,11 @@ public class NotesService extends AbstractServiceImpl {
             logger.debug("Note selection configuration received");
         }
 
-        // Get user role and username - support both session-based and OAuth authentication
+        // Resolve live active DB roles for both session-based and OAuth authentication rather than
+        // trusting login-frozen session["userrole"] so mid-session role revocations take effect immediately.
         String userRole = "";
-        String userName = "";
-
-        HttpSession se = loggedInInfo.getSession();
-        if (se != null && se.getAttribute("userrole") != null) {
-            // Session-based authentication
-            userRole = (String) se.getAttribute("userrole");
-            userName = (String) se.getAttribute("user");
-        } else if (loggedInInfo.getLoggedInProvider() != null) {
-            // OAuth authentication - get provider info from LoggedInInfo
-            userName = loggedInInfo.getLoggedInProviderNo();
+        String userName = loggedInInfo.getLoggedInProviderNo();
+        if (userName != null && !userName.isBlank()) {
             List<SecUserRole> userRoles = secUserRoleDao.getUserRoles(userName);
             if (userRoles != null && !userRoles.isEmpty()) {
                 userRole = SecUserRole.getRoleNameAsCsv(userRoles);
@@ -217,7 +210,7 @@ public class NotesService extends AbstractServiceImpl {
         }
 
         if (userRole.isEmpty()) {
-            logger.error("Unable to determine user role - neither session nor OAuth authentication available");
+            logger.error("Unable to determine active user role - neither session nor OAuth active roles available");
             return returnResult;
         }
 

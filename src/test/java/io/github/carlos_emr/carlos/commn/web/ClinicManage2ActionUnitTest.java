@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.commn.web;
 
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dto.ClinicFormDto;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -55,13 +56,9 @@ import static org.mockito.Mockito.when;
 
 /**
  * Pins the clinic administration action ({@code admin/ManageClinic}): the {@code _admin} write
- * check that comes first, that only {@code method=update} saves the clinic, and where the saved
- * clinic gets its id.
- *
- * <p>This class pins the action as it is. The action does not look at the HTTP method itself; the
- * request-method refusal of {@code method=update} sent as a GET lives in
- * {@code HttpMethodGuardFilter}, so no test here sends a GET to the save path. Not pinned either: a
- * non-numeric {@code clinic.id}, which makes {@code Integer.parseInt} throw out of {@code execute()}.</p>
+ * check that comes first, that only a POSTed {@code method=update} saves the clinic, and that a
+ * save binds only the posted form fields ({@link ClinicFormDto}) onto the one stored clinic, so a
+ * posted {@code clinic.id} never chooses which row is written.
  */
 @Tag("unit")
 @Tag("security")
@@ -107,7 +104,7 @@ class ClinicManage2ActionUnitTest {
         try (Scenario scenario = new Scenario("POST")) {
             scenario.request.setParameter("method", "update");
             ClinicManage2Action action = new ClinicManage2Action();
-            action.setClinic(new Clinic());
+            action.setClinic(new ClinicFormDto());
 
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
@@ -137,6 +134,7 @@ class ClinicManage2ActionUnitTest {
         try (Scenario scenario = new Scenario("GET")) {
             scenario.grantAdminWrite();
             Clinic stored = new Clinic();
+            stored.setClinicName("FAKE Clinic");
             when(scenario.clinicDAO.getClinic()).thenReturn(stored);
             ClinicManage2Action action = new ClinicManage2Action();
 
@@ -144,7 +142,7 @@ class ClinicManage2ActionUnitTest {
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("clinicForm")).isSameAs(stored);
-            assertThat(action.getClinic()).isSameAs(stored);
+            assertThat(action.getClinic().getClinicName()).isEqualTo("FAKE Clinic");
             verify(scenario.clinicDAO, never()).save(any(Clinic.class));
         }
     }
@@ -170,114 +168,119 @@ class ClinicManage2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should save the posted clinic once and show it when the method is update")
-    void shouldSaveThePostedClinicOnce_whenTheMethodIsUpdate() throws Exception {
+    @DisplayName("should copy the posted fields onto the stored clinic and save it once when the method is update")
+    void shouldSaveTheStoredClinicOnce_whenTheMethodIsUpdate() throws Exception {
         try (Scenario scenario = new Scenario("POST")) {
             scenario.grantAdminWrite();
             scenario.request.setParameter("method", "update");
-            Clinic posted = new Clinic();
-            posted.setId(3);
+            Clinic stored = new Clinic();
+            stored.setId(3);
+            when(scenario.clinicDAO.getClinic()).thenReturn(stored);
+            ClinicFormDto posted = new ClinicFormDto();
+            posted.setClinicName("FAKE Clinic");
+            posted.setClinicCity("FAKE City");
             ClinicManage2Action action = new ClinicManage2Action();
             action.setClinic(posted);
 
             String result = action.execute();
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            verify(scenario.clinicDAO).save(posted);
-            assertThat(scenario.request.getAttribute("clinicForm")).isSameAs(posted);
+            verify(scenario.clinicDAO).save(stored);
+            assertThat(stored.getId()).isEqualTo(3);
+            assertThat(stored.getClinicName()).isEqualTo("FAKE Clinic");
+            assertThat(stored.getClinicCity()).isEqualTo("FAKE City");
+            assertThat(scenario.request.getAttribute("clinicForm")).isSameAs(stored);
+            assertThat(action.getClinic().getClinicName()).isEqualTo("FAKE Clinic");
         }
     }
 
     @Test
-    @DisplayName("should take the id from the clinic.id parameter when the posted clinic has none")
-    void shouldTakeTheIdFromTheParameter_whenThePostedClinicHasNone() throws Exception {
+    @DisplayName("should ignore a clinic.id parameter and update the stored clinic")
+    void shouldIgnoreTheClinicIdParameter_whenUpdating() throws Exception {
         try (Scenario scenario = new Scenario("POST")) {
             scenario.grantAdminWrite();
             scenario.request.setParameter("method", "update");
             scenario.request.setParameter("clinic.id", "7");
-            Clinic posted = new Clinic();
-            ClinicManage2Action action = new ClinicManage2Action();
-            action.setClinic(posted);
-
-            action.execute();
-
-            assertThat(posted.getId()).isEqualTo(7);
-            verify(scenario.clinicDAO).save(posted);
-        }
-    }
-
-    @Test
-    @DisplayName("should have set the id from the clinic.id parameter by the time the clinic is saved")
-    void shouldHaveTheIdSet_whenTheClinicIsSaved() throws Exception {
-        try (Scenario scenario = new Scenario("POST")) {
-            scenario.grantAdminWrite();
-            scenario.request.setParameter("method", "update");
-            scenario.request.setParameter("clinic.id", "7");
+            Clinic stored = new Clinic();
+            stored.setId(3);
+            when(scenario.clinicDAO.getClinic()).thenReturn(stored);
             AtomicReference<Integer> idWhenSaved = new AtomicReference<>();
             doAnswer(invocation -> {
                 idWhenSaved.set(invocation.<Clinic>getArgument(0).getId());
                 return null;
             }).when(scenario.clinicDAO).save(any(Clinic.class));
             ClinicManage2Action action = new ClinicManage2Action();
-            action.setClinic(new Clinic());
+            action.setClinic(new ClinicFormDto());
 
             action.execute();
 
-            assertThat(idWhenSaved.get()).isEqualTo(7);
+            assertThat(idWhenSaved.get()).isEqualTo(3);
         }
     }
 
     @Test
-    @DisplayName("should keep the id the posted clinic already has")
-    void shouldKeepTheClinicsOwnId_whenItAlreadyHasOne() throws Exception {
+    @DisplayName("should save a new clinic with no id when none is stored yet")
+    void shouldSaveANewClinicWithNoId_whenNoneIsStored() throws Exception {
         try (Scenario scenario = new Scenario("POST")) {
             scenario.grantAdminWrite();
             scenario.request.setParameter("method", "update");
             scenario.request.setParameter("clinic.id", "9");
-            Clinic posted = new Clinic();
-            posted.setId(3);
+            when(scenario.clinicDAO.getClinic()).thenReturn(null);
+            ClinicFormDto posted = new ClinicFormDto();
+            posted.setClinicName("FAKE Clinic");
+            AtomicReference<Clinic> saved = new AtomicReference<>();
+            doAnswer(invocation -> {
+                saved.set(invocation.getArgument(0));
+                return null;
+            }).when(scenario.clinicDAO).save(any(Clinic.class));
             ClinicManage2Action action = new ClinicManage2Action();
             action.setClinic(posted);
 
             action.execute();
 
-            assertThat(posted.getId()).isEqualTo(3);
-            verify(scenario.clinicDAO).save(posted);
+            assertThat(saved.get()).isNotNull();
+            assertThat(saved.get().getId()).isNull();
+            assertThat(saved.get().getClinicName()).isEqualTo("FAKE Clinic");
+        }
+    }
+
+    @ParameterizedTest(name = "posted status \"{0}\" leaves the stored status")
+    @ValueSource(strings = {"", "X", "a", "AI"})
+    @DisplayName("should keep the stored status when the posted status is not A or I")
+    void shouldKeepTheStoredStatus_whenThePostedStatusIsNotAOrI(String status) throws Exception {
+        try (Scenario scenario = new Scenario("POST")) {
+            scenario.grantAdminWrite();
+            scenario.request.setParameter("method", "update");
+            Clinic stored = new Clinic();
+            stored.setStatus("A");
+            when(scenario.clinicDAO.getClinic()).thenReturn(stored);
+            ClinicFormDto posted = new ClinicFormDto();
+            posted.setStatus(status);
+            ClinicManage2Action action = new ClinicManage2Action();
+            action.setClinic(posted);
+
+            action.execute();
+
+            assertThat(stored.getStatus()).isEqualTo("A");
+            verify(scenario.clinicDAO).save(stored);
         }
     }
 
     @Test
-    @DisplayName("should save with no id when the clinic.id parameter is absent")
-    void shouldSaveWithNoId_whenTheParameterIsAbsent() throws Exception {
-        try (Scenario scenario = new Scenario("POST")) {
+    @DisplayName("should answer 405 and save nothing when method=update arrives as a GET")
+    void shouldRefuseTheSave_whenUpdateArrivesAsAGet() throws Exception {
+        try (Scenario scenario = new Scenario("GET")) {
             scenario.grantAdminWrite();
             scenario.request.setParameter("method", "update");
-            Clinic posted = new Clinic();
             ClinicManage2Action action = new ClinicManage2Action();
-            action.setClinic(posted);
+            action.setClinic(new ClinicFormDto());
 
-            action.execute();
+            String result = action.execute();
 
-            assertThat(posted.getId()).isNull();
-            verify(scenario.clinicDAO).save(posted);
-        }
-    }
-
-    @Test
-    @DisplayName("should save with no id when the clinic.id parameter is empty")
-    void shouldSaveWithNoId_whenTheParameterIsEmpty() throws Exception {
-        try (Scenario scenario = new Scenario("POST")) {
-            scenario.grantAdminWrite();
-            scenario.request.setParameter("method", "update");
-            scenario.request.setParameter("clinic.id", "");
-            Clinic posted = new Clinic();
-            ClinicManage2Action action = new ClinicManage2Action();
-            action.setClinic(posted);
-
-            action.execute();
-
-            assertThat(posted.getId()).isNull();
-            verify(scenario.clinicDAO).save(posted);
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(scenario.response.getStatus()).isEqualTo(405);
+            assertThat(scenario.response.getHeader("Allow")).isEqualTo("POST");
+            verify(scenario.clinicDAO, never()).save(any(Clinic.class));
         }
     }
 }

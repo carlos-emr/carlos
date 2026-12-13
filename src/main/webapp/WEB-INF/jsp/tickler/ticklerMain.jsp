@@ -1034,6 +1034,9 @@
                 </div>
             </c:if>
         </form>
+        <%-- The search box ends with its form. It used to stay open around the results, so print, which
+             hides the search box, printed an empty tickler list (#6945). --%>
+        </div>
 
         <c:if test="${not empty param.conflictCount}">
             <div id="tickler-status-conflict" class="alert alert-warning" role="alert">
@@ -1097,7 +1100,6 @@
                     </td>
                 </tr>
             </table>
-            </div>
         </form>
 
         <div id="note-form" title="<fmt:message key='tickler.ticklerMain.noteDialogTitle'/>" style="display:none;">

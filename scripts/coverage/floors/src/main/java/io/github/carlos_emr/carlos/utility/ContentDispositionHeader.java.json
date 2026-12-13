@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/ContentDispositionHeader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.0,
+    "sourceBlob": "bb9687a5b61897bd1a7fe34de32ad3db6634d73a",
+    "instructions": 96.75,
+    "branches": 86.66
+  },
+  "evidenceSha256": "dab691a635850e0c66b751638dc5b143781ca3818600b28e1aec5ef300e5c548"
+}

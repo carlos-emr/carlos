@@ -189,6 +189,53 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> manager.getAllConsentsByDemographic(loggedInInfo, 101)).isSameAs(failure);
     }
 
+    @Test
+    void shouldCheckGeneralDemographicRead_forNoPatientSentinel() {
+        // eForm template previews ask for consent on demographic -1. SecurityInfoManager refuses a
+        // non-positive patient number, so the read must fall back to the general object.
+        ConsentType type = createActiveConsentType(3, "FAKE email consent");
+
+        assertThat(manager.getConsentByDemographicAndConsentType(loggedInInfo, -1, type)).isNull();
+        assertThat(manager.getAllConsentsByDemographic(loggedInInfo, 0)).isEmpty();
+
+        verify(mockSecurityInfoManager, times(2)).hasPrivilege(loggedInInfo, "_demographic",
+                SecurityInfoManager.READ, (String) null);
+        verify(mockSecurityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"),
+                anyString(), anyInt());
+    }
+
+    @Test
+    void shouldRefuseSentinelRead_whenGeneralDemographicReadDenied() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), anyString(),
+                nullable(String.class))).thenReturn(false);
+
+        assertThatThrownBy(() -> manager.getAllConsentsByDemographic(loggedInInfo, -1))
+                .isInstanceOf(RuntimeException.class).hasMessage("Unauthorised Access. Object[_demographic]");
+        verifyNoInteractions(mockConsentDao);
+    }
+
+    @Test
+    void shouldKeepPatientScopedRead_forRealDemographic() {
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, 101))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> manager.getAllConsentsByDemographic(loggedInInfo, 101))
+                .isInstanceOf(RuntimeException.class).hasMessage("Unauthorised Access. Object[_demographic]");
+        verifyNoInteractions(mockConsentDao);
+    }
+
+    @Test
+    void shouldKeepSentinelWriteStrict_forAddEditConsentRecord() {
+        // Recording a consent for no patient must still go through the patient-scoped write check,
+        // which SecurityInfoManager refuses for a non-positive number.
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.WRITE, -1))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> manager.addEditConsentRecord(loggedInInfo, -1, 3, true, false))
+                .isInstanceOf(RuntimeException.class).hasMessage("Unauthorised Access. Object[_demographic]");
+        verifyNoInteractions(mockConsentDao);
+    }
+
     private void setConsentId(Consent consent, Integer id) {
         try {
             java.lang.reflect.Field idField = Consent.class.getDeclaredField("id");

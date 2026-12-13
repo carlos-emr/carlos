@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportCsvDownloads.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.43,
+    "sourceBlob": "e8028b61100cab43363e25076e7f1e88075d803c",
+    "instructions": 98.86,
+    "branches": 94.61
+  },
+  "evidenceSha256": "5c98e57dfc731816e3799a48a9ab3a1b682bc1ddb6d272db2bf849ba0f510189"
+}

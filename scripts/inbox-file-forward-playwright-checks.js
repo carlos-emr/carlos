@@ -611,4 +611,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow(NAME, workflow, { openMaster: false });
-module.exports = { workflow, uploadLab, openInbox, openSidebar, setMode, search };
+module.exports = { workflow, uploadLab, openInbox, openSidebar, setMode, search, forwardTo };

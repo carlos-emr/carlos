@@ -28,6 +28,8 @@ import java.util.Date;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
@@ -97,12 +99,36 @@ public class BillingPaymentDeletionService {
                     + " not found for paymentId=" + paymentId);
         }
 
+        // Read the invoice's payments before the row goes, so a payment OSCAR 19's correction
+        // page recorded (zero totals, amount on a linked ext row) is still counted.
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(ch1,
+                billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(billingNo));
+        BillingPaymentLedger.Entry removed = ledger.entry(paymentId);
+        if (removed != null && removed.recordedByOscar19() && !ledger.amountsConfirmed()) {
+            // A zero-total payment whose linked amount was later overwritten with running totals
+            // (by OSCAR 19, or by CARLOS before the ledger): its amount is not known, and taking
+            // it off the invoice would leave the balance wrong. The message names no system,
+            // since the row may be a CARLOS creation payment as well as an imported one.
+            throw new BillingValidationException("The amount of this payment cannot be confirmed from"
+                    + " its stored records, so it cannot be deleted. Record a refund for it instead.");
+        }
+
         billingOnItemPaymentDao.deleteByPaymentId(paymentId);
         billingONPaymentDao.remove(paymentId);
 
-        BigDecimal paid = money(billingONPaymentDao.getPaymentsSumByBillingNo(billingNo));
-        BigDecimal refund = money(billingONPaymentDao.getPaymentsRefundByBillingNo(billingNo));
-        BigDecimal netPaid = paid.subtract(refund).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal removedNet = removed == null ? BigDecimal.ZERO : removed.net();
+        BigDecimal removedRefund = removed == null ? BigDecimal.ZERO : removed.refund();
+        BigDecimal netPaid = ledger.netPaid().subtract(removedNet).setScale(2, RoundingMode.HALF_UP);
+        // With unconfirmed OSCAR 19 amounts the ledger cannot say which refunds they hold, so the
+        // invoice's own refund value keeps them and only this payment's refund comes off it.
+        BigDecimal refundBefore = ledger.amountsConfirmed()
+                ? ledger.refunds()
+                : billingONExtDao.getAccountVal(billingNo, BillingONExtDao.KEY_REFUND);
+        // Never below zero: getAccountVal refuses a negative stored refund, so writing one would
+        // break every later refund read on the invoice. It can only go negative when the stored
+        // value already disagrees with the payment rows.
+        BigDecimal refund = refundBefore.subtract(removedRefund).max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
         ch1.setPaid(netPaid);
         billingClaimDao.merge(ch1);
 
@@ -120,10 +146,6 @@ public class BillingPaymentDeletionService {
                 BillingONExtDao.KEY_REFUND,
                 refund.toPlainString(),
                 now, '1');
-    }
-
-    private static BigDecimal money(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO.setScale(2) : value.setScale(2, RoundingMode.HALF_UP);
     }
 
     /**

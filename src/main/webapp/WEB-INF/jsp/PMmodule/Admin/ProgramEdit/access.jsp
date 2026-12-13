@@ -57,7 +57,7 @@
 
     <td>
 		<a href="javascript:void(0);"
-			onclick="deleteAccess('${carlos:forJavaScript(access.id)}');return false;">
+			onclick="deleteAccess('${carlos:forJavaScriptAttribute(access.id)}');return false;">
 		Delete </a>
     </td>
     <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(access.accessType.name))}" data-sort-type="${carlos:tableSortType(access.accessType.name)}">${carlos:forHtml(access.accessType.name)}</td>

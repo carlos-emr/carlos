@@ -164,14 +164,42 @@ class ProviderRoleJspRegressionTest {
         assertThat(blockEnd).isGreaterThan(blockStart);
 
         // program_provider.role_id drives clinical-note access rights, so the
-        // successful write must leave both an audit entry and user feedback.
+        // successful write must leave both an audit entry and user feedback. The audit is
+        // the strict one, written in the transaction that changes the role.
         String primaryRoleBlock = jsp.substring(blockStart, blockEnd);
         assertThat(primaryRoleBlock)
-                .containsPattern("LogAction\\.addLog\\([\\s\\S]{0,80}LogConst\\.CON_ROLE")
+                .containsPattern("LogAction\\.addLogStrict\\([\\s\\S]{0,80}LogConst\\.CON_ROLE")
                 .contains("admin.providerrole.msgUpdated")
                 .contains("admin.providerrole.msgNotUpdated")
                 .contains("SafeEncode.forHtmlContent(roleName)", "SafeEncode.forHtmlContent(providerNo)")
                 .doesNotContain("SafeEncode.forHtml(roleName)", "SafeEncode.forHtml(providerNo)");
+    }
+
+    @Test
+    @DisplayName("every refusal that writes nothing should withdraw the ONE ID notice")
+    void shouldWithdrawTheOneIdNotice_whenTheChangeIsRefused() throws IOException {
+        String jsp = Files.readString(resolveProjectPath(PROVIDER_ROLE_JSP), StandardCharsets.UTF_8);
+
+        // ProviderRole2Action schedules the notice before the page decides; a refused change has
+        // written nothing and must not end the provider's ONE ID sign-ins.
+        for (String refusal : new String[] {
+                "admin.providerrole.msgNotUpdated", "admin.providerrole.msgNotAdded",
+                "admin.providerrole.msgNotDeleted"}) {
+            int from = 0;
+            int found = 0;
+            while ((from = jsp.indexOf(refusal, from)) >= 0) {
+                String before = jsp.substring(Math.max(0, from - 220), from);
+                assertThat(before).as("refusal %s at offset %d", refusal, from)
+                        .contains("OneIdProviderChangeInterceptor.withdraw(request);");
+                from += refusal.length();
+                found++;
+            }
+            assertThat(found).as("refusals of %s", refusal).isPositive();
+        }
+        // An update that names no new role writes nothing either.
+        assertThat(jsp).containsPattern(
+                "msgUpdated\"\\), encodedRoleNew, SafeEncode\\.forHtml\\(number\\)\\);\\s*\\}\\);\\s*\\}\\s*else\\s*\\{\\s*"
+                        + "OneIdProviderChangeInterceptor\\.withdraw\\(request\\);");
     }
 
     @Test

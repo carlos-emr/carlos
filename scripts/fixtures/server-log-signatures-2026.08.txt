@@ -92,3 +92,20 @@ ERROR action.EmailCompose2Action (EmailCompose2Action.java:312) @EmailComposeMan
 ERROR utility.ResponseSanitizationFilter (ResponseSanitizationFilter.java:460) uri=/carlos/ws/rs/__test-error-b7b14930bf56c8b606643af113d2dc35
 ERROR utility.ResponseSanitizationFilter (ResponseSanitizationFilter.java:349) uri=/carlos/__test-error-b7b14930bf56c8b606643af113d2dc35.jsp @carlostest5794.ErrorSanitizationFaultServlet.doGet :: jakarta.servlet.ServletException
 ERROR utility.DbConnectionFilter (DbConnectionFilter.java:87) @carlostest5794.ErrorSanitizationFaultServlet.doGet :: jakarta.servlet.ServletException
+# Added from the cc63e310 Ubuntu 26.04 Ontario packaged run (full ON Playwright suite), audited with the
+# LogSafe frame matcher; each is provoked by the check its baseline entry names.
+ERROR action.EmailCompose2Action (EmailCompose2Action.java:314) @EmailComposeManager.patientAttachmentIds :: io.github.carlos_emr.carlos.utility.PDFGenerationException
+ERROR pageUtil.FrmXmlUpload2Action (FrmXmlUpload2Action.java:200)
+ERROR managers.EmailManager (EmailManager.java:157) @SMTPEmailSender.send :: io.github.carlos_emr.carlos.utility.EmailSendingException org.springframework.mail.MailSendException
+ERROR mailbox.Upload2Action (Upload2Action.java:371) @Upload2Action.deleteUpload :: java.lang.IllegalArgumentException
+ERROR upload.PhsStarHandler (PhsStarHandler.java:103) @Hl7XmlMessageValidator.requireNoDocumentType :: ca.uhn.hl7v2.HL7Exception org.xml.sax.SAXParseException
+ERROR pageUtil.InsideLabUpload2Action (InsideLabUpload2Action.java:212) @PhsStarHandler.parse :: java.lang.RuntimeException ca.uhn.hl7v2.HL7Exception org.xml.sax.SAXParseException
+ERROR hospitalReportManager.PrintHRMReport2Action (PrintHRMReport2Action.java:153) @HRMPDFCreator.printPdf :: io.github.carlos_emr.carlos.utility.PDFGenerationException java.io.IOException
+ERROR actions.AddEForm2Action (AddEForm2Action.java:214) @DocumentManagerImpl.moveDocument :: java.lang.RuntimeException
+ERROR app.CarlosExceptionMappingInterceptor (CarlosExceptionMappingInterceptor.java:196) @CaseManagementNoteDAOImpl.saveNote :: org.hibernate.exception.JDBCConnectionException java.sql.SQLTransientConnectionException
+# Added from the PR #7051 Ubuntu 26.04 Ontario packaged run (document-review-attestation).
+ERROR actions.AddEditDocument2Action (AddEditDocument2Action.java:799)
+# Added from the PR #7019 Ubuntu 26.04 BC packaged run (billing-bc-teleplan-send-once, plain and with
+# TELEPLAN_SLOW_SEND_CHECK=1), 2026.09.0~snapshot33; no message text.
+ERROR Teleplan.TeleplanAPI (TeleplanAPI.java:270) @TeleplanAPI.processRequest :: org.apache.hc.core5.http.NoHttpResponseException
+ERROR Teleplan.TeleplanAPI (TeleplanAPI.java:270) @TeleplanAPI.processRequest :: java.net.SocketException
