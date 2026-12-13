@@ -1805,6 +1805,12 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet daily x 7 days (check BP, then take 2 tablets daily x 7 days if high)",
             "Take 1 tablet daily x 7 days if BP 140-160 twice daily if higher",
             "Take 1 tablet daily if BP 140-160. Take 2 tablets if BP above 160. For 7 days.",
+            "Check BP twice daily. Take 1 tablet.",
+            "Monitor glucose twice daily. Take 1 tablet for 7 days",
+            "Check BP, 3 times daily. Take 1 tablet for 7 days",
+            "Monitor BP weekly; 1 tablet for 7 days",
+            "Take 1 tablet daily x 7 days (check BP and take 2 tablets if high then stop)",
+            "Take 1 tablet daily x 7 days (check BP, take 1 extra tablet, then take 2 tablets daily for 7 days)",
             "Take 1 tablet BID x 7 days. BP daily. Take an extra tablet QHS x 7 days."
         })
         void shouldNotSuggestTheFirstDoseAloneForMixedInstructions(String directions) {

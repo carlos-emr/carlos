@@ -1596,8 +1596,9 @@ public class RxUtil {
             while (separator.find()) {
                 int start = separator.end();
                 if (dose.region(start, text.length()).lookingAt() && !rate.region(start, text.length()).lookingAt()) {
-                    String remaining = text.substring(start);
-                    if (hasSchedule(remaining)) text = remaining;
+                    // If the dose has no rate of its own, leave it unset. The preceding
+                    // monitoring rate must never supply a frequency for the medication.
+                    text = text.substring(start);
                     break;
                 }
             }
@@ -1788,7 +1789,7 @@ public class RxUtil {
             if (eyeDirectionClarification(directions, rx.getDrugForm()) != null) return 0;
         } else {
             DirectionSchedule schedule = readSchedule(directions, false);
-            if (schedule.clarification() != null || (schedule.frequency() == null && hasSchedule(directions))
+            if (schedule.clarification() != null || (schedule.frequency() == null && hasSchedule(written))
                     || hasSeparateParenthesizedDose(directions, schedule)) return 0;
         }
         return dispensingSites(directions, eyeContext);
