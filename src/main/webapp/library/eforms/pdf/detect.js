@@ -170,6 +170,7 @@ function askedFor(words) {
         return 'name';
     return '';
 }
+const MANUAL_OWNERS = new Set(['guardian', 'office', 'copy', 'consultant']);
 const OWNER_CUES = [
     ['copy', /\b(cop(y|ies)\b( \w+){0,2} to|cc)\b/],
     [
@@ -215,7 +216,7 @@ const ownerCue = (text) => {
     return '';
 };
 
-function phraseFor(label) {
+export function phraseFor(label) {
     return label
         .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
         .replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -249,7 +250,7 @@ export function suggest(label, tags, type = 'text') {
     if (!['date', 'text', 'textarea'].includes(type) || !label || label.includes('?')) return '';
     const phrase = phraseFor(label);
     const owner = ownerCue(phrase);
-    if (['guardian', 'office', 'copy', 'consultant'].includes(owner)) return '';
+    if (MANUAL_OWNERS.has(owner)) return '';
     const kind = askedFor(phrase.replaceAll(' ', '_'));
     if (!kind || ['sin', 'billing', 'history', 'meds', 'allergies'].includes(kind)) return '';
     if (!owner && !['today', 'sex', 'age', 'dob', 'hin', 'hinVersion'].includes(kind)) return '';
@@ -273,10 +274,10 @@ export function widgets(annotations, viewport) {
         if (a.subtype !== 'Widget' || a.hidden || a.noView || a.pushButton) continue;
         const path = (a.fieldName || '').split('.');
         let label = a.alternativeText || path.at(-1);
-        // PDF.js gives us a qualified name such as Partner.DOB. Keep the
-        // relative in the review label and generated name, even with a tooltip.
-        const relative = path.find((part) => ownerCue(phraseFor(part)) === 'guardian');
-        if (relative && ownerCue(phraseFor(label)) !== 'guardian') label = relative + ' ' + label;
+        // A leaf or tooltip like "DOB" loses the context of OfficeUseOnly.DOB.
+        // Carry the section into both the review label and the saved field name.
+        const section = path.find((part) => MANUAL_OWNERS.has(ownerCue(phraseFor(part))));
+        if (section && !MANUAL_OWNERS.has(ownerCue(phraseFor(label)))) label = section + ' ' + label;
         const field = { label, type: 'text' };
         switch (a.fieldType) {
             case 'Tx':

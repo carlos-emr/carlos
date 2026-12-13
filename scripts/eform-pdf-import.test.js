@@ -57,7 +57,7 @@ test('tag suggestions use the installed catalogue and respect subject and date f
     assert.equal(suggest('Patient Name', new Set()), '');
 });
 
-test('numbered contacts and dependents in PDF paths prevent patient tag suggestions', async () => {
+test('PDF paths preserve manual-only sections and relatives even with field tooltips', async () => {
     const { widgets, suggest } = await detector;
     const tags = new Set(['hin', 'dobc2']);
     const viewport = { width: 100, height: 100, convertToViewportPoint: (x, y) => [x, y] };
@@ -67,6 +67,10 @@ test('numbered contacts and dependents in PDF paths prevent patient tag suggesti
         ['Guardian1.PHN', undefined, 'Guardian1 PHN', ''],
         ['EmergencyContact1.DOB', undefined, 'EmergencyContact1 DOB', ''],
         ['EmergencyContact2.DOB', 'Date of Birth', 'EmergencyContact2 Date of Birth', ''],
+        ['OfficeUseOnly.DOB', undefined, 'OfficeUseOnly DOB', ''],
+        ['Page1.OfficeUseOnly.PHN', 'Health Number', 'OfficeUseOnly Health Number', ''],
+        ['CopyTo.DOB', 'Date of Birth', 'CopyTo Date of Birth', ''],
+        ['ReferredTo.PHN', undefined, 'ReferredTo PHN', ''],
         ['Patient.DOB', undefined, 'DOB', 'dobc2'],
         ['Patient.PHN', undefined, 'PHN', 'hin'],
     ]) {

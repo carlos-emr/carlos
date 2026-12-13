@@ -1987,7 +1987,6 @@ var EFORM_I18N = {
                 source += "\<script src='../share/calendar/calendar.js'><\/script>";
                 source += "\<script src='../share/calendar/lang/calendar-en.js'><\/script>";
                 source += "\<script src='../share/calendar/calendar-setup.js'><\/script>";
-                loadFunctions += " initCalendar();";
             }
 
             if (include_fax) {
@@ -5144,16 +5143,15 @@ var EFORM_I18N = {
 
 	<script id="date_script" class="toSource">
 
-        /** This function is called on load to initialse DHTML date picker */
-		function initCalendar() {
-            var dlist = document.getElementsByClassName("hasDatepicker")
-            for (i = 0; i < dlist.length; i++) {
-                Calendar.setup( { inputField : dlist[i].id, ifFormat : "%Y-%m-%d",  button : dlist[i].id } ); //reference to calendar-setup.js
-            }
-			// Format date fields to date only
-            var dlist = document.getElementsByClassName("hasDatepicker")
-            for (i = 0; i < dlist.length; i++) {
-            dlist[i].value = dlist[i].value.substring(0, 10);
+        /** Match apconfig.xml so tabbing out of a prefilled DOB preserves its day and month. */
+        function initCalendar() {
+            var dobFormats = { dobc: "%d/%m/%Y", dobc2: "%Y/%m/%d", dobc3: "%m/%d/%Y" };
+            var dlist = document.getElementsByClassName("hasDatepicker");
+            for (var i = 0; i < dlist.length; i++) {
+                var field = dlist[i];
+                var format = dobFormats[field.getAttribute("oscarDB")] || "%Y-%m-%d";
+                Calendar.setup({ inputField: field.id, ifFormat: format, button: field.id });
+                field.value = field.value.substring(0, 10);
             }
 			//update all date classes
             var x = document.getElementsByClassName('mydateclass');

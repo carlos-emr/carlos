@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Only loaded in the template editor. Nothing in this module runs on a patient form.
 import { readPdf, scanImage } from './read.js';
-import { suggest } from './detect.js';
+import { phraseFor, suggest } from './detect.js';
 
 const byId = (id) => document.getElementById(id);
 const dialog = byId('pdfReview');
@@ -190,7 +190,8 @@ function availableTags() {
 }
 
 function uniqueName(label, names) {
-    const normalized = (label || 'field').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    // Preserve word boundaries so re-tagging can still recognize OfficeUseOnly after reopening.
+    const normalized = phraseFor(label || '').replaceAll(' ', '_') || 'field';
     const stem = ('pdf_' + normalized).slice(0, maxFieldName);
     let name = stem,
         index = 1;

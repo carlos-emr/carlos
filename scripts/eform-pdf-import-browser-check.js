@@ -123,18 +123,23 @@ async function checkReviewCases(page) {
         'DOB MM',
         'Date of Birth DD',
         'Patient DOB M/D/YYYY',
+        'Patient Date of Birth MM/DD/YYYY',
+        'Patient Date of Birth YYYY/MM/DD',
         'Patient Date of Birth DD/MM/YYYY',
         'Patient Date of Birth DD/MM/YYYY',
     ];
-    const refs = labels.map((_, i) => i + 8 + ' 0 R').join(' ');
+    const refs = labels.map((_, i) => i + 11 + ' 0 R').join(' ');
     await upload([
         catalog,
         pages,
-        sheet + ' /Annots [6 0 R 7 0 R ' + refs + '] >>',
-        '<< /Fields [5 0 R ' + refs + '] >>',
+        sheet + ' /Annots [6 0 R 7 0 R 9 0 R 10 0 R ' + refs + '] >>',
+        '<< /Fields [5 0 R 8 0 R ' + refs + '] >>',
         '<< /T (Partner) /Kids [6 0 R 7 0 R] >>',
         '<< /Type /Annot /Subtype /Widget /Parent 5 0 R /T (DOB) /Rect [100 750 200 770] /FT /Tx /F 4 >>',
         '<< /Type /Annot /Subtype /Widget /Parent 5 0 R /T (PHN) /TU (Health Number) /Rect [250 750 350 770] /FT /Tx /F 4 >>',
+        '<< /T (OfficeUseOnly) /Kids [9 0 R 10 0 R] >>',
+        '<< /Type /Annot /Subtype /Widget /Parent 8 0 R /T (DOB) /Rect [360 750 460 770] /FT /Tx /F 4 >>',
+        '<< /Type /Annot /Subtype /Widget /Parent 8 0 R /T (PHN) /TU (HIN) /Rect [470 750 570 770] /FT /Tx /F 4 >>',
         ...labels.map(
             (label, i) =>
                 '<< /Type /Annot /Subtype /Widget /T (Text' +
@@ -142,21 +147,23 @@ async function checkReviewCases(page) {
                 ') /TU (' +
                 label +
                 ') /Rect [100 ' +
-                (700 - 28 * i) +
+                (700 - 26 * i) +
                 ' 350 ' +
-                (725 - 28 * i) +
+                (725 - 26 * i) +
                 '] /FT /Tx /F 4 >>'
         ),
     ]);
     await page.waitForSelector('#pdfResults select');
     const tags = await page.locator('#pdfResults select').evaluateAll((els) => els.map((e) => e.value));
-    const untagged = Array(untaggedLabels.length + 2).fill(''); // Includes both children of Partner.
+    const untagged = Array(untaggedLabels.length + 4).fill(''); // Partner and OfficeUseOnly children.
     const dobParts = ['dob_year', 'dob_month', 'dob_day'];
-    assert.deepEqual(tags, [...untagged, 'hin', ...dobParts, ...dobParts, 'dobc3', 'dobc', 'dobc']);
+    assert.deepEqual(tags, [...untagged, 'hin', ...dobParts, ...dobParts, 'dobc3', 'dobc3', 'dobc2', 'dobc', 'dobc']);
     const names = await page
         .locator('#pdfResults input:not([type=checkbox])')
         .evaluateAll((els) => els.map((e) => e.value));
-    assert.equal(new Set(names).size, labels.length + 2);
+    assert.equal(new Set(names).size, labels.length + 4);
+    assert.ok(names.includes('pdf_office_use_only_dob'));
+    assert.ok(names.includes('pdf_office_use_only_hin'));
     assert.ok(names.every((name) => name.length <= 30));
     assert.ok(names.includes('pdf_personal_health_number_of_'));
     assert.ok(names.includes('pdf_personal_health_number_o_2'));
@@ -234,6 +241,25 @@ async function checkReviewCases(page) {
         return els.map((e) => e.value);
     });
     assert.deepEqual(answers, ['X', '', 'X', '', '']);
+}
+
+// Load the generated patient form with synthetic apconfig.xml values and the real calendar.
+async function checkSubmittedBirthDates(page, html) {
+    const dates = { dobc: '23/07/1980', dobc2: '1980/07/23', dobc3: '07/23/1980' };
+    const body = html
+        .replace(/oscardb="(dobc[23]?)"/gi, (attr, tag) => attr + ' value="' + dates[tag] + '"')
+        .replaceAll('${oscar_image_path}', '../eform/displayImage?imagefile=');
+    await page.route('**/eform/visualEformEditor', (route) => route.fulfill({ contentType: 'text/html', body }), {
+        times: 1,
+    });
+    await page.reload();
+    for (const [tag, value] of Object.entries(dates)) {
+        const field = page.locator('#inputForm .hasDatepicker.flatpickr-input[oscardb="' + tag + '"]').first();
+        assert.equal(await field.inputValue(), value);
+        await field.focus();
+        await page.keyboard.press('Tab');
+        assert.equal(await field.evaluate((el) => new FormData(el.form).get(el.name)), value, tag);
+    }
 }
 
 async function checkStalledOcr(page) {
@@ -453,7 +479,9 @@ async function run() {
             eformName = 'Synthetic';
             saveToOscarEforms(false);
         });
-        assert.equal(Object.keys(saved.pdfPages).length, 3);
+        assert.deepEqual(Object.keys(saved.pdfPages).sort(), ['names', 'pngs']);
+        assert.equal(saved.pdfPages.names.length, 3);
+        assert.equal(saved.pdfPages.pngs.split(',').length, 3);
         assert.doesNotMatch(saved.formHtml, /data:image\/png;base64,|pdfEditor|tesseract/);
         assert.equal(await page.evaluate((html) => isVisualEditorAuthored(html), saved.formHtml), true);
         await reopenSavedForm(page);
@@ -504,6 +532,7 @@ async function run() {
         );
         await page.reload();
         await checkReviewCases(page);
+        await checkSubmittedBirthDates(page, saved.formHtml);
         await checkStalledOcr(page);
         assert.deepEqual(errors, []);
         assert.deepEqual(external, []);
