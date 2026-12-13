@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicMergedDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 83.33333333333333,
+    "instructions": 63.63636363636363,
+    "branches": 66.66666666666667,
+    "sourceBlob": "52e3d5c6530392c2a2e9ffc3eba3cdf802405b60"
+  },
+  "evidenceSha256": "4ff023389c9ab13385c7e86bdbb9ebf4bd4e7e2d29ddf8a13d5b733e9d14a1c2"
+}

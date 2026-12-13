@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileSettings.java",
   "kind": "floor",
   "floor": {
-    "lines": 90.0,
+    "lines": 91.30434782608695,
     "instructions": 89.34426229508196,
-    "branches": 57.89473684210526,
-    "sourceBlob": "42de7c2114a5382837b02ff8d5c39f212f7d2971"
+    "branches": 60.0,
+    "sourceBlob": "abbc2ac568eab992805ff451470379879f54559c"
   },
-  "evidenceSha256": "bd9e3049ef186aa8959ef4915609158622e6f756b2fa5b02d16cd4fb2fe7f5aa"
+  "evidenceSha256": "4ff023389c9ab13385c7e86bdbb9ebf4bd4e7e2d29ddf8a13d5b733e9d14a1c2"
 }

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "23e11c5f84cf16b696eda57de2987fe479b416c6"
+  },
+  "evidenceSha256": "4ff023389c9ab13385c7e86bdbb9ebf4bd4e7e2d29ddf8a13d5b733e9d14a1c2"
+}

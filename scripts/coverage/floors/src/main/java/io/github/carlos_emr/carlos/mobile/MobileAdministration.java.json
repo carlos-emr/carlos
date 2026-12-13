@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileAdministration.java",
   "kind": "floor",
   "floor": {
-    "lines": 83.14606741573034,
-    "instructions": 85.77586206896552,
-    "branches": 60.416666666666664,
-    "sourceBlob": "5c2839ee01c752fa2cf57c1f2ced1167229600cc"
+    "lines": 84.6938775510204,
+    "instructions": 87.25868725868726,
+    "branches": 66.66666666666667,
+    "sourceBlob": "29c0eba1cf0055348ec69a2f8b4d354a37ff544a"
   },
-  "evidenceSha256": "6752906588f7389d128206074e04cea5b2e25581513a89e3c67a90905c9c1ad0"
+  "evidenceSha256": "4ff023389c9ab13385c7e86bdbb9ebf4bd4e7e2d29ddf8a13d5b733e9d14a1c2"
 }

@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileVisits.java",
   "kind": "floor",
   "floor": {
-    "lines": 98.50746268656717,
-    "instructions": 92.92730844793714,
-    "branches": 70.0,
-    "sourceBlob": "c4cc15fe2144fecd4d9067bcfbc3edaa374e245e"
+    "lines": 98.64864864864865,
+    "instructions": 95.27272727272727,
+    "branches": 74.4186046511628,
+    "sourceBlob": "c84f810f8a35097e6a9d8f8a2bccb6eac442144b"
   },
-  "evidenceSha256": "01b306fa92c8e184301ecab54e2d07b6f9890580bd276d9cfda07771159999f9"
+  "evidenceSha256": "4ff023389c9ab13385c7e86bdbb9ebf4bd4e7e2d29ddf8a13d5b733e9d14a1c2"
 }
