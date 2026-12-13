@@ -52,7 +52,7 @@ public interface EFormDao extends AbstractDao<EForm> {
     /** Updates only the name and HTML of an active, unchanged visual template under a row lock. */
     boolean updateActiveTemplate(Integer id, String baseName, String baseFingerprint, String name, String html);
 
-    /** Checks all templates, including retired ones that can still be restored. */
+    /** Checks all templates and saved eForm snapshots, including retired versions. */
     boolean referencesImage(String filename);
 
     public List<EForm> findAll(Boolean current);

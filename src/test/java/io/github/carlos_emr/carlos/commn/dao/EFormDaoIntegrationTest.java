@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDao.EFormSortOrder;
 import io.github.carlos_emr.carlos.eform.EFormEditorResolver;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import io.github.carlos_emr.carlos.commn.model.EForm;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -89,6 +90,37 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
         hibernateTemplate.flush();
         assertThat(dao.referencesImage(name)).isTrue();
         assertThat(dao.referencesImage("other.png")).isFalse();
+    }
+
+    @Test
+    void shouldProtectFiledPage_whenTemplateBackgroundIsReplaced() {
+        String name = "pdf-" + "b".repeat(32) + ".png";
+        String html = "<img src='${oscar_image_path}" + name + "'>";
+        EForm template = dao.findById(activeFormId);
+        template.setFormHtml(html);
+        EFormData filed = new EFormData();
+        filed.setFormId(activeFormId);
+        filed.setFormName(template.getFormName());
+        filed.setFormDate(template.getFormDate());
+        filed.setFormTime(template.getFormTime());
+        filed.setDemographicId(100);
+        filed.setProviderNo("999001");
+        filed.setCurrent(true);
+        filed.setFormData("<img src='/carlos/eform/displayImage?imagefile=" + name + "'>");
+        hibernateTemplate.save(filed);
+        hibernateTemplate.flush();
+
+        String formName = template.getFormName();
+        assertThat(dao.updateActiveTemplate(activeFormId, formName, EFormEditorResolver.fingerprint(html),
+                formName, "<form>Revised template</form>")).isTrue();
+        hibernateTemplate.flush();
+        assertThat(dao.referencesImage(name)).isTrue();
+
+        filed.setCurrent(false);
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+        assertThat(dao.referencesImage(name)).isTrue();
+        assertThat(dao.referencesImage("pdf-" + "c".repeat(32) + ".png")).isFalse();
     }
 
     @Test

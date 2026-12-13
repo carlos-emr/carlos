@@ -106,7 +106,7 @@ public class DelImage2Action extends ActionSupport {
 
             // A PDF save holds the same lock until the database commit or rollback.
             if (pdfPage != null && SpringUtils.getBean(EFormDao.class).referencesImage(pdfPage)) {
-                response.sendError(HttpServletResponse.SC_CONFLICT, "A template still uses this PDF page");
+                response.sendError(HttpServletResponse.SC_CONFLICT, "An eForm still uses this PDF page");
                 return NONE;
             }
             // Delete the file
