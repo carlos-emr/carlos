@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProgramClientStatusDAOImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 75.0,
+    "instructions": 82.6923076923077,
+    "branches": 50.0,
+    "sourceBlob": "f1e7fce7325e34a99c210b31a588d6aef72e6b95"
+  },
+  "evidenceSha256": "12dc438db69e508dfc8936c283ee18b4f23ea1ec5d5a1304c42ae1bc835627ee"
+}

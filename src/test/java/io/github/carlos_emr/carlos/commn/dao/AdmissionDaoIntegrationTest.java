@@ -554,4 +554,44 @@ public class AdmissionDaoIntegrationTest extends CarlosTestBase {
             assertThat(result.get(0).getClientId()).isEqualTo(DEMO_NO);
         }
     }
+
+    @Nested
+    @DisplayName("hasAnyAdmissionsInTeam and findAdmissionsByProgramAndDate (#6912)")
+    @Tag("query")
+    class HasAnyAdmissionsInTeamAndProgramDate {
+
+        @Test
+        @DisplayName("should detect discharged and active admissions in team and reject invalid IDs")
+        void shouldDetectAdmissionsInTeam_whenActiveOrDischarged() {
+            int teamId = 711;
+            int unusedTeamId = 712;
+            Admission discharged = createAndPersist(DEMO_NO, PROGRAM_ID, Admission.STATUS_DISCHARGED, yesterday);
+            discharged.setTeamId(teamId);
+            discharged.setDischargeDate(today);
+            entityManager.flush();
+
+            assertThat(admissionDao.hasAnyAdmissionsInTeam(PROGRAM_ID, teamId)).isTrue();
+            assertThat(admissionDao.hasAnyAdmissionsInTeam(PROGRAM_ID, unusedTeamId)).isFalse();
+            assertThatThrownBy(() -> admissionDao.hasAnyAdmissionsInTeam(null, teamId))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> admissionDao.hasAnyAdmissionsInTeam(0, teamId))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> admissionDao.hasAnyAdmissionsInTeam(PROGRAM_ID, null))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> admissionDao.hasAnyAdmissionsInTeam(PROGRAM_ID, 0))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        @DisplayName("should query and count admissions by program and date with deterministic ordering")
+        void shouldQueryAndCountAdmissions_byProgramAndDate() {
+            createAndPersist(DEMO_NO, PROGRAM_ID, Admission.STATUS_CURRENT, yesterday);
+
+            List<Admission> page = admissionDao.findAdmissionsByProgramAndDate(PROGRAM_ID, today, 0, 10);
+            Integer count = admissionDao.findAdmissionsByProgramAndDateAsCount(PROGRAM_ID, today);
+
+            assertThat(page).isNotEmpty();
+            assertThat(count).isGreaterThanOrEqualTo(1);
+        }
+    }
 }
