@@ -295,6 +295,19 @@ class ResponseSanitizationFilterUnitTest {
             assertThat(ResponseSanitizationFilter.containsStackTrace(body)).isTrue();
         }
 
+        @ParameterizedTest
+        @DisplayName("should return true for XML/JAXB/StAX/Woodstox/Jackson diagnostic markers")
+        @ValueSource(strings = {
+                "JAXBException occurred : unexpected element",
+                "jakarta.xml.bind.UnmarshalException: unexpected element",
+                "javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,5]",
+                "com.ctc.wstx.exc.WstxParsingException: Unexpected EOF in prolog",
+                "com.fasterxml.jackson.core.JsonParseException: Unexpected character"
+        })
+        void shouldReturnTrue_forXmlAndJsonParserDiagnosticMarkers(String body) {
+            assertThat(ResponseSanitizationFilter.containsStackTrace(body)).isTrue();
+        }
+
         @Test
         @DisplayName("should return true for a realistic full stack trace body")
         void shouldReturnTrue_forRealisticFullStackTrace() {

@@ -3851,7 +3851,7 @@ public class RxUtil {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
         var candidates = dao.findByDemographicId(rx.getDemographicNo()).stream()
                 .filter(drug -> sameMedicationProduct(rx, drug))
-                .filter(drug -> activeMedicationEvent(drug) || drug.isDiscontinued() && !Drug.REPRESCRIBED.equals(drug.getArchivedReason()))
+                .filter(drug -> activeMedicationEvent(drug) || needsArchiveWarning(drug))
                 .toList();
         // If any relevant event on a day lacks a time, use row IDs for the entire day.
         // Mixing time and ID comparisons pairwise makes the latest event depend on query order.
@@ -3865,8 +3865,17 @@ public class RxUtil {
         Drug latest = candidates.stream().max(order).orElse(null);
         boolean show = latest != null && !activeMedicationEvent(latest);
         rx.setLastArchDate(show && latest.getArchivedDate() != null ? DateToString(latest.getArchivedDate()) : null);
-        rx.setLastArchReason(show ? latest.getArchivedReason() : null);
+        rx.setLastArchReason(show ? org.apache.commons.lang3.StringUtils.defaultIfBlank(latest.getArchivedReason(), Drug.UNKNOWN) : null);
         return show;
+    }
+
+    private static boolean needsArchiveWarning(Drug drug) {
+        if (!drug.isArchived()) return false;
+        String reason = drug.getArchivedReason();
+        if (Drug.REPRESCRIBED.equals(reason) || Drug.DELETED.equals(reason)) return false;
+        // A CDS historical course may be completed. Older clinic records may use free text
+        // or leave the reason blank, and still require the prescriber to review the archive.
+        return drug.isDiscontinued() || reason == null || !reason.startsWith("cds:");
     }
 
     private static boolean activeMedicationEvent(Drug drug) {

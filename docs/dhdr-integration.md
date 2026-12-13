@@ -70,7 +70,7 @@ The migration grants both administration objects to the `admin` role.
    is sent.
 
 **Packaged installs (nginx and ModSecurity).** The shipped exclusions already cover DHDR:
-rule 1153 lets the override reason through the six prose rule families (cross-site scripting
+rule 1187 lets the override reason through the six prose rule families (cross-site scripting
 is still inspected), and rules 1076 to 1079 and 1081 to 1083 let the DHDR replies and the two
 audit pages repeat a provincial message that reads like a Java, SQL or web-server error. Each
 is keyed to one route, one method, status 200 and one content type. If you keep your own copy

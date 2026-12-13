@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const {
   patientStateQueries, readPatientState, assertPatientStateUnchanged, invalidPatientParameters, assertRequestPatient,
-  isOwnedLockRelease, consumeDeliveredLockReleases, prepareVascularTrackerFixture, assertVitalsMoreHistory,
+  noteLockEndpoint, enterChartInSession, observeNoteLockBeacon, isOwnedLockRelease, observeRequestEnd, consumeDeliveredLockReleases, prepareVascularTrackerFixture, assertVitalsMoreHistory,
   saveCurrentChartNote, assertVtControlLabel,
 } = require('./echart-two-patient-isolation-playwright-checks');
 
@@ -132,9 +132,16 @@ function nativeNoteSaveFixture({status = 200, submitted = {}, editable = true} =
   const observation = {value: '15-Oct-2026 00:25'};
   const elements = {noteId: {value: '17'}, demographicNo: {value: '123'}};
   const browser = {caseNote: 'current-note', origCaseNote: 'Before editing',
-    origObservationDate: observation.value, autoSaveXhr: null};
+    origObservationDate: observation.value, autoSaveXhr: null, autoSaveOperation: null};
+  let visible = true;
+  let disabled = false;
+  const save = {checkVisibility: () => visible, closest: () => disabled, click() {
+    assert(acceptSave, 'The response listener must precede native Save');
+    events.push('native click');
+    acceptSave(makeResponse());
+  }};
   const document = {forms: {caseManagementEntryForm: {elements}}, getElementById(id) {
-    return id === 'current-note' ? note : id === 'observationDate' ? observation : null;
+    return id === 'current-note' ? note : id === 'observationDate' ? observation : id === 'saveImg' ? save : null;
   }};
   const events = [];
   const queries = [];
@@ -156,10 +163,9 @@ function nativeNoteSaveFixture({status = 200, submitted = {}, editable = true} =
         async inputValue() { return elements.noteId.value; },
       };
       assert.equal(selector, '#saveImg');
-      return {first() { return {async click() {
-        assert(acceptSave, 'The response listener must precede native Save');
-        events.push('native click');
-        acceptSave(makeResponse());
+      return {first() { return {async click({trial}) {
+        assert.equal(trial, true);
+        events.push('actionable');
       }}; }};
     },
     waitForResponse(predicate) {
@@ -174,9 +180,20 @@ function nativeNoteSaveFixture({status = 200, submitted = {}, editable = true} =
     async waitForFunction(callback, argument) {
       const evaluate = () => vm.runInNewContext(`(${callback.toString()})(argument)`, {window: browser, document, argument});
       if (argument === undefined) {
+        for (const key of ['autoSaveXhr', 'autoSaveOperation']) {
+          browser[key] = {};
+          assert.equal(evaluate(), false);
+          browser[key] = null;
+        }
+        visible = false;
+        assert.equal(evaluate(), false);
+        visible = true;
+        disabled = true;
+        assert.equal(evaluate(), false);
+        disabled = false;
+        assert.deepEqual(events, ['actionable', 'listener armed']);
         assert.equal(evaluate(), true);
-        events.push('autosave settled');
-        return;
+        return {async dispose() { events.push('activation disposed'); }};
       }
       assert.equal(events.at(-1), 'body finished');
       elements.noteId.value = '18';
@@ -186,7 +203,7 @@ function nativeNoteSaveFixture({status = 200, submitted = {}, editable = true} =
       // A fresh ID alone is insufficient: fragments must restore this patient's complete clean state.
       for (const [object, key, pending] of [[elements.noteId, 'value', '17'],
         [elements.demographicNo, 'value', '456'], [browser, 'origCaseNote', 'Old note'],
-        [browser, 'origObservationDate', 'Old date'], [browser, 'autoSaveXhr', {}]]) {
+        [browser, 'origObservationDate', 'Old date'], [browser, 'autoSaveXhr', {}], [browser, 'autoSaveOperation', {}]]) {
         const previous = object[key];
         object[key] = pending;
         assert(!evaluate(), `${key} must settle before the protected snapshot`);
@@ -212,7 +229,7 @@ function nativeNoteSaveFixture({status = 200, submitted = {}, editable = true} =
 test('native note Save binds the raw POST and own new revision, waits for both clean baselines, and clears drafts', async () => {
   const f = nativeNoteSaveFixture();
   await saveCurrentChartNote(f.chart, f.sql, '123', f.raw);
-  assert.deepEqual(f.events, ['autosave settled', 'listener armed', 'native click', 'body finished',
+  assert.deepEqual(f.events, ['actionable', 'listener armed', 'native click', 'activation disposed', 'body finished',
     'new revision settled', 'handle disposed']);
   assert.equal(f.queries.length, 2);
 });
@@ -241,6 +258,101 @@ test('native note Save refuses a noneditable chart before dispatch', async () =>
   assert.deepEqual(f.queries, []);
 });
 
+test('departing note-lock evidence uses the original beacon and retains only its matched result', async () => {
+  const base = 'https://fixture.invalid/carlos/';
+  const endpoint = base + 'CaseManagementEntry';
+  const receiptKey = 'test-receipt';
+  const fixture = {window: {Blob}, document: {baseURI: base}, URL, URLSearchParams, sessionStorage: new Map()};
+  const calls = [];
+  fixture.sessionStorage.setItem = fixture.sessionStorage.set;
+  fixture.navigator = {sendBeacon(url, body) { calls.push({url, body}); return calls.length !== 4; }};
+  vm.runInNewContext(`(${observeNoteLockBeacon.toString()})`, fixture)({endpoint, receiptKey, patient: '123', noteId: '3', provider: '999'});
+  const original = 'method=releaseNoteLock&demographicNo=123&noteId=3&providerNo=999&other=private';
+  const make = text => new fixture.window.Blob([text], {type: 'application/x-www-form-urlencoded'});
+  const correct = make(original);
+  assert.equal(fixture.navigator.sendBeacon('Other', correct), true);
+  assert.equal(fixture.sessionStorage.size, 0);
+  assert.equal(fixture.navigator.sendBeacon('CaseManagementEntry', correct), true);
+  assert.equal(calls[1].body, correct);
+  assert.equal(await calls[1].body.text(), original);
+  assert.equal(fixture.navigator.sendBeacon(endpoint, make(original + '&noteId=21')), true);
+  assert.equal(fixture.navigator.sendBeacon(endpoint, correct), false);
+  assert.equal(fixture.navigator.sendBeacon(endpoint, make(original.replace('noteId=3', 'noteId=21'))), true);
+  assert.equal(fixture.sessionStorage.get(receiptKey), '[true,false,false,false]');
+});
+
+test('note-lock receipts bind to the exact chart scope and support the legacy unscoped endpoint', () => {
+  const base = new URL('https://fixture.invalid/carlos/');
+  const plain = base.href + 'CaseManagementEntry';
+  const scoped = noteLockEndpoint(base, 'chart A+/=');
+  assert.equal(scoped, plain + '?chartContext=chart%20A%2B%2F%3D');
+  assert.equal(noteLockEndpoint(base, ''), plain);
+  const other = noteLockEndpoint(base, 'chart B');
+  const fixture = {window: {Blob}, document: {baseURI: base.href}, URL, URLSearchParams, sessionStorage: new Map(),
+    navigator: {sendBeacon: () => true}};
+  fixture.sessionStorage.setItem = fixture.sessionStorage.set;
+  vm.runInNewContext(`(${observeNoteLockBeacon.toString()})`, fixture)({endpoint: scoped, receiptKey: 'own', patient: '1', noteId: '0', provider: '9'});
+  const body = new fixture.window.Blob(['method=releaseNoteLock&demographicNo=1&noteId=0&providerNo=9'],
+    {type: 'application/x-www-form-urlencoded'});
+  fixture.navigator.sendBeacon(other, body);
+  fixture.navigator.sendBeacon(plain, body);
+  assert.equal(fixture.sessionStorage.size, 0);
+  fixture.navigator.sendBeacon(scoped, body);
+  assert.equal(fixture.sessionStorage.get('own'), '[true]');
+});
+
+test('chart re-entry verifies the returned patient and releases every response while using the editor session', async () => {
+  const base = new URL('https://fixture.invalid/carlos');
+  let disposed = 0;
+  let banner = 'PatientAlpha';
+  let finalUrl = base.href + '/casemgmt/ViewForward?demographicNo=1';
+  let status = 200;
+  const response = {status: () => status, url: () => finalUrl, text: async () => '<html></html>', dispose: async () => { disposed++; }};
+  const request = {get: async url => {
+    assert.equal(url, base.href + '/encounter/IncomingEncounter?demographicNo=1&providerNo=9');
+    return response;
+  }};
+  const chart = {context: () => ({request}), evaluate: async (_read, html) => { assert.equal(html, '<html></html>'); return banner; }};
+  const enter = () => enterChartInSession(chart, base, '1', '9', 'PatientAlpha', 'PatientBravo');
+  await enter();
+  banner = 'PatientAlpha PatientBravo';
+  await assert.rejects(enter(), /identity banner/);
+  finalUrl = base.href + '/casemgmt/ViewForward?demographicNo=2';
+  await assert.rejects(enter(), /different patient/);
+  finalUrl = 'https://elsewhere.invalid/?demographicNo=1';
+  await assert.rejects(enter(), /different patient or application/);
+  status = 503;
+  await assert.rejects(enter(), /HTTP 503/);
+  assert.equal(disposed, 5);
+});
+
+test('chart entry reads exactly one identity banner in a detached document', async () => {
+  const base = new URL('https://fixture.invalid/carlos');
+  const html = '<main><header id="header-top-row">PatientAlpha</header></main>';
+  const response = { status: () => 200, url: () => base.href + '/view?demographicNo=1',
+    text: async () => html, dispose: async () => {} };
+  let banners = [{ textContent: 'PatientAlpha' }];
+  class DetachedParser {
+    parseFromString(source, type) {
+      assert.equal(source, html);
+      assert.equal(type, 'text/html');
+      return { querySelectorAll(selector) { assert.equal(selector, '#header-top-row'); return banners; } };
+    }
+  }
+  const chart = {
+    context: () => ({ request: { get: async () => response } }),
+    evaluate: async (read, source) => vm.runInNewContext('(' + read.toString() + ')(source)', {
+      source, DOMParser: DetachedParser,
+    }),
+  };
+  const enter = () => enterChartInSession(chart, base, '1', '9', 'PatientAlpha', 'PatientBravo');
+  await enter();
+  banners = [];
+  await assert.rejects(enter(), /identity banner/);
+  banners = [{ textContent: 'PatientAlpha' }, { textContent: 'PatientBravo' }];
+  await assert.rejects(enter(), /identity banner/);
+});
+
 function lockRelease(overrides = {}) {
   return {url: () => 'https://fixture.invalid/carlos/CaseManagementEntry', method: () => 'POST', resourceType: () => 'ping',
     postData: () => 'method=releaseNoteLock&demographicNo=123&noteId=0&providerNo=999',
@@ -265,17 +377,44 @@ test('the unload proof matches the captured positive saved revision and rejects 
   assert.equal(isOwnedLockRelease(lockRelease(), '123', '18', '999'), false);
 });
 
+test('a departing lock observes the exact request finishing or failing after headers', async () => {
+  const {EventEmitter} = require('node:events');
+  for (const event of ['requestfinished', 'requestfailed']) {
+    const page = new EventEmitter();
+    const target = lockRelease();
+    const observation = observeRequestEnd(page, request => request === target, 1000);
+    page.emit('response', {request: () => target});
+    page.emit(event, lockRelease());
+    assert.equal(page.listenerCount('requestfailed'), 1);
+    page.emit(event, target);
+    assert.equal(await observation.promise, target);
+    assert.equal(page.listenerCount('requestfinished'), 0);
+    assert.equal(page.listenerCount('requestfailed'), 0);
+  }
+});
+
+test('a missing note-lock terminal event times out and detaches both listeners', async () => {
+  const {EventEmitter} = require('node:events');
+  const page = new EventEmitter();
+  const observation = observeRequestEnd(page, () => true, 10);
+  await assert.rejects(observation.promise, /did not finish or fail in time/);
+  assert.equal(page.listenerCount('requestfinished'), 0);
+  assert.equal(page.listenerCount('requestfailed'), 0);
+});
+
 test('delivered unload consumption removes only the captured abandoned ping and preserves unrelated failures', () => {
   const request = lockRelease();
-  const expected = {url: request.url(), resourceType: 'ping', errorText: 'net::ERR_ABORTED', navigatedAway: () => true};
-  const unrelated = {...expected};
+  const expected = {url: request.url(), resourceType: 'ping', errorText: 'net::ERR_ABORTED',
+    requestRef: new WeakRef(request), navigatedAway: () => true};
+  const unrelated = {...expected, requestRef: new WeakRef(lockRelease())};
+  const unidentified = {...expected, requestRef: undefined};
   const sameDocument = {...expected, navigatedAway: () => false};
   const unexpectedFailure = {...expected, errorText: 'net::ERR_CONNECTION_REFUSED'};
   const wrongUrl = {...expected, url: 'https://fixture.invalid/carlos/OtherAction'};
   const xhr = {...expected, resourceType: 'xhr'};
-  const recorder = {requestFailures: [unrelated, expected, sameDocument, unexpectedFailure, wrongUrl, xhr]};
-  consumeDeliveredLockReleases(recorder, [expected, sameDocument, unexpectedFailure, wrongUrl, xhr].map(entry => ({request, entry})));
-  assert.deepEqual(recorder.requestFailures, [unrelated, sameDocument, unexpectedFailure, wrongUrl, xhr]);
+  const recorder = {requestFailures: [unrelated, unidentified, sameDocument, unexpectedFailure, wrongUrl, xhr, expected]};
+  consumeDeliveredLockReleases(recorder, [request]);
+  assert.deepEqual(recorder.requestFailures, [unrelated, unidentified, sameDocument, unexpectedFailure, wrongUrl, xhr]);
 });
 
 // Stateful SQL double: evaluate the ownership predicates against current rows, including changes

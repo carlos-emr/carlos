@@ -82,7 +82,11 @@ async function workflow(s) {
   h.assert(sql.value(`SELECT COUNT(*) FROM reportByExamples WHERE query LIKE ${q('%'+marker+'%')}`)==='0','QBE history namespace collision');
   h.assert(sql.value(`SELECT COUNT(*) FROM demographicExt WHERE demographic_no=${patient}`)==='0','QBE patient already has extension rows before setup');
   namespaceClaimed=true;
-  const wideValue='<&"\'>'.repeat(300);
+  // Sized so 200 wide rows overrun the 1,000,000-character budget however the table encodes quotes. Since #6959 the
+  // cells go through SafeEncode.forHtmlContent, which leaves " and ' as they are (about 7,000 characters a row, so the
+  // cap falls near row 143); the earlier Encode.forHtml spelled them as entities (about 10,700, near row 94). The old
+  // 300 repetitions fit all 200 rows under the cap once quotes stopped expanding, so the boundary was never reached.
+  const wideValue='<&"\'>'.repeat(460);
   const fixtures=[...Array.from({length:1001},(_,i)=>({key:narrowPrefix+String(i+1).padStart(4,'0'),value:'ROW'+String(i+1).padStart(4,'0')})),
     ...Array.from({length:200},(_,i)=>({key:widePrefix+String(i+1).padStart(4,'0'),value:wideValue}))];
   for(let start=0;start<fixtures.length;start+=20) {

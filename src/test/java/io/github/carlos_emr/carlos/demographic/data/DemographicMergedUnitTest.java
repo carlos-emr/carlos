@@ -132,6 +132,23 @@ class DemographicMergedUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void existingNestedSourceChartsAreListedOnceEvenInALegacyCycle() {
+        var child = new io.github.carlos_emr.carlos.commn.model.DemographicMerged();
+        child.setDemographicNo(2);
+        var grandchild = new io.github.carlos_emr.carlos.commn.model.DemographicMerged();
+        grandchild.setDemographicNo(3);
+        var head = new io.github.carlos_emr.carlos.commn.model.DemographicMerged();
+        head.setDemographicNo(1);
+        when(dao.findCurrentByMergedTo(1)).thenReturn(List.of(child, child));
+        when(dao.findCurrentByMergedTo(2)).thenReturn(List.of(grandchild));
+        when(dao.findCurrentByMergedTo(3)).thenReturn(List.of(head));
+
+        assertThat(merged.getTail("1")).containsExactly("2", "3");
+        assertThatThrownBy(() -> merged.Merge(info, "1", "4")).isInstanceOf(IllegalArgumentException.class);
+        verify(dao, never()).persist(any());
+    }
+
+    @Test
     void shouldPersistMerge_whenNoCycleResults() {
         merged.Merge(info, "5", "6");
 

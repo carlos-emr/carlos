@@ -72,12 +72,14 @@ than 50 MB before upload handlers execute.
 All configuration via `carlos.properties`. See also `src/main/webapp/WEB-INF/waf-rules.properties`.
 
 Rate limiting is enforced by default, so a deployment with no WAF in front of Tomcat still
-throttles credential guessing on the pre-authentication routes. Counters are kept per client
-address. Behind a reverse proxy on another host, set `WAF_TRUSTED_PROXY_IPS` or
+throttles credential guessing on the pre-authentication routes. Counters are kept per IPv4 `/32`
+address (with IPv4-mapped IPv6 literals unwrapped to IPv4) and per IPv6 network prefix
+(`WAF_RATE_LIMIT_IPV6_PREFIX_LENGTH`, default `/64`) so hosts sharing an IPv6 prefix share one
+counter bucket. Behind a reverse proxy on another host, set `WAF_TRUSTED_PROXY_IPS` or
 `WAF_TRUSTED_PROXY_CIDRS` so `XforwardHeaderFilter` restores the client address; otherwise every
 user shares the proxy's counter. A same-host proxy connects from loopback, which is exempt, so
-there the proxy's own limits apply (the Debian nginx site ships `limit_req` zones for these
-routes). To observe before blocking, set `WAF_RATE_LIMIT_MODE=detect`.
+there the proxy's own limits apply (the Debian nginx site ships `limit_req` zones keyed by IPv4
+`/32` and IPv6 `/64` for these routes). To observe before blocking, set `WAF_RATE_LIMIT_MODE=detect`.
 
 | Property | Default | Description |
 |----------|---------|-------------|
@@ -87,8 +89,10 @@ routes). To observe before blocking, set `WAF_RATE_LIMIT_MODE=detect`.
 | `WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS` | `60` | Global window duration in seconds. |
 | `WAF_RATE_LIMIT_PATHS` | *(see below)* | Comma-separated path tiers: `path=requests/windowSeconds`. |
 | `WAF_RATE_LIMIT_INDEPENDENT_PATHS` | `/ws/rs/soapTokens` | Comma-separated tiers, each written exactly as in `WAF_RATE_LIMIT_PATHS`, counted on their own counter alone: a request on one takes nothing from the global allowance and is not refused when that allowance is used up. An entry that is not a tier is skipped with a warning, and its requests keep the global counter. A missing key lists none. |
-| `WAF_RATE_LIMIT_EXEMPT_IPS` | `127.0.0.1,::1,0:0:0:0:0:0:0:1` | IPs exempt from rate limiting. |
-| `WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS` | `300` | Stale counter eviction interval. |
+| `WAF_RATE_LIMIT_EXEMPT_IPS` | `127.0.0.1,::1,0:0:0:0:0:0:0:1` | Exact-host IPs exempt from rate limiting (never prefix-masked). |
+| `WAF_RATE_LIMIT_IPV6_PREFIX_LENGTH` | `64` | IPv6 prefix length (`1`–`128`) used to aggregate client counters so all hosts within that prefix share one bucket. IPv4 addresses (including IPv4-mapped IPv6 literals) always remain `/32`. The default `64` matches the packaged nginx `/64` zones. |
+| `WAF_RATE_LIMIT_MAX_COUNTERS` | `50000` | Maximum retained counters in the bounded Caffeine cache (W-TinyLFU eviction + idle access expiry). |
+| `WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS` | `300` | Periodic Caffeine cache maintenance interval in seconds. |
 
 **Default path tiers (`WAF_RATE_LIMIT_PATHS`):**
 

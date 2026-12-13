@@ -55,25 +55,66 @@ public final class PasswordPolicy {
      * @return policy decision with localization keys and a non-sensitive audit reason
      */
     public static Validation validate(String password, CarlosProperties properties) {
-        if (Boolean.parseBoolean(properties.getProperty("IGNORE_PASSWORD_REQUIREMENTS"))) {
+        Requirements requirements = requirements(properties);
+        if (requirements.ignored()) {
             return new Validation(null, 0, null, null);
         }
-        int length = intProperty(properties, "password_min_length", DEFAULT_POLICY_MIN_LENGTH, 1, Integer.MAX_VALUE);
+        int length = requirements.minLength();
         if (password == null || password.length() < length) {
             return new Validation("password.policy.violation.msgPasswordLengthError", length,
                     "password.policy.violation.msgSymbols", "password_policy_min_length");
         }
-        int groups = intProperty(properties, "password_min_groups", DEFAULT_POLICY_MIN_GROUPS, 1, 4);
-        if (countGroups(password,
-                properties.getProperty("password_group_lower_chars", DEFAULT_POLICY_LOWER_CHARS),
-                properties.getProperty("password_group_upper_chars", DEFAULT_POLICY_UPPER_CHARS),
-                properties.getProperty("password_group_digits", DEFAULT_POLICY_DIGIT_CHARS),
-                properties.getProperty("password_group_special", DEFAULT_POLICY_SPECIAL_CHARS)) < groups) {
+        int groups = requirements.minGroups();
+        if (countGroups(password, requirements.lowerChars(), requirements.upperChars(),
+                requirements.digitChars(), requirements.specialChars()) < groups) {
             return new Validation("password.policy.violation.msgPasswordStrengthError", groups,
                     "password.policy.violation.msgPasswordGroups", "password_policy_min_groups");
         }
         return new Validation(null, 0, null, null);
     }
+
+    /**
+     * Resolves the clinic's effective password requirements, applying the same defaults and range
+     * checks that {@link #validate} applies. Pages that show the rules to the user (the forced
+     * password reset checklist) read them here so the page never describes a different policy
+     * from the one the server enforces. The page's checks are feedback only; {@link #validate}
+     * remains authoritative.
+     *
+     * @param properties clinic configuration
+     * @return the effective requirements; {@link Requirements#ignored()} is true when
+     *         {@code IGNORE_PASSWORD_REQUIREMENTS} switches the complexity checks off
+     * @since 2026-11-29
+     */
+    public static Requirements requirements(CarlosProperties properties) {
+        // The switch is read first: a clinic that has the checks off is not warned, on every
+        // validation and every render of the reset page, about numbers it does not use.
+        boolean ignored = Boolean.parseBoolean(properties.getProperty("IGNORE_PASSWORD_REQUIREMENTS"));
+        return new Requirements(
+                ignored,
+                ignored ? DEFAULT_POLICY_MIN_LENGTH
+                        : intProperty(properties, "password_min_length", DEFAULT_POLICY_MIN_LENGTH, 1, Integer.MAX_VALUE),
+                ignored ? DEFAULT_POLICY_MIN_GROUPS
+                        : intProperty(properties, "password_min_groups", DEFAULT_POLICY_MIN_GROUPS, 1, 4),
+                properties.getProperty("password_group_lower_chars", DEFAULT_POLICY_LOWER_CHARS),
+                properties.getProperty("password_group_upper_chars", DEFAULT_POLICY_UPPER_CHARS),
+                properties.getProperty("password_group_digits", DEFAULT_POLICY_DIGIT_CHARS),
+                properties.getProperty("password_group_special", DEFAULT_POLICY_SPECIAL_CHARS));
+    }
+
+    /**
+     * Effective password requirements, as resolved by {@link #requirements}.
+     *
+     * @param ignored      true when complexity checks are switched off; the two minimums are then
+     *                     the defaults, because the clinic's values are not read
+     * @param minLength    minimum number of characters
+     * @param minGroups    minimum number of character groups (1 to 4) the password must draw from
+     * @param lowerChars   characters counted as the lowercase group
+     * @param upperChars   characters counted as the uppercase group
+     * @param digitChars   characters counted as the digit group
+     * @param specialChars characters counted as the symbol group
+     */
+    public record Requirements(boolean ignored, int minLength, int minGroups, String lowerChars,
+                               String upperChars, String digitChars, String specialChars) { }
 
     /**
      * Evaluates the clinic's minimum PIN length, the rule the change-password form states and

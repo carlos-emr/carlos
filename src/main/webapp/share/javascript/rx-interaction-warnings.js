@@ -6,16 +6,14 @@
  * markers, major_/moderate_/minor_/unknown_/unchecked_<randomId>, each marked data-rx-interaction.
  * The server (GET rx/interactionWarnings?demographicNo=N) checks every staged drug against the
  * other staged drugs and the patient's current medications and answers
- *   {status: 'checked'|'off'|'unavailable', level, warnings: [{randomId, severity, partner,
- *    summary, evidence, comment}], unchecked: [randomId]}
- * where unchecked names the cards whose drug has no ATC code, so DrugRef could not check them;
- * those are marked "not checked" rather than left looking clean.
- * render() clears every marker and shows the warnings it is given. Anything other than a
- * well-formed 'checked' or 'off' answer is shown as "check unavailable" in #interactingDrugErrorMsg,
- * never as a clean result: a failed check must not look like "no interactions".
+ *   {status: 'checked'|'off'|'too_many_codes'|'unavailable', level, warnings: [{randomId,
+ *    severity, partner, summary, evidence, comment}], unchecked: [randomId], maxCodes?: number}
+ * A checked response marks cards without an ATC code as unchecked. When the entire list
+ * exceeds the catalogue limit, the page clears old warnings and calls for a manual review.
+ * An outage or malformed response displays "check unavailable" in #interactingDrugErrorMsg.
  *
  * The message element also carries data-check-status: "pending" from the moment a card change
- * is seen until its answer is drawn, then "checked", "off" or "unavailable".
+ * is seen until its answer is drawn, then the status displayed by the renderer.
  *
  * DrugRef's drug names and comments are data: they are written with textContent and title only.
  */
@@ -76,6 +74,17 @@
         Array.prototype.forEach.call(document.querySelectorAll('[data-rx-interaction]'), clear);
         var answered = isAnswer(result);
         var message = document.getElementById('interactingDrugErrorMsg');
+        if (result && result.status === 'too_many_codes') {
+            if (message) {
+                var limit = Number.isSafeInteger(result.maxCodes) && result.maxCodes > 0
+                    ? ' of ' + result.maxCodes + ' distinct ATC codes' : '';
+                message.textContent = 'The medication list exceeds the DrugRef limit' + limit
+                    + '. Perform a manual interaction review of all medications before prescribing.';
+                message.style.display = 'block';
+            }
+            setStatus(document, result.status);
+            return;
+        }
         if (message) {
             message.textContent = answered ? '' : UNAVAILABLE;
             message.style.display = answered ? 'none' : 'block';

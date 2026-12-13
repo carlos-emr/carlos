@@ -9,7 +9,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
@@ -65,6 +64,8 @@ class EncounterLayoutSessionEndedMessageJspIntegrationTest {
               Image: class {},
               addEventListener() {},
               jQuery() {},
+              // The chart script starts its note-lock keep-alive timer as it loads (#3423).
+              setInterval() { return 0; },
               alert(message) { alerts.push(message); }
             };
             chart.window = chart;
@@ -90,7 +91,7 @@ class EncounterLayoutSessionEndedMessageJspIntegrationTest {
                 .file("/WEB-INF/jsp/casemgmt/newNavigation.jsp", "<div id=\"stand-in-navigation\"></div>\n")
                 .file("/WEB-INF/jsp/casemgmt/newCaseManagementView.jsp", "<div id=\"stand-in-notes\"></div>\n")
                 .jsp(PAGE, NOTE_SCRIPT)
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
+                .grantRole("doctor", "x")
                 .bean(UserPropertyDAO.class, userProperties)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .bean(DemographicManager.class, mock(DemographicManager.class))

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderSearchNavigation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.30434782608695,
+    "instructions": 97.58064516129032,
+    "branches": 85.71428571428571,
+    "sourceBlob": "07f3b0a6d023a414543886db8fc06048489a3c34"
+  },
+  "evidenceSha256": "f5e22b10ba250970ab1b343b834a553f7a90b1aed26ef10b95b53086a8f2f9ee"
+}

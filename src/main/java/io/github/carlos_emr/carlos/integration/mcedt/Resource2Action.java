@@ -74,6 +74,10 @@ public class Resource2Action extends ActionSupport {
         } else if ("download".equals(method)) {
             return download();
         }
+        return showList();
+    }
+
+    private String showList() throws Exception {
         EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
         this.setTypeListResult(getTypeList(request, delegate));
         this.setDetail(getResourceList(delegate));
@@ -87,7 +91,7 @@ public class Resource2Action extends ActionSupport {
 
     private String reset() throws Exception {
         ActionUtils.removeDetails(request);
-        return execute();
+        return showList();
     }
 
     private Detail getResourceList(EDTDelegate delegate) {

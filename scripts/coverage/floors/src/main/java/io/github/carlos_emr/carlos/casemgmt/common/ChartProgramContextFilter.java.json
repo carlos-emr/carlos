@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/ChartProgramContextFilter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.66071428571429,
+    "branches": 93.18181818181819,
+    "sourceBlob": "19ce886cac97d642ed04ef23fac1ed4a4841c83a"
+  },
+  "evidenceSha256": "11aa23e1da706f60440a4e370e931c30d456eb5c8dfff02fa7960796a9177880"
+}

@@ -28,17 +28,15 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<security:oscarSec roleName='${ sessionScope[userrole] }, ${ sessionScope[user] }' rights="w"
-                   objectName="_dashboardDisplay">
-    <c:redirect url="/securityError?type=_dashboardDisplay"/>
-</security:oscarSec>
+<%-- Access is enforced by DisplayDashboard2Action (_dashboardDisplay read) before this view is forwarded to.
+     The former oscarSec block here redirected users who HELD _dashboardDisplay write (no reverse),
+     so it refused exactly the people the action had admitted. --%>
 
 <!DOCTYPE html >
 <html lang="">

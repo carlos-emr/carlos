@@ -122,18 +122,22 @@ public class LabVersionComparator {
     /**
      * Creates a map of test names and their statuses for the given handler.
      *
+     * <p>A test whose OBR-25 is blank or not one of the known codes is kept, with a {@code null}
+     * status: it is still part of that version, so it must not be reported as missing from it, and
+     * the viewer prints its name with no status. Refusing such a test made a multi-version report
+     * fail to open.
+     *
      * @param excellerisOntarioHandler The handler for which to create the test status map.
-     * @return A map of test names(OBR 4.2) and their statuses.
+     * @return A map of test names(OBR 4.2) and their statuses; a value is {@code null} when the
+     *         status is blank or unknown. A later OBR with the same name wins.
      */
     private Map<String, OrderStatus> getLabTestStatusMap(ExcellerisOntarioHandler excellerisOntarioHandler) {
-        return IntStream.range(0, excellerisOntarioHandler.getOBRCount())
-                .boxed()
-                .collect(Collectors.toMap(
-                    i -> excellerisOntarioHandler.getOBRName(i) + " (" + excellerisOntarioHandler.getOBRIdentifier(i) + ")", 
-                    i -> excellerisOntarioHandler.getOrderStatusEnum(i)
-                            .orElseThrow(() -> new IllegalArgumentException("Order Status not found!")),
-                    (existingValue, newValue) -> newValue // Resolve duplicates by keeping the new value
-                ));
+        Map<String, OrderStatus> statuses = new HashMap<>();
+        for (int i = 0; i < excellerisOntarioHandler.getOBRCount(); i++) {
+            statuses.put(excellerisOntarioHandler.getOBRName(i) + " (" + excellerisOntarioHandler.getOBRIdentifier(i) + ")",
+                    excellerisOntarioHandler.getOrderStatusEnum(i).orElse(null));
+        }
+        return statuses;
     }
 
     /**
@@ -146,14 +150,14 @@ public class LabVersionComparator {
     private Map<String, OrderStatus> findMissingTests(Map<String, OrderStatus> currentLabTestStatusMap, Map<String, OrderStatus> overallLabTestStatusMap, boolean addCanceledLabs) {
         //Map<String, OrderStatus> missingEntries = new HashMap<>();
 
-        // Step 1: Find tests missing in currentLabTestStatusMap
-        Map<String, OrderStatus> missingEntries = overallLabTestStatusMap.entrySet().stream()
-            .filter(entry -> !currentLabTestStatusMap.containsKey(entry.getKey()))
-            .collect(Collectors.toMap(
-                Map.Entry::getKey, 
-                Map.Entry::getValue,
-                (existingValue, newValue) -> newValue // Resolve duplicates by keeping the new value
-            ));
+        // Step 1: Find tests missing in currentLabTestStatusMap. A plain map, not a collector:
+        // a test whose status was blank has a null value, which Collectors.toMap refuses.
+        Map<String, OrderStatus> missingEntries = new HashMap<>();
+        overallLabTestStatusMap.forEach((test, status) -> {
+            if (!currentLabTestStatusMap.containsKey(test)) {
+                missingEntries.put(test, status);
+            }
+        });
 
         if (addCanceledLabs) {
             // Step 2: Find tests in currentLabTestStatusMap with OrderStatus.DELETED

@@ -39,6 +39,10 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "Panneau d'administration"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="admin.addQueue.documentTitle" var="addQueueDocumentTitle"/>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -116,7 +120,7 @@
 <script type="text/javascript">
 
     var pageTitle = document.title;
-    document.title = '<fmt:message key="admin.addQueue.documentTitle"/>';
+    document.title = '${carlos:forJavaScript(addQueueDocumentTitle)}';
 
     $(document).ready(function ($) {
 

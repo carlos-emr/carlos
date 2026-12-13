@@ -23,9 +23,12 @@ package io.github.carlos_emr.carlos.security;
 
 import io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDAO;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearch2Action;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationClinicalData2Action;
 import io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboard2Action;
@@ -151,7 +154,12 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldFinishAnUnknownIndicatorRequest_withoutEchoingDecodedQueryData() throws Exception {
-        when(dashboards.getIndicatorLibrary(login)).thenReturn(List.of());
+        var properties = createAndRegisterMock(UserPropertyDAO.class);
+        createAndRegisterMock(ClinicDAO.class);
+        var consent = new UserProperty();
+        consent.setValue("yes");
+        when(properties.getProp("999998", UserProperty.DASHBOARD_SHARE)).thenReturn(consent);
+        when(dashboards.getIndicatorLibrary(login, true)).thenReturn(List.of());
         var json = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
         json.put("username", "999998");
         json.putArray("queryList").add(ATTACK);
@@ -161,7 +169,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
             verify(providers).getProvider(login, "999998");
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentType()).startsWith("application/json");
-            assertPrivateValuesAbsent(capture);
+            assertThat(capture.events()).isEmpty();
         }
     }
 

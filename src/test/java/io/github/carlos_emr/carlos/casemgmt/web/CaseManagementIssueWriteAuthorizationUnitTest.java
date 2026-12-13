@@ -399,6 +399,20 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         return fixture;
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"cancel", "issueSearch"})
+    void shouldRefuseWithoutTouchingTheChart_whenTheSessionHasNoLogin(String method) {
+        var fixture = issueFixture(true);
+        fixture.action.request.getSession().removeAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY);
+        ThrowingCallable call = "cancel".equals(method) ? fixture.action::cancel : fixture.action::issueSearch;
+
+        // LoggedInInfo.requireLoggedInInfoFromSession answers a missing login before any chart access.
+        assertThatThrownBy(call).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required session");
+        verifyNoInteractions(fixture.manager);
+        assertThat(fixture.action.request.getSession().getAttribute("caseManagementEntryForm101")).isSameAs(fixture.form);
+    }
+
     Fixture issueFixture(boolean accessible) {
         var action=mock(CaseManagementEntry2Action.class,CALLS_REAL_METHODS);
         var request=new MockHttpServletRequest("POST","/CaseManagementEntry");action.request=request;

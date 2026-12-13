@@ -19,6 +19,23 @@ Security-critical trust boundaries are read **exclusively** from server-owned co
 | `oneid.public.baseUrl` | Canonical public HTTPS base URL of this CARLOS EMR deployment | unset |
 | `oneid.public.dedicatedOriginConfirmed` | Operator attestation confirming CARLOS EMR runs on a dedicated HTTPS origin | `false` (mandatory `true` for `PROD`) |
 
+On a Debian package install the `carlos-emr` service runs with `ProtectSystem=strict` and may write only
+to the directories its unit lists in `ReadWritePaths` (Tomcat's work, temp and prefs directories, heap
+dumps, the document store, its logs, `/run/carlos-emr`, the outbound email archive keyring and
+`/etc/carlos-emr/oneid-keystores`). The package creates `/etc/carlos-emr/oneid-keystores` owned by
+`carlos` with mode `0700`, outside the document store and carried by the nightly `files` backup: set
+`oneid.keystore.dir=/etc/carlos-emr/oneid-keystores` and the administration page can install keystores
+there.
+
+Any other `oneid.keystore.dir` is read-only to the service, so installing or rotating a keystore from the
+administration page fails with a read-only file system error. That includes a directory under
+`/var/lib/carlos-emr` chosen on a development snapshot whose unit still allowed all of `/var/lib/carlos-emr`.
+Move the keystores to `/etc/carlos-emr/oneid-keystores` (keep `carlos` ownership and mode `0700`) and
+update `oneid.keystore.dir`, or allow the directory with a drop-in such as
+`/etc/systemd/system/carlos-emr.service.d/oneid-keystores.conf` containing `[Service]` and
+`ReadWritePaths=<directory>`, then run `sudo systemctl daemon-reload` and restart the service. Keystores
+placed in a directory by hand need no write access.
+
 Non-production Ontario Health environments (`PPE :3443`, `QA :2443`, `DEV :1443`) are blocked by default and require explicit server-file opt-in in `oneid.trust.allowedOrigins` (and `oneid.gateway.allowedOrigins` when issued by Ontario Health onboarding).
 
 `oneid.viewlet.allowedOrigins` fails closed. Each entry must be a plain `https` origin (scheme, host and optional port; no path, query or wildcard). If any entry is not, CARLOS allows no viewlet origin at all and writes one error to the application log that names the property and never its value. The application still starts, because the other trust roots are read by parts that have nothing to do with viewlets; the features that need a viewlet report that they are not set up.

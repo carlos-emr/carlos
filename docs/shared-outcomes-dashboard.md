@@ -28,7 +28,10 @@ Struts action) and the defects that repairing it exposed.
 | `shared_outcomes_dashboard_url`, `_host` | Popup address; `_host` is also the only origin the launcher accepts messages from and posts to |
 | `shared_outcomes_dashboard_key`, `_salt` | Encryption of the launch payload (`_salt`: 32 hex characters) |
 | `shared_outcomes_dashboard_clinic_id` | Clinic identity published with each metric set (at most 42 characters; the clinic name when blank) |
-| `shared_outcomes_dashboard_send_url` | Destination of the metric sets. Unset: nothing is published and the refresh answers 502 |
+| `shared_outcomes_dashboard_send_url` | HTTPS destination for the metric sets. An unset or invalid destination produces a 502 refresh response. |
+
+Before enabling publication, configure an HTTPS endpoint and make its certificate chain trusted by
+the CARLOS JVM. Each provider must opt in through the `dashboard_share` preference.
 
 ## The refresh route
 
@@ -73,14 +76,16 @@ The launcher accepts `message` events from its dashboard popup at the configured
 
 ## Verification
 
-* Unit: `OutcomesDashboard2ActionUnitTest`, `OutcomesDashboardUtilsUnitTest` (real loopback HTTP
+* Unit: `OutcomesDashboard2ActionUnitTest`, `OutcomesDashboardUtilsUnitTest` (loopback HTTPS
   destination), `CrossOriginOpenerPolicyFilterUnitTest`, `MutatorActionGetRejectionContractUnitTest`.
 * Browser (manual, extended tier, disposable install with the synthetic properties documented in the
   script): `node scripts/shared-outcomes-launch-playwright-checks.js` (`npm run
   test:shared-outcomes-launch-playwright`). It stubs the dashboard origin, listens on
-  `127.0.0.1:${SHARED_OUTCOMES_SEND_PORT:-18335}` as the send URL, and checks the opener channel, the
+  `127.0.0.1:${SHARED_OUTCOMES_SEND_PORT:-18335}` over HTTPS, and checks the opener channel, the
   published payload, a rejected delivery (502, not reported as done), a foreign-origin message, GET and
   token-less POST refusal and the absence of the former `/OutcomesDashboard` URL.
+  Set `SHARED_OUTCOMES_TLS_CERT` and `SHARED_OUTCOMES_TLS_KEY` to PEM files for the listener.
+  The certificate must cover the loopback IP and be trusted by the application's JVM.
 * `bash scripts/validate_struts_actions.sh` after any mapping change.
 
 ## Disposition of #5335

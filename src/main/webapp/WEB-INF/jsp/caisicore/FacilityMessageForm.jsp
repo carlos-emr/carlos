@@ -43,6 +43,7 @@
 
 <%@page import="java.util.Calendar" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="/struts-tags" prefix="s" %>
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -73,14 +74,16 @@
 </table>
 
 <br/>
+<s:set var="messageForm" scope="page" value="facility_message"/>
 <form name="facilityMessageForm" action="${pageContext.request.contextPath}/FacilityMessage" method="post">
     <input type="hidden" name="method" value="save"/>
-    <input type="hidden" name="id" id="id"/>
+    <input type="hidden" name="id" id="id" value="${carlos:forHtmlAttribute(messageForm.id)}"/>
     <table width="60%" border="0" cellpadding="0" cellspacing="1"
            bgcolor="#C0C0C0">
         <tr>
-            <td class="fieldTitle">Expiry Day:&nbsp;</td>
-            <td class="fieldValue"><input type="text" name="facility_message.expiry_day"/> <%
+            <td class="fieldTitle"><label for="expiryDay">Expiry Day:</label>&nbsp;</td>
+            <td class="fieldValue"><input type="text" id="expiryDay" name="facility_message.expiry_day"
+                                          value="${carlos:forHtmlAttribute(messageForm.expiry_day)}"/> <%
                 Calendar rightNow = Calendar.getInstance();
                 int year = rightNow.get(Calendar.YEAR);
                 int month = rightNow.get(Calendar.MONTH) + 1;
@@ -93,29 +96,28 @@
         </tr>
         <tr>
             <td class="fieldTitle">Expiry Time:&nbsp;</td>
-            <td class="fieldValue">Hour: <select
-                    name="expiry_hour">
-                <%for (int x = 1; x < 24; x++) { %>
-                <option value="<%=String.valueOf(x) %>"><%=x %>
-                </option>
-                <% } %>
-            </select> &nbsp;&nbsp; Minute: <select
-                    name="expiry_minute">
-                <%for (int x = 0; x < 60; x++) {%>
-                <option value="<%=String.valueOf(x) %>"><%=x %>
-                </option>
-                <% } %>
+            <td class="fieldValue"><label for="expiryHour">Hour:</label> <select
+                    name="expiry_hour" id="expiryHour">
+                <c:forEach var="hour" begin="0" end="23">
+                    <option value="${hour}" ${hour == (empty messageForm.expiry_hour ? 1 : messageForm.expiry_hour) ? 'selected' : ''}>${hour}</option>
+                </c:forEach>
+            </select> &nbsp;&nbsp; <label for="expiryMinute">Minute:</label> <select
+                    name="expiry_minute" id="expiryMinute">
+                <c:forEach var="minute" begin="0" end="59">
+                    <option value="${minute}" ${minute == messageForm.expiry_minute ? 'selected' : ''}>${minute}</option>
+                </c:forEach>
             </select></td>
             <td></td>
         </tr>
         <tr>
-            <td class="fieldTitle">Message&nbsp;</td>
-            <td colspan="2" class="fieldValue"><input type="text" size="60"
-                                                          name="facility_message.message"/></td>
+            <td class="fieldTitle"><label for="facilityMessageText">Message</label>&nbsp;</td>
+            <td colspan="2" class="fieldValue"><input type="text" size="60" id="facilityMessageText"
+                                                          name="facility_message.message"
+                                                          value="${carlos:forHtmlAttribute(messageForm.message)}"/></td>
         </tr>
 
         <tr>
-            <td class="fieldTitle">Facility&nbsp;</td>
+            <td class="fieldTitle"><label for="facilityId">Facility</label>&nbsp;</td>
             <td>
                 <%
                     String role = (String) request.getAttribute("issueRole");
@@ -125,7 +127,7 @@
                 <c:forEach var="facility" items="${facilities}" varStatus="status">
                     <c:choose>
                         <c:when
-                                test="${facility.id == facilityMessageForm.map.facility_message.facilityId}">
+                                test="${facility.id == messageForm.facilityId}">
                             <option value="${carlos:forHtmlAttribute(facility.id)}" selected>${carlos:forHtml(facility.name)}</option>
                         </c:when>
                         <c:otherwise>
@@ -137,14 +139,14 @@
         </tr>
 
         <tr>
-            <td class="fieldTitle">Program&nbsp;</td>
+            <td class="fieldTitle"><label for="programId">Program</label>&nbsp;</td>
             <td>
                 <select name="facility_message.programId" id="programId">
                     <option value=""></option>
                     <c:forEach var="program" items="${programs}" varStatus="status">
                         <c:choose>
                             <c:when
-                                    test="${program.id == facilityMessageForm.map.facility_message.programId}">
+                                    test="${program.id == messageForm.programId}">
                                 <option value="${carlos:forHtmlAttribute(program.id)}" selected>${carlos:forHtml(program.name)}</option>
                             </c:when>
                             <c:otherwise>

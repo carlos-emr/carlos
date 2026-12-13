@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6e99211766d1c31f88333390fa2e1cd90b4f0890",
+  "comparisonSha256": "1476614f3cc558288c0486258add991b5d20b787d7649561b320cc97bd2f5fe4",
+  "baselineCommit": "c4f219ea12bf6aa0b06447e4060e8a71a466e818",
+  "baselineSourceTree": "6e99211766d1c31f88333390fa2e1cd90b4f0890",
+  "baselineReportSha256": "7c6217ed7f2b2a9f83acae59fb02c84161deacc3a42fd2754915696a81c0777f",
+  "baselineLane": "Ubuntu 24.04 and OpenJDK 25.0.5, focused Maven Surefire suites with fresh JaCoCo XML on the merge of release/2026.08 into the PR revision",
+  "baselineTestCounts": {
+    "tests": 918,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.app.security.UploadActionBindingSecurityUnitTest",
+    "io.github.carlos_emr.carlos.app.security.UploadActionCallbackValidationUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentDescriptionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentLinkUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.EDocUtilDocumentInfoHtmlUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageNameUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.AddEditHtml2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DmsQueueFilingPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentPreview2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2ActionFilenameValidationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUploadSendToProviderUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.MetadataDocumentPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.annotation.DocumentWordBoxesUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.gate.StoredDocumentViewAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043FieldShimRegressionUnitTest",
+    "io.github.carlos_emr.carlos.utility.ContentDispositionHeaderUnitTest",
+    "io.github.carlos_emr.carlos.utility.HtmlResponseUnitTest",
+    "io.github.carlos_emr.carlos.utility.SonarPathTraversalExclusionPolicyUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "baselineTestReportsSha256": "c348584256e3e85e7f5a19be86ffbc4b9220fc8e6a3e5389249a3e779d0c2390",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java": {
+      "lines": 87.61061946902655,
+      "instructions": 86.25827814569537,
+      "branches": 100.0,
+      "sourceBlob": "2d10f2d03c68aaaa21b9d513be8f206725d2d0d6"
+    }
+  },
+  "exclusions": {}
+}

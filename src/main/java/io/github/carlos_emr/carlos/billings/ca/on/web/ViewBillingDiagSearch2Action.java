@@ -63,10 +63,16 @@ public class ViewBillingDiagSearch2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
+        String coderange = request.getParameter("coderange");
+        String codedesc = request.getParameter("codedesc");
+        if (coderange == null && codedesc == null) {
+            // The billing pages open the popup with the code or text typed in their
+            // diagnosis box as "name"; OSCAR 19's page searched for it on opening.
+            // The popup's own form posts coderange and codedesc instead.
+            codedesc = request.getParameter("name");
+        }
         BillingDiagCodeSearchViewModel model = billingDxCodeAssembler.assembleSearch(
-                request.getParameter("coderange"),
-                request.getParameter("codedesc"),
-                request.getParameter("name2"));
+                coderange, codedesc, request.getParameter("name2"));
         request.setAttribute("digSearchModel", model);
 
         return SUCCESS;

@@ -15,13 +15,13 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Set;
 
+import io.github.carlos_emr.carlos.app.CarlosMonitoringFilter;
 import io.github.carlos_emr.carlos.commn.printing.PrivacyStatementAppendingFilter;
 import jakarta.servlet.Filter;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import net.bull.javamelody.MonitoringFilter;
 import org.apache.catalina.Context;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.jasper.servlet.JasperInitializer;
@@ -198,7 +198,7 @@ public class JavaMelodyResponseIntegrationTest {
         return switch (name) {
             case "ResponseSanitizationFilter" -> new ResponseSanitizationFilter();
             case "CrossOriginOpenerPolicyFilter" -> new CrossOriginOpenerPolicyFilter();
-            case "monitoring" -> new MonitoringFilter();
+            case "monitoring" -> new CarlosMonitoringFilter();
             case "ResponseDefaultsFilter" -> new ResponseDefaultsFilter();
             case "PrivacyStatementAppendingFilter" -> new PrivacyStatementAppendingFilter();
             default -> throw new IllegalArgumentException("Unexpected test filter " + name);

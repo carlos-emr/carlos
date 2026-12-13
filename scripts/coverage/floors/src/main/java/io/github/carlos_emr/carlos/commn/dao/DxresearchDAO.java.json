@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DxresearchDAO.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 50.0,
+    "instructions": 55.55555555555556,
+    "branches": 100.0,
+    "sourceBlob": "ddae78908b9369fbff297e26ab817dab010de9ac"
+  },
+  "evidenceSha256": "ab52b1815a9efdbb9d2a0c30ee13805f24ed7124cc9ce7c53a826beeada16231"
+}

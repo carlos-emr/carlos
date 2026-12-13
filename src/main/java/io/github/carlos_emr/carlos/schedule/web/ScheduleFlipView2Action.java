@@ -72,6 +72,9 @@ public final class ScheduleFlipView2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_appointment)");
         }
 
+        ScheduleSiteAccessValidator.requireProviderAccess(
+                securityInfoManager, loggedInInfo, request.getParameter("provider_no"), false);
+
         return SUCCESS;
     }
 }

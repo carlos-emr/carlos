@@ -59,13 +59,15 @@ public class TicklerTag extends TagSupport {
         HttpServletRequest request = (HttpServletRequest) pageContext.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (providerNo != null) {
+        numNewLabs = 0;
+        if (providerNo != null && loggedInInfo != null) {
             String assignedTo = providerNo;
             // get the tickler default setting for task assigned to
             ViewDao viewDao = SpringUtils.getBean(ViewDao.class);
             Map<String, View> settingsMap = viewDao.getView("tickler", (String) loggedInInfo.getSession().getAttribute("userrole"), providerNo);
-            if (settingsMap != null && !settingsMap.isEmpty()) {
-                String assignedProvider = settingsMap.get("assignedTo").getValue();
+            View preference = settingsMap == null ? null : settingsMap.get("assignedTo");
+            if (preference != null) {
+                String assignedProvider = preference.getValue();
                 if (assignedProvider != null && !assignedProvider.isEmpty()) {
                     assignedTo = assignedProvider;
                 }

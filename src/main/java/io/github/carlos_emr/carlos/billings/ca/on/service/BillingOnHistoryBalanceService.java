@@ -23,10 +23,10 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.math.BigDecimal;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
-import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -59,17 +59,12 @@ public final class BillingOnHistoryBalanceService {
                         LogSafe.sanitize(billingId));
                 return new BillingOnHistoryBalanceCalculator.Result(BigDecimal.ZERO.setScale(2), true);
             }
-            BigDecimal sumOfPay = BigDecimal.ZERO;
-            BigDecimal sumOfDiscount = BigDecimal.ZERO;
-            BigDecimal sumOfCredit = BigDecimal.ZERO;
-            for (BillingONPayment payment : billingOnPaymentDao.find3rdPartyPaymentsByBillingNo(billingNo)) {
-                sumOfPay = sumOfPay.add(nullToZero(payment.getTotal_payment()));
-                sumOfDiscount = sumOfDiscount.add(nullToZero(payment.getTotal_discount()));
-                sumOfCredit = sumOfCredit.add(nullToZero(payment.getTotal_credit()));
-            }
+            // The ledger counts payments OSCAR 19's correction page recorded with zero totals.
+            BillingPaymentLedger ledger = BillingPaymentLedger.of(bCh1,
+                    billingOnPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(billingNo));
             return new BillingOnHistoryBalanceCalculator.Result(
                     BillingOnHistoryBalanceCalculator.balance(
-                            bCh1.getTotal(), sumOfPay, sumOfDiscount, sumOfCredit),
+                            bCh1.getTotal(), ledger.paid(), ledger.discounts(), ledger.credits()),
                     false);
         } catch (NumberFormatException e) {
             MiscUtils.getLogger().warn(
@@ -77,9 +72,5 @@ public final class BillingOnHistoryBalanceService {
                     LogSafe.sanitize(billingId), e);
             return new BillingOnHistoryBalanceCalculator.Result(BigDecimal.ZERO.setScale(2), true);
         }
-    }
-
-    private static BigDecimal nullToZero(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO : value;
     }
 }

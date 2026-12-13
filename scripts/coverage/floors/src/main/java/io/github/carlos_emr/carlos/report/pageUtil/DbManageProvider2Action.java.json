@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/DbManageProvider2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "8b1a5c936ac9945139e14e9d7758b8b21c7d22dc"
+  },
+  "evidenceSha256": "3f7f6ac5a82bb43450be2a1053f026faa801efa3af3ddf67abd6809ead862197"
+}

@@ -54,7 +54,7 @@ test('legacy editor and stash forms are balanced siblings with distinct action/p
   assert.equal(buttons.length, 3);
   buttons.forEach(button => {
     assert.match(button, /\$\{rx.randomId\}/);
-    assert.match(button, /\$\{carlos:forJavaScript\(rx.draftRevision\)\}/);
+    assert.match(button, /\$\{carlos:forJavaScriptAttribute\(rx.draftRevision\)\}/);
     assert.doesNotMatch(button, /loopStatus.index/);
   });
 });
