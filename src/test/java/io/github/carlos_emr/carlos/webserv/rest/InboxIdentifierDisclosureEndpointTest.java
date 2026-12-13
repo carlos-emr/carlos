@@ -22,12 +22,14 @@ import static org.mockito.Mockito.*;
 @Tag("security")
 class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
     @Mock private InboxManager inbox;
+    @Mock private io.github.carlos_emr.carlos.lab.service.InboxReportAccess access;
 
     @Override protected Object getServiceBean() {
         var service = new InboxService() {
             @Override public int getMyUnacknowlegedReportsCount() { return 7; }
         };
         injectDependency(service, "inboxManager", inbox);
+        injectDependency(service, "access", access);
         return service;
     }
 
@@ -40,6 +42,8 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
         when(item.getLabPatientId()).thenReturn("42");
         when(item.getPatientName()).thenReturn("Synthetic Patient");
         when(item.isDocument()).thenReturn(document);
+        if (!document) when(item.getLabType()).thenReturn("HL7");
+        when(access.canRead(mockLoggedInInfo, 17, document ? "DOC" : "HL7", 42)).thenReturn(true);
         if (document) when(item.getDiscipline()).thenReturn("Synthetic document type");
         else when(item.getDisciplineDisplayString()).thenReturn("Synthetic laboratory type");
         when(item.getPriority()).thenReturn("U");

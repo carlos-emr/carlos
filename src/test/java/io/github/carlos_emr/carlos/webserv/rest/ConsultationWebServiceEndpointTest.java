@@ -131,6 +131,9 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
                 org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         org.mockito.Mockito.when(securityInfoManager.isAllowedAccessToPatientRecord(org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        org.mockito.Mockito.when(securityInfoManager.hasPrivilege(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq("_con"), org.mockito.ArgumentMatchers.eq("r"),
+                org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
         injectDependency(service, "securityInfoManager", securityInfoManager);
         // Attachment listing filters attached rows by the consultation patient (issue #3867); a real
         // ownership service over mocked lookups keeps the endpoint wiring realistic.

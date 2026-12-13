@@ -129,6 +129,7 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
 
         // Security manager returns true for all privilege checks by default
         // Must stub BOTH overloads: hasPrivilege(..., String) and hasPrivilege(..., int)
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         lenient().when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), any()))
             .thenReturn(true);
         lenient().when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), anyInt()))

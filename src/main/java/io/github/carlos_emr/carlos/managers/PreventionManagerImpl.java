@@ -263,7 +263,9 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
 
     @Override
     public List<Prevention> getPreventionsByDemographicNo(LoggedInInfo loggedInInfo, Integer demographicNo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", SecurityInfoManager.READ, demographicNo)) {
+        if (demographicNo == null || demographicNo <= 0
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", SecurityInfoManager.READ, demographicNo)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
             throw new RuntimeException("missing required sec object (_prevention)");
         }
 
@@ -544,7 +546,9 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
      */
     @Override
     public List<PreventionListItemDTO> getPreventionDTOs(LoggedInInfo loggedInInfo, Integer demographicNo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", SecurityInfoManager.READ, demographicNo)) {
+        if (demographicNo == null || demographicNo <= 0
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", SecurityInfoManager.READ, demographicNo)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
             throw new SecurityException("missing required sec object (_prevention)");
         }
         LogAction.addLogSynchronous(loggedInInfo, "PreventionManager.getPreventionDTOs",

@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.inbox.InboxManagerQuery;
 import io.github.carlos_emr.carlos.inbox.InboxManagerResponse;
 import io.github.carlos_emr.carlos.managers.InboxManager;
+import io.github.carlos_emr.carlos.lab.service.InboxReportAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.InboxResponse;
@@ -60,6 +61,9 @@ public class InboxService extends AbstractServiceImpl {
 
     @Autowired
     private InboxManager inboxManager;
+
+    @Autowired
+    private InboxReportAccess access;
 
     /**
      * Lists the logged-in provider's new (unacknowledged) inbox items: the first page of 20 labs
@@ -101,15 +105,19 @@ public class InboxService extends AbstractServiceImpl {
         for (LabResultData result : labDocs) {
             InboxTo1 inboxItem = new InboxTo1();
             String segmentID = result.getSegmentID();
+            Integer id = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(segmentID);
+            Integer patient = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(result.getLabPatientId());
+            String type = result.isDocument() ? LabResultData.DOCUMENT : result.getLabType();
+            if (!access.canRead(loggedInInfo, id, type, patient)) continue;
 
 
             // A document's discipline is its type, shown in full (#5685); a lab's is its display string.
             String discipline = result.isDocument() ? Objects.toString(result.getDiscipline(), "") : result.getDisciplineDisplayString();
             String status = ((result.isReportCancelled()) ? "Cancelled" : result.isFinal() ? "Final" : "Partial");
 
-            inboxItem.setId(Integer.parseInt(segmentID));
+            inboxItem.setId(id);
             inboxItem.setDemographicName(result.getPatientName());
-            inboxItem.setDemographicNo(result.getLabPatientId() != null ? Integer.parseInt(result.getLabPatientId()) : null);
+            inboxItem.setDemographicNo(patient);
             inboxItem.setDiscipline(discipline);
             inboxItem.setDateReceived(result.getDateTime() + (result.isDocument() ? " / " + result.lastUpdateDate : ""));
             inboxItem.setPriority(result.getPriority());
@@ -119,9 +127,6 @@ public class InboxService extends AbstractServiceImpl {
 
             responseItems.add(inboxItem);
 
-            if (responseItems.size() > limit) {
-                continue;
-            }
 
         }
 
@@ -142,8 +147,10 @@ public class InboxService extends AbstractServiceImpl {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
-        int count = dao.findByProviderNo(providerNo, "N").size();
-
-        return count;
+        int visible = 0;
+        for (var route : dao.findByProviderNo(providerNo, "N")) {
+            if (access.canRead(loggedInInfo, route.getLabNo(), route.getLabType(), null)) visible++;
+        }
+        return visible;
     }
 }

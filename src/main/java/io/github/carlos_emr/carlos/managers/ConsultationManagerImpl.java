@@ -191,6 +191,12 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
         for (Object[] items : result) {
             ConsultationRequest consultRequest = (ConsultationRequest) items[0];
+            Integer patient = consultRequest.getDemographicId();
+            if (patient == null || patient <= 0 || !securityInfoManager.hasPrivilege(
+                    loggedInInfo, "_con", "r", patient.toString())
+                    || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, patient)) {
+                continue;
+            }
             LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.searchRequest", "id=" + consultRequest.getId());
             r.add(convertToRequestSearchResult(loggedInInfo, items));
         }
@@ -206,6 +212,12 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
         for (Object[] items : result) {
             ConsultationResponse consultResponse = (ConsultationResponse) items[0];
+            Integer patient = consultResponse.getDemographicNo();
+            if (patient == null || patient <= 0 || !securityInfoManager.hasPrivilege(
+                    loggedInInfo, "_con", "r", patient.toString())
+                    || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, patient)) {
+                continue;
+            }
             LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.searchResponse", "id=" + consultResponse.getId());
             r.add(convertToResponseSearchResult(loggedInInfo, items));
         }

@@ -224,6 +224,8 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         registerMock(NioFileManager.class, Mockito.mock(NioFileManager.class));
 
         // Security manager returns true for all privilege checks in unit tests
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(true);
         lenient().when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), any()))
             .thenReturn(true);
 
@@ -374,6 +376,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
      */
     private Object[] buildResponseSearchRow(Integer responseId) {
         ConsultationResponse response = createResponseWithId(responseId);
+        response.setDemographicNo(TEST_DEMOGRAPHIC_NO);
 
         ProfessionalSpecialist specialist = new ProfessionalSpecialist();
         Demographic demographic = new Demographic();
@@ -1987,5 +1990,18 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(SecurityException.class);
             Mockito.verifyNoInteractions(eReferAttachmentDao, documentAttachmentManager, ownershipService);
         }
+    }
+
+    @Test
+    void shouldExcludeRestrictedPatientsFromBothConsultationSearches() {
+        var requestFilter = new ConsultationRequestSearchFilter();
+        var responseFilter = new ConsultationResponseSearchFilter();
+        when(mockConsultRequestDao.search(requestFilter))
+                .thenReturn(java.util.Collections.singletonList(buildRequestSearchRow(TEST_REQUEST_ID, new Date())));
+        when(mockConsultResponseDao.search(responseFilter))
+                .thenReturn(java.util.Collections.singletonList(buildResponseSearchRow(TEST_RESPONSE_ID)));
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, TEST_DEMOGRAPHIC_NO)).thenReturn(false);
+        assertThat(consultationManager.search(mockLoggedInInfo, requestFilter)).isEmpty();
+        assertThat(consultationManager.search(mockLoggedInInfo, responseFilter)).isEmpty();
     }
 }

@@ -46,6 +46,8 @@ class RxWebServiceSecurityUnitTest extends CarlosUnitTestBase {
             @Override public LoggedInInfo getLoggedInInfo() { return info; }
         };
         service.securityInfoManager = mock(SecurityInfoManager.class);
+        org.mockito.Mockito.lenient().when(service.securityInfoManager.isAllowedAccessToPatientRecord(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         service.legacyProjection = mock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class);
         service.prescriptionManager = mock(PrescriptionManager.class);
         service.demographicManager = mock(DemographicManager.class);
@@ -66,6 +68,7 @@ class RxWebServiceSecurityUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRecordPrint_whenStoredPatientIsAuthorized() {
+        when(service.securityInfoManager.hasPrivilege(info, "_rx", "w", "42")).thenReturn(true);
         when(service.securityInfoManager.hasPrivilege(info, "_rx", "r", 42)).thenReturn(true);
         service.recordPrescriptionPrint(7);
         var order = inOrder(service.securityInfoManager, service.prescriptionManager, service.prescriptionConverter);
@@ -126,5 +129,13 @@ class RxWebServiceSecurityUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         return "print".equals(endpoint) ? service.print(patient, 7, request, null)
                 : service.watermark(patient, 7, request, new MockHttpServletResponse());
+    }
+
+    @Test
+    void shouldRefuseRecordingPrintWithReadOnlyAccess() {
+        when(service.securityInfoManager.hasPrivilege(info, "_rx", "r", 42)).thenReturn(true);
+        assertThatThrownBy(() -> service.recordPrescriptionPrint(7)).isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        verify(service.prescriptionManager, never()).print(any(), anyInt());
+        verifyNoInteractions(service.prescriptionConverter);
     }
 }
