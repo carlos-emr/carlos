@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationManager.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 3,
+    "sourceBlob": "d35bb1cd1b8f3235a5f9982a3f9f2e782210f5e0"
+  },
+  "evidenceSha256": "643c05152a8e434edea948260b20a7c1fa8029bd95a9a4f3e8e404f36c3b9d11"
+}
