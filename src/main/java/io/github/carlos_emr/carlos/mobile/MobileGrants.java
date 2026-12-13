@@ -116,7 +116,7 @@ public class MobileGrants {
         }
         var actor = identity.resolve(flow.device(), staff.getIp());
         var granted = identity.allowed(actor, flow.scopes());
-        if (!granted.equals(flow.scopes())) {
+        if (MobileIdentity.displayName(actor) == null || !granted.equals(flow.scopes())) {
             dao.remove(id);
             audit(actor, "rights_changed", id);
             return new Decision(flow.state(), Set.of(), null);

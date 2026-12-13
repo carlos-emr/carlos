@@ -177,7 +177,12 @@ public class MobileProtocol extends OncePerRequestFilter {
                 throw new MobileError(403, "insufficient_scope");
             }
             var expiry = access.grant().getAccessToken().getToken().getExpiresAt();
-            var result = Map.of("displayName", actor.getLoggedInProvider().getFormattedName(),
+            var displayName = MobileIdentity.displayName(actor);
+            if (displayName == null) {
+                clinical.audit(access, "profile", null, "provider_name_unavailable");
+                throw new MobileError(503, "provider_name_unavailable");
+            }
+            var result = Map.of("displayName", displayName,
                     "facility", actor.getCurrentFacility().getName(), "timeZone", config.zone().getId(),
                     "expiresAt", expiry.toString(), "features", features(req, config, access.scopes()));
             clinical.audit(access, "profile", null, "authorized");

@@ -22,7 +22,10 @@
         <label class="col-md-4">Login ID <input class="form-control" name="login" required></label>
         <label class="col-md-4">Provider number <input class="form-control" name="provider" required></label>
         <label class="col-md-4">Facility ID <input class="form-control" name="facility" required></label>
-        <label>SHA-256 public key thumbprint <input class="form-control" name="key" required maxlength="43"></label>
+        <label>SHA-256 public key thumbprint (43 unpadded base64url characters)
+            <input class="form-control" name="key" required pattern="[A-Za-z0-9_\-]{43}"
+                   title="Enter exactly 43 unpadded base64url characters. Do not paste a hexadecimal digest.">
+        </label>
         <label><input type="checkbox" name="verified" value="verified" required> I verified this key</label>
         <div><button class="btn btn-primary" name="operation" value="enrol">Enrol</button></div>
     </form>
@@ -35,7 +38,12 @@
             <code><carlos:encode value="${row.key}"/></code>
             <form method="post">
                 <input type="hidden" name="ref" value="${carlos:forHtmlAttribute(row.assignment)}">
-                <button class="btn btn-outline-danger my-2" name="operation" value="device">Revoke device</button>
+                <button class="btn btn-outline-danger my-2" name="operation" value="device">Revoke device
+                    <span class="visually-hidden"><carlos:encode value="${row.deviceReference}"/>
+                        for login <carlos:encode value="${row.login}"/> at facility <carlos:encode value="${row.facility}"/>
+                        <c:if test="${not empty row.grant}">including grant <carlos:encode value="${row.reference}"/></c:if>
+                    </span>
+                </button>
             </form>
             <c:if test="${not empty row.grant}">
                 <form method="post">
@@ -44,7 +52,9 @@
                         issued <carlos:encode value="${row.issued}"/> /
                         expires <carlos:encode value="${row.grantExpiry}"/></p>
                     <p>Scopes <carlos:encode value="${row.scopes}"/></p>
-                    <button class="btn btn-outline-danger" name="operation" value="grant">Revoke grant</button>
+                    <button class="btn btn-outline-danger" name="operation" value="grant">Revoke grant
+                        <span class="visually-hidden"><carlos:encode value="${row.reference}"/></span>
+                    </button>
                 </form>
             </c:if>
         </section>

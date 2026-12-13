@@ -123,20 +123,21 @@ public class MobileStaff extends OncePerRequestFilter {
         if (id == null) throw new MobileError(400, "invalid_request");
         var flow = grants.pending(id, config);
         boolean same = MobileIdentity.matches(flow.device(), staff);
-        if (!post && same) {
+        String displayName = same ? MobileIdentity.displayName(staff) : null;
+        if (!post && displayName != null) {
             // Chromium applies this form's policy to the POST's 303 destination as well.
             var callback = URI.create(config.redirect());
             res.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
                     ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
                             + "; form-action 'self' https://" + callback.getRawAuthority());
             req.setAttribute("mobileClient", MobileSettings.CLIENT);
-            req.setAttribute("mobileProvider", staff.getLoggedInProvider().getFormattedName());
+            req.setAttribute("mobileProvider", displayName);
             req.setAttribute("mobileFacility", staff.getCurrentFacility().getName());
             req.setAttribute("mobileScopes", flow.scopes().stream().sorted().toList());
             req.setAttribute("mobileRequest", id);
             return true;
         }
-        var result = grants.decide(id, config, staff, post && "approve".equals(req.getParameter("decision")));
+        var result = grants.decide(id, config, staff, displayName != null && post && "approve".equals(req.getParameter("decision")));
         MobileBrowser.consume(req.getSession(false), id);
         var handler = new MobileRedirect(config);
         var principal = UsernamePasswordAuthenticationToken.authenticated(staff.getLoggedInSecurity().getId(), null, List.of());
@@ -181,6 +182,7 @@ public class MobileStaff extends OncePerRequestFilter {
             fields.put("expires", Instant.ofEpochSecond(row.expires()).toString());
             fields.put("key", row.key());
             fields.put("assignment", row.assignment());
+            fields.put("deviceReference", row.key().substring(0, 12));
             if (row.grant() != null) {
                 fields.put("grant", row.grant());
                 fields.put("reference", MobileProof.digest(row.grant()).substring(0, 12));

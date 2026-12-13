@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import java.nio.file.Path;
 import org.springframework.transaction.annotation.Isolation;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -113,7 +114,7 @@ public class MobileAdministration {
      * Other logins for the same provider keep their independent assignments.
      */
     public void withdrawLogin(int login) {
-        if (settings.withdrawalRequired() && dao.withdrawLogin(login) > 0) queue("system", "login", Integer.toString(login), null, null);
+        if (settings.withdrawalRequired() && dao.withdrawLogin(login) > 0) queue(Provider.SYSTEM_PROVIDER_NO, "login", Integer.toString(login), null, null);
     }
 
     /**
@@ -121,7 +122,7 @@ public class MobileAdministration {
      * Deletion and audit storage failures propagate to roll back the provider change.
      */
     public void withdrawProvider(String provider) {
-        if (settings.withdrawalRequired() && dao.withdrawProvider(provider) > 0) queue("system", "provider", provider, null, null);
+        if (settings.withdrawalRequired() && dao.withdrawProvider(provider) > 0) queue(Provider.SYSTEM_PROVIDER_NO, "provider", provider, null, null);
     }
 
     private static long now() {
@@ -246,7 +247,7 @@ public class MobileAdministration {
 
     private void invalidate() {
         transactions.executeWithoutResult(status -> {
-            if (dao.invalidateRegistration() > 0) queue("system", "disable", MobileSettings.CLIENT, null, null);
+            if (dao.invalidateRegistration() > 0) queue(Provider.SYSTEM_PROVIDER_NO, "disable", MobileSettings.CLIENT, null, null);
         });
     }
 }

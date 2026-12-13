@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import io.github.carlos_emr.carlos.utility.DtoFormatUtils;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
@@ -75,4 +76,10 @@ class MobileIdentity {
             throw new MobileError(403, "forbidden");
         }
     }
+    /** A partial name is usable for confirmation. Blank components cannot identify a clinician. */
+    static String displayName(LoggedInInfo staff) {
+        var provider = staff.getLoggedInProvider();
+        return provider == null ? null : DtoFormatUtils.formatName(provider.getLastName(), provider.getFirstName(), null);
+    }
+
 }

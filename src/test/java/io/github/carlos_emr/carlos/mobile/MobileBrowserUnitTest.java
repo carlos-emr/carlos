@@ -192,4 +192,20 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
     }
+    @Test
+    void displayNameUsesOnlyAvailableComponentsAndRefusesBlankIdentity() {
+        var staff = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        var provider = new Provider();
+        staff.setLoggedInProvider(provider);
+        provider.setFirstName(" ");
+        provider.setLastName("");
+        assertThat(MobileIdentity.displayName(staff)).isNull();
+        provider.setLastName(" Doe ");
+        assertThat(MobileIdentity.displayName(staff)).isEqualTo("Doe");
+        provider.setFirstName(" Jane ");
+        assertThat(MobileIdentity.displayName(staff)).isEqualTo("Doe, Jane");
+        provider.setLastName(null);
+        assertThat(MobileIdentity.displayName(staff)).isEqualTo("Jane");
+    }
+
 }

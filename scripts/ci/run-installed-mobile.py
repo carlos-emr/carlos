@@ -261,7 +261,16 @@ def run(args):
             status(admin, "enrolled")
             assert jkt in admin.locator("body").inner_text()
 
+        key_input = admin.locator("[name=key]")
+        key_input.fill("a" * 64)
+        assert key_input.input_value() == "a" * 64
+        assert key_input.evaluate(
+            "input => input.validity.patternMismatch && !input.reportValidity()"
+        )
         enrol(admin)
+        assert (
+            admin.get_by_role("button", name="Revoke device " + jkt[:12]).count() == 1
+        )
         admin.context.close()
         p = tab()
         verifier = secrets.token_urlsafe(40)

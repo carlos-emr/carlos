@@ -4,6 +4,9 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import com.nimbusds.jose.jwk.ECKey;
 import java.time.Instant;
 import org.springframework.core.io.FileSystemResource;
@@ -43,6 +46,10 @@ import static org.mockito.Mockito.*;
 
 @Tag("integration")
 public class MobileMaintenanceIntegrationTest {
+    @Configuration(proxyBeanMethods = false)
+    @EnableTransactionManagement
+    static class Transactions {}
+
     /** H2 implementation of the MariaDB admission gate's lock probe. */
     public static long held(String name) {
         return 42;
@@ -103,39 +110,53 @@ public class MobileMaintenanceIntegrationTest {
         actor.setLoggedInProvider(provider);
         when(identity.resolve(any(), any())).thenReturn(actor);
         when(identity.allowed(any(), any())).thenReturn(Set.of("schedule.read"));
-        var grants = new MobileGrants(dao, clients, new MobileConsents(dao),
+        var target = new MobileGrants(dao, clients, new MobileConsents(dao),
                 new MobileAuthorizations(dao, clients, settings), identity,
                 new MobileAdministration(dao, clients, identity, settings, tx));
-        var clinical = mock(MobileClinical.class);
-        var filter = new MobileProtocol(settings, grants, clinical);
-        var hold = mock(CdsImportMaintenanceService.class);
-        when(hold.isClinicalAccessBlocked()).thenReturn(true);
-        try (var beans = mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(CdsImportMaintenanceService.class)).thenReturn(hold);
-            String authorize = "/oauth2/authorize";
-            var request = new MockHttpServletRequest("GET", authorize);
-            request.setSecure(true);
-            request.setServletPath(authorize);
-            request.setParameter("client_id", MobileSettings.CLIENT);
-            request.setParameter("redirect_uri", "https://app.example/return");
-            request.setParameter("state", "original-state");
-            var response = new MockHttpServletResponse();
-            filter.doFilter(request, response, (req, res) -> { throw new AssertionError(); });
-            assertThat(response.getStatus()).isEqualTo(303);
-            assertThat(response.getHeader("Location")).isEqualTo("https://app.example/return?error=temporarily_unavailable"
-                    + "&state=original-state&iss=https%3A%2F%2Fclinic.example");
-            assertThat(request.getSession(false)).isNull();
-            assertThat(sql.queryForObject("select count(*) from mobile_authorization", Integer.class)).isOne();
-            var read = invoke(filter, key, token, "GET", "/mobile/v1/schedule");
-            assertThat(read.getStatus()).isEqualTo(503);
-            assertThat(read.getHeader("Retry-After")).isEqualTo("60");
-            assertThat(read.getContentAsString()).contains("clinical_maintenance");
-            verify(clinical).audit(any(), eq("clinical"), isNull(), eq("clinical_maintenance"));
-            verifyNoMoreInteractions(clinical);
-            var logout = invoke(filter, key, token, "POST", "/mobile/v1/logout");
-            assertThat(logout.getStatus()).isEqualTo(204);
-            assertThat(seed.token(MobileProof.digest(token))).isNull();
-            assertThat(seed.deliveries()).singleElement().extracting(MobileDao.Event::operation).isEqualTo("logout");
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.register(Transactions.class);
+            context.registerBean("transactionManager", DataSourceTransactionManager.class, () -> tx);
+            context.registerBean(MobileGrants.class, () -> target);
+            context.refresh();
+            var grants = context.getBean(MobileGrants.class);
+            assertThat(org.springframework.aop.support.AopUtils.isAopProxy(grants)).isTrue();
+            var clinical = mock(MobileClinical.class);
+            var filter = new MobileProtocol(settings, grants, clinical);
+            var hold = mock(CdsImportMaintenanceService.class);
+            when(hold.isClinicalAccessBlocked()).thenReturn(true);
+            try (var beans = mockStatic(SpringUtils.class)) {
+                beans.when(() -> SpringUtils.getBean(CdsImportMaintenanceService.class)).thenReturn(hold);
+                String authorize = "/oauth2/authorize";
+                var request = new MockHttpServletRequest("GET", authorize);
+                request.setSecure(true);
+                request.setServletPath(authorize);
+                request.setParameter("client_id", MobileSettings.CLIENT);
+                request.setParameter("redirect_uri", "https://app.example/return");
+                request.setParameter("state", "original-state");
+                var response = new MockHttpServletResponse();
+                filter.doFilter(request, response, (req, res) -> { throw new AssertionError(); });
+                assertThat(response.getStatus()).isEqualTo(303);
+                assertThat(response.getHeader("Location")).isEqualTo("https://app.example/return?error=temporarily_unavailable"
+                        + "&state=original-state&iss=https%3A%2F%2Fclinic.example");
+                assertThat(request.getSession(false)).isNull();
+                assertThat(sql.queryForObject("select count(*) from mobile_authorization", Integer.class)).isOne();
+                var read = invoke(filter, key, token, "GET", "/mobile/v1/schedule");
+                assertThat(read.getStatus()).isEqualTo(503);
+                assertThat(read.getHeader("Retry-After")).isEqualTo("60");
+                assertThat(read.getContentAsString()).contains("clinical_maintenance");
+                verify(clinical).audit(any(), eq("clinical"), isNull(), eq("clinical_maintenance"));
+                verifyNoMoreInteractions(clinical);
+                sql.execute("ALTER TABLE mobile_revocation ADD CONSTRAINT block_logout CHECK (operation <> 'logout')");
+                var refused = invoke(filter, key, token, "POST", "/mobile/v1/logout");
+                assertThat(refused.getStatus()).isEqualTo(503);
+                assertThat(seed.token(MobileProof.digest(token))).isNotNull();
+                assertThat(seed.deliveries()).isEmpty();
+                sql.execute("ALTER TABLE mobile_revocation DROP CONSTRAINT block_logout");
+                var logout = invoke(filter, key, token, "POST", "/mobile/v1/logout");
+                assertThat(logout.getStatus()).isEqualTo(204);
+                assertThat(seed.token(MobileProof.digest(token))).isNull();
+                assertThat(seed.deliveries()).singleElement().extracting(MobileDao.Event::operation).isEqualTo("logout");
+            }
         }
     }
 

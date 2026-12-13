@@ -221,7 +221,7 @@ class LogActionReadOnlyTransactionIntegrationTest extends CarlosUnitTestBase {
         var midnight = java.time.LocalDate.of(2026, 6, 2).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant();
         var occurred = midnight.minusSeconds(5);
         var tx = new TransactionTemplate(transactions);
-        tx.executeWithoutResult(status -> LogAction.addLogStrict("system", "Mobile.revoke",
+        tx.executeWithoutResult(status -> LogAction.addLogStrict("-1", "Mobile.revoke",
                 "mobile.login_withdrawal", "synthetic-event", null, null, "revoked", occurred, null));
         tx.executeWithoutResult(status -> LogAction.addLogStrict("77", "Mobile.revoke",
                 "device", "admin-event", null, null, "revoked", occurred, 7));
@@ -230,11 +230,11 @@ class LogActionReadOnlyTransactionIntegrationTest extends CarlosUnitTestBase {
         tx.executeWithoutResult(status -> {
             assertThat(logDao.findForReport(start, end, "%", "77", null))
                     .anyMatch(row -> "admin-event".equals(row.getContentId()) && Integer.valueOf(7).equals(row.getSecurityId()));
-            assertThat(logDao.findForReport(start, end, "%", "system", null))
+            assertThat(logDao.findForReport(start, end, "%", "-1", null))
                     .anyMatch(row -> "synthetic-event".equals(row.getContentId())
                             && row.getSecurityId() == null && occurred.equals(row.getCreated().toInstant()));
-            assertThat(logDao.findForReport(start, end, "login", "system", null)).isEmpty();
-            assertThat(logDao.findForReport(end, java.util.Date.from(midnight.plusSeconds(60)), "%", "system", null))
+            assertThat(logDao.findForReport(start, end, "login", "-1", null)).isEmpty();
+            assertThat(logDao.findForReport(end, java.util.Date.from(midnight.plusSeconds(60)), "%", "-1", null))
                     .isEmpty();
         });
     }

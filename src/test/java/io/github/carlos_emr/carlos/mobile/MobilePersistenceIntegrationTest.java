@@ -76,6 +76,7 @@ class MobilePersistenceIntegrationTest {
         login.setId(17);
         var provider = new Provider();
         provider.setProviderNo("720001");
+        provider.setLastName("Example");
         var facility = new Facility();
         facility.setId(3);
         staff.setLoggedInSecurity(login);
@@ -232,7 +233,8 @@ class MobilePersistenceIntegrationTest {
             assertThat(clients.findById(MobileSettings.CLIENT)).isNull();
             var before = dao.deliveries();
             assertThat(before).anyMatch(e -> e.operation().equals("client") && Integer.valueOf(17).equals(e.login()))
-                    .anyMatch(e -> e.operation().equals("login") && e.login() == null);
+                    .anyMatch(e -> e.operation().equals("login") && e.login() == null
+                            && Provider.SYSTEM_PROVIDER_NO.equals(e.actor()));
             tx.executeWithoutResult(s -> admin.revoke(staff, "client", MobileSettings.CLIENT));
             assertThat(dao.deliveries()).isEqualTo(before);
         }
