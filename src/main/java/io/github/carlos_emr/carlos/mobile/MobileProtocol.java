@@ -154,7 +154,10 @@ public class MobileProtocol extends OncePerRequestFilter {
         LoggedInInfo.setLoggedInInfoIntoRequest(req, actor);
         if ("/mobile/v1/me".equals(path)) {
             params(req, Set.of());
-            if (!access.scopes().contains("profile.read")) throw new MobileError(403, "insufficient_scope");
+            if (!access.scopes().contains("profile.read")) {
+                clinical.audit(access, "profile", null, "insufficient_scope");
+                throw new MobileError(403, "insufficient_scope");
+            }
             var expiry = access.grant().getAccessToken().getToken().getExpiresAt();
             var result = Map.of("displayName", actor.getLoggedInProvider().getFormattedName(),
                     "facility", actor.getCurrentFacility().getName(), "timeZone", config.zone().getId(),
@@ -164,6 +167,7 @@ public class MobileProtocol extends OncePerRequestFilter {
         }
         if (maintenance.blocksClinicalAccess(req)) {
             res.setHeader("Retry-After", "60");
+            clinical.audit(access, "clinical", null, "clinical_maintenance");
             throw new MobileError(503, "clinical_maintenance");
         }
         if ("/mobile/v1/schedule".equals(path)) {

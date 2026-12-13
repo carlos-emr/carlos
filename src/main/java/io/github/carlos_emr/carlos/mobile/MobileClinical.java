@@ -90,13 +90,13 @@ public class MobileClinical {
     @Transactional(readOnly = true)
     public Object read(MobileGrants.Access access, MobileSettings.Config config, String operation, String ref,
                        Map<String, String> parameters, Locale locale) {
-        if (!access.scopes().contains("schedule.read")
-                || ref != null && !access.scopes().contains("patient.basic.read")
-                || "history".equals(operation) && !access.scopes().contains("appointment.history.read")) {
-            throw new MobileError(403, "insufficient_scope");
-        }
-        if (!config.clinical()) throw new MobileError(503, "clinical_suspended");
         try {
+            if (!access.scopes().contains("schedule.read")
+                    || ref != null && !access.scopes().contains("patient.basic.read")
+                    || "history".equals(operation) && !access.scopes().contains("appointment.history.read")) {
+                throw new MobileError(403, "insufficient_scope");
+            }
+            if (!config.clinical()) throw new MobileError(503, "clinical_suspended");
             if (!settings.mappingConfigured()) throw new MobileError(503, "clinic_mapping_unavailable");
             var codes = new MobileVisits(settings.statuses(), schedule.getStatusCatalogue(access.actor(), true));
             var query = new Query(access, config.zone(), codes);
@@ -120,6 +120,7 @@ public class MobileClinical {
             throw new MobileError(403, "forbidden");
         } catch (org.springframework.dao.DataAccessException error) {
             unavailableUntil = Instant.now().plusSeconds(30);
+            audit(access, operation, ref, "storage_unavailable");
             throw error;
         }
     }

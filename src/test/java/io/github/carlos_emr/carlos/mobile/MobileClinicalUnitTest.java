@@ -210,6 +210,8 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic"));
         assertThat(((MobileClinical.Page<?>) read.get()).items()).isEmpty();
         assertThrows(org.springframework.dao.DataAccessResourceFailureException.class, read::get);
+        logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.schedule", "storage_unavailable",
+                MobileProof.digest("synthetic:schedule"), null, "login=1 facility=7"));
         assertThat(clinical.features(config, access.scopes())).isEmpty();
     }
 
@@ -233,6 +235,24 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         var access = new MobileGrants.Access(actor, grant, Set.of("schedule.read"));
         assertThat(assertThrows(MobileError.class, () ->
                 clinical.read(access, config, "card", "test", Map.of(), Locale.ENGLISH)).status).isEqualTo(403);
+        logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.card", "insufficient_scope",
+                MobileProof.digest("synthetic:test"), null, "login=1 facility=7"));
+
+        var paused = new MobileSettings.Config(config.issuer(), config.redirect(), ZONE, true, false);
+        assertThat(assertThrows(MobileError.class, () ->
+                clinical.read(access, paused, "schedule", null, Map.of(), Locale.ENGLISH)).code).isEqualTo("clinical_suspended");
+        logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.schedule", "clinical_suspended",
+                MobileProof.digest("synthetic:schedule"), null, "login=1 facility=7"));
+
+        logActionMock.when(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.card", "insufficient_scope",
+                MobileProof.digest("synthetic:test"), null, "login=1 facility=7"))
+                .thenThrow(new IllegalStateException("unavailable"));
+        var rejected = assertThrows(MobileError.class, () ->
+                clinical.read(access, config, "card", "test", Map.of(), Locale.ENGLISH));
+        assertThat(rejected.status).isEqualTo(503);
+        assertThat(rejected.code).isEqualTo("audit_unavailable");
+        assertThat(clinical.features(config, access.scopes())).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(schedule);
         var code = new AppointmentStatus();
         code.setStatus("H");
         code.setActive(1);
