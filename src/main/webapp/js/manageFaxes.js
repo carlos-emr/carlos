@@ -27,6 +27,8 @@
                 case "resend": resend(jobId, this.dataset.destination, status); break;
                 case "complete": complete(jobId, status); break;
                 case "cancel": cancel(jobId, status); break;
+                case "delivered":
+                case "notDelivered": verifyDelivery(jobId, this.dataset.faxAction); break;
             }
         });
 
@@ -215,6 +217,22 @@
         });
 
         return false;
+    }
+
+    function verifyDelivery(id, outcome) {
+        const decision = outcome === 'delivered' ? 'delivered' : 'neither delivered nor queued';
+        if (!confirm('Confirm that sending has stopped and you checked with the fax service. '
+                + 'Fax ' + id + ' was ' + decision + '. This records the result without sending a fax.')) return;
+        const buttons = $('#results button:enabled').prop('disabled', true);
+        $.post($('#reportForm').attr('action'), {method: 'VerifyDelivery', jobId: id, outcome: outcome})
+            .done(function (data) {
+                if (data?.success !== true) alert('The fax may still be sending or its status has changed. Check its status again.');
+                $('#reportForm').trigger('submit');
+            })
+            .fail(function () {
+                alert('Could not confirm the update. Check the fax status before trying again.');
+            })
+            .always(function () { buttons.prop('disabled', false); });
     }
 
     function complete(id, status) {

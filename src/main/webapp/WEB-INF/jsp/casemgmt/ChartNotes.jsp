@@ -724,7 +724,7 @@
 
 </form>
 
-<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-mAcPl/4dqIVHGqGBUFJxxaWvGpapsXL017nyc1cp1F4TJCTtfOrTI6QK8FzdcRy1"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-j++iXn/AgV5KO5gm7TwNAi2qtxVziX6/YgP86UZ0ylR5+YM3LQEv/DXP9fZAimb4"></script>
 
 <%
     } catch (Exception e) {

@@ -75,3 +75,61 @@ test('resend without the phone script preserves the exact replacement and the lo
   assert.equal(run('+442079460100', false).requests[0].data.faxNumber, null);
   for (const empty of [null, '', '  ']) assert.equal(run(empty, false).requests.length, 0);
 });
+
+function verifyFromRow(outcome, accepted, response) {
+  const fragment = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/faxStatusResults.jspf'), 'utf8');
+  assert.ok(fragment.includes('data-fax-action="' + outcome + '"'));
+  let click;
+  const prompts = [], requests = [], alerts = [], disabled = [], refresh = [];
+  const $ = selector => ({
+    ready(fn) { fn(); }, autocomplete() {}, submit() {},
+    on(event, target, fn) {
+      if (selector === '#results' && event === 'click' && target === 'button[data-fax-action]') click = fn;
+    },
+    attr() { return '/admin/ManageFaxes.do'; },
+    prop(name, value) { assert.equal(name, 'disabled'); disabled.push(value); return this; },
+    trigger(event) { refresh.push([selector, event]); },
+  });
+  $.post = (url, data) => {
+    requests.push({url, ...data});
+    return {
+      done(fn) { if (response) fn(response); return this; },
+      fail(fn) { if (!response) fn(); return this; },
+      always(fn) { fn(); },
+    };
+  };
+  vm.runInNewContext(script, {$, document: {currentScript: {dataset: {}}}, flatpickr() {},
+    confirm(message) { prompts.push(message); return accepted; },
+    alert(message) { alerts.push(message); }});
+  click.call({dataset: {faxAction: outcome}, closest(selector) {
+    assert.equal(selector, '[data-job-id]');
+    return {dataset: {jobId: '42', status: 'status3'}};
+  }});
+  assert.equal(prompts.length, 1);
+  assert.ok(prompts[0].includes(outcome === 'delivered' ? 'Fax 42 was delivered' : 'Fax 42 was neither delivered nor queued'));
+  return {requests, alerts, disabled, refresh};
+}
+
+for (const outcome of ['delivered', 'notDelivered']) {
+  test('dismissing ' + outcome + ' leaves the fax and controls untouched', () => {
+    assert.deepEqual(verifyFromRow(outcome, false), {requests: [], alerts: [], disabled: [], refresh: []});
+  });
+
+  test('confirming ' + outcome + ' records only that decision for the selected row and reloads the queue', () => {
+    const state = verifyFromRow(outcome, true, {success: true});
+    assert.deepEqual(state.requests, [{url: '/admin/ManageFaxes.do', method: 'VerifyDelivery', jobId: '42', outcome}]);
+    assert.deepEqual(state.disabled, [true, false]);
+    assert.deepEqual(state.alerts, []);
+    assert.deepEqual(state.refresh, [['#reportForm', 'submit']]);
+  });
+}
+
+test('refused and failed verification show an alert and restore the controls without retrying', () => {
+  for (const response of [{success: false}, null]) {
+    const state = verifyFromRow('notDelivered', true, response);
+    assert.equal(state.requests.length, 1);
+    assert.equal(state.alerts.length, 1);
+    assert.deepEqual(state.disabled, [true, false]);
+    assert.deepEqual(state.refresh, response ? [['#reportForm', 'submit']] : []);
+  }
+});
