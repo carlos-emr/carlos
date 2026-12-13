@@ -239,9 +239,16 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
                     today, PROVIDER_NO, time0900, time1000, time0900, time1000, time0900, time1000, null))
                     .extracting(Appointment::getId)
                     .containsExactly(nullProgBlock.getId());
+            assertThat(oscarAppointmentDao.search_appt(
+                    today, PROVIDER_NO, time0900, time1000, time0900, time1000, time0900, time1000, 99))
+                    .extracting(Appointment::getId)
+                    .containsExactly(otherProg.getId());
             assertThat(oscarAppointmentDao.searchAppointmentDaySite(PROVIDER_NO, today, null, null))
                     .extracting(Appointment::getId)
                     .containsExactly(nullProgBlock.getId());
+            assertThat(oscarAppointmentDao.searchAppointmentDaySite(PROVIDER_NO, today, 99, null))
+                    .extracting(Appointment::getId)
+                    .containsExactly(otherProg.getId());
         }
     }
 

@@ -788,6 +788,21 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             assertThat(clearedRow.getExtras()).filteredOn(e -> "phone_preference".equals(e.getKey()))
                     .extracting(DemographicExt::getId, DemographicExt::getValue)
                     .containsExactly(org.assertj.core.groups.Tuple.tuple(32, ""));
+
+            // Renaming the stored demo_cell row to another key while omitting cellPhone leaves cellPhone empty.
+            var renamedReq = new DemographicTo1();
+            renamedReq.setDemographicNo(42);
+            renamedReq.setPhone("604-555-0100");
+            renamedReq.setCellPhone(null);
+            var renamedExt = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicExtTo1();
+            renamedExt.setId(31);
+            renamedExt.setDemographicNo(42);
+            renamedExt.setKey("wPhoneExt");
+            renamedExt.setValue("123");
+            renamedReq.setExtras(List.of(renamedExt));
+            var renamedRow = converter.getAsDomainObject(loggedInInfo, renamedReq);
+            new RestPatientPhones(renamedRow, "p", List.of(storedCell)).apply(patient, renamedReq);
+            assertThat(renamedRow.getCellPhone()).isEmpty();
         }
 
         @Test

@@ -1608,6 +1608,30 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldNotSkipSoftDeletedContact_whenResubmittingMatchingFields() {
+        prepareSave("0", "1");
+        prepareFacility();
+        addRequestParameter("postMethod", "ajax");
+        addSaveRow("procontact_1", "71", "67890", "3");
+        var existing = new DemographicContact();
+        ReflectionTestUtils.setField(existing, "id", 71);
+        existing.setDemographicNo(DEMOGRAPHIC_NUMBER);
+        existing.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        existing.setType(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+        existing.setContactId("67890");
+        existing.setRole("Parent");
+        existing.setActive(true);
+        existing.setConsentToContact(true);
+        existing.setDeleted(true);
+        when(mockDemographicContactDao.findForUpdate(71)).thenReturn(existing);
+        withContactDao(() -> {
+            assertThat(new Contact2Action().saveManage()).isEqualTo("ajax");
+            verify(mockDemographicContactDao).updateTeamRole(71, DEMOGRAPHIC_NUMBER, "67890",
+                    DemographicContact.TYPE_PROFESSIONALSPECIALIST, "Parent");
+        });
+    }
+
+    @Test
     void shouldAddActiveLink_whenExistingTeamLinkIsInactive() {
         prepareSave("0", "1");
         prepareFacility();
