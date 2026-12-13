@@ -77,7 +77,7 @@ public class DrugLookUpManager implements DrugLookUp {
             }
 
         } catch (Exception e) {
-            logger.error(e.getStackTrace());
+            logger.error("Drug lookup search failed", e);
             return null;
         }
 

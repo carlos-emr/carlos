@@ -208,13 +208,71 @@ class OscarOAuthDataProviderUnitTest {
                 .hasMessage("invalid_callback");
     }
 
+    @ParameterizedTest(name = "registered {0}, requested {1}")
+    @CsvSource({
+            "https://trusted.example/app?client=car, https://trusted.example/app?client=cart",
+            "https://trusted.example/app?client=car, https://trusted.example/app?client=car=1",
+            "https://trusted.example:80/callback, https://trusted.example/callback",
+            "http://trusted.example:443/callback, http://trusted.example/callback"
+    })
+    @DisplayName("should reject a callback that only shares a registered query prefix or names another port")
+    void shouldRejectRequestTokenCallback_whenQueryOrPortDiffers(String registeredCallback, String requestedCallback) {
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        RequestTokenRegistration registration = registration(registeredCallback, requestedCallback);
+
+        assertThatThrownBy(() -> provider.createRequestToken(registration))
+                .isInstanceOf(OAuth1Exception.class)
+                .hasMessage("callback_uri not allowed");
+    }
+
+    @Test
+    @DisplayName("should reject a requested callback that is not a valid URI")
+    void shouldRejectRequestTokenCallback_whenRequestedCallbackIsNotAUri() {
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        RequestTokenRegistration registration = registration("https://trusted.example/callback",
+                "https://trusted example/callback");
+
+        assertThatThrownBy(() -> provider.createRequestToken(registration))
+                .isInstanceOfSatisfying(OAuth1Exception.class, error -> {
+                    assertThat(error.getHttpCode()).isEqualTo(400);
+                    assertThat(error.getMessage()).isEqualTo("invalid_callback");
+                });
+    }
+
+    @ParameterizedTest(name = "''{0}''")
+    @CsvSource(value = {"%!0", "%:0", "%G0", "%`0", "%g0", "%0!"})
+    @DisplayName("should refuse a percent escape whose digits are not hexadecimal")
+    void shouldRefusePercentEscape_whenDigitIsNotHex(String raw) {
+        assertThatThrownBy(() -> OscarOAuthDataProvider.canonicalizeRfc3986PercentEncoding(raw))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid percent escape");
+    }
+
+    @ParameterizedTest(name = "''{0}'' -> ''{1}''")
+    @CsvSource({"%4a, J", "%2f, %2F", "%7E, ~", "%3A, %3A", "a%41z, aAz"})
+    @DisplayName("should decode unreserved escapes and upper-case the rest, accepting either hex case")
+    void shouldCanonicalizePercentEscape_forEitherHexCase(String raw, String expected) {
+        assertThat(OscarOAuthDataProvider.canonicalizeRfc3986PercentEncoding(raw)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "''{0}''")
+    @CsvSource(value = {"NULL", "''"}, nullValues = "NULL")
+    @DisplayName("should canonicalize a missing or empty callback path to the root")
+    void shouldCanonicalizeCallbackPath_toRootWhenPathMissing(String rawPath) {
+        assertThat(OscarOAuthDataProvider.canonicalizeCallbackPath(rawPath)).isEqualTo("/");
+    }
+
     @ParameterizedTest
     @CsvSource({
             "oob, oob, oob",
             "HTTPS://TRUSTED.EXAMPLE/callback, https://trusted.example/callback, https://trusted.example/callback",
             "HTTPS://TRUSTED.EXAMPLE:443/callback, https://trusted.example/callback, https://trusted.example/callback",
             "https://trusted.example/app, https://trusted.example/app/sub, https://trusted.example/app/sub",
-            "https://trusted.example/app?client=car, https://trusted.example/app?client=car&state=ready, https://trusted.example/app?client=car&state=ready"
+            "https://trusted.example/app?client=car, https://trusted.example/app?client=car&state=ready, https://trusted.example/app?client=car&state=ready",
+            "https://trusted.example/app?client=car, https://trusted.example/app?client=car#ready, https://trusted.example/app?client=car#ready",
+            "http://trusted.example:80/callback, http://trusted.example/callback, http://trusted.example/callback",
+            "https://trusted.example:80/callback, https://trusted.example:80/callback, https://trusted.example:80/callback",
+            "http://trusted.example:443/callback, http://trusted.example:443/callback, http://trusted.example:443/callback"
     })
     @DisplayName("should allow request token creation when callback is allowed")
     void shouldAllowRequestToken_whenCallbackIsAllowed(String registeredCallback, String requestedCallback,
@@ -431,6 +489,60 @@ class OscarOAuthDataProviderUnitTest {
     }
 
     @Test
+    @DisplayName("should refuse to mint an access token from a missing request token or one without a client")
+    void shouldRejectIssuance_whenRequestTokenOrItsClientMissing() {
+        ServiceRequestTokenDao requests = mock(ServiceRequestTokenDao.class);
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requests);
+
+        assertThatThrownBy(() -> provider.createAccessToken(null))
+                .isInstanceOfSatisfying(OAuth1Exception.class, error -> {
+                    assertThat(error.getHttpCode()).isEqualTo(401);
+                    assertThat(error.getMessage()).isEqualTo("Invalid request token");
+                });
+        RequestToken clientless = new RequestToken(null, LIFETIME_TOKEN_KEY, "fixture-request-secret");
+        assertThatThrownBy(() -> provider.createAccessToken(clientless))
+                .isInstanceOf(OAuth1Exception.class)
+                .hasMessage("Invalid request token");
+        org.mockito.Mockito.verifyNoInteractions(requests);
+    }
+
+    @ParameterizedTest(name = "stored key {0}, stored id {1}, presented id {2}")
+    @CsvSource(value = {
+            "FAKE-other-consumer, 7, NULL",
+            "FAKE-other-consumer, 7, 7",
+            "NULL, 7, 8",
+            "FAKE-consumer, 7, 8"
+    }, nullValues = "NULL")
+    @DisplayName("should refuse to mint when the stored client is not the client presenting the request token")
+    void shouldRejectIssuance_whenStoredClientDiffersFromPresentingClient(String storedKey, Integer storedId,
+                                                                          Integer presentedId) {
+        MintFixture fixture = mintFixture(storedKey, storedId, presentedId);
+
+        assertThatThrownBy(() -> fixture.provider().createAccessToken(fixture.requestToken()))
+                .isInstanceOfSatisfying(OAuth1Exception.class, error -> {
+                    assertThat(error.getHttpCode()).isEqualTo(401);
+                    assertThat(error.getMessage()).isEqualTo("Invalid request token");
+                });
+        verify(fixture.accessTokenDao(), never()).persist(org.mockito.ArgumentMatchers.any());
+    }
+
+    @ParameterizedTest(name = "stored key {0}, presented id {1}")
+    @CsvSource(value = {"FAKE-consumer, 7", "NULL, 7", "FAKE-consumer, NULL"}, nullValues = "NULL")
+    @DisplayName("should mint a token with no scopes when the stored client is the presenting client and none were granted")
+    void shouldIssueTokenWithoutScopes_whenStoredClientMatchesAndScopesAbsent(String storedKey, Integer presentedId) {
+        MintFixture fixture = mintFixture(storedKey, 7, presentedId);
+        fixture.requestToken().setScopes(null);
+
+        AccessToken token = fixture.provider().createAccessToken(fixture.requestToken());
+
+        assertThat(token.getScopes()).isEmpty();
+        ArgumentCaptor<ServiceAccessToken> persisted = ArgumentCaptor.forClass(ServiceAccessToken.class);
+        verify(fixture.accessTokenDao()).persist(persisted.capture());
+        assertThat(persisted.getValue().getClientId()).isEqualTo(7);
+    }
+
+    @Test
     @DisplayName("should reject a missing setting rather than silently issue a one-hour token")
     void shouldRejectIssuance_whenLifetimeMissing() {
         assertThatThrownBy(() -> issueAccessToken(null))
@@ -580,6 +692,42 @@ class OscarOAuthDataProviderUnitTest {
         ArgumentCaptor<ServiceAccessToken> persisted = ArgumentCaptor.forClass(ServiceAccessToken.class);
         verify(accessTokenDao).persist(persisted.capture());
         return new IssuedToken(token, persisted.getValue(), requestTokenDao, clientDao);
+    }
+
+    private record MintFixture(OscarOAuthDataProvider provider, RequestToken requestToken,
+                               ServiceAccessTokenDao accessTokenDao) {
+    }
+
+    /**
+     * A provider whose request token row is bound to stored client {@code storedId} (key {@code storedKey}),
+     * presented by a client with consumer key {@link #LIFETIME_CONSUMER_KEY} and id {@code presentedId}.
+     */
+    private static MintFixture mintFixture(String storedKey, Integer storedId, Integer presentedId) {
+        ServiceRequestTokenDao requestTokenDao = mock(ServiceRequestTokenDao.class);
+        ServiceClientDao clientDao = mock(ServiceClientDao.class);
+        ServiceAccessTokenDao accessTokenDao = mock(ServiceAccessTokenDao.class);
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requestTokenDao);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientDao);
+        ReflectionTestUtils.setField(provider, "serviceAccessTokenDao", accessTokenDao);
+
+        ServiceRequestToken stored = new ServiceRequestToken();
+        stored.setProviderNo("999998");
+        stored.setClientId(storedId);
+        when(requestTokenDao.findByTokenIdForUpdate(LIFETIME_TOKEN_KEY)).thenReturn(stored);
+        when(requestTokenDao.deleteByTokenId(LIFETIME_TOKEN_KEY)).thenReturn(1);
+
+        ServiceClient serviceClient = new ServiceClient();
+        serviceClient.setId(storedId);
+        serviceClient.setKey(storedKey);
+        serviceClient.setLifetime(3600);
+        when(clientDao.find(storedId)).thenReturn(serviceClient);
+
+        Client presenting = new Client(LIFETIME_CONSUMER_KEY, "FAKE-secret", "App", "https://trusted.example");
+        presenting.setId(presentedId);
+        RequestToken requestToken = new RequestToken(presenting, LIFETIME_TOKEN_KEY, "FAKE-token-secret");
+        requestToken.setScopes(List.of(new OAuth1Permission("read", "read")));
+        return new MintFixture(provider, requestToken, accessTokenDao);
     }
 
     /** Runs consumeNonce and returns the nonceKeyHash it stored. */
