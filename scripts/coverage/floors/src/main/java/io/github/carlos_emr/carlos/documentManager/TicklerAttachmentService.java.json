@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/TicklerAttachmentService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 50.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      378,
+      379,
+      454,
+      455
+    ],
+    "executableLines": 4,
+    "sourceBlob": "f9f59f9d6ed95a76133da70af9f7816b7aafc974"
+  },
+  "evidenceSha256": "b5e215dd257911e2d26376fb1f049efb37db218d88f1fd1bf8a864555c40c2b0"
+}

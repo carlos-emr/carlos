@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewLabBcReport2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 60.0,
+    "instructions": 74.35897435897436,
+    "branches": 50.0,
+    "missedLines": [
+      72,
+      73,
+      78,
+      79
+    ],
+    "missedBranchLines": [
+      71,
+      77
+    ],
+    "executableLines": 10,
+    "sourceBlob": "d025d310e433bd77be292f807161b211866b9127"
+  },
+  "evidenceSha256": "b5e215dd257911e2d26376fb1f049efb37db218d88f1fd1bf8a864555c40c2b0"
+}

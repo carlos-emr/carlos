@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/gate/ViewEFormAddData2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 2,
+    "sourceBlob": "7257a10447f1811a9ef9cd1ecedf159207270769"
+  },
+  "evidenceSha256": "b5e215dd257911e2d26376fb1f049efb37db218d88f1fd1bf8a864555c40c2b0"
+}
