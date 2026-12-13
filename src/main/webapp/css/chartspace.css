@@ -486,7 +486,7 @@ body.cs-resizing, body.cs-resizing * { cursor: inherit; }
    opens the legacy page, a short value follows, the date sits at the end. Abnormal and overdue are
    red and tagged in text; an unread lab is bold, and said in visually-hidden text. */
 .cs-row-date { flex: none; color: inherit; font-variant-numeric: tabular-nums; }
-.cs-row-value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cs-row-value { flex: 0 1 auto; min-width: 0; max-width: 40%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cs-row-abnormal, .cs-row-overdue { color: var(--cs-alert); }
 .cs-row-unread .cs-row-name { font-weight: 700; }
 .cs-tag-abnormal { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }

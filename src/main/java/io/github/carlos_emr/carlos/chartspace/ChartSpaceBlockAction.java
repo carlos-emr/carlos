@@ -193,9 +193,10 @@ public class ChartSpaceBlockAction extends ActionSupport {
             // The answer names the type and settings this read used, and the page checks them against
             // the box before it shows anything: a second guard behind the key.
             ChartSpaceWidget read = widget.get().widget();
+            int visit = org.apache.commons.lang3.math.NumberUtils.toInt(request.getParameter("appointmentNo"));
             return Optional.of(new BlockDto(new ReadWidgetDto(read.type(), read.settings()),
                     widget.get().type().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
-                            validated.demographicNo(), program), widget.get().widget().settings())));
+                            validated.demographicNo(), program, visit > 0 ? visit : null), read.settings())));
         }
 
         // The legacy page's gate on every navbar box (LegacyNavbarCommands): a role denied the box's

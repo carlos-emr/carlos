@@ -189,6 +189,19 @@ test('from a chart, a check answered after Discard does not bring the discarded 
   assert.deepEqual(page.layout(), START);
 });
 
+test('a late preview cannot change a replacement chart in the same opener', async () => {
+  const opener = { closed: false, ChartSpace: {} };
+  const page = attach({ template: { sample: 'some', from: 'echart' }, opener });
+  page.change();
+  await page.tick();
+  const applied = [];
+  opener.ChartSpace = { applyLayout: layout => applied.push(layout) };
+  page.requests[0].resolve(OK(JSON.parse(page.sent(0).layout)));
+  await settle();
+  assert.deepEqual(applied, []);
+  assert.deepEqual(page.told, []);
+});
+
 test('from a chart, a checked change goes to that chart with the keys the server issued for its widgets', async () => {
   const opener = { closed: false, ChartSpace: {} };
   const page = attach({ template: { sample: 'some', from: 'echart' }, opener });
@@ -510,6 +523,19 @@ test('from a chart, resetting the clinic default keeps the chart\'s unsaved prev
   assert.equal(page.sent(2).method, 'save');
   assert.equal(page.sent(2).scope, 'provider');
   assert.equal(JSON.parse(page.sent(2).layout).sizes.topRows, 11);
+});
+
+test('Discard waits for the clinic save and restores its effective layout', async () => {
+  const page = chartEditor();
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  page.$('cs-layout-discard').dispatch('click');
+  assert.deepEqual(page.told, []);
+  const effective = { version: 2, right: ['allergies'], sizes: { topRows: 8 } };
+  page.requests[0].resolve(OK(effective));
+  await settle();
+  assert.deepEqual(page.told, [{layout: effective, saved: true}]);
+  assert.deepEqual(page.layout(), effective);
 });
 
 test('from a chart, Discard after a clinic reset goes back to the saved layout the reset answered with', async () => {

@@ -212,6 +212,8 @@
   function itemCount(body) {
     var kids = body.children || [];
     for (var i = 0; i < kids.length; i++) {
+      // A partial result has a wrapping status paragraph above its list. Fit it at natural height.
+      if (kids[i].tagName === 'P') return 0;
       if (kids[i].tagName === 'UL') {
         return kids[i].children.filter ? kids[i].children.filter(shown).length
           : Array.prototype.filter.call(kids[i].children, shown).length;
@@ -324,7 +326,7 @@
     var blocks = cs.blocks || {};
     // Every box and the note search read under this window's chart program (ChartProgramContext).
     if (typeof cs.setChartContext === 'function') {
-      cs.setChartContext(options.chartContext);
+      cs.setChartContext(options.chartContext, options.appointmentNo);
     }
     // The provider's layout document as the server sent it (ChartSpaceLayout), kept so that edits
     // on the page (chartspace-editor.js) change it and save it; layout is it checked against the

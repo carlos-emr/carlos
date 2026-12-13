@@ -130,6 +130,12 @@
     // stores it as the provider's own layout.
     var template = options.template && typeof options.template === 'object' ? options.template : null;
     var forChart = !!(template && template.from === 'echart');
+    var originalChart;
+    try {
+      originalChart = forChart && root.opener && root.opener.ChartSpace;
+    } catch (ignored) {
+      // The originating window has navigated away.
+    }
 
     function el(tag, className, content) {
       var node = doc.createElement(tag);
@@ -227,7 +233,7 @@
     function tellChart(layout, saved, widgetKeys) {
       try {
         var chart = root.opener && !root.opener.closed && root.opener.ChartSpace;
-        if (forChart && chart && typeof chart.applyLayout === 'function') {
+        if (forChart && chart && chart === originalChart && typeof chart.applyLayout === 'function') {
           chart.applyLayout(JSON.stringify(layout), saved, widgetKeys ? JSON.stringify(widgetKeys) : undefined);
           return;
         }
@@ -248,7 +254,7 @@
     function chartShowsSaved() {
       try {
         var chart = root.opener && !root.opener.closed && root.opener.ChartSpace;
-        return !!(chart && typeof chart.chartShowsSaved === 'function' && chart.chartShowsSaved());
+        return !!(chart && chart === originalChart && typeof chart.chartShowsSaved === 'function' && chart.chartShowsSaved());
       } catch (e) {
         return false;
       }
@@ -596,12 +602,18 @@
         }
         say(t.saving);
         var snapshot = JSON.stringify(page.layout());
+        keeping++;
         queue(function () {
-          return post({ method: 'save', scope: 'clinic', layout: snapshot });
+          return post({ method: 'save', scope: 'clinic', layout: snapshot }).then(function (answer) {
+            savedLayout = answer.layout;
+            showSource(answer.source, answer.customised);
+          });
         }, 'clinic').then(function () {
           say(t.clinicSaved);
         }).catch(function () {
           say(t.saveFailed);
+        }).finally(function () {
+          keeping--;
         });
       });
     }

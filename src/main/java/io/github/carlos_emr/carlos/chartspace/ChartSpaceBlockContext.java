@@ -33,9 +33,15 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * @param programId     the chart's program ({@code ChartProgramContext.resolveForPrint}): resolved
  *                      only for a loader whose {@link ChartSpaceBlockLoader#needsProgram()} is true,
  *                      otherwise {@code null}. "0" or {@code null} means no program filter.
+ * @param appointmentNo optional visit number, to be matched to the patient before use
  * @since 2026-11-30
  */
-public record ChartSpaceBlockContext(LoggedInInfo loggedInInfo, int demographicNo, String programId) {
+public record ChartSpaceBlockContext(LoggedInInfo loggedInInfo, int demographicNo, String programId,
+                                     Integer appointmentNo) {
+
+    public ChartSpaceBlockContext(LoggedInInfo loggedInInfo, int demographicNo, String programId) {
+        this(loggedInInfo, demographicNo, programId, null);
+    }
 
     /** A context for a block that does not filter by program. */
     public ChartSpaceBlockContext(LoggedInInfo loggedInInfo, int demographicNo) {
