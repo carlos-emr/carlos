@@ -1031,8 +1031,12 @@ public class OscarAppointmentDaoFindIntegrationTest extends CarlosTestBase {
             entityManager.persist(historical);
             createAndPersist(today, PROVIDER_NO, 152, "D");
             entityManager.flush();
+            entityManager.createNativeQuery("update appointment set program_id = null where appointment_no = :id")
+                    .setParameter("id", ordinary.getId()).executeUpdate();
+            entityManager.clear();
 
             List<Appointment> result = oscarAppointmentDao.searchappointmentday(PROVIDER_NO, today, 0);
+            assertThat(result).extracting(Appointment::getProgramId).containsExactlyInAnyOrder(0, 57);
 
             assertThat(result).extracting(Appointment::getId)
                     .containsExactlyInAnyOrder(ordinary.getId(), historical.getId());

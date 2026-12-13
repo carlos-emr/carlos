@@ -147,6 +147,30 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRespectLegacyDoNotBookBlocksForSingleAndRecurringVisits() {
+        Appointment block = createAndPersistWithTimes(today, PROVIDER_NO, 1, "A", time0900, time1000);
+        block.setName("Do_Not_Book");
+        block.setProgramId(57);
+        entityManager.flush();
+        Appointment visit = createTestAppointment(today, PROVIDER_NO, 2, "A");
+        visit.setStartTime(time0900);
+        visit.setEndTime(time1000);
+        visit.setProgramId(0);
+        assertThat(oscarAppointmentDao.search_appt(today, PROVIDER_NO, time0900, time1000, time0900, time1000,
+                time0900, time1000, 0)).extracting(Appointment::getId).containsExactly(block.getId());
+        assertThat(oscarAppointmentDao.findDoNotBookDates(visit, List.of(today))).hasSize(1);
+    }
+
+    @Test
+    void shouldIgnoreDeletedBookingsButRetainCustomStatuses() {
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "D", time0900, time1000);
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "d", time1100, time1200);
+        entityManager.clear();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time0900, time1000)).isFalse();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time1100, time1200)).isTrue();
+    }
+
+    @Test
     @Tag("read")
     @Tag("query")
     void shouldCountOverlappingBookingsOnly_whenCheckingAvailability() {

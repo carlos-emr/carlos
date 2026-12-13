@@ -178,6 +178,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         // distinguishes C, CS and CV from a custom lowercase c. Missing statuses still block.
         return !entityManager.createQuery("select a.id from Appointment a where a.providerNo = :provider "
                         + "and a.appointmentDate = :day and coalesce(ascii(a.status), 0) <> ascii(:cancelled) "
+                        + "and (a.status is null or length(a.status) <> 1 or ascii(a.status) <> ascii('D')) "
                         + "and (a.endTime < a.startTime or (a.startTime < :end and a.endTime >= :start))", Integer.class)
                 .setParameter("provider", providerNo).setParameter("day", day)
                 .setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED)
@@ -355,17 +356,19 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     @Override
     public List<Date> findDoNotBookDates(Appointment template, List<Date> dates) {
         if (dates.isEmpty()) return java.util.Collections.emptyList();
-        return entityManager.createQuery("SELECT DISTINCT a.appointmentDate FROM Appointment a "
-                        + "WHERE a.providerNo = :provider AND a.programId = :program "
+        boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
+        var query = entityManager.createQuery("SELECT DISTINCT a.appointmentDate FROM Appointment a "
+                        + "WHERE a.providerNo = :provider "
+                        + (byProgram ? "AND a.programId = :program " : "")
                         + "AND a.appointmentDate IN :dates AND LOWER(a.name) = 'do_not_book' "
                         + "AND (a.status IS NULL OR a.status NOT IN ('C', 'D')) "
                         + "AND a.startTime <= :endTime AND a.endTime >= :startTime", Date.class)
                 .setParameter("provider", template.getProviderNo())
-                .setParameter("program", template.getProgramId())
                 .setParameter("dates", dates)
                 .setParameter("startTime", template.getStartTime())
-                .setParameter("endTime", template.getEndTime())
-                .getResultList();
+                .setParameter("endTime", template.getEndTime());
+        if (byProgram) query.setParameter("program", template.getProgramId());
+        return query.getResultList();
     }
 
     @Override
@@ -735,7 +738,9 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                                          Date endTime2, Date startTime3, Date endTime3, Integer programId) {
         String sql = "select a from Appointment a where a.appointmentDate = ?1 and a.providerNo = ?2 and " +
         "a.status <>'C' and a.status<>'D' and ((a.startTime >= ?3 and a.startTime<= ?4) or " +
-        "(a.endTime>= ?5 and a.endTime<= ?6) or (a.startTime <= ?7 and a.endTime>= ?8) ) and a.programId=?9";
+        "(a.endTime>= ?5 and a.endTime<= ?6) or (a.startTime <= ?7 and a.endTime>= ?8) )";
+        boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
+        if (byProgram) sql += " and a.programId=?9";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, date);
         query.setParameter(2, providerNo);
@@ -745,7 +750,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         query.setParameter(6, endTime2);
         query.setParameter(7, startTime3);
         query.setParameter(8, endTime3);
-        query.setParameter(9, programId);
+        if (byProgram) query.setParameter(9, programId);
 
         List<Appointment> rs = query.getResultList();
 
