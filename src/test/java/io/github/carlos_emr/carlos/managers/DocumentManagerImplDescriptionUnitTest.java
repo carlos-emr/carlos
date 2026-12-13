@@ -133,7 +133,7 @@ class DocumentManagerImplDescriptionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepBothImportsAndRejectEmptyContentBeforeCreatingFiles() throws Exception {
+    void shouldKeepBothImportsAndRejectEmptyContent_beforeCreatingFiles() throws Exception {
         try (MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class)) {
             CarlosProperties properties = mock(CarlosProperties.class);
             settings.when(CarlosProperties::getInstance).thenReturn(properties);
@@ -166,5 +166,40 @@ class DocumentManagerImplDescriptionUnitTest extends CarlosUnitTestBase {
                 assertThat(files.count()).isEqualTo(2);
             }
         }
+    }
+
+    @Test
+    void shouldReuseCommittedImport_onlyForAnIdenticalSubmission() throws Exception {
+        var manager = new DocumentManagerImpl();
+        var charts = mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
+        injectDependency(manager, "securityInfoManager", securityInfoManager);
+        injectDependency(manager, "documentDao", documentDao);
+        injectDependency(manager, "demographicDao", charts);
+        when(charts.lockForMerge(101)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.documents", "w", "101")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
+        var link = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
+        link.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", 101, null));
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.OtnEconsultConverter();
+        var submission = new io.github.carlos_emr.carlos.webserv.rest.to.model.OtnEconsult();
+        submission.setDemographicNo(101);
+        submission.setConsultId(12);
+        submission.setFileName("consult.pdf");
+        submission.setContents(new byte[]{1});
+        Document prior = converter.getAsDomainObject(loggedInInfo, submission);
+        prior.setDocumentNo(321);
+        when(documentDao.findByDemographicAndDoctype(101, DocumentDao.DocumentType.ECONSULT))
+                .thenReturn(java.util.List.of(prior));
+        Document retry = converter.getAsDomainObject(loggedInInfo, submission);
+        assertThat(manager.addDocument(loggedInInfo, retry, link)).isSameAs(prior);
+        var ordered = org.mockito.Mockito.inOrder(charts, documentDao);
+        ordered.verify(charts).lockForMerge(101);
+        ordered.verify(documentDao).findByDemographicAndDoctype(101, DocumentDao.DocumentType.ECONSULT);
+        org.mockito.Mockito.verify(documentDao, org.mockito.Mockito.never()).persist(any(Document.class));
+        submission.setContents(new byte[]{2});
+        assertThat(converter.getAsDomainObject(loggedInInfo, submission).getDocxml()).isNotEqualTo(prior.getDocxml());
+        submission.setContents(new byte[]{1});
+        submission.setConsultId(13);
+        assertThat(converter.getAsDomainObject(loggedInInfo, submission).getDocxml()).isNotEqualTo(prior.getDocxml());
     }
 }

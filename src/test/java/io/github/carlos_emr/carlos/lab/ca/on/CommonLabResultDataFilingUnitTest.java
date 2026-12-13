@@ -238,6 +238,10 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void shouldCommitOrRollbackWholeForward_whenLaterVersionFails(boolean fail) {
+        when(patientRoutingDao.findByLabNoAndLabTypeForUpdate(anyInt(), eq("CML"))).thenAnswer(inv ->
+                java.util.List.of(new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(inv.getArgument(0), "CML", 101)));
+        when(security.hasPrivilege(info, "_lab", "w", "101")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(info, 101)).thenReturn(true);
         jdbc.execute("CREATE TABLE forwarded(id INT PRIMARY KEY)");
         var attemptedVersions = new ArrayList<Integer>();
         ArrayList<String[]> selected = new ArrayList<>(); selected.add(new String[]{"42", "CML"});
@@ -274,7 +278,7 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"CML", "MDS", "BCP", "Spire", "HL7", "ALPHA", "TRUENORTH"})
-    void shouldRefuseACommentWhenAnyLockedPatientIsRestricted(String type) {
+    void shouldRefuseAComment_whenAnyLockedPatientIsRestricted(String type) {
         var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(42, type, 101);
         when(patientRoutingDao.findByLabNoAndLabTypeForUpdate(42, type)).thenReturn(java.util.List.of(route));
         when(security.hasPrivilege(info, "_lab", "w", "101")).thenReturn(true);
@@ -283,5 +287,29 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class);
         verify(routingDao).lockRoutingReport(42);
         verify(patientRoutingDao).findByLabNoAndLabTypeForUpdate(42, type);
+    }
+
+    @Test
+    void shouldRefuseComment_withoutAnyStoredPatient() {
+        assertThatThrownBy(() -> CommonLabResultData.commentOnReviewedReport(42, info, 'A', "synthetic", "MDS"))
+                .isInstanceOf(SecurityException.class);
+    }
+
+    @Test
+    void shouldReportNotAccepted_whenOwnershipChangesAfterPreflight() {
+        var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(42, "HL7", 101);
+        when(patientRoutingDao.findByLabNoAndLabTypeForUpdate(42, "HL7")).thenReturn(java.util.List.of(route))
+                .thenReturn(java.util.List.of());
+        when(security.hasPrivilege(info, "_lab", "w", "101")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(info, 101)).thenReturn(true);
+        ArrayList<String[]> selected = new ArrayList<>();
+        selected.add(new String[]{"42", "HL7"});
+        try (var lookup = mockConstruction(CommonLabResultData.class,
+                (bean, context) -> when(bean.getMatchingLabs("42", "HL7")).thenReturn("42"))) {
+            assertThatThrownBy(() -> CommonLabResultData.fileLabs(selected, info))
+                    .isInstanceOfSatisfying(CommonLabResultData.FilingFailure.class,
+                            failure -> assertThat(failure.accepted()).isFalse());
+        }
+        assertThat(routing(42, "HL7")).isEqualTo("N");
     }
 }

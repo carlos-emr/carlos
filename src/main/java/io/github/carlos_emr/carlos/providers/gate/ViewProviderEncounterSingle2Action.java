@@ -18,7 +18,7 @@ package io.github.carlos_emr.carlos.providers.gate;
  *
  * @since 2026-04-13
  */
-public final class ViewProviderEncounterSingle2Action extends BaseProviderEncounterGate {
+public final class ViewProviderEncounterSingle2Action extends BaseProviderEncounterGate2Action {
 
     @Override
     protected String getSecurityObject() {

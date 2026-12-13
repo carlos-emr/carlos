@@ -267,7 +267,7 @@ class ProviderLandingViewGateUnitTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
-    void shouldAuthorizeOnlyTheStoredEncounterPatientBeforeRendering(boolean print) throws Exception {
+    void shouldAuthorizeOnlyTheStoredEncounterPatient_beforeRendering(boolean print) throws Exception {
         var records = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.EncounterDao.class);
         var record = new io.github.carlos_emr.carlos.commn.model.Encounter();
         record.setDemographicNo(101);
@@ -279,7 +279,7 @@ class ProviderLandingViewGateUnitTest {
                     io.github.carlos_emr.carlos.commn.dao.EncounterDao.class)).thenReturn(records);
             spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                     SecurityInfoManager.class)).thenReturn(securityInfoManager);
-            BaseProviderEncounterGate gate = print ? new ViewProviderEncounterPrint2Action()
+            BaseProviderEncounterGate2Action gate = print ? new ViewProviderEncounterPrint2Action()
                     : new ViewProviderEncounterSingle2Action();
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", "101")).thenReturn(true);
             assertThatThrownBy(gate::execute).isInstanceOf(SecurityException.class);

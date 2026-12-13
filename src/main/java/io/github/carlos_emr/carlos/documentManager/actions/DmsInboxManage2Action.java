@@ -36,8 +36,6 @@ import io.github.carlos_emr.carlos.model.security.Secobjectname;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
-import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.PMmodule.utility.UtilDateUtilities;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProviderInboxItem;
@@ -85,7 +83,6 @@ public class DmsInboxManage2Action extends ActionSupport {
     private final transient ProviderInboxRoutingDao providerInboxRoutingDAO;
     private final transient QueueDocumentLinkDao queueDocumentLinkDAO;
     private final transient SecObjectNameDao secObjectNameDao;
-    private final transient SecUserRoleDao secUserRoleDao;
     private final transient QueueDao queueDAO;
 
     /**
@@ -96,7 +93,6 @@ public class DmsInboxManage2Action extends ActionSupport {
                 SpringUtils.getBean(ProviderInboxRoutingDao.class),
                 SpringUtils.getBean(QueueDocumentLinkDao.class),
                 SpringUtils.getBean(SecObjectNameDao.class),
-                SpringUtils.getBean(SecUserRoleDao.class),
                 SpringUtils.getBean(QueueDao.class));
     }
 
@@ -107,20 +103,17 @@ public class DmsInboxManage2Action extends ActionSupport {
      * @param providerInboxRoutingDAO ProviderInboxRoutingDao the injected collaborator
      * @param queueDocumentLinkDAO QueueDocumentLinkDao the injected collaborator
      * @param secObjectNameDao SecObjectNameDao the injected collaborator
-     * @param secUserRoleDao SecUserRoleDao the injected collaborator
      * @param queueDAO QueueDao the injected collaborator
      */
     public DmsInboxManage2Action(SecurityInfoManager securityInfoManager,
             ProviderInboxRoutingDao providerInboxRoutingDAO,
             QueueDocumentLinkDao queueDocumentLinkDAO,
             SecObjectNameDao secObjectNameDao,
-            SecUserRoleDao secUserRoleDao,
             QueueDao queueDAO) {
         this.securityInfoManager = securityInfoManager;
         this.providerInboxRoutingDAO = providerInboxRoutingDAO;
         this.queueDocumentLinkDAO = queueDocumentLinkDAO;
         this.secObjectNameDao = secObjectNameDao;
-        this.secUserRoleDao = secUserRoleDao;
         this.queueDAO = queueDAO;
     }
 
@@ -441,26 +434,6 @@ public class DmsInboxManage2Action extends ActionSupport {
                 MiscUtils.getLogger().error("Failed to audit cross-provider inbox access", e);
             }
         }
-        String roleName = "";
-        List<SecUserRole> roles = secUserRoleDao.getUserRoles(providerNo);
-        for (SecUserRole r : roles) {
-            if (roleName.length() == 0) {
-                roleName = r.getRoleName();
-
-            } else {
-                roleName += "," + r.getRoleName();
-            }
-        }
-        roleName += "," + providerNo;
-
-        List<QueueDocumentLink> qd = queueDocumentLinkDAO.getQueueDocLinks();
-        HashMap<String, String> docQueue = new HashMap<String, String>();
-        for (QueueDocumentLink qdl : qd) {
-            Integer i = qdl.getDocId();
-            Integer n = qdl.getQueueId();
-            docQueue.put(i.toString(), n.toString());
-        }
-
         InboxResultsDao inboxResultsDao = (InboxResultsDao) SpringUtils.getBean(InboxResultsDao.class);
         String patientFirstName = request.getParameter("fname");
         String patientLastName = request.getParameter("lname");
@@ -472,7 +445,12 @@ public class DmsInboxManage2Action extends ActionSupport {
             var documents = inboxResultsDao.readDocumentResults(searchProviderNo, demographicNo, patientFirstName,
                     patientLastName, patientHealthNumber, ackStatus, true, page, pageSize, mixLabsAndDocs,
                     isAbnormal, startDate, endDate, null);
-            labdocs.addAll(documents.items());
+            for (LabResultData document : documents.items()) {
+                String id = document.getSegmentID();
+                if (IncomingDocumentCapacityResponse.positiveId(id) && mayListDocument(loggedInInfo, Integer.parseInt(id))) {
+                    labdocs.add(document);
+                }
+            }
             request.setAttribute("inboxDocumentsIncomplete", documents.omittedRows() != 0);
         }
         if (!"documents".equals(view)) {
@@ -911,6 +889,7 @@ public class DmsInboxManage2Action extends ActionSupport {
                 continue;
             }
             int docid = q.getDocId();
+            if (!mayListDocument(actor, docid)) continue;
             demo = documentDao.getDemoFromDocNo(Integer.toString(docid));
             demoNo = demo == null ? -1 : demo.getDemographicNo();
             if (demoNo > 0 && !securityInfoManager.isAllowedAccessToPatientRecord(actor, demoNo)) {
@@ -1019,5 +998,14 @@ public class DmsInboxManage2Action extends ActionSupport {
         if (firstDate == null || secondDate == null) return false;
         return (firstDate.before(secondDate) ? UtilDateUtilities.getNumMonths(firstDate, secondDate)
                 : UtilDateUtilities.getNumMonths(secondDate, firstDate)) < 4;
+    }
+
+    private boolean mayListDocument(LoggedInInfo actor, int document) {
+        try {
+            IncomingDocumentCapacityResponse.requireStoredDocumentListReadAccess(securityInfoManager, actor, document);
+            return true;
+        } catch (SecurityException denied) {
+            return false;
+        }
     }
 }

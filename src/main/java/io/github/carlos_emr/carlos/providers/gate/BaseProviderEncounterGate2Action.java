@@ -22,7 +22,17 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /** Supplies the exact encounter whose stored patient passed the chart read checks. */
-abstract class BaseProviderEncounterGate extends BaseProviderViewGate2Action {
+abstract class BaseProviderEncounterGate2Action extends BaseProviderViewGate2Action {
+    /**
+     * Checks the stored patient before making this encounter available to the view.
+     *
+     * @param request encounter view request
+     * @param response response receiving invalid or missing encounter errors
+     * @param actor authenticated provider
+     * @return null to render the authorized encounter or NONE after an error
+     * @throws IOException if the error response cannot be sent
+     * @throws SecurityException if the chart is restricted
+     */
     @Override
     protected final String checkRequest(HttpServletRequest request, HttpServletResponse response, LoggedInInfo actor)
             throws IOException {

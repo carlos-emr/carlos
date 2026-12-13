@@ -427,7 +427,7 @@ class HealthTrackerUpdate2ActionUnitTest {
     }
 
     @Test
-    void shouldUseTheApplicationSecurityServiceForTheDefaultSubmissionService() {
+    void shouldUseTheApplicationSecurityService_forTheDefaultSubmissionService() {
         try (var spring = mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
             spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))
                     .thenReturn(securityInfoManager);

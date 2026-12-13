@@ -110,6 +110,9 @@ public class DocumentManagerImpl implements DocumentManager {
     private DocumentDao documentDao;
 
     @Autowired
+    private io.github.carlos_emr.carlos.commn.dao.DemographicDao demographicDao;
+
+    @Autowired
     private CtlDocumentDao ctlDocumentDao;
 
     @Autowired
@@ -594,9 +597,15 @@ public class DocumentManagerImpl implements DocumentManager {
     /**
      * Imports a new patient document into a unique file and rolls it back with its database rows.
      * No existing document is selected or replaced by its supplied filename.
+     *
+     * @param loggedInInfo authenticated importer
+     * @param document new document and its binary content
+     * @param ctlDocument link to the authorized patient
+     * @return the persisted document
+     * @throws Exception if authorization, file creation or persistence fails
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Document addDocument(LoggedInInfo loggedInInfo, Document document, CtlDocument ctlDocument) throws Exception {
         if (document == null || document.getId() != null && document.getId() > 0
                 || ctlDocument == null || ctlDocument.getId() == null
@@ -606,6 +615,18 @@ public class DocumentManagerImpl implements DocumentManager {
         Integer patient = ctlDocument.getId().getModuleId();
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
                 loggedInInfo, securityInfoManager, "_newCasemgmt.documents", "w", patient);
+        // Serialize exact retries with the first import for this chart, including on a second node.
+        // A changed attachment or a different consultation has a different import digest.
+        if (DocumentDao.DocumentType.ECONSULT.getName().equals(document.getDoctype())
+                && document.getDocxml() != null && document.getDocxml().startsWith("<otn-import sha256=")) {
+            if (!demographicDao.lockForMerge(patient)) throw new IllegalArgumentException("Missing eConsult patient");
+            for (Document prior : documentDao.findByDemographicAndDoctype(patient, DocumentDao.DocumentType.ECONSULT)) {
+                if (document.getDocxml().equals(prior.getDocxml())
+                        && loggedInInfo.getLoggedInProviderNo().equals(prior.getDoccreator())) {
+                    return prior;
+                }
+            }
+        }
         File file = writeNewDocument(document, document.getBase64Binary());
         document.setDocfilename(file.getName());
         if (document.getNumberofpages() == null) {

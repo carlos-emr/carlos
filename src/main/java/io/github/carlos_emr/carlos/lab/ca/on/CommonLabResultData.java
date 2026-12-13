@@ -1167,8 +1167,14 @@ public class CommonLabResultData {
     private static void fileLabChain(List<Integer> versions, String provider, String type, LoggedInInfo actor) {
         var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
         transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        int[] completion = {-1};
         try {
             transaction.executeWithoutResult(status -> {
+                completion[0] = org.springframework.transaction.support.TransactionSynchronization.STATUS_UNKNOWN;
+                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                        new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override public void afterCompletion(int result) { completion[0] = result; }
+                        });
                 versions.forEach(providerLabRoutingDao::lockRoutingReport);
                 if (actor != null) versions.forEach(id -> requireReportWrite(actor, id, type, null));
                 for (Integer version : versions) {
@@ -1179,7 +1185,8 @@ public class CommonLabResultData {
             });
         } catch (RuntimeException failure) {
             // A failed commit may have an unknown outcome. The caller must not silently retry it.
-            throw new FilingFailure(failure, true);
+            throw new FilingFailure(failure, completion[0] != -1
+                    && completion[0] != org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
         }
     }
 
@@ -1214,18 +1221,31 @@ public class CommonLabResultData {
                 || owners.stream().anyMatch(owner -> !expectedPatient.equals(owner.getDemographicNo())))) {
             throw new LabAssignmentReviewService.Changed();
         }
+        if (owners.isEmpty() || owners.stream().anyMatch(owner ->
+                owner.getDemographicNo() == null || owner.getDemographicNo() <= 0)) {
+            throw new SecurityException("A filed report is required");
+        }
         for (PatientLabRouting owner : owners) {
             Integer chart = owner.getDemographicNo();
-            if (chart != null && chart > 0) {
-                if (!securityInfoManager.hasPrivilege(actor, "_lab", SecurityInfoManager.WRITE, chart.toString())) {
-                    throw new SecurityException("missing required sec object (_lab)");
-                }
-                LabPatientAccess.requirePatient(securityInfoManager, actor, chart);
+            if (!securityInfoManager.hasPrivilege(actor, "_lab", SecurityInfoManager.WRITE, chart.toString())) {
+                throw new SecurityException("missing required sec object (_lab)");
             }
+            LabPatientAccess.requirePatient(securityInfoManager, actor, chart);
         }
     }
 
     /** Store a comment only after rechecking the current report and its patient assignment. */
+    /**
+     * Writes a comment after rechecking stored ownership under the report lock.
+     *
+     * @param id report identifier
+     * @param actor authenticated reviewer
+     * @param status review status
+     * @param comment review text
+     * @param type report type
+     * @return whether the status change was confirmed
+     * @throws SecurityException if any stored patient is inaccessible
+     */
     public static boolean commentOnReviewedReport(int id, LoggedInInfo actor, char status, String comment, String type) {
         var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
         transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);

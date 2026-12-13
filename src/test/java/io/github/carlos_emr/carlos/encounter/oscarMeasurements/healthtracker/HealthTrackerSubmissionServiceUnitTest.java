@@ -276,7 +276,7 @@ class HealthTrackerSubmissionServiceUnitTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"_eChart", "_casemgmt.notes", "patient", "read-only"})
-    void shouldKeepTheMeasurementWithoutSigningARestrictedNote(String boundary) {
+    void shouldKeepTheMeasurement_withoutSigningARestrictedNote(String boundary) {
         givenParsed(entry("Weightkg", "82.5", true));
         when(persister.persist(any(), anyInt(), anyString(), anyInt())).thenReturn(new EntryOutcome(true, List.of()));
         switch (boundary) {
@@ -286,6 +286,7 @@ class HealthTrackerSubmissionServiceUnitTest {
             default -> when(security.hasPrivilege(actor, boundary, "w", "111")).thenReturn(false);
         }
         var result = submit();
+        assertThat(result.persistedCount()).isEqualTo(1);
         assertThat(result.noteText()).isEmpty();
         verify(caseManagementManager, never()).saveNoteSimple(any(CaseManagementNote.class));
     }

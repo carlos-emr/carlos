@@ -264,4 +264,19 @@ class InboxManagerImplUnitTest {
                     .findByObjectNames(List.of("_queue.6"));
         }
     }
+
+    @Test
+    void shouldPageVisibleRows_whenTheFirstDocumentIsRestricted() {
+        var rows = java.util.stream.IntStream.range(1, 6).mapToObj(id -> {
+            var row = org.mockito.Mockito.mock(LabResultData.class);
+            when(row.getSegmentID()).thenReturn(String.valueOf(id));
+            return row;
+        }).toList();
+        java.util.function.IntFunction<InboxDocumentResults> fetch = index ->
+                new InboxDocumentResults(rows.subList(index * 2, Math.min(5, index * 2 + 2)), 0);
+        assertThat(InboxManagerImpl.visibleDocuments(0, 2, fetch, row -> row != rows.getFirst()).items())
+                .containsExactly(rows.get(1), rows.get(2));
+        assertThat(InboxManagerImpl.visibleDocuments(1, 2, fetch, row -> row != rows.getFirst()).items())
+                .containsExactly(rows.get(3), rows.get(4));
+    }
 }

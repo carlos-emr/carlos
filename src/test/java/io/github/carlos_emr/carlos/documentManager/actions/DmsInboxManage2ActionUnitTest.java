@@ -666,7 +666,10 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
     void shouldUseAuthenticatedQueuePrivileges_whenSearchingAnotherProvidersInbox() throws Exception {
         var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class, mock(DocumentDao.class));
+        when(documents.find(10)).thenReturn(new Document());
+        when(documents.find(12)).thenReturn(new Document());
+        when(documents.find(13)).thenReturn(new Document());
+        when(patients.findDocByDemographic(13)).thenReturn(List.of(new PatientLabRouting(13, "DOC", 17)));
         registerMock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class, mock(CtlDocumentDao.class));
         registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class,
                 mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
@@ -680,8 +683,11 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         var allowedQueueLink = new QueueDocumentLink();
         allowedQueueLink.setDocId(12);
         allowedQueueLink.setQueueId(8);
+        var restrictedLink = new QueueDocumentLink();
+        restrictedLink.setDocId(13);
+        restrictedLink.setQueueId(io.github.carlos_emr.carlos.commn.model.Queue.DEFAULT_QUEUE_ID);
         when(queueDocumentLinkDao.getActiveQueueDocLink())
-                .thenReturn(List.of(defaultQueueLink, deniedQueueLink, allowedQueueLink));
+                .thenReturn(List.of(defaultQueueLink, deniedQueueLink, allowedQueueLink, restrictedLink));
         when(queueDao.getHashMapOfQueues()).thenReturn(new java.util.HashMap<>());
 
         request.getSession().setAttribute("userrole", "doctor");
@@ -693,6 +699,9 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
 
         request.setParameter("searchProviderNo", "777777");
+        when(securityInfoManager.hasPrivilege(login, "_edoc", "r", (String) null)).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(login, 17)).thenReturn(true);
+        when(securityInfoManager.hasPrivilegeReadOnly(login, "_edoc", "r", "17")).thenReturn(false);
         when(securityInfoManager.hasPrivilege(login, "_queue.8", "r", (String) null)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(login, "_queue.7", "r", (String) null)).thenReturn(false);
         DmsInboxManage2Action action = new DmsInboxManage2Action();
