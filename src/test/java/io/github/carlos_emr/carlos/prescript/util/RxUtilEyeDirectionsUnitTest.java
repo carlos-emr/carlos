@@ -240,6 +240,7 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop in each eye BID x 7 days then 1 drop in the operated eye daily x 7 days",
             "Instill 1 drop in each eye BID x 7 days. Do not use in OD",
             "Instill 1 drop in each eye BID,QID for 7 days",
+            "Instill 1 drop in each eye twice daily for 7 days (check pressure and instill 1 extra drop if high)",
             "Instill 1 drop in each eye twice every 2 weeks for 6 weeks",
             "Instill 1 drop in each eye 2 to 3 times daily for 7 days",
             "Instill 1 drop in both eyes 2× or 3× daily for 7 days",

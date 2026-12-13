@@ -198,23 +198,52 @@
                         document.getElementById('save' + id).style.display = 'none';
                         document.getElementById('working' + id).style.display = '';
 
+                        function restoreSaveButton() {
+                            document.getElementById('working' + id).style.display = 'none';
+                            document.getElementById('save' + id).style.display = '';
+                        }
+
                         var ran_number = Math.round(Math.random() * 1000000);
-                        var params = "&codeId=" + document.getElementById('id' + id).value + "&id=" + id + "&val=" + document.getElementById('ival' + id).value + "&billService=" + document.getElementById('ibillservice' + id).value + "&termDate=" + document.getElementById('itermdate' + id).value + "&rand=" + ran_number;
+                        var params = {
+                            codeId: document.getElementById('id' + id).value,
+                            id: id,
+                            val: document.getElementById('ival' + id).value,
+                            billService: document.getElementById('ibillservice' + id).value,
+                            termDate: document.getElementById('itermdate' + id).value,
+                            rand: ran_number
+                        };
                         CarlosAjax.request(url, {
-                            method: 'post', parameters: params, onSuccess: function (transport) {
-                                var data = JSON.parse(transport.responseText);
-                                var id = data.id;
-                                document.getElementById('val' + id).textContent = data.value;
-                                document.getElementById('billservice' + id).textContent = shownDate(data.billingserviceDate);
-                                document.getElementById('termdate' + id).textContent = shownDate(data.terminationDate);
-                                document.getElementById('val' + id).style.display = '';
-                                document.getElementById('ival' + id).style.display = 'none';
-                                document.getElementById('billservice' + id).style.display = '';
-                                document.getElementById('ibillservice' + id).style.display = 'none';
-                                document.getElementById('termdate' + id).style.display = '';
-                                document.getElementById('itermdate' + id).style.display = 'none';
-                                document.getElementById('edit' + id).style.display = '';
-                                document.getElementById('working' + id).style.display = 'none';
+                            method: 'post', parameters: params,
+                            onSuccess: function (transport) {
+                                var data;
+                                try {
+                                    data = JSON.parse(transport.responseText);
+                                } catch (e) {
+                                    restoreSaveButton();
+                                    alert('Unable to save billing code. Please verify the values and try again.');
+                                    return;
+                                }
+                                if (!data || data.id == null) {
+                                    restoreSaveButton();
+                                    alert('Unable to save billing code. Please verify the values and try again.');
+                                    return;
+                                }
+                                var rowId = data.id;
+                                document.getElementById('val' + rowId).textContent = data.value;
+                                document.getElementById('billservice' + rowId).textContent = shownDate(data.billingserviceDate);
+                                document.getElementById('termdate' + rowId).textContent = shownDate(data.terminationDate);
+                                document.getElementById('val' + rowId).style.display = '';
+                                document.getElementById('ival' + rowId).style.display = 'none';
+                                document.getElementById('billservice' + rowId).style.display = '';
+                                document.getElementById('ibillservice' + rowId).style.display = 'none';
+                                document.getElementById('termdate' + rowId).style.display = '';
+                                document.getElementById('itermdate' + rowId).style.display = 'none';
+                                document.getElementById('edit' + rowId).style.display = '';
+                                document.getElementById('working' + rowId).style.display = 'none';
+                            },
+                            onFailure: function () {
+                                restoreSaveButton();
+                                alert('Unable to save billing code. Please verify the values and try again.');
                             }
                         });
 

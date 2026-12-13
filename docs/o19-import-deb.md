@@ -464,13 +464,15 @@ Findings that can proceed with the clinic's sign-off name an explicit
 | `no-pre-backup` | no pre-import snapshot, or the backup unit failed |
 | `unverified-bundle` | open a bundle whose SHA-256 was never conveyed |
 | `carry-credentials` | live OAuth secrets and signing keys are copied verbatim |
+| `locked-notes` | notes OSCAR 19 locked with a password are copied unchanged (including their locked flag and old plain-text password) and become readable by everyone who can read the chart because CARLOS has no note lock |
 | `content-transfer` | the restored staging schema does not match the content digests the clinic took before the dump |
 | `no-content-digests` | the transfer's content could not be fully verified (usually: no content digests were shipped) |
 | `content-migration` | a preserved copy, or a copied row's twin, holds the right number of rows but not the same values |
 
-The standalone assessment can evaluate only eight of them (`archived-forms`,
+The standalone assessment can evaluate only nine of them (`archived-forms`,
 `unknown-as-archive`, `olis-gone`, `dropped-columns`, `carry-credentials`,
-`charset-repair`, `keep-unrepairable-text`, `appointment-status-codes`). On the CARLOS host,
+`charset-repair`, `keep-unrepairable-text`, `appointment-status-codes`,
+`locked-notes`). On the CARLOS host,
 `--dry-run` also checks staged document references against the source tar.
 
 Phases (state under `/var/lib/carlos-emr/o19-import/`): stock-deploy gate
@@ -675,7 +677,8 @@ sudo carlos-ctl o19-preflight \
 
 (or `--dump` plus `--properties` instead of a bundle). It accepts only the
 blocker classes it can evaluate — `archived-forms`, `unknown-as-archive`,
-`olis-gone`, `dropped-columns`, `carry-credentials`, `charset-repair` —
+`olis-gone`, `dropped-columns`, `carry-credentials`, `charset-repair`,
+`keep-unrepairable-text`, `appointment-status-codes`, `locked-notes` —
 plus
 `unverified-bundle` for its own bundle intake; the phase sign-offs belong to
 phases it never runs, and nothing it is passed is recorded.
@@ -1242,6 +1245,14 @@ the additive billing audit migration does not permit a partial-copy bypass.
 - *the dump carries live credentials* — `ServiceClient` / `oscarKeys` /
   `publicKeys` rows; acknowledge with `--accept carry-credentials` (the
   preflight lists it as B9) and verify the integrations before go-live.
+- *N locked casemgmt note(s)* — OSCAR 19 hid these notes behind a plain-text
+  note password, and CARLOS has no note lock, so after cutover anyone who can
+  read the chart can read them (each note, its locked flag and its old password
+  are copied unchanged, and nothing is encrypted or lost). Agree this with the
+  clinic before passing `--accept locked-notes` (preflight blocker B4); changing
+  the backup set or properties with `--restage` clears previous sign-offs, so
+  review any locked notes in the replacement before passing
+  `--accept locked-notes` again.
 - *non-numeric value(s) in a column CARLOS stores as a number* — the copy
   would store 0 for them under the import's `sql_mode=''`; curate a
   `value_exprs` entry or fix the values in the source.

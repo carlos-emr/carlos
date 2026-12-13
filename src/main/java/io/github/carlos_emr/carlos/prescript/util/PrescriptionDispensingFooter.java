@@ -523,7 +523,8 @@ public final class PrescriptionDispensingFooter {
 
     /** Checks the quantity and repeats before a new prescription or renewal is issued. */
     public static void requireConsistentDispensing(String text, String quantity, String unit, Integer repeats) {
-        if (conflictingFooter(text, quantity, unit, Objects.toString(repeats, null), DispensingCheck.BEFORE_ISSUE) != null) {
+        if (RxUtil.conflictingDispenseCount(text, quantity, unit)
+                || conflictingFooter(text, quantity, unit, Objects.toString(repeats, null), DispensingCheck.BEFORE_ISSUE) != null) {
             throw new ConflictingInstructionsException();
         }
     }

@@ -552,6 +552,37 @@ function bannerPage() {
   return { doc, elements };
 }
 
+test('Edit replaces chart, phone and roster together on selection and clears them on unlink or paste', () => {
+  const { doc, elements } = bannerPage();
+  const markup = fs.readFileSync(path.join(JSP_DIR, 'editappointment.jsp'), 'utf8');
+  assert.match(markup, /includeChartNo: 'true'/);
+  for (const id of ['chart_no', 'appointmentPatientPhone', 'appointmentPatientRoster']) {
+    assert.ok(markup.includes('id="' + id + '"'));
+    elements[id] = new FakeElement();
+  }
+  const details = () => [elements.chart_no.value, elements.appointmentPatientPhone.textContent,
+    elements.appointmentPatientRoster.textContent];
+  const link = PatientLink.attach(doc);
+  const first = {...SMITH, chartNo: 'A-111', phone: '555-0101', rosterStatus: 'RO'};
+  const second = {...JONES, chartNo: 'B-222', phone: '555-0202', rosterStatus: 'NR'};
+  link.commit(first);
+  link.highlight(second);
+  assert.deepEqual(details(), ['A-111', '555-0101', 'RO'], 'a highlight alone preserves the current patient');
+  elements.keyword.fire('blur');
+  assert.deepEqual(details(), ['B-222', '555-0202', 'NR']);
+  link.commit(SMITH);
+  assert.deepEqual(details(), ['', '', ''], 'missing values never carry across patients');
+  link.commit(first);
+  elements.demographic_no.value = JONES.value;
+  elements.keyword.value = JONES.formattedName;
+  link.rebase();
+  assert.deepEqual(details(), ['', '', '']);
+  link.commit(second);
+  type(elements.keyword, 'No linked chart');
+  elements.keyword.fire('blur');
+  assert.deepEqual(details(), ['', '', '']);
+});
+
 test('attach() links the shared page fields and shows the alert and status banners', () => {
   const { doc, elements } = bannerPage();
   const link = PatientLink.attach(doc);
