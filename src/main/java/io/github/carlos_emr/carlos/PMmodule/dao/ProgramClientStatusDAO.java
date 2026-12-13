@@ -48,5 +48,12 @@ public interface ProgramClientStatusDAO {
 
     public List<Admission> getAllClientsInStatus(Integer programId, Integer statusId);
 
+    /**
+     * Returns whether any admission (current or discharged) in the given program references the client status.
+     *
+     * @param programId Integer program identifier; returns {@code false} when {@code null} or non-positive
+     * @param statusId Integer client status identifier; returns {@code false} when {@code null} or non-positive
+     * @return boolean {@code true} if at least one admission references the status
+     */
     public boolean hasAnyAdmissionsInStatus(Integer programId, Integer statusId);
 }

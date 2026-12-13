@@ -2,7 +2,7 @@
  "format": 5,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-9+72e5f131",
+ "SCHEMA_MAP_VERSION": "o19map-9+54297ca4",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "TABLES": {
@@ -24133,12 +24133,6 @@
    "genericidx",
    "uniqueyn"
   ],
-  "appointment": [
-   "demographic_no"
-  ],
-  "appointmentArchive": [
-   "demographic_no"
-  ],
   "appointmentType": [
    "duration"
   ],
@@ -24214,9 +24208,6 @@
   "client_image": [
    "demographic_no"
   ],
-  "client_referral": [
-   "temporary_admission_flag"
-  ],
   "clinic_location": [
    "clinic_no"
   ],
@@ -24240,12 +24231,6 @@
   "default_role_access": [
    "access_id",
    "role_id"
-  ],
-  "demographicExt": [
-   "hidden"
-  ],
-  "demographicExtArchive": [
-   "hidden"
   ],
   "demographicPharmacy": [
    "demographic_no",
@@ -25531,12 +25516,6 @@
    "is_enabled",
    "program_id"
   ],
-  "program_functional_user": [
-   "user_type_id"
-  ],
-  "program_queue": [
-   "temporary_admission_flag"
-  ],
   "providerLabRouting": [
    "lab_no"
   ],
@@ -25553,7 +25532,6 @@
    "raheader_no"
   ],
   "relationships": [
-   "deleted",
    "demographic_no",
    "relation_demographic_no"
   ],
@@ -26011,7 +25989,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-9+f7fce13e",
+   "SCHEMA_MAP_VERSION": "o19map-9+4216c34a",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -59619,12 +59597,6 @@
      "genericidx",
      "uniqueyn"
     ],
-    "appointment": [
-     "demographic_no"
-    ],
-    "appointmentArchive": [
-     "demographic_no"
-    ],
     "appointmentType": [
      "duration"
     ],
@@ -59706,9 +59678,6 @@
     "client_image": [
      "demographic_no"
     ],
-    "client_referral": [
-     "temporary_admission_flag"
-    ],
     "clinic_location": [
      "clinic_no"
     ],
@@ -59739,12 +59708,6 @@
     "default_role_access": [
      "access_id",
      "role_id"
-    ],
-    "demographicExt": [
-     "hidden"
-    ],
-    "demographicExtArchive": [
-     "hidden"
     ],
     "demographicPharmacy": [
      "demographic_no",
@@ -61047,12 +61010,6 @@
      "is_enabled",
      "program_id"
     ],
-    "program_functional_user": [
-     "user_type_id"
-    ],
-    "program_queue": [
-     "temporary_admission_flag"
-    ],
     "providerLabRouting": [
      "lab_no"
     ],
@@ -61069,7 +61026,6 @@
      "raheader_no"
     ],
     "relationships": [
-     "deleted",
      "demographic_no",
      "relation_demographic_no"
     ],
@@ -61139,8 +61095,7 @@
     "wcb": [
      "ID",
      "billing_no",
-     "demographic_no",
-     "provider_no"
+     "demographic_no"
     ]
    },
    "PRISTINE_TOLERATED_TABLES": [

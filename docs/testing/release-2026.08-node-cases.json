@@ -479,7 +479,7 @@
     "scripts/patient-letters-cleanup.test.js": "9bb142fc7db0d415ff29af4c7e7261a4326d814467b5a50cf4760e0c04b6d738",
     "scripts/patient-list-appointment-fixture.test.js": "386ec1f6c9c6c53d9a4902492f7583ab2679e2118bfac3d64dd1356fcb21b4b0",
     "scripts/patient-messenger-popup-readiness.test.js": "f09594a82dcafa4d63bb7a46d1535a37066943ed910a2cb2af161f501480ab4d",
-    "scripts/patient-search-modes.test.js": "f51a8c1685bc8365e85f09d051389b444606d157666610433e73b716f767dc59",
+    "scripts/patient-search-modes.test.js": "4de78cb43b5689cd2f5a8f0c25cfc013260375552e7a4631f2f8ffc909cc3ffa",
     "scripts/patient-swipe-card-cleanup.test.js": "16ba49552f92f8099e78a4c5a729ccd78766b9d8170d780f9a859ce902d847fe",
     "scripts/pdf-graph.test.js": "3da5722b6be9e19de5442539ebe76f2006f245bf36aa36e6c3ecb11dbe43a3ea",
     "scripts/pdf-preflight.test.js": "0f1fb4570cedaf993a22e82a599d3f50a391878be33621acd440451135902746",

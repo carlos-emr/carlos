@@ -213,5 +213,8 @@ class HibernateEntityDriftRegressionUnitTest {
 
         wcb.setProviderNo("00047");
         assertThat(wcb.getProviderNo()).isEqualTo("00047");
+
+        wcb.setProviderNo(null);
+        assertThat(wcb.getProviderNo()).isEmpty();
     }
 }

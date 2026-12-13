@@ -285,15 +285,24 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
         return query.getResultList();
     }
 
+    private static String escapeLike(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<Object[]> findMdsRoutings(Integer demoNo, String testName, String labType) {
-        String sql = "SELECT x, m, p FROM MdsOBX x, MdsMSH m, PatientLabRouting p WHERE p.labType = ?1 AND p.demographicNo = ?2 AND x.observationIdentifier like ?3 AND x.id = m.id AND m.id = p.labNo ORDER BY m.dateTime";
+        String sql = "SELECT x, m, p FROM MdsOBX x, MdsMSH m, PatientLabRouting p WHERE p.labType = ?1 AND p.demographicNo = ?2 AND (x.observationIdentifier like ?3 escape '!' OR x.observationIdentifier like ?4 escape '!') AND x.id = m.id AND m.id = p.labNo ORDER BY m.dateTime";
 
+        String escapedTestName = escapeLike(testName);
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, labType);
         query.setParameter(2, demoNo);
-        query.setParameter(3, "%^" + testName + "%");
+        query.setParameter(3, "%^" + escapedTestName);
+        query.setParameter(4, "%^" + escapedTestName + "^%");
         return query.getResultList();
     }
 

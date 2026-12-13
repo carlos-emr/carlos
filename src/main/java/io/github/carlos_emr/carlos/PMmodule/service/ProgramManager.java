@@ -159,6 +159,13 @@ public interface ProgramManager {
 
     List<Admission> getAllClientsInTeam(Integer programId, Integer teamId);
 
+    /**
+     * Returns whether any admission (current or discharged) in the given program references the team.
+     *
+     * @param programId Integer program identifier; returns {@code false} when {@code null} or non-positive
+     * @param teamId Integer team identifier; returns {@code false} when {@code null} or non-positive
+     * @return boolean {@code true} if at least one admission references the team
+     */
     boolean hasAnyAdmissionsInTeam(Integer programId, Integer teamId);
 
     List<Program> search(Program criteria);
@@ -199,6 +206,13 @@ public interface ProgramManager {
 
     List<Admission> getAllClientsInStatus(Integer programId, Integer statusId);
 
+    /**
+     * Returns whether any admission (current or discharged) in the given program references the client status.
+     *
+     * @param programId Integer program identifier; returns {@code false} when {@code null} or non-positive
+     * @param statusId Integer client status identifier; returns {@code false} when {@code null} or non-positive
+     * @return boolean {@code true} if at least one admission references the status
+     */
     boolean hasAnyAdmissionsInStatus(Integer programId, Integer statusId);
 
     ProgramClientStatus getProgramClientStatus(String statusId);

@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -54,6 +56,9 @@ public class PatientLabRoutingDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private PatientLabRoutingDao patientLabRoutingDao;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
 
     private static final int DEMO_1 = 50001;
     private static final int DEMO_2 = 50002;
@@ -161,11 +166,44 @@ public class PatientLabRoutingDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("query")
-        @DisplayName("should bind labType, demographicNo, and testName in correct order for findMdsRoutings (#6912 BUG-D03-02)")
+        @DisplayName("should bind labType, demographicNo, and exact caret-delimited testName for findMdsRoutings (#6912 BUG-D03-02)")
         void shouldBindParametersInOrder_whenExecutingFindMdsRoutings() {
-            // Prior to the fix, ?1/?2/?3 were scrambled so Hibernate rejected Integer/String parameter types.
+            int matchSeg = 88101;
+            int fastingSeg = 88102;
+            int otherDemoSeg = 88103;
+            createRouting(DEMO_1, matchSeg, "MDS");
+            createRouting(DEMO_1, fastingSeg, "MDS");
+            createRouting(DEMO_2, otherDemoSeg, "MDS");
+
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsMSH (segmentID, dateTime, messageConID, demographic_no) VALUES (?1, CURRENT_TIMESTAMP, 'ACC1-1', ?2)")
+                    .setParameter(1, matchSeg).setParameter(2, DEMO_1).executeUpdate();
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsOBX (segmentID, obxID, observationIden, observationValue, associatedOBR) VALUES (?1, 1, '123^GLUCOSE^LN', '5.4', 1)")
+                    .setParameter(1, matchSeg).executeUpdate();
+
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsMSH (segmentID, dateTime, messageConID, demographic_no) VALUES (?1, CURRENT_TIMESTAMP, 'ACC2-1', ?2)")
+                    .setParameter(1, fastingSeg).setParameter(2, DEMO_1).executeUpdate();
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsOBX (segmentID, obxID, observationIden, observationValue, associatedOBR) VALUES (?1, 2, '123^GLUCOSE FASTING^LN', '4.9', 1)")
+                    .setParameter(1, fastingSeg).executeUpdate();
+
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsMSH (segmentID, dateTime, messageConID, demographic_no) VALUES (?1, CURRENT_TIMESTAMP, 'ACC3-1', ?2)")
+                    .setParameter(1, otherDemoSeg).setParameter(2, DEMO_2).executeUpdate();
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsOBX (segmentID, obxID, observationIden, observationValue, associatedOBR) VALUES (?1, 3, '123^GLUCOSE^LN', '6.1', 1)")
+                    .setParameter(1, otherDemoSeg).executeUpdate();
+            entityManager.flush();
+
             List<Object[]> results = patientLabRoutingDao.findMdsRoutings(DEMO_1, "GLUCOSE", "MDS");
-            assertThat(results).isEmpty();
+            assertThat(results).hasSize(1);
+            assertThat(((io.github.carlos_emr.carlos.commn.model.MdsOBX) results.get(0)[0]).getId()).isEqualTo(matchSeg);
+            assertThat(((io.github.carlos_emr.carlos.commn.model.MdsMSH) results.get(0)[1]).getId()).isEqualTo(matchSeg);
+            assertThat(((PatientLabRouting) results.get(0)[2]).getDemographicNo()).isEqualTo(DEMO_1);
+
+            assertThat(patientLabRoutingDao.findMdsRoutings(DEMO_1, "NONEXISTENT", "MDS")).isEmpty();
         }
     }
 }

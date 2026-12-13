@@ -186,7 +186,7 @@ public class BillingreferralEdit2Action extends ActionSupport {
                 Integer.valueOf(name);
                 String normalizedReferral = name.startsWith("+") ? name.substring(1) : name;
                 return directoryPage(normalizedReferral, null, null, null, null, true, "searchByName");
-            } catch (NumberFormatException notReferralNumber) {
+            } catch (NumberFormatException _) {
                 // Preserve the legacy fallback: nonnumeric or overflowing input is a name.
             }
         }

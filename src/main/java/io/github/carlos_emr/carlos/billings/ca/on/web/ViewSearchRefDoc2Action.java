@@ -106,8 +106,8 @@ public class ViewSearchRefDoc2Action extends ActionSupport {
         boolean searchSubmitted = submit != null
                 && (submit.equals("Search") || submit.equals("Next Page") || submit.equals("Last Page"));
         if (searchSubmitted) {
-            String searchMode = request.getParameter("search_mode") == null
-                    ? "search_name" : request.getParameter("search_mode");
+            String rawSearchMode = request.getParameter("search_mode");
+            String searchMode = rawSearchMode == null ? "search_name" : rawSearchMode;
 
             if ("search_name".equals(searchMode)) {
                 String[] temp = keyword == null ? new String[]{""} : keyword.split("\\,\\p{Space}*", 2);

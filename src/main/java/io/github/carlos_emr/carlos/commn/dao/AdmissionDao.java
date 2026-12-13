@@ -84,6 +84,13 @@ public interface AdmissionDao extends AbstractDao<Admission> {
 
     public List<Admission> getAdmissionsInTeam(Integer programId, Integer teamId);
 
+    /**
+     * Returns whether any admission (current or discharged) in the given program references the team.
+     *
+     * @param programId Integer program identifier; returns {@code false} when {@code null} or non-positive
+     * @param teamId Integer team identifier; returns {@code false} when {@code null} or non-positive
+     * @return boolean {@code true} if at least one admission references the team
+     */
     public boolean hasAnyAdmissionsInTeam(Integer programId, Integer teamId);
 
     public Admission getTemporaryAdmission(Integer demographicNo);

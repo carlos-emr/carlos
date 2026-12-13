@@ -1565,10 +1565,19 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
 
             createAndPersistProvider("00047", "Zero", "Padded");
             createAndPersistProvider("DR02", "Alpha", "Num");
+            createAndPersistProvider("47", "Unpadded", "Control");
+            Appointment apptPadded = createAndPersist(today, "00047", 101, "A");
+            Appointment apptAlpha = createAndPersist(today, "DR02", 102, "A");
+            Appointment apptControl = createAndPersist(today, "47", 103, "A");
+            entityManager.flush();
+
             // Execute with alphanumeric and zero-padded String provider IDs and null date bounds
             List<Object[]> results = oscarAppointmentDao.listAppointmentsByPeriodProvider(
                     null, null, List.of("00047", "DR02"));
-            assertThat(results).isNotNull();
+            assertThat(results)
+                    .extracting(row -> ((Number) row[0]).intValue())
+                    .containsExactlyInAnyOrder(apptPadded.getId(), apptAlpha.getId())
+                    .doesNotContain(apptControl.getId());
         }
     }
 }

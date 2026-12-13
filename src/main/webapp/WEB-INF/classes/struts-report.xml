@@ -237,12 +237,14 @@
         </action>
         <action name="oscarReport/ViewOscarReportCatchment" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action" method="ontarioOnly">
             <result name="success">/WEB-INF/jsp/oscarReport/oscarReportCatchment.jsp</result>
+            <allowed-methods>ontarioOnly</allowed-methods>
         </action>
         <action name="oscarReport/ViewOscarReportDxReg" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
             <result name="success">/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp</result>
         </action>
         <action name="oscarReport/ViewOscarReportVisitControl" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action" method="ontarioOnly">
             <result name="success">/WEB-INF/jsp/oscarReport/oscarReportVisitControl.jsp</result>
+            <allowed-methods>ontarioOnly</allowed-methods>
         </action>
         <action name="oscarReport/ViewPatientlist" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
             <result name="success">/WEB-INF/jsp/oscarReport/patientlist.jsp</result>

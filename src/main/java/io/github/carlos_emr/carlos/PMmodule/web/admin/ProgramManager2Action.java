@@ -647,16 +647,20 @@ public class ProgramManager2Action extends ActionSupport {
         Program program = this.getProgram();
         ProgramTeam team = this.getTeam();
 
-        if (programManager.getAllProvidersInTeam(program.getId(), team.getId()).size() > 0
-                || programManager.getAllClientsInTeam(program.getId(), team.getId()).size() > 0
+        if (!programManager.getAllProvidersInTeam(program.getId(), team.getId()).isEmpty()
+                || !programManager.getAllClientsInTeam(program.getId(), team.getId()).isEmpty()
                 || programManager.hasAnyAdmissionsInTeam(program.getId(), team.getId())) {
             addActionMessage(getText("program.team.not_empty", program.getName()));
             this.setEditAttributes(request, String.valueOf(program.getId()));
             return edit();
         }
 
-        programManager.deleteProgramTeam(String.valueOf(team.getId()));
-        addActionMessage(getText("program.saved", program.getName()));
+        try {
+            programManager.deleteProgramTeam(String.valueOf(team.getId()));
+            addActionMessage(getText("program.saved", program.getName()));
+        } catch (org.springframework.dao.DataIntegrityViolationException _) {
+            addActionMessage(getText("program.team.not_empty", program.getName()));
+        }
 
         this.setEditAttributes(request, String.valueOf(program.getId()));
         this.setFunction(new ProgramFunctionalUser());
@@ -1397,7 +1401,7 @@ public class ProgramManager2Action extends ActionSupport {
         Program program = this.getProgram();
         ProgramClientStatus status = this.getClient_status();
 
-        if (programManager.getAllClientsInStatus(program.getId(), status.getId()).size() > 0
+        if (!programManager.getAllClientsInStatus(program.getId(), status.getId()).isEmpty()
                 || programManager.hasAnyAdmissionsInStatus(program.getId(), status.getId())) {
             addActionMessage(getText("program.status.not_empty", program.getName()));
 
@@ -1405,8 +1409,12 @@ public class ProgramManager2Action extends ActionSupport {
             return edit();
         }
 
-        programManager.deleteProgramClientStatus(String.valueOf(status.getId()));
-        addActionMessage(getText("program.saved", program.getName()));
+        try {
+            programManager.deleteProgramClientStatus(String.valueOf(status.getId()));
+            addActionMessage(getText("program.saved", program.getName()));
+        } catch (org.springframework.dao.DataIntegrityViolationException _) {
+            addActionMessage(getText("program.status.not_empty", program.getName()));
+        }
 
         this.setEditAttributes(request, String.valueOf(program.getId()));
         this.setFunction(new ProgramFunctionalUser());

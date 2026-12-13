@@ -130,46 +130,49 @@
         String eformGroupName = CarlosProperties.getInstance().getProperty("lab_req_eform_group", "");
 
         if (!StringUtils.isEmpty(eformGroupName)) {
+            boolean demoParamSupplied = demographicNo != null;
             Integer parsedDemoNo = null;
-            if (demographicNo != null && !demographicNo.trim().isEmpty()) {
+            if (demoParamSupplied && !demographicNo.trim().isEmpty()) {
                 try {
                     parsedDemoNo = Integer.valueOf(demographicNo.trim());
                 } catch (NumberFormatException ignored) {
                     parsedDemoNo = null;
                 }
             }
-            for (EFormGroup eformGroupItem : eformGroupDao.getByGroupName(eformGroupName)) {
-                int formId = eformGroupItem.getFormId();
-                if (formId > 0) {
-                    EForm eform = eformDao.find(formId);
-                    String eformDisplay = eform != null ? eform.getFormName() : String.valueOf(formId);
+            if (!demoParamSupplied || parsedDemoNo != null) {
+                for (EFormGroup eformGroupItem : eformGroupDao.getByGroupName(eformGroupName)) {
+                    int formId = eformGroupItem.getFormId();
+                    if (formId > 0) {
+                        EForm eform = eformDao.find(formId);
+                        String eformDisplay = eform != null ? eform.getFormName() : String.valueOf(formId);
 
-                    if (parsedDemoNo != null) {
-                        for (EFormData eformData : eformDataDao.findByDemographicIdAndFormId(parsedDemoNo, formId)) {
-                            req_id.add("eform:" + formId + ":" + eformData.getId());
-                            Demographic d = demographicDao.getDemographicById(eformData.getDemographicId());
-                            patientName.add(d != null ? d.getFormattedName() : "");
-                            formCreated.add(UtilDateUtilities.DateToString(eformData.getFormDate(), "yyyy-MM-dd"));
-                            formDisplayName.add(eformDisplay);
-                            formName.add(String.valueOf(formId));
-                            formType.add(2);
-                        }
-                    } else {
-                        for (Integer fdid : eformDataDao.findAllFdidByFormId(formId)) {
-                            EFormData eformData = eformDataDao.find(fdid);
-                            if (eformData == null) {
-                                continue;
+                        if (parsedDemoNo != null) {
+                            for (EFormData eformData : eformDataDao.findByDemographicIdAndFormId(parsedDemoNo, formId)) {
+                                req_id.add("eform:" + formId + ":" + eformData.getId());
+                                Demographic d = demographicDao.getDemographicById(eformData.getDemographicId());
+                                patientName.add(d != null ? d.getFormattedName() : "");
+                                formCreated.add(UtilDateUtilities.DateToString(eformData.getFormDate(), "yyyy-MM-dd"));
+                                formDisplayName.add(eformDisplay);
+                                formName.add(String.valueOf(formId));
+                                formType.add(2);
                             }
-                            req_id.add("eform:" + formId + ":" + eformData.getId());
-                            Demographic d = demographicDao.getDemographicById(eformData.getDemographicId());
-                            patientName.add(d != null ? d.getFormattedName() : "");
-                            formCreated.add(UtilDateUtilities.DateToString(eformData.getFormDate(), "yyyy-MM-dd"));
-                            formDisplayName.add(eformDisplay);
-                            formName.add(String.valueOf(formId));
-                            formType.add(2);
+                        } else {
+                            for (Integer fdid : eformDataDao.findAllFdidByFormId(formId)) {
+                                EFormData eformData = eformDataDao.find(fdid);
+                                if (eformData == null) {
+                                    continue;
+                                }
+                                req_id.add("eform:" + formId + ":" + eformData.getId());
+                                Demographic d = demographicDao.getDemographicById(eformData.getDemographicId());
+                                patientName.add(d != null ? d.getFormattedName() : "");
+                                formCreated.add(UtilDateUtilities.DateToString(eformData.getFormDate(), "yyyy-MM-dd"));
+                                formDisplayName.add(eformDisplay);
+                                formName.add(String.valueOf(formId));
+                                formType.add(2);
+                            }
                         }
-                    }
 
+                    }
                 }
             }
         }

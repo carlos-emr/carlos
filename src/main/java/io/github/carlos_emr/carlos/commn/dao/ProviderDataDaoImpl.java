@@ -35,6 +35,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Order;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
@@ -234,24 +240,23 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
 
     @Override
     public List<ProviderData> findByProviderNo(String providerNo, String status, int limit, int offset, String orderBy) {
-        String sqlCommand = "From ProviderData p where p.id like ?1";
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<ProviderData> cq = cb.createQuery(ProviderData.class);
+        Root<ProviderData> provider = cq.from(ProviderData.class);
 
-        if (status != null)
-            sqlCommand += " and p.status = ?2 ";
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.like(provider.get("id"), providerNo + "%"));
+        if (status != null) {
+            predicates.add(cb.equal(provider.get("status"), status));
+        }
 
-        sqlCommand += resolveProviderOrderByClause(orderBy, "p.id");
+        cq.where(predicates.toArray(new Predicate[0]));
+        cq.orderBy(resolveProviderOrders(cb, provider, orderBy, true));
 
-        Query query = entityManager.createQuery(sqlCommand);
+        TypedQuery<ProviderData> query = entityManager.createQuery(cq);
         query.setFirstResult(offset);
         query.setMaxResults(limit);
-        query.setParameter(1, providerNo + "%");
-        if (status != null)
-            query.setParameter(2, status);
-
-        @SuppressWarnings("unchecked")
-        List<ProviderData> results = query.getResultList();
-
-        return results;
+        return query.getResultList();
     }
 
     @Override
@@ -261,44 +266,41 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
 
     @Override
     public List<ProviderData> findByProviderName(String searchStr, String status, int limit, int offset, String orderBy) {
-        String queryString = "From ProviderData p where p.lastName like :lastName ";
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<ProviderData> cq = cb.createQuery(ProviderData.class);
+        Root<ProviderData> provider = cq.from(ProviderData.class);
 
         String[] name = searchStr.split(",", 2);
-        boolean hasFirstName = name.length == 2 && !name[1].trim().isEmpty();
-        if (hasFirstName)
-            queryString += " and p.firstName like :firstName ";
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.like(provider.get("lastName"), name[0].trim() + "%"));
+        if (name.length == 2 && !name[1].trim().isEmpty()) {
+            predicates.add(cb.like(provider.get("firstName"), name[1].trim() + "%"));
+        }
+        if (status != null) {
+            predicates.add(cb.equal(provider.get("status"), status));
+        }
 
-        if (status != null)
-            queryString += " and p.status = :status ";
+        cq.where(predicates.toArray(new Predicate[0]));
+        cq.orderBy(resolveProviderOrders(cb, provider, orderBy, false));
 
-        queryString += resolveProviderOrderByClause(orderBy, "p.lastName, p.firstName, p.id");
-
-        Query query = entityManager.createQuery(queryString);
+        TypedQuery<ProviderData> query = entityManager.createQuery(cq);
         query.setFirstResult(offset);
         query.setMaxResults(limit);
-
-        query.setParameter("lastName", name[0].trim() + "%");
-        if (hasFirstName)
-            query.setParameter("firstName", name[1].trim() + "%");
-        if (status != null)
-            query.setParameter("status", status);
-
-        @SuppressWarnings("unchecked")
-        List<ProviderData> results = query.getResultList();
-        return results;
+        return query.getResultList();
     }
 
-    private static String resolveProviderOrderByClause(String orderBy, String defaultOrder) {
+    private static List<Order> resolveProviderOrders(
+            CriteriaBuilder cb, Root<ProviderData> provider, String orderBy, boolean defaultById) {
         if ("last_name".equals(orderBy)) {
-            return " order by p.lastName, p.firstName, p.id";
+            return List.of(cb.asc(provider.get("lastName")), cb.asc(provider.get("firstName")), cb.asc(provider.get("id")));
         }
         if ("first_name".equals(orderBy)) {
-            return " order by p.firstName, p.lastName, p.id";
+            return List.of(cb.asc(provider.get("firstName")), cb.asc(provider.get("lastName")), cb.asc(provider.get("id")));
         }
-        if ("provider_no".equals(orderBy)) {
-            return " order by p.id";
+        if ("provider_no".equals(orderBy) || defaultById) {
+            return List.of(cb.asc(provider.get("id")));
         }
-        return " order by " + defaultOrder;
+        return List.of(cb.asc(provider.get("lastName")), cb.asc(provider.get("firstName")), cb.asc(provider.get("id")));
     }
 
     @Override

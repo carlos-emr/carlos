@@ -251,7 +251,7 @@ public class Wcb extends AbstractModel<Integer> {
     }
 
     public void setProviderNo(String providerNo) {
-        this.providerNo = providerNo;
+        this.providerNo = providerNo == null ? "" : providerNo;
     }
 
     public Date getFormCreated() {

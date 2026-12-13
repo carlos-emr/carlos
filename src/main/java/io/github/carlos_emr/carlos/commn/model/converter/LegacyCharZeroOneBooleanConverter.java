@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.commn.model.converter;
 
+import com.google.common.base.Ascii;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 
@@ -29,7 +30,7 @@ public class LegacyCharZeroOneBooleanConverter implements AttributeConverter<Boo
      * Converts a legacy {@code char(1)} database column value to a {@link Boolean}.
      *
      * @param dbData String the database column value (may be {@code null})
-     * @return Boolean {@code Boolean.TRUE} when {@code "1"} (or {@code "true"} ignoring case),
+     * @return Boolean {@code Boolean.TRUE} when {@code "1"} (or {@code "true"} ignoring ASCII case),
      *         {@code Boolean.FALSE} otherwise
      */
     @Override
@@ -38,6 +39,6 @@ public class LegacyCharZeroOneBooleanConverter implements AttributeConverter<Boo
             return Boolean.FALSE;
         }
         String trimmed = dbData.trim();
-        return "1".equals(trimmed) || "true".equalsIgnoreCase(trimmed);
+        return "1".equals(trimmed) || Ascii.equalsIgnoreCase("true", trimmed);
     }
 }

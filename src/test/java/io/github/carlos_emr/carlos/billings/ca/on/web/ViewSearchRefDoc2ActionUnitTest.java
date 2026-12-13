@@ -71,6 +71,26 @@ class ViewSearchRefDoc2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should return empty results without calling findAll when DAO returns null for zero matches")
+    void shouldReturnEmptyListWithoutFindAllFallback_whenDaoReturnsNull() {
+        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+        ProfessionalSpecialistDao specialistDao = mock(ProfessionalSpecialistDao.class);
+        when(specialistDao.findByLastName("NoSuchSpecialist")).thenReturn(null);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("submit", "Search");
+        request.setParameter("search_mode", "search_name");
+        request.setParameter("keyword", "NoSuchSpecialist");
+
+        ViewSearchRefDoc2Action action = new ViewSearchRefDoc2Action(securityInfoManager, specialistDao);
+        SearchRefDocViewModel model = action.assembleViewModel(request);
+
+        assertThat(model.getSpecialists()).isEmpty();
+        verify(specialistDao).findByLastName("NoSuchSpecialist");
+        verify(specialistDao, never()).findAll();
+    }
+
+    @Test
     @DisplayName("should preserve commas in first name portion when splitting specialist search keyword")
     void shouldPreserveCommasInFirstName_whenSplittingKeyword() {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);

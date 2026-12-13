@@ -2108,7 +2108,25 @@ public class ProviderDaoIntegrationTest extends CarlosTestBase {
         @DisplayName("getActiveProviders(programId) should query Secuserrole cleanly and guard null programId (#6912 BUG-D02-SEC-1)")
         void shouldQuerySecuserroleCleanly_whenGettingActiveProvidersByProgram() {
             assertThat(providerDao.getActiveProviders((Integer) null)).isEmpty();
-            assertThat(providerDao.getActiveProviders(10001)).isNotNull();
+
+            entityManager.createNativeQuery(
+                    "INSERT INTO lst_orgcd (code, description, activeyn, codeCsv) VALUES ('P10001', 'Prog1', '1', 'S00001,P10001,')")
+                    .executeUpdate();
+            entityManager.createNativeQuery(
+                    "INSERT INTO lst_orgcd (code, description, activeyn, codeCsv) VALUES ('P10002', 'Prog2', '1', 'S00001,P10002,')")
+                    .executeUpdate();
+            entityManager.createNativeQuery(
+                    "INSERT INTO secUserRole (provider_no, role_name, orgcd, activeyn, lastUpdateDate) VALUES ('T001', 'doctor', 'P10001', 1, CURRENT_TIMESTAMP)")
+                    .executeUpdate();
+            entityManager.createNativeQuery(
+                    "INSERT INTO secUserRole (provider_no, role_name, orgcd, activeyn, lastUpdateDate) VALUES ('T002', 'doctor', 'P10002', 1, CURRENT_TIMESTAMP)")
+                    .executeUpdate();
+            entityManager.flush();
+
+            assertThat(providerDao.getActiveProviders(10001))
+                    .extracting(io.github.carlos_emr.carlos.model.security.SecProvider::getProviderNo)
+                    .contains("T001")
+                    .doesNotContain("T002");
         }
     }
 }
