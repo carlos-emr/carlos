@@ -2089,7 +2089,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"yes,disabled,true,programLocation", "no,enabled,false,provider"})
+    @org.junit.jupiter.params.provider.CsvSource({"yes,disabled,true,programLocation", "no,enabled,false,none"})
     void shouldUseProgramLocationOnlyWhenEnabledAndPmmIsNotPreferred(
             String caisi, String pmm, String location, String result) throws Exception {
         String originalCaisi = CarlosProperties.getInstance().getProperty("caisi");
@@ -2109,6 +2109,9 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 Login2Action action = newAction(null, null, null);
                 submitMfaCode(action, "123456");
                 assertThat(action.execute()).isEqualTo(result);
+                if ("none".equals(result)) {
+                    assertThat(response.getRedirectedUrl()).isNotBlank();
+                }
                 verify(serviceRequestTokenDao, never()).merge(any());
             }
         } finally {
