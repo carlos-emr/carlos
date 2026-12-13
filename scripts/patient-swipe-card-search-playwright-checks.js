@@ -34,7 +34,7 @@ function luhnHin() {
 
 // HCMagneticStripe offsets: HIN 8-18, LAST/FIRST 19-45, expiry YYMM 46-50, sex 53,
 // birth date 54-62, version 62-64, issue YYMMDD 69-75; 78 or 79 characters in all.
-function track({ hin, last, first, sex, dob, version, expiry, issued }) {
+function track(hin, { last, first, sex, dob, version, expiry, issued }) {
   const name = `${last}/${first}`.padEnd(26, ' ');
   h.assert(name.length === 26, 'The synthetic card name does not fit the stripe');
   const stripe = `%b610054${hin}^${name}^${expiry}000${sex}${dob}${version}00000${issued}000?`;
@@ -107,9 +107,9 @@ async function workflow(s) {
     WHERE demographic_no=${patient} AND last_name=${h.sqlString(marker)}`);
   h.assert(sql.value(`SELECT GROUP_CONCAT(demographic_no) FROM demographic WHERE hin=${h.sqlString(hin)}`) === patient,
     'The synthetic HIN was not given to the owned patient alone');
-  const card = { hin, last: marker, first: 'WO', sex: '2', dob: '19820402', version: 'AB', expiry: '3012', issued: '250115' };
-  const stripe = track(card);
-  const malformed = track({ ...card, hin: `${hin.slice(0, 5)}X${hin.slice(6)}` });
+  const card = { last: marker, first: 'WO', sex: '2', dob: '19820402', version: 'AB', expiry: '3012', issued: '250115' };
+  const stripe = track(hin, card);
+  const malformed = track(`${hin.slice(0, 5)}X${hin.slice(6)}`, card);
 
   const search = await s.popup(s.schedule, s.schedule.locator('#search a').first(), 'swipe-search');
   const keyword = search.locator('form[name="titlesearch"] input[name="keyword"]');
