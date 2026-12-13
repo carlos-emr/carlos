@@ -12,6 +12,7 @@
  * every other field as it was; each writes one appointmentArchive row holding the status before; the
  * popup closes and the day sheet reloads, greys the cell (class Cancelled) and drops the appointment
  * from the provider's count. Dismissing the billed confirmation sends nothing and leaves the popup open.
+ * On Ontario, an invoice and payment linked to the billed No Show must survive both decisions unchanged.
  * Fixtures: the throwaway login (lib/gap-provider-fixture.js, a number owning no appointment rows), the
  * owned FAKE- patient and four appointments for today seeded by SQL. Cleanup deletes the appointment
  * and archive rows by the throwaway's number, then the throwaway, and asserts they are gone.
@@ -24,6 +25,42 @@ const { createUnbookedThrowaway, registerAppointmentCleanup } = require('./lib/g
 // Every column the full-update branch rewrites from the form, which the buttoncancel branch must leave alone.
 const KEPT = ['appointment_date', 'start_time', 'end_time', 'name', 'demographic_no', 'reason', 'notes', 'location', 'resources',
   'type', 'style', 'billing', 'remarks', 'urgency'];
+
+// A billed flag alone cannot show whether marking No Show also touched a payment.
+// Ontario and BC have different invoice schemas. Keep the status and archive assertions on both.
+function checkOntarioInvoice(s, appointment, date, provider) {
+  const { sql, patient, marker } = s;
+  if (sql.value("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='billing_on_cheader1'") === '0') {
+    h.assert(sql.value("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='billingmaster'") === '1',
+      'No supported provincial billing schema was found');
+    return () => {};
+  }
+  const owned = 'demographic_no=? AND appointment_no=? AND comment1=?';
+  const keys = [patient, appointment, marker];
+  const headers = () => sql.rows(`SELECT * FROM billing_on_cheader1 WHERE ${owned} ORDER BY id`, keys);
+  h.assert(headers().length === 0, 'Invoice marker is already in use');
+  s.cleanup(() => {
+    const ids = sql.rows(`SELECT id FROM billing_on_cheader1 WHERE ${owned}`, keys);
+    for (const [id] of ids) {
+      sql.execute('DELETE FROM billing_on_payment WHERE billing_no=? AND creator=?', [id, provider]);
+      h.assert(sql.value('SELECT COUNT(*) FROM billing_on_payment WHERE billing_no=?', [id]) === '0',
+        'A payment remains on the owned invoice');
+      sql.execute(`DELETE FROM billing_on_cheader1 WHERE id=? AND ${owned}`, [id, ...keys]);
+    }
+    h.assert(headers().length === 0, 'The owned invoice remains');
+  });
+  const id = sql.insertId(`INSERT INTO billing_on_cheader1
+    (header_id,transc_id,rec_id,pay_program,demographic_no,appointment_no,comment1,provider_no,billing_date,total,paid,status,creator)
+    VALUES (0,'HE','H','PAT',?,?,?,?,?,40.00,15.00,'P',?)`, [...keys, provider, date, provider]);
+  sql.execute(`INSERT INTO billing_on_payment
+    (billing_no,pay_date,creator,total_payment,total_discount,total_refund,total_credit)
+    VALUES (?,NOW(),?,15.00,0,0,0)`, [id, provider]);
+  const payments = () => sql.rows('SELECT * FROM billing_on_payment WHERE billing_no=? ORDER BY payment_id', [id]);
+  const snapshot = () => JSON.stringify([headers(), payments()]);
+  h.assert(headers().length === 1 && payments().length === 1, 'Failed to seed a linked invoice and payment');
+  const before = snapshot();
+  return () => h.assert(snapshot() === before, 'A booking action modified the invoice or payment');
+}
 
 async function workflow(s) {
   const { sql, config, recorder, marker, patient } = s;
@@ -47,6 +84,7 @@ async function workflow(s) {
       SELECT LAST_INSERT_ID()`);
     h.assert(/^[1-9]\d*$/.test(seeded[label]), `The ${label} appointment was not seeded`);
   }
+  const assertInvoiceUnchanged = checkOntarioInvoice(s, seeded.billedNoShow, dateKey, fixture.providerNo);
   const kept = id => JSON.stringify(sql.rows(`SELECT ${KEPT.join(',')} FROM appointment WHERE appointment_no=${id}`));
   const before = Object.fromEntries(Object.entries(seeded).map(([label, id]) => [label, kept(id)]));
 
@@ -137,10 +175,12 @@ async function workflow(s) {
       h.assert(await actionField.inputValue() === previousAction, 'Dismissing the confirmation changed the pending action');
       h.assert(sql.value(`SELECT status FROM appointment WHERE appointment_no=${id}`) === 'B' && archived(id) === '',
         'Dismissing the confirmation changed the billed appointment');
+      assertInvoiceUnchanged();
 
       await pressAndAwaitClose(edit, edit.locator(buttonId), dialogs[0].text);
       await expectValue(sql, `SELECT status FROM appointment WHERE appointment_no=${id}`, status, `Accepting did not set status ${status}`);
       h.assert(kept(id) === before[label], 'Updating the billed appointment changed more than the status');
+      assertInvoiceUnchanged();
       h.assert(archived(id) === 'B', `The archive holds "${archived(id)}", not the billed booking (B)`);
       await link(id).waitFor({ state: 'attached' });
       h.assert(/\bCancelled\b/.test(await cell(id).getAttribute('class')) && await count() === remaining,
