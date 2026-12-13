@@ -246,8 +246,8 @@ public class RxUtil {
             + "(?:\\h++[0-9.]++[-–][0-9.]++)?" + EXPLICIT_FREQUENCY.pattern() + ")");
     private static final Set<String> CONDITION_WORDS = Set.of("if", "when", "unless");
     private static final Pattern MEASUREMENT_CONDITION = Pattern.compile(
-            "(?i)\\b(?:(?:if|when|unless)\\h++" + MEASUREMENT + "|" + MEASUREMENT
-            + "\\h*+(?:[<>=≤≥]|above\\b|below\\b|high\\b|low\\b))");
+            "(?i)\\b(?:(?:if|when|unless)\\h++(?:" + MEASUREMENT + "|(?:high|low)(?:er)?\\b)|" + MEASUREMENT
+            + "\\h*+(?:[<>=≤≥]|above\\b|below\\b|over\\b|under\\b|high\\b|low\\b))");
     private static final Pattern MEASUREMENT_INTERVAL = Pattern.compile(
             "(?i)(\\b" + MEASUREMENT + "\\h++in\\h++[0-9]++\\h++(?:hours?|days?|weeks?))\\h++then(?="
             + EXPLICIT_FREQUENCY.pattern() + ")");
@@ -280,7 +280,8 @@ public class RxUtil {
             "(?i)\\bdispensed?\\h++(?:" + WRITTEN_FREQUENCY.pattern() + "|weekly|monthly|daily|" + DISPENSE_COUNT + ")"
             + "(?=\\h++for\\h++[0-9])");
     private static final Pattern WRITTEN_DISPENSE_COUNT = Pattern.compile(
-            "(?i)\\bdispensed?\\h++" + DISPENSE_COUNT + "(?=\\h++for\\h++[0-9]|\\h*+(?:[).;\\r\\n]|$))");
+            "(?i)\\bdispensed?\\h++" + DISPENSE_COUNT + "(?=\\h++for\\h++[0-9]|\\h*+(?:[).;\\r\\n]|$"
+            + "|,\\h*+(?:no|[0-9]++)\\h++(?:repeats?|refills?)\\b))");
     private static final String CLARIFY_DISPENSING = "Check the written dispensing quantity against the dose and course duration.";
     // In "dispense 30 tabs PO TID" the count precedes the administration route and schedule.
     private static final String INLINE_SUPPLY = "\\h++[0-9]++\\h++[a-z]++\\h++(?:po|sl|by\\h++mouth|orally)\\b";
@@ -1418,7 +1419,9 @@ public class RxUtil {
         Matcher condition = MEASUREMENT_CONDITION.matcher(dosing);
         int afterDose = condition.find() && hasSchedule(dosing.substring(0, condition.start()))
                 ? condition.end() : dosing.length();
-        if (ADDITIONAL_DOSE.matcher(instructions).region(afterDose, instructions.length()).find()) {
+        if ((afterDose < dosing.length() && hasSchedule(dosing.substring(afterDose)))
+                || hasConditionalRate(instructions, dosing.length(), instructions.length())
+                || ADDITIONAL_DOSE.matcher(instructions).region(afterDose, instructions.length()).find()) {
             return new DirectionSchedule("", null, eyeContext ? CLARIFY_FREQUENCY : null);
         }
         Matcher days = DAYS_PER_WEEK.matcher(dosing);
@@ -1538,6 +1541,13 @@ public class RxUtil {
         return EXPLICIT_FREQUENCY.matcher(text).find() || OD_ABBREVIATION.matcher(text).find();
     }
 
+    // "BP >160, BID" can change the dose even though it contains no new tablet count.
+    // "Check BP twice daily if high" only gives the schedule for the check.
+    private static boolean hasConditionalRate(String text, int start, int end) {
+        Matcher condition = MEASUREMENT_CONDITION.matcher(text).region(start, end);
+        return condition.find() && hasSchedule(text.substring(condition.end(), end).replace(')', ' '));
+    }
+
     // Only remove a closed note. A qualifier such as "(sitting)" can occur inside it.
     private static String withoutMonitoringAsides(String text) {
         Matcher opening = MONITORING_ASIDE_START.matcher(text);
@@ -1564,6 +1574,8 @@ public class RxUtil {
                 } else {
                     result.append(text, opening.start(), end);
                 }
+            } else if (hasConditionalRate(text, opening.start(), end - 1)) {
+                result.append(text, opening.start(), end);
             }
             start = end;
         }
