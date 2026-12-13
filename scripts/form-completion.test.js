@@ -169,6 +169,7 @@ test('the completion JSP encodes each request attribute once in JavaScript conte
   for (const name of ['demographicNo', 'diagnosisVT']) {
     assert.equal(jsp.split(`\u0024{carlos:forJavaScript(requestScope.${name})}`).length - 1, 1);
   }
+  assert.match(jsp, /document\.addEventListener\("DOMContentLoaded", function \(\) \{\s*completeEncounterForm\(window,/);
   assert.match(jsp, /\/form\/form-completion\.js/);
   assert.doesNotMatch(jsp, /write2Parent|self\.open\.window|onunload|request\.getAttribute\("diagnosisVT"\)/);
 });
