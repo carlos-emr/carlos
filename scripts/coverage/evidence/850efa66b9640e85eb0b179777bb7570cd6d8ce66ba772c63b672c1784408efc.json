@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2182a9a1122d638cd9e94b28ca9db23f270812a2",
+  "comparisonSha256": "058cf508deead459dd554ac8a14c002fd8a1bf28b8dd18e2bd1c718bd9c6f33d",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "e7526192f0e577df5d3202da231f9cb752fa94f9",
+  "baselineSourceTree": "2182a9a1122d638cd9e94b28ca9db23f270812a2",
+  "baselineReportSha256": "18d651e0a9191b23fc8a9b8a8d1a7fbffd0cab5aa26f82de79e14c4df7a4bc4b",
+  "baselineLane": "CARLOS #7217 focused Surefire and JaCoCo run for Mobile*Test and JspOutputEncodingPolicyUnitTest on OpenJDK 25 after SonarCloud fixes in MobileDao and MobileClinicalService. Does not qualify the full release union.",
+  "baselineTestCounts": {
+    "tests": 52,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "a642114ddb9c247ebbf84e16bb110cb46970c9e99abf1630a00e2fefdfa22ecc",
+  "baselineTestReportsHashFormat": "SHA-256 of lexically sorted Surefire XML report sha256sum lines, basename only, LF terminated.",
+  "baselineTestRunCommit": "e7526192f0e577df5d3202da231f9cb752fa94f9",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileClinicalService.java": {
+      "lines": 70.55555555555556,
+      "instructions": 65.0767987065481,
+      "branches": 46.06060606060606,
+      "sourceBlob": "a505be97562b562d4d859e4b5d21875c63c79bcf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileDao.java": {
+      "lines": 100.0,
+      "instructions": 98.77250409165303,
+      "branches": 86.53846153846153,
+      "sourceBlob": "d95e6420a010d42a7c0adb029097bb0559f92ce5"
+    }
+  }
+}
