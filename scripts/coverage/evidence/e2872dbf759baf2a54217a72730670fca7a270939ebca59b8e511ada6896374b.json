@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "acbe2ecfc3c768d10528a4ae7dfd7d999ad936e2",
+  "comparisonSha256": "add16a0ffe6de51d963a249642b0d92482d642ddf2c0eac69a9ae975694e8824",
+  "baselineCommit": "1f53b7d50a0b7e93305b4ae81f177a925247027b",
+  "baselineSourceTree": "acbe2ecfc3c768d10528a4ae7dfd7d999ad936e2",
+  "baselineReportSha256": "8e29f8ff20e7c4b4ff03313caa78db5510a0f39381d1a51c1c7f01bf3b43c86e",
+  "baselineLane": "PR #7224 focused JDK 25 patient creation, updates, conversion, access rules and OAuth endpoint tests. Maven 3.9.11, JaCoCo 0.8.16. Reviewed changes cover POST with assigned and missing patient numbers, retired admissions, both Postman create examples and summary phone formatting. The importer retains higher prior floors.",
+  "baselineTestCounts": {
+    "tests": 676,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "21a4d24746411e8214d3866c1254da42a949d70c8b971898aef79f98239de46a",
+  "baselineTestReportsHashFormat": "SHA-256 of sha256sum lines sorted by Surefire TEST-*.xml filename, each ending with LF",
+  "baselineTestSelection": "DemographicServiceEndpointTest,DemographicServiceUnitTest,DemographicIdentifierPreservationTransactionIntegrationTest,DemographicConvertedFieldLimitsUnitTest,DemographicManagerImplTransactionIntegrationTest,DemographicManagerUnitTest,DemographicConverter*Test,Demographic*Phone*Test,RestPatientPhones*Test,RestPrivilegeGuardContractUnitTest,OAuthInterceptorScopeEnforcementUnitTest,OAuthScopesUnitTest,RestTransferObjectDateShapeContractUnitTest,RestJaxbContextUnitTest,DemographicDaoIntegrationTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 100,
+      "sourceBlob": "2a508e4ee748454a9176832f85c461a95991bead"
+    }
+  }
+}
