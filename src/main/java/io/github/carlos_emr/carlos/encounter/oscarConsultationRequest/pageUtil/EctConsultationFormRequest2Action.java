@@ -522,10 +522,8 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
     }
 
     /** Take the same patient lock as eForm revisions before locking the consultation or any attachments. */
-    private static void lockConsultationPatient(int patient) {
-        if (SpringUtils.getBean(DemographicDao.class).findForUpdate(patient) == null) {
-            throw new IllegalArgumentException("Missing consultation patient");
-        }
+    private static boolean lockConsultationPatient(int patient) {
+        return SpringUtils.getBean(DemographicDao.class).findForUpdate(patient) != null;
     }
 
     /** Saves the consultation, extras and all attachment families in the caller's patient-locked transaction. */
@@ -780,7 +778,9 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 var transaction = new org.springframework.transaction.support.TransactionTemplate(
                         SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
                 int consultationRequestId = transaction.execute(status -> {
-                    lockConsultationPatient(demographicId);
+                    if (!lockConsultationPatient(demographicId)) {
+                        throw new IllegalArgumentException("Missing consultation patient");
+                    }
                     return saveConsultationWithAttachments(loggedInInfo, consult, true);
                 });
                 requestId = String.valueOf(consultationRequestId);
@@ -833,7 +833,9 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
             transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
             try {
                 boolean saved = Boolean.TRUE.equals(transaction.execute(status -> {
-                    lockConsultationPatient(demographicId);
+                    if (!lockConsultationPatient(demographicId)) {
+                        throw new IllegalArgumentException("Missing consultation patient");
+                    }
                     ConsultationRequest current = consultationRequestDao.lockForEdit(consultationRequestId);
                     if (current == null || !Objects.equals(current.getDemographicId(), demographicId)) {
                         throw new SecurityException(CONSULTATION_REQUEST_UNAVAILABLE);
@@ -1152,6 +1154,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                     SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
             transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
             Optional<SignaturePreview> result = transaction.execute(status -> {
+                if (!lockConsultationPatient(demographicId)) return Optional.empty();
                 var requests = SpringUtils.getBean(ConsultationRequestDao.class);
                 ConsultationRequest current = requests.lockForEdit(consultationRequestId);
                 if (current == null || !demographicId.equals(current.getDemographicId())) {

@@ -45,7 +45,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneFix;
 import io.github.carlos_emr.carlos.phone.PhoneNumberParser;
+import io.github.carlos_emr.carlos.phone.PhoneReadContext;
+import io.github.carlos_emr.carlos.phone.PhoneReading;
+import io.github.carlos_emr.carlos.phone.PhoneRoute;
 import io.github.carlos_emr.carlos.utils.Utility;
 import org.apache.commons.lang3.StringUtils;
 import jakarta.persistence.EntityManager;
@@ -289,7 +294,22 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     }
 
     static String phoneSearchDigits(String keyword) {
-        return PhoneNumberParser.searchTerm(keyword).digits();
+        // A copied patient phone can carry one preference mark at either end.
+        String term = PhoneNumberParser.fold(keyword);
+        if (term.startsWith("*")) {
+            term = term.substring(1);
+        } else if (term.endsWith("*")) {
+            term = term.substring(0, term.length() - 1);
+        }
+        // Validate the remaining fragment before extracting digits from text such as "room 416".
+        if (PhoneNumberParser.isPhoneSearch(term)) {
+            return PhoneNumberParser.searchTerm(term).digits();
+        }
+        // Accept a recognized phone label ("Phone:", "Tel:", "Ph:", "T:") when the remainder is a complete number.
+        var labeled = PhoneNumberParser.read(term, PhoneReadContext.of(PhoneFieldKind.PHONE, PhoneRoute.FORM));
+        return labeled.outcome() == PhoneReading.Outcome.NUMBER && labeled.fix() == PhoneFix.G
+                ? PhoneNumberParser.searchTerm(labeled.number().stored()).digits()
+                : "";
     }
 
     private static final int MAX_SELECT_SIZE = DemographicDao.MAX_SEARCH_RESULT_SIZE;
@@ -885,7 +905,6 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                 yield "d.yearOfBirth LIKE :year AND d.monthOfBirth LIKE :month AND d.dateOfBirth LIKE :day";
             }
             case "search_phone" -> {
-                if (!PhoneNumberParser.isPhoneSearch(keyword)) yield null;
                 String digits = phoneSearchDigits(keyword);
                 if (digits.isEmpty()) yield null;
                 parameters.put("phone", "%" + digits + "%");
