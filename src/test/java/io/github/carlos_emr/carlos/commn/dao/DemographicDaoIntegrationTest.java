@@ -1707,6 +1707,35 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldMatchCompleteLabeledPhoneNumbers_andRejectIncidentalLabels() {
+            first.setPhone("+16045550123");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+            var request = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest();
+            request.setMode(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest.SEARCHMODE.Phone);
+            request.setOutOfDomain(true);
+            request.setActive(true);
+            for (String term : List.of("Phone: 604-555-0123", "Tel: 604-555-0123", "Ph: 604-555-0123",
+                    "T: 604-555-0123", "*Phone: 604-555-0123", "Phone: 604-555-0123*")) {
+                assertThat(search("search_phone", term, null, false, 0, 10)).as(term)
+                        .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+                assertThat(demographicDao.findLabPatientChoices("search_phone", term, "last_name", 0, 10)).as(term)
+                        .extracting(row -> row.id()).contains(first.getDemographicNo().toString());
+                assertThat(demographicDao.searchDemographicByPhone(term, 10, 0, null, true)).as(term)
+                        .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+                request.setKeyword(term);
+                assertThat(demographicDao.searchPatientCount(null, request)).as(term).isPositive();
+            }
+            for (String term : List.of("room 604", "room 604-555-0123", "Phone: 604",
+                    "Fax: 604-555-0123", "*Phone: 604-555-0123*", "604=555-0123")) {
+                assertThat(search("search_phone", term, null, false, 0, 10)).as(term).isEmpty();
+                assertThat(demographicDao.findLabPatientChoices("search_phone", term, "last_name", 0, 10)).as(term).isEmpty();
+                request.setKeyword(term);
+                assertThat(demographicDao.searchPatientCount(null, request)).as(term).isZero();
+            }
+        }
+
+        @Test
         void shouldRejectIncidentalDigits_whenSearchingForPatientsByPhone() {
             first.setPhone("416-555-0111");
             demographicDao.save(first);
