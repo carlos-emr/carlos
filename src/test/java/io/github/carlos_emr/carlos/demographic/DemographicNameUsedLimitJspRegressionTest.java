@@ -53,7 +53,7 @@ class DemographicNameUsedLimitJspRegressionTest {
         int box = jsp.indexOf("name=\"nameUsed\"");
         assertThat(box).as("the edit form renders a Name Used box").isNotNegative();
         // The tag holds a scriptlet (getDisabled), so read up to the end of its attributes, not the first '>'.
-        String attributes = jsp.substring(box, jsp.indexOf("onBlur", box));
+        String attributes = jsp.substring(box, jsp.indexOf("data-record-blur", box));
         assertThat(attributes).contains("maxlength=\"" + ALIAS_LIMIT + "\"");
     }
 
@@ -63,7 +63,7 @@ class DemographicNameUsedLimitJspRegressionTest {
         assertThat(read("WEB-INF/jsp/demographic/add.jsp"))
                 .contains("/WEB-INF/jspf/demographic-field-length-limits.jspf");
         assertThat(read("WEB-INF/jspf/demographic-field-length-limits.jspf"))
-                .contains("nameUsed: <%= Demographic.ALIAS_MAX_LENGTH %>");
+                .contains("data-name-used=\"<%= Demographic.ALIAS_MAX_LENGTH %>\"");
     }
 
     private static String read(String webappPath) throws IOException {

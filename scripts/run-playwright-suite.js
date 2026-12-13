@@ -104,7 +104,7 @@ const MANIFEST_PATH = path.join(__dirname, 'playwright-suite.json');
 const PROPERTY_PROFILES = require('./lib/property-profiles');
 const PROFILES = Object.freeze({
   ...Object.fromEntries(Object.keys(PROPERTY_PROFILES.PROFILES).map(name => [name, `disposable ${name} configuration (restored after the run)`])),
-  // Issue #4439: BC remittances are imported through Upload Remittance Files only with NEW_BC_TELEPLAN=no.
+  // Regression profile for sites carrying an obsolete BC Teleplan setting after upgrading.
   'legacy-teleplan': 'a BC install with NEW_BC_TELEPLAN=no (scripts/deb-docker-validation.sh profile legacy-teleplan)',
 });
 

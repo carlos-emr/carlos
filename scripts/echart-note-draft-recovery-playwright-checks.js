@@ -142,7 +142,7 @@ async function workflow(s) {
   };
   const exitButton = async chart => {
     // The CPP edit panel has its own Exit image input; the note toolbar's is the one wired to closeEnc().
-    const exit = chart.locator('input[type="image"][title="Exit"][onclick*="closeEnc("]');
+    const exit = chart.locator('input[type="image"][data-note-action="close"]');
     h.assert(await exit.count() === 1, 'The chart toolbar does not offer exactly one note Exit button');
     return exit;
   };

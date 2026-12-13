@@ -1050,6 +1050,28 @@ public class OscarAppointmentDaoFindIntegrationTest extends CarlosTestBase {
     class SearchAppointmentDaySite {
 
         @Test
+        void shouldApplyOnlyTheSiteFilter_whenAppointmentsRetainLegacyProgramIds() {
+            // Programs is unavailable in this release. Legacy program IDs must not hide a booking.
+            Appointment selected = createTestAppointment(today, PROVIDER_NO, 154, "A");
+            selected.setLocation("SITE1");
+            entityManager.persist(selected);
+            Appointment otherProgram = createTestAppointment(today, PROVIDER_NO, 155, "A");
+            otherProgram.setLocation("SITE1");
+            otherProgram.setProgramId(PROGRAM_ID + 1);
+            entityManager.persist(otherProgram);
+            Appointment otherSite = createTestAppointment(today, PROVIDER_NO, 156, "A");
+            otherSite.setLocation("SITE2");
+            entityManager.persist(otherSite);
+            entityManager.flush();
+
+            assertThat(oscarAppointmentDao.searchappointmentday(PROVIDER_NO, today, PROGRAM_ID))
+                    .extracting(Appointment::getId).containsExactlyInAnyOrder(
+                            selected.getId(), otherProgram.getId(), otherSite.getId());
+            assertThat(oscarAppointmentDao.searchAppointmentDaySite(PROVIDER_NO, today, PROGRAM_ID, "SITE1"))
+                    .extracting(Appointment::getId).containsExactlyInAnyOrder(selected.getId(), otherProgram.getId());
+        }
+
+        @Test
         @DisplayName("should return appointments without site filter when site is none")
         void shouldReturnAllSites_whenSiteIsNone() {
             // Given

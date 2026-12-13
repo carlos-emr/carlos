@@ -13,6 +13,10 @@
 package io.github.carlos_emr.carlos.demographic.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.demographic.DemographicExtensionScript;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -39,10 +43,19 @@ public final class ViewDemographicEditDemographicJs2Action extends ActionSupport
         HttpServletRequest request = ServletActionContext.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+        boolean extension = "extension".equals(request.getParameter("asset"));
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)
+                && !(extension && securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null))) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
+        if (extension) {
+            HttpServletResponse response = ServletActionContext.getResponse();
+            response.setContentType("application/javascript; charset=UTF-8");
+            response.setHeader("Cache-Control", "private, no-store");
+            response.getOutputStream().write(DemographicExtensionScript.from(CarlosProperties.getInstance()).bytes());
+            return NONE;
+        }
         return SUCCESS;
     }
 }

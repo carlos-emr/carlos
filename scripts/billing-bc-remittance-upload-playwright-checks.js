@@ -2,21 +2,21 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * BC MSP remittance: upload a remittance file, reconcile it, and read its Detail and Summary
- * (NEW_BC_TELEPLAN=no, where Upload Remittance Files is offered; under the packaged default the
- * remittance arrives only through ManageTeleplan's Get Remittance, which is live MSP and never used
- * here). billing-bc-settle-paid-claims covers Settle Paid Claims; nothing drove the upload.
+ * through manual upload. This check never contacts the live MSP service.
  * User path: Schedule ▸ Administration ▸ Billing ▸ Upload Remittance Files (billing/CA/BC/ViewBillingTA,
  * in the #dynamic-content iframe) ▸ choose the file ▸ Submit (the upload servlet stores it in
- * DOCUMENT_DIR, genTA.jsp parses it, and the reconciliation list opens) ▸ the remittance's Detail
+ * DOCUMENT_DIR, ProcessRemittance parses it, and the reconciliation list opens) ▸ the remittance's Detail
  * (ViewGenTAS00) and Summary (ViewGenTAS22). Then Administration ▸ Billing ▸ MSP Reconciliation
  * Reports (ProcessRemittance), which every BC install offers.
  * The FAKE remittance: an S21 header for the owned physician's payee number, an S01 paid line for the
- * first owned claim, an S03 refusal (explanation AA) for the second, and an S22 practitioner summary,
- * each fixed width as genTA.jsp reads it; the file name carries the run marker.
+ * first owned claim, an S03 refusal (explanation AA) for the second, a transferred S00 with
+ * the same folio as the refusal and an S22 practitioner summary,
+ * each fixed width as ProcessRemittance reads it; the file name carries the run marker.
  * Asserted: Submit opens the reconciliation list, which lists the remittance; the list shows its payee and its
- * billed, paid, balance-forward, cheque and new-balance amounts in dollars; the header, both claim
- * lines and the summary are stored once; the paid claim is settled (S); Detail lists the refused claim's
- * line with its explanation and nothing paid; Summary lists the practitioner's billed and paid totals;
+ * billed, paid, balance-forward, cheque and new-balance amounts in dollars; the header, all three detail
+ * lines and the summary are stored once, even after a duplicate and a renamed retry. The paid claim
+ * is settled (S). Both reports link only the local refusal and show the transferred folio as text.
+ * Detail shows the explanation and nothing paid. Summary lists the practitioner's billed and paid totals.
  * the refused claim is marked refused (F); MSP Reconciliation Reports opens from the menu; LAST, that list's
  * Billed PDF names the owned claims (patient number and both fee codes) and its Summary PDF the payee and
  * practitioner numbers; both CSV links download flat tables containing the same identifiers.
@@ -25,7 +25,7 @@
  * Reports from the menu fails on every BC install (#4439, D6); the list's PDF links answer HTTP 404 until
  * #5063 is fixed (they resolve under the page's base to /<context>/createBillingReportAction), the last step.
  * Needs DOCUMENT_DIR, the server's document directory reachable from this runner (the uploaded copy
- * is removed from it), a NEW_BC_TELEPLAN=no install, and Poppler's pdftotext for the PDF text (SKIP otherwise).
+ * is removed from it), and Poppler's pdftotext for the PDF text (SKIP otherwise).
  * Fixtures: one billing physician (bc.createBillingPhysician), the workflow's own FAKE patient made a
  * BC patient, and two submitted MSP claims (status B) for it. Cleanup deletes the remittance's
  * teleplanS21, teleplanS00 and teleplanS22 rows (by the file name, which carries the marker), the
@@ -40,7 +40,8 @@ const ui = require('./lib/playwright-ui');
 const bc = require('./lib/bc-billing-fixture');
 const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { runWorkflow } = require('./lib/workflow-session');
-const { requirePoppler, pdfTextBuffer, squash, parseCsv, saveDownload, scratchDir } = require('./lib/export-content-helpers');
+const { authenticatedProbe } = require('./lib/authenticated-probe');
+const { requirePoppler, pdfTextBuffer, squash, parseCsv } = require('./lib/export-content-helpers');
 
 const TIMEOUT = 60000;
 const UPLOAD_ROUTE = '/billing/CA/BC/ViewBillingTA';
@@ -65,8 +66,7 @@ const digits = (value, width) => String(value).padStart(width, '0').slice(-width
 const cents = (amount, width) => digits(amount.replace('.', ''), width);
 
 /**
- * The FAKE remittance's four records, fixed width as genTA.jsp reads them (S21, S01 and S22 are
- * 165 characters, S03 267).
+ * Use both accepted lengths. The S00 includes all 268 characters. The other records omit one filler space.
  */
 function remittanceLines({ marker, payee, practitioner, phn, paid, refused, today }) {
   const head = (type, seq) => type + text('T9999', 5) + digits(seq, 7) + today + '1' + text(payee, 5) + digits(999999, 6);
@@ -79,12 +79,19 @@ function remittanceLines({ marker, payee, practitioner, phn, paid, refused, toda
     + '001' + '00' + text(refused.code, 5) + cents(refused.amount, 7) + '000' + '00' + text(refused.code, 5) + digits(0, 7)
     + digits(refused.master, 7) + 'AA' + '  '.repeat(6) + '  0000000'.repeat(7) + digits(0, 10) + ' ' + digits(0, 8) + '  '
     + digits(0, 8) + text('', 30);
-  const s22 = head('S22', 4) + text(practitioner, 5) + text(marker, 25) + cents(billed.toFixed(2), 9) + cents(paid.amount, 9)
+  // The prior centre's zero-dollar refusal shares the local folio. It must stay visible
+  // without pointing to the local correction form. Neither summary total changes.
+  const moved = 'S00A1234' + digits(4, 7) + today + 'R' + text(payee, 5) + digits(999998, 6)
+    + text(practitioner, 5) + today + 'A ' + text('TRANSFERRED', 18) + '901237217300' + today + '00'
+    + '001' + '00' + text(refused.code, 5) + digits(0, 7) + '000' + '00' + text(refused.code, 5) + digits(0, 7)
+    + digits(refused.master, 7) + 'HS' + '  '.repeat(6)
+    + '  0000000'.repeat(7) + digits(0, 10) + 'O' + digits(0, 8) + '  ' + digits(0, 8) + text('', 31);
+  const s22 = head('S22', 5) + text(practitioner, 5) + text(marker, 25) + cents(billed.toFixed(2), 9) + cents(paid.amount, 9)
     + text('', 82);
-  for (const [name, line, width] of [['S21', s21, 165], ['S01', s01, 165], ['S03', s03, 267], ['S22', s22, 165]]) {
+  for (const [name, line, width] of [['S21', s21, 165], ['S01', s01, 165], ['S03', s03, 267], ['S00', moved, 268], ['S22', s22, 165]]) {
     h.assert(line.length === width, `The FAKE ${name} record is ${line.length} characters, not ${width}`);
   }
-  return [s21, s01, s03, s22];
+  return [s21, s01, s03, moved, s22];
 }
 
 function documentDir() {
@@ -156,6 +163,7 @@ async function workflow(s) {
     const link = menuLink(route);
     if (await link.count() === 0) return null;
     await revealAuditLink(admin, link, 20000);
+    await admin.locator('#adminNav .collapsing').first().waitFor({ state: 'detached', timeout: TIMEOUT });
     const loaded = admin.waitForResponse(r => new URL(r.url()).pathname.endsWith(route), { timeout: TIMEOUT });
     await link.click();
     const response = await loaded;
@@ -165,17 +173,19 @@ async function workflow(s) {
     await h.assertNotErrorPage(frame, label);
     return frame;
   };
+  let uploadUrl;
   let raNo;
   let list;
 
   await s.step(STEP.open, async () => {
     const frame = await openMenu(UPLOAD_ROUTE, 'Upload Remittance Files');
-    if (!frame) throw new h.SkipCheck('Upload Remittance Files is offered only with NEW_BC_TELEPLAN=no');
+    h.assert(frame, 'Administration is missing Upload Remittance Files');
     h.assert(await frame.locator('form[name="form1"] input[type="file"][name="file1"]').count() === 1, 'The upload form has no file field');
   });
 
   await s.step(STEP.upload, async () => {
     const frame = await contentFrame();
+    uploadUrl = await frame.locator('form[name="form1"]').evaluate(form => form.action);
     await frame.locator('form[name="form1"] input[type="file"][name="file1"]').setInputFiles(local);
     const navigated = admin.waitForEvent('framenavigated', { predicate: f => f === frame, timeout: TIMEOUT });
     navigated.catch(() => {});
@@ -209,26 +219,54 @@ async function workflow(s) {
   });
 
   await s.step(STEP.stored, async () => {
+    // A second submission must explain the collision on the production error page.
+    // Keep the browser recorder strict and check that even different bytes cannot replace the file.
+    const duplicate = await authenticatedProbe(s, uploadUrl, {
+      method: 'POST', allowPost: true, mutatingPost: true,
+      multipart: { file1: { name: path.basename(local), mimeType: 'text/plain', buffer: Buffer.from('duplicate') } },
+    });
+    const errorPage = await duplicate.text();
+    h.assert(duplicate.status() === 409 && errorPage.includes('id="refusal-reason"')
+      && errorPage.includes('A file with this name already exists.'), 'A duplicate must show the filename conflict');
+    const staged = path.join(documentDir(), path.basename(local));
+    h.assert(fs.readFileSync(staged).equals(fs.readFileSync(local)), 'A duplicate replaced the original file');
+    // A new name bypasses the filesystem check. The payment itself must still be recognized.
+    const renamed = await authenticatedProbe(s, uploadUrl, {
+      method: 'POST', allowPost: true, mutatingPost: true,
+      multipart: { file1: { name: `${marker}-copy.TXT`, mimeType: 'text/plain', buffer: fs.readFileSync(local) } },
+    });
+    const paymentError = await renamed.text();
+    h.assert(renamed.status() === 409 && paymentError.includes('id="refusal-reason"')
+      && paymentError.includes('A payment detail is already recorded.'), 'A renamed copy must require reconciliation');
     const stored = sql.value(`SELECT CONCAT_WS('|',
         (SELECT COUNT(*) FROM teleplanS21 WHERE filename LIKE ${like}),
         (SELECT GROUP_CONCAT(t_s00type ORDER BY t_s00type) FROM teleplanS00 WHERE filename LIKE ${like} AND s21_id=${raNo}),
         (SELECT COUNT(*) FROM teleplanS22 WHERE filename LIKE ${like} AND s21_id=${raNo}))`);
-    h.assert(stored === '1|S01,S03|1', `The stored remittance is ${stored}, not 1|S01,S03|1`);
+    h.assert(stored === '1|S00,S01,S03|1', `The stored remittance is ${stored}, not 1|S00,S01,S03|1`);
     h.assert(sql.value(`SELECT billingstatus FROM billingmaster WHERE billingmaster_no=${paid.master}`) === 'S',
       `After the upload the paid claim is ${statuses()}, not settled (S)`);
   });
 
   await s.step(STEP.detail, async () => {
     const detail = await s.context.newPage();
-    await h.gotoApp(detail, s.config.baseUrl, `/billing/CA/BC/ViewGenTAS00?rano=${raNo}&proNo=`);
-    await h.assertNotErrorPage(detail, 'the remittance Detail');
-    // Detail lists a remittance's lines other than the S01 paid ones (TeleplanS00Dao.search_taS00), so the
-    // refusal. The report sits in layout tables, so the line's row is its link's nearest row.
-    const link = detail.locator(`a[href*="billingmaster_no=${refused.master.padStart(7, '0')}"]`);
-    h.assert(await link.count() === 1, `Detail lists the refused claim ${refused.master} ${await link.count()} times, not once`);
-    const rowText = await link.locator('xpath=ancestor::tr[1]').innerText();
-    h.assert(rowText.includes('0.00') && rowText.includes('AA') && rowText.includes('S03'),
-      `Detail's line for the refused claim does not show S03, nothing paid and explanation AA: ${JSON.stringify(rowText)}`);
+    const folio = refused.master.padStart(7, '0');
+    for (const report of ['ViewGenTAS00', 'ViewGenTAS01']) {
+      await h.gotoApp(detail, s.config.baseUrl, `/billing/CA/BC/${report}?rano=${raNo}&proNo=`);
+      await h.assertNotErrorPage(detail, report);
+      const row = type => detail.locator(`xpath=//tr[not(.//tr)][contains(., "${type}")][contains(., "${folio}")]`);
+      const moved = row('S00');
+      h.assert(await moved.count() === 1, `${report} must retain the transferred folio for review`);
+      h.assert(await moved.locator('a[href*="reprocessBill"]').count() === 0,
+        `${report} links a transferred folio to the local bill`);
+      const local = row('S03');
+      h.assert(await local.count() === 1 && await local.locator(`a[href*="billingmaster_no=${folio}"]`).count() === 1,
+        `${report} must link the local refusal to its bill once`);
+      if (report === 'ViewGenTAS00') {
+        const rowText = await local.innerText();
+        h.assert(rowText.includes('0.00') && rowText.includes('AA'),
+          `Detail must show nothing paid and explanation AA for the refusal: ${JSON.stringify(rowText)}`);
+      }
+    }
     await detail.close();
   });
 
@@ -258,6 +296,7 @@ async function workflow(s) {
     const link = admin.locator('a.xlink').filter({ hasText: /^\s*MSP Reconcil+iation Reports\s*$/i }).first();
     h.assert(await link.count() === 1, 'Administration ▸ Billing has no MSP Reconciliation Reports item');
     await revealAuditLink(admin, link, 20000);
+    await admin.locator('#adminNav .collapsing').first().waitFor({ state: 'detached', timeout: TIMEOUT });
     const route = await link.getAttribute('rel');
     const loaded = admin.waitForResponse(r => new URL(r.url()).pathname.endsWith(new URL(route, 'https://x').pathname), { timeout: TIMEOUT });
     await link.click();
@@ -279,7 +318,7 @@ async function workflow(s) {
       WHERE s21_id=${Number(raNo)} AND filename LIKE ${like};
       UPDATE teleplanS22 SET t_amtbilled=LPAD(CAST(t_amtbilled AS UNSIGNED),9,' '),
         t_amtpaid=LPAD(CAST(t_amtpaid AS UNSIGNED),9,' ') WHERE s21_id=${Number(raNo)} AND filename LIKE ${like};
-      UPDATE teleplanS00 SET t_paidamt=LPAD(CAST(t_paidamt AS UNSIGNED),9,' ')
+      UPDATE teleplanS00 SET t_paidamt=LPAD(CAST(t_paidamt AS UNSIGNED),7,' ')
       WHERE s21_id=${Number(raNo)} AND filename LIKE ${like}`);
     // Numbers, not names: the reports' columns can cut a long name.
     for (const [type, label, wanted] of [['REP_MSPREM', 'Billed PDF', [String(patient), PAID.code, REFUSED.code]],
@@ -293,16 +332,34 @@ async function workflow(s) {
       const text = squash(pdfTextBuffer(await response.body()));
       const missing = wanted.filter(value => !text.includes(squash(value)));
       h.assert(missing.length === 0, `The ${label} does not name ${JSON.stringify(missing)}: ${text.slice(0, 300)}`);
-      const directory = scratchDir();
-      s.cleanup(() => fs.rmSync(directory, { recursive: true, force: true }));
       const csvLink = listRow().locator(`a[href*="docFormat=csv&repType=${type}&"]`);
       h.assert(await csvLink.count() === 1, `The remittance row has no ${type} CSV link`);
-      const file = await saveDownload(admin, directory, () => csvLink.click(), { route: /createBillingReportAction$/ });
-      h.assert(file.status === 200 && /^application\/csv\b/.test(file.headers['content-type'] || ''), `${type} CSV failed to download`);
-      const csv = file.bytes.toString('utf8');
+      // Both links use target="_blank". Chromium may give the download to the
+      // popup or its opener, so listen on the context for this exact report.
+      const csvUrl = await csvLink.evaluate(a => a.href);
+      const match = { predicate: event => event.url() === csvUrl, timeout: TIMEOUT };
+      const [download, csvResponse] = await Promise.all([
+        s.context.waitForEvent('download', match),
+        s.context.waitForEvent('response', match),
+        csvLink.click(),
+      ]);
+      h.assert(csvResponse.status() === 200 && /^application\/csv\b/.test(csvResponse.headers()['content-type'] || ''),
+        `${type} CSV failed to download`);
+      const csv = fs.readFileSync(await download.path(), 'utf8');
+      await download.delete();
       const grid = parseCsv(csv);
       h.assert(grid.length > 1 && grid.every(row => row.length === grid[0].length), `${type} CSV has inconsistent rows`);
       h.assert(wanted.every(value => csv.includes(value)), `${type} CSV lost claim/payee/practitioner fields`);
+      if (type === 'REP_MSPREM') {
+        const types = grid.slice(1).map(row => row[1]).sort().join(',');
+        h.assert(types === 'S01,S03', `Billed CSV must contain only the two local claims, got ${types}`);
+        const paidColumn = grid[0].indexOf('Paid (CAD)');
+        h.assert(paidColumn >= 0, 'Billed CSV is missing its payment column');
+        for (const [record, expected] of [['S01', PAID.amount], ['S03', '0.00']]) {
+          const amount = grid.find(row => row[1] === record)[paidColumn];
+          h.assert(amount === expected, `Billed CSV ${record} must show ${expected}, got ${amount}`);
+        }
+      }
       if (type === 'REP_MSPREMSUM') h.assert(grid[0][0] === 'Record Type', 'Summary CSV is missing its flat record-type column');
     }
   });

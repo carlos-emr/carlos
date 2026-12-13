@@ -63,6 +63,13 @@ import static org.mockito.Mockito.*;
 class DocumentManagerUnitTest extends CarlosUnitTestBase {
 
     @Test
+    void shouldDeclineDocumentSync_whenReadIsUnavailable() {
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", "")).thenReturn(false);
+        assertThatThrownBy(() -> manager.getDocumentsUpdateAfterDateForSync(loggedInInfo,
+                new Date(1000), 2, rows -> rows)).isInstanceOf(SecurityException.class);
+    }
+
+    @Test
     void shouldReturnOnlyReadableRecords_fromAnOrderedSyncBatch() {
         Date after = new Date(1000);
         Document first = mock(Document.class);

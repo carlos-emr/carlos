@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "462343c779cc4f4c9950133cca1f6ca4d96857d2",
+  "comparisonSha256": "7547c251ae21fa47139afddaa108b27b18c947f9ef1afdef87337e47163683bf",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "f99a4a69d62d15581916fbb4331f290fa5fe3035",
+  "baselineSourceTree": "462343c779cc4f4c9950133cca1f6ca4d96857d2",
+  "baselineReportSha256": "18f875600df35846fafe1935e77b1044daa5797500360436286ec2d667fdc568",
+  "baselineLane": "Focused Master Record release/2026.08 tests on OpenJDK 25, Maven 3.9.11, JaCoCo 0.8.16. Ran jacoco:prepare-agent surefire:test jacoco:report with two forks, selecting RootEntryRedirectFilterUnitTest, LogoutBroadcastFilterUnitTest, ResponseFilterLifecycleIntegrationTest, ResponseSanitizationFilterUnitTest, ValidateSwipeCard2ActionUnitTest, Contact2ActionUnitTest, ContactDaoIntegrationTest, DemographicContactDaoIntegrationTest, PhoneReviewDaoMariaDbIntegrationTest (native MariaDB), DemographicPhonePostbackUnitTest, DemographicSetsDaoUnitTest, DemographicSetsDaoIntegrationTest, RptDemographicReport2ActionUnitTest, ManageFirstNationsModuleAssetRegressionTest, MasterRecord*Test, DemographicMergedUnitTest, DemographicEdit2ActionTest, DemographicEditJspSplitRegressionTest, WaitingListMasterRecordJspRegressionTest, DemographicMergeRecord2ActionMergeUnitTest, DemographicAddRecord2ActionSubmissionUnitTest, DemographicAddRecord2ActionTest, DemographicUpdate2ActionStaleFormUnitTest, DemographicUpdate2ActionTest, JspOutputEncodingPolicyUnitTest, DemographicSearchBandNumberJspRegressionTest, DemographicAddJspRegressionTest, DemographicNameUsedLimitJspRegressionTest, DisplayHealthCareTeamJspRegressionTest and DemographicAdd2ActionTest. Combined execution data for the same application classes with CdsExportRelatedSourceMariaDbIntegrationTest on an owned MariaDB database and a single-fork reruns of Contact2ActionUnitTest, ContactDaoIntegrationTest and DemographicPhonePostbackUnitTest. Latest report per test class. Metrics from check-coverage-floors.py measure() for this change. This run does not represent the complete release union.",
+  "baselineTestCounts": {
+    "tests": 1384,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestRunCommit": "f99a4a69d62d15581916fbb4331f290fa5fe3035",
+  "baselineTestReportsSha256": "36d8a2dde786ecb52782681cb0074f874a6b0d319b887ffa3298b92bc986b5c9",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted sha256sum lines for the selected Surefire TEST-*.xml files",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 89.0625,
+      "sourceBlob": "f97fd1082792ca93c0f8d35993c97e6b90cf516d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ContactDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1a269727dc25e058845774f075d33fd392166899"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ContactDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d842c7d7abe6b1b9661035cfb749f92f0a3d1a56"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicContactDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "dcef454c5813e27dc0214affa97a703c6e52f4e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicContactDaoImpl.java": {
+      "lines": 94.73684210526316,
+      "instructions": 87.8048780487805,
+      "branches": 100.0,
+      "sourceBlob": "cc852506503216061946c235ebd790deaa9be96c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicSetsDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "01b4062f7892aa62181f8bfbb92e82fab0331c26"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicSetsDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "633d562fa012edde36ec85617a8844d5f8f95892"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/Contact2Action.java": {
+      "lines": 97.12230215827338,
+      "instructions": 96.38069705093834,
+      "branches": 100.0,
+      "sourceBlob": "2eea604ca0ad0b8aa5d3750c23e52d778f2e9bd6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/DemographicExtensionScript.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cca83d679b57eac68bbade611f50aaa48b7359b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/data/DemographicMergeResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "562dbe2ae77c8f67a88fe1a44e05336ce6fede16"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/data/DemographicMerged.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5e17fd1773518bd8c16c0f92e59eac919a21c7d9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewDemographicEditDemographicJs2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "78a7c3b79c170b0217fe28061df137062bd712da"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "32dcefddc1fdeea47a03cd624d372dd7d8231fa4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b34117e63a0bcc88291ec6f32fc4e4cdffcf20be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicConsentInput.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "aca3d93233de331d341d05092034c5ca7ee82a31"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEdit2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "79fcdf54a99e38459065d1db21e4d153228c79b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostback.java": {
+      "lines": 97.0,
+      "instructions": 95.08196721311475,
+      "branches": 83.17757009345794,
+      "sourceBlob": "50fc24f95480ba805b49ae1a0ec38d37890817b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a75ab72aa3ebc9bdc4f16956efd7a781a2675d7d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordAddress2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ecacc726c25b7f06362fa40b711e3f8b10e34712"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordAddressDirectory.java": {
+      "lines": 96.36363636363636,
+      "instructions": 97.10610932475885,
+      "branches": 92.3076923076923,
+      "sourceBlob": "21d6cb29ee07093ec90f07fa08b0cbe263df77dc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordCountries.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f65cabdb90a706f9f14fbb68a8b0740357b595eb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordScriptOptions.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f1ef9dab3bec6b849507a8bbf0c3e0a87ef06d06"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2957aace73307d766a0346b496cf21bbebc6dd91"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cf830551861763e275c4a962fc4bc2af7fe40964"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/ValidateSwipeCard2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b44307d0eb7beb1fc3d5f0932257ab3e16d6e490"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/RootEntryRedirectFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a517fa8872421752842d01e75af2be718f435294"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDao.java": {
+      "lines": 89.83050847457628,
+      "instructions": 83.95773294908741,
+      "branches": 66.66666666666667,
+      "sourceBlob": "0200622c482993bc77880641474a9cd481134f8b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/DemographicSets.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9892d8f373815e15b6adec5d23e70eb3692743d4"
+    }
+  }
+}

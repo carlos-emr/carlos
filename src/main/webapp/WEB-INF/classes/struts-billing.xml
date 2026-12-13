@@ -345,8 +345,8 @@
             <result name="success">/WEB-INF/jsp/billing/CA/BC/billingReportControl.jsp</result>
         </action>
 
-        <action name="billing/CA/BC/ViewBillingSim" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingSim2Action">
-            <result name="success">/WEB-INF/jsp/billing/CA/BC/billingSim.jsp</result>
+        <action name="billing/CA/BC/ViewBillingSim" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SimulateTeleplanFile2Action">
+            <result name="success">/WEB-INF/jsp/billing/CA/BC/TeleplanSimulation.jsp</result>
         </action>
 
         <action name="billing/CA/BC/ViewBillingTA" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTA2Action">
@@ -354,11 +354,11 @@
         </action>
 
         <action name="billing/CA/BC/ViewBillingTeleplanGroupReport" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReport2Action">
-            <result name="success">/WEB-INF/jsp/billing/CA/BC/billingTeleplanGroupReport.jsp</result>
+            <result name="success">/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp</result>
         </action>
 
-        <action name="billing/CA/BC/ViewGenSimulation" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewGenSimulation2Action">
-            <result name="success">/WEB-INF/jsp/billing/CA/BC/genSimulation.jsp</result>
+        <action name="billing/CA/BC/ViewGenSimulation" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SimulateTeleplanFile2Action">
+            <result name="success">/WEB-INF/jsp/billing/CA/BC/TeleplanSimulation.jsp</result>
         </action>
 
         <action name="billing/CA/BC/ViewGenTA" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewGenTA2Action">
@@ -379,10 +379,6 @@
 
         <action name="billing/CA/BC/ViewGenTAS22" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewGenTAS222Action">
             <result name="success">/WEB-INF/jsp/billing/CA/BC/genTAS22.jsp</result>
-        </action>
-
-        <action name="billing/CA/BC/ViewGenTeleplanGroupReport" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewGenTeleplanGroupReport2Action">
-            <result name="success">/WEB-INF/jsp/billing/CA/BC/genTeleplanGroupReport.jsp</result>
         </action>
 
         <action name="billing/CA/BC/OnAddEdit3rdAddr" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.OnAddEdit3rdAddr2Action">

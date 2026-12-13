@@ -66,11 +66,12 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
     private TeleplanS00Dao teleplanDao;
     private MSPReconcile reconcile;
     private BillingmasterDAO billingmasterDao;
+    private BillingDao invoices;
 
     @BeforeEach
     void setUp() throws Exception {
         createAndRegisterMock(BillRecipientsDao.class);
-        createAndRegisterMock(BillingDao.class);
+        invoices = createAndRegisterMock(BillingDao.class);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
         historyDao = createAndRegisterMock(BillingHistoryDao.class);
         teleplanDao = createAndRegisterMock(TeleplanS00Dao.class);
@@ -81,6 +82,30 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
         provider.setFirstName("Test");
         provider.setLastName("Provider");
         doReturn(provider).when(reconcile).getProvider(anyString(), anyInt());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldApplyTheSameSettlementRules_toLockedAndStandaloneClaims(boolean privateBill) {
+        var claim = new io.github.carlos_emr.carlos.entities.Billingmaster();
+        var invoice = new io.github.carlos_emr.carlos.commn.model.Billing();
+        invoice.setBillingtype(privateBill ? MSPReconcile.BILLTYPE_PRI : "WCB");
+        claim.setBillAmount("25.00");
+        when(invoices.findByBillingMasterNo(41)).thenReturn(List.<Object[]>of(new Object[]{claim, invoice}));
+        doReturn(1.0, 0.0, 0.0).when(reconcile).getAmountOwing("41", "25.00", invoice.getBillingtype());
+        String expected = privateBill ? MSPReconcile.PAIDPRIVATE : MSPReconcile.SETTLED;
+        claim.setBillingstatus("O");
+        reconcile.settleIfBalanced("41", claim::setBillingstatus);
+        assertThat(claim.getBillingstatus()).isEqualTo("O");
+        reconcile.settleIfBalanced("41", claim::setBillingstatus);
+        assertThat(claim.getBillingstatus()).isEqualTo(expected);
+        verifyNoInteractions(billingmasterDao);
+
+        when(billingmasterDao.getBillingmaster(41)).thenReturn(claim);
+        claim.setBillingstatus("O");
+        reconcile.settleIfBalanced("41");
+        verify(billingmasterDao).update(claim);
+        assertThat(claim.getBillingstatus()).isEqualTo(expected);
     }
 
     @Test

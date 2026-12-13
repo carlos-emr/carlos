@@ -104,8 +104,10 @@ public class MSPBillingNote {
     Seventh - NOTE-DATA-LINE (400)
     */
     public static String getN01(String dataCenterNum, String dataCenterSeqNum, String payeeNum, String practitionerNum, String noteType, String note) {
-        String s = "N01" + Misc.forwardZero(dataCenterNum, 5) + Misc.forwardZero(dataCenterSeqNum, 7) + Misc.forwardZero(payeeNum, 5) + Misc.forwardZero(practitionerNum, 5) + Misc.forwardSpace(noteType, 1) + Misc.backwardSpace(Misc.stripLineBreaks(note), 400);
-        return s;
+        String record = "N01" + Misc.forwardZero(dataCenterNum, 5) + Misc.forwardZero(dataCenterSeqNum, 7)
+                + Misc.forwardZero(payeeNum, 5) + Misc.forwardZero(practitionerNum, 5) + Misc.forwardSpace(noteType, 1)
+                + TeleplanClaimFields.textField(Misc.stripLineBreaks(note), 400);
+        return TeleplanClaimFields.wireRecord(record, 426);
     }
 
     class Note {
