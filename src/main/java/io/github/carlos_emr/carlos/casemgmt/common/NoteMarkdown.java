@@ -123,6 +123,9 @@ public final class NoteMarkdown {
     private static final Pattern LIST_ITEM = Pattern.compile("\\s{0,3}(?:[-*+]|\\d{1,9}[.)])(?:\\s|$)");
     // A line indented under an item, which Markdown keeps in that item on purpose.
     private static final Pattern CONTINUATION = Pattern.compile("\\s{2,}\\S");
+    // A line of hyphens or equals signs after a paragraph line, which CommonMark would read as a
+    // setext heading underline instead of a clinical negative sign or divider ("-" / "---" / "===").
+    private static final Pattern SETEXT_UNDERLINE = Pattern.compile("^(\\s{0,3})(-+|=+)(\\s*)$");
     // The start of a link or image target that is an address: a scheme browsers act on ("https:",
     // and "javascript:", "data:" or "vbscript:", which safeUrl drops), any scheme followed by "//",
     // or a path, query or fragment. Anything else in "[label](...)" is a value, "PT:INR" included.
@@ -304,22 +307,33 @@ public final class NoteMarkdown {
         String[] lines = note.split("\n", -1);
         StringBuilder out = new StringBuilder(note.length() + 16);
         boolean inList = false;
+        boolean previousNonBlank = false;
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
+            boolean blank = line.isBlank();
             boolean item = LIST_ITEM.matcher(line).lookingAt();
-            if (inList && !item && !line.isBlank() && !CONTINUATION.matcher(line).lookingAt()) {
+            if (inList && !item && !blank && !CONTINUATION.matcher(line).lookingAt()) {
                 out.append('\n');
                 inList = false;
+                previousNonBlank = false;
+            }
+            if (previousNonBlank) {
+                var setext = SETEXT_UNDERLINE.matcher(line);
+                if (setext.matches()) {
+                    line = setext.group(1) + "\\" + setext.group(2) + setext.group(3);
+                    item = false;
+                }
             }
             if (item) {
                 inList = true;
-            } else if (line.isBlank()) {
+            } else if (blank) {
                 inList = false;
             }
             out.append(line);
             if (i < lines.length - 1) {
                 out.append('\n');
             }
+            previousNonBlank = !blank;
         }
         return out.toString();
     }

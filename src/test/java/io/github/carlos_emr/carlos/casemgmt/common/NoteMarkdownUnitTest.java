@@ -62,8 +62,20 @@ class NoteMarkdownUnitTest {
         String html = NoteMarkdown.toHtml("<script>alert(1)</script>\n<b onclick=x>FAKE</b>\n> quoted\n    indented\n---");
 
         assertThat(html).doesNotContain("<script").doesNotContain("<b ").doesNotContain("<blockquote")
-                .doesNotContain("<pre").doesNotContain("<hr")
-                .contains("&lt;script&gt;alert(1)&lt;/script&gt;").contains("&gt; quoted");
+                .doesNotContain("<pre").doesNotContain("<hr").doesNotContain("<h2")
+                .contains("&lt;script&gt;alert(1)&lt;/script&gt;").contains("&gt; quoted").contains("---");
+    }
+
+    @Test
+    @DisplayName("should preserve clinical negative signs and dividers instead of turning prior lines into headings")
+    void shouldPreserveNegativeSignsAndDividers_insteadOfSetextHeadings() {
+        String negativeFinding = NoteMarkdown.toHtml("Urine ketones\n-\nProtein\n---");
+        assertThat(negativeFinding).doesNotContain("<h1").doesNotContain("<h2")
+                .contains("Urine ketones<br>\n-<br>\nProtein<br>\n---");
+
+        String equalsDivider = NoteMarkdown.toHtml("FAKE Assessment\n===\nFollow up");
+        assertThat(equalsDivider).doesNotContain("<h1").doesNotContain("<h2")
+                .contains("FAKE Assessment<br>\n===<br>\nFollow up");
     }
 
     @ParameterizedTest
