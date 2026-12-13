@@ -77,6 +77,7 @@ class QueryByExampleSqlValidatorUnitTest {
             "oscarjob",
             "oscarkeys",
             "pagemonitor",
+            "phone_number_original",
             "professionalspecialists",
             "property",
             "publickeys",

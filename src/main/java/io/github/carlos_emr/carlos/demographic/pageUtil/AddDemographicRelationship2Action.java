@@ -35,16 +35,13 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
-import io.github.carlos_emr.carlos.commn.model.CtlRelationships;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Facility;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
 // TODO STRUTS2 - not sure if we need the servlet, thinking it is still needed so left it with the merge. Review if issues.
 
 /**
@@ -52,22 +49,26 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
  */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+@Component("addDemographicRelationship2Action")
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class AddDemographicRelationship2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient DemographicRelationshipService relationships;
 
-
-    // Struts creates this action per request; its Spring service is not serialized.
-    @SuppressWarnings("java:S1948")
-    private DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-    // Struts creates this action per request; its Spring service is not serialized.
-    @SuppressWarnings("java:S1948")
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-
-    public AddDemographicRelationship2Action() {
-        // Struts requires a public no-argument constructor; field initializers obtain the services.
+    /**
+     * Creates the per-request action for the legacy contact form.
+     *
+     * @param securityInfoManager the demographic module access policy
+     * @param relationships the service that validates and persists both relationship directions
+     */
+    public AddDemographicRelationship2Action(SecurityInfoManager securityInfoManager, DemographicRelationshipService relationships) {
+        this.securityInfoManager = securityInfoManager;
+        this.relationships = relationships;
     }
 
     /**
@@ -83,17 +84,19 @@ public class AddDemographicRelationship2Action extends ActionSupport {
      *
      * @return {@link #SUCCESS} to render/re-render the form (including after a successful save),
      *         {@code "pmmClient"} when the request is the PMM client-finished callback, or
-     *         {@link #NONE} after writing a {@code 405}/{@code 400} error response directly
-     * @throws SecurityException if the caller lacks {@code _demographic w}
-     * @throws IOException if writing the {@code 405}/{@code 400} error response fails
+     *         {@link #NONE} after writing a client error response
+     * @throws SecurityException if the caller lacks chart write access
+     * @throws IOException if writing an error response fails
      * @since 2005-10-05
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public String execute() throws IOException {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "w", null)) {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (login == null || !securityInfoManager.hasPrivilege(login, "_demographic", "w", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
@@ -103,11 +106,6 @@ public class AddDemographicRelationship2Action extends ActionSupport {
         String sdm = request.getParameter("sdm");
         String emergContact = request.getParameter("emergContact");
         String notes = request.getParameter("notes");
-
-        if (isValidDemographicNo(origDemo)) {
-            request.setAttribute("demographicNo", origDemo);
-            request.setAttribute("demo", origDemo);
-        }
 
         // Creating a relationship is a mutation and must arrive via POST. The "Add Relation"
         // popup (edit-view.jsp) opens this action with a plain GET carrying only `demo` to
@@ -125,43 +123,41 @@ public class AddDemographicRelationship2Action extends ActionSupport {
             return NONE;
         }
 
-        if ("Finished".equals(request.getParameter("pmmClient"))) {
-            return "pmmClient";
+        boolean finished = "Finished".equals(request.getParameter("pmmClient"));
+        String owner = origDemo;
+        if (!isMutation && owner == null) {
+            owner = request.getParameter("demo");
+            if (owner == null) owner = request.getParameter("remarks");
         }
-
-        if (!isMutation) {
-            return SUCCESS;
-        }
-
-        // origDemo/linkingDemo must be real demographic numbers before they reach persistence:
-        // ConversionUtils.fromIntString coerces a missing or non-numeric value to 0, which would
-        // otherwise persist a relationship row pointing at demographic 0.
-        if (!isValidDemographicNo(origDemo) || !isValidDemographicNo(linkingDemo)) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "origDemo and linkingDemo must be valid demographic numbers");
+        if (owner == null && !isMutation && !finished) return SUCCESS;
+        if (!isValidDemographicNo(owner) || (isMutation && !isValidDemographicNo(linkingDemo))) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Relationship charts must have valid demographic numbers");
             return NONE;
         }
 
-        String providerNo = (String) request.getSession().getAttribute("user");
-
-        boolean sdmBool = "yes".equals(sdm);
-        boolean eBool = "yes".equals(emergContact);
-
-        // if we're in a facility tag this association with the facility
-        Facility facility = (Facility) request.getSession().getAttribute(SessionConstants.CURRENT_FACILITY);
-        Integer facilityId = null;
-        if (facility != null) facilityId = facility.getId();
-
-        DemographicRelationship demo = new DemographicRelationship();
-        demo.addDemographicRelationship(origDemo, linkingDemo, relation, sdmBool, eBool, notes, providerNo, facilityId);
-
-        InverseRelation inverse = computeInverseRelation(origDemo, linkingDemo, relation);
-        if (inverse != null) {
-            DemographicRelationship demo2 = new DemographicRelationship();
-            demo2.addDemographicRelationship(inverse.origDemo(), inverse.linkingDemo(), inverse.relation(),
-                    sdmBool, eBool, notes, providerNo, facilityId);
+        int ownerId = Integer.parseInt(owner);
+        String patient = Integer.toString(ownerId);
+        if (!isMutation || finished) {
+            PatientRecordAccess.require(securityInfoManager, login, patient, "_demographic", "w");
+        } else {
+            Facility facility = (Facility) request.getSession().getAttribute(SessionConstants.CURRENT_FACILITY);
+            Integer facilityId = facility == null ? null : facility.getId();
+            var details = new DemographicRelationshipService.Details(relation, "yes".equals(sdm),
+                    "yes".equals(emergContact), notes, facilityId);
+            var result = relationships.add(login, ownerId, Integer.parseInt(linkingDemo), details);
+            if (result == DemographicRelationshipService.Result.MISSING_PATIENT) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            }
+            if (result != DemographicRelationshipService.Result.SAVED) {
+                RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                        "error.refusal.demographicRelationshipConflict", "Reconcile the relationship entries before retrying.");
+                return NONE;
+            }
         }
-
-        return SUCCESS;
+        request.setAttribute("demographicNo", patient);
+        request.setAttribute("demo", patient);
+        return finished ? "pmmClient" : SUCCESS;
     }
 
     // A digit-only string that overflows int (e.g. "2147483648") still coerces to 0 in
@@ -185,40 +181,6 @@ public class AddDemographicRelationship2Action extends ActionSupport {
     // blank value as "real" would persist the same garbage relationship row this gate exists to stop.
     private static boolean isNonBlank(String value) {
         return value != null && !value.isBlank();
-    }
-
-    // Relations for the dropdowns should be stored in a table in the database and not hardcoded.
-    // Sex determines whether the inverse is e.g. brother/sister, grandfather/grandmother,
-    // husband/wife of the same relation (from AddAlternateContact.jsp's original logic).
-    // Returns null when no inverse relation applies (e.g. relation type has no sex-specific inverse).
-    // FindSecBugs IMPROPER_UNICODE: M/F are domain codes used to select an inverse relation, not identities or credentials.
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "M/F domain codes select an inverse relation; no identity or credential comparison")
-    private InverseRelation computeInverseRelation(String origDemo, String linkingDemo, String relation) {
-        boolean relationset = false;
-
-        CtlRelationshipsDao ctlRelationshipsDao = SpringUtils.getBean(CtlRelationshipsDao.class);
-        CtlRelationships cr = ctlRelationshipsDao.findByValue(relation);
-        if (cr != null && ((cr.getMaleInverse() != null && cr.getMaleInverse().length() > 0) || (cr.getFemaleInverse() != null && cr.getFemaleInverse().length() > 0))) {
-            //need sex of the relation
-            Demographic d = demographicManager.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), origDemo);
-            if (d != null && d.getSex().equalsIgnoreCase("M")) {
-                relation = cr.getMaleInverse();
-                relationset = true;
-            }
-            if (d != null && d.getSex().equalsIgnoreCase("F")) {
-                relation = cr.getFemaleInverse();
-                relationset = true;
-            }
-        }
-
-        if (!relationset) {
-            return null;
-        }
-        // flip the demographics
-        return new InverseRelation(linkingDemo, origDemo, relation);
-    }
-
-    private record InverseRelation(String origDemo, String linkingDemo, String relation) {
     }
 
 }

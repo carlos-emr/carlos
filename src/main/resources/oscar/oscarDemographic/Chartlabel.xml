@@ -46,11 +46,11 @@
 		</element>
 		<element fontName="DejaVu Sans" kind="textField" x="17" y="0" width="330" height="14">
 			<printWhenExpression><![CDATA[Boolean.valueOf($F{doc_name} != null)]]></printWhenExpression>
-			<expression><![CDATA["HOME: " + $F{phone} + "   " + "Dr. " + $F{doc_name}]]></expression>
+			<expression><![CDATA["HOME: " + io.github.carlos_emr.carlos.phone.PhoneColumn.shown($F{phone}) + "   " + "Dr. " + $F{doc_name}]]></expression>
 		</element>
 		<element fontName="DejaVu Sans" kind="textField" x="17" y="0" width="330" height="14">
 			<printWhenExpression><![CDATA[Boolean.valueOf($F{doc_name} == null)]]></printWhenExpression>
-			<expression><![CDATA["HOME: " + $F{phone} + "   " + " No Doctor Assigned"]]></expression>
+			<expression><![CDATA["HOME: " + io.github.carlos_emr.carlos.phone.PhoneColumn.shown($F{phone}) + "   " + " No Doctor Assigned"]]></expression>
 		</element>
 	</title>
 </jasperReport>

@@ -97,7 +97,7 @@ function harness(heartbeat = valid) {
   context.retakeNoteLockAfterLateRelease = (nId, done) => done();
   vm.runInContext(slice('    var ajaxRequest;', '    function submitIssue('), context);
   vm.runInContext(slice('function showAutosaveStatus(', 'function autosaveAcknowledged('), context);
-  vm.runInContext(slice('    // Text a template or a measurement window adds', '    var insertTemplateError;'), context);
+  vm.runInContext(slice('    var noteSignPreflightPending', '    var insertTemplateError;'), context);
   vm.runInContext(slice('    function saveNoteAjax(', '    var changeIssueMsg;'), context);
   const shortcut = source.match(/jQuery\(document\)\.on\('keydown', function\(e\) \{[\s\S]*?\n        \}\);/);
   assert.ok(shortcut, 'the production keyboard shortcut is present');
@@ -221,8 +221,7 @@ function signAndSave(h) {
 
 const chartNotes = fs.readFileSync(path.join(__dirname,
   '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp'), 'utf8');
-const fullFormHandlers = [...chartNotes.matchAll(/onclick="([^"]*savePage\('saveAndExit', ''\)[^"]*)"/g)]
-  .map(match => match[1]);
+const fullFormHandlers = [...chartNotes.matchAll(/data-note-action="(sign|verify|bill)"/g)].map(match => match[1]);
 assert.equal(fullFormHandlers.length, 3, 'the three JSP toolbar handlers are present');
 
 for (const [index, label, expected] of [
@@ -232,9 +231,7 @@ for (const [index, label, expected] of [
 ]) {
   test(`the rendered ${label} handler refuses a lost lock and clears its flags`, async () => {
     const flags = ['sign', 'verify', 'toBill'];
-    const clickToolbar = h => vm.runInContext(`(function (event) { ${fullFormHandlers[index]} })`, h.context)({
-      preventDefault() {}, stopPropagation() {}
-    });
+    const clickToolbar = h => require('./lib/chart-notes-test').install(h.context)(fullFormHandlers[index]);
     const blocked = harness();
     blocked.context.lostNoteLock = true;
     assert.equal(clickToolbar(blocked), false);
@@ -263,9 +260,7 @@ for (const [index, label] of ['Sign & Save', 'Verify', 'Bill'].entries()) {
     h.fields.observationDate = {value: '2099-01-01'};
     h.context.validDate = () => false;
     h.context.pastObservationDateError = 'Observation date is in the future';
-    vm.runInContext(`(function (event) { ${fullFormHandlers[index]} })`, h.context)({
-      preventDefault() {}, stopPropagation() {}
-    });
+    require('./lib/chart-notes-test').install(h.context)(fullFormHandlers[index]);
     assert.deepEqual(h.alerts, [h.context.pastObservationDateError]);
     assert.equal(h.fetches.length, 0);
     h.context.validDate = () => true;

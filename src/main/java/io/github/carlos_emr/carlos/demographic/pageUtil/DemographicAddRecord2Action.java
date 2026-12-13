@@ -22,19 +22,18 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
+import io.github.carlos_emr.carlos.phone.PhoneFormResult;
+import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
+import io.github.carlos_emr.carlos.phone.PhoneFormValidator.NewPatientHomeSource;
 import io.github.carlos_emr.MyDateFormat;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
-import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
-import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
-import io.github.carlos_emr.carlos.commn.model.Admission;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
@@ -59,7 +58,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -68,7 +69,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <p>Extracts all business logic previously embedded in
  * {@code demographicaddarecord.jsp} scriptlets. Performs security checks,
  * builds and persists the {@link Demographic} entity and related records
- * (DemographicCust, DemographicExt, archive, program admission, waiting list),
+ * (DemographicCust, DemographicExt, archive, waiting list),
  * then sets request attributes for the view template.</p>
  *
  * <p>Only POST requests are accepted. Returns {@code "duplicate"} when a HIN
@@ -96,13 +97,13 @@ public class DemographicAddRecord2Action extends ActionSupport {
     private final transient WaitingListDao waitingListDao = SpringUtils.getBean(WaitingListDao.class);
 
     /** Set once the patient row has committed, so a later failure can be told apart from one before it. */
-    private String registeredDemographicNo;
+    private boolean patientRegistered;
 
     /**
      * Processes a demographic add form POST, persisting all related records and
      * setting response attributes for the view template.
      *
-     * @return {@code "success"}, {@code "duplicate"}, or {@code "methodNotAllowed"}
+     * @return {@code "success"}, {@code "duplicate"}, {@code "validationError"}, or {@code "methodNotAllowed"}
      * @throws SecurityException if the session is missing or the provider lacks
      *                           {@code _demographic} write privilege
      */
@@ -132,7 +133,7 @@ public class DemographicAddRecord2Action extends ActionSupport {
         // A post without a token keeps the previous behaviour.
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD,
-                null, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+                request.getParameter("homePhoneBinding"), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         switch (attempt.verdict()) {
             case PROCEED, ABSENT -> { }
             case ALREADY_SAVED -> {
@@ -144,22 +145,25 @@ public class DemographicAddRecord2Action extends ActionSupport {
         }
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
             return addRecord(loggedInInfo, claim);
+        } catch (DemographicConsentInput.InvalidChoiceException _) {
+            request.setAttribute("invalidConsent", Boolean.TRUE);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return "validationError";
         } catch (RuntimeException e) {
             // The patient row is already committed and the form is spent, so a reload shows the
             // registered patient rather than adding another; record that the rest may be missing.
             // The exception itself is logged with its incident id by the exception interceptor.
-            if (registeredDemographicNo != null) {
-                logger.error("DemographicAddRecord2Action: patient {} was registered, but a later registration step failed;"
-                        + " its custom, consent, extension, archive or admission rows may be incomplete",
-                        LogSafe.sanitize(registeredDemographicNo));
+            if (patientRegistered) {
+                logger.error("DemographicAddRecord2Action: patient was registered, but a later registration step failed;"
+                        + " its custom, consent, extension, archive or admission rows may be incomplete");
             }
             throw e;
         }
     }
 
     /**
-     * Builds, validates and stores the new patient and its related rows. The patient row is
-     * committed on its own (the related writes are not one transaction), so the claim is told the
+     * Builds, validates and stores the new patient and its related rows. The patient, consent,
+     * contact fields and original phone values commit together. The claim is told the
      * patient was saved as soon as that row exists: a later failure must not let a repeat of the
      * form register the patient a second time.
      */
@@ -191,8 +195,19 @@ public class DemographicAddRecord2Action extends ActionSupport {
             demographic.setResidentialProvince("");
         }
         demographic.setResidentialPostal(request.getParameter("residentialPostal"));
-        demographic.setPhone(request.getParameter("phone"));
-        demographic.setPhone2(request.getParameter("phone2"));
+        // A new rendering binds either its actual clinic default or the lab source to the claim.
+        // Older and tokenless submissions can only exempt the configured clinic prefix.
+        String binding = request.getParameter("homePhoneBinding");
+        boolean lab = "lab".equals(binding);
+        String clinicDefault = claim != null && binding != null && binding.startsWith("clinic:")
+                ? binding.substring("clinic:".length()) : CarlosProperties.getInstance().getProperty("phoneprefix", "905-");
+        PhoneFormResult phones = PhoneFormValidator.checkNewPatient(
+                DemographicPhoneForm.values(request, clinicDefault, null, Map.of()), DemographicPhoneForm.notesLabel(request),
+                lab ? NewPatientHomeSource.LAB_SUPPLIED : NewPatientHomeSource.CLINIC_DEFAULT);
+        if (phones.refused()) {
+            return PhoneFormErrors.refuse(request, response, phones, DemographicPhoneForm.LABELS);
+        }
+        DemographicPhoneForm.applyNumbers(demographic, phones.toStore());
         demographic.setEmail(request.getParameter("email"));
         demographic.setYearOfBirth(request.getParameter("year_of_birth"));
         String monthOfBirth = request.getParameter("month_of_birth");
@@ -321,6 +336,13 @@ public class DemographicAddRecord2Action extends ActionSupport {
             }
         }
 
+        // Check the entire submission before registration commits and spends the form token.
+        boolean useConsent = CarlosProperties.getInstance().getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true");
+        PatientConsentManager patientConsents = useConsent ? SpringUtils.getBean(PatientConsentManager.class) : null;
+        List<DemographicConsentInput> consentChoices = useConsent
+                ? DemographicConsentInput.parse(patientConsents.getActiveConsentTypes(), request::getParameterValues, false)
+                : List.of();
+
         // The patient row commits in a transaction the claim observes: a save that rolled back
         // leaves the form submittable, and one whose commit could not be confirmed never does.
         new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
@@ -328,10 +350,18 @@ public class DemographicAddRecord2Action extends ActionSupport {
                 claim.storageStarted();
             }
             demographicDao.save(demographic);
+            for (DemographicConsentInput input : consentChoices) {
+                if (!patientConsents.addEditConsentRecord(loggedInInfo, demographic.getDemographicNo(),
+                        input.typeId(), true, input.choice() == DemographicConsentInput.Choice.OPT_OUT)) {
+                    throw new IllegalStateException("Consent was not recorded during patient registration");
+                }
+            }
+            DemographicPhoneForm.saveExtrasAndOriginals(request, demographic, proNo, new LinkedHashMap<>(),
+                    phones, demographicExtDao);
         });
 
         String dem = demographic.getDemographicNo().toString();
-        registeredDemographicNo = dem;
+        patientRegistered = true;
         if (claim != null) {
             claim.saved(dem);
         }
@@ -340,32 +370,7 @@ public class DemographicAddRecord2Action extends ActionSupport {
         demographicCust.setId(demographic.getDemographicNo());
         demographicCustDao.persist(demographicCust);
 
-        // --- Patient consents ---
-        if (CarlosProperties.getInstance().getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
-            PatientConsentManager patientConsentManager = SpringUtils.getBean(PatientConsentManager.class);
-            List<ConsentType> consentTypes = patientConsentManager.getActiveConsentTypes();
-            boolean explicitConsent = Boolean.TRUE;
-            for (ConsentType consentType : consentTypes) {
-                String type = consentType.getType();
-                String consentRecord = request.getParameter(type);
-                if (consentRecord != null) {
-                    boolean optOut;
-                    try {
-                        optOut = Integer.parseInt(consentRecord) == 1;
-                    } catch (NumberFormatException e) {
-                        logger.warn("DemographicAddRecord2Action: invalid consent value={}, defaulting to false", LogSafe.sanitize(consentRecord));
-                        optOut = false;
-                    }
-                    patientConsentManager.addEditConsentRecord(loggedInInfo, demographic.getDemographicNo(),
-                            consentType.getId(), explicitConsent, optOut);
-                }
-            }
-        }
-
         // --- DemographicExt keys ---
-        demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "hPhoneExt", request.getParameter("hPhoneExt"), "");
-        demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "wPhoneExt", request.getParameter("wPhoneExt"), "");
-        demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "demo_cell", request.getParameter("demo_cell"), "");
         demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "aboriginal", request.getParameter("aboriginal"), "");
         demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "cytolNum", request.getParameter("cytolNum"), "");
         demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "ethnicity", request.getParameter("ethnicity"), "");
@@ -394,7 +399,9 @@ public class DemographicAddRecord2Action extends ActionSupport {
             String[] propDemoExt = oscarVariables.getProperty("demographicExt", "").split("\\|");
             for (String propKey : propDemoExt) {
                 String key = propKey.replace(' ', '_');
-                demographicExtDao.addKey(proNo, demographic.getDemographicNo(), key, request.getParameter(key), "");
+                if (!DemographicPhoneForm.EXTRA_KEYS.contains(key)) {
+                    demographicExtDao.addKey(proNo, demographic.getDemographicNo(), key, request.getParameter(key), "");
+                }
             }
         }
 
@@ -408,7 +415,6 @@ public class DemographicAddRecord2Action extends ActionSupport {
         for (DemographicExt extension : extensions) {
             DemographicExtArchive archive = new DemographicExtArchive(extension);
             archive.setArchiveId(archiveId);
-            archive.setValue(request.getParameter(archive.getKey()));
             demographicExtArchiveDao.saveEntity(archive);
         }
 
@@ -441,32 +447,6 @@ public class DemographicAddRecord2Action extends ActionSupport {
                             io.github.carlos_emr.carlos.utility.LogSafe.sanitize(listId),
                             io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));
                 }
-            }
-        }
-
-        // --- Program admission ---
-        String rps = request.getParameter("rps");
-        if (rps == null || rps.trim().isEmpty()) {
-            ProgramDao programDao = SpringUtils.getBean(ProgramDao.class);
-            Program oscarProgram = programDao.getProgramByName("OSCAR");
-            if (oscarProgram != null) {
-                rps = String.valueOf(oscarProgram.getId());
-            }
-        }
-        if (rps != null && !rps.trim().isEmpty()) {
-            try {
-                Integer programId = Integer.parseInt(rps);
-                Admission admission = new Admission();
-                admission.setClientId(demographic.getDemographicNo());
-                admission.setProgramId(programId);
-                admission.setProviderNo(curUser_no);
-                admission.setAdmissionDate(new Date());
-                admission.setAdmissionStatus("current");
-                admission.setAdmissionFromTransfer(false);
-                AdmissionDao admissionDao = SpringUtils.getBean(AdmissionDao.class);
-                admissionDao.saveAdmission(admission);
-            } catch (Exception e) {
-                logger.warn("Failed to create program admission for demographic {}", dem, e);
             }
         }
 

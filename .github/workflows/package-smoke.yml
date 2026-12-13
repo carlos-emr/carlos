@@ -6,6 +6,7 @@ on:
     branches: [main, 'release/**']
     paths:
       - '.github/workflows/package-smoke.yml'
+      - 'scripts/ci/modsecurity_packages.py'
       - 'debian/**'
       - 'src/main/**'
       - 'database/**'
@@ -18,6 +19,7 @@ on:
     branches: [main, 'release/**']
     paths:
       - '.github/workflows/package-smoke.yml'
+      - 'scripts/ci/modsecurity_packages.py'
       - 'debian/**'
       - 'src/main/**'
       - 'database/**'
@@ -27,6 +29,12 @@ on:
       - 'dependencies-lock.json'
       - 'package*.json'
   workflow_dispatch:
+    inputs:
+      beta10_upgrade:
+        description: Exercise an in-place upgrade from the published Beta 10 packages
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -74,7 +82,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build both complete packages from source
+      - name: Build the complete CARLOS install set from source
         # checkout's temporary HOME does not configure Maven's later git child.
         # Trust exactly this CI checkout through inherited command-scope config.
         env:
@@ -96,6 +104,9 @@ jobs:
           lintian --fail-on error ../carlos-emr_*.changes
           mkdir -p target/pr-debs
           cp ../carlos-emr_*_amd64.deb ../carlos-emr-drugref_*_all.deb target/pr-debs/
+          apt-get install -y --no-install-recommends pkgconf libyajl-dev libgeoip-dev \
+            libxml2-dev libpcre2-dev libcurl4-gnutls-dev liblua5.3-dev libmaxminddb-dev libfuzzy-dev
+          debian/build-modsecurity.sh target/pr-debs
           cd target/pr-debs
           sha256sum ./*.deb > SHA256SUMS
       - name: Read the independent companion candidate
@@ -108,7 +119,7 @@ jobs:
           repository: carlos-emr/carlos-ctl
           # Manual/default-branch jobs must not execute a runtime-selected external ref.
           # The package verifier independently requires this reviewed commit and its exact bytes.
-          ref: 19ab3f987024afd0abcbb979c222763e413836ba
+          ref: 445f11d2a45ed9b7ee2cb09123eb6a5b4f7d09de
           path: target/companion-cli/source
           persist-credentials: false
       - name: Build and verify the companion package from source
@@ -126,20 +137,20 @@ jobs:
           retention-days: 7
 
   installed:
-    name: Ubuntu 26.04 installed smoke (${{ matrix.province }})
+    name: Ubuntu 26.04 ${{ inputs.beta10_upgrade && 'Beta 10 upgrade' || 'installed smoke' }} (${{ matrix.province }})
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.beta10_upgrade && 60 || 45 }}
     strategy:
       fail-fast: false
       matrix:
         province: [on, bc]
     env:
       CARLOS_DISPOSABLE_HOST: 'true'
-      FAX_TRANSPORT_STUB: 'on'
       APT_FORCE_HTTPS: 'true'
       CARLOS_PROVINCE: ${{ matrix.province }}
       CONTAINER: carlos-pr-smoke
+      CONTAINER_NETWORK: bridge
       BASE_IMAGE: ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b
       DEBS_DIR: ${{ github.workspace }}/target/pr-debs
       LOG_DIR: ${{ github.workspace }}/target/package-smoke-logs
@@ -167,11 +178,45 @@ jobs:
             debian/fetch-carlos-ctl.sh "$DEBS_DIR"
             python3 scripts/ci/candidate_cli_package.py verify --destination "$DEBS_DIR"
           fi
+      - name: Read the published Beta 10 package metadata
+        if: ${{ inputs.beta10_upgrade }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api repos/carlos-emr/carlos/releases/tags/2026.08.0-beta10 > "$RUNNER_TEMP/beta10-release.json"
+      - name: Upgrade a published Beta 10 installation with both chart filters enabled
+        if: ${{ inputs.beta10_upgrade }}
+        env:
+          RELEASE_METADATA: ${{ runner.temp }}/beta10-release.json
+          VERIFY_CHART_FILTER_UPGRADE: '1'
+        run: bash scripts/deb-docker-validation.sh upgrade 2026.08.0-beta10
       - name: Install complete packages and reset the initial account
+        if: ${{ !inputs.beta10_upgrade }}
         run: bash scripts/deb-docker-validation.sh up
+      - name: Verify the live CARLOS renderer and firewall versions
+        run: |
+          docker exec "$CONTAINER" bash -euc '
+            . /root/carlos/debian/chromium.pin
+            binaries=/usr/lib/carlos-emr/chromium
+            browser_version=$("$binaries/chrome" --version)
+            driver_version=$("$binaries/chromedriver" --version)
+            printf "%s\n%s\n" "$browser_version" "$driver_version"
+            [[ $browser_version == "Chromium $version" || $browser_version == "Chromium $version "* ]]
+            [[ $driver_version == "ChromeDriver $version "* ]]
+            systemctl show --property=Environment --value carlos-emr.service | tr " " "\n" | grep -Fx EFORM_RENDER_SANDBOX=true
+            . /root/carlos/debian/modsecurity.pin
+            for package in libmodsecurity3t64 libmodsecurity-dev; do
+              installed=$(dpkg-query -W -f="\${Version}" "$package")
+              printf "%s %s\n" "$package" "$installed"
+              [[ $installed == "$deb_version" ]]
+            done
+            nginx -t
+            /usr/lib/carlos-emr/carlos-emr-nginx-modsecurity-current
+          '
       - name: Verify the installed report lease upgrade
+        if: ${{ !inputs.beta10_upgrade }}
         run: docker exec -i "$CONTAINER" python3 - < scripts/ci/test-installed-report-lease-upgrade.py
       - name: Verify migration diagnostics on fresh install
+        if: ${{ !inputs.beta10_upgrade }}
         run: |
           set -euo pipefail
           log="$LOG_DIR/install.log"
@@ -181,26 +226,31 @@ jobs:
           grep -E 'schema setup: [0-9]+ index\(es\) and [0-9]+ column\(s\) were already present' "$log"
           grep -E 'schema setup: [0-9]+ temporary procedure\(s\) were already absent' "$log"
       - name: Exercise installed HTTPS and database contracts
+        if: ${{ !inputs.beta10_upgrade }}
         id: installed_browser
         run: |
           docker exec "$CONTAINER" bash -eu -c '
             install -d -m 0700 /root/package-smoke-faults
-            printf "%s\n" "export CARLOS_PACKAGE_FAULT_RECEIPTS=/root/package-smoke-faults" >> /root/suite-env.sh
+            printf "%s\n" "export CARLOS_PACKAGE_FAULT_RECEIPTS=/root/package-smoke-faults" \
+              "export EFORM_FAX_PREVIEW_CHECK=true" >> /root/suite-env.sh
           '
-          cpp_checks=(--only cpp-note-extension-archive)
+          chart_checks=(--only cpp-note-extension-archive --only cds-export-patient-sections)
           if [[ "$CARLOS_PROVINCE" == on ]]; then
-            cpp_checks+=(--only provider-preferences-cpp-dx)
+            chart_checks+=(--only provider-preferences-cpp-dx --only legacy-form-patient-name --only boundary-date-prevention-report)
           fi
           bash scripts/deb-docker-validation.sh suite --expect-all \
-            "${cpp_checks[@]}" \
+            "${chart_checks[@]}" \
             --only gap-clinical-chart-notes-pagination \
             --only echart-two-patient-isolation --only echart-note-lifecycle \
             --only consultation-fax-account --only consultation-fax-account-transport \
+            --only document-chart-move --only consultation-followup-date \
             --only application-health --only drug-search --only rx-search-keyboard --only popup-opener-rx-drug-search \
             --only schedule-links --only schedule-month-week-links --only schedule-views \
             --only rx-preview-drug-info --only rx-original-version \
             --only rx-medication-preservation --only bpmh-form \
             --only eform-visual-widgets --only audit-log-chart-read --only echart-notes-pagination-retry \
+            --only eform-saved-render --only eform-toolbar-fax-recipient \
+            --only gap-encounter-eform-save-as-edoc --only document-upload \
             --only lab-version-ingestion --only lab-qualified-results \
             --only native-cast-inbox-lab-dates --only measurement-map-admin \
             --only double-submit-chart-note --only report-cdm --only cdm-measurement-report \

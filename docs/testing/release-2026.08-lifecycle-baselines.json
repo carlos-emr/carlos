@@ -157,15 +157,15 @@
   ],
   "candidateCli": {
     "mode": "source-built",
-    "tag": "1.4.0",
-    "version": "1.4.0",
-    "name": "carlos-ctl_1.4.0_all.deb",
-    "bytes": 426338,
-    "sha256": "1f4cb997d8d55f0b4dd3078e4ce5bd516b7e215f28522bcad45fc21399c530b0",
+    "tag": "1.5.1",
+    "version": "1.5.1",
+    "name": "carlos-ctl_1.5.1_all.deb",
+    "bytes": 444482,
+    "sha256": "61ca75ae056cf7c6dc1bb878e2babc2a9307bdadac900b668bd4afd2e1f1e810",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "19ab3f987024afd0abcbb979c222763e413836ba"
+    "sourceCommit": "445f11d2a45ed9b7ee2cb09123eb6a5b4f7d09de"
   },
   "candidateCliEvidence": {
-    "scope": "Three independent dpkg-buildpackage builds of carlos-ctl 19ab3f987024afd0abcbb979c222763e413836ba in the Ubuntu 26.04 image pinned by CI produced byte-identical 1.4.0 packages, one with the companion build's package set and two with the release build's. Each build ran 2,285 tests with 247 prerequisite skips and passed lintian --fail-on error. The same procedure rebuilt the previous 1.3.9 candidate (4dd81079b63ff892dda18638e3569de3a8769d66) to its recorded digest. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
+    "scope": "Published Ubuntu 26.04 release build of carlos-ctl 1.5.1 (445f11d2a45ed9b7ee2cb09123eb6a5b4f7d09de) with phone conversion, format-5 OSCAR 19 import support, and resume/lock hardening. CARLOS verifies these exact bytes when rebuilding the candidate and attaching the published CLI to a release."
   }
 }

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthScopes.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 6,
+    "sourceBlob": "7e23193466768eb06b39149071ca5ea70eeff743"
+  },
+  "evidenceSha256": "57c51f5fcf707432c8820a37ae842c68315d14df518cf9216fa89ddc721bd245"
+}

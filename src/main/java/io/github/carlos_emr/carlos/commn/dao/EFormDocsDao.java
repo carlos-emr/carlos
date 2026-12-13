@@ -43,7 +43,30 @@ public interface EFormDocsDao extends AbstractDao<EFormDocs> {
 
     List<EFormDocs> findByFdid(Integer fdid);
 
+    /**
+     * Locks the current outgoing attachment rows in insertion order. The caller must already
+     * hold the source instance lock and execute this query in a write transaction.
+     *
+     * @param fdid int identifier of the locked source eForm instance
+     * @return List of active EFormDocs rows held for update
+     */
+    List<EFormDocs> findByFdidForUpdate(int fdid);
+
     List<Object[]> findLabs(Integer fdid);
     List<EFormDocs> findByFdidIdDocTypeForUpdate(Integer id, String docType);
 
+    /**
+     * Lock active attachments by document number across all patients. For eForm
+     * revisions use {@link #findActiveEFormLinksForUpdate(Integer, int)}.
+     *
+     * @param docType String the attached document's type, such as {@link io.github.carlos_emr.carlos.commn.model.EFormDocs#DOCTYPE_EFORM}
+     * @param documentNo Integer the attached document's id
+     * @return List&lt;EFormDocs&gt; the active (not deleted) attachment rows owned by current eForms naming it
+     */
+    List<EFormDocs> findActiveByAttachedDocumentForUpdate(String docType, Integer documentNo);
+
+    /** Lock active links owned by this patient in ID order before moving them to a revision. */
+    default List<EFormDocs> findActiveEFormLinksForUpdate(Integer fdid, int patient) {
+        throw new UnsupportedOperationException("This DAO cannot lock patient eForm attachments");
+    }
 }

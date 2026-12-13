@@ -1179,6 +1179,16 @@ test('shouldNotRecordFailedStep_whenTheCheckWasInterrupted', async () => {
   assert.equal('failedStep' in result, false);
 });
 
+test('shouldRecordAnInterruptionDuringCleanup_whenTheCheckHadPassed', async () => {
+  const cancellation = { throwIfCancelled() {}, dispose() {}, exitCode: undefined };
+  const processRef = { env: {} };
+  const result = await runCheck({ name: 'interrupted-cleanup', run: async () => {},
+    cleanup: async () => { cancellation.exitCode = 130; }, createCancellation: () => cancellation, processRef, stdout: { log() {} } });
+  assert.equal(result.outcome, 'FAIL');
+  assert.equal(result.detail, 'interrupted');
+  assert.equal(processRef.exitCode, 130);
+});
+
 test('shouldFlagCleanupFailure_whenCleanupFailsAfterALabelledFailure', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-runcheck-cleanup-'));
   try {
@@ -1594,4 +1604,30 @@ for (const [body, headings, refused] of [
 test('error-page detector preserves a failed body read', async () => {
   const page = {locator: () => ({innerText: async () => {throw new Error('page closed');}})};
   await assert.rejects(harness.assertNotErrorPage(page, 'fixture'), /page closed/);
+});
+
+test('runCheck reports late cancellation in structured results and retains cleanup errors', async () => {
+  for (const phase of ['final request', 'cleanup', 'failed cleanup']) {
+    const proc = fakeSignalProcess();
+    let record;
+    const lines = [];
+    await runCheck({
+      name: 'late-interruption', processRef: proc, env: { RESULT_JSON: 'result.json' },
+      stdout: { log: line => lines.push(line) },
+      writeFile: (_, body) => { record = JSON.parse(body); },
+      run: async () => { if (phase === 'final request') await proc.emit('SIGTERM'); },
+      cleanup: async () => {
+        if (phase !== 'final request') await proc.emit('SIGTERM');
+        if (phase === 'failed cleanup') throw new Error('fixture retained');
+      },
+    });
+    assert.equal(proc.exitCode, 143);
+    assert.equal(record.outcome, 'FAIL');
+    assert.match(record.detail, /interrupted/);
+    assert.match(lines[0], /^FAIL /);
+    if (phase === 'failed cleanup') {
+      assert.equal(record.cleanupFailed, true);
+      assert.match(record.detail, /fixture retained/);
+    }
+  }
 });

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d5ea258ca021aec1156c170497c108b6cccd7c4c",
+  "comparisonSha256": "85546a59fc0ca2ab1658afa1272c569ca2b4cd645c8ce14fcbb338b49cd4e88f",
+  "baselineCommit": "7018698c02940c1fb83bcb840f93e592daf14886",
+  "baselineSourceTree": "d5ea258ca021aec1156c170497c108b6cccd7c4c",
+  "baselineReportSha256": "e9db8f8c172745fbc6858db165907cc6c0535a2b28dca5e54c0bec309c684a44",
+  "baselineLane": "PR #6337 focused JDK 25 H2, REST, eForm, measurement, encounter, OAuth and XML compatibility tests. Maven 3.9.11, JaCoCo 0.8.16. Only the reviewed eForm visibility and consultation transaction changes with the common response handler and shared DAO comparator are imported. The importer retains higher prior floors.",
+  "baselineTestCounts": {
+    "tests": 3880,
+    "skipped": 26,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "a58ad05e0a1f400e7834697a3e1de552ff11aff2f081c2539b87bcbc2866d42e",
+  "baselineTestReportsHashFormat": "SHA-256 of sha256sum lines sorted by Surefire TEST-*.xml filename, each ending with LF",
+  "baselineTestSelection": "ConsultDocsDaoIntegrationTest,CdsEndpointProjectionInjectionUnitTest,AttachmentSelectionAccessUnitTest,EFormEditFormWafExclusionRegressionTest,EFormInstanceServiceIntegrationTest,EFormInstanceServiceUnitTest,EFormUtilTemplateDocumentUnitTest,EctMeasurementsDataBeanHandlerUnitTest,EctMeasurements2ActionUnitTest,EctDisplayMeasurements2ActionPreviewUnitTest,DrugLookUpManagerUnitTest,MeasurementManagerRetryCommitIntegrationTest,MeasurementManagerUnitTest,ResponseDefaultsFilterUnitTest,OAuthScopesUnitTest,OAuthInterceptorScopeEnforcementUnitTest,EFormServiceEndpointTest,MeasurementServiceEndpointTest,MeasurementServiceWriteReadIntegrationTest,RestTransferObjectDateShapeContractUnitTest,*Xml*Baseline*Test,*Jaxb*Test,EFormDataDaoIntegrationTest,EFormUtilTemplate*Test,EForm*Select*Test,EFormSubmittedValueSaveUnitTest,*HealthTracker*Test,RestPrivilegeGuardContractUnitTest,*DocumentAttach*Test,*Measurement*Test,EctDisplayStoredTitleEncodingUnitTest,EncounterPanelPrivilegeRegressionUnitTest,*EForm*DaoIntegrationTest,*EForm*Template*Test,*EformDataManager*Test,ChartProgramContextUnitTest,Rest*Date*Test,MeasurementDaoIntegrationTest,ConsultResponseDocDaoIntegrationTest,EFormUtilUnitTest,EFormUtilIntegrationTest,EFormUtilAttributeUnitTest,ConsultationWebServiceEndpointTest,ConsultationWebServiceRegressionTest,EFormAttachDocs2ActionIntegrationTest,LabAttachmentSourceDaoIntegrationTest,ScheduleManagerUnitTest,ScheduleServiceAppointmentEndpointsUnitTest,ScheduleServiceEndpointTest,ScheduleServiceProxiedWriteModeEndpointTest,ScheduleServiceReadAccessUnitTest,ScheduleServiceSearchConfigAccessUnitTest,ScheduleServiceUnitTest,ScheduleDateDaoIntegrationTest,ScheduleTemplateDaoIntegrationTest,AppointmentSearchManagerImplUnitTest,AbstractWsPrivilegeUnitTest,BookingWsEndpointTest,EFormApValuesUnitTest,PhoneNumberParserUnitTest,PhoneNumberUnitTest,AppointmentArchiveDateTimeContractUnitTest,EctConsultationFormRequest2ActionUnitTest,EFormData*Test,EctDisplayEForm2Action*Test,*Consultation*Test,EFormServiceUnitTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDataDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3111f3997a84c2fe5306b9d7040f8beafca47c04"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDataDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 99.0,
+      "branches": 92.85714285714286,
+      "sourceBlob": "77bdddd49a80c9f6edf0363075f39b9f97995b6f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormAttachDocs2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ce203af49e657fca5017338591df3bbaf6c076e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java": {
+      "lines": 97.68041237113403,
+      "instructions": 98.77924720244151,
+      "branches": 87.76978417266187,
+      "sourceBlob": "6a3c0e85034bbbfeac5ca8364ba8d1c68b442a9b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2Action.java": {
+      "lines": 76.47058823529412,
+      "instructions": 70.58823529411765,
+      "branches": 50.0,
+      "sourceBlob": "205ca7a1f1f1287eba631aeb612b67930d3bbd1c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ConsultationWebService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 83.33333333333333,
+      "sourceBlob": "21ae9bafa14efb6260dede4652138c7f37f86957"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "945bfb1a30295ec8acba68186d708188b3737f34"
+    }
+  }
+}

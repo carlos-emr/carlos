@@ -270,8 +270,8 @@ public class EpsilonHandler extends DefaultGenericHandler {
     @Override
     public boolean isOBXAbnormal(int i, int j) {
         // HL7 table 0078: an empty flag or N is normal, as in DefaultGenericHandler. The uploader
-        // marks the whole report abnormal from this, so N must not count.
-        String flag = getOBXAbnormalFlag(i, j).trim();
+        // marks the whole report abnormal from this, so N (or repeated N~N) must not count.
+        String flag = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
         return !flag.isEmpty() && !flag.equals("N");
     }
 

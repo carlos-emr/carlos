@@ -73,6 +73,7 @@
 
     </head>
     <body class="BodyStyle">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <h4><fmt:message key="admin.admin.clinicAdmin"/></h4>
     <div class="card card-body bg-body-tertiary">
 
@@ -108,13 +109,13 @@
             <div class="mb-3">
                 <label class="form-label" for="clinic.clinicPhone"><fmt:message key="appointment.addappointment.msgPhone"/></label>
                 <div>
-                    <input type="text" name="clinic.clinicPhone" id="clinic.clinicPhone" value="<carlos:encode value='<%= clinic.getClinicPhone() != null ? clinic.getClinicPhone() : "" %>' context="htmlAttribute"/>" />
+                    <input data-carlos-phone="phone" type="text" name="clinic.clinicPhone" id="clinic.clinicPhone" value="<carlos:encode value='<%= clinic.getClinicPhone() != null ? clinic.getClinicPhone() : "" %>' context="htmlAttribute"/>" />
                 </div>
             </div>
             <div class="mb-3">
                 <label class="form-label" for="clinic.clinicFax"><fmt:message key="admin.provider.formFax"/></label>
                 <div>
-                    <input type="text" name="clinic.clinicFax" id="clinic.clinicFax" value="<carlos:encode value='<%= clinic.getClinicFax() != null ? clinic.getClinicFax() : "" %>' context="htmlAttribute"/>" />
+                    <input data-carlos-phone="fax" type="text" name="clinic.clinicFax" id="clinic.clinicFax" value="<carlos:encode value='<%= clinic.getClinicFax() != null ? clinic.getClinicFax() : "" %>' context="htmlAttribute"/>" />
                 </div>
             </div>
             <div class="mb-3">
@@ -133,13 +134,13 @@
             <div class="mb-3" title="<fmt:message key="admin.clinicAdmin.multiPhoneTitle"/>">
                 <label class="form-label" for="clinic.clinicDelimPhone"><fmt:message key="appointment.addappointment.msgPhone"/>|<fmt:message key="appointment.addappointment.msgPhone"/></label>
                 <div>
-                    <input type="text" name="clinic.clinicDelimPhone" id="clinic.clinicDelimPhone" value="<carlos:encode value='<%= clinic.getClinicDelimPhone() != null ? clinic.getClinicDelimPhone() : "" %>' context="htmlAttribute"/>" />
+                    <input data-carlos-phone="phone-list" type="text" name="clinic.clinicDelimPhone" id="clinic.clinicDelimPhone" value="<carlos:encode value='<%= clinic.getClinicDelimPhone() != null ? clinic.getClinicDelimPhone() : "" %>' context="htmlAttribute"/>" />
                 </div>
             </div>
             <div class="mb-3" title="<fmt:message key="admin.clinicAdmin.multiFaxTitle"/>">
                 <label class="form-label" for="clinic.clinicDelimFax"><fmt:message key="admin.provider.formFax"/>|<fmt:message key="admin.provider.formFax"/></label>
                 <div>
-                    <input type="text" name="clinic.clinicDelimFax" id="clinic.clinicDelimFax" value="<carlos:encode value='<%= clinic.getClinicDelimFax() != null ? clinic.getClinicDelimFax() : "" %>' context="htmlAttribute"/>" />
+                    <input data-carlos-phone="fax-list" type="text" name="clinic.clinicDelimFax" id="clinic.clinicDelimFax" value="<carlos:encode value='<%= clinic.getClinicDelimFax() != null ? clinic.getClinicDelimFax() : "" %>' context="htmlAttribute"/>" />
                 </div>
             </div>
             <div class="mb-3">

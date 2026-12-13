@@ -75,6 +75,22 @@ public final class OAuthScopes {
      */
     public static final String UNMAPPED_ENDPOINT = "unmapped endpoint";
 
+    /** Request-local decision for a scoped eForm revision that also updates a consultation. */
+    public static final String CONSULTATION_WRITE_GRANTED = OAuthScopes.class.getName() + ".consultationWrite";
+
+    /** Request-local set of granted chart-write OAuth scopes for a scoped {@code eform.write} request. */
+    public static final String GRANTED_CHART_WRITE_SCOPES = OAuthScopes.class.getName() + ".grantedChartWriteScopes";
+
+    /** OAuth write scopes corresponding to eForm template chart-write directives. */
+    public static final Set<String> EFORM_CHART_WRITE_SCOPES = Set.of(
+        "consultation.write",
+        "document.write",
+        "tickler.write",
+        "prevention.write",
+        "messaging.write",
+        "note.write"
+    );
+
     /**
      * Roots that deliberately need no scope. {@code oauth} is {@code OAuthStatusService}
      * ({@code /services/oauth/info}): it describes the token's own provider and is how a client confirms its
@@ -135,11 +151,10 @@ public final class OAuthScopes {
     /**
      * Path roots whose entire non-safe-method surface is read-only (no create/update/delete operations), so a
      * {@code POST} under them resolves to {@code .read}. Only {@code POST} qualifies (every read-only operation
-     * on these services is a {@code POST}); a {@code PUT}/{@code DELETE} stays a write. Revisit if a mutating
-     * endpoint is ever added to one of these services.
+     * on these services is a {@code POST}); a {@code PUT}/{@code DELETE} stays a write.
      */
     private static final Set<String> NONSAFE_READ_ROOTS = Set.of(
-        "measurements", "recordux", "rxlookup", "patientdetailstatusservice"
+        "recordux", "rxlookup", "patientdetailstatusservice"
     );
 
     /**
@@ -152,6 +167,7 @@ public final class OAuthScopes {
      * is a {@code POST}, so a {@code PUT}/{@code DELETE} to a matching path is never a read.
      */
     private static final Map<String, List<List<String>>> READ_OP_TEMPLATES_BY_ROOT = Map.ofEntries(
+        Map.entry("measurements", List.of(seg("#"))),   // POST /{demographicNo} is the read; /{id}/new and any word-named route are writes
         Map.entry("schedule", List.of(seg("getappointment"), seg("*", "appointmenthistory"))),
         Map.entry("tickler", List.of(seg("search"))),
         Map.entry("demographics", List.of(seg("search"))),

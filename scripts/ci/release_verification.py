@@ -24,6 +24,7 @@ import uuid
 
 from junit_evidence import EvidenceError, read_surefire
 from java_discovery import reconcile, expected_families
+from modsecurity_packages import versions as modsecurity_versions
 from release_deployment import attest
 from package_lifecycle import validate_inventory as validate_lifecycle_inventory, validate_config as validate_lifecycle_config
 from cds_war_manifest import build_manifest
@@ -532,7 +533,9 @@ def run_check(plan_path, check_id, evidence: Path, profile, iteration, artifact=
             receipt["reason"] = "Packaged acceptance requires the exact built WAR"
         else:
             if check.get('deploymentScope'):
-                config = validate_lifecycle_config(read_json(Path(os.environ['CARLOS_PACKAGE_LIFECYCLE_CONFIG'])))
+                config = validate_lifecycle_config(
+                    read_json(Path(os.environ['CARLOS_PACKAGE_LIFECYCLE_CONFIG'])),
+                    target_backports=modsecurity_versions(root))
                 receipt['targetPackageSha256'] = config['packages']['target']['emr']['sha256']
             if check.get("packaged") and not check.get('deploymentScope'):
                 receipt["deployment"] = attest(artifact, base_url=os.environ.get("BASE_URL", ""), root=root)

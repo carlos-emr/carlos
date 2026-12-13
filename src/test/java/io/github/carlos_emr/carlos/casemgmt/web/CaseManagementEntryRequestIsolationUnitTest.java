@@ -700,7 +700,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     void shouldSelectTheCorrectUnsignedNoteWithoutRestoringUncapturedDrafts_whenTheEditorHasNoExplicitNote(
             boolean captured) throws Exception {
         MockHttpServletRequest request = request("101");
-        String expectedProgram = captured ? "22" : "11";
+        String expectedProgram = captured ? "22" : "0";
         if (captured) ChartProgramContext.remember(request, "22");
         String formKey = ChartProgramContext.formKey(request, "101");
         request.setParameter("programId", "7");
@@ -735,13 +735,14 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(formKey);
         assertThat(rendered.getCaseNote().getId()).isEqualTo(501L);
         assertThat(rendered.getCaseNote().getProgram_no()).isEqualTo(expectedProgram);
+        assertThat(rendered.isRestoredDraftPending()).isFalse();
         assertThat(request.getAttribute("noteId")).isEqualTo("501");
         if (captured) {
             verifyNoInteractions(programs);
         } else {
             assertThat(ChartProgramContext.resolve(request)).isNull();
-            verify(manager).restoreTmpSave("999998", "101", null);
-            verify(manager, never()).restoreTmpSave("999998", "101", "11");
+            verify(manager).getTmpSave("999998", "101", null);
+            verify(manager, never()).getTmpSave("999998", "101", "11");
         }
     }
 
@@ -828,9 +829,10 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         // This provider closed the chart with an unsaved edit of note 501.
         io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave draft =
                 new io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave();
+        if (!locked) draft.setId(42);
         draft.setNoteId(501);
         draft.setNote("Unsaved edit of the note");
-        when(manager.restoreTmpSave("999998", "101", "11")).thenReturn(draft);
+        when(manager.getTmpSave("999998", "101", "11")).thenReturn(draft);
         when(manager.getNote("501")).thenReturn(original);
         when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
@@ -849,7 +851,10 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         try (var props = mockStatic(CarlosProperties.class);
              var _ = mockConstruction(CaseManagementView2Action.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(action(request).edit()).isEqualTo("view");
+            var entry = action(request);
+            assertThat(entry.edit()).isEqualTo("view");
+            assertThat(request.getAttribute("encounterDraftId")).isEqualTo(draft.getId());
+            assertThat(entry.response.getHeader("X-Carlos-Encounter-Draft-Id")).isEqualTo(locked ? null : "42");
         }
 
         CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(
@@ -858,6 +863,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         // carried into the new note opened in its place: a blank one would have its first
         // autosave replace the stored draft (#6992).
         assertThat(rendered.getCaseNote().getNote()).isEqualTo("Unsaved edit of the note");
+        assertThat(rendered.isRestoredDraftPending()).isTrue();
         assertThat(rendered.getCaseNote().getId()).isEqualTo(locked ? null : 501L);
         assertThat(request.getAttribute("noteId")).isEqualTo(locked ? "0" : "501");
         assertThat(original.getNote()).as("the stored note is not edited in place").isEqualTo("Saved text of the note");

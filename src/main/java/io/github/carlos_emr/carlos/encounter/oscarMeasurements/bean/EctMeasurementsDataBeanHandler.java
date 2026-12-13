@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Vector;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -60,6 +61,18 @@ public class EctMeasurementsDataBeanHandler {
 
     Vector<EctMeasurementsDataBean> measurementsDataVector = new Vector<EctMeasurementsDataBean>();
 
+    public static final int HISTORY_PAGE_SIZE = 50;
+    private boolean moreReadings;
+
+    /** The chart box displays one reading. History pages include provenance and a next-page indicator. */
+    public EctMeasurementsDataBeanHandler(Integer demo, String type, int offset, boolean preview) {
+        init(demo, type, !preview, offset, preview ? 1 : HISTORY_PAGE_SIZE);
+    }
+
+    public boolean isMoreReadings() {
+        return moreReadings;
+    }
+
     public EctMeasurementsDataBeanHandler(Integer demo) {
         init(demo);
     }
@@ -70,7 +83,7 @@ public class EctMeasurementsDataBeanHandler {
 
     /** A flowsheet defers provenance loading until it has collected readings from all its types. */
     public EctMeasurementsDataBeanHandler(Integer demo, String type, boolean loadSourceLabs) {
-        init(demo, type, loadSourceLabs);
+        init(demo, type, loadSourceLabs, 0, 0);
     }
 
     public boolean init(Integer demo) {
@@ -89,33 +102,53 @@ public class EctMeasurementsDataBeanHandler {
     }
 
     public boolean init(Integer demo, String type) {
-        return init(demo, type, true);
+        return init(demo, type, true, 0, 0);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private boolean init(Integer demo, String type, boolean loadSourceLabs) {
-        MeasurementTypes mt = MeasurementTypes.getInstance();
-        EctMeasurementTypesBean mBean = mt.getByType(type);
-        if (mBean != null) {
-            ValidationsDao dao = SpringUtils.getBean(ValidationsDao.class);
-            ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-            Provider provider = null;
+    private boolean init(Integer demo, String type, boolean loadSourceLabs, int offset, int pageSize) {
+        TypeLabels labels = typeLabels(type);
+        if (labels != null) {
+            int validationId = ConversionUtils.fromIntString(labels.validation());
+            Validations rule = null;
+            List<Measurement> readings = new ArrayList<>();
+            if (pageSize > 0) {
+                // A preview needs no lookahead. A history page requests one extra row to avoid a count query.
+                int limit = loadSourceLabs ? pageSize + 1 : pageSize;
+                var page = SpringUtils.getBean(MeasurementDao.class).findHistoryPage(demo, type, offset, limit);
+                moreReadings = page.size() > pageSize;
+                readings.addAll(page.subList(0, Math.min(pageSize, page.size())));
+                if (loadSourceLabs && validationId > 0) {
+                    rule = SpringUtils.getBean(ValidationsDao.class).find(validationId);
+                }
+            } else {
+                // Reports and flowsheets require the complete series, including types without a rule.
+                if (validationId > 0) {
+                    for (Object[] row : SpringUtils.getBean(ValidationsDao.class).findValidationsBy(demo, type, validationId)) {
+                        rule = (Validations) row[0];
+                        readings.add((Measurement) row[1]);
+                    }
+                }
+                if (readings.isEmpty()) {
+                    readings.addAll(SpringUtils.getBean(MeasurementDao.class).findByType(demo, type));
+                    readings.sort(NEWEST_FIRST);
+                }
+            }
 
-            for (Object[] o : dao.findValidationsBy(demo, type, ConversionUtils.fromIntString(mBean.getValidation()))) {
-                Validations v = (Validations) o[0];
-                Measurement m = (Measurement) o[1];
-                provider = providerDao.getProvider(m.getProviderNo());
+            String canPlot = null;
+            if (rule != null && ((rule.isNumeric() != null && rule.isNumeric())
+                    || "Blood Pressure".equalsIgnoreCase(rule.getName()))) {
+                canPlot = "true";
+            }
 
-                String canPlot = null;
+            Map<String, Provider> providers = pageSize == 1 && !loadSourceLabs
+                    ? java.util.Collections.emptyMap() : providersFor(readings);
+            for (Measurement m : readings) {
+                Provider provider = providers.get(m.getProviderNo());
+
                 String firstName = null;
                 String lastName = null;
-
-                boolean isNumeric = v.isNumeric() != null && v.isNumeric();
-                if (isNumeric || v.getName().equalsIgnoreCase("Blood Pressure"))
-                    canPlot = "true";
-                else
-                    canPlot = null;
 
                 if (provider != null) {
                     firstName = provider.getFirstName();
@@ -130,8 +163,8 @@ public class EctMeasurementsDataBeanHandler {
                 EctMeasurementsDataBean data = new EctMeasurementsDataBean(
                         m.getId().intValue(),
                         m.getType(),
-                        mBean.getTypeDisplayName(),
-                        mBean.getTypeDesc(),
+                        labels.displayName(),
+                        labels.description(),
                         "" + m.getDemographicId(),
                         firstName, lastName,
                         m.getDataField(),
@@ -151,6 +184,55 @@ public class EctMeasurementsDataBeanHandler {
             }
         }
         return true;
+    }
+
+    private static Map<String, Provider> providersFor(List<Measurement> readings) {
+        var ids = readings.stream().map(Measurement::getProviderNo).filter(id -> id != null && !id.isBlank())
+                .distinct().toList();
+        Map<String, Provider> providers = new HashMap<>();
+        for (int i = 0; i < ids.size(); i += HISTORY_PAGE_SIZE) {
+            List<String> batch = ids.subList(i, Math.min(i + HISTORY_PAGE_SIZE, ids.size()));
+            for (Provider provider : SpringUtils.getBean(ProviderDao.class).getProvidersByIds(batch)) {
+                providers.put(provider.getProviderNo(), provider);
+            }
+        }
+        return providers;
+    }
+
+    /** Newest first, as the validations query orders them: observed date, then entered date; nulls last. */
+    private static final Comparator<Measurement> NEWEST_FIRST = Comparator
+            .comparing(Measurement::getDateObserved, Comparator.nullsFirst(Comparator.<java.util.Date>naturalOrder()))
+            .thenComparing(Measurement::getCreateDate, Comparator.nullsFirst(Comparator.<java.util.Date>naturalOrder()))
+            // Both timestamps have second precision. Show the last inserted reading on ties.
+            .thenComparing(Measurement::getId, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .reversed();
+
+    /** The names and rule id a history shows for a measurement type. */
+    private record TypeLabels(String displayName, String description, String validation) {
+    }
+
+    /**
+     * The type from the cached catalog, or from the database when the catalog has not been
+     * reloaded since the type was added (for example by SQL). Null when no such type exists.
+     */
+    private static TypeLabels typeLabels(String type) {
+        EctMeasurementTypesBean cached = MeasurementTypes.getInstance().getByType(type);
+        if (cached != null) {
+            return new TypeLabels(cached.getTypeDisplayName(), cached.getTypeDesc(), cached.getValidation());
+        }
+        if (type == null || type.isBlank()) {
+            return null;
+        }
+        // The newest definition, as the patient's type list (findMeasurementsTypes) picks it.
+        MeasurementType stored = null;
+        for (MeasurementType candidate : SpringUtils.getBean(MeasurementTypeDao.class).findByType(type)) {
+            if (stored == null || (candidate.getId() != null && stored.getId() != null
+                    && candidate.getId() > stored.getId())) {
+                stored = candidate;
+            }
+        }
+        return stored == null ? null
+                : new TypeLabels(stored.getTypeDisplayName(), stored.getTypeDescription(), stored.getValidation());
     }
 
     public Collection<EctMeasurementsDataBean> getMeasurementsDataVector() {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Real MariaDB regression tests for collation/index forward migrations.
+"""Real MariaDB regression tests for schema forward migrations.
 
 Uses unique disposable databases only. MYSQL_HOST/USER/PWD select the test
 server. SCHEMA_POLICY_REFERENCE enables full-schema index tests against an
@@ -17,6 +17,7 @@ COLLATION = (ROOT / "database/mysql/migration/common/V1.0.59.6__align_clinical_t
 INDEXES = (ROOT / "database/mysql/migration/common/V1.0.59.7__reconcile_managed_performance_indexes.sql").read_text()
 ROSTER_INDEX = (ROOT / "database/mysql/migration/common/V1.0.59.50.2__ensure_historical_roster_lookup.sql").read_text()
 OHIP_FILE_INDEXES = (ROOT / "database/mysql/migration/on/V1.0.59.50.3__index_ohip_billing_file_owners.sql").read_text()
+FORM_DETAILS = (ROOT / "database/mysql/migration/common/V1.0.59.76__preserve_legacy_form_patient_details.sql").read_text()
 CONNECTION = ["--no-defaults", "-h", os.environ.get("MYSQL_HOST", "localhost"), "-u", os.environ.get("MYSQL_USER", "root")]
 
 
@@ -97,6 +98,83 @@ class TestClinicalCollations(DatabaseTest):
                        "FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='demographic' "
                        "AND column_name='first_name'").stdout.strip()
         self.assertEqual(row, "varchar(200)\tYES\t'Unknown'\tclinic width\tutf8mb4_uca1400_ai_ci")
+
+
+class TestLegacyFormPatientDetails(DatabaseTest):
+    forms = ("formAnnual", "formAnnualV2", "formMMSE", "formPeriMenopausal")
+
+    def setUp(self):
+        super().setUp()
+        for table in self.forms:
+            self.sql(f"CREATE TABLE {table}(pName VARCHAR(50), age CHAR(3));"
+                     f"INSERT INTO {table} VALUES ('García, Ana','104'), (NULL, NULL);")
+        self.sql("CREATE TABLE formImmunAllergy(c_surname VARCHAR(125), c_givenName VARCHAR(30));"
+                 "INSERT INTO formImmunAllergy VALUES (REPEAT('X',125), 'José');")
+
+    def test_preserves_old_values_and_full_names_and_age_units_on_replay(self):
+        self.sql(FORM_DETAILS)
+        for table in self.forms:
+            self.sql(f"INSERT INTO {table} VALUES (CONCAT(REPEAT('a',50), ', ', REPEAT('b',50)), '10 semaines')")
+        self.sql("INSERT INTO formImmunAllergy VALUES (REPEAT('a',50), REPEAT('b',50))")
+        self.sql(FORM_DETAILS)
+        for table in self.forms:
+            rows = self.sql(f"SELECT pName,age FROM {table}").stdout.splitlines()
+            self.assertCountEqual(rows, ["García, Ana\t104", "NULL\tNULL", "a" * 50 + ", " + "b" * 50 + "\t10 semaines"])
+        rows = self.sql("SELECT c_surname,c_givenName FROM formImmunAllergy").stdout.splitlines()
+        self.assertCountEqual(rows, ["X" * 125 + "\tJosé", "a" * 50 + "\t" + "b" * 50])
+
+    def test_preserves_custom_column_definitions_when_widening(self):
+        self.sql("UPDATE formAnnual SET age = '0' WHERE age IS NULL;"
+                 "ALTER TABLE formAnnual MODIFY age CHAR(3) NOT NULL DEFAULT '0' COMMENT 'clinic field'")
+        self.sql(FORM_DETAILS)
+        row = self.sql("SELECT column_type,is_nullable,column_default,column_comment "
+                       "FROM information_schema.columns WHERE table_schema=DATABASE() "
+                       "AND table_name='formAnnual' AND column_name='age'").stdout.strip()
+        self.assertEqual(row, "varchar(32)\tNO\t'0'\tclinic field")
+
+    def test_stops_before_widening_a_non_string_column(self):
+        self.sql("ALTER TABLE formAnnual MODIFY age INT NULL")
+        failed = self.sql(FORM_DETAILS, check=False)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("formAnnual.age", failed.stderr)
+
+    def test_preserves_inline_age_check_when_widening(self):
+        self.sql("ALTER TABLE formAnnual MODIFY age CHAR(3) CHECK (CHAR_LENGTH(age) > 0)")
+        self.sql(FORM_DETAILS)
+        self.assertEqual(
+            self.sql("SELECT column_type FROM information_schema.columns WHERE table_schema=DATABASE() "
+                     "AND table_name='formAnnual' AND column_name='age'").stdout.strip(),
+            "varchar(32)",
+        )
+        self.assertNotEqual(self.sql("INSERT INTO formAnnual(age) VALUES ('')", check=False).returncode, 0)
+        self.sql("INSERT INTO formAnnual(age) VALUES ('10 semaines')")
+
+    def test_skips_missing_legacy_form_tables_and_views(self):
+        self.sql("DROP TABLE formPeriMenopausal;"
+                 "DROP TABLE formMMSE;"
+                 "CREATE VIEW formMMSE AS SELECT 'Ana' AS pName, '10' AS age;")
+        self.sql(FORM_DETAILS)
+        self.assertEqual(
+            self.sql("SELECT column_type FROM information_schema.columns WHERE table_schema=DATABASE() "
+                     "AND table_name='formAnnual' AND column_name='age'").stdout.strip(),
+            "varchar(32)",
+        )
+        self.assertEqual(
+            self.sql("SELECT table_type FROM information_schema.tables WHERE table_schema=DATABASE() "
+                     "AND LOWER(table_name)='formmmse'").stdout.strip(),
+            "VIEW",
+        )
+
+    def test_widens_lowercase_adopted_legacy_form_table(self):
+        self.sql("DROP TABLE formAnnual;"
+                 "CREATE TABLE formannual(pName VARCHAR(50), age CHAR(3));"
+                 "INSERT INTO formannual VALUES ('García, Ana', '104');")
+        self.sql(FORM_DETAILS)
+        rows = self.sql("SELECT column_name,column_type FROM information_schema.columns "
+                        "WHERE table_schema=DATABASE() AND LOWER(table_name)='formannual' "
+                        "ORDER BY column_name").stdout.splitlines()
+        self.assertEqual(rows, ["age\tvarchar(32)", "pName\tvarchar(102)"])
+        self.assertEqual(self.sql("SELECT pName,age FROM formannual").stdout.strip(), "García, Ana\t104")
 
 
 class TestHistoricalRosterIndex(DatabaseTest):

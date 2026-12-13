@@ -200,6 +200,10 @@ sd_invoke() {
     deb-systemd-invoke "$@"
 }
 
+nginx_uses_installed_modsecurity() {
+    /usr/lib/carlos-emr/carlos-emr-nginx-modsecurity-current
+}
+
 # CARLOS_BIND_IP as Settings reads it: the last value, without surrounding
 # space or brackets; the wildcard when unset.
 configured_bind_ip() {
@@ -2044,14 +2048,31 @@ OAUTH_ACCESS_DEFAULTS
         if [ "${PROVISION_LOCK_HELD}" = 1 ]; then
             free_front_door "${2:-}"
         fi
+        CHART_DEFAULTS_CONFIGURE_FAILED=0
         [ -e /etc/nginx/sites-enabled/carlos-emr ] || export CARLOS_CONFIGURE_FIRST_RUN=1
         if [ "${PROVISION_LOCK_HELD}" = 1 ]; then
             carlos-ctl init-config || {
+                mark_incomplete "the configuration could not be applied"
+                CHART_DEFAULTS_CONFIGURE_FAILED=1
+            }
+            if [ "${CHART_DEFAULTS_CONFIGURE_FAILED}" = 1 ]; then
+                if [ ! -e "${STATE}/.legacy-chart-filters-disabled" ]; then
+                    echo "carlos-emr: ERROR: init-config reported a problem applying the front-door" >&2
+                    echo "carlos-emr: ERROR: configuration (see above). Fix the cause and run" >&2
+                    echo "carlos-emr: ERROR: 'sudo dpkg --configure -a' to finish configuration." >&2
+                    exit 1
+                fi
                 echo "carlos-emr: WARNING: init-config reported a problem applying the front-door" >&2
                 echo "carlos-emr: WARNING: configuration (see above). The install continues; fix the" >&2
                 echo "carlos-emr: WARNING: cause and re-run 'carlos-ctl init-config'." >&2
-                mark_incomplete "the configuration could not be applied"
-            }
+            fi
+            if [ "${CHART_DEFAULTS_CONFIGURE_FAILED}" = 0 ]; then
+                python3 "${SHARE}/disable-legacy-chart-filters.py" "${PROPERTIES}" \
+                    "${STATE}/.legacy-chart-filters-disabled" || {
+                    mark_incomplete "the chart access defaults could not be applied"
+                    exit 1
+                }
+            fi
         fi
         unset CARLOS_CONFIGURE_FIRST_RUN
 
@@ -2128,6 +2149,8 @@ OAUTH_ACCESS_DEFAULTS
             # provisioning failed: it would only fail again with a worse
             # message.
             if [ "${MIGRATION_OK}" = 1 ] && ! carlos-ctl db-migrate; then
+                echo "carlos-emr: If V1.0.59.72 failed, correct the cause and verify the backup first." >&2
+                echo "carlos-emr: For that failed phone migration, run sudo carlos-ctl db-repair before retrying db-migrate." >&2
                 MIGRATION_OK=0
                 echo "carlos-emr: the schema migration FAILED. The service will not be started:" >&2
                 echo "carlos-emr: the application refuses a schema behind its WAR, and starting it" >&2
@@ -2393,6 +2416,9 @@ OAUTH_ACCESS_DEFAULTS
                     active | reloading)
                         if [ "${NGINX_LIMIT_ZONES_CHANGED}" = 1 ]; then
                             echo "carlos-emr: nginx limit zone declarations changed; restarting nginx so the updated rate-limit keys and CSP take effect." >&2
+                            NGINX_ACTION=restart
+                        elif ! nginx_uses_installed_modsecurity; then
+                            echo "carlos-emr: restarting nginx to load the installed ModSecurity library." >&2
                             NGINX_ACTION=restart
                         else
                             NGINX_ACTION=reload
@@ -2865,6 +2891,21 @@ if [ "$1" = configure ] && { [ "${INSTALL_INCOMPLETE}" = 1 ] || [ -e "${INCOMPLE
     db_fset carlos-emr/install-incomplete seen false || true
     db_input critical carlos-emr/install-incomplete || true
     db_go || true
+fi
+
+# Leave the Debian transaction incomplete if a live nginx still maps the old
+# WAF engine. A later dpkg configure repeats the restart and this verification.
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    case "$(systemctl is-active nginx.service 2>/dev/null || true)" in
+        inactive | failed) ;; # A stopped unit will load the library on its next start.
+        *)
+            if ! nginx_uses_installed_modsecurity; then
+                echo "carlos-emr: ERROR: could not verify the installed ModSecurity library in nginx." >&2
+                echo "carlos-emr: check nginx configuration and service policy, then run: sudo dpkg --configure -a" >&2
+                exit 1
+            fi
+            ;;
+    esac
 fi
 
 exit 0

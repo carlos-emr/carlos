@@ -69,10 +69,13 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -141,6 +144,15 @@ class ProviderLoginCreationServiceUnitTest {
 
     private static void property(String name, String value) {
         CarlosProperties.getInstance().setProperty(name, value);
+    }
+
+    private void createLoginWithPrograms(Security login, String role) {
+        var enabled = spy(CarlosProperties.getInstance());
+        doReturn(true).when(enabled).isProgramsEnabled();
+        try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(enabled);
+            service.createLoginWithRole(actor, login, role);
+        }
     }
 
     /** SecRole has no id setter (the id is generated), so the role row is a stub. */
@@ -297,14 +309,27 @@ class ProviderLoginCreationServiceUnitTest {
         }
 
         @Test
-        @DisplayName("should add the OSCAR program membership with the role when case management is on")
+        @DisplayName("should create the login and role without looking up programs when Programs is unavailable")
+        void shouldKeepTheLoginAndRole_whenProgramsAreUnavailable() {
+            SecRole doctor = role(2, "doctor");
+            when(secRoleDao.findByName("doctor")).thenReturn(doctor);
+
+            service.createLoginWithRole(actor, login("700001"), "doctor");
+
+            verify(securityDao).persist(any(Security.class));
+            verify(secuserroleDao).save(any(Secuserrole.class));
+            verifyNoInteractions(programDao, programProviderDao);
+        }
+
+        @Test
+        @DisplayName("should add the CARLOS program membership with the role when programs and case management are enabled")
         void shouldAddProgramMembership_withCaseManagementOn() {
             SecRole doctor = role(2, "doctor");
             when(secRoleDao.findByName("doctor")).thenReturn(doctor);
-            when(programDao.getProgramByName("OSCAR")).thenReturn(program(10016));
+            when(programDao.getProgramByName("CARLOS")).thenReturn(program(10016));
             when(programProviderDao.getProgramProvider("700001", 10016L)).thenReturn(null);
 
-            service.createLoginWithRole(actor, login("700001"), "doctor");
+            createLoginWithPrograms(login("700001"), "doctor");
 
             ArgumentCaptor<ProgramProvider> membership = ArgumentCaptor.forClass(ProgramProvider.class);
             verify(programProviderDao).saveProgramProvider(membership.capture());
@@ -314,11 +339,11 @@ class ProviderLoginCreationServiceUnitTest {
         }
 
         @Test
-        @DisplayName("should set the role on an existing OSCAR program membership instead of adding another")
+        @DisplayName("should set the role on an existing CARLOS program membership instead of adding another")
         void shouldUpdateExistingMembership_whenProviderAlreadyInProgram() {
             SecRole receptionist = role(1, "receptionist");
             when(secRoleDao.findByName("receptionist")).thenReturn(receptionist);
-            when(programDao.getProgramByName("OSCAR")).thenReturn(program(10016));
+            when(programDao.getProgramByName("CARLOS")).thenReturn(program(10016));
             ProgramProvider existing = new ProgramProvider();
             existing.setId(55L);
             existing.setProgramId(10016L);
@@ -326,7 +351,7 @@ class ProviderLoginCreationServiceUnitTest {
             existing.setRoleId(2L);
             when(programProviderDao.getProgramProvider("700001", 10016L)).thenReturn(existing);
 
-            service.createLoginWithRole(actor, login("700001"), "receptionist");
+            createLoginWithPrograms(login("700001"), "receptionist");
 
             verify(programProviderDao).saveProgramProvider(existing);
             assertThat(existing.getRoleId()).isEqualTo(1L);
@@ -340,7 +365,7 @@ class ProviderLoginCreationServiceUnitTest {
             SecRole doctor = role(2, "doctor");
             when(secRoleDao.findByName("doctor")).thenReturn(doctor);
 
-            service.createLoginWithRole(actor, login("700001"), "doctor");
+            createLoginWithPrograms(login("700001"), "doctor");
 
             verify(secuserroleDao).save(any(Secuserrole.class));
             verifyNoInteractions(programDao, programProviderDao);
@@ -353,20 +378,20 @@ class ProviderLoginCreationServiceUnitTest {
             SecRole doctor = role(2, "doctor");
             when(secRoleDao.findByName("doctor")).thenReturn(doctor);
 
-            service.createLoginWithRole(actor, login("700001"), "doctor");
+            createLoginWithPrograms(login("700001"), "doctor");
 
             verify(secuserroleDao).save(any(Secuserrole.class));
             verifyNoInteractions(programDao, programProviderDao);
         }
 
         @Test
-        @DisplayName("should skip the program membership when the OSCAR program does not exist")
+        @DisplayName("should skip the program membership when the CARLOS program does not exist")
         void shouldSkipProgramMembership_whenProgramIsMissing() {
             SecRole doctor = role(2, "doctor");
             when(secRoleDao.findByName("doctor")).thenReturn(doctor);
-            when(programDao.getProgramByName("OSCAR")).thenReturn(null);
+            when(programDao.getProgramByName("CARLOS")).thenReturn(null);
 
-            service.createLoginWithRole(actor, login("700001"), "doctor");
+            createLoginWithPrograms(login("700001"), "doctor");
 
             verify(secuserroleDao).save(any(Secuserrole.class));
             verify(programProviderDao, never()).getProgramProvider(anyString(), anyLong());

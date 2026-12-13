@@ -195,7 +195,7 @@
         </style>
     </head>
 
-    <body onunload="updateAjax()">
+    <body onpagehide="if (!event.persisted) updateAjax()">
 
     <div class="container">
         <div id="heading">

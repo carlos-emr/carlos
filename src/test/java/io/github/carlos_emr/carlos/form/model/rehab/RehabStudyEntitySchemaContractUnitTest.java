@@ -56,6 +56,22 @@ class RehabStudyEntitySchemaContractUnitTest {
             "ID", "int(10)", "demographic_no", "int(10)", "provider_no", "int(10)",
             "formCreated", "date", "formEdited", "timestamp", "studyID", "varchar(20)");
 
+    /**
+     * The one widening a later migration made to a questionnaire column: the phone number the
+     * intake form copies from the chart holds its readable form (at most 36 characters). The
+     * generator applies the same widening ({@code LATER_WIDENINGS}).
+     */
+    private record Widening(String migration, String table, String column, String type) { }
+
+    private static final List<Widening> WIDENINGS = List.of(
+            new Widening("V1.0.59.71__phone_number_columns_and_archive.sql", "formIntakeInfo", "phone",
+                    "varchar(40)"));
+    // A call that hands a table to a stored procedure is DDL on that table when the procedure
+    // alters it (V1.0.59.71's carlos_widen_phone_71 builds its ALTER TABLE at run time).
+    private static final Pattern WIDEN_CALL = Pattern.compile(
+            "(?i)\\bCALL\\s+carlos_widen_phone_71\\s*\\(\\s*'([A-Za-z0-9_]+)'\\s*,\\s*'([A-Za-z0-9_]+)'"
+                    + "\\s*,\\s*(\\d+)\\s*\\)\\s*;");
+
     private record PhysicalColumn(String name, String type, String rest) { }
 
     static Stream<Arguments> questionnaires() {
@@ -76,7 +92,10 @@ class RehabStudyEntitySchemaContractUnitTest {
             }
             Matcher matcher = COLUMN.matcher(trimmed);
             if (trimmed.startsWith("`") && matcher.matches()) {
-                columns.add(new PhysicalColumn(matcher.group(1), matcher.group(2).toLowerCase(Locale.ROOT),
+                String type = WIDENINGS.stream()
+                        .filter(w -> w.table().equals(table) && w.column().equals(matcher.group(1)))
+                        .map(Widening::type).findFirst().orElse(matcher.group(2));
+                columns.add(new PhysicalColumn(matcher.group(1), type.toLowerCase(Locale.ROOT),
                         matcher.group(3).strip()));
             }
         }
@@ -202,20 +221,59 @@ class RehabStudyEntitySchemaContractUnitTest {
     @Test
     void shouldFindNoLaterMigration_thatChangesAQuestionnaireTable() throws IOException {
         List<String> tables = RehabStudyForms.all().stream().map(RehabStudyFormType::table).toList();
+        List<Widening> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(MIGRATIONS)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".sql")).toList()) {
                 if (file.endsWith(BASELINE.getFileName())) continue;
                 // The province data files only toggle the empty tables' keys while loading
                 // (mysqldump's DISABLE/ENABLE KEYS) and register the forms in encounterForm.
                 String sql = KEYS_TOGGLE.matcher(Files.readString(file, StandardCharsets.UTF_8)).replaceAll("");
-                for (String table : tables) {
-                    // Any other DDL on these tables would change the mapping.
-                    Pattern ddl = Pattern.compile("(?i)\\b(ALTER|CREATE|DROP|RENAME)\\s+TABLE\\s+"
-                            + "(IF\\s+(NOT\\s+)?EXISTS\\s+)?`?" + table + "`?(\\s|;|\\()");
-                    assertThat(ddl.matcher(sql).find()).as("%s changes %s", file, table).isFalse();
-                }
+                found.addAll(questionnaireChanges(file.getFileName().toString(), sql, tables));
             }
         }
+        // Each allowed widening is made, by its own migration, and nothing else is.
+        assertThat(found).as("later changes to questionnaire tables").containsExactlyInAnyOrderElementsOf(WIDENINGS);
+    }
+
+    @Test
+    void shouldReportAWideningCall_asAChangeToItsTable() {
+        List<String> tables = List.of("formIntakeInfo", "formSF36");
+        assertThat(questionnaireChanges("V9__x.sql",
+                "CALL carlos_widen_phone_71('formIntakeInfo', 'contact', 40);", tables))
+                .containsExactly(new Widening("V9__x.sql", "formIntakeInfo", "contact", "varchar(40)"));
+        assertThat(questionnaireChanges("V9__x.sql", "ALTER TABLE `formSF36` ADD COLUMN x int;", tables))
+                .containsExactly(new Widening("V9__x.sql", "formSF36", "*", "DDL"));
+        assertThat(questionnaireChanges("V9__x.sql", "CALL some_other_helper('formSF36', 'Q1Ex');", tables))
+                .containsExactly(new Widening("V9__x.sql", "formSF36", "*", "DDL"));
+        assertThat(questionnaireChanges("V9__x.sql",
+                "CALL carlos_widen_phone_71('demographic', 'phone', 32);", tables)).isEmpty();
+    }
+
+    /**
+     * The changes a migration makes to the questionnaire tables: each widening call as the column
+     * type it sets, and any other DDL or procedure call naming one of the tables as "*" / "DDL".
+     */
+    private static List<Widening> questionnaireChanges(String migration, String sql, List<String> tables) {
+        List<Widening> changes = new ArrayList<>();
+        Matcher call = WIDEN_CALL.matcher(sql);
+        StringBuilder rest = new StringBuilder();
+        while (call.find()) {
+            if (tables.contains(call.group(1))) {
+                changes.add(new Widening(migration, call.group(1), call.group(2), "varchar(" + call.group(3) + ")"));
+            }
+            call.appendReplacement(rest, "");
+        }
+        call.appendTail(rest);
+        for (String table : tables) {
+            // Any other DDL on these tables, or a table handed to a procedure, would change the mapping.
+            Pattern ddl = Pattern.compile("(?i)\\b(ALTER|CREATE|DROP|RENAME)\\s+TABLE\\s+"
+                    + "(IF\\s+(NOT\\s+)?EXISTS\\s+)?`?" + table + "`?(\\s|;|\\()"
+                    + "|\\bCALL\\s+\\w+\\s*\\(\\s*'" + table + "'");
+            if (ddl.matcher(rest).find()) {
+                changes.add(new Widening(migration, table, "*", "DDL"));
+            }
+        }
+        return changes;
     }
 
     @Test

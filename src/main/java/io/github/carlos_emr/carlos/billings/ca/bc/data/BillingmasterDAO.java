@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+
 import java.util.Arrays;
 import io.github.carlos_emr.carlos.util.UtilMisc;
 import java.util.ArrayList;
@@ -38,6 +40,7 @@ import java.util.Date;
 import java.util.List;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 
@@ -62,7 +65,12 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @Transactional(propagation = Propagation.REQUIRES_NEW)
 public class BillingmasterDAO {
 
-    public record PatientPhones(String phone, String phone2) { }
+    public record PatientPhones(String phone, String phone2) {
+        public PatientPhones {
+            phone = PhoneColumn.shown(phone);
+            phone2 = PhoneColumn.shown(phone2);
+        }
+    }
 
     /** Only the two report fields are hydrated; database errors propagate to the report owner. */
     @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
@@ -177,6 +185,38 @@ public class BillingmasterDAO {
         return list;
     }
 
+    /** Only generation holds these locks. The regular DAO reads start independent transactions. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Billing> lockTeleplanInvoices(String practitioner, int recordLimit) {
+        // VS1 takes one record. Fetch at most one additional eligible invoice to detect overflow.
+        return entityManager.createQuery("select b from Billing b where b.providerOhipNo = :practitioner "
+                        + "and b.status in ('O','W') and b.billingtype in ('MSP','ICBC','WCB') "
+                        + "and exists (select m.billingmasterNo from Billingmaster m where m.billingNo = b.id "
+                        + "and m.billingstatus in ('O','W')) order by b.id", Billing.class)
+                .setParameter("practitioner", practitioner).setMaxResults(recordLimit)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Billingmaster> lockTeleplanClaims(int invoice, int recordLimit) {
+        List<Billingmaster> lines = entityManager.createQuery("select b from Billingmaster b where b.billingNo = :invoice "
+                        + "and b.billingstatus in ('O','W') order by b.billingmasterNo", Billingmaster.class)
+                .setParameter("invoice", invoice).setMaxResults(recordLimit)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        // The writer sets the transmission data centre on its copy. Detaching keeps this out
+        // of the database without releasing the transaction's row locks.
+        lines.forEach(entityManager::detach);
+        return lines;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public WCB lockTeleplanForm(int invoice, Integer formId) {
+        if (formId != null && formId != 0) {
+            return entityManager.find(WCB.class, formId, LockModeType.PESSIMISTIC_WRITE);
+        }
+        return singleOpenWcbForm(invoice, LockModeType.PESSIMISTIC_WRITE);
+    }
+
     public List<Billingmaster> getBillingMasterByBillingNo(String billingNo) {
         return loadBillingmastersByBillingNo(Integer.parseInt(billingNo));
     }
@@ -204,6 +244,12 @@ public class BillingmasterDAO {
      */
     public Billingmaster getBillingmaster(String billingmasterNo) {
         return loadBillingmaster(Integer.parseInt(billingmasterNo));
+    }
+
+    /** Lock the local payment target until the remittance import or WCB correction commits. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Billingmaster lockForRemittance(int billingmasterNo) {
+        return entityManager.find(Billingmaster.class, billingmasterNo, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
     }
 
     public Billingmaster getBillingmaster(int billingmasterNo) {
@@ -280,6 +326,18 @@ public class BillingmasterDAO {
         return loadWcbForms(Integer.parseInt(demographic));
     }
 
+    /** Before wcb_id was recorded on the claim, forms were linked from the invoice. */
+    public WCB findSingleOpenWcbForm(int invoice) {
+        return singleOpenWcbForm(invoice, LockModeType.NONE);
+    }
+
+    private WCB singleOpenWcbForm(int invoice, LockModeType lockMode) {
+        List<WCB> forms = entityManager.createQuery(
+                "select w from WCB w where w.billing_no = :invoice and w.status in ('O','W')", WCB.class)
+                .setParameter("invoice", invoice).setLockMode(lockMode).setMaxResults(2).getResultList();
+        return forms.size() == 1 ? forms.getFirst() : null;
+    }
+
     public WCB getWCBForm(String formID) {
         if (formID == null) {
             return null;
@@ -309,6 +367,16 @@ public class BillingmasterDAO {
      * @return Returns the total number of rows affected by the operation
      */
     public int updateBillingUnitForBillingNumber(String billingUnit, Integer billingNo) {
+        return updateInvoiceUnits(billingUnit, billingNo);
+    }
+
+    /** A WCB correction must roll back unit changes if the form or its history cannot be saved. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int updateWcbCorrectionUnits(String billingUnit, int billingNo) {
+        return updateInvoiceUnits(billingUnit, billingNo);
+    }
+
+    private int updateInvoiceUnits(String billingUnit, Integer billingNo) {
         Query query = entityManager.createQuery("UPDATE " + Billingmaster.class.getSimpleName() + " b SET b.billingUnit = :billingUnit WHERE b.billingNo = :billingNo");
         query.setParameter("billingUnit", billingUnit);
         query.setParameter("billingNo", billingNo);
@@ -405,17 +473,40 @@ public class BillingmasterDAO {
         return query.getResultList();
     }
 
+    // Use the same form on display and save. The explicit link can predate the invoice
+    // backlink. Legacy invoices can also have a closed report alongside the open one.
+    // Keep a single closed report correctable, but never pick between multiple candidates.
+    private static final String CORRECTION_FORM = """
+             b.billingmaster_no=? AND w.demographic_no=b.demographic_no
+               AND (w.billing_no=b.billing_no OR w.billing_no=0)
+               AND w.id=COALESCE(NULLIF(b.wcb_id,0), (
+                    SELECT CASE WHEN COUNT(*)=1 THEN MIN(f.id)
+                                WHEN COUNT(CASE WHEN f.status IN ('O','W') THEN 1 END)=1
+                                  THEN MIN(CASE WHEN f.status IN ('O','W') THEN f.id END) END
+                      FROM wcb f WHERE f.billing_no=b.billing_no))
+            """;
+
+    /** Resolve and lock the target on the correction transaction's connection. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Integer lockWcbCorrectionFormId(int masterNo) {
+        List<Number> ids = entityManager.createNativeQuery(
+                        "SELECT w.id FROM billingmaster b, wcb w WHERE " + CORRECTION_FORM + " FOR UPDATE")
+                .setParameter(1, masterNo).getResultList();
+        return ids.isEmpty() ? null : ids.getFirst().intValue();
+    }
+
     public List<Object[]> select_user_bill_report_wcb(Integer billingMasterNo) {
         // w_duration is a numeric code (1, 2, 9) stored as TINYINT(1), not a Boolean.
         // Widen the SQL expression so the driver retains its numeric value.
         Query q = entityManager.createNativeQuery(" SELECT b.demographic_no, b.billingmaster_no, d.first_name, d.last_name, d.address, d.city, d.province, d.postal," +
-                " d.hin, d.month_of_birth, d.date_of_birth, d.year_of_birth, b.practitioner_no, b.billing_code, w.bill_amount, b.billing_unit, b.service_date," +
+                " d.hin, d.month_of_birth, d.date_of_birth, d.year_of_birth, b.practitioner_no, b.billing_code, b.bill_amount, b.billing_unit, b.service_date," +
                 " b.billing_no, t.t_dataseq,  w.w_servicelocation, w.w_icd9 AS w_icd9_1, w.w_reporttype, w.w_mname, w.w_gender, w.w_doi, w.w_area, w.w_phone, w.w_empname, " +
                 "w.w_emparea, w.w_empphone, w.w_wcbno, w.w_opaddress, w.w_opcity, w.w_rphysician, w.w_duration + 0 AS w_duration, w.w_ftreatment, w.w_problem, w.w_servicedate," +
                 "w.w_diagnosis, w.w_icd9 AS w_icd9_2, w.w_bp, w.w_side, w.w_noi, w.w_work, w.w_workdate, w.w_clinicinfo, w.w_capability, w.w_capreason, w.w_estimate, w.w_rehab," +
-                "w.w_rehabtype, w.w_estimatedate, w.w_tofollow, w.w_wcbadvisor, w.w_feeitem, w.w_extrafeeitem, b.billingstatus, w.formNeeded, w.provider_no, w.w_payeeno, w.w_pracno " +
-                " FROM billingmaster b LEFT JOIN teleplanC12  t ON t.t_officefolioclaimno=b.billingmaster_no, demographic d, wcb w " +
-                "WHERE b.demographic_no=d.demographic_no AND b.billing_no=w.billing_no AND b.billingmaster_no=?");
+                "w.w_rehabtype, w.w_estimatedate, w.w_tofollow, w.w_wcbadvisor, w.w_feeitem, w.w_extrafeeitem, b.billingstatus, w.formNeeded, w.provider_no, w.w_payeeno, w.w_pracno, w.id AS correction_form_id " +
+                " FROM billingmaster b LEFT JOIN teleplanC12 t ON TRIM(LEADING '0' FROM t.t_officefolioclaimno)=CONCAT('', b.billingmaster_no)" +
+                " AND TRIM(t.t_payeeno)=TRIM(b.payee_no) AND TRIM(t.t_practitioner_no)=TRIM(b.practitioner_no), demographic d, wcb w " +
+                "WHERE b.demographic_no=d.demographic_no AND " + CORRECTION_FORM);
 
         q.setParameter(1, billingMasterNo);
 
@@ -579,7 +670,8 @@ public class BillingmasterDAO {
                        teleplanS00.t_aja3, teleplanS00.t_aja4, teleplanS00.t_aja5,
                        teleplanS00.t_aja6, teleplanS00.t_aja7, bm.billingmaster_no,
                        teleplanS00.t_practitionerno
-                FROM teleplanS00 LEFT JOIN billingmaster AS bm ON teleplanS00.t_officeno = bm.billingmaster_no,
+                FROM teleplanS00 LEFT JOIN billingmaster AS bm ON teleplanS00.t_officeno = bm.billingmaster_no
+                     AND (teleplanS00.t_s00type IS NULL OR teleplanS00.t_s00type <> 'S00'),
                      billing AS b
                 WHERE b.billing_no = bm.billing_no
                 """ + criteriaQry + " and bm.billingstatus != 'D' order by t_payment";
@@ -764,103 +856,6 @@ public class BillingmasterDAO {
 
 
     /**
-     * Reads eligible O/W invoices by provider_ohip_no without hydrating nullable legacy entity columns.
-     *
-     * @param providerOhipNo String billing physician OHIP number matched exactly
-     * @param dateRange String non-null optional AND clauses over billing_date/visitdate with comparison placeholders
-     * @param dates String array of positional values, one per placeholder; values retain JDBC null semantics
-     * @return {@code List<ExtractBillRow>} values in the native query order
-     * @throws IllegalArgumentException if dateRange contains unsupported SQL syntax
-     * @since 2026-11-02
-     */
-    @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
-    public List<ExtractBillRow> findBcExtractBills(String providerOhipNo, String dateRange, String[] dates) {
-        if (!dateRange.isEmpty() && !dateRange.matches("(?i)^\\s*(?:and\\s+(?:billing_date|visitdate)\\s*(?:=|>=|<=|>|<)\\s*\\?\\s*)+$")) {
-            throw new IllegalArgumentException("Unsupported billing date range filter");
-        }
-        Object[] params = new Object[dates.length + 1];
-        params[0] = providerOhipNo;
-        System.arraycopy(dates, 0, params, 1, dates.length);
-        // Only allowlisted syntax enters the query; provider/date values are JDBC parameters.
-        String sql = "select billing_no, demographic_name, billingtype from billing where provider_ohip_no=? and (status='O' or status='W') " + dateRange;
-        return readBcRows(sql, params, rs -> new ExtractBillRow(rs.getObject("billing_no", Integer.class), rs.getString("demographic_name"), rs.getString("billingtype")));
-    }
-
-    /**
-     * Reads open claim columns without hydrating unrelated nullable legacy primitive fields.
-     *
-     * @param billingNo int invoice primary key
-     * @return {@code List<ExtractClaimRow>} values with raw fixed-width formatter inputs; empty when no open claims match
-     * @since 2026-11-02
-     */
-    @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
-    public List<ExtractClaimRow> findBcExtractClaims(int billingNo) { return readExtractClaims(billingNo, false); }
-
-    @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
-    public List<ExtractClaimRow> findBcPendingExtractClaims(int billingNo) { return readExtractClaims(billingNo, true); }
-
-    @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
-    public boolean hasBcExtractInvoices() {
-        return !readBcRows("SELECT 1 FROM billing WHERE status IN ('O','W') LIMIT 1", new Object[0], row -> row.getInt(1)).isEmpty();
-    }
-
-    private List<ExtractClaimRow> readExtractClaims(int billingNo, boolean includeWcb) {
-        String sql = "select bill_amount, billingmaster_no, phn, service_date, billing_code, dx_code1, dx_code2, dx_code3, claimcode, datacenter, payee_no, practitioner_no, name_verify, dependent_num, billing_unit, clarification_code, anatomical_area, after_hour, new_program, payment_mode, service_to_day, submission_code, service_location, referral_flag1, referral_no1, referral_flag2, referral_no2, time_call, service_start_time, service_end_time, birth_date, correspondence_code, claim_comment, mva_claim_code, icbc_claim_no, original_claim, facility_no, facility_sub_no, oin_insurer_code, oin_registration_no, oin_birthdate, oin_first_name, oin_second_name, oin_surname, oin_sex_code, oin_address, oin_address2, oin_address3, oin_address4, oin_postalcode from billingmaster where billing_no=? and "
-                + (includeWcb ? "billingstatus IN ('O','W')" : "billingstatus='O'");
-        return readBcRows(sql, new Object[]{billingNo}, rs -> new ExtractClaimRow(
-                rs.getString("bill_amount"),
-                rs.getObject("billingmaster_no", Integer.class),
-                rs.getString("phn"),
-                rs.getString("service_date"),
-                rs.getString("billing_code"),
-                rs.getString("dx_code1"),
-                rs.getString("dx_code2"),
-                rs.getString("dx_code3"),
-                rs.getString("claimcode"),
-                rs.getString("datacenter"),
-                rs.getString("payee_no"),
-                rs.getString("practitioner_no"),
-                rs.getString("name_verify"),
-                rs.getString("dependent_num"),
-                rs.getString("billing_unit"),
-                rs.getString("clarification_code"),
-                rs.getString("anatomical_area"),
-                rs.getString("after_hour"),
-                rs.getString("new_program"),
-                rs.getString("payment_mode"),
-                rs.getString("service_to_day"),
-                rs.getString("submission_code"),
-                rs.getString("service_location"),
-                rs.getString("referral_flag1"),
-                rs.getString("referral_no1"),
-                rs.getString("referral_flag2"),
-                rs.getString("referral_no2"),
-                rs.getString("time_call"),
-                rs.getString("service_start_time"),
-                rs.getString("service_end_time"),
-                rs.getString("birth_date"),
-                rs.getString("correspondence_code"),
-                rs.getString("claim_comment"),
-                rs.getString("mva_claim_code"),
-                rs.getString("icbc_claim_no"),
-                rs.getString("original_claim"),
-                rs.getString("facility_no"),
-                rs.getString("facility_sub_no"),
-                rs.getString("oin_insurer_code"),
-                rs.getString("oin_registration_no"),
-                rs.getString("oin_birthdate"),
-                rs.getString("oin_first_name"),
-                rs.getString("oin_second_name"),
-                rs.getString("oin_surname"),
-                rs.getString("oin_sex_code"),
-                rs.getString("oin_address"),
-                rs.getString("oin_address2"),
-                rs.getString("oin_address3"),
-                rs.getString("oin_address4"),
-                rs.getString("oin_postalcode")));
-    }
-
-    /**
      * Marks a claim B within the active service transaction; does not create an independent commit.
      *
      * @param id int billingmaster primary key
@@ -898,7 +893,8 @@ public class BillingmasterDAO {
      */
     @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
     public List<RemittanceRow> findBcRemittance(String payeeNo, String s21Id) {
-        String qry = "SELECT billing_code, provider.first_name, provider.last_name, t_practitionerno, t_s00type, billingmaster.service_date as 't_servicedate', t_payment," + "t_datacenter, billing.demographic_name, billing.demographic_no, teleplanS00.t_paidamt, t_exp1, t_exp2, t_exp3, t_exp4, t_exp5, t_exp6, t_dataseq " + " from teleplanS00, billing, billingmaster, provider " + " where teleplanS00.t_officeno = billingmaster.billingmaster_no " + " and teleplanS00.s21_id = ?"
+        String qry = "SELECT billing_code, provider.first_name, provider.last_name, t_practitionerno, t_s00type, billingmaster.service_date as 't_servicedate', t_payment," + "t_datacenter, billing.demographic_name, billing.demographic_no, teleplanS00.t_paidamt, t_exp1, t_exp2, t_exp3, t_exp4, t_exp5, t_exp6, t_dataseq " + " from teleplanS00, billing, billingmaster, provider " + " where teleplanS00.t_officeno = billingmaster.billingmaster_no "
+                + " and (teleplanS00.t_s00type IS NULL or teleplanS00.t_s00type <> 'S00') and teleplanS00.s21_id = ?"
                 + " and billingmaster.billing_no = billing.billing_no " + " and provider.ohip_no= teleplanS00.t_practitionerno " + " and teleplanS00.t_practitionerno NOT LIKE '' and teleplanS00.t_payeeno LIKE ? order by provider.first_name, t_servicedate, billing.demographic_name";
         return readBcRows(qry, new Object[]{s21Id, payeeNo}, rs -> new RemittanceRow(
                 rs.getString("billing_code"),

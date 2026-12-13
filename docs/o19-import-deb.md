@@ -9,6 +9,22 @@ Design and rationale: `docs/oscar19-to-carlos-migration-plan.md`.
 Development tooling (manifest generator, rehearsal fixtures):
 `scripts/migration/o19/README.md`.
 
+## Phone and fax numbers
+
+Use the matching `carlos-ctl` 1.5.0 or later and verify the backup before copying data.
+During the dry run, review the counts by field, fix and outcome. The report also
+shows how many numbers have seven digits and the clinic's configured prefix.
+Only add `--local-area-code NNN` to the import command if the clinic confirms that
+one area code applies to those local numbers. The prefix is informational. Without
+an explicit area code the importer moves those values out of the dialable fields.
+Keep the same option on resume.
+
+The importer runs the conversion after copying the clinic and before verifying
+the result. Its verification compares original and converted values with the
+archive. If interrupted, use the same import command with `--resume`. Check
+**Administration → Phone numbers to review** before cutover. Restrict access to
+the archive and its backups as you would to the charts themselves.
+
 ## Technician handoff checklist
 
 Use the detailed steps below with a senior technician responsible for the
@@ -166,16 +182,13 @@ CURRENT_USER()` and refuses (no-go, no `--accept`) when it cannot: the
 dump is taken as root regardless, so the bundle would carry tables the
 clinic never signed off on.
 
-Exit 0 = go. Exit 1 = go, once the listed `--accept` sign-offs are agreed
-with the clinic (data in removed modules becomes archive-only). Exit 2 =
-no-go until remediated — notably **LDAP authentication** (CARLOS has none;
-provision local credentials first), **password-protected casemgmt notes**,
-and a province this build carries no rehearsed profile for. Ontario and
-British Columbia are both supported: one package carries a manifest
-profile per province and binds the host's, and the assessment refuses a
-host whose province the build does not carry (or carries but has not
-rehearsed end to end). The report doubles as the
-clinic-facing feasibility statement: what migrates, what becomes
+Exit 0 means go. Exit 1 requires the clinic's approval of the listed
+`--accept` sign-offs before proceeding. Exit 2 means no-go until the
+blocking conditions are resolved. Clinics using **LDAP authentication**
+must provision local credentials first. The assessment also refuses a
+host whose province lacks a profile rehearsed end to end. The package
+supports Ontario and British Columbia and selects the host's configured
+province. The report tells the clinic what migrates, what becomes
 archive-only (OLIS, form modules that were removed, antenatal ONAR forms),
 and what must be decided before cutover.
 
@@ -441,6 +454,9 @@ Findings that can proceed with the clinic's sign-off name an explicit
 | `charset-repair` | double-encoded text is repaired row by row during the copy |
 | `keep-unrepairable-text` | preserve the complete original value where lossless repair leaves unresolved encoding |
 | `appointment-status-codes` | the clinic gave a status code CARLOS adds (`f`, `h`) its own meaning, or uses a new code that matches a CARLOS code only when case is ignored; the clinic's row is carried and wins |
+| `locked-notes` | staff who can read a patient's notes in CARLOS can also read notes OSCAR 19 protected with a password |
+| `access-changes` | the clinic reviewed the visibility changes from disabling Programs and facility filtering and retiring provider-specific consent filtering |
+| `review-consent` | the responsible reviewer approved the consent changes listed in `consent-review.tsv` |
 | `latest-billing-generation` | use the highest ID for a repeated exact filename within one generation table after the clinic confirms it owns the surviving file |
 | `olis-gone` | OLIS was in use; CARLOS has no OLIS module |
 | `no-documents` | import without the documents tree (with `--skip-documents`) |
@@ -452,10 +468,20 @@ Findings that can proceed with the clinic's sign-off name an explicit
 | `no-content-digests` | the transfer's content could not be fully verified (usually: no content digests were shipped) |
 | `content-migration` | a preserved copy, or a copied row's twin, holds the right number of rows but not the same values |
 
-The standalone assessment can evaluate only eight of them (`archived-forms`,
+The standalone assessment can evaluate only nine of them (`archived-forms`,
 `unknown-as-archive`, `olis-gone`, `dropped-columns`, `carry-credentials`,
-`charset-repair`, `keep-unrepairable-text`, `appointment-status-codes`). On the CARLOS host,
-`--dry-run` also checks staged document references against the source tar.
+`charset-repair`, `keep-unrepairable-text`, `appointment-status-codes` and
+`locked-notes`). On the CARLOS host, `--dry-run` also checks staged document
+references against the source tar.
+
+**Locked notes.** The `B4-encrypted-notes` finding counts rows with
+`casemgmt_note.locked = '1'`. The import preserves the note text, lock flag
+and old password. CARLOS has no note-level password check. Use
+`--accept locked-notes` only after the clinic agrees that everyone who can
+read the patient's notes may read these notes after cutover. If no notes
+are locked, enabling `casemgmt.note.password.enabled` alone produces an
+advisory. If you replace the dump with `--resume --restage`, review the
+replacement's locked notes and obtain fresh approval before accepting them.
 
 Phases (state under `/var/lib/carlos-emr/o19-import/`): stock-deploy gate
 → pre-import backup → staged restore → preflight → data copy with
@@ -659,12 +685,11 @@ sudo carlos-ctl o19-preflight \
     --bundle-sha256 <SHA-256> --bundle-pass file:/srv/migration/passfile
 ```
 
-(or `--dump` plus `--properties` instead of a bundle). It accepts only the
-blocker classes it can evaluate — `archived-forms`, `unknown-as-archive`,
-`olis-gone`, `dropped-columns`, `carry-credentials`, `charset-repair` —
-plus
-`unverified-bundle` for its own bundle intake; the phase sign-offs belong to
-phases it never runs, and nothing it is passed is recorded.
+(or `--dump` plus `--properties` instead of a bundle). The host assessment
+covers the nine standalone classes listed above. It also checks
+`unverified-bundle` at bundle intake and can evaluate
+`missing-source-documents` and `latest-billing-generation` against the
+documents archive. Repeat any approved sign-offs on the real import.
 
 `--fixups-dir` overrides where the packaged Rich Text Letter fixup
 scripts are read from; it exists so the checked-out tree can be exercised
@@ -1205,7 +1230,7 @@ the additive billing audit migration does not permit a partial-copy bypass.
   Populated fields still require review of the retired workflow and
   `--accept dropped-columns`. The importer archives the original values.
 - *Values exceed the target limit* (Beta 10 reported *longer than the target
-  column*) blocks the copy. Beta 11 and carlos-ctl 1.3.9 show the column,
+  column*) blocks the copy. Beta 11 and carlos-ctl 1.5.0 show the column,
   affected count, longest value length and target capacity in the terminal and
   in `preflight.txt`. An ID range identifies the first affected scan window.
   Counts cover the full table. The four Ontario billing fields

@@ -12,7 +12,7 @@ const print = require('./lib/gap-clinical-print');
 const x = require('./lib/export-content-helpers');
 const { authzReadFixture } = require('./lib/authz-read-fixture');
 const { probe, forbiddenByApp, signIn } = require('./lib/authz-read-probe');
-const { failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
+const { failureMark } = require('./lib/concurrency-support');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const q = h.sqlString;
@@ -108,6 +108,27 @@ async function workflow(s) {
       h.assert(content.includes(token) === expected.includes(key), `Printed lab ${key}: expected ${expected.includes(key) ? 'included' : 'excluded'}`);
     }
   };
+  await s.step('the print section buttons support keyboard selection and Clear resets the dialog', async () => {
+    await print.openPrintDialog(chart);
+    for (const [flag, selector] of Object.entries(print.FLAG_ICONS)) {
+      const button = chart.getByRole('button').and(chart.locator(selector));
+      await button.press('Space');
+      h.assert((await print.flagState(chart))[flag] === 'true'
+        && await button.getAttribute('aria-pressed') === 'true', `${flag} did not select with Space`);
+    }
+    const labs = chart.locator(print.FLAG_ICONS.printLabs);
+    await labs.press('Enter');
+    h.assert((await print.flagState(chart)).printLabs === 'false'
+      && await labs.getAttribute('aria-pressed') === 'false', 'Labs did not deselect with Enter');
+    await chart.locator('#clearprintOp').click();
+    await chart.locator('#printOps').waitFor({ state: 'hidden' });
+    h.assert(Object.values(await print.flagState(chart)).every(value => value === 'false'),
+      'Clear left sections selected for printing');
+    for (const selector of Object.values(print.FLAG_ICONS)) {
+      h.assert(await chart.locator(selector).getAttribute('aria-pressed') === 'false',
+        'Clear left a section button pressed');
+    }
+  });
   await s.step('unrestricted chart print includes all dates and only the latest accession version', async () => {
     await print.openPrintDialog(chart);
     await chart.locator('#printopAll').check();
@@ -159,7 +180,12 @@ async function workflow(s) {
     // The chart files and reads notes under the provider's program; a provider in none cannot open it.
     fixture.joinTestLoginPrograms(login);
     const reader = await signIn(s, login);
-    reader.context.on('page', page => h.wireStrictPage(page, 'chart-print-lab-range-restricted', s.recorder));
+    const pageLabels = new Map();
+    reader.context.on('page', page => {
+      const label = `chart-print-lab-range-restricted-${pageLabels.size + 1}`;
+      pageLabels.set(page, label);
+      h.wireStrictPage(page, label, s.recorder);
+    });
     const { masterPage } = await openMasterRecord(reader.context, reader.page, s.recorder,
       { searchTerm: marker, preferredDemographicNo: patient, timeout: 30000 });
     h.assert(new URL(masterPage.url()).searchParams.get('demographic_no') === patient,
@@ -186,33 +212,43 @@ async function workflow(s) {
     };
     const noSections = Object.fromEntries(SECTIONS.map(section => [section.flag, 'false']));
     for (const section of SECTIONS) {
-      const before = new Set(reader.context.pages());
+      await showDialog();
+      await restrictedChart.locator('#printopAll').check();
+      await setFlags({ ...noSections, [section.flag]: 'true' });
       const mark = failureMark(s.recorder);
+      const popup = reader.context.waitForEvent('page', { timeout: 40000 });
       const refusal = reader.context.waitForEvent('response', {
-        predicate: response => new URL(response.url()).pathname === endpoint.pathname
+        predicate: response => response.url() === endpoint.href
+          && response.request().resourceType() === 'document'
           && response.request().method() === 'POST'
           && new URLSearchParams(response.request().postData() || '').get('method') === 'print'
           && new URLSearchParams(response.request().postData() || '').get(section.flag) === 'true',
         timeout: 40000,
       });
-      await showDialog();
-      await restrictedChart.locator('#printopAll').check();
-      await setFlags({ ...noSections, [section.flag]: 'true' });
-      await restrictedChart.locator('#printOp').click();
-      const refused = await refusal;
+      const [refusalPage, refused] = await Promise.all([
+        popup, refusal, restrictedChart.locator('#printOp').click(),
+      ]);
       const body = await refused.body();
       h.assert(refused.status() === 403 && Object.hasOwn(refused.headers(), h.APPLICATION_HEADER),
         `The encounter print with ${section.label} answered HTTP ${refused.status()} to a login without ${section.object} read`);
       h.assert(body.subarray(0, 5).toString('latin1') !== '%PDF-'
         && Object.values(tokens).every(token => !body.includes(token)),
       `The refused print with ${section.label} carried a PDF or the lab reports`);
-      // The print posts to a new tab; close the refusal page it opened. The tab's first response can arrive
-      // before the strict recorder is wired to it, so the refusal is consumed only when it was recorded;
-      // anything else recorded since the mark still fails the step.
-      for (const page of reader.context.pages()) if (!before.has(page)) await page.close();
-      if (s.recorder.badResponses.length > mark.responses) {
-        consumeExpectedFailure(s.recorder, mark, { status: 403, method: 'POST', path: /\/CaseManagementEntry$/ });
-      }
+      // The verified navigation can reach Chromium before Playwright attaches the page's
+      // response listener. Correlate any response or console notice with this popup.
+      await refusalPage.waitForURL(refused.url(), { waitUntil: 'domcontentloaded' });
+      const label = pageLabels.get(refusalPage);
+      h.assert(label, 'The refused print popup was not tracked');
+      await refusalPage.close();
+      const responses = s.recorder.badResponses.slice(mark.responses).filter(entry => entry.label === label
+        && entry.url === refused.url() && entry.status === 403 && entry.method === 'POST'
+        && entry.resourceType === 'document');
+      const notices = s.recorder.consoleIssues.slice(mark.console).filter(entry => entry.label === label
+        && entry.location?.url === refused.url()
+        && /^Failed to load resource: the server responded with a status of 403(?: \(|$)/.test(entry.text));
+      h.assert(responses.length <= 1 && notices.length <= 1, 'The print popup reported repeated refusals');
+      s.recorder.badResponses = s.recorder.badResponses.filter(entry => !responses.includes(entry));
+      s.recorder.consoleIssues = s.recorder.consoleIssues.filter(entry => !notices.includes(entry));
     }
 
     // The same login still prints the chart's notes from the dialog.

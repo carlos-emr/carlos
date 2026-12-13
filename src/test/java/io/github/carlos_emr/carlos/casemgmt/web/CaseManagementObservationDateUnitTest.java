@@ -476,7 +476,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         issue.setId(71L);
         issue.setDemographic_no(101);
         issue.setUpdate_date(STORED_DATE);
-        doReturn(true).when(issue).isWriteAccess("999998", 7);
+        when(manager.canWriteIssue(any(), same(issue), eq(7))).thenReturn(true);
         var issues = mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO.class);
         when(issues.findById(71L)).thenReturn(issue);
         injectDependency(action, "caseManagementIssueDao", issues);
@@ -550,6 +550,31 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).saveAndUpdateCaseIssues(any());
         verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         assertThat(note.getObservation_date()).isEqualTo(STORED_DATE);
+    }
+
+    @Test
+    void shouldPreserveIndentationAndSignatureNewline_whenSwitchingNotes() throws Exception {
+        String text = "  Follow up\n    Findings\n[Signed by FAKE provider]\n";
+        request.setParameter("noteTxt", text);
+        request.setParameter("obsDate", "15-Oct-2026 19:14");
+        when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call ->
+                new CaseManagementManager.CompactSaveResult(call.getArgument(1), call.getArgument(2)));
+
+        action.ajaxsave();
+
+        ArgumentCaptor<CaseManagementNote> saved = ArgumentCaptor.forClass(CaseManagementNote.class);
+        verify(manager).saveCompactNoteRevision(any(), saved.capture(), anyList(), any());
+        assertThat(saved.getValue().getNote()).isEqualTo(text);
+        assertThat(request.getAttribute("noteTxt")).isEqualTo(text);
+    }
+
+    @Test
+    void shouldRefuseBlankText_whenSwitchingNotes() throws Exception {
+        request.setParameter("noteTxt", "  \n\t");
+
+        assertThat(action.ajaxsave()).isNull();
+
+        verify(manager, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
     }
 
     @Test

@@ -34,7 +34,7 @@ async function workflow(s) {
       + (SELECT COUNT(*) FROM demographiccust WHERE demographic_no=${patient})`) === '0', 'Owned demographic archive/custom rows were not removed');
     probe.cleanup();
   });
-  const values = { city: `CITY${marker.slice(-8)}`, postal: 'X0X0X0', phone: '555-0142', email: `pw-${marker.slice(-8).toLowerCase()}@example.invalid` };
+  const values = { city: `CITY${marker.slice(-8)}`, postal: 'X0X0X0', phone: '613-555-0142', email: `pw-${marker.slice(-8).toLowerCase()}@example.invalid` };
   let before;
 
   await s.step('Update Record saves the new contact details', async () => {
@@ -47,7 +47,7 @@ async function workflow(s) {
       await input.fill(value);
     }
     await ui.clickAndAwaitReload(master, master.locator('#updateButton input[type="submit"]').first(), { timeout: 20000, label: 'Update Record' });
-    h.assert(sql.value(`SELECT CONCAT(city,'|',phone) FROM demographic WHERE demographic_no=${patient}`) === `${values.city}|${values.phone}`,
+    h.assert(sql.value(`SELECT CONCAT(city,'|',phone) FROM demographic WHERE demographic_no=${patient}`) === `${values.city}|+16135550142`,
       'The edit did not reach the demographic row');
   });
 
@@ -61,7 +61,7 @@ async function workflow(s) {
   });
 
   await s.step('no audit row about the patient carries the new contact details or the name', async () => {
-    const leaks = phiLeaks(probe.rows(), [values.city, values.phone, values.email, values.postal, marker, 'Workflow']);
+    const leaks = phiLeaks(probe.rows(), [values.city, values.phone, '+16135550142', values.email, values.postal, marker, 'Workflow']);
     expect(!leaks.length, `Audit rows carry patient data typed into the edit: ${leaks.join(', ')}`);
   });
 

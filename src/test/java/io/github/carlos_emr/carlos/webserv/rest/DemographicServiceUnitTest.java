@@ -48,6 +48,9 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicContact;
+import io.github.carlos_emr.carlos.commn.model.DemographicExt;
+import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -108,6 +111,7 @@ import static org.mockito.Mockito.*;
 @Tag("security")
 @Tag("demographic")
 class DemographicServiceUnitTest extends CarlosUnitTestBase {
+
 
     @Mock
     private SecurityInfoManager securityInfoManager;
@@ -370,13 +374,17 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             var measurement = new Measurement();
             measurement.setDemographicId(42); measurement.setType("wt");
             measurement.setDataField("72.4"); measurement.setDateObserved(observed);
+            var other = new Measurement();
+            other.setDemographicId(42); other.setType("ht"); other.setDataField("162"); other.setDateObserved(observed);
+            when(measurements.getLatestMeasurementsByDemographicIdObservedAfter(eq(loggedInInfo), eq(42), any()))
+                    .thenReturn(List.of(other));
             when(measurements.getMeasurementByType(eq(loggedInInfo), eq(42), any()))
                     .thenAnswer(call -> List.of("wt").equals(call.getArgument(2)) ? List.of(measurement) : List.of());
             when(medications.getCurrentSingleLineMedications(loggedInInfo, 42)).thenReturn(List.of("Existing medication"));
             var result = service.getDemographicData(42, List.of("allergies", "measurements", "notes", "medications"));
-            assertThat(result.getMeasurements()).hasSize(1);
+            assertThat(result.getMeasurements()).hasSize(2);
             assertThat(result.getMeasurements().getFirst().getDateObserved()).isEqualTo(observed);
-            assertThat(result.getMeasurements().getFirst().getDataField()).isEqualTo("72.4");
+            assertThat(result.getMeasurements()).extracting(row -> row.getDataField()).containsExactly("162", "72.4");
             assertThat(result.getMedicationSummary()).containsExactly("Existing medication");
             var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
             var wire = mapper.readTree(mapper.writeValueAsBytes(result.getMeasurements().getFirst()));
@@ -479,6 +487,66 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldReturnTheExistingContactPhone_whenTheCellRowIsAbsentOrEmpty() throws Exception {
+            authorizeRecord();
+            DemographicContact relationship = new DemographicContact();
+            relationship.setType(DemographicContact.TYPE_DEMOGRAPHIC);
+            relationship.setCategory(DemographicContact.CATEGORY_PERSONAL);
+            relationship.setConsentToContact(true);
+            relationship.setContactId("43");
+            Demographic contact = new Demographic(43, "Test", "Contact");
+            ReflectionTestUtils.setField(contact, "phone", null);
+            ReflectionTestUtils.setField(contact, "phone2", null);
+            when(demographics.getDemographicContacts(loggedInInfo, 42)).thenReturn(List.of(relationship));
+            when(demographics.getDemographic(loggedInInfo, 43)).thenReturn(contact);
+
+            org.mockito.Mockito.lenient().when(demographics.getDemographicExt(loggedInInfo, 42, "demo_cell"))
+                    .thenReturn(new DemographicExt("p", 42, "demo_cell", "416-555-0101"));
+            when(demographics.getDemographicExt(loggedInInfo, 43, "phone_preference")).thenReturn(null);
+            when(demographics.getDemographicExt(loggedInInfo, 43, "demo_cell")).thenReturn(null);
+            assertContactPhones("");
+            when(demographics.getDemographicExt(loggedInInfo, 43, "demo_cell"))
+                    .thenReturn(new DemographicExt("p", 43, "demo_cell", ""));
+            assertContactPhones("");
+            when(demographics.getDemographicExt(loggedInInfo, 43, "demo_cell"))
+                    .thenReturn(new DemographicExt("p", 43, "demo_cell", "416-555-0102"));
+            assertContactPhones("416-555-0102");
+        }
+
+
+        @Test
+        void shouldUseTheContactsSavedPreference_beforeLegacyHomeFallback() throws Exception {
+            authorizeRecord();
+            DemographicContact link = new DemographicContact();
+            link.setType(DemographicContact.TYPE_DEMOGRAPHIC);
+            link.setCategory(DemographicContact.CATEGORY_PERSONAL);
+            link.setConsentToContact(true);
+            link.setContactId("43");
+            Demographic contact = new Demographic(43, "Test", "Contact");
+            contact.setPhone("416-555-0100");
+            contact.setPhone2("416-555-0101");
+            when(demographics.getDemographicContacts(loggedInInfo, 42)).thenReturn(List.of(link));
+            when(demographics.getDemographic(loggedInInfo, 43)).thenReturn(contact);
+            var validated = io.github.carlos_emr.carlos.phone.PhoneFormValidator.check(List.of(
+                    new io.github.carlos_emr.carlos.phone.PhoneFormValue(
+                            io.github.carlos_emr.carlos.phone.PhoneFields.find("demographic", "phone2").orElseThrow(),
+                            "phone2", true, null, "416-555-0101*", null, null, null, "work", false)),
+                    io.github.carlos_emr.carlos.phone.PhoneRoute.FORM, null);
+            assertThat(validated.preferred()).isEqualTo("work");
+            when(demographics.getDemographicExt(loggedInInfo, 43, "phone_preference"))
+                    .thenReturn(new DemographicExt("p", 43, "phone_preference", validated.preferred()));
+            when(demographics.getDemographicExt(loggedInInfo, 43, "demo_cell"))
+                    .thenReturn(new DemographicExt("p", 43, "demo_cell", "416-555-0102"));
+            assertContactPhones("416-555-0101");
+        }
+        private void assertContactPhones(String expected) throws Exception {
+            assertThat(service.getDemographicData(42, List.of("contacts")).getDemoContacts())
+                    .singleElement().satisfies(contact -> assertThat(contact.getPhone()).isEqualTo(expected));
+            assertThat(service.getBasicDemographicData(42, List.of("contacts")).getDemoContacts())
+                    .singleElement().satisfies(contact -> assertThat(contact.getPhone()).isEqualTo(expected));
+        }
+
+        @Test
         void shouldRetainExistingScopeAndConsentPath_forBasicContactRepresentation() throws Exception {
             authorizeRecord();
             assertThat(service.getBasicDemographicData(42, List.of("contacts", "measurements", "medications"))
@@ -540,6 +608,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             data = new DemographicTo1();
             data.setDemographicNo(42);
             records = createAndRegisterMock(DemographicDao.class);
+            createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class);
         }
 
         @Test
@@ -554,6 +623,202 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             assertThat(posted.getSin()).isEqualTo("FAKE-SIN");
             assertThat(posted.getHin()).isEqualTo("FAKE-HIN");
             verify(records).findFreshForUpdate(42);
+        }
+
+        @Test
+        void shouldPreserveBothCellRows_onUnchangedRoundTrip() throws Exception {
+            var patient = new Demographic();
+            patient.setDemographicNo(42);
+            var first = new DemographicExt("p", 42, "demo_cell", "+14165550100");
+            first.setId(11);
+            var latest = new DemographicExt("p", 42, "demo_cell", "+14165550101");
+            latest.setId(12);
+            patient.setExtras(new DemographicExt[]{first, latest});
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter();
+            var sent = converter.getAsTransferObject(loggedInInfo, patient);
+            assertThat(sent.getCellPhone()).isEqualTo(io.github.carlos_emr.carlos.phone.PhoneWire.shown(latest.getValue()));
+            sent.setPhone("(604) 555-0123 extension 1234567890*");
+            var row = converter.getAsDomainObject(loggedInInfo, sent);
+            new RestPatientPhones(row, "p", List.of(first, latest)).apply(patient, sent);
+            assertThat(row.getExtras()).filteredOn(e -> "demo_cell".equals(e.getKey()))
+                    .extracting(DemographicExt::getValue).containsExactly(first.getValue(), latest.getValue());
+            assertThat(row.phoneAsNumber().stored()).isEqualTo("+16045550123;ext=1234567890");
+            assertThat(row.validateFieldLengths()).isEmpty();
+        }
+
+        @Test
+        void shouldUpdateLatestCommentRow_whenLegacyChartHasMultiplePhoneComments() {
+            var patient = new Demographic();
+            patient.setDemographicNo(42);
+            patient.setPhone("+14165550100");
+            var oldest = new DemographicExt("p", 42, "phoneComment", "Old note");
+            oldest.setId(11);
+            var latest = new DemographicExt("p", 42, "phoneComment", "Current note");
+            latest.setId(12);
+            patient.setExtras(new DemographicExt[]{oldest, latest});
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter();
+
+            var sentMovedNote = converter.getAsTransferObject(loggedInInfo, patient);
+            assertThat(sentMovedNote.getPhoneComment()).isEqualTo("Current note");
+            sentMovedNote.setPhone("416-555-0100 (mom)");
+            var movedRow = converter.getAsDomainObject(loggedInInfo, sentMovedNote);
+            new RestPatientPhones(movedRow, "p", List.of(oldest, latest)).apply(patient, sentMovedNote);
+            assertThat(movedRow.getExtras()).filteredOn(e -> "phoneComment".equals(e.getKey()))
+                    .extracting(DemographicExt::getId, DemographicExt::getValue)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(11, "Old note"),
+                            org.assertj.core.groups.Tuple.tuple(12, movedRow.getPhoneComment()));
+            assertThat(movedRow.getPhoneComment()).contains("Current note", "mom");
+
+            var sentDirectEdit = converter.getAsTransferObject(loggedInInfo, patient);
+            sentDirectEdit.setPhoneComment("Edited comment");
+            var editedRow = converter.getAsDomainObject(loggedInInfo, sentDirectEdit);
+            new RestPatientPhones(editedRow, "p", List.of(oldest, latest)).apply(patient, sentDirectEdit);
+            assertThat(editedRow.getExtras()).filteredOn(e -> "phoneComment".equals(e.getKey()))
+                    .extracting(DemographicExt::getId, DemographicExt::getValue)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(11, "Old note"),
+                            org.assertj.core.groups.Tuple.tuple(12, "Edited comment"));
+            assertThat(editedRow.getPhoneComment()).isEqualTo("Edited comment");
+        }
+
+        @Test
+        void shouldUpdateLatestPreferenceRow_whenLegacyChartHasMultiplePhonePreferences() {
+            var patient = new Demographic();
+            patient.setDemographicNo(42);
+            patient.setPhone("+14165550100");
+            patient.setPhone2("+14165550101");
+            var oldest = new DemographicExt("p", 42, "phone_preference", "home");
+            oldest.setId(21);
+            var latest = new DemographicExt("p", 42, "phone_preference", "work");
+            latest.setId(22);
+            patient.setExtras(new DemographicExt[]{oldest, latest});
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter();
+
+            var sentMarked = converter.getAsTransferObject(loggedInInfo, patient);
+            sentMarked.setPhone("416-555-0100*");
+            var markedRow = converter.getAsDomainObject(loggedInInfo, sentMarked);
+            new RestPatientPhones(markedRow, "p", List.of(oldest, latest)).apply(patient, sentMarked);
+            assertThat(markedRow.getExtras()).filteredOn(e -> "phone_preference".equals(e.getKey()))
+                    .extracting(DemographicExt::getId, DemographicExt::getValue)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(21, "home"),
+                            org.assertj.core.groups.Tuple.tuple(22, "home"));
+
+            var sentCleared = converter.getAsTransferObject(loggedInInfo, patient);
+            sentCleared.setAlternativePhone("");
+            var clearedRow = converter.getAsDomainObject(loggedInInfo, sentCleared);
+            new RestPatientPhones(clearedRow, "p", List.of(oldest, latest)).apply(patient, sentCleared);
+            assertThat(clearedRow.getExtras()).filteredOn(e -> "phone_preference".equals(e.getKey()))
+                    .extracting(DemographicExt::getId, DemographicExt::getValue)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(21, "home"),
+                            org.assertj.core.groups.Tuple.tuple(22, ""));
+        }
+
+        @Test
+        void shouldKeepNewCellExtraAndTargetLatestStoredCell_whenOlderStoredCellAndNewCellSubmitted() {
+            Demographic patient = new Demographic();
+            patient.setDemographicNo(42);
+            var oldest = new DemographicExt("p", 42, "demo_cell", "+14165550101");
+            oldest.setId(1);
+            var latest = new DemographicExt("p", 42, "demo_cell", "+14165550102");
+            latest.setId(2);
+
+            var sent = new DemographicTo1();
+            sent.setDemographicNo(42);
+            sent.setCellPhone("416-555-0102");
+            var olderTo = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicExtTo1();
+            olderTo.setId(1);
+            olderTo.setDemographicNo(42);
+            olderTo.setKey("demo_cell");
+            olderTo.setValue("416-555-0101");
+            var addedTo = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicExtTo1();
+            addedTo.setDemographicNo(42);
+            addedTo.setKey("demo_cell");
+            addedTo.setValue("416-555-8888");
+            sent.setExtras(List.of(olderTo, addedTo));
+
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter();
+            var postedRow = converter.getAsDomainObject(loggedInInfo, sent);
+            new RestPatientPhones(postedRow, "p", List.of(oldest, latest)).apply(patient, sent);
+
+            assertThat(postedRow.getExtras()).filteredOn(e -> "demo_cell".equals(e.getKey()))
+                    .extracting(DemographicExt::getId, DemographicExt::storedValue)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(1, "+14165550101"),
+                            org.assertj.core.groups.Tuple.tuple(null, "+14165558888"),
+                            org.assertj.core.groups.Tuple.tuple(2, "+14165550102"));
+        }
+
+        @Test
+        void shouldPreserveStoredCellAndPreference_whenRestPutOmitsCellPhone() {
+            Demographic patient = new Demographic();
+            patient.setDemographicNo(42);
+            patient.setPhone("+16045550100");
+            var storedCell = new DemographicExt("p", 42, "demo_cell", "+16045551234");
+            storedCell.setId(31);
+            var storedPref = new DemographicExt("p", 42, "phone_preference", "cell");
+            storedPref.setId(32);
+
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter();
+
+            // Omitting cellPhone (null) must preserve the stored cell number and preference.
+            var omitted = new DemographicTo1();
+            omitted.setDemographicNo(42);
+            omitted.setPhone("604-555-0100");
+            omitted.setCellPhone(null);
+            var omittedRow = converter.getAsDomainObject(loggedInInfo, omitted);
+            new RestPatientPhones(omittedRow, "p", List.of(storedCell, storedPref)).apply(patient, omitted);
+            assertThat(omittedRow.getCellPhone()).isEqualTo("604-555-1234");
+            assertThat(omittedRow.getExtras()).filteredOn(e -> "demo_cell".equals(e.getKey())).isEmpty();
+            assertThat(omittedRow.getExtras()).filteredOn(e -> "phone_preference".equals(e.getKey())).isEmpty();
+
+            // Sending an explicit empty cellPhone ("") still clears both demo_cell and phone_preference.
+            var cleared = new DemographicTo1();
+            cleared.setDemographicNo(42);
+            cleared.setPhone("604-555-0100");
+            cleared.setCellPhone("");
+            var clearedRow = converter.getAsDomainObject(loggedInInfo, cleared);
+            new RestPatientPhones(clearedRow, "p", List.of(storedCell, storedPref)).apply(patient, cleared);
+            assertThat(clearedRow.getCellPhone()).isEmpty();
+            assertThat(clearedRow.getExtras()).filteredOn(e -> "demo_cell".equals(e.getKey()))
+                    .extracting(DemographicExt::getId, DemographicExt::getValue)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple(31, ""));
+            assertThat(clearedRow.getExtras()).filteredOn(e -> "phone_preference".equals(e.getKey()))
+                    .extracting(DemographicExt::getId, DemographicExt::getValue)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple(32, ""));
+
+            // Renaming the stored demo_cell row to another key while omitting cellPhone leaves cellPhone empty.
+            var renamedReq = new DemographicTo1();
+            renamedReq.setDemographicNo(42);
+            renamedReq.setPhone("604-555-0100");
+            renamedReq.setCellPhone(null);
+            var renamedExt = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicExtTo1();
+            renamedExt.setId(31);
+            renamedExt.setDemographicNo(42);
+            renamedExt.setKey("wPhoneExt");
+            renamedExt.setValue("123");
+            renamedReq.setExtras(List.of(renamedExt));
+            var renamedRow = converter.getAsDomainObject(loggedInInfo, renamedReq);
+            new RestPatientPhones(renamedRow, "p", List.of(storedCell)).apply(patient, renamedReq);
+            assertThat(renamedRow.getCellPhone()).isEmpty();
+        }
+
+        @Test
+        void shouldPreserveLegacyPhoneBytes_whenWholeRecordEditDoesNotChangeThem() throws Exception {
+            Demographic stored = new Demographic();
+            ReflectionTestUtils.setField(stored, "phone", "416-555-0100");
+            ReflectionTestUtils.setField(stored, "phone2", "416.555.0101");
+            data.setPhone(stored.getPhone());
+            data.setAlternativePhone(stored.getPhone2());
+            posted.setPhone(data.getPhone());
+            posted.setPhone2(data.getAlternativePhone());
+            when(records.findFreshForUpdate(42)).thenReturn(stored);
+
+            assertThat(applyIdentifierWritePolicy()).isNull();
+            assertThat(posted.phoneAsNumber().stored()).isEqualTo("416-555-0100");
+            assertThat(posted.phone2AsNumber().stored()).isEqualTo("416.555.0101");
         }
 
         @Test
@@ -577,10 +842,10 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         /** Runs the private policy step on the posted record; returns what it threw, or null. */
         private Throwable applyIdentifierWritePolicy() throws Exception {
             Method policy = DemographicService.class.getDeclaredMethod(
-                    "applyIdentifierWritePolicy", DemographicTo1.class, Demographic.class);
+                    "applyIdentifierWritePolicy", LoggedInInfo.class, DemographicTo1.class, Demographic.class);
             policy.setAccessible(true);
             try {
-                policy.invoke(service, data, posted);
+                policy.invoke(service, loggedInInfo, data, posted);
                 return null;
             } catch (InvocationTargetException e) {
                 return e.getCause();

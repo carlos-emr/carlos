@@ -67,6 +67,12 @@ public record AppointmentCardContact(String name, String phone, String fax) {
             return key;
         }
 
+        /** A cleared contact override suppresses its legacy fallback without editing the legacy key. */
+        public String suppressionKey() {
+            if (this == NAME) throw new IllegalStateException("Only card contact lines support suppression");
+            return key + "LegacySuppressed";
+        }
+
         /** The user property older installs saved this line under. */
         public String legacyKey() {
             return legacyKey;
@@ -93,11 +99,15 @@ public record AppointmentCardContact(String name, String phone, String fax) {
 
     /**
      * What a Preferences page shows in a card box, from the provider's properties as a map: the
-     * saved value, else the older one, else {@code ""}. Showing the older value means the next save
-     * carries it into the new key instead of hiding what the card prints.
+     * saved value, else the older one, else {@code ""}. A contact line explicitly cleared on its form suppresses the older fallback.
      */
     public static String shownValue(Map<String, String> providerProperties, Field field) {
-        return preferred(providerProperties.get(field.key()), providerProperties.get(field.legacyKey()));
+        String saved = providerProperties.get(field.key());
+        if (StringUtils.isBlank(saved) && field != Field.NAME
+                && "true".equals(providerProperties.get(field.suppressionKey()))) {
+            return "";
+        }
+        return preferred(saved, providerProperties.get(field.legacyKey()));
     }
 
     /** As {@link #shownValue(Map, Field)}, read from the DAO. */
@@ -111,6 +121,9 @@ public record AppointmentCardContact(String name, String phone, String fax) {
         String saved = value(userProperties.getProp(providerNo, field.key()));
         if (StringUtils.isNotBlank(saved)) {
             return saved;
+        }
+        if (field != Field.NAME && "true".equals(value(userProperties.getProp(providerNo, field.suppressionKey())))) {
+            return "";
         }
         return preferred(saved, value(userProperties.getProp(providerNo, field.legacyKey())));
     }

@@ -310,7 +310,6 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         entry.setDescription(description);
         entry.setDxResearchNo("5");
         entry.setStatus("A");
-        entry.setStart_date("2026-01-02");
         entry.setEnd_date("2026-01-03");
         doReturn("2026-01-02").when(entry).getStart_date();
         EctDisplayAction action = "EctDisplayDx2Action".equals(producer)

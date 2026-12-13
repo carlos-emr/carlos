@@ -60,8 +60,11 @@
             <textarea id="encounterFormReference" readonly></textarea>
         </div>
         <script>
-            completeEncounterForm(window, "${carlos:forJavaScript(requestScope.demographicNo)}",
-                "${carlos:forJavaScript(requestScope.diagnosisVT)}");
+            // The logout filter appends a script after this page. Closing earlier can abort its request.
+            window.addEventListener('load', function () {
+                completeEncounterForm(window, "${carlos:forJavaScript(requestScope.demographicNo)}",
+                    "${carlos:forJavaScript(requestScope.diagnosisVT)}");
+            }, {once: true});
         </script>
     </body>
 </html>

@@ -106,6 +106,48 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         CarlosProperties.getInstance().setProperty(LEGACY_ACCESS_PROPERTY, access);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "eform.write,false", "eform.write consultation.read,false", "eform.write consultation.write,true"
+    })
+    void shouldRecordDelegatedConsultationAuthority_whenRevisingAnEform(String grants, boolean permitted) {
+        enableEnforcement();
+        var interceptor = interceptorWith(authenticatedTokenGranting(grants));
+        var request = servletRequest("PUT", "/services/eform/instance/5");
+        interceptor.handleMessage(messageWith(request));
+        assertThat(request.getAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED))
+                .isEqualTo(permitted);
+    }
+
+    @Test
+    @DisplayName("should record granted chart-write OAuth scopes on eform.write requests")
+    void shouldRecordGrantedChartWriteScopes_whenHandlingEformWrite() {
+        enableEnforcement();
+
+        var eformOnlyRequest = servletRequest("POST", "/services/eform/instance");
+        interceptorWith(authenticatedTokenGranting("eform.write document.read note.read"))
+                .handleMessage(messageWith(eformOnlyRequest));
+        assertThat(eformOnlyRequest.getAttribute(OAuthScopes.GRANTED_CHART_WRITE_SCOPES))
+                .isEqualTo(java.util.Set.of());
+        assertThat(eformOnlyRequest.getAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED))
+                .isEqualTo(Boolean.FALSE);
+
+        var partialRequest = servletRequest("POST", "/services/eform/instance");
+        interceptorWith(authenticatedTokenGranting("eform.write document.write tickler.write note.write"))
+                .handleMessage(messageWith(partialRequest));
+        assertThat(partialRequest.getAttribute(OAuthScopes.GRANTED_CHART_WRITE_SCOPES))
+                .isEqualTo(java.util.Set.of("document.write", "tickler.write", "note.write"));
+
+        var allRequest = servletRequest("PUT", "/services/eform/instance/5");
+        interceptorWith(authenticatedTokenGranting(
+                "eform.write consultation.write document.write tickler.write prevention.write messaging.write note.write"))
+                .handleMessage(messageWith(allRequest));
+        assertThat(allRequest.getAttribute(OAuthScopes.GRANTED_CHART_WRITE_SCOPES))
+                .isEqualTo(OAuthScopes.EFORM_CHART_WRITE_SCOPES);
+        assertThat(allRequest.getAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED))
+                .isEqualTo(Boolean.TRUE);
+    }
+
     @Test
     @DisplayName("should raise fault with HTTP 403 when token scope does not cover the endpoint")
     void shouldRaiseFault_withHttp403WhenScopeInsufficient() {
@@ -300,6 +342,58 @@ class OAuthInterceptorScopeEnforcementUnitTest {
             assertThat(fault).isNotNull();
             assertThat(fault.getStatusCode()).isEqualTo(403);
         }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} {1} with {2} -> allowed={3}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        "POST,/services/measurements/123/456/correct,measurement.read,false",
+        "POST,/services/measurements/123/456/correct,measurement.write,true",
+        "PUT,/services/measurements/123,measurement.read,false",
+        "PUT,/services/measurements/123,measurement.write,true",
+        "GET,/services/schedule/2026-08-01/999998/09:00/09:30/checkProvAvali,schedule.read,true",
+        "GET,/services/schedule/2026-08-01/999998/09:00/09:30/checkProvAvali,demographic.read,false",
+        "POST,/services/measurements/123,measurement.read,true",
+        "POST,/services/measurements/123.json,measurement.read,true",
+        "POST,/services/measurements/123/new,measurement.read,false",
+        "POST,/services/measurements/123/new.json,measurement.read,false",
+        "POST,/services/measurements/123/new/,measurement.read,false",
+        "POST,/services/measurements/123/NEW,measurement.read,false",
+        "POST,/services/measurements/update,measurement.read,false",
+        "POST,/services/measurements/123/new,measurement.write,true",
+        "POST,/services/measurements/123/new,demographic.write,false"
+    })
+    @DisplayName("should enforce separate scopes for measurement reads, writes and schedule availability")
+    void shouldEnforceMeasurementScopes_whenMeasurementEndpointRequested(String method, String pathInfo, String scope,
+            boolean allowed) {
+        enableEnforcement();
+        OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting(scope));
+        MockHttpServletRequest request = servletRequest(method, pathInfo);
+
+        Message message = messageWith(request);
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+
+        if (allowed) {
+            assertThat(fault).isNull();
+            assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isInstanceOf(LoggedInInfo.class);
+        } else {
+            assertThat(fault).isNotNull();
+            assertThat(fault.getStatusCode()).isEqualTo(403);
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a new measurement under restricted legacy access even with measurement.write")
+    void shouldRaiseFault_withHttp403ForNewMeasurementUnderRestrictedLegacyAccess() {
+        legacyMode("restricted");
+        OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting("measurement.write"));
+        MockHttpServletRequest request = servletRequest("POST", "/services/measurements/123/new");
+
+        Message message = messageWith(request);
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+
+        assertThat(fault).isNotNull();
+        assertThat(fault.getStatusCode()).isEqualTo(403);
+        assertThat(fault.getCause()).hasMessage("restricted_endpoint");
     }
 
     /**

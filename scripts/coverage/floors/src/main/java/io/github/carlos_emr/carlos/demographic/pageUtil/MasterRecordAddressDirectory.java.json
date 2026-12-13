@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordAddressDirectory.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.36363636363636,
+    "instructions": 97.10610932475885,
+    "branches": 92.3076923076923,
+    "missedLines": [
+      48,
+      49,
+      65,
+      66
+    ],
+    "missedBranchLines": [
+      133,
+      134
+    ],
+    "executableLines": 62,
+    "sourceBlob": "80cf06d81f799f73bc2c0bac3765edd5714c7e60"
+  },
+  "evidenceSha256": "57c51f5fcf707432c8820a37ae842c68315d14df518cf9216fa89ddc721bd245"
+}

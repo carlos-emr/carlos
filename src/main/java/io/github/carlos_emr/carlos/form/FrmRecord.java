@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+
 import java.sql.SQLException;
 import java.util.GregorianCalendar;
 import java.util.Map;
@@ -49,6 +51,11 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  *
  */
 public abstract class FrmRecord {
+
+    /** Only live contact columns use this display conversion. Saved form answers stay unchanged. */
+    protected static String patientPhone(java.sql.ResultSet row, String column) throws SQLException {
+        return StringUtils.defaultString(PhoneColumn.shown(row.getString(column)));
+    }
 
     protected Demographic demographic;
     protected DemographicExt demographicExt;
