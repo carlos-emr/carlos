@@ -1941,6 +1941,10 @@
               "container": ""
             },
             {
+              "name": "shouldWriteAllFourNotes_whenTheReportIsAnAdditionalFee",
+              "container": ""
+            },
+            {
               "name": "shouldApplyOneRejection_whenTheFirstWorkSafeReplyIsAContinuation",
               "container": ""
             },
@@ -5669,6 +5673,14 @@
             {
               "name": "shouldConvertOnlyLegacyEngines_whenAdoptedTablesAreMissingOrAlreadyInnoDb",
               "container": ""
+            },
+            {
+              "name": "shouldConvertLowercaseMyIsamContactTable_andSkipViewsWhenApplyingMigration",
+              "container": ""
+            },
+            {
+              "name": "shouldWidenAdoptedProgramFax_whenApplyingAdoptedColumnsMigration",
+              "container": ""
             }
           ]
         },
@@ -5969,7 +5981,7 @@
         "StoredLabUploadIntegrationTest": 1,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
         "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
-        "PhoneSchemaMariaDbIntegrationTest": 9,
+        "PhoneSchemaMariaDbIntegrationTest": 11,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
         "PhoneReviewDaoMariaDbIntegrationTest": 6,
@@ -6018,7 +6030,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 50,
+        "BcBillingNativeMariaDbIntegrationTest": 51,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
@@ -6060,7 +6072,7 @@
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 1,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
-        "PhoneSchemaMariaDbIntegrationTest": 9,
+        "PhoneSchemaMariaDbIntegrationTest": 11,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
         "PhoneReviewDaoMariaDbIntegrationTest": 6
