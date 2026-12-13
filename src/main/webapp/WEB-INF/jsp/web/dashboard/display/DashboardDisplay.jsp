@@ -68,6 +68,10 @@
 </head>
 
 <body>
+<%-- Required: clinicians without _dashboardChgUser have no provider-switcher <form>,
+     so CSRFGuard would otherwise inject zero CSRF-TOKEN inputs and every drilldown,
+     pie-chart click and refresh POST would fail with HTTP 403 (#6909, W3B-D17-01). --%>
+<%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 <input type="hidden" id="dashboardProviderNo" value="${carlos:forHtmlAttribute(requestScope.dashboardProviderNo)}">
 
 <div class="container">

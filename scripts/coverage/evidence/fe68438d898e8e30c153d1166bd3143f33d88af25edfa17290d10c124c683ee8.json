@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bf4d8d716873b5a5c54dce2416cc93f208898985",
+  "comparisonSha256": "5ecc7cf528c48c85b9e71be2760ed35f7de7bc64e59fd1c3149cd33c70d65ac6",
+  "baselineCommit": "42bdb54914f1cf6119a0f4a8a0c6af602e381118",
+  "baselineSourceTree": "bf4d8d716873b5a5c54dce2416cc93f208898985",
+  "baselineReportSha256": "012aef12fa327dafb1c752b3a01cbb626929a4e56ea3b56aec73aa7a06497bba",
+  "baselineLane": "Local JaCoCo run at 42bdb54914 (OpenJDK 25): targeted Maven test + jacoco:report covering 19 test classes (353 tests, 0 failures, 0 errors, 0 skipped) for DocumentAnnotationParser.java, EFormProseCarrier.java and AddEForm2Action.java; no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 353,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.ClinicalProseWafExclusionRegressionTest",
+    "io.github.carlos_emr.carlos.app.ReportAuthoringWafExclusionRegressionTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.SaveAnnotatedDocument2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentComposerUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.annotation.DocumentAnnotationParserUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormDataUriCarrierUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormProseCarrierUnitTest",
+    "io.github.carlos_emr.carlos.eform.EformDataUriCarrierWafExclusionRegressionTest",
+    "io.github.carlos_emr.carlos.eform.actions.AddEForm2ActionDataUriCarrierUnitTest",
+    "io.github.carlos_emr.carlos.eform.actions.AddEForm2ActionEformLinkValidationTest",
+    "io.github.carlos_emr.carlos.eform.actions.AddEForm2ActionEmailStagingUnitTest",
+    "io.github.carlos_emr.carlos.eform.actions.AddEForm2ActionExecuteEformLinkTest",
+    "io.github.carlos_emr.carlos.eform.actions.AddEForm2ActionFaxRedirectTest",
+    "io.github.carlos_emr.carlos.eform.actions.AddEForm2ActionFilenameValidationTest",
+    "io.github.carlos_emr.carlos.eform.actions.AddEForm2ActionPdfWarningTest",
+    "io.github.carlos_emr.carlos.eform.actions.AddEForm2ActionPostSaveFailureUnitTest",
+    "io.github.carlos_emr.carlos.eform.actions.AddEForm2ActionPrintAliasUnitTest",
+    "io.github.carlos_emr.carlos.eform.actions.AddEForm2ActionTemplateWriteUnitTest",
+    "io.github.carlos_emr.carlos.eform.actions.AddEFormDownloadApprovalRegressionTest"
+  ],
+  "baselineTestReportsSha256": "c3e9ce36b207ec87b1e58b998c8ada5196d83a508e6fe7b255bad5d57ff9f0b1",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/annotation/DocumentAnnotationParser.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5951f600240b40783122651ecfbaa54058978b68"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormProseCarrier.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a6ab2af49641acb88ae280ddd6656f6d9202ae58"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.3076923076923,
+      "sourceBlob": "e651f161391957d2f4fcb033140bcc796b04ff3e"
+    }
+  }
+}
