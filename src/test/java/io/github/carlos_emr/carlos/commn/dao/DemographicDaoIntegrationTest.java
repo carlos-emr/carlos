@@ -1464,6 +1464,17 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldIgnoreIncidentalDigits_whenPatientListPhoneQueryIsFreeText() {
+            first.setPhone("416-555-0176");
+            demographicDao.save(first);
+            hibernateTemplate.flush();
+
+            assertThat(search("search_phone", "555-0176", null, false, 0, 10))
+                    .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+            assertThat(search("search_phone", "room 555-0176", null, false, 0, 10)).isEmpty();
+        }
+
+        @Test
         void shouldMatchLegacyAndCanonicalNumbers_whenSearchingByDisplayedPhone() {
             first.setPhone("416-555-0100");
             second.setPhone("416-555-0100");
