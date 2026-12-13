@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileProtocol.java",
   "kind": "floor",
   "floor": {
-    "lines": 74.85714285714286,
-    "instructions": 64.66535433070867,
+    "lines": 93.18181818181819,
+    "instructions": 88.23529411764706,
     "branches": 100.0,
-    "sourceBlob": "faaf253699c33a8fd3201e9b3cf312bf62bc5247"
+    "sourceBlob": "d38181c6a2cadf5a73989f65d677af010ff5d869"
   },
-  "evidenceSha256": "5e537603d227e538fa842b014427fd5a49155ef5e1d1943acd7d248ea39f8338"
+  "evidenceSha256": "3ef671b7d14432c11a699d59d6388c463c8712ddb077621c16a7ba4659731863"
 }

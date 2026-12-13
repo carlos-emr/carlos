@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileClinicalEndpoint.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 48.91304347826087,
+    "instructions": 39.09465020576132,
+    "branches": 37.93103448275862,
+    "sourceBlob": "9e8724e081808a7921d3d92ba812d0b7eed13c89"
+  },
+  "evidenceSha256": "3ef671b7d14432c11a699d59d6388c463c8712ddb077621c16a7ba4659731863"
+}
