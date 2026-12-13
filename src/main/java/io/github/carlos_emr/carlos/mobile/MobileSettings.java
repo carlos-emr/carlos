@@ -23,6 +23,8 @@ import java.util.Locale;
 /** External addresses come only from the clinic configuration, never from forwarded headers. */
 @Component
 public class MobileSettings {
+    private static final String DOCUMENT_ROOT = "BASE_DOCUMENT_DIR";
+    private static final String DISABLED = "false";
     static final List<String> SCOPES = List.of("profile.read", "schedule.read", "patient.basic.read",
             "appointment.history.read");
     static final String CLIENT = "carlos-mobileapp";
@@ -55,12 +57,12 @@ public class MobileSettings {
 
     /** A malformed setting suspends the API. Account changes must still withdraw any live devices. */
     boolean withdrawalRequired() {
-        return !"false".equals(switchValue("enabled"));
+        return !DISABLED.equals(switchValue("enabled"));
     }
 
     Path marker() {
-        return PathValidationUtils.resolveConfiguredDirectory(properties.getProperty("BASE_DOCUMENT_DIR"),
-                "BASE_DOCUMENT_DIR").toPath().resolve(".carlos-mobile-active");
+        return PathValidationUtils.resolveConfiguredDirectory(properties.getProperty(DOCUMENT_ROOT),
+                DOCUMENT_ROOT).toPath().resolve(".carlos-mobile-active");
     }
 
     /** Independent activation witness. A read-only document mount must not mask a failed withdrawal. */
@@ -69,7 +71,7 @@ public class MobileSettings {
         Path directory = base == null ? marker().getParent()
                 : PathValidationUtils.resolveConfiguredDirectory(base, "catalina.base").toPath().resolve("work");
         // Lexical normalization does not require the document volume to be online.
-        String documents = Path.of(properties.getProperty("BASE_DOCUMENT_DIR", "")).toAbsolutePath().normalize().toString();
+        String documents = Path.of(properties.getProperty(DOCUMENT_ROOT, "")).toAbsolutePath().normalize().toString();
         return directory.resolve(".carlos-mobile-active-" + MobileProof.digest(documents));
     }
 
@@ -131,7 +133,7 @@ public class MobileSettings {
     private boolean flag(String name) {
         return switch (switchValue(name)) {
             case "true" -> true;
-            case "false" -> false;
+            case DISABLED -> false;
             default -> {
                 LogManager.getLogger(MobileSettings.class).error("Invalid mobile.{} switch. Expected true or false", name);
                 throw new MobileError(503, "configuration_unavailable");
@@ -140,7 +142,7 @@ public class MobileSettings {
     }
 
     private String switchValue(String name) {
-        return properties.getProperty("mobile." + name, "false").strip().toLowerCase(Locale.ROOT);
+        return properties.getProperty("mobile." + name, DISABLED).strip().toLowerCase(Locale.ROOT);
     }
 
     private String https(String name) {

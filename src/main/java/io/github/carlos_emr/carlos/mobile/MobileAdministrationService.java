@@ -30,6 +30,7 @@ public class MobileAdministrationService {
     private final MobileIdentity identity;
     private final MobileSettings settings;
     private final TransactionTemplate transactions;
+    private final TransactionTemplate maintenance;
 
     /** Uses the application transaction manager for both startup reconciliation and scheduled maintenance. */
     public MobileAdministrationService(MobileDao dao, MobileClients clients, MobileIdentity identity,
@@ -41,6 +42,10 @@ public class MobileAdministrationService {
         this.transactions = new TransactionTemplate(tm);
         this.transactions.setTimeout(5);
         this.transactions.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
+        // Give each maintenance transaction the same deadline as startup, including
+        // the initial queue scan, which can wait on a schema lock during shutdown.
+        this.maintenance = new TransactionTemplate(tm, transactions);
+        this.maintenance.setIsolationLevel(Isolation.READ_COMMITTED.value());
     }
 
     enum Registration { Unregistered, Disabled, Registered, Mismatch, Unavailable }
@@ -159,12 +164,6 @@ public class MobileAdministrationService {
         if (Thread.currentThread().isInterrupted()) return;
         // Keep the row locks through insert and dequeue without locking gaps where
         // unrelated account changes need to append their own withdrawal events.
-        var maintenance = new TransactionTemplate(transactions.getTransactionManager());
-        // Spring propagates the transaction deadline to JDBC statements, including
-        // the initial queue scan, which can wait on a schema lock during shutdown.
-        maintenance.setTimeout(5);
-        maintenance.setIsolationLevel(Isolation.READ_COMMITTED.value());
-        maintenance.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
         try {
             maintenance.executeWithoutResult(status -> {
                 for (var e : dao.deliveries()) {

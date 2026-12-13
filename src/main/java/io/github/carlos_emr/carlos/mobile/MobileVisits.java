@@ -26,6 +26,7 @@ import java.util.Set;
 
 /** Only explicitly mapped clinic codes are eligible. Never expose editable descriptions. */
 final class MobileVisits {
+    private static final String EXCLUDE = "exclude";
     private static final Set<String> EXCLUDED = Set.of("C", "D", "N");
     private static final Map<String, List<String>> LABELS = Map.of(
             "booked", List.of("Booked", "Planifié"),
@@ -65,8 +66,8 @@ final class MobileVisits {
         for (String item : mapping.split(",", -1)) {
             String[] pair = item.split(":", -1);
             if (pair.length != 2 || pair[0].length() != 1 || pair[0].isBlank()
-                    || !("exclude".equals(pair[1]) || LABELS.containsKey(pair[1]))
-                    || EXCLUDED.contains(pair[0]) && !"exclude".equals(pair[1])
+                    || !(EXCLUDE.equals(pair[1]) || LABELS.containsKey(pair[1]))
+                    || EXCLUDED.contains(pair[0]) && !EXCLUDE.equals(pair[1])
                     || result.putIfAbsent(pair[0], pair[1]) != null) throw unavailable();
         }
         return result;
@@ -83,7 +84,7 @@ final class MobileVisits {
     boolean excluded(String status, boolean historical) {
         if (status == null || status.isEmpty()) return false;
         String code = status.substring(0, 1);
-        return EXCLUDED.contains(code) || "exclude".equals(mapped.get(code))
+        return EXCLUDED.contains(code) || EXCLUDE.equals(mapped.get(code))
                 || !historical && Boolean.FALSE.equals(active.getOrDefault(status, active.get(code)));
     }
 

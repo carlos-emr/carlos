@@ -61,6 +61,8 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
     @Autowired
     private SecobjprivilegeDao secobjprivilegeDao;
 
+    private static final String APPOINTMENT = "_appointment";
+
     /** The group a patient-specific privilege row applies to everyone through. */
     static final String EVERYONE = OscarRoleObjectPrivilege.EVERYONE;
 
@@ -433,16 +435,16 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         if (info == null || patients.isEmpty()) return permitted;
         var identity = resolveIdentity(info);
         List<String> objects = new ArrayList<>();
-        objects.add("_appointment");
+        objects.add(APPOINTMENT);
         for (int patient : patients) {
             objects.add("_appointment$" + patient);
             objects.add("_demographic$" + patient);
             objects.add("_eChart$" + patient);
         }
         var privileges = OscarRoleObjectPrivilege.getPrivilegeProps(objects);
-        if (!evaluatePrivilege(info, "_appointment", READ, null, false, identity, privileges::get)) return permitted;
+        if (!evaluatePrivilege(info, APPOINTMENT, READ, null, false, identity, privileges::get)) return permitted;
         for (int patient : patients) {
-            if (patient > 0 && evaluatePrivilege(info, "_appointment", READ, Integer.toString(patient),
+            if (patient > 0 && evaluatePrivilege(info, APPOINTMENT, READ, Integer.toString(patient),
                     false, identity, privileges::get)
                     && allowedAccessToPatientRecord(identity, privileges::get, patient)) permitted.add(patient);
         }

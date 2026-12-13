@@ -52,7 +52,7 @@
 <jsp:useBean id="LoginResourceBean" beanName="io.github.carlos_emr.carlos.login.LoginResourceBean" type="io.github.carlos_emr.carlos.login.LoginResourceBean"/>
 <c:set var="login_error" value="" scope="page"/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.request.locale.language}">
 
     <head>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>

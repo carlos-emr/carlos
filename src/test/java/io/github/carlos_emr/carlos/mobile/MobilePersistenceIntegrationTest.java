@@ -142,7 +142,7 @@ class MobilePersistenceIntegrationTest {
             assertThat(dao.deliveries()).isEmpty();
             tx.executeWithoutResult(locked -> {
                 assertThat(dao.lockClient()).isTrue();
-                var other = new TransactionTemplate(tx.getTransactionManager());
+                var other = new TransactionTemplate(java.util.Objects.requireNonNull(tx.getTransactionManager()));
                 other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
                 other.setTimeout(5);
                 assertThrows(org.springframework.dao.DataAccessException.class,
@@ -321,7 +321,7 @@ class MobilePersistenceIntegrationTest {
         dao.reserve(new MobileProof(key, MobileProof.random()), now - 90, 401, 17);
         var liveProof = new MobileProof(key, MobileProof.random());
         dao.reserve(liveProof, now, 401, 17);
-        var other = new TransactionTemplate(tx.getTransactionManager());
+        var other = new TransactionTemplate(java.util.Objects.requireNonNull(tx.getTransactionManager()));
         other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         tx.executeWithoutResult(outer -> {
             assertThat(dao.flow(activeId)).isNotNull();
@@ -486,7 +486,7 @@ class MobilePersistenceIntegrationTest {
             try {
                 var enabled = mock(MobileSettings.class);
                 when(enabled.enabled()).thenReturn(true);
-                new MobileAdministrationService(observing, null, null, enabled, tx.getTransactionManager()).maintain();
+                new MobileAdministrationService(observing, null, null, enabled, java.util.Objects.requireNonNull(tx.getTransactionManager())).maintain();
                 assertThat(commit.getCount()).isZero();
             } finally {
                 commit.countDown();
@@ -536,7 +536,7 @@ class MobilePersistenceIntegrationTest {
             dao.begin(flow, key, MobileProof.random(), MobileProof.random(), "profile.read", now - 400);
         }
         dao.enrol(new MobileDao.Device(expiredKey, 17, "720001", 3, now, false), 17, now - 600);
-        var sweep = new TransactionTemplate(tx.getTransactionManager());
+        var sweep = new TransactionTemplate(java.util.Objects.requireNonNull(tx.getTransactionManager()));
         sweep.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         sweep.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         tx.executeWithoutResult(lock -> {

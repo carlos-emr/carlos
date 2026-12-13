@@ -30,6 +30,7 @@ import java.util.UUID;
 /** Terminal protocol endpoints run after canonicalization and JDBC cleanup setup, before website filters. */
 @Component("mobileProtocol")
 public class MobileProtocol extends OncePerRequestFilter {
+    private static final String TOKEN_PATH = "/oauth2/token";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<String> AUTH = Set.of("client_id", "redirect_uri", "state", "scope", "response_type",
             "code_challenge", "code_challenge_method", "dpop_jkt");
@@ -60,26 +61,13 @@ public class MobileProtocol extends OncePerRequestFilter {
             var config = settings.read();
             config.requireContext(request.getContextPath());
             if (!request.isSecure()) throw new MobileError(400, "https_required");
-            // Servlet parameter parsing can otherwise consume an unbounded HTTP/2 form
-            // without a Content-Length. Require a declared length before any form lookup.
-            if (request.getContentLengthLong() > 4096 || request.getHeader("Transfer-Encoding") != null
-                    || "POST".equals(request.getMethod()) && request.getContentLengthLong() < 0
-                    && ("/oauth2/token".equals(path) || formEncoded(request.getContentType()))
-                    || request.getQueryString() != null && request.getQueryString().length() > 4096) {
-                throw new MobileError(400, "invalid_request");
-            }
+            checkLength(request, path);
             Object result = dispatch(request, response, path, config);
             if (result == null) return;
             JSON.writeValue(body, result);
             if (body.size() > 262144) throw new MobileError(503, "response_limit");
         } catch (MobileError e) {
-            boolean exchange = "/oauth2/token".equals(path);
-            int status = exchange && e.status == 401 ? 400 : e.status;
-            String code = exchange && e.status == 401 ? "invalid_grant" : e.code;
-            if (status == 401) response.setHeader("WWW-Authenticate", "DPoP error=\"" + code + "\", algs=\"ES256\"");
-            if (status >= 500) LogManager.getLogger(MobileProtocol.class).error("Mobile {} ({})", code, id);
-            response.setStatus(status);
-            error(body, id, code);
+            protocolError(response, body, id, path, e);
         } catch (Exception e) {
             LogManager.getLogger(MobileProtocol.class).error("Mobile failure {} ({})", id, e.getClass().getName());
             boolean unavailable = e instanceof DataAccessException || e instanceof TransactionException;
@@ -95,6 +83,37 @@ public class MobileProtocol extends OncePerRequestFilter {
         response.setContentType("application/json");
         response.setContentLength(body.size());
         body.writeTo(response.getOutputStream());
+    }
+
+    private static void checkLength(HttpServletRequest request, String path) {
+        // Servlet parameter parsing can otherwise consume an unbounded HTTP/2 form
+        // without a Content-Length. Require a declared length before any form lookup.
+        if (request.getContentLengthLong() > 4096 || request.getHeader("Transfer-Encoding") != null
+                || "POST".equals(request.getMethod()) && request.getContentLengthLong() < 0
+                && (TOKEN_PATH.equals(path) || formEncoded(request.getContentType()))
+                || request.getQueryString() != null && request.getQueryString().length() > 4096) {
+            throw new MobileError(400, "invalid_request");
+        }
+    }
+
+    private static void protocolError(HttpServletResponse response, ByteArrayOutputStream body, String id,
+                                      String path, MobileError e) throws IOException {
+        boolean exchange = TOKEN_PATH.equals(path);
+        int status = exchange && e.status == 401 ? 400 : e.status;
+        String code = exchange && e.status == 401 ? "invalid_grant" : e.code;
+        if (status == 401) response.setHeader("WWW-Authenticate", "DPoP error=\"" + code + "\", algs=\"ES256\"");
+        if (status >= 500) LogManager.getLogger(MobileProtocol.class).error("Mobile {} ({})", code, id);
+        response.setStatus(status);
+        error(body, id, code);
+    }
+
+    private static String stage(HttpServletRequest req, HttpServletResponse res, String id, long started) {
+        try {
+            return MobileBrowser.stage(req, id, started);
+        } catch (MobileError interrupted) {
+            res.setHeader("Retry-After", "1");
+            throw interrupted;
+        }
     }
 
     private static void error(ByteArrayOutputStream body, String id, String code) throws IOException {
@@ -135,13 +154,7 @@ public class MobileProtocol extends OncePerRequestFilter {
             try {
                 long started = Instant.now().getEpochSecond();
                 String id = grants.start(admission, parameters, req.getRemoteAddr());
-                String target;
-                try {
-                    target = MobileBrowser.stage(req, id, started);
-                } catch (MobileError interrupted) {
-                    res.setHeader("Retry-After", "1");
-                    throw interrupted;
-                }
+                String target = stage(req, res, id, started);
                 res.setStatus(303);
                 res.setHeader("Location", ContainerRequestPath.localPath(req, target));
             } catch (MobileError error) {
@@ -152,7 +165,7 @@ public class MobileProtocol extends OncePerRequestFilter {
             }
             return null;
         }
-        if (post && "/oauth2/token".equals(path)) {
+        if (post && TOKEN_PATH.equals(path)) {
             if (req.getHeader("Authorization") != null || req.getQueryString() != null
                     || !formEncoded(header(req, "Content-Type"))) {
                 throw new MobileError(400, "invalid_request");
@@ -253,7 +266,7 @@ public class MobileProtocol extends OncePerRequestFilter {
     static Map<String, Object> metadata(MobileSettings.Config config) {
         return Map.of("issuer", config.issuer(),
                 "authorization_endpoint", config.issuer() + "/oauth2/authorize",
-                "token_endpoint", config.issuer() + "/oauth2/token",
+                "token_endpoint", config.issuer() + TOKEN_PATH,
                 "response_types_supported", List.of("code"),
                 "grant_types_supported", List.of("authorization_code"),
                 "token_endpoint_auth_methods_supported", List.of("none"),

@@ -17,14 +17,18 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="refresh" content="0;url=${carlos:forHtmlAttribute(mobileDeniedReturn)}">
     <title><fmt:message key="mobile.denied.title"/></title>
 </head>
 <body>
 <main>
     <h1><fmt:message key="mobile.denied.title"/></h1>
     <p><fmt:message key="mobile.denied.msgMismatch"/></p>
-    <a href="${carlos:forHtmlAttribute(mobileDeniedReturn)}" rel="noreferrer"><fmt:message key="mobile.denied.linkReturn"/></a>
+    <a id="return-to-client" href="${carlos:forHtmlAttribute(mobileDeniedReturn)}" rel="noreferrer"><fmt:message key="mobile.denied.linkReturn"/></a>
 </main>
+<script>
+    // Complete the denial from this page outside the staff form redirect chain.
+    // The same registered link remains usable when scripting is disabled.
+    window.location.replace(document.getElementById("return-to-client").href);
+</script>
 </body>
 </html>
