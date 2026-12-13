@@ -5,98 +5,116 @@
 package io.github.carlos_emr.carlos.mobile;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import java.nio.file.Path;
-import org.springframework.transaction.annotation.Isolation;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.logging.log4j.LogManager;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.time.Instant;
 import java.util.List;
 
-/** Controls device enrolment, durable withdrawal and audit delivery for the public mobile client. */
+/**
+ * Administrative enrolment, withdrawal, DB-backed startup lifecycle reconciliation,
+ * and isolated outbox/expiry maintenance.
+ */
 @Service("mobileAdministration")
 public class MobileAdministrationService {
+    static final int MAX_DELIVERY_ATTEMPTS = 5;
+    private static final int MAX_DRAIN_BATCHES = 10;
+
     private final MobileDao dao;
-    private final MobileClients clients;
     private final MobileIdentity identity;
     private final MobileSettings settings;
+    private final MobileMetrics metrics;
     private final TransactionTemplate transactions;
     private final TransactionTemplate maintenance;
 
-    /** Uses the application transaction manager for both startup reconciliation and scheduled maintenance. */
-    public MobileAdministrationService(MobileDao dao, MobileClients clients, MobileIdentity identity,
-                                MobileSettings settings, org.springframework.transaction.PlatformTransactionManager tm) {
+    /** Uses the application transaction manager for startup reconciliation and isolated maintenance. */
+    @Autowired
+    public MobileAdministrationService(MobileDao dao, MobileIdentity identity, MobileSettings settings,
+                                       PlatformTransactionManager tm, MobileMetrics metrics) {
         this.dao = dao;
-        this.clients = clients;
         this.identity = identity;
         this.settings = settings;
+        this.metrics = metrics == null ? new MobileMetrics() : metrics;
         this.transactions = new TransactionTemplate(tm);
         this.transactions.setTimeout(5);
         this.transactions.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
-        // Give each maintenance transaction the same deadline as startup, including
-        // the initial queue scan, which can wait on a schema lock during shutdown.
         this.maintenance = new TransactionTemplate(tm, transactions);
         this.maintenance.setIsolationLevel(Isolation.READ_COMMITTED.value());
     }
 
     enum Registration { Unregistered, Disabled, Registered, Mismatch, Unavailable }
 
-    record Dashboard(Registration registration, boolean issuance, List<MobileDao.Listing> rows) {
+    record Dashboard(Registration registration, boolean issuance, boolean canWrite, List<MobileDao.Listing> rows) {
         boolean enrolmentAllowed() {
-            return issuance && registration != Registration.Mismatch && registration != Registration.Unavailable;
+            return canWrite && issuance && registration != Registration.Mismatch && registration != Registration.Unavailable;
         }
     }
 
-    /** Read the registration and the list together, even when withdrawal is the only available action. */
+    /** Read the registration, write capability, and assignment list together. */
     @Transactional(readOnly = true)
     public Dashboard dashboard(LoggedInInfo actor, String contextPath) {
         identity.admin(actor, "r");
-        var client = dao.client();
-        var rows = dao.list(now());
+        boolean canWrite = identity.canAdminWrite(actor);
+        String clientId;
+        try {
+            clientId = settings.clientId();
+        } catch (MobileError invalid) {
+            return new Dashboard(Registration.Unavailable, false, canWrite, List.of());
+        }
+        var client = dao.client(clientId);
+        var rows = dao.list(clientId, now());
         MobileSettings.Config config;
         try {
             config = settings.read();
             config.requireContext(contextPath);
         } catch (MobileError invalid) {
-            // Preserve administrative access for withdrawal during a configuration or activation incident.
-            return new Dashboard(Registration.Unavailable, false, rows);
+            return new Dashboard(Registration.Unavailable, false, canWrite, rows);
         }
         Registration state;
         if (client == null) state = Registration.Unregistered;
-        else if (!client.enabled()) state = Registration.Disabled;
-        else if (!MobileClients.matches(client, config)) state = Registration.Mismatch;
+        else if (!client.active()) state = Registration.Disabled;
+        else if (!client.matches(config)) state = Registration.Mismatch;
         else state = Registration.Registered;
-        return new Dashboard(state, config.issuance(), rows);
+        return new Dashboard(state, config.issuance(), canWrite, rows);
     }
 
     /**
-     * Binds a staff-verified key to an eligible login at one facility. The first exchange activates it.
-     * The assignment and approval audit commit together. A duplicate key requires explicit withdrawal.
+     * Enrols one verified ES256 key thumbprint for a live MFA login, provider and facility.
+     * Provisions or reactivates the client registration automatically on first enrolment.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void enrol(LoggedInInfo actor, String key, int login, String provider, int facility) {
         identity.admin(actor, "w");
-        if (!key.matches("[A-Za-z0-9_-]{43}") || !provider.matches("[a-zA-Z0-9]{1,6}") || facility <= 0 || login <= 0) {
-            throw new MobileError(400, "invalid_assignment");
-        }
         var config = settings.read();
-        if (!config.issuance()) throw new MobileError(503, "issuance_suspended");
-        dao.lockClient();
-        if (clients.findById(MobileSettings.CLIENT) == null) {
-            clients.save(MobileClients.registration(config), actor.getLoggedInSecurity().getId().toString());
+        if (!config.issuance()) throw new MobileError(503, "temporarily_unavailable");
+        if (!key.matches("[A-Za-z0-9_-]{43}") || !provider.matches("[A-Za-z0-9]{1,6}")) {
+            throw new MobileError(400, "invalid_request");
         }
-        var assignment = new MobileDao.Device(key, login, provider, facility, now() + 90 * 86400L, false);
+        var client = dao.client(config.clientId());
+        long epoch;
+        if (client != null && client.active()) {
+            if (!client.matches(config)) throw new MobileError(503, "registration_mismatch");
+            epoch = client.epoch();
+        } else {
+            epoch = dao.register(config, String.join(" ", MobileSettings.SCOPES),
+                    actor.getLoggedInSecurity().getId().toString());
+        }
+        var assignment = new MobileDao.Device(key, login, provider, facility,
+                now() + 90 * 86400L, false, config.clientId(), epoch);
         try {
-            identity.resolve(assignment, actor.getIp());
+            var resolved = identity.resolve(assignment, actor.getIp());
+            if (MobileIdentity.displayName(resolved) == null || MobileIdentity.facilityLabel(resolved) == null) {
+                throw new MobileError(400, "invalid_assignment");
+            }
         } catch (MobileError error) {
             if (error.status == 401 && "invalid_token".equals(error.code)) throw new MobileError(400, "invalid_assignment");
             throw error;
@@ -113,10 +131,11 @@ public class MobileAdministrationService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void revoke(LoggedInInfo actor, String kind, String ref) {
         identity.admin(actor, "w");
+        String clientId = settings.clientId();
         Integer facility = null;
         switch (kind) {
             case "grant" -> {
-                var flow = dao.flow(ref);
+                var flow = dao.flow(clientId, ref);
                 if (flow == null || !dao.remove(ref)) throw new MobileError(404, "not_found");
                 facility = flow.device().facility();
             }
@@ -126,8 +145,8 @@ public class MobileAdministrationService {
                 facility = device.facility();
             }
             case "client" -> {
-                if (dao.disable(actor.getLoggedInSecurity().getId().toString()) == 0) return;
-                ref = MobileSettings.CLIENT;
+                if (dao.disable(clientId, actor.getLoggedInSecurity().getId().toString()) == 0) return;
+                ref = clientId;
             }
             default -> throw new MobileError(400, "invalid_request");
         }
@@ -135,16 +154,30 @@ public class MobileAdministrationService {
     }
 
     void queue(String actor, String operation, String ref, Integer facility, Integer login) {
-        dao.enqueue(new MobileDao.Event(MobileProof.random(), actor, operation, MobileProof.digest(ref), facility, now(), login));
+        dao.enqueue(new MobileDao.Event(MobileProof.random(), actor, operation,
+                MobileProof.digest(ref), facility, now(), login));
+    }
+
+    /**
+     * Revokes a compromised refresh-token family and enqueues its audit event in an independent
+     * transaction so security revocation commits even when the caller returns an OAuth 400 error.
+     */
+    void revokeRefreshFamily(String familyId, String actor, String flowId, Integer facility, Integer login) {
+        transactions.executeWithoutResult(status -> {
+            if (dao.revokeFamily(familyId) > 0) {
+                queue(actor, "refresh_replay", flowId, facility, login);
+            }
+        });
     }
 
     /**
      * Withdraws all devices for this login when mobile is enabled. The account service must call this
      * inside its account-change transaction and propagate storage failures so both changes roll back.
-     * Other logins for the same provider keep their independent assignments.
      */
     public void withdrawLogin(int login) {
-        if (settings.withdrawalRequired() && dao.withdrawLogin(login) > 0) queue(Provider.SYSTEM_PROVIDER_NO, "login", Integer.toString(login), null, null);
+        if (settings.withdrawalRequired() && dao.withdrawLogin(login) > 0) {
+            queue(Provider.SYSTEM_PROVIDER_NO, "login", Integer.toString(login), null, null);
+        }
     }
 
     /**
@@ -152,126 +185,128 @@ public class MobileAdministrationService {
      * Deletion and audit storage failures propagate to roll back the provider change.
      */
     public void withdrawProvider(String provider) {
-        if (settings.withdrawalRequired() && dao.withdrawProvider(provider) > 0) queue(Provider.SYSTEM_PROVIDER_NO, "provider", provider, null, null);
+        if (settings.withdrawalRequired() && dao.withdrawProvider(provider) > 0) {
+            queue(Provider.SYSTEM_PROVIDER_NO, "provider", provider, null, null);
+        }
     }
 
     private static long now() {
         return Instant.now().getEpochSecond();
     }
 
-    /** The event stays queued on rollback. SELECT FOR UPDATE serializes concurrent delivery attempts. */
+    /**
+     * Drains pending revocation audit events in bounded {@code SKIP LOCKED} batches with per-event
+     * retry and poison-row quarantine, then cleans up expired authorizations, devices, and proofs.
+     */
     public void maintain() {
         if (Thread.currentThread().isInterrupted()) return;
-        // Keep the row locks through insert and dequeue without locking gaps where
-        // unrelated account changes need to append their own withdrawal events.
-        try {
-            maintenance.executeWithoutResult(status -> {
-                for (var e : dao.deliveries()) {
-                    if (Thread.currentThread().isInterrupted()) {
-                        status.setRollbackOnly();
-                        return;
-                    }
-                    String category = "login".equals(e.operation()) ? "mobile.login_withdrawal" : e.operation();
-                    LogAction.addLogStrict(e.actor(), "Mobile.revoke", category, e.id(), null, null,
-                            "revoked=" + e.subject() + " facility=" + e.facility() + " at=" + e.time(),
-                            Instant.ofEpochSecond(e.time()), e.login());
-                    dao.delivered(e.id());
-                }
-                if (Thread.currentThread().isInterrupted()) status.setRollbackOnly();
-            });
-        } catch (RuntimeException failure) {
-            LogManager.getLogger(getClass()).error("Mobile revocation audit delivery failed, retry pending");
-        }
+        drainRevocations();
         try {
             if (Thread.currentThread().isInterrupted() || !settings.enabled()) return;
-            // A concurrent approval can renew a selected expiry before the conditional delete.
-            // Let InnoDB re-evaluate that row without aborting unrelated cleanup (error 1020).
-            maintenance.executeWithoutResult(status -> dao.clean(now()));
+            String clientId = settings.clientId();
+            maintenance.executeWithoutResult(status -> dao.clean(clientId, now()));
         } catch (RuntimeException failure) {
             LogManager.getLogger(getClass()).error("Mobile cleanup failed, inspect mobile tables and expiry indexes");
         }
     }
 
+    private void drainRevocations() {
+        for (int batch = 0; batch < MAX_DRAIN_BATCHES; batch++) {
+            if (Thread.currentThread().isInterrupted()) return;
+            List<MobileDao.Event> claimed;
+            try {
+                claimed = maintenance.execute(status -> dao.deliveries());
+            } catch (RuntimeException failure) {
+                LogManager.getLogger(getClass()).error("Mobile revocation audit poll failed, retry pending");
+                return;
+            }
+            if (claimed == null || claimed.isEmpty()) return;
+            for (var e : claimed) {
+                if (Thread.currentThread().isInterrupted()) return;
+                deliverOne(e);
+            }
+            if (claimed.size() < 50) return;
+        }
+    }
+
+    private void deliverOne(MobileDao.Event e) {
+        try {
+            Boolean delivered = maintenance.execute(status -> {
+                var current = dao.lockEvent(e.id());
+                if (current == null) return Boolean.FALSE;
+                String category = "login".equals(current.operation()) ? "mobile.login_withdrawal" : current.operation();
+                LogAction.addLogStrict(current.actor(), "Mobile.revoke", category, current.id(), null, null,
+                        "revoked=" + current.subject() + " facility=" + current.facility() + " at=" + current.time(),
+                        Instant.ofEpochSecond(current.time()), current.login());
+                dao.delivered(current.id());
+                return Boolean.TRUE;
+            });
+            if (Boolean.TRUE.equals(delivered)) {
+                metrics.recordRevocationDelivery();
+            }
+        } catch (RuntimeException failure) {
+            try {
+                Boolean quarantined = transactions.execute(
+                        status -> dao.recordDeliveryFailure(e.id(), now(), MAX_DELIVERY_ATTEMPTS));
+                if (Boolean.TRUE.equals(quarantined)) {
+                    metrics.recordRevocationQuarantined();
+                    LogManager.getLogger(getClass()).error(
+                            "Mobile revocation audit event quarantined after {} failures", MAX_DELIVERY_ATTEMPTS);
+                } else {
+                    LogManager.getLogger(getClass()).error("Mobile revocation audit delivery failed, retry pending");
+                }
+            } catch (RuntimeException trackingFailure) {
+                LogManager.getLogger(getClass()).error("Mobile revocation retry tracking failed, retry pending");
+            }
+        }
+    }
+
     /**
-     * The local activation marker is removed BEFORE database invalidation. If the database
-     * is offline the next enable must finish invalidation before admitting any protocol call.
-     * An ordinary restart retains active assignments and the durable proof replay ledger.
+     * Reconciles durable DB client lifecycle state on startup without relying on local Tomcat work
+     * directories or filesystem sentinels.
      */
     @EventListener
     public void onStart(ContextRefreshedEvent event) {
         if (event.getApplicationContext().getParent() != null) return;
         try {
             reconcile();
-        } catch (IOException | RuntimeException problem) {
+        } catch (RuntimeException problem) {
             LogManager.getLogger(getClass()).error(
-                    "Mobile unavailable. Verify configuration, BASE_DOCUMENT_DIR and database invalidation ({})",
+                    "Mobile unavailable. Verify configuration and database reconciliation ({})",
                     problem.getClass().getName());
         }
     }
 
-    void reconcile() throws IOException {
+    /**
+     * Database-backed startup reconciliation:
+     * <ul>
+     *   <li>When {@code mobile.enabled=false}, bumps client epoch and drains all devices in DB.</li>
+     *   <li>When {@code mobile.enabled=true}, finishes any interrupted {@code INVALIDATING} state,
+     *       verifies configuration, and admits traffic without depending on ephemeral work files.</li>
+     * </ul>
+     */
+    void reconcile() {
         settings.suspend();
+        String clientId = settings.clientId();
         if (!settings.enabled()) {
-            try {
-                // Either absent file is a durable instruction to finish invalidation on re-enable.
-                // Try both independently, even if the document mount has become read-only.
-                try {
-                    deactivate(settings.witness());
-                } finally {
-                    deactivate(settings.marker());
-                }
-            } finally {
-                invalidate();
-            }
+            invalidate(clientId);
             return;
         }
         settings.configuration();
-        var marker = settings.marker();
-        var witness = settings.witness();
-        // Inspect both files before mutating state. An inaccessible store cannot confirm a disable.
-        boolean activeMarker = active(marker);
-        boolean activeWitness = active(witness);
-        if (!activeMarker || !activeWitness) {
-            invalidate();
-            for (Path file : List.of(marker, witness)) {
-                Files.writeString(file, "active", LinkOption.NOFOLLOW_LINKS,
-                        java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
+        transactions.executeWithoutResult(status -> {
+            var client = dao.client(clientId);
+            if (client != null && MobileDao.STATE_INVALIDATING.equals(client.lifecycleState())) {
+                dao.invalidateRegistration(clientId);
             }
-        }
+        });
         settings.initialized();
     }
 
-    private static void deactivate(Path file) throws IOException {
-        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return;
-        // Attempt the unlink even if the file could not be opened for writing.
-        try {
-            Files.writeString(file, "disabled", LinkOption.NOFOLLOW_LINKS,
-                    java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
-        } finally {
-            if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) Files.deleteIfExists(file);
-        }
-    }
-
-    private static boolean active(Path marker) throws IOException {
-        try {
-            var attributes = Files.readAttributes(marker, java.nio.file.attribute.BasicFileAttributes.class,
-                    LinkOption.NOFOLLOW_LINKS);
-            if (!attributes.isRegularFile()) return false;
-        } catch (java.nio.file.NoSuchFileException missing) {
-            // A missing mount, unsearchable parent or non-directory component is not a disable instruction.
-            var parent = Files.readAttributes(marker.getParent(), java.nio.file.attribute.BasicFileAttributes.class,
-                    LinkOption.NOFOLLOW_LINKS);
-            if (!parent.isDirectory() || !Files.isExecutable(marker.getParent())) throw missing;
-            return false;
-        }
-        try (var stream = Files.newInputStream(marker, LinkOption.NOFOLLOW_LINKS)) {
-            return java.util.Arrays.equals(stream.readNBytes(7), "active".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-        }
-    }
-
-    private void invalidate() {
+    private void invalidate(String clientId) {
         transactions.executeWithoutResult(status -> {
-            if (dao.invalidateRegistration() > 0) queue(Provider.SYSTEM_PROVIDER_NO, "disable", MobileSettings.CLIENT, null, null);
+            if (dao.invalidateRegistration(clientId) > 0) {
+                queue(Provider.SYSTEM_PROVIDER_NO, "disable", clientId, null, null);
+            }
         });
     }
 }

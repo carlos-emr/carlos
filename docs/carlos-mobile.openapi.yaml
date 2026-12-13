@@ -295,6 +295,13 @@ paths:
           type: string
           enum:
           - S256
+      - name: response_mode
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - query
       - name: code_challenge
         in: query
         required: true
@@ -317,24 +324,22 @@ paths:
               schema:
                 type: string
         '400':
-          description: Invalid or duplicate input
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          $ref: '#/components/responses/Failure400'
+        '404':
+          $ref: '#/components/responses/Failure404'
+        '429':
+          $ref: '#/components/responses/Failure429'
+        '500':
+          $ref: '#/components/responses/Failure500'
         '503':
-          description: Service or mapping unavailable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          $ref: '#/components/responses/Failure503'
   /oauth2/token:
     post:
       operationId: exchange
       security:
       - Proof: []
-      description: Public client, S256 verifier and DPoP proof without ath. No credentials, cookies or refresh grant
-        required.
+      description: Public client with DPoP proof (without ath). Supports authorization_code exchange (with S256
+        code_verifier) and DPoP-bound rotating refresh_token grants (2h idle, 12h absolute shift ceiling).
       requestBody:
         required: true
         content:
@@ -344,15 +349,11 @@ paths:
               additionalProperties: false
               required:
               - client_id
-              - redirect_uri
               - grant_type
-              - code
-              - code_verifier
               properties:
                 client_id:
                   type: string
-                  enum:
-                  - carlos-mobileapp
+                  example: carlos-mobileapp
                 redirect_uri:
                   type: string
                   format: uri
@@ -361,41 +362,34 @@ paths:
                   type: string
                   enum:
                   - authorization_code
+                  - refresh_token
                 code:
                   type: string
                 code_verifier:
                   type: string
                   minLength: 43
                   maxLength: 128
+                refresh_token:
+                  type: string
+                  minLength: 43
+                  maxLength: 43
       responses:
         '200':
-          description: Grant committed
+          description: Grant committed or refreshed
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Token'
         '400':
-          description: Invalid or duplicate input
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          $ref: '#/components/responses/Failure400'
+        '404':
+          $ref: '#/components/responses/Failure404'
         '429':
-          description: Rate limited
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          headers:
-            Retry-After:
-              schema:
-                type: integer
+          $ref: '#/components/responses/Failure429'
+        '500':
+          $ref: '#/components/responses/Failure500'
         '503':
-          description: Service or mapping unavailable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          $ref: '#/components/responses/Failure503'
 components:
   securitySchemes:
     Grant:
@@ -585,6 +579,7 @@ components:
       required:
       - token_type
       - access_token
+      - refresh_token
       - scope
       - expires_in
       properties:
@@ -594,7 +589,10 @@ components:
           - DPoP
         access_token:
           type: string
-          description: Opaque, bound to the registered key.
+          description: Opaque access token, bound to the registered key (max 15 minutes).
+        refresh_token:
+          type: string
+          description: Single-use rotating refresh token bound to the registered key (2h idle, 12h shift ceiling).
         scope:
           type: string
           example: profile.read schedule.read

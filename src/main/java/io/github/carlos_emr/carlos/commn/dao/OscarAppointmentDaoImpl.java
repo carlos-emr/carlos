@@ -355,17 +355,24 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     @Override
     public List<Date> findDoNotBookDates(Appointment template, List<Date> dates) {
         if (dates.isEmpty()) return java.util.Collections.emptyList();
-        return entityManager.createQuery("SELECT DISTINCT a.appointmentDate FROM Appointment a "
-                        + "WHERE a.providerNo = :provider AND a.programId is not distinct from :program "
+        Integer program = template.storedProgramId();
+        boolean defaultProgram = program == null || program == 0;
+        String programClause = defaultProgram
+                ? "(a.programId IS NULL OR a.programId = 0)"
+                : "a.programId = :program";
+        var query = entityManager.createQuery("SELECT DISTINCT a.appointmentDate FROM Appointment a "
+                        + "WHERE a.providerNo = :provider AND " + programClause + " "
                         + "AND a.appointmentDate IN :dates AND LOWER(a.name) = 'do_not_book' "
                         + "AND (a.status IS NULL OR a.status NOT IN ('C', 'D')) "
                         + "AND a.startTime <= :endTime AND a.endTime >= :startTime", Date.class)
                 .setParameter("provider", template.getProviderNo())
-                .setParameter("program", template.storedProgramId())
                 .setParameter("dates", dates)
                 .setParameter("startTime", template.getStartTime())
-                .setParameter("endTime", template.getEndTime())
-                .getResultList();
+                .setParameter("endTime", template.getEndTime());
+        if (!defaultProgram) {
+            query.setParameter("program", program);
+        }
+        return query.getResultList();
     }
 
     @Override
@@ -733,9 +740,13 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     @Override
     public List<Appointment> search_appt(Date date, String providerNo, Date startTime1, Date startTime2, Date endTime1,
                                          Date endTime2, Date startTime3, Date endTime3, Integer programId) {
+        boolean defaultProgram = programId == null || programId == 0;
+        String programClause = defaultProgram
+                ? "(a.programId is null or a.programId = 0)"
+                : "a.programId=?9";
         String sql = "select a from Appointment a where a.appointmentDate = ?1 and a.providerNo = ?2 and " +
         "a.status <>'C' and a.status<>'D' and ((a.startTime >= ?3 and a.startTime<= ?4) or " +
-        "(a.endTime>= ?5 and a.endTime<= ?6) or (a.startTime <= ?7 and a.endTime>= ?8) ) and a.programId=?9";
+        "(a.endTime>= ?5 and a.endTime<= ?6) or (a.startTime <= ?7 and a.endTime>= ?8) ) and " + programClause;
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, date);
         query.setParameter(2, providerNo);
@@ -745,7 +756,9 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         query.setParameter(6, endTime2);
         query.setParameter(7, startTime3);
         query.setParameter(8, endTime3);
-        query.setParameter(9, programId);
+        if (!defaultProgram) {
+            query.setParameter(9, programId);
+        }
 
         List<Appointment> rs = query.getResultList();
 
@@ -1168,10 +1181,13 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     // Historical reads only report start time and status, so skip the archive clock-change check.
     private static final String HISTORY_VISIT = VISIT_COLUMNS + "       false\n" + VISIT_FROM;
 
+    private static final com.fasterxml.jackson.databind.ObjectMapper CDS_JSON =
+            new com.fasterxml.jackson.databind.ObjectMapper();
+
     @Override
     public List<VisitRow> getProviderDay(String provider, Date day, int limit) {
         if (limit < 1) throw new IllegalArgumentException("Invalid day limit");
-        return entityManager.createQuery(VISIT + """
+        var rows = entityManager.createQuery(VISIT + """
                 where a.providerNo=:provider and a.appointmentDate=:day
                   and exists (select d.demographicNo from Demographic d where d.demographicNo=a.demographicNo
                               and (d.patientStatus is null or d.patientStatus<>'DE'))
@@ -1179,15 +1195,38 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                 """, VisitRow.class)
                 .setParameter("provider", provider).setParameter("day", day)
                 .setMaxResults(limit).getResultList();
+        return reconcileCdsEndConventions(rows);
+    }
+
+    @Override
+    public List<VisitRow> getProviderDayPage(String provider, Date day, java.sql.Time afterStart,
+                                             Integer afterId, int limit) {
+        if (limit < 1 || limit > 250) throw new IllegalArgumentException("Invalid day batch");
+        String cursorClause = afterStart == null || afterId == null ? ""
+                : "  and (a.startTime > :afterStart or (a.startTime = :afterStart and a.id > :afterId))\n";
+        var query = entityManager.createQuery(VISIT + """
+                where a.providerNo=:provider and a.appointmentDate=:day
+                  and exists (select d.demographicNo from Demographic d where d.demographicNo=a.demographicNo
+                              and (d.patientStatus is null or d.patientStatus<>'DE'))
+                """ + cursorClause + """
+                order by a.startTime, a.id
+                """, VisitRow.class)
+                .setParameter("provider", provider).setParameter("day", day);
+        if (afterStart != null && afterId != null) {
+            query.setParameter("afterStart", afterStart).setParameter("afterId", afterId);
+        }
+        return reconcileCdsEndConventions(query.setMaxResults(limit).getResultList());
     }
 
     @Override
     public VisitRow getProviderVisit(String provider, int patient, int id) {
-        return entityManager.createQuery(VISIT + """
+        var row = entityManager.createQuery(VISIT + """
                 where a.providerNo=:provider and a.demographicNo=:patient and a.id=:id
                 """, VisitRow.class)
                 .setParameter("provider", provider).setParameter("patient", patient).setParameter("id", id)
                 .getSingleResultOrNull();
+        if (row == null) return null;
+        return reconcileCdsEndConventions(List.of(row)).getFirst();
     }
 
     @Override
@@ -1203,6 +1242,149 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                 .setParameter("patient", patient).setParameter("provider", provider)
                 .setParameter("facility", facility).setParameter("start", from).setParameter("end", through)
                 .setFirstResult(offset).setMaxResults(limit).getResultList();
+    }
+
+    @Override
+    public List<VisitRow> getProviderHistoryPage(int patient, String provider, int facility,
+                                                 Date from, Date through, Date beforeDate,
+                                                 java.sql.Time beforeStart, Integer beforeId, int limit) {
+        if (limit < 1 || limit > 250) throw new IllegalArgumentException("Invalid history batch");
+        String cursorClause = beforeDate == null || beforeStart == null || beforeId == null ? ""
+                : """
+                  and (a.appointmentDate < :beforeDate
+                       or (a.appointmentDate = :beforeDate and a.startTime < :beforeStart)
+                       or (a.appointmentDate = :beforeDate and a.startTime = :beforeStart and a.id < :beforeId))
+                """;
+        var query = entityManager.createQuery(HISTORY_VISIT + """
+                where a.demographicNo=:patient and a.providerNo=:provider
+                  and a.appointmentDate between :start and :end
+                  and (p.facilityId=:facility or p.facilityId is null or p.facilityId<=0)
+                """ + cursorClause + """
+                order by a.appointmentDate desc, a.startTime desc, a.id desc
+                """, VisitRow.class)
+                .setParameter("patient", patient).setParameter("provider", provider)
+                .setParameter("facility", facility).setParameter("start", from).setParameter("end", through);
+        if (beforeDate != null && beforeStart != null && beforeId != null) {
+            query.setParameter("beforeDate", beforeDate)
+                    .setParameter("beforeStart", beforeStart)
+                    .setParameter("beforeId", beforeId);
+        }
+        return query.setMaxResults(limit).getResultList();
+    }
+
+    /**
+     * Aligns {@link VisitRow#exclusiveEnd()} with the CDS import ledger's recorded end-time
+     * convention (matching {@code CdsExportAppointmentFieldReconciler}): imported rows written with
+     * {@code source.nativeEnd == true} stay inclusive even when {@code importedStatus} is present,
+     * while imported rows without {@code nativeEnd} stay exclusive (even when {@code importedStatus}
+     * is omitted) until a scheduler clock edit is archived.
+     */
+    private List<VisitRow> reconcileCdsEndConventions(List<VisitRow> rows) {
+        if (rows == null || rows.isEmpty()) return rows;
+        var patients = new java.util.LinkedHashSet<Integer>();
+        var appointmentIds = new java.util.HashSet<Integer>();
+        for (VisitRow row : rows) {
+            if (row != null && row.id() != null && row.patient() != null && row.patient() > 0) {
+                patients.add(row.patient());
+                appointmentIds.add(row.id());
+            }
+        }
+        if (patients.isEmpty()) return rows;
+        var cdsQuery = entityManager.createQuery("""
+                select u.targetReferences, pr.payload
+                from CdsImportPatient p, CdsImportUnit u, CdsImportPreparation pr
+                where p.runId = u.runId and p.patientKey = u.patientKey
+                  and pr.runId = u.runId and pr.unitKey = u.unitKey
+                  and p.targetDemographicNo in :patients
+                  and u.category = :category
+                  and u.state in ('COMMITTED', 'ALREADY_COMPLETE')
+                  and u.targetReferences is not null
+                """, Object[].class);
+        if (cdsQuery == null) return rows;
+        var receipts = cdsQuery
+                .setParameter("patients", patients)
+                .setParameter("category", io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory.APPOINTMENTS.wireName())
+                .getResultList();
+        if (receipts == null || receipts.isEmpty()) return rows;
+        var nativeEndByAppointment = new java.util.HashMap<Integer, Boolean>();
+        for (Object[] receipt : receipts) {
+            if (receipt == null || receipt.length < 2 || !(receipt[0] instanceof String refsJson)
+                    || !(receipt[1] instanceof String payloadJson)) {
+                continue;
+            }
+            Integer apptId = extractAppointmentTargetId(refsJson, appointmentIds);
+            if (apptId != null) {
+                nativeEndByAppointment.put(apptId, isPreparedNativeEnd(payloadJson));
+            }
+        }
+        if (nativeEndByAppointment.isEmpty()) return rows;
+        var checkArchive = new java.util.LinkedHashSet<Integer>();
+        for (VisitRow row : rows) {
+            if (row != null && row.id() != null && !row.exclusiveEnd()
+                    && Boolean.FALSE.equals(nativeEndByAppointment.get(row.id()))) {
+                checkArchive.add(row.id());
+            }
+        }
+        var clockEdited = new java.util.HashSet<Integer>();
+        if (!checkArchive.isEmpty()) {
+            var archiveQuery = entityManager.createQuery("""
+                    select distinct a.id
+                    from Appointment a
+                    where a.id in :ids
+                      and exists (select prior.id from AppointmentArchive prior
+                                  where prior.appointmentNo = a.id
+                                    and (prior.startTime <> a.startTime or prior.endTime <> a.endTime))
+                    """, Integer.class);
+            if (archiveQuery != null) {
+                var edited = archiveQuery.setParameter("ids", checkArchive).getResultList();
+                if (edited != null) clockEdited.addAll(edited);
+            }
+        }
+        var adjusted = new java.util.ArrayList<VisitRow>(rows.size());
+        for (VisitRow row : rows) {
+            if (row == null || row.id() == null || !nativeEndByAppointment.containsKey(row.id())) {
+                adjusted.add(row);
+                continue;
+            }
+            boolean nativeEnd = nativeEndByAppointment.get(row.id());
+            boolean exclusive = !nativeEnd && (row.exclusiveEnd() || !clockEdited.contains(row.id()));
+            if (exclusive == row.exclusiveEnd()) {
+                adjusted.add(row);
+            } else {
+                adjusted.add(new VisitRow(row.id(), row.provider(), row.patient(), row.date(), row.start(),
+                        row.end(), row.status(), row.program(), row.facility(), exclusive));
+            }
+        }
+        return adjusted;
+    }
+
+    private static Integer extractAppointmentTargetId(String targetReferencesJson, java.util.Set<Integer> wanted) {
+        try {
+            var doc = CDS_JSON.readTree(targetReferencesJson);
+            var refs = doc.path("refs");
+            if (!refs.isArray()) return null;
+            for (var ref : refs) {
+                if ("appointment".equals(ref.path("table").asText())) {
+                    String raw = ref.path("id").asText();
+                    if (raw != null && raw.matches("[0-9]{1,9}")) {
+                        int id = Integer.parseInt(raw);
+                        if (wanted.contains(id)) return id;
+                    }
+                }
+            }
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+            return null;
+        }
+        return null;
+    }
+
+    private static boolean isPreparedNativeEnd(String payloadJson) {
+        try {
+            var doc = CDS_JSON.readTree(payloadJson);
+            return doc.path("source").path("nativeEnd").asBoolean(false);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+            return false;
+        }
     }
 
 }

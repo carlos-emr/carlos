@@ -1741,4 +1741,20 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         verify(mockSecurityInfoManager).getReadableAppointmentIds(mockLoggedInInfo, java.util.Set.of(100));
     }
 
+    @Test
+    void shouldPaginateOwnDayAndDeduplicatePatientChecks_whenKeysetCursorProvided() {
+        var day = java.sql.Date.valueOf("2026-08-03");
+        var afterStart = java.sql.Time.valueOf("09:00:00");
+        var readable = new VisitRow(2, "7217", 100, day.toString(), "09:15:00", "09:29:00", "t", 10, 7, false);
+        var restricted = new VisitRow(3, "7217", 200, day.toString(), "09:30:00", "09:44:00", "t", 10, 7, false);
+        when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_appointment", "r", null))
+                .thenReturn(true);
+        when(mockOscarAppointmentDao.getProviderDayPage(mockLoggedInInfo.getLoggedInProviderNo(), day, afterStart, 1, 50))
+                .thenReturn(java.util.List.of(readable, restricted));
+        when(mockSecurityInfoManager.getReadableAppointmentIds(mockLoggedInInfo, java.util.Set.of(100, 200)))
+                .thenReturn(java.util.Set.of(100));
+        assertThat(scheduleManager.getOwnDayPage(mockLoggedInInfo, day, afterStart, 1, 50)).containsExactly(readable);
+        verify(mockSecurityInfoManager).getReadableAppointmentIds(mockLoggedInInfo, java.util.Set.of(100, 200));
+    }
+
 }

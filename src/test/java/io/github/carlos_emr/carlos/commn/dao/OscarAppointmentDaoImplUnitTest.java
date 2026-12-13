@@ -152,4 +152,30 @@ class OscarAppointmentDaoImplUnitTest {
                 .createNativeQuery(eq(FIND_FOR_UPDATE_SQL), eq(Appointment.class));
         verify(entityManager, never()).refresh(any(), any(LockModeType.class));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldBindKeysetPredicates_whenPagingProviderDayAndHistory() {
+        TypedQuery<VisitRow> pageQuery = mock(TypedQuery.class, org.mockito.Mockito.RETURNS_SELF);
+        var day = java.sql.Date.valueOf("2026-08-03");
+        var time = java.sql.Time.valueOf("09:00:00");
+        var slot = mock(VisitRow.class);
+        var statement = org.mockito.ArgumentCaptor.forClass(String.class);
+        when(entityManager.createQuery(statement.capture(), eq(VisitRow.class))).thenReturn(pageQuery);
+        when(pageQuery.getResultList()).thenReturn(List.of(slot));
+
+        assertThat(dao.getProviderDayPage("999001", day, time, 42, 100)).containsExactly(slot);
+        assertThat(statement.getValue()).contains("a.startTime > :afterStart", "a.id > :afterId", "order by a.startTime, a.id");
+        verify(pageQuery).setParameter("afterStart", time);
+        verify(pageQuery).setParameter("afterId", 42);
+        verify(pageQuery).setMaxResults(100);
+
+        assertThat(dao.getProviderHistoryPage(101, "999001", 7, day, day, day, time, 42, 50)).containsExactly(slot);
+        assertThat(statement.getValue()).contains("a.appointmentDate < :beforeDate", "a.startTime < :beforeStart",
+                "a.id < :beforeId", "order by a.appointmentDate desc, a.startTime desc, a.id desc");
+        verify(pageQuery).setParameter("beforeDate", day);
+        verify(pageQuery).setParameter("beforeStart", time);
+        verify(pageQuery).setParameter("beforeId", 42);
+        verify(pageQuery).setMaxResults(50);
+    }
 }

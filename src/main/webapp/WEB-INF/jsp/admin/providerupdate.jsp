@@ -235,54 +235,59 @@
                         p.setSupervisor(supervisor);
                     }
 
-                    phoneForm.save();
+                    boolean providerUpdated = true;
                     try {
-                        SpringUtils.getBean(AccountAccessRevocationService.class).revokeIfDeactivated(
-                                LoggedInInfo.getLoggedInInfoFromSession(request),
-                                p.getProviderNo(),
-                                statusBefore,
-                                p.getStatus(),
-                                session);
-                    } catch (RuntimeException revocationFailure) {
-                        MiscUtils.getLogger().error("Provider updated, but active access revocation failed", revocationFailure);
+                        final String priorStatus = statusBefore;
+                        final String updatedProviderNo = p.getProviderNo();
+                        final String updatedStatus = p.getStatus();
+                        final LoggedInInfo actingAdmin = LoggedInInfo.getLoggedInInfoFromSession(request);
+                        phoneForm.save(() -> SpringUtils.getBean(AccountAccessRevocationService.class).revokeIfDeactivated(
+                                actingAdmin,
+                                updatedProviderNo,
+                                priorStatus,
+                                updatedStatus,
+                                session));
+                    } catch (RuntimeException updateFailure) {
+                        providerUpdated = false;
+                        MiscUtils.getLogger().error("Provider update rolled back because access revocation failed", updateFailure);
                     }
 
+                    if (providerUpdated) {
+                        UserPropertyDAO userPropertyDAO = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
 
-                    UserPropertyDAO userPropertyDAO = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
+                        String officialFirstName = request.getParameter("officialFirstName");
+                        String officialSecondName = request.getParameter("officialSecondName");
+                        String officialLastName = request.getParameter("officialLastName");
 
-                    String officialFirstName = request.getParameter("officialFirstName");
-                    String officialSecondName = request.getParameter("officialSecondName");
-                    String officialLastName = request.getParameter("officialLastName");
-
-                    userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_FIRST_NAME, officialFirstName);
-                    userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_SECOND_NAME, officialSecondName);
-                    userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_LAST_NAME, officialLastName);
+                        userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_FIRST_NAME, officialFirstName);
+                        userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_SECOND_NAME, officialSecondName);
+                        userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_LAST_NAME, officialLastName);
 
 
-                    if (IsPropertiesOn.isMultisitesEnable()) {
-                        String[] sites = request.getParameterValues("sites");
-                        String provider_no = request.getParameter("provider_no");
-                        List<ProviderSite> pss = providerSiteDao.findByProviderNo(provider_no);
-                        for (ProviderSite ps : pss) {
-                            if (!siteScopedActor || allowedActorSiteIds.contains(ps.getId().getSiteId())) {
-                                providerSiteDao.remove(ps.getId());
-                            }
-                        }
-                        if (sites != null) {
-                            Set<Integer> persistedSites = new LinkedHashSet<>();
-                            for (int i = 0; i < sites.length; i++) {
-                                Integer siteId = Integer.valueOf(sites[i].trim());
-                                if (siteScopedActor && !allowedActorSiteIds.contains(siteId)) {
-                                    throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-                                }
-                                if (persistedSites.add(siteId)) {
-                                    ProviderSite ps = new ProviderSite();
-                                    ps.setId(new ProviderSitePK(provider_no, siteId));
-                                    providerSiteDao.persist(ps);
+                        if (IsPropertiesOn.isMultisitesEnable()) {
+                            String[] sites = request.getParameterValues("sites");
+                            String provider_no = request.getParameter("provider_no");
+                            List<ProviderSite> pss = providerSiteDao.findByProviderNo(provider_no);
+                            for (ProviderSite ps : pss) {
+                                if (!siteScopedActor || allowedActorSiteIds.contains(ps.getId().getSiteId())) {
+                                    providerSiteDao.remove(ps.getId());
                                 }
                             }
+                            if (sites != null) {
+                                Set<Integer> persistedSites = new LinkedHashSet<>();
+                                for (int i = 0; i < sites.length; i++) {
+                                    Integer siteId = Integer.valueOf(sites[i].trim());
+                                    if (siteScopedActor && !allowedActorSiteIds.contains(siteId)) {
+                                        throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                                    }
+                                    if (persistedSites.add(siteId)) {
+                                        ProviderSite ps = new ProviderSite();
+                                        ps.setId(new ProviderSitePK(provider_no, siteId));
+                                        providerSiteDao.persist(ps);
+                                    }
+                                }
+                            }
                         }
-                    }
         %>
         <p>
         <h2><fmt:message key="admin.providerupdate.msgUpdateSuccess"/>
@@ -290,6 +295,11 @@
             </a>
         </h2>
         <%
+                    } else {
+        %>
+        <h1><fmt:message key="admin.providerupdate.msgUpdateFailure"/><carlos:encode value='<%= StringUtils.noNull(request.getParameter("provider_no")) %>' context="html"/>.</h1>
+        <%
+                    }
         } else {
         %>
         <h1><fmt:message key="admin.providerupdate.msgUpdateFailure"/><carlos:encode value='<%= StringUtils.noNull(request.getParameter("provider_no")) %>' context="html"/>.</h1>

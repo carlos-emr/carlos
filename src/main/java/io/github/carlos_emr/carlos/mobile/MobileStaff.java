@@ -4,8 +4,9 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
-import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -16,10 +17,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.owasp.csrfguard.CsrfGuard;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.oauth2.core.OAuth2Error;
-import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationException;
-import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationToken;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -27,7 +24,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -87,7 +83,7 @@ public class MobileStaff extends OncePerRequestFilter {
     }
 
     private static String message(HttpServletRequest request, String key) {
-        return io.github.carlos_emr.carlos.utility.LocaleUtils.getMessage(request, key);
+        return LocaleUtils.getMessage(request, key);
     }
 
     /** Complete only the initiating attempt before the unusable staff session is discarded. */
@@ -131,39 +127,37 @@ public class MobileStaff extends OncePerRequestFilter {
         var flow = grants.pending(id, config);
         boolean same = MobileIdentity.matches(flow.device(), staff) && MobileBrowser.verified(staff);
         String displayName = same ? MobileIdentity.displayName(staff) : null;
-        if (!post && displayName != null) {
+        String facilityName = same ? MobileIdentity.facilityLabel(staff) : null;
+        if (same && displayName != null && facilityName == null) {
+            throw new MobileError(503, "facility_name_unavailable");
+        }
+        if (!post && displayName != null && facilityName != null) {
             // Chromium applies this form's policy to the POST's 303 destination as well.
             var callback = URI.create(config.redirect());
             res.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
                     ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
                             + "; form-action 'self' https://" + callback.getRawAuthority());
-            req.setAttribute("mobileClient", MobileSettings.CLIENT);
+            req.setAttribute("mobileClient", config.clientId());
             req.setAttribute("mobileProvider", displayName);
-            req.setAttribute("mobileFacility", staff.getCurrentFacility().getName());
+            req.setAttribute("mobileFacility", facilityName);
             req.setAttribute("mobileScopes", flow.scopes().stream().sorted().toList());
             req.setAttribute("mobileRequest", id);
             return true;
         }
-        var result = grants.decide(id, config, staff, displayName != null && post && "approve".equals(req.getParameter("decision")));
+        var result = grants.decide(id, config, staff,
+                displayName != null && facilityName != null && post && "approve".equals(req.getParameter("decision")));
         MobileBrowser.consume(req.getSession(false), id);
         var handler = new MobileRedirect(config);
-        var principal = UsernamePasswordAuthenticationToken.authenticated(staff.getLoggedInSecurity().getId(), null, List.of());
         if (result.code() == null) {
-            deny(req, res, config, result.state(), "access_denied");
+            handler.sendError(req, res, result.state(), "access_denied");
         } else {
-            var success = new OAuth2AuthorizationCodeRequestAuthenticationToken(config.issuer() + "/oauth2/authorize",
-                    MobileSettings.CLIENT, principal, result.code(), config.redirect(), result.state(), result.scopes());
-            handler.onAuthenticationSuccess(req, res, success);
+            handler.sendCode(res, result.state(), result.code());
         }
         return false;
     }
 
     static void deny(HttpServletRequest req, HttpServletResponse res, MobileSettings.Config config, String state, String error) {
-        var request = new OAuth2AuthorizationCodeRequestAuthenticationToken(config.issuer() + "/oauth2/authorize",
-                MobileSettings.CLIENT, UsernamePasswordAuthenticationToken.unauthenticated("request", null),
-                config.redirect(), state, Set.of(), Map.of());
-        new MobileRedirect(config).onAuthenticationFailure(req, res,
-                new OAuth2AuthorizationCodeRequestAuthenticationException(new OAuth2Error(error), request));
+        new MobileRedirect(config).sendError(req, res, state, error);
     }
 
     private boolean manage(HttpServletRequest req, HttpServletResponse res, LoggedInInfo staff) {
@@ -174,7 +168,7 @@ public class MobileStaff extends OncePerRequestFilter {
                 settings.read().requireContext(req.getContextPath());
                 admin.enrol(staff, required(req, "key"), number(req, "login"), required(req, "provider"), number(req, "facility"));
             } else {
-                admin.revoke(staff, operation, "client".equals(operation) ? MobileSettings.CLIENT : required(req, "ref"));
+                admin.revoke(staff, operation, "client".equals(operation) ? settings.clientId() : required(req, "ref"));
             }
             res.setStatus(303);
             res.setHeader("Location", ContainerRequestPath.localPath(req, "/admin/mobile"));
@@ -183,6 +177,7 @@ public class MobileStaff extends OncePerRequestFilter {
         var dashboard = admin.dashboard(staff, req.getContextPath());
         req.setAttribute("mobileRegistration", dashboard.registration().name());
         req.setAttribute("mobileIssuance", dashboard.issuance());
+        req.setAttribute("mobileCanWrite", dashboard.canWrite());
         req.setAttribute("mobileEnrolment", dashboard.enrolmentAllowed());
         var rows = dashboard.rows().stream().map(row -> {
             Map<String, Object> fields = new LinkedHashMap<>();

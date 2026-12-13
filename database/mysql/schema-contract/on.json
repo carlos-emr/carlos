@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "dd443d97eb857bffeb65d6c600a697ca2fe1eca5414da1aca172b4680b782c91",
+ "migration_sha256": "df4bdd02dbc7edbb6d8f4618653e88abb07e57409bf92732d1b586d19f9fac38",
  "province": "on",
  "schema": {
   "checks": [
@@ -119871,7 +119871,7 @@
     "ascii",
     "ascii_bin",
     null,
-    4
+    5
    ],
    [
     "mobile_authorization",
@@ -119883,7 +119883,7 @@
     "ascii",
     "ascii_bin",
     null,
-    7
+    8
    ],
    [
     "mobile_authorization",
@@ -119895,7 +119895,7 @@
     null,
     null,
     null,
-    6
+    7
    ],
    [
     "mobile_authorization",
@@ -119907,7 +119907,19 @@
     null,
     null,
     null,
-    10
+    13
+   ],
+   [
+    "mobile_authorization",
+    "family_id",
+    "char(43)",
+    "YES",
+    "NULL",
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    2
    ],
    [
     "mobile_authorization",
@@ -119931,7 +119943,7 @@
     null,
     null,
     null,
-    9
+    12
    ],
    [
     "mobile_authorization",
@@ -119943,7 +119955,7 @@
     "ascii",
     "ascii_bin",
     null,
-    2
+    3
    ],
    [
     "mobile_authorization",
@@ -119955,7 +119967,7 @@
     null,
     null,
     null,
-    12
+    17
    ],
    [
     "mobile_authorization",
@@ -119967,7 +119979,43 @@
     "ascii",
     "ascii_bin",
     null,
+    16
+   ],
+   [
+    "mobile_authorization",
+    "prior_refresh_hash",
+    "char(43)",
+    "YES",
+    "NULL",
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
     11
+   ],
+   [
+    "mobile_authorization",
+    "refresh_expires_at",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    14
+   ],
+   [
+    "mobile_authorization",
+    "refresh_token_hash",
+    "char(43)",
+    "YES",
+    "NULL",
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    10
    ],
    [
     "mobile_authorization",
@@ -119979,7 +120027,19 @@
     "ascii",
     "ascii_bin",
     null,
-    5
+    6
+   ],
+   [
+    "mobile_authorization",
+    "session_expires_at",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    15
    ],
    [
     "mobile_authorization",
@@ -119991,7 +120051,7 @@
     "ascii",
     "ascii_bin",
     null,
-    3
+    4
    ],
    [
     "mobile_authorization",
@@ -120003,7 +120063,7 @@
     "ascii",
     "ascii_bin",
     null,
-    8
+    9
    ],
    [
     "mobile_client",
@@ -120031,6 +120091,18 @@
    ],
    [
     "mobile_client",
+    "config_sha256",
+    "char(43)",
+    "YES",
+    "NULL",
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    9
+   ],
+   [
+    "mobile_client",
     "enabled",
     "tinyint(1)",
     "NO",
@@ -120040,6 +120112,18 @@
     null,
     null,
     6
+   ],
+   [
+    "mobile_client",
+    "epoch",
+    "bigint(20)",
+    "NO",
+    "1",
+    "",
+    null,
+    null,
+    null,
+    7
    ],
    [
     "mobile_client",
@@ -120063,7 +120147,7 @@
     null,
     null,
     null,
-    8
+    11
    ],
    [
     "mobile_client",
@@ -120075,7 +120159,19 @@
     "ascii",
     "ascii_bin",
     null,
-    7
+    10
+   ],
+   [
+    "mobile_client",
+    "lifecycle_state",
+    "varchar(16)",
+    "NO",
+    "'DISABLED'",
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    8
    ],
    [
     "mobile_client",
@@ -120111,7 +120207,7 @@
     null,
     null,
     null,
-    10
+    11
    ],
    [
     "mobile_device",
@@ -120123,7 +120219,7 @@
     null,
     null,
     null,
-    8
+    9
    ],
    [
     "mobile_device",
@@ -120135,7 +120231,7 @@
     null,
     null,
     null,
-    7
+    8
    ],
    [
     "mobile_device",
@@ -120148,6 +120244,18 @@
     "ascii_bin",
     null,
     2
+   ],
+   [
+    "mobile_device",
+    "client_epoch",
+    "bigint(20)",
+    "NO",
+    "1",
+    "",
+    null,
+    null,
+    null,
+    4
    ],
    [
     "mobile_device",
@@ -120171,7 +120279,7 @@
     null,
     null,
     null,
-    9
+    10
    ],
    [
     "mobile_device",
@@ -120183,7 +120291,7 @@
     null,
     null,
     null,
-    6
+    7
    ],
    [
     "mobile_device",
@@ -120207,7 +120315,7 @@
     null,
     null,
     null,
-    12
+    13
    ],
    [
     "mobile_device",
@@ -120219,7 +120327,7 @@
     "ascii",
     "ascii_bin",
     null,
-    11
+    12
    ],
    [
     "mobile_device",
@@ -120231,7 +120339,7 @@
     "ascii",
     "ascii_bin",
     null,
-    5
+    6
    ],
    [
     "mobile_device",
@@ -120243,7 +120351,7 @@
     null,
     null,
     null,
-    4
+    5
    ],
    [
     "mobile_proof",
@@ -120307,6 +120415,18 @@
    ],
    [
     "mobile_revocation",
+    "attempt_count",
+    "int(11)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    7
+   ],
+   [
+    "mobile_revocation",
     "event_id",
     "char(43)",
     "NO",
@@ -120339,7 +120459,7 @@
     null,
     null,
     null,
-    8
+    11
    ],
    [
     "mobile_revocation",
@@ -120351,7 +120471,19 @@
     "ascii",
     "ascii_bin",
     null,
-    7
+    10
+   ],
+   [
+    "mobile_revocation",
+    "last_error_at",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    8
    ],
    [
     "mobile_revocation",
@@ -120376,6 +120508,18 @@
     "ascii_bin",
     null,
     3
+   ],
+   [
+    "mobile_revocation",
+    "quarantined",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    9
    ],
    [
     "mobile_revocation",
@@ -138649,6 +138793,50 @@
    ],
    [
     "mobile_authorization",
+    "mobile_family",
+    1,
+    1,
+    "family_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mobile_authorization",
+    "mobile_refresh_expiry",
+    1,
+    1,
+    "refresh_expires_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mobile_authorization",
+    "prior_refresh_hash",
+    0,
+    1,
+    "prior_refresh_hash",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mobile_authorization",
+    "refresh_token_hash",
+    0,
+    1,
+    "refresh_token_hash",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mobile_authorization",
     "token_hash",
     0,
     1,
@@ -138693,10 +138881,21 @@
    ],
    [
     "mobile_device",
-    "mobile_device_client",
+    "mobile_device_epoch",
     1,
     1,
     "client_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mobile_device",
+    "mobile_device_epoch",
+    1,
+    2,
+    "client_epoch",
     "A",
     null,
     "BTREE",
@@ -138773,7 +138972,29 @@
     "mobile_delivery",
     1,
     1,
+    "quarantined",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mobile_revocation",
+    "mobile_delivery",
+    1,
+    2,
     "occurred_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mobile_revocation",
+    "mobile_delivery",
+    1,
+    3,
+    "event_id",
     "A",
     null,
     "BTREE",
@@ -145521,6 +145742,24 @@
     "$self",
     "mobile_device",
     "jkt"
+   ],
+   [
+    "mobile_authorization",
+    "prior_refresh_hash",
+    1,
+    "prior_refresh_hash",
+    null,
+    null,
+    null
+   ],
+   [
+    "mobile_authorization",
+    "refresh_token_hash",
+    1,
+    "refresh_token_hash",
+    null,
+    null,
+    null
    ],
    [
     "mobile_authorization",

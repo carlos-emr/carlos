@@ -79,12 +79,12 @@ public class MobileMaintenanceIntegrationTest {
         String flow = MobileProof.random();
         long now = Instant.now().getEpochSecond();
         var seed = new MobileDao(raw);
-        seed.register(settings.read(), String.join(" ", MobileSettings.SCOPES), "17");
-        seed.enrol(new MobileDao.Device(jkt, 17, "720001", 3, now + 600, false), 17, now);
+        long epoch = seed.register(settings.read(), String.join(" ", MobileSettings.SCOPES), "17");
+        seed.enrol(new MobileDao.Device(jkt, 17, "720001", 3, now + 600, false, MobileSettings.DEFAULT_CLIENT, epoch), 17, now);
         seed.begin(flow, jkt, MobileProof.random(), MobileProof.random(), "schedule.read", now);
-        seed.consent(flow, "schedule.read", now, 17);
-        seed.approve(flow, MobileProof.random(), now, 17);
-        seed.exchange(flow, MobileProof.digest(token), now, now + 300, 17);
+        seed.approve(flow, "schedule.read", MobileProof.random(), now, 17);
+        seed.exchange(flow, MobileProof.random(), MobileProof.digest(token), MobileProof.digest(MobileProof.random()),
+                now, now + 300, now + 7200, now + 43200, 17);
 
         var gate = new CdsJdbcAdmissionState("synthetic");
         var guarded = new DelegatingDataSource(raw) {
@@ -97,7 +97,6 @@ public class MobileMaintenanceIntegrationTest {
                 .hasRootCauseMessage("CDS maintenance is entering or active; clinical work requires retry after reopening");
         var tx = new DataSourceTransactionManager(guarded);
         var dao = new MobileDao(guarded);
-        var clients = new MobileClients(dao, settings);
         var identity = mock(MobileIdentity.class);
         var actor = new LoggedInInfo();
         var login = new Security();
@@ -111,9 +110,9 @@ public class MobileMaintenanceIntegrationTest {
         actor.setLoggedInProvider(provider);
         when(identity.resolve(any(), any())).thenReturn(actor);
         when(identity.allowed(any(), any())).thenReturn(Set.of("schedule.read"));
-        var target = new MobileGrantsService(dao, clients, new MobileConsents(dao),
-                new MobileAuthorizations(dao, clients, settings), identity,
-                new MobileAdministrationService(dao, clients, identity, settings, tx));
+        var metrics = new MobileMetrics();
+        var target = new MobileGrantsService(dao, identity,
+                new MobileAdministrationService(dao, identity, settings, tx, metrics), metrics);
         try (var context = new AnnotationConfigApplicationContext()) {
             context.register(Transactions.class);
             context.registerBean("transactionManager", DataSourceTransactionManager.class, () -> tx);

@@ -64,47 +64,53 @@
                 <fmt:param value="${carlos:forHtml(row.expires)}"/>
             </fmt:message></p>
             <code><carlos:encode value="${row.key}"/></code>
-            <form method="post">
-                <input type="hidden" name="${carlos:forHtmlAttribute(mobileCsrfName)}" value="${carlos:forHtmlAttribute(mobileCsrfToken)}">
-                <input type="hidden" name="ref" value="${carlos:forHtmlAttribute(row.assignment)}">
-                <button class="btn btn-outline-danger my-2" name="operation" value="device"><fmt:message key="mobile.admin.btnDevice"/>
-                    <span class="visually-hidden">
-                        <fmt:message key="mobile.admin.labelDevice">
-                            <fmt:param value="${carlos:forHtml(row.deviceReference)}"/>
-                            <fmt:param value="${carlos:forHtml(row.login)}"/>
-                            <fmt:param value="${carlos:forHtml(row.facility)}"/>
-                        </fmt:message>
-                        <c:if test="${not empty row.grant}">
-                            <fmt:message key="mobile.admin.labelIncluding">
-                                <fmt:param value="${carlos:forHtml(row.reference)}"/>
-                            </fmt:message>
-                        </c:if>
-                    </span>
-                </button>
-            </form>
-            <c:if test="${not empty row.grant}">
+            <c:if test="${mobileCanWrite}">
                 <form method="post">
                     <input type="hidden" name="${carlos:forHtmlAttribute(mobileCsrfName)}" value="${carlos:forHtmlAttribute(mobileCsrfToken)}">
-                    <input type="hidden" name="ref" value="${carlos:forHtmlAttribute(row.grant)}">
-                    <p><fmt:message key="mobile.admin.labelGrant">
-                        <fmt:param value="${carlos:forHtml(row.reference)}"/>
-                        <fmt:param value="${carlos:forHtml(row.issued)}"/>
-                        <fmt:param value="${carlos:forHtml(row.grantExpiry)}"/>
-                    </fmt:message></p>
-                    <p><fmt:message key="mobile.admin.labelScopes"/> <carlos:encode value="${row.scopes}"/></p>
-                    <button class="btn btn-outline-danger" name="operation" value="grant"><fmt:message key="mobile.admin.btnGrant"/>
-                        <span class="visually-hidden"><carlos:encode value="${row.reference}"/></span>
+                    <input type="hidden" name="ref" value="${carlos:forHtmlAttribute(row.assignment)}">
+                    <button class="btn btn-outline-danger my-2" name="operation" value="device"><fmt:message key="mobile.admin.btnDevice"/>
+                        <span class="visually-hidden">
+                            <fmt:message key="mobile.admin.labelDevice">
+                                <fmt:param value="${carlos:forHtml(row.deviceReference)}"/>
+                                <fmt:param value="${carlos:forHtml(row.login)}"/>
+                                <fmt:param value="${carlos:forHtml(row.facility)}"/>
+                            </fmt:message>
+                            <c:if test="${not empty row.grant}">
+                                <fmt:message key="mobile.admin.labelIncluding">
+                                    <fmt:param value="${carlos:forHtml(row.reference)}"/>
+                                </fmt:message>
+                            </c:if>
+                        </span>
                     </button>
                 </form>
             </c:if>
+            <c:if test="${not empty row.grant}">
+                <p><fmt:message key="mobile.admin.labelGrant">
+                    <fmt:param value="${carlos:forHtml(row.reference)}"/>
+                    <fmt:param value="${carlos:forHtml(row.issued)}"/>
+                    <fmt:param value="${carlos:forHtml(row.grantExpiry)}"/>
+                </fmt:message></p>
+                <p><fmt:message key="mobile.admin.labelScopes"/> <carlos:encode value="${row.scopes}"/></p>
+                <c:if test="${mobileCanWrite}">
+                    <form method="post">
+                        <input type="hidden" name="${carlos:forHtmlAttribute(mobileCsrfName)}" value="${carlos:forHtmlAttribute(mobileCsrfToken)}">
+                        <input type="hidden" name="ref" value="${carlos:forHtmlAttribute(row.grant)}">
+                        <button class="btn btn-outline-danger" name="operation" value="grant"><fmt:message key="mobile.admin.btnGrant"/>
+                            <span class="visually-hidden"><carlos:encode value="${row.reference}"/></span>
+                        </button>
+                    </form>
+                </c:if>
+            </c:if>
         </section>
     </c:forEach>
-    <h2 class="mt-5"><fmt:message key="mobile.admin.sectionDisable"/></h2>
-    <p><fmt:message key="mobile.admin.msgDisable"/></p>
-    <form method="post">
-        <input type="hidden" name="${carlos:forHtmlAttribute(mobileCsrfName)}" value="${carlos:forHtmlAttribute(mobileCsrfToken)}">
-        <button class="btn btn-danger" name="operation" value="client"><fmt:message key="mobile.admin.btnClient"/></button>
-    </form>
+    <c:if test="${mobileCanWrite}">
+        <h2 class="mt-5"><fmt:message key="mobile.admin.sectionDisable"/></h2>
+        <p><fmt:message key="mobile.admin.msgDisable"/></p>
+        <form method="post">
+            <input type="hidden" name="${carlos:forHtmlAttribute(mobileCsrfName)}" value="${carlos:forHtmlAttribute(mobileCsrfToken)}">
+            <button class="btn btn-danger" name="operation" value="client"><fmt:message key="mobile.admin.btnClient"/></button>
+        </form>
+    </c:if>
 </main>
 </body>
 </html>

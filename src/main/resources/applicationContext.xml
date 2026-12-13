@@ -432,7 +432,8 @@
 		<task:executor id="taskExecutor" />
 		-->
 		<task:scheduler id="taskScheduler" />
-        <task:scheduled-tasks>
+		<task:scheduler id="mobileMaintenanceScheduler" pool-size="1" />
+        <task:scheduled-tasks scheduler="mobileMaintenanceScheduler">
             <task:scheduled ref="mobileAdministration" method="maintain" initial-delay="15000" fixed-delay="30000"/>
         </task:scheduled-tasks>
 		<!-- Use the task registrar's private scheduler so a recovery batch cannot delay Oscar jobs. -->

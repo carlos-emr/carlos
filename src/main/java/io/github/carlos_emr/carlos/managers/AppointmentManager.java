@@ -95,6 +95,12 @@ public interface AppointmentManager {
         throw new UnsupportedOperationException("Own appointment history is unavailable");
     }
 
+    /** Keyset-paginated own history ordered by {@code (appointmentDate, startTime, id)} descending. */
+    default List<VisitRow> getOwnHistoryPage(LoggedInInfo actor, int patient, Date from, Date through,
+                                             Date beforeDate, java.sql.Time beforeStart, Integer beforeId, int limit) {
+        throw new UnsupportedOperationException("Own appointment history keyset page is unavailable");
+    }
+
     /** Recheck appointment and chart access before reading an own booking. */
     default VisitRow getOwnVisit(LoggedInInfo actor, int patient, int id) {
         throw new UnsupportedOperationException("Own appointment is unavailable");

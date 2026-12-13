@@ -2209,46 +2209,6 @@
     "optional" : false,
     "integrity" : "sha512:fcF/ojhpxidDhIBdphM+RHVJUItCxrJdy8qxDHbb1HFEQZjpzwxxTOpTBMKZaU9XwzIn0k9G0eagOMo2UEW9TQ=="
   }, {
-    "groupId" : "org.springframework.security",
-    "artifactId" : "spring-security-oauth2-authorization-server",
-    "version" : "7.1.3",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:f+SW48+py8HQ/9CI8hiZJcgnXD/tVY7I8vE2hGe9B14Y0JbRu2iVlCmwQW3QkUTTul7HLMTLpdDxzuPYj9T01Q=="
-  }, {
-    "groupId" : "org.springframework.security",
-    "artifactId" : "spring-security-oauth2-core",
-    "version" : "7.1.3",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:sciNCKIc67VPSmpxsAABJG82dCy19p/w8mZkjWe/TE+SdY83hEXezwFrp0Ff5fJUhrAN3DhaCYyHg18n81/a0A=="
-  }, {
-    "groupId" : "org.springframework.security",
-    "artifactId" : "spring-security-oauth2-jose",
-    "version" : "7.1.3",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:Lab8KdGqs9P+Q0LWfTBtFCSw0ixdEL/tJxFP/hDQWiiu7vJVqSv/RMXTrH/+XL+uFCdem6GfbpcJu1qE3yFFEA=="
-  }, {
-    "groupId" : "org.springframework.security",
-    "artifactId" : "spring-security-oauth2-resource-server",
-    "version" : "7.1.3",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:+afbG93HrEhwezYij/xLDJc0/1u+iqAo8E8UP0Y7kOx1AfPsZTd1Md+R5kgYMiyMXv2NeqNb0lIghNq1uAVsnQ=="
-  }, {
-    "groupId" : "org.springframework.security",
-    "artifactId" : "spring-security-web",
-    "version" : "7.1.3",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:pOw7sj1z+HSJfyiX8AAr3hXhRq8w75vyiilVylU+IDpkw9KVDENpX7lohItcpabWt38QJT5Ae6r5ACXqBct99g=="
-  }, {
     "groupId" : "org.springframework",
     "artifactId" : "spring-aop",
     "version" : "7.0.11",
@@ -2385,22 +2345,6 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:/c+DrZr+2pFneo0VcZHc1HkGA1KXwHqONHJAnLuoNXLVngUKUCPRr55YJi5wSyIVoLXMoSI1RH2xFYwwRZg4nA=="
-  }, {
-    "groupId" : "tools.jackson.core",
-    "artifactId" : "jackson-core",
-    "version" : "3.1.7",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:HDfNYVROtv1CKuWZDtwoFBxY4Gc1TUXZFL+yJkASOIZC3Ao3UnJ4poTIvneUe2YQrsmhmOmTqp8apBq+DUVk8w=="
-  }, {
-    "groupId" : "tools.jackson.core",
-    "artifactId" : "jackson-databind",
-    "version" : "3.1.7",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:/guZtY3nUKRJKG0SqgDJm7AhPwntCC0cVyO7oQGPQXOOh1nh4W+CyucN/pH0IQj7Xtvm8SHwNIs98ivn8NUZ6Q=="
   }, {
     "groupId" : "wsdl4j",
     "artifactId" : "wsdl4j",

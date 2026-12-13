@@ -1,17 +1,10 @@
 --- 734491c2023
 +++ mobile pilot
-@@ -44,6 +44,14 @@
+@@ -44,6 +44,7 @@
  +- org.springframework.security:spring-security-crypto:jar:7.1.3:compile
  +- org.springframework.security:spring-security-core:jar:7.1.3:compile
  +- org.springframework.security:spring-security-config:jar:7.1.3:compile
-++- org.springframework.security:spring-security-oauth2-authorization-server:jar:7.1.3:compile
-+|  +- org.springframework.security:spring-security-web:jar:7.1.3:compile
-+|  +- org.springframework.security:spring-security-oauth2-core:jar:7.1.3:compile
-+|  +- org.springframework.security:spring-security-oauth2-jose:jar:7.1.3:compile
-+|  +- com.nimbusds:nimbus-jose-jwt:jar:10.9.1:compile
-+|  \- tools.jackson.core:jackson-databind:jar:3.1.7:compile
-+|     \- tools.jackson.core:jackson-core:jar:3.1.7:compile
-++- org.springframework.security:spring-security-oauth2-resource-server:jar:7.1.3:compile
+++- com.nimbusds:nimbus-jose-jwt:jar:10.9.1:compile
  +- org.springframework:spring-context-support:jar:7.0.11:compile
  +- org.apache.commons:commons-dbcp2:jar:2.14.0:compile
  +- org.mariadb.jdbc:mariadb-java-client:jar:3.5.11:compile

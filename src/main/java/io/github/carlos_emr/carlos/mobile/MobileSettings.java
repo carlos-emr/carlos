@@ -5,29 +5,24 @@
 package io.github.carlos_emr.carlos.mobile;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsCalendarZone;
 import org.apache.logging.log4j.LogManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-
 import java.net.URI;
-import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 
-import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsCalendarZone;
-import java.util.Locale;
-
-/** External addresses come only from the clinic configuration, never from forwarded headers. */
+/** Disabled by default. Reads explicit HTTPS clinic settings and validates startup activation. */
 @Component
 public class MobileSettings {
-    private static final String DOCUMENT_ROOT = "BASE_DOCUMENT_DIR";
+    static final String DEFAULT_CLIENT = "carlos-mobileapp";
+    static final String CLIENT = DEFAULT_CLIENT;
+    static final List<String> SCOPES = List.of("profile.read", "schedule.read", "patient.basic.read", "appointment.history.read");
     private static final String DISABLED = "false";
-    static final List<String> SCOPES = List.of("profile.read", "schedule.read", "patient.basic.read",
-            "appointment.history.read");
-    static final String CLIENT = "carlos-mobileapp";
     private final Properties properties;
     private volatile boolean initialized;
 
@@ -41,7 +36,11 @@ public class MobileSettings {
         this.properties = properties;
     }
 
-    record Config(String issuer, String redirect, ZoneId zone, boolean issuance, boolean clinical) {
+    record Config(String clientId, String issuer, String redirect, ZoneId zone, boolean issuance, boolean clinical) {
+        Config(String issuer, String redirect, ZoneId zone, boolean issuance, boolean clinical) {
+            this(DEFAULT_CLIENT, issuer, redirect, zone, issuance, clinical);
+        }
+
         void requireContext(String contextPath) {
             if (!URI.create(issuer).getPath().equals(contextPath)) throw new MobileError(503, "issuer_context_mismatch");
         }
@@ -49,6 +48,21 @@ public class MobileSettings {
         String audience() {
             return issuer + "/mobile/v1";
         }
+
+        /** Deterministic digest of the immutable registration contract for drift detection. */
+        String configDigest() {
+            return MobileProof.digest(clientId + "|" + issuer + "|" + redirect + "|" + audience()
+                    + "|" + String.join(" ", SCOPES));
+        }
+    }
+
+    String clientId() {
+        String value = properties.getProperty("mobile.clientId", DEFAULT_CLIENT).strip();
+        if (!value.matches("[A-Za-z0-9._-]{1,64}")) {
+            LogManager.getLogger(MobileSettings.class).error("Invalid mobile.clientId setting");
+            throw new MobileError(503, "configuration_unavailable");
+        }
+        return value;
     }
 
     boolean enabled() {
@@ -60,19 +74,10 @@ public class MobileSettings {
         return !DISABLED.equals(switchValue("enabled"));
     }
 
-    Path marker() {
-        return PathValidationUtils.resolveConfiguredDirectory(properties.getProperty(DOCUMENT_ROOT),
-                DOCUMENT_ROOT).toPath().resolve(".carlos-mobile-active");
-    }
-
-    /** Independent activation witness. A read-only document mount must not mask a failed withdrawal. */
-    Path witness() {
-        String base = System.getProperty("catalina.base");
-        Path directory = base == null ? marker().getParent()
-                : PathValidationUtils.resolveConfiguredDirectory(base, "catalina.base").toPath().resolve("work");
-        // Lexical normalization does not require the document volume to be online.
-        String documents = Path.of(properties.getProperty(DOCUMENT_ROOT, "")).toAbsolutePath().normalize().toString();
-        return directory.resolve(".carlos-mobile-active-" + MobileProof.digest(documents));
+    /** Active key version identifier stamped into encrypted mobile references and cursors. */
+    String referenceKeyId() {
+        String kid = properties.getProperty("mobile.referenceKeyId", "k1").strip();
+        return kid.matches("[A-Za-z0-9_-]{1,16}") ? kid : "k1";
     }
 
     void suspend() {
@@ -81,6 +86,10 @@ public class MobileSettings {
 
     void initialized() {
         initialized = true;
+    }
+
+    boolean isInitialized() {
+        return initialized;
     }
 
     Config read() {
@@ -92,6 +101,7 @@ public class MobileSettings {
     Config configuration() {
         if (!enabled()) throw new MobileError(404, "not_found");
         try {
+            String client = clientId();
             String issuer = https("issuer");
             String redirect = https("redirect");
             String zone = properties.getProperty("mobile.zone");
@@ -101,7 +111,7 @@ public class MobileSettings {
             ZoneId selected = ZoneId.of(zone);
             boolean clinical = flag("clinical");
             if (clinical) requireClinicZone(selected);
-            return new Config(issuer, redirect, selected, flag("issuance"), clinical);
+            return new Config(client, issuer, redirect, selected, flag("issuance"), clinical);
         } catch (IllegalArgumentException e) {
             LogManager.getLogger(MobileSettings.class).error("Check mobile issuer, redirect, zone and switches");
             throw new MobileError(503, "configuration_unavailable");

@@ -4,14 +4,17 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.PersistenceException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionException;
@@ -19,33 +22,46 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.time.Instant;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
-import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Terminal protocol endpoints run after canonicalization and JDBC cleanup setup, before website filters. */
+/**
+ * Thin HTTP transport and error-envelope filter for CARLOS Mobile routes.
+ * Applies strict security headers, request-size guards, correlation IDs, JSON serialization,
+ * and delegates OAuth 2.0 and clinical resource dispatch to dedicated endpoint components.
+ */
 @Component("mobileProtocol")
 public class MobileProtocol extends OncePerRequestFilter {
-    private static final String TOKEN_PATH = "/oauth2/token";
-    private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Set<String> AUTH = Set.of("client_id", "redirect_uri", "state", "scope", "response_type",
-            "code_challenge", "code_challenge_method", "dpop_jkt");
-    private static final Set<String> TOKEN = Set.of("client_id", "redirect_uri", "code", "grant_type", "code_verifier");
+    static final String TOKEN_PATH = MobileOAuthEndpoint.TOKEN_PATH;
+    private static final ObjectMapper JSON = new ObjectMapper()
+            .setSerializationInclusion(JsonInclude.Include.NON_NULL);
+
     private final MobileSettings settings;
-    private final MobileGrantsService grants;
+    private final MobileOAuthEndpoint oauth;
+    private final MobileClinicalEndpoint clinicalEndpoint;
 
-    private final MobileClinicalService clinical;
-    private final CdsImportMaintenanceFilter maintenance = new CdsImportMaintenanceFilter();
-
-    /** Handles the isolated mobile protocol routes using the clinic configuration and current grant policy. */
-    public MobileProtocol(MobileSettings settings, MobileGrantsService grants, MobileClinicalService clinical) {
-        this.clinical = clinical;
+    /** Connects the mobile transport filter to its OAuth 2.0 and clinical endpoint handlers. */
+    @Autowired
+    public MobileProtocol(MobileSettings settings, MobileOAuthEndpoint oauth, MobileClinicalEndpoint clinicalEndpoint) {
         this.settings = settings;
-        this.grants = grants;
+        this.oauth = oauth;
+        this.clinicalEndpoint = clinicalEndpoint;
+    }
+
+    /** Convenience constructor for unit tests wiring services directly. */
+    MobileProtocol(MobileSettings settings, MobileGrantsService grants, MobileClinicalService clinical) {
+        this(settings, new MobileOAuthEndpoint(grants, new MobileMetrics()),
+                new MobileClinicalEndpoint(grants, clinical, new MobileMetrics()));
+    }
+
+    void setMaintenance(CdsImportMaintenanceFilter maintenance) {
+        oauth.setMaintenance(maintenance);
+        clinicalEndpoint.setMaintenance(maintenance);
     }
 
     @Override
@@ -70,7 +86,9 @@ public class MobileProtocol extends OncePerRequestFilter {
             protocolError(response, body, id, path, e);
         } catch (Exception e) {
             LogManager.getLogger(MobileProtocol.class).error("Mobile failure {} ({})", id, e.getClass().getName());
-            boolean unavailable = e instanceof DataAccessException || e instanceof TransactionException;
+            boolean unavailable = e instanceof DataAccessException
+                    || e instanceof TransactionException
+                    || e instanceof PersistenceException;
             if (unavailable) {
                 var vendorCode = databaseErrorCode(e);
                 if (vendorCode != null) {
@@ -85,6 +103,18 @@ public class MobileProtocol extends OncePerRequestFilter {
         body.writeTo(response.getOutputStream());
     }
 
+    private Object dispatch(HttpServletRequest req, HttpServletResponse res, String path, MobileSettings.Config config) {
+        if (oauth.handles(path)) {
+            return oauth.handle(req, res, path, config);
+        }
+        if (clinicalEndpoint.handles(path)) {
+            return clinicalEndpoint.handle(req, res, path, config);
+        }
+        throw new MobileError(404, "not_found");
+    }
+
+    @SuppressFBWarnings(value = {"SERVLET_HEADER", "SERVLET_CONTENT_TYPE"},
+            justification = "Strictly rejects chunked or unbounded requests before servlet form parsing; never used for trust or output")
     private static void checkLength(HttpServletRequest request, String path) {
         // Servlet parameter parsing can otherwise consume an unbounded HTTP/2 form
         // without a Content-Length. Require a declared length before any form lookup.
@@ -107,153 +137,31 @@ public class MobileProtocol extends OncePerRequestFilter {
         error(body, id, code);
     }
 
-    private static String stage(HttpServletRequest req, HttpServletResponse res, String id, long started) {
-        try {
-            return MobileBrowser.stage(req, id, started);
-        } catch (MobileError interrupted) {
-            res.setHeader("Retry-After", "1");
-            throw interrupted;
-        }
-    }
-
     private static void error(ByteArrayOutputStream body, String id, String code) throws IOException {
         body.reset();
         JSON.writeValue(body, Map.of("error", code, "correlationId", id));
     }
 
-    private List<String> features(HttpServletRequest request, MobileSettings.Config config, Set<String> scopes) {
-        if (config.clinical() && maintenance.blocksClinicalAccess(request)) {
-            return scopes.contains("profile.read") ? List.of("profile.read") : List.of();
-        }
-        return clinical.features(config, scopes);
-    }
-
-    private Object dispatch(HttpServletRequest req, HttpServletResponse res, String path, MobileSettings.Config config) {
-        boolean get = "GET".equals(req.getMethod());
-        boolean post = "POST".equals(req.getMethod());
-        if (get && "/.well-known/oauth-authorization-server".equals(path)) {
-            grants.verifyRegistration();
-            return metadata(config);
-        }
-        if (get && "/mobile/v1/capabilities".equals(path)) {
-            params(req, Set.of());
-            grants.verifyRegistration();
-            return Map.of("issuer", config.issuer(), "protocol", "OAuth 2.0", "minimumBuild", 1,
-                    "features", features(req, config, Set.copyOf(MobileSettings.SCOPES)));
-        }
-        if (get && "/oauth2/authorize".equals(path)) {
-            var parameters = params(req, AUTH);
-            MobileGrantsService.checkClient(config, parameters);
-            String state = parameters.get("state");
-            if (!MobileRedirect.validState(state)) throw new MobileError(400, "invalid_request");
-            // The staff consent page is unavailable during import maintenance. Use
-            // the normal pause path so start still verifies the stored redirect first.
-            var admission = config.issuance() && maintenance.blocksClinicalAccess(req)
-                    ? new MobileSettings.Config(config.issuer(), config.redirect(), config.zone(), false, config.clinical())
-                    : config;
-            try {
-                long started = Instant.now().getEpochSecond();
-                String id = grants.start(admission, parameters, req.getRemoteAddr());
-                String target = stage(req, res, id, started);
-                res.setStatus(303);
-                res.setHeader("Location", ContainerRequestPath.localPath(req, target));
-            } catch (MobileError error) {
-                // Only start() can report a planned pause after confirming the stored callback.
-                boolean paused = !admission.issuance() && error.status == 503 && "temporarily_unavailable".equals(error.code);
-                if ("invalid_client".equals(error.code) || error.status >= 500 && !paused) throw error;
-                MobileStaff.deny(req, res, config, state, error.status == 401 ? "access_denied" : error.code);
-            }
-            return null;
-        }
-        if (post && TOKEN_PATH.equals(path)) {
-            if (req.getHeader("Authorization") != null || req.getQueryString() != null
-                    || !formEncoded(header(req, "Content-Type"))) {
-                throw new MobileError(400, "invalid_request");
-            }
-            var proof = MobileProof.verify(header(req, "DPoP"), "POST", config.issuer() + path, null, Instant.now());
-            return grants.exchange(config, params(req, TOKEN), proof, req.getRemoteAddr());
-        }
-        boolean logout = post && "/mobile/v1/logout".equals(path);
-        if (!path.startsWith("/mobile/v1/") || !get && !logout) throw new MobileError(404, "not_found");
-        String auth = header(req, "Authorization");
-        if (auth == null || !auth.matches("(?i:DPoP) [a-zA-Z0-9_-]{43}")) throw new MobileError(401, "invalid_token");
-        String token = auth.substring(5);
-        var proof = MobileProof.verify(header(req, "DPoP"), req.getMethod(), config.issuer() + path, token, Instant.now());
-        if (logout) params(req, Set.of());
-        var access = grants.authenticate(config, token, proof, req.getRemoteAddr(), logout);
-        if (logout) {
-            res.setStatus(204);
-            return null;
-        }
-        Object result = read(req, res, path, config, access);
-        grants.confirmRead(access);
-        return result;
-    }
-
-    private Object read(HttpServletRequest req, HttpServletResponse res, String path, MobileSettings.Config config,
-                        MobileGrantsService.Access access) {
-        var actor = access.actor();
-        LoggedInInfo.setLoggedInInfoIntoRequest(req, actor);
-        if ("/mobile/v1/me".equals(path)) {
-            params(req, Set.of());
-            if (!access.scopes().contains("profile.read")) {
-                clinical.audit(access, "profile", null, "insufficient_scope");
-                throw new MobileError(403, "insufficient_scope");
-            }
-            var expiry = access.grant().getAccessToken().getToken().getExpiresAt();
-            var displayName = MobileIdentity.displayName(actor);
-            if (displayName == null) {
-                clinical.audit(access, "profile", null, "provider_name_unavailable");
-                throw new MobileError(503, "provider_name_unavailable");
-            }
-            var result = Map.of("displayName", displayName,
-                    "facility", actor.getCurrentFacility().getName(), "timeZone", config.zone().getId(),
-                    "expiresAt", expiry.toString(), "features", features(req, config, access.scopes()));
-            clinical.audit(access, "profile", null, "authorized");
-            return result;
-        }
-        if (maintenance.blocksClinicalAccess(req)) {
-            res.setHeader("Retry-After", "60");
-            clinical.audit(access, "clinical", null, "clinical_maintenance");
-            throw new MobileError(503, "clinical_maintenance");
-        }
-        if ("/mobile/v1/schedule".equals(path)) {
-            return clinical.read(access, config, "schedule", null, params(req, Set.of("date", "cursor")), preferredLocale(req));
-        }
-        if ("/mobile/v1/statuses".equals(path)) {
-            return clinical.read(access, config, "statuses", null, params(req, Set.of()), preferredLocale(req));
-        }
-        String[] parts = path.split("/", -1);
-        if (parts.length == 6 && "appointments".equals(parts[3]) && "patient".equals(parts[5])) {
-            return clinical.read(access, config, "card", parts[4], params(req, Set.of()), preferredLocale(req));
-        }
-        if (parts.length == 6 && "patients".equals(parts[3]) && "appointments".equals(parts[5])) {
-            return clinical.read(access, config, "history", parts[4], params(req, Set.of("cursor")), preferredLocale(req));
-        }
-        throw new MobileError(404, "not_found");
-    }
-
-    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "SERVLET_HEADER",
+    @SuppressFBWarnings(value = "SERVLET_HEADER",
             justification = "Accept-Language selects only between the fixed English and French status labels; never reaches authorization or raw output")
-    static java.util.Locale preferredLocale(HttpServletRequest request) {
+    static Locale preferredLocale(HttpServletRequest request) {
         String acceptLanguage = request.getHeader("Accept-Language");
         if (acceptLanguage == null || acceptLanguage.isBlank()) {
-            return java.util.Locale.ENGLISH;
+            return Locale.ENGLISH;
         }
         var locales = request.getLocales();
         while (locales.hasMoreElements()) {
             var locale = locales.nextElement();
             if ("fr".equals(locale.getLanguage()) || "en".equals(locale.getLanguage())) return locale;
         }
-        return java.util.Locale.ENGLISH;
+        return Locale.ENGLISH;
     }
 
     static boolean formEncoded(String type) {
-        // Media types are ASCII tokens. Keep an empty type for malformed parameter-only values.
         return type != null && type.split(";", 2)[0].trim().matches("(?i:application/x-www-form-urlencoded)");
     }
 
-    private static String header(HttpServletRequest req, String name) {
+    static String header(HttpServletRequest req, String name) {
         var headers = Collections.list(req.getHeaders(name));
         return headers.size() == 1 ? headers.getFirst() : null;
     }
@@ -270,24 +178,14 @@ public class MobileProtocol extends OncePerRequestFilter {
     }
 
     static Map<String, Object> metadata(MobileSettings.Config config) {
-        return Map.of("issuer", config.issuer(),
-                "authorization_endpoint", config.issuer() + "/oauth2/authorize",
-                "token_endpoint", config.issuer() + TOKEN_PATH,
-                "response_types_supported", List.of("code"),
-                "grant_types_supported", List.of("authorization_code"),
-                "token_endpoint_auth_methods_supported", List.of("none"),
-                "scopes_supported", MobileSettings.SCOPES,
-                "code_challenge_methods_supported", List.of("S256"),
-                "dpop_signing_alg_values_supported", List.of("ES256"),
-                "authorization_response_iss_parameter_supported", true);
+        return MobileOAuthEndpoint.metadata(config);
     }
+
     static Integer databaseErrorCode(Throwable error) {
-        // Inspect wrappers without ever logging SQL, exception messages or connection details.
-        var seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Throwable, Boolean>());
+        var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
         for (Throwable cause = error; cause != null && seen.add(cause); cause = cause.getCause()) {
             if (cause instanceof java.sql.SQLException sql) return sql.getErrorCode();
         }
         return null;
     }
-
 }

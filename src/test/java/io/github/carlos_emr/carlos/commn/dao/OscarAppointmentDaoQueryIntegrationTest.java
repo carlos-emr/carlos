@@ -1504,4 +1504,139 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         }
     }
 
+    @Test
+    @Tag("read")
+    @Tag("query")
+    void shouldMatchNullAndZeroProgramIds_whenSearchingDoNotBookSlots() {
+        var blocked = createAndPersistWithTimes(today, PROVIDER_NO, 0, "t", time0900, time1000);
+        blocked.setName("Do_Not_Book");
+        entityManager.flush();
+        entityManager.createNativeQuery("update appointment set program_id=null where appointment_no=?1")
+                .setParameter(1, blocked.getId()).executeUpdate();
+        entityManager.clear();
+
+        var template = createTestAppointment(today, PROVIDER_NO, 100, "t");
+        template.setStartTime(time0900);
+        template.setEndTime(time1000);
+        template.setProgramId(0);
+
+        assertThat(oscarAppointmentDao.findDoNotBookDates(template, List.of(today))).containsExactly(today);
+        assertThat(oscarAppointmentDao.search_appt(today, PROVIDER_NO,
+                time0900, time1000, time0900, time1000, time0900, time1000, 0))
+                .extracting(Appointment::getId)
+                .contains(blocked.getId());
+    }
+
+    @Test
+    @Tag("read")
+    @Tag("query")
+    void shouldRespectCdsImportNativeEndConvention_whenReconcilingVisitDurations() {
+        createAndPersistProvider(PROVIDER_NO, "Test", "Clinician");
+        int patient = createAndPersistDemographic("Test", "CdsEnd", "ON", "").getDemographicNo();
+
+        // Case A: CDS import with imported_status NULL and nativeEnd=false -> exclusiveEnd=true
+        var exclusiveNoFlag = createAndPersist(today, PROVIDER_NO, patient, "t");
+        entityManager.createNativeQuery("update appointment set imported_status=null,"
+                + " start_time='09:30:00', end_time='09:45:00' where appointment_no=?1")
+                .setParameter(1, exclusiveNoFlag.getId()).executeUpdate();
+
+        // Case B: Restored native slot with imported_status non-null and nativeEnd=true -> exclusiveEnd=false
+        var restoredNative = createAndPersist(today, PROVIDER_NO, patient, "t");
+        entityManager.createNativeQuery("update appointment set imported_status='legacy-tag',"
+                + " start_time='10:00:00', end_time='10:14:00' where appointment_no=?1")
+                .setParameter(1, restoredNative.getId()).executeUpdate();
+
+        // Case C: 1-minute native restoration (11:00-11:00) with nativeEnd=true -> exclusiveEnd=false
+        var oneMinNative = createAndPersist(today, PROVIDER_NO, patient, "t");
+        entityManager.createNativeQuery("update appointment set imported_status='legacy-tag',"
+                + " start_time='11:00:00', end_time='11:00:00' where appointment_no=?1")
+                .setParameter(1, oneMinNative.getId()).executeUpdate();
+
+        var cdsPatient = new io.github.carlos_emr.carlos.commn.model.CdsImportPatient();
+        cdsPatient.setId("p-7219");
+        cdsPatient.setRunId("run-7219");
+        cdsPatient.setPatientKey("pk-7219");
+        cdsPatient.setSourcePatientId("src-7219");
+        cdsPatient.setCopyKey("ck-7219");
+        cdsPatient.setLineageKey("lk-7219");
+        cdsPatient.setSourceDigest("sd-7219");
+        cdsPatient.setTargetDemographicNo(patient);
+        cdsPatient.setState("COMMITTED");
+        cdsPatient.setHeld(false);
+        cdsPatient.setExpectedUnits(3L);
+        entityManager.persist(cdsPatient);
+
+        persistCdsAppointmentUnit("u1", "uk1", exclusiveNoFlag.getId(), false);
+        persistCdsAppointmentUnit("u2", "uk2", restoredNative.getId(), true);
+        persistCdsAppointmentUnit("u3", "uk3", oneMinNative.getId(), true);
+        entityManager.flush();
+        entityManager.clear();
+
+        var day = oscarAppointmentDao.getProviderDay(PROVIDER_NO, today, 100);
+        assertThat(day).anyMatch(r -> r.id().equals(exclusiveNoFlag.getId()) && r.exclusiveEnd())
+                .anyMatch(r -> r.id().equals(restoredNative.getId()) && !r.exclusiveEnd())
+                .anyMatch(r -> r.id().equals(oneMinNative.getId()) && !r.exclusiveEnd());
+        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, exclusiveNoFlag.getId()).exclusiveEnd()).isTrue();
+        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, restoredNative.getId()).exclusiveEnd()).isFalse();
+        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, oneMinNative.getId()).exclusiveEnd()).isFalse();
+    }
+
+    private void persistCdsAppointmentUnit(String id, String unitKey, int appointmentId, boolean nativeEnd) {
+        var unit = new io.github.carlos_emr.carlos.commn.model.CdsImportUnit();
+        unit.setId(id);
+        unit.setRunId("run-7219");
+        unit.setPatientKey("pk-7219");
+        unit.setUnitKey(unitKey);
+        unit.setLineageKey("lk-" + id);
+        unit.setCategory("Appointments");
+        unit.setOrdinal(1L);
+        unit.setSourceDigest("sd-" + id);
+        unit.setSpoolLocation("/tmp/spool-" + id);
+        unit.setState("COMMITTED");
+        unit.setTargetReferences("{\"refs\":[{\"table\":\"appointment\",\"id\":\"" + appointmentId + "\"}]}");
+        entityManager.persist(unit);
+
+        var prep = new io.github.carlos_emr.carlos.commn.model.CdsImportPreparation();
+        prep.setId("prep-" + id);
+        prep.setRunId("run-7219");
+        prep.setUnitKey(unitKey);
+        prep.setSourceDigest("sd-" + id);
+        prep.setOptionsDigest("od-7219");
+        prep.setRulesetDigest("rd-7219");
+        prep.setPayloadType("appointment");
+        prep.setPayload("{\"source\":{\"nativeEnd\":" + nativeEnd + "}}");
+        prep.setDigest("dg-" + id);
+        entityManager.persist(prep);
+    }
+
+    @Test
+    @Tag("read")
+    @Tag("query")
+    void shouldPaginateOwnDayAndHistoryWithKeysetCursors_whenReadingProviderPages() {
+        createAndPersistProvider(PROVIDER_NO, "Test", "Keyset");
+        int patient = createAndPersistDemographic("Test", "Paged", "ON", "").getDemographicNo();
+        var first = createAndPersistWithTimes(today, PROVIDER_NO, patient, "t", time0900, time1000);
+        var tied = createAndPersistWithTimes(today, PROVIDER_NO, patient, "t", time0900, time1000);
+        var later = createAndPersistWithTimes(today, PROVIDER_NO, patient, "t", time1100, time1200);
+        entityManager.clear();
+
+        var dayPage1 = oscarAppointmentDao.getProviderDayPage(PROVIDER_NO, today, null, null, 2);
+        assertThat(dayPage1).extracting(OscarAppointmentDao.VisitRow::id)
+                .containsExactly(first.getId(), tied.getId());
+        var dayPage2 = oscarAppointmentDao.getProviderDayPage(PROVIDER_NO, today,
+                java.sql.Time.valueOf(dayPage1.getLast().start()), dayPage1.getLast().id(), 2);
+        assertThat(dayPage2).extracting(OscarAppointmentDao.VisitRow::id)
+                .containsExactly(later.getId());
+
+        var histPage1 = oscarAppointmentDao.getProviderHistoryPage(patient, PROVIDER_NO, 7,
+                yesterday, tomorrow, null, null, null, 2);
+        assertThat(histPage1).extracting(OscarAppointmentDao.VisitRow::id)
+                .containsExactly(later.getId(), tied.getId());
+        var histPage2 = oscarAppointmentDao.getProviderHistoryPage(patient, PROVIDER_NO, 7,
+                yesterday, tomorrow, java.sql.Date.valueOf(histPage1.getLast().date()),
+                java.sql.Time.valueOf(histPage1.getLast().start()), histPage1.getLast().id(), 2);
+        assertThat(histPage2).extracting(OscarAppointmentDao.VisitRow::id)
+                .containsExactly(first.getId());
+    }
+
 }

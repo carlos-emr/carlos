@@ -4,60 +4,77 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
-import org.springframework.transaction.annotation.Isolation;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.springframework.security.oauth2.core.OAuth2AccessToken;
-import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
-import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationCode;
-import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsent;
-import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-import static io.github.carlos_emr.carlos.mobile.MobileSettings.CLIENT;
-
-/** Write transactions return only after code, token or invalidation and required audit have committed. */
+/**
+ * Authorization, code exchange, DPoP-bound rotating refresh, and live token authentication.
+ * Uses pure domain records with per-device locking and live CARLOS identity verification.
+ */
 @Service("mobileGrants")
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class MobileGrantsService {
+    static final long ACCESS_TTL_SECONDS = 900L;       // 15 minutes
+    static final long REFRESH_IDLE_SECONDS = 7200L;    // 2 hours idle
+    static final long SESSION_CEILING_SECONDS = 43200L; // 12 hours absolute shift ceiling
+
     private final MobileDao dao;
-    private final MobileClients clients;
-    private final MobileConsents consents;
-    private final MobileAuthorizations authorizations;
     private final MobileIdentity identity;
     private final MobileAdministrationService administration;
+    private final MobileMetrics metrics;
 
-    /** Combines the persistent Spring adapters with live CARLOS identity and withdrawal checks. */
-    public MobileGrantsService(MobileDao dao, MobileClients clients, MobileConsents consents,
-                         MobileAuthorizations authorizations, MobileIdentity identity, MobileAdministrationService administration) {
+    /** Connects operational grant persistence with live identity, revocation, and telemetry. */
+    @Autowired
+    public MobileGrantsService(MobileDao dao, MobileIdentity identity,
+                               MobileAdministrationService administration, MobileMetrics metrics) {
         this.dao = dao;
-        this.clients = clients;
-        this.consents = consents;
-        this.authorizations = authorizations;
         this.identity = identity;
         this.administration = administration;
+        this.metrics = metrics == null ? new MobileMetrics() : metrics;
     }
 
-    record Decision(String state, Set<String> scopes, OAuth2AuthorizationCode code) {}
-    record Access(LoggedInInfo actor, OAuth2Authorization grant, Set<String> scopes) {}
+    record Decision(String state, Set<String> scopes, String code) {}
+
+    record Grant(String id, String token, String issuer, String audience, String jkt,
+                 Set<String> scopes, Instant expiresAt, MobileDao.Device device) {
+        @Override
+        public String toString() {
+            return "Grant[protected]";
+        }
+    }
+
+    record Access(LoggedInInfo actor, Grant grant, Set<String> scopes) {}
 
     /** Allow first provisioning and recovery, but report an enabled registration that no longer matches. */
     @Transactional(readOnly = true)
-    public void verifyRegistration() {
-        clients.findById(CLIENT);
+    public void verifyRegistration(MobileSettings.Config config) {
+        var client = dao.client(config.clientId());
+        if (client != null && client.active() && !client.matches(config)) {
+            throw new MobileError(503, "registration_mismatch");
+        }
     }
 
     static void checkClient(MobileSettings.Config config, Map<String, String> params) {
-        if (!CLIENT.equals(params.get("client_id")) || !config.redirect().equals(params.get("redirect_uri"))) {
+        if (!config.clientId().equals(params.get("client_id")) || !config.redirect().equals(params.get("redirect_uri"))) {
             throw new MobileError(400, "invalid_request");
         }
+    }
+
+    private MobileDao.Client requireMatchingActiveClient(MobileSettings.Config config) {
+        var client = dao.client(config.clientId());
+        if (client == null || !client.active()) return null;
+        if (!client.matches(config)) throw new MobileError(503, "registration_mismatch");
+        return client;
     }
 
     /**
@@ -65,10 +82,15 @@ public class MobileGrantsService {
      * validated HTTPS request. Keep the returned handle in the initiating staff browser session.
      */
     public String start(MobileSettings.Config config, Map<String, String> params, String ip) {
+        metrics.recordAuth();
         checkClient(config, params);
-        if (!dao.lockClient() || clients.findByClientId(CLIENT) == null) throw new MobileError(400, "invalid_client");
+        if (requireMatchingActiveClient(config) == null) throw new MobileError(400, "invalid_client");
         if (!config.issuance()) throw new MobileError(503, "temporarily_unavailable");
         if (!"code".equals(params.get("response_type"))) throw new MobileError(400, "unsupported_response_type");
+        String responseMode = params.get("response_mode");
+        if (responseMode != null && !"query".equals(responseMode)) {
+            throw new MobileError(400, "invalid_request");
+        }
         String key = params.getOrDefault("dpop_jkt", "");
         String challenge = params.getOrDefault("code_challenge", "");
         if (!"S256".equals(params.get("code_challenge_method")) || !challenge.matches("[A-Za-z0-9_-]{43}")
@@ -79,7 +101,7 @@ public class MobileGrantsService {
         if (!MobileSettings.SCOPES.containsAll(scopes) || scopes.size() != Set.copyOf(scopes).size()) {
             throw new MobileError(400, "invalid_scope");
         }
-        var device = dao.lockDevice(key);
+        var device = dao.lockDevice(config.clientId(), key);
         long now = Instant.now().getEpochSecond();
         if (device == null || device.expiry() <= now) throw new MobileError(400, "access_denied");
         var actor = identity.resolve(device, ip);
@@ -96,16 +118,20 @@ public class MobileGrantsService {
      */
     public MobileDao.Flow pending(String id, MobileSettings.Config config) {
         if (!config.issuance()) throw new MobileError(503, "temporarily_unavailable");
-        var flow = dao.flow(id);
+        if (requireMatchingActiveClient(config) == null) throw new MobileError(400, "invalid_request");
+        var flow = dao.flow(config.clientId(), id);
         long now = Instant.now().getEpochSecond();
-        if (flow == null || flow.approved() || flow.expiry() <= now || flow.device().expiry() <= now
-                || clients.findById(CLIENT) == null) throw new MobileError(400, "invalid_request");
+        if (flow == null || flow.approved() || flow.expiry() <= now || flow.device().expiry() <= now) {
+            throw new MobileError(400, "invalid_request");
+        }
         return flow;
     }
 
     /**
      * Completes a session-bound attempt. Approval requires a CSRF-checked staff POST. A denial,
-     * identity mismatch or changed rights removes the attempt and returns a decision without a code.
+     * identity mismatch, definitive loss of eligibility (e.g., removed facility membership), or
+     * changed rights removes the attempt, audits it, and returns a decision without a code so
+     * the app receives {@code access_denied} with its original state and issuer.
      */
     public Decision decide(String id, MobileSettings.Config config, LoggedInInfo staff, boolean approve) {
         var flow = pending(id, config);
@@ -114,66 +140,177 @@ public class MobileGrantsService {
             audit(staff, "denied", id);
             return new Decision(flow.state(), Set.of(), null);
         }
-        var actor = identity.resolve(flow.device(), staff.getIp());
+        LoggedInInfo actor;
+        try {
+            actor = identity.resolve(flow.device(), staff.getIp());
+        } catch (MobileError ineligible) {
+            if (ineligible.status == 401 && "invalid_token".equals(ineligible.code)) {
+                dao.remove(id);
+                audit(staff, "rights_changed", id);
+                return new Decision(flow.state(), Set.of(), null);
+            }
+            throw ineligible;
+        }
         var granted = identity.allowed(actor, flow.scopes());
-        if (MobileIdentity.displayName(actor) == null || !granted.equals(flow.scopes())) {
+        if (MobileIdentity.displayName(actor) == null || MobileIdentity.facilityLabel(actor) == null
+                || !granted.equals(flow.scopes())) {
             dao.remove(id);
             audit(actor, "rights_changed", id);
             return new Decision(flow.state(), Set.of(), null);
         }
-        var consent = OAuth2AuthorizationConsent.withId(CLIENT, id);
-        granted.forEach(consent::scope);
-        consents.save(consent.build());
-        Instant now = Instant.now();
-        var code = new OAuth2AuthorizationCode(MobileProof.random(), now, now.plusSeconds(60));
-        authorizations.save(authorizations.authorization(clients.findById(CLIENT), flow).token(code).build());
+        long now = Instant.now().getEpochSecond();
+        String code = MobileProof.random();
+        dao.approve(id, String.join(" ", granted), MobileProof.digest(code), now, flow.device().login());
         audit(actor, "approved", id);
         return new Decision(flow.state(), granted, code);
     }
 
     /**
-     * Consumes the code and issues one opaque grant after PKCE, key and live permission checks.
-     * The caller must verify the DPoP signature, time, method and external token URL first.
+     * Token endpoint dispatcher supporting {@code authorization_code} exchange and DPoP-bound
+     * rotating {@code refresh_token} grants.
+     */
+    public Map<String, Object> token(MobileSettings.Config config, Map<String, String> params,
+                                     MobileProof proof, String ip) {
+        String grantType = params.get("grant_type");
+        if ("authorization_code".equals(grantType)) {
+            return exchange(config, params, proof, ip);
+        }
+        if ("refresh_token".equals(grantType)) {
+            return refresh(config, params, proof, ip);
+        }
+        throw new MobileError(400, "unsupported_grant_type");
+    }
+
+    /**
+     * Consumes the single-use code and issues one opaque DPoP access token plus one DPoP-bound
+     * rotating refresh token after PKCE, key and live permission checks.
      */
     public Map<String, Object> exchange(MobileSettings.Config config, Map<String, String> params,
-                                         MobileProof proof, String ip) {
+                                        MobileProof proof, String ip) {
         checkClient(config, params);
         if (!config.issuance()) throw new MobileError(503, "temporarily_unavailable");
         if (!"authorization_code".equals(params.get("grant_type"))) {
             throw new MobileError(400, "unsupported_grant_type");
         }
+        if (requireMatchingActiveClient(config) == null) throw new MobileError(400, "invalid_grant");
         String verifier = params.getOrDefault("code_verifier", "");
         String code = params.getOrDefault("code", "");
         if (!verifier.matches("[a-zA-Z0-9._~-]{43,128}") || !code.matches("[a-zA-Z0-9_-]{43}")) {
             throw new MobileError(400, "invalid_grant");
         }
-        // Acquire the device lock before the first snapshot read. MariaDB with
-        // innodb_snapshot_isolation otherwise rejects the losing exchange with
-        // ER_CHECKREAD after the winner clears the code. Withdrawal uses the same row.
-        if (dao.lockDevice(proof.thumbprint()) == null) throw new MobileError(400, "invalid_grant");
-        var authorization = authorizations.findByToken(code, new OAuth2TokenType("code"));
-        if (authorization == null) throw new MobileError(400, "invalid_grant");
-        var flow = dao.flow(authorization.getId());
-        if (flow == null || !MobileProof.matches(flow.challenge(), MobileProof.digest(verifier))
+        // Acquire the device lock before reading the code so losing concurrent exchanges serialize cleanly.
+        if (dao.lockDevice(config.clientId(), proof.thumbprint()) == null) throw new MobileError(400, "invalid_grant");
+        var flow = dao.code(config.clientId(), MobileProof.digest(code));
+        if (flow == null || !flow.approved() || !MobileProof.matches(flow.challenge(), MobileProof.digest(verifier))
                 || !MobileProof.matches(flow.device().key(), proof.thumbprint())) {
             throw new MobileError(400, "invalid_grant");
         }
         var actor = identity.resolve(flow.device(), ip);
-        var consent = consents.findById(CLIENT, flow.id());
-        if (consent == null || !flow.scopes().equals(consent.getScopes())
-                || !flow.scopes().equals(identity.allowed(actor, flow.scopes()))) throw new MobileError(400, "invalid_grant");
-        Instant now = Instant.now();
-        long expiry = Math.min(flow.device().expiry(), now.getEpochSecond() + 900);
-        if (expiry <= now.getEpochSecond() || flow.expiry() <= now.getEpochSecond()) {
+        if (MobileIdentity.displayName(actor) == null || MobileIdentity.facilityLabel(actor) == null
+                || !flow.scopes().equals(identity.allowed(actor, flow.scopes()))) {
             throw new MobileError(400, "invalid_grant");
         }
-        dao.reserve(proof, now.getEpochSecond(), 400, flow.device().login());
-        var token = new OAuth2AccessToken(OAuth2AccessToken.TokenType.DPOP, MobileProof.random(), now,
-                Instant.ofEpochSecond(expiry), flow.scopes());
-        authorizations.save(OAuth2Authorization.from(authorization).accessToken(token).build());
+        long now = Instant.now().getEpochSecond();
+        long sessionExpiry = Math.min(flow.device().expiry(), now + SESSION_CEILING_SECONDS);
+        long accessExpiry = Math.min(sessionExpiry, now + ACCESS_TTL_SECONDS);
+        long refreshExpiry = Math.min(sessionExpiry, now + REFRESH_IDLE_SECONDS);
+        if (accessExpiry <= now || flow.expiry() <= now) {
+            throw new MobileError(400, "invalid_grant");
+        }
+        dao.reserve(proof, now, 400, flow.device().login());
+        String familyId = MobileProof.random();
+        String accessToken = MobileProof.random();
+        String refreshToken = MobileProof.random();
+        dao.exchange(flow.id(), familyId, MobileProof.digest(accessToken), MobileProof.digest(refreshToken),
+                now, accessExpiry, refreshExpiry, sessionExpiry, flow.device().login());
         audit(actor, "exchanged", flow.id());
-        return Map.of("token_type", "DPoP", "access_token", token.getTokenValue(), "scope",
-                String.join(" ", flow.scopes()), "expires_in", expiry - now.getEpochSecond());
+        return tokenBody(accessToken, refreshToken, flow.scopes(), accessExpiry - now);
+    }
+
+    /**
+     * Rotates a DPoP-bound single-use refresh token after rechecking device lock, live identity,
+     * scopes, and shift ceiling. Presenting an already-rotated refresh token triggers replay
+     * detection, revoking the entire token family immediately.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = MobileError.class)
+    public Map<String, Object> refresh(MobileSettings.Config config, Map<String, String> params,
+                                       MobileProof proof, String ip) {
+        metrics.recordRefresh();
+        if (!config.clientId().equals(params.get("client_id"))) {
+            throw new MobileError(400, "invalid_request");
+        }
+        if (!config.issuance()) throw new MobileError(503, "temporarily_unavailable");
+        if (requireMatchingActiveClient(config) == null) throw new MobileError(400, "invalid_grant");
+        String presented = params.getOrDefault("refresh_token", "");
+        if (!presented.matches("[a-zA-Z0-9_-]{43}")) {
+            throw new MobileError(400, "invalid_grant");
+        }
+        String presentedHash = MobileProof.digest(presented);
+        // Fast-path replay detection before taking device locks so REQUIRES_NEW commits deadlock-free.
+        var replayed = dao.peekReplayedRefresh(config.clientId(), presentedHash);
+        if (replayed != null && MobileProof.matches(replayed.device().key(), proof.thumbprint())) {
+            metrics.recordRefreshReplay();
+            administration.revokeRefreshFamily(replayed.familyId(), replayed.device().provider(), replayed.id(),
+                    replayed.device().facility(), replayed.device().login());
+            throw new MobileError(400, "invalid_grant");
+        }
+        if (dao.lockDevice(config.clientId(), proof.thumbprint()) == null) {
+            throw new MobileError(400, "invalid_grant");
+        }
+        long now = Instant.now().getEpochSecond();
+        var flow = dao.lockRefresh(config.clientId(), presentedHash);
+        if (flow == null) {
+            var racedReplay = dao.findReplayedRefresh(config.clientId(), presentedHash);
+            if (racedReplay != null && MobileProof.matches(racedReplay.device().key(), proof.thumbprint())) {
+                metrics.recordRefreshReplay();
+                dao.revokeFamily(racedReplay.familyId());
+                administration.queue(racedReplay.device().provider(), "refresh_replay", racedReplay.id(),
+                        racedReplay.device().facility(), racedReplay.device().login());
+            }
+            throw new MobileError(400, "invalid_grant");
+        }
+        if (!MobileProof.matches(flow.device().key(), proof.thumbprint())
+                || flow.device().expiry() <= now
+                || flow.refreshExpiry() == null || flow.refreshExpiry() <= now
+                || flow.sessionExpiry() == null || flow.sessionExpiry() <= now) {
+            dao.remove(flow.id());
+            throw new MobileError(400, "invalid_grant");
+        }
+        var actor = identity.resolve(flow.device(), ip);
+        var allowed = identity.allowed(actor, flow.scopes());
+        if (allowed.isEmpty() || MobileIdentity.displayName(actor) == null
+                || MobileIdentity.facilityLabel(actor) == null) {
+            dao.revokeFamily(flow.familyId());
+            administration.queue(actor.getLoggedInProviderNo(), "rights_changed", flow.id(),
+                    actor.getCurrentFacility().getId(), actor.getLoggedInSecurity().getId());
+            throw new MobileError(400, "invalid_grant");
+        }
+        long ceiling = Math.min(flow.device().expiry(), flow.sessionExpiry());
+        long accessExpiry = Math.min(ceiling, now + ACCESS_TTL_SECONDS);
+        long refreshExpiry = Math.min(ceiling, now + REFRESH_IDLE_SECONDS);
+        if (accessExpiry <= now) {
+            dao.remove(flow.id());
+            throw new MobileError(400, "invalid_grant");
+        }
+        dao.reserve(proof, now, 400, flow.device().login());
+        String newAccessToken = MobileProof.random();
+        String newRefreshToken = MobileProof.random();
+        dao.rotateRefresh(flow.id(), String.join(" ", allowed), MobileProof.digest(newAccessToken),
+                MobileProof.digest(newRefreshToken), presentedHash, now, accessExpiry, refreshExpiry,
+                flow.device().login());
+        audit(actor, "refreshed", flow.id());
+        return tokenBody(newAccessToken, newRefreshToken, allowed, accessExpiry - now);
+    }
+
+    private static Map<String, Object> tokenBody(String accessToken, String refreshToken,
+                                                 Set<String> scopes, long expiresIn) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("token_type", "DPoP");
+        body.put("access_token", accessToken);
+        body.put("refresh_token", refreshToken);
+        body.put("scope", String.join(" ", scopes));
+        body.put("expires_in", expiresIn);
+        return body;
     }
 
     /**
@@ -182,32 +319,42 @@ public class MobileGrantsService {
      * this grant and queues its audit event, returning {@code null} on success.
      */
     public Access authenticate(MobileSettings.Config config, String token, MobileProof proof, String ip, boolean logout) {
-        var grant = authorizations.findByToken(token, OAuth2TokenType.ACCESS_TOKEN);
-        if (grant == null || !config.issuer().equals(grant.getAttribute("iss"))
-                || !List.of(config.audience()).equals(grant.getAttribute("aud"))
-                || !Map.of("jkt", proof.thumbprint()).equals(grant.getAttribute("cnf"))) {
+        var flow = dao.token(MobileProof.digest(token));
+        long now = Instant.now().getEpochSecond();
+        if (flow == null || !flow.active() || flow.expiry() <= now || flow.device().expiry() <= now
+                || !config.clientId().equals(flow.device().clientId())
+                || !MobileProof.matches(flow.device().key(), proof.thumbprint())) {
             throw new MobileError(401, "invalid_token");
         }
-        var actor = identity.resolve(grant.getAttribute("device"), ip);
-        dao.reserve(proof, Instant.now().getEpochSecond(), 401, actor.getLoggedInSecurity().getId());
+        if (requireMatchingActiveClient(config) == null) {
+            throw new MobileError(401, "invalid_token");
+        }
+        var actor = identity.resolve(flow.device(), ip);
+        dao.reserve(proof, now, 401, actor.getLoggedInSecurity().getId());
         if (logout) {
-            authorizations.remove(grant);
-            administration.queue(actor.getLoggedInProviderNo(), "logout", grant.getId(),
+            dao.remove(flow.id());
+            administration.queue(actor.getLoggedInProviderNo(), "logout", flow.id(),
                     actor.getCurrentFacility().getId(), actor.getLoggedInSecurity().getId());
             return null;
         }
-        return new Access(actor, grant, identity.allowed(actor, grant.getAuthorizedScopes()));
+        var grant = new Grant(flow.id(), token, config.issuer(), config.audience(), flow.device().key(),
+                flow.scopes(), Instant.ofEpochSecond(flow.expiry()), flow.device());
+        return new Access(actor, grant, identity.allowed(actor, flow.scopes()));
     }
 
     /**
      * Final authorization boundary after the clinical snapshot and its independent audit.
-     * A fresh committed read checks the same grant and assignment without holding a lock
-     * across clinical work, audit delivery or response I/O.
+     * A fresh committed read checks the same grant, device, and active client epoch without
+     * holding a lock across clinical work, audit delivery or response I/O.
      */
     public void confirmRead(Access access) {
         var grant = access.grant();
-        var current = authorizations.findByToken(grant.getAccessToken().getToken().getTokenValue(), OAuth2TokenType.ACCESS_TOKEN);
-        if (current == null || !grant.getId().equals(current.getId())) throw new MobileError(401, "invalid_token");
+        var current = dao.token(MobileProof.digest(grant.token()));
+        long now = Instant.now().getEpochSecond();
+        if (current == null || !current.active() || current.expiry() <= now
+                || current.device().expiry() <= now || !grant.id().equals(current.id())) {
+            throw new MobileError(401, "invalid_token");
+        }
     }
 
     private static void audit(LoggedInInfo actor, String action, String id) {

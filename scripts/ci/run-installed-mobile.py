@@ -261,7 +261,8 @@ def run(args):
         )
         assert published["token_endpoint"] == base + "/oauth2/token" and published[
             "grant_types_supported"
-        ] == ["authorization_code"]
+        ] == ["authorization_code", "refresh_token"]
+        assert published["response_modes_supported"] == ["query"]
         assert published["authorization_response_iss_parameter_supported"] is True
         checks["metadata"] = True
         admin.goto(base + "/", wait_until="domcontentloaded")
@@ -400,10 +401,17 @@ def run(args):
         print("Concurrent exchange", outcomes, flush=True)
         assert outcomes == [200, 400]
         issued = next(data for status, data in exchanges if status == 200)
-        assert set(issued) == {"token_type", "expires_in", "access_token", "scope"}
+        assert set(issued) == {
+            "token_type",
+            "expires_in",
+            "access_token",
+            "refresh_token",
+            "scope",
+        }
         assert issued["token_type"] == "DPoP" and 0 < issued["expires_in"] <= 900
         assert set(issued["scope"].split()) == set(auth["scope"].split())
         token = issued["access_token"]
+        refresh_token = issued["refresh_token"]
         checks["single-use-code"] = True
 
         def call(path, expected, method="GET"):
@@ -449,6 +457,28 @@ def run(args):
             p.request.post(url, form=form, headers={"DPoP": proof(url, "POST")}).status
             == 400
         )
+        # Rotate refresh token once and verify the new access token works.
+        refreshed = p.request.post(
+            url,
+            form={
+                "grant_type": "refresh_token",
+                "client_id": "carlos-mobileapp",
+                "refresh_token": refresh_token,
+            },
+            headers={"DPoP": proof(url, "POST")},
+        )
+        assert refreshed.status == 200
+        refreshed_body = refreshed.json()
+        assert set(refreshed_body) == {
+            "token_type",
+            "expires_in",
+            "access_token",
+            "refresh_token",
+            "scope",
+        }
+        assert refreshed_body["access_token"] != token
+        assert refreshed_body["refresh_token"] != refresh_token
+        token = refreshed_body["access_token"]
         assert p.request.get(base + "/mobile/v1/me").status == 401
         assert (
             p.request.get(
@@ -514,18 +544,24 @@ def run(args):
                 and len(last["items"]) == 1
                 and not last["nextCursor"]
             )
-            yesterday = datetime.datetime.combine(
-                today - datetime.timedelta(days=1), datetime.time(10, 0), clinic
+            yesterday_base = datetime.datetime.combine(
+                today - datetime.timedelta(days=1), datetime.time(8, 0), clinic
             )
-            assert history["items"] == [
+            expected_page_one = [
                 {"start": current.isoformat(), "status": "booked"},
                 *[
-                    {"start": yesterday.isoformat(), "status": "booked"}
-                    for _ in range(24)
+                    {
+                        "start": (
+                            yesterday_base + datetime.timedelta(minutes=15 * idx)
+                        ).isoformat(),
+                        "status": "booked",
+                    }
+                    for idx in range(23, -1, -1)
                 ],
             ]
+            assert history["items"] == expected_page_one
             assert last["items"] == [
-                {"start": yesterday.isoformat(), "status": "arrived"}
+                {"start": yesterday_base.isoformat(), "status": "arrived"}
             ]
             assert last["nextCursor"] is None
             first = call(when(1), 200)

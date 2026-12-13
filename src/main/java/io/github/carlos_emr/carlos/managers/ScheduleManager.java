@@ -230,4 +230,10 @@ public interface ScheduleManager {
         throw new UnsupportedOperationException("Own day is unavailable");
     }
 
+    /** Keyset-paginated own day ordered by {@code (startTime, id)} ascending with strict chart checks. */
+    default List<VisitRow> getOwnDayPage(LoggedInInfo actor, Date day, java.sql.Time afterStart,
+                                         Integer afterId, int limit) {
+        throw new UnsupportedOperationException("Own day keyset page is unavailable");
+    }
+
 }

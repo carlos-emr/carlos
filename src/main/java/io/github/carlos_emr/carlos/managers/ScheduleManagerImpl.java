@@ -680,4 +680,21 @@ public class ScheduleManagerImpl implements ScheduleManager {
         return rows.stream().filter(row -> row.patient() != null && allowed.contains(row.patient())).toList();
     }
 
+    @Override
+    public List<VisitRow> getOwnDayPage(LoggedInInfo actor, Date day, java.sql.Time afterStart,
+                                        Integer afterId, int limit) {
+        if (actor == null || !securityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)) {
+            throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
+        }
+        if (limit < 1 || limit > 250) throw new IllegalArgumentException("Invalid day batch");
+        var rows = oscarAppointmentDao.getProviderDayPage(actor.getLoggedInProviderNo(), day, afterStart, afterId, limit);
+        var patients = new java.util.LinkedHashSet<Integer>();
+        for (var visit : rows) {
+            if (visit.patient() != null && visit.patient() > 0) patients.add(visit.patient());
+        }
+        if (patients.isEmpty()) return List.of();
+        var allowed = securityInfoManager.getReadableAppointmentIds(actor, patients);
+        return rows.stream().filter(row -> row.patient() != null && allowed.contains(row.patient())).toList();
+    }
+
 }

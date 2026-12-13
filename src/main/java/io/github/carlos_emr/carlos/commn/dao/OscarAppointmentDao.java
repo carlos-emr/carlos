@@ -300,12 +300,31 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
     }
 
     /**
+     * Keyset-paginated day view ordered by {@code (startTime, id)} ascending. Pass {@code null}
+     * boundary parameters for the first page.
+     */
+    default List<VisitRow> getProviderDayPage(String provider, Date day, java.sql.Time afterStart,
+                                              Integer afterId, int limit) {
+        throw new UnsupportedOperationException("Provider day keyset page is unavailable");
+    }
+
+    /**
      * The legacy history pages all providers together. Constrain provider, date range and known
      * program facilities before paging. Unresolved programs must reach the caller for diagnosis.
      */
     default List<VisitRow> getProviderHistory(int patient, String provider, int facility,
                                                 Date from, Date through, int offset, int limit) {
         throw new UnsupportedOperationException("Provider and facility history is unavailable");
+    }
+
+    /**
+     * Keyset-paginated provider/facility history ordered by {@code (appointmentDate, startTime, id)}
+     * descending. Pass {@code null} boundary parameters for the first page.
+     */
+    default List<VisitRow> getProviderHistoryPage(int patient, String provider, int facility,
+                                                  Date from, Date through, Date beforeDate,
+                                                  java.sql.Time beforeStart, Integer beforeId, int limit) {
+        throw new UnsupportedOperationException("Provider and facility history keyset page is unavailable");
     }
 
 }

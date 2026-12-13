@@ -78,10 +78,22 @@ class MobileIdentity {
             throw new MobileError(403, "forbidden");
         }
     }
+
+    boolean canAdminWrite(LoggedInInfo actor) {
+        return actor != null && actor.getLoggedInSecurity() != null
+                && policy.hasPrivilegeOrThrow(actor, "_admin", "w", null);
+    }
+
     /** A partial name is usable for confirmation. Blank components cannot identify a clinician. */
     static String displayName(LoggedInInfo staff) {
-        var provider = staff.getLoggedInProvider();
+        var provider = staff == null ? null : staff.getLoggedInProvider();
         return provider == null ? null : DtoFormatUtils.formatName(provider.getLastName(), provider.getFirstName(), null);
     }
 
+    /** Returns a trimmed non-blank facility label, or {@code null} when misconfigured. */
+    static String facilityLabel(LoggedInInfo staff) {
+        var facility = staff == null ? null : staff.getCurrentFacility();
+        String name = facility == null ? null : facility.getName();
+        return name == null || name.isBlank() ? null : name.strip();
+    }
 }
