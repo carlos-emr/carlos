@@ -123,12 +123,18 @@ async function workflow(s) {
     await s.step(`${action} on a billed appointment asks first; dismissing sends nothing`, async () => {
       const id = seeded[label];
       const edit = await openEdit(id, `edit-${label}`);
+      const actionField = edit.locator('[name="buttoncancel"]');
+      const previousAction = await actionField.inputValue();
       const posts = [];
       edit.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
       const dialogs = await h.withExpectedDialogs(edit, () => edit.locator(buttonId).click(), { accept: false });
-      h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm' && /billed/i.test(dialogs[0].text),
+      const billed = /billed|facturé|facturado|faturad[oa]|rozliczona|pobrana/i;
+      const requestedAction = status === 'N' ? /no-show|pas présenté|inasistencia|nieobecno|compareceu/i : /cancel|annuler|anulowa/i;
+      h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm'
+        && billed.test(dialogs[0].text) && requestedAction.test(dialogs[0].text),
         `${action} on a billed appointment did not ask about the bill: ${JSON.stringify(dialogs)}`);
       h.assert(!edit.isClosed() && posts.length === 0, 'Dismissing the confirmation still sent the form');
+      h.assert(await actionField.inputValue() === previousAction, 'Dismissing the confirmation changed the pending action');
       h.assert(sql.value(`SELECT status FROM appointment WHERE appointment_no=${id}`) === 'B' && archived(id) === '',
         'Dismissing the confirmation changed the billed appointment');
 
