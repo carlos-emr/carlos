@@ -13,10 +13,24 @@ import io.github.carlos_emr.carlos.managers.SecurityManager;
 
 /** New PINs use the same salted BCrypt encoder as login passwords. */
 public final class PinCredentials {
+    // BCrypt accepts at most 72 bytes. A distinct tag prevents an ordinary
+    // PIN from being interpreted as the pre-hash of a longer UTF-8 value.
+    private static final String LONG_PIN = "{pin-sha384}";
+    private static final String BCRYPT = "{bcrypt}";
+
     private PinCredentials() { }
 
+    private static String digest(String raw) {
+        try {
+            byte[] bytes = MessageDigest.getInstance("SHA-384").digest(raw.getBytes(StandardCharsets.UTF_8));
+            return java.util.Base64.getEncoder().encodeToString(bytes);
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-384 unavailable", impossible);
+        }
+    }
+
     public static boolean isHashed(String stored) {
-        return stored != null && stored.startsWith("{bcrypt}");
+        return stored != null && (stored.startsWith(BCRYPT) || stored.startsWith(LONG_PIN + BCRYPT));
     }
 
     /** Preserve an omitted or explicitly cleared PIN. */
@@ -25,7 +39,7 @@ public final class PinCredentials {
             return raw;
         }
         if (raw.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new IllegalArgumentException("PIN exceeds BCrypt input limit");
+            return LONG_PIN + manager.encodePassword(digest(raw));
         }
         return manager.encodePassword(raw);
     }
@@ -35,6 +49,9 @@ public final class PinCredentials {
     public static boolean matches(SecurityManager manager, String raw, String stored) {
         if (raw == null || raw.length() < 3 || stored == null || stored.isEmpty()) {
             return false;
+        }
+        if (stored.startsWith(LONG_PIN + BCRYPT)) {
+            return manager.matchesPassword(digest(raw), stored.substring(LONG_PIN.length()));
         }
         if (isHashed(stored)) {
             return raw.getBytes(StandardCharsets.UTF_8).length <= 72 && manager.matchesPassword(raw, stored);

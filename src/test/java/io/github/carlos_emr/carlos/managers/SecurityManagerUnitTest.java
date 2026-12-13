@@ -35,6 +35,7 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.security.PinCredentials;
 
 import java.util.*;
 
@@ -670,8 +671,8 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
             assertThat(account.getPin()).startsWith("{bcrypt}");
             assertThat(account.getPassword()).isEqualTo("unchanged");
             assertThat(account.getPinUpdateDate()).isNull();
-            assertThat(io.github.carlos_emr.carlos.security.PinCredentials.matches(manager, "527640", account.getPin())).isTrue();
-            assertThat(io.github.carlos_emr.carlos.security.PinCredentials.matches(manager, "427640", account.getPin())).isFalse();
+            assertThat(PinCredentials.matches(manager, "527640", account.getPin())).isTrue();
+            assertThat(PinCredentials.matches(manager, "427640", account.getPin())).isFalse();
             assertThat(manager.upgradeVerifiedPin(account, "527640")).isFalse();
             verify(properties, times(1)).isPINEncripted();
         }
@@ -687,5 +688,19 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityDao.findForUpdate(144)).thenReturn(rotated);
         assertThat(manager.upgradeVerifiedPin(account, "615437")).isFalse();
         assertThat(rotated.getPin()).isEqualTo("administrative-update");
+    }
+
+    @Test
+    void shouldPreserveAllMultibyteCharacters_whenMigratingOverTheBcryptInputLimit() {
+        String shared = "八".repeat(24);
+        Security account = new Security();
+        account.setId(145);
+        account.setPin(shared + "五");
+        when(mockSecurityDao.findForUpdate(145)).thenReturn(account);
+        assertThat(manager.upgradeVerifiedPin(account, shared + "五")).isTrue();
+        assertThat(PinCredentials.isHashed(account.getPin())).isTrue();
+        assertThat(PinCredentials.matches(manager, shared + "五", account.getPin())).isTrue();
+        assertThat(PinCredentials.matches(manager, shared + "六", account.getPin())).isFalse();
+        assertThat(PinCredentials.matches(manager, shared, account.getPin())).isFalse();
     }
 }
