@@ -50,6 +50,9 @@ import io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -384,43 +387,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
      * @return the disabled prevention names, or the single value {@code master} or {@code false}
      */
     private Set<String> loadPreventionStopSigns() {
-        Set<String> matches = new HashSet<>();
-        String preventionStopSigns = getDisabledPreventionList();
-
-        /*
-         * short circuit if "false" indicates that the
-         * entire module is enabled with no restrictions.
-         */
-        if ("false".equals(preventionStopSigns)) {
-            matches.add(preventionStopSigns);
-            return Collections.unmodifiableSet(matches);
-        }
-
-        /*
-         * short circuit if "master" indicates that the
-         * entire module is disabled.
-         */
-        if (MODULE_DISABLED.equals(preventionStopSigns)) {
-            matches.add(preventionStopSigns);
-            return Collections.unmodifiableSet(matches);
-        }
-
-        /*
-         * Values are stored in the database as a delim string.
-         */
-        Pattern pattern = Pattern.compile("(\\[)(.*?)(\\])");
-        Matcher matcher = null;
-
-        if (preventionStopSigns != null) {
-            matcher = pattern.matcher(preventionStopSigns);
-        }
-        /*
-         * This list should get loaded once.
-         */
-        while (matcher != null && matcher.find()) {
-            matches.add(matcher.group(2));
-        }
-        return Collections.unmodifiableSet(matches);
+        return Set.copyOf(getDisabledPreventions());
     }
 
     /**
@@ -435,79 +402,84 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
         return getPreventionStopSigns().contains(name);
     }
 
-    /**
-     * Call from the database
-     *
-     * @return String list of prevention values separated by []
-     */
-    private String getDisabledPreventionList() {
-        List<Property> preventionStopSigns = propertyDao.findByName("hide_prevention_stop_signs");
-        Iterator<Property> propertyIterator = preventionStopSigns.iterator();
-        String disabledList = null;
-        while (propertyIterator.hasNext()) {
-            Property item = propertyIterator.next();
-            disabledList = item.getValue();
-        }
-        return disabledList;
-    }
+    private static final String STOP_SIGNS = "hide_prevention_stop_signs";
+    private static final Pattern STOP_SIGN = Pattern.compile("\\[([^\\[\\]]+)\\]");
 
-    /**
-     * Call list from database then return as a List Collection of
-     * String values
-     * This method signature pre-existed therefore could not
-     * change the name to something more meaningful
-     *
-     * @return List of string values.
-     */
     @Override
     public List<String> getDisabledPreventions() {
-        String disabledPreventionList = getDisabledPreventionList();
-        // remove '[' since it always precedes a name
-        disabledPreventionList = disabledPreventionList.replace("[", "");
-        // split on ']' since it always follows a name
-        return Arrays.asList(disabledPreventionList.split("]"));
+        List<String> disabled = new ArrayList<>();
+        for (Property row : propertyDao.findByName(STOP_SIGNS)) {
+            String value = row.getValue();
+            if (value == null || value.isBlank()) {
+                continue;
+            }
+            if (MODULE_DISABLED.equals(value) || "false".equals(value)) {
+                return List.of(value);
+            }
+            Matcher matcher = STOP_SIGN.matcher(value);
+            while (matcher.find()) {
+                disabled.add(matcher.group(1));
+            }
+        }
+        return List.copyOf(disabled);
     }
 
     @Override
-    public boolean setDisabledPreventions(List<String> newDisabledPreventions) {
-
-        if (newDisabledPreventions == null) {
+    @Transactional
+    public boolean setDisabledPreventions(List<String> names) {
+        if (names == null || names.isEmpty()) {
             return false;
         }
-
-        propertyDao.removeByName("hide_prevention_stop_signs");
-
-        if (newDisabledPreventions.get(0).equals(MODULE_DISABLED) || newDisabledPreventions.get(0).equals("false")) {
-            Property newProp = new Property();
-            newProp.setName("hide_prevention_stop_signs");
-            newProp.setValue(newDisabledPreventions.get(0));
-            propertyDao.persist(newProp);
-            return true;
-        }
-
-        String newDisabled = "";
-        for (String preventionName : newDisabledPreventions) {
-
-            if ((newDisabled + "[" + preventionName + "]").length() > 255) { // a value in the property table holds a
-                // max of 255 characters
-
-                Property newProp = new Property();
-                newProp.setName("hide_prevention_stop_signs");
-                newProp.setValue(newDisabled);
-                propertyDao.persist(newProp);
-
-                newDisabled = "[" + preventionName + "]";
-            } else {
-                newDisabled += "[" + preventionName + "]";
+        List<String> values = new ArrayList<>();
+        StringBuilder row = new StringBuilder();
+        for (String name : names) {
+            if (name == null || name.isBlank() || name.length() > 253
+                    || name.indexOf('[') >= 0 || name.indexOf(']') >= 0) {
+                return false;
             }
+            if (MODULE_DISABLED.equals(name) || "false".equals(name)) {
+                if (names.size() != 1) {
+                    return false;
+                }
+                values.add(name);
+                break;
+            }
+            if (row.length() + name.length() + 2 > 255) {
+                values.add(row.toString());
+                row.setLength(0);
+            }
+            row.append('[').append(name).append(']');
         }
-        if (!newDisabled.isEmpty()) {
-            Property newProp = new Property();
-            newProp.setName("hide_prevention_stop_signs");
-            newProp.setValue(newDisabled);
-            propertyDao.persist(newProp);
+        if (!row.isEmpty()) {
+            values.add(row.toString());
+        }
+        propertyDao.removeByName(STOP_SIGNS);
+        for (String value : values) {
+            Property property = new Property();
+            property.setName(STOP_SIGNS);
+            property.setValue(value);
+            propertyDao.persist(property);
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    invalidateStopSigns();
+                }
+            });
+        } else {
+            invalidateStopSigns();
         }
         return true;
+    }
+
+    private void invalidateStopSigns() {
+        stopSignRead.lock();
+        try {
+            listMatches.set(null);
+        } finally {
+            stopSignRead.unlock();
+        }
     }
 
     @Override

@@ -46,6 +46,7 @@
              class="io.github.carlos_emr.carlos.decision.DesAnnualReviewPlannerChecklist" scope="page"/>
 <%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.AnnualReviewConfig" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.DesAnnualReviewPlan" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DesAnnualReviewPlanDao" %>
 <%
@@ -67,12 +68,8 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    String folderPath = pageContext.getServletContext().getRealPath("/decision/annualreview/");
-    folderPath = folderPath.endsWith("/") ? folderPath : folderPath + "/";
-
-    if (folderPath == null) {
-        throw new NullPointerException("Cannot resolve real path for /decision/annualreview/ - check deployment configuration");
-    }
+    String riskLocation = AnnualReviewConfig.RISK.location(application);
+    String checklistLocation = AnnualReviewConfig.CHECKLIST.location(application);
 %>
 
 <html>
@@ -161,7 +158,7 @@
 
 <%
         //set the riskdata bean from xml file
-        Properties savedar1risk1 = risks.getRiskName(folderPath + "desannualreviewplannerrisk.xml");
+        Properties savedar1risk1 = risks.getRiskName(riskLocation);
         StringBuffer tt;
         for (Enumeration e = savedar1risk1.propertyNames(); e.hasMoreElements(); ) {
             tt = new StringBuffer().append(e.nextElement());
@@ -192,7 +189,7 @@
 %>
 <table bgcolor='silver' width='100%' cellspacing=0 cellpadding=0>
     <tr>
-        <td><font color='blue'><%=patientName + " " + sex + " " + age%>
+        <td><font color='blue'><%= SafeEncode.forHtmlContent(patientName) %> <%= SafeEncode.forHtmlContent(sex) %> <%= age %>
         </font></td>
         <td align="right"><input type="button" name="submit"
                                  value="Print" onclick="window.print();"/> <input type="button"
@@ -203,7 +200,7 @@
 </table>
 
 <%
-    out.println(checklist.doStuff(folderPath + "desannualreviewplannerriskchecklist.xml", riskDataBean));
+    out.println(checklist.doStuff(checklistLocation, riskDataBean));
 %>
 
 </body>

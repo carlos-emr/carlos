@@ -102,6 +102,42 @@ class ViewDecision2ActionTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldRefuseThePlanner_whenPatientRecordAccessIsDenied() {
+        mockRequest.setMethod("GET");
+        mockRequest.setParameter("demographic_no", "42");
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "r", "42")).thenReturn(true);
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+    }
+
+    @Test
+    void shouldAllowThePlanner_whenPatientAndFormAccessAreGranted() throws Exception {
+        mockRequest.setMethod("GET");
+        mockRequest.setParameter("demographic_no", "42");
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "r", "42")).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
+    void shouldRefuseBothEditors_whenOnlyFormPrivilegesAreGranted() {
+        mockRequest.setMethod("POST");
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "w", null)).thenReturn(true);
+        assertThatThrownBy(new AnnualReviewEditor2Action()::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(new SaveAnnualReviewRisk2Action()::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(new SaveAnnualReviewChecklist2Action()::execute).isInstanceOf(SecurityException.class);
+    }
+
+    @Test
+    void shouldOnlyRenderTheEditor_whenAnAdministratorUsesGet() throws Exception {
+        mockRequest.setMethod("GET");
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "w", null)).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.misc", "w", null)).thenReturn(true);
+        assertThat(new AnnualReviewEditor2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new SaveAnnualReviewRisk2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(405);
+    }
+
     @Nested
     @DisplayName("Read gate")
     class ReadGate {

@@ -46,6 +46,7 @@
 <%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.decision.AntenatalConfigLocation" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalPlanner" %>
 <%@ page import="io.github.carlos_emr.carlos.decision.AntenatalPlannerCheckedFields" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Desaprisk" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DesapriskDao" %>
@@ -69,24 +70,10 @@
 </head>
 <body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1">
 <%
-    //get the risk data from formAR1
-    String finalEDB = null, wt = null, ht = null;
-    String patientName = null;
-
-    int formId = 0;
-    try { formId = Integer.parseInt(form_no); } catch (NumberFormatException ignored) { }
-    if (formId > 0) {
-        AntenatalReportDao.PlannerRow planner = SpringUtils.getBean(AntenatalReportDao.class)
-                .findPlanner(formId, Integer.parseInt(demographic_no));
-        if (planner != null) {
-            finalEDB = planner.edb();
-            patientName = planner.patientName();
-            wt = planner.weight();
-            ht = planner.height();
-            for (String flag : planner.checked()) riskDataBean.setProperty(flag, "checked");
-        }
-    }
-
+    AntenatalReportDao.PlannerRow plannerRow = AntenatalPlanner.find(SpringUtils.getBean(AntenatalReportDao.class),
+            Integer.parseInt(form_no), Integer.parseInt(demographic_no));
+    String finalEDB = plannerRow == null ? null : plannerRow.edb();
+    String patientName = plannerRow == null ? null : plannerRow.patientName();
     //get the risk data from table desaprisk for other risk factors
     Desaprisk darp = desapriskDao.search(Integer.parseInt(form_no), Integer.parseInt(demographic_no));
     String checkedFieldsJson = "[]";
@@ -128,56 +115,15 @@
 </table>
 
 <%
-    if (finalEDB == null || finalEDB == "") out.println("************No EDB, no check list!**************");
-    else {
+    AntenatalPlanner.apply(plannerRow, riskDataBean);
+    if (finalEDB == null || finalEDB.isBlank()) {
+        out.println("************No EDB, no check list!**************");
+    } else {
         riskDataBean.setProperty("finalEDB", finalEDB);
-        if (wt != null && ht != null && !wt.equals("") && !ht.equals("")) {
-            boolean bNum = true;
-            for (int ii = 0; ii < wt.length(); ii++) {
-                if (wt.charAt(ii) == '.') {
-                    ii++;
-                    continue;
-                }
-                if ((wt.charAt(ii) < '0') || (wt.charAt(ii) > '9')) {
-                    bNum = false;
-                    break;
-                }
-            }
-            for (int ii = 0; ii < ht.length(); ii++) {
-                if (ht.charAt(ii) == '.') {
-                    ii++;
-                    continue;
-                }
-                if ((ht.charAt(ii) < '0') || (ht.charAt(ii) > '9')) {
-                    bNum = false;
-                    break;
-                }
-            }
-            if (bNum) {
-                if (Float.parseFloat(wt) <= 150 && Float.parseFloat(wt) >= 40 && Float.parseFloat(ht) <= 3 && Float.parseFloat(ht) >= 1) {
-                    float bmi = Float.parseFloat(wt) / Float.parseFloat(ht) * Float.parseFloat(ht);
-                    if ((bmi > 0) && (bmi < 20)) {
-                        riskDataBean.setProperty("97", "checked");
-                    }
-                    if ((bmi > 19) && (bmi < 26)) {
-                        riskDataBean.setProperty("98", "checked");
-                    }
-                    if (bmi > 25) {
-                        riskDataBean.setProperty("99", "checked");
-                    }
-                }
-            }
-        }
-
-        String checkListFilePath = application.getRealPath("/decision/antenatal/desantenatalplannerchecklist_99_12.xml");
-
-        File file = new File(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR") + "desantenatalplannerchecklist_99_12.xml");
-        if (file.isFile() || file.canRead()) {
-            checkListFilePath = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR") + "desantenatalplannerchecklist_99_12.xml";
-        }
-
-        out.println(checklist.doStuff(new String(checkListFilePath), riskDataBean));
-
+        String checklistName = "desantenatalplannerchecklist_99_12.xml";
+        String checklistLocation = AntenatalConfigLocation.readableResourceLocation(checklistName,
+                application.getResource("/decision/antenatal/" + checklistName));
+        out.println(checklist.doStuff(checklistLocation, riskDataBean));
     }
 %>
 

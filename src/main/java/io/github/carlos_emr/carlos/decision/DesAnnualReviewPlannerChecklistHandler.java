@@ -30,10 +30,10 @@
 
 package io.github.carlos_emr.carlos.decision;
 
-import java.util.Enumeration;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
+
 import java.util.Properties;
 
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.xml.sax.Attributes;
 import org.xml.sax.Locator;
 import org.xml.sax.SAXException;
@@ -111,10 +111,6 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
     public DesAnnualReviewPlannerChecklistHandler(Properties savedltcrisks) {
         savedar1params = savedltcrisks;
 
-        // Debug logging to trace risk parameter processing
-        for (Enumeration e = savedar1params.propertyNames(); e.hasMoreElements(); ) {
-            MiscUtils.getLogger().debug("Processing risk parameter: " + e.nextElement());
-        }
     }
 
     /**
@@ -142,7 +138,6 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
         results += "<tr><td width='5%'><font color='yellow'><B>Done</B></font></td><td width='5%'><font color='yellow'><B>N/A</B></font></td><td align='center' width='90%' ><font size=-1 color='#FFFFFF'>Long Term Care Checklist Based on Presented Risk Factors</font></td></tr></table>";
         results += "<center><table width='100%' border='0' cellpadding='0' CELLSPACING='0' BGCOLOR='ivory' datasrc='#xml_list'><tr><td>\n";
 
-        MiscUtils.getLogger().debug("Initializing checklist with parameters: " + savedar1params);
     }
 
     /**
@@ -165,7 +160,6 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
      * @throws SAXException if XML processing error occurs
      */
     public void processingInstruction(String target, String data) throws SAXException {
-        MiscUtils.getLogger().debug("Processing instruction - Target: " + target + ", Data: " + data);
     }
 
     /**
@@ -192,7 +186,6 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public void startElement(String namespaceURI, String localName, String rawName, Attributes atts)
             throws SAXException {
-        MiscUtils.getLogger().debug("Processing element - localName: " + localName + ", rawName: " + rawName);
         String starttag, endtag, riskName, clName;
 
         // Process section elements - create section containers with numbering
@@ -201,7 +194,7 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
             results += "<center><table width='100%' border='0' cellpadding='0' CELLSPACING='0' datasrc='#xml_list'>";
             for (int i = 0; i < atts.getLength(); i++) {
                 if (atts.getQName(i).toLowerCase().equals("number"))
-                    sectionno = atts.getValue(i);
+                    sectionno = SafeEncode.forHtmlContent(atts.getValue(i));
             }
         }
         // Process section titles - display with section numbering
@@ -214,14 +207,6 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
             for (int i = 0; i < atts.getLength(); i++) {
                 if ("riskname".equals(atts.getQName(i))) {
                     riskName = atts.getValue(i);
-                    MiscUtils.getLogger().debug("Evaluating risk factor: " + riskName);
-
-                    // Debug log all available risk parameters
-                    for (Enumeration e = savedar1params.propertyNames(); e.hasMoreElements(); ) {
-                        String paramName = (String) e.nextElement();
-                        MiscUtils.getLogger().debug("Available risk parameter: " + paramName);
-                    }
-
                     // Check if this risk factor applies to the current patient
                     if (savedar1params.getProperty(riskName) != null) {
                         display = true;
@@ -235,7 +220,7 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
             results += "<tr>";
             for (int i = 0; i < atts.getLength(); i++) {
                 if ("clname".equals(atts.getQName(i))) {
-                    clName = atts.getValue(i);
+                    clName = SafeEncode.forHtmlAttribute(atts.getValue(i));
 
                     // Create "Done" checkbox
                     results += "<td width='5%'>";
@@ -264,19 +249,12 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
         }
         if (rawName.equals("FONT") || rawName.equals("font")) {
             if (display) {
-                results += "<font ";
-                for (int i = 0; i < atts.getLength(); i++) {
-                    results += atts.getQName(i) + "='" + atts.getValue(i) + "' ";
-                }
-                results += ">";
+                results += PlannerMarkup.font(atts);
             }
         }
         if (rawName.equals("A") || rawName.equals("a")) {
             if (display) {
-                results += "<a href=# onClick=\"popupPage(400,500,'";
-                for (int i = 0; i < atts.getLength(); i++) {
-                    results += atts.getValue(i) + "');return false;\">";
-                }
+                results += PlannerMarkup.link(atts.getValue("href"));
             }
         }
 
@@ -345,7 +323,7 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
         String s = new String(ch, start, length);
 
         if (display) {
-            results += s;
+            results += SafeEncode.forHtmlContent(s);
         }
     }
 
@@ -372,7 +350,6 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
      * @throws SAXException if XML processing error occurs
      */
     public void skippedEntity(String name) throws SAXException {
-        MiscUtils.getLogger().debug("Skipping XML entity: " + name);
     }
 
     /**

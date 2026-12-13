@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.decision;
 
+import io.github.carlos_emr.carlos.utility.SafeEncode;
+
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
@@ -218,7 +220,7 @@ public class DesAntenatalPlannerChecklistHandler_99_12 extends DefaultHandler {
             // Parse item attributes for name, risk factors, and checkbox requirement
             for (int i = 0; i < atts.getLength(); i++) {
                 count = 1;
-                if ("name".equals(atts.getQName(i))) clname = atts.getValue(i);
+                if ("name".equals(atts.getQName(i))) clname = SafeEncode.forHtmlAttribute(atts.getValue(i));
                 if ("risk".equals(atts.getQName(i))) riskname = atts.getValue(i);
                 if ("checkbox".equals(atts.getQName(i))) checkbox = true;
             }
@@ -260,19 +262,12 @@ public class DesAntenatalPlannerChecklistHandler_99_12 extends DefaultHandler {
         }
         if (rawName.equals("FONT") || rawName.equals("font")) {
             if (dispitem) {
-                results += "<font ";
-                for (int i = 0; i < atts.getLength(); i++) {
-                    results += atts.getQName(i) + "='" + atts.getValue(i) + "' ";
-                }
-                results += ">";
+                results += PlannerMarkup.font(atts);
             }
         }
         if (rawName.equals("A") || rawName.equals("a")) {
             if (dispitem) {
-                results += "<a href=# onClick=\"popupPage(400,500,'";
-                for (int i = 0; i < atts.getLength(); i++) {
-                    results += atts.getValue(i) + "');return false;\">";
-                }
+                results += PlannerMarkup.link(atts.getValue("href"));
             }
         }
     }
@@ -335,7 +330,7 @@ public class DesAntenatalPlannerChecklistHandler_99_12 extends DefaultHandler {
     public void characters(char[] ch, int start, int length) throws SAXException {
         if (disprisk || dispitem) {
             String s = new String(ch, start, length);
-            results += s;
+            results += SafeEncode.forHtmlContent(s);
         }
     }
 

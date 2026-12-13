@@ -29,20 +29,8 @@
 
 --%>
 
-<%
-    String user_no = (String) session.getAttribute("user");
-    String folderPath = pageContext.getServletContext().getRealPath("/decision/annualreview/");
-
-    if (folderPath == null) {
-        throw new NullPointerException("Cannot resolve real path for /decision/annualreview/ - check deployment configuration");
-    }
-%>
-<%@ page import="java.util.*, java.io.*, io.github.carlos_emr.*"
-         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.SxmlMisc" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.AnnualReviewConfig" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<% java.util.Properties oscarVariables = CarlosProperties.getInstance(); %>
 
 <html>
 <head>
@@ -63,28 +51,20 @@
 </head>
 <body onLoad="setfocus()" bgcolor="#c4e9f6" bgproperties="fixed"
       topmargin="0" leftmargin="1" rightmargin="1">
-<form name="checklistedit" action="<%= request.getContextPath() %>/decision/annualreview/checklistedit" method="POST">
+<form name="checklistedit" action="<%= SafeEncode.forHtmlAttribute(request.getContextPath()) %>/decision/annualreview/SaveAnnualReviewChecklist" method="POST">
     <%
-    try {
-        String str = null;
-        if (request.getParameter("submit") != null && request.getParameter("submit").compareTo(" Save ") == 0) {
-            FileWriter inf = new FileWriter(folderPath + "desannualreviewplannerriskchecklist.xml");
-            try {
-                str = request.getParameter("checklist");
-                str = SxmlMisc.replaceString(str, " & ", " &amp; ");
-                str = SxmlMisc.replaceString(str, " > ", " &gt; ");
-                str = SxmlMisc.replaceString(str, " < ", " &lt; ");
-                inf.write(str);
-                inf.flush();
-            } finally {
-                inf.close();
-            }
+        String editorXml = (String) request.getAttribute("annualReviewXml");
+        if (editorXml == null) {
+            editorXml = AnnualReviewConfig.CHECKLIST.read(application);
         }
+        if (request.getAttribute("annualReviewError") != null) {
     %>
+        <p role="alert"><%= SafeEncode.forHtmlContent((String) request.getAttribute("annualReviewError")) %></p>
+    <% } %>
     <table border="0" cellspacing="0" cellpadding="0" width="100%">
         <tr bgcolor="#486ebd">
             <th align=CENTER><font face="Arial, Helvetica, sans-serif"
-                                   color="#FFFFFF">Antenatal Check List</font></th>
+                                   color="#FFFFFF">Annual Review Checklist</font></th>
             <th width="25%" nowrap>
                 <div align="right"><input type='submit' name='submit'
                                           value=' Save '> <input type="button" name="Button"
@@ -95,39 +75,10 @@
         </tr>
         <tr>
             <td align=CENTER colspan="2"><font
-                    face="Times New Roman, Times, serif"> <textarea
-                    name="checklist" cols="100" rows="32" style="width: 100%">
-<%
-        File file = new File(folderPath + "desannualreviewplannerriskchecklist.xml");
-        if (!file.isFile() || !file.canRead()) {
-            throw new IOException();
-        }
-        RandomAccessFile raf = new RandomAccessFile(file, "r");
-        try {
-            String aline = ""; //, temp="";
-            while (true) {
-                aline = raf.readLine();
-                if (aline != null) {
-                    //					aline="<pre>" + aline + "</pre>"  ;
-                    out.println(SafeEncode.forHtml(aline));
-                } else {
-                    break;
-                }
-            }
-        } finally {
-            raf.close();
-        }
-    } catch(Exception e) {
-        e.printStackTrace();
-        System.out.println("Error: " + e.getMessage());
-    }
-%>
-</textarea> </font></td>
+                    face="Times New Roman, Times, serif"> <textarea name="checklist" cols="100" rows="32" style="width: 100%"><%= SafeEncode.forHtmlContent(editorXml) %></textarea> </font></td>
         </tr>
         <TR>
-            <td><b>*</b> The Symbols ("&", "<", or ">") should be written as
-                " & ", " < ", or " > " in the content. Or use ("&amp;amp;","&amp;lt;",
-                or "&amp;gt;") instead.
+            <td>Use XML entities for special characters in text (&amp;amp;, &amp;lt; and &amp;gt;).
             </td>
         </tr>
     </table>

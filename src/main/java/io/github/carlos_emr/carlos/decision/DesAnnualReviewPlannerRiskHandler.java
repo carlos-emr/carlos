@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.decision;
 
+import io.github.carlos_emr.carlos.utility.SafeEncode;
+
 import java.util.Properties;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -222,7 +224,7 @@ public class DesAnnualReviewPlannerRiskHandler extends DefaultHandler {
                 riskNameObj.setProperty(riskName, "risk_" + riskName);
             }
             if ("href".equals(atts.getQName(i))) {
-                results += "<a href=# onClick=\"popupPage(400,500,'" + atts.getValue(i) + "');return false;\">";
+                results += PlannerMarkup.link(atts.getValue(i));
                 href = 1;
             }
         }
@@ -258,14 +260,14 @@ public class DesAnnualReviewPlannerRiskHandler extends DefaultHandler {
         }
         // Generate checkbox input for risk assessment
         else if (rawName.equals("risk")) {
-            results += "</font></td><td><input type=checkbox name=\"xml_" + riskName
-                    + "\" value='checked' id='xml_" + riskName + "'>";
+            results += "</font></td><td><input type=checkbox name=\"risk_" + SafeEncode.forHtmlAttribute(riskName)
+                    + "\" value='checked' id='risk_" + SafeEncode.forHtmlAttribute(riskName) + "'>";
             riskName = "";
         }
         // Generate text input for quantitative risk data entry
         else if (rawName.equals("entry")) {
-            results += "</font></td><td><input type=text size=6 name=\"xml_" + riskName + "\" id='xml_"
-                    + riskName + "'>";
+            results += "</font></td><td><input type=text size=6 name=\"risk_" + SafeEncode.forHtmlAttribute(riskName) + "\" id='risk_"
+                    + SafeEncode.forHtmlAttribute(riskName) + "'>";
             riskName = "";
         }
     }
@@ -284,7 +286,7 @@ public class DesAnnualReviewPlannerRiskHandler extends DefaultHandler {
      */
     public void characters(char[] ch, int start, int length) throws SAXException {
         String s = new String(ch, start, length);
-        results += s;
+        results += SafeEncode.forHtmlContent(s);
     }
 
     /**

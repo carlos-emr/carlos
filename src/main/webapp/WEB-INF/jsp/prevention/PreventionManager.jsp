@@ -113,122 +113,46 @@
     <body>
 
     <%
-        String getStatus = ""; //initialize getStatus
         String formAction = request.getParameter("formAction");
-        String setPropValue;
-
-        String vProp = "hide_prevention_stop_signs";
-
-//create preventions list
         PreventionDisplayConfig pdc = PreventionDisplayConfig.getInstance();
         ArrayList<HashMap<String, String>> prevList = pdc.getPreventions();
+        io.github.carlos_emr.carlos.managers.PreventionManager preventionManager =
+                SpringUtils.getBean(io.github.carlos_emr.carlos.managers.PreventionManager.class);
 
-//TODO the rest of this code should be moved into an Action Class and handled by the PreventionManager
-        io.github.carlos_emr.carlos.managers.PreventionManager preventionManager = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.PreventionManager.class);
-
-        PropertyDao propDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
-        List<Property> pList = propDao.findByName(vProp);
-
-        Iterator<Property> i = pList.iterator();
-
-        while (i.hasNext()) {
-            Property item = i.next();
-            getStatus = item.getValue();
-
-        }
-
-// The day sheet enables notifications unless the stored value is "master".
-// An absent setting must show that same effective state here.
-        if (getStatus == null || getStatus.isEmpty()) {
-            getStatus = "false";
-        }
-
-//--------------------------UPDATE START-----------------------------
         if (formAction != null) {
-
-            String new_value = "";
-
-            if (formAction.equals("update")) {
-                setPropValue = request.getParameter("master_radio");
-                if (formAction.equals("update")) {
-
-                    if (setPropValue != null) {
-                        new_value = setPropValue;
-                    }
-                }
-
-            } else if (formAction.equals("custom")) {
-                String v;
-
-                int count = 0;
-                for (int c = 0; c < prevList.size(); c++) {
-                    v = request.getParameter("onOff" + c);
-
-                    if (!v.equals("0")) {
-                        count++;
-                    }
-                }
-
-                String outMe = "";
-                int idisable = 0;
-                for (int d = 0; d < prevList.size(); d++) {
-
-                    v = request.getParameter("onOff" + d);
-                    if (!v.equals("0")) {
-                        outMe = outMe + "[" + v + "]";
-                        idisable++;
-                    }
-
-                }
-
-                if (idisable > 0) {
-                    new_value = outMe;
-                } else {
-                    new_value = "false";
-                }
-
+            if (!"POST".equals(request.getMethod())) {
+                response.sendError(405);
+                return;
             }
-
-            if (pList.size() > 0) {
-                Property p = propDao.checkByName(vProp);
-                p.setValue(new_value);
-                propDao.merge(p);
-            } else {
-                //if hide_prevention_stop_signs does not exist then create it and store the value
-                Property x = new Property();
-                x.setName(vProp);
-                x.setValue(new_value);
-                propDao.persist(x);
+            List<String> selection = new ArrayList<>();
+            if ("update".equals(formAction)) {
+                String master = request.getParameter("master_radio");
+                if ("master".equals(master) || "false".equals(master)) {
+                    selection.add(master);
+                }
+            } else if ("custom".equals(formAction)) {
+                for (int index = 0; index < prevList.size(); index++) {
+                    String value = request.getParameter("onOff" + index);
+                    if ("0".equals(value)) {
+                        continue;
+                    }
+                    if (value == null || !value.equals(prevList.get(index).get("name"))) {
+                        response.sendError(400);
+                        return;
+                    }
+                    selection.add(value);
+                }
+                if (selection.isEmpty()) {
+                    selection.add("false");
+                }
             }
-
-            getStatus = new_value;
-
-            /*
-             * calling getPreventionStopSigns will refresh the list that is currently "cached"
-             * I did not have the time resources to rewrite this page correctly.
-             */
-//preventionManager.getPreventionStopSigns();
+            if (!preventionManager.setDisabledPreventions(selection)) {
+                response.sendError(400);
+                return;
+            }
         }
-//-----------------------------UPDATE END---------------------------	
-
-//search and find start+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-        Pattern pattern = Pattern.compile("(\\[)(.*?)(\\])");
-        Matcher matcher = pattern.matcher(getStatus);
-        List<String> listMatches = new ArrayList<String>();
-
-        while (matcher.find()) {
-
-            listMatches.add(matcher.group(2));
-
-        }
-
-        int listCount = listMatches.size();
-
-//start a counter when the value is found
-        int matchCount = 0;
-        String r = "";
-
-//search and find end+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        List<String> listMatches = preventionManager.getDisabledPreventions();
+        String getStatus = listMatches.contains("master") ? "master" : "false";
 
         String masterOff;
         String masterOn;
@@ -236,7 +160,7 @@
         String rowBgcolor;
         String isDisabled;
 
-        if (getStatus != null && getStatus.equals("master")) {
+        if ("master".equals(getStatus)) {
             masterOff = "checked";
             masterOn = "";
             stopSign = "images/stop_sign_grey.png";
@@ -313,21 +237,11 @@
                                         String prevDesc = h.get("desc");
 
 
-                                        if (!getStatus.equals("master") && (getStatus != null || getStatus != "")) {
-                                            for (String s : listMatches) {
-
-                                                if (prevName.equals(s)) {
-
-                                                    masterOff = "checked";
-                                                    masterOn = "";
-                                                    stopSign = "images/stop_sign_grey.png";
-                                                    rowBgcolor = "#F2F2F2";
-
-                                                    matchCount++;
-                                                    r = s;
-
-                                                }
-                                            }
+                                        if (listMatches.contains(prevName)) {
+                                            masterOff = "checked";
+                                            masterOn = "";
+                                            stopSign = "images/stop_sign_grey.png";
+                                            rowBgcolor = "#F2F2F2";
                                         }
                                 %>
                                 <tr bgcolor="<%=rowBgcolor%>">

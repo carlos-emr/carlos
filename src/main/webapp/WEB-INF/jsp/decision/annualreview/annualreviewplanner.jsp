@@ -44,16 +44,13 @@
                  io.github.carlos_emr.*,
                  io.github.carlos_emr.carlos.util.*" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.AnnualReviewConfig" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
 <%
     DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    String folderPath = pageContext.getServletContext().getRealPath("/decision/annualreview/");
-    folderPath = folderPath.endsWith("/") ? folderPath : folderPath + "/";
-
-    if (folderPath == null) {
-        throw new NullPointerException("Cannot resolve real path for /decision/annualreview/ - check deployment configuration");
-    }
+    String riskLocation = AnnualReviewConfig.RISK.location(application);
+    String checklistLocation = AnnualReviewConfig.CHECKLIST.location(application);
 %>
 
 <jsp:useBean id="riskDataBean" class="java.util.Properties" scope="page"/>
@@ -64,6 +61,7 @@
              class="io.github.carlos_emr.carlos.decision.DesAnnualReviewPlannerChecklist" scope="page"/>
 <%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.AnnualReviewConfig" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.DesAnnualReviewPlan" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DesAnnualReviewPlanDao" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
@@ -154,7 +152,7 @@
         String checklist_content = "";
 
         // Load all possible risk names from XML file
-        Properties savedar1risk1 = risks.getRiskName(folderPath + "desannualreviewplannerrisk.xml");
+        Properties savedar1risk1 = risks.getRiskName(riskLocation);
 
         if (darp != null) {
             // If we have saved data, populate riskDataBean from saved risks only
@@ -257,12 +255,12 @@
         <tr>
             <td width="20%" valign='top'>
                 <%
-                    out.println(risks.doStuff(folderPath + "desannualreviewplannerrisk.xml"));
+                    out.println(risks.doStuff(riskLocation));
                 %>
             </td>
             <td>
             <%
-                out.println(checklist.doStuff(folderPath + "desannualreviewplannerriskchecklist.xml", riskDataBean));
+                out.println(checklist.doStuff(checklistLocation, riskDataBean));
             %>
 
         </tr>

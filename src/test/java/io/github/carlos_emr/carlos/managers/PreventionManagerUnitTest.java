@@ -33,6 +33,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
@@ -856,6 +857,53 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
     @Tag("read")
     @Tag("update")
     class DisabledPreventions {
+        @Test
+        void shouldRejectIncompleteSelections_beforeRemovingSavedRows() {
+            assertThat(preventionManager.setDisabledPreventions(List.of())).isFalse();
+            assertThat(preventionManager.setDisabledPreventions(List.of("Flu", " "))).isFalse();
+            assertThat(preventionManager.setDisabledPreventions(List.of("master", "Flu"))).isFalse();
+            assertThat(preventionManager.setDisabledPreventions(List.of("x".repeat(254)))).isFalse();
+            verify(mockPropertyDao, never()).removeByName(any());
+        }
+
+        @Test
+        void shouldRetainSnapshotUntilCommit_whenReplacingMultipleRows() {
+            List<Property> rows = new ArrayList<>();
+            Property master = new Property();
+            master.setValue("master");
+            rows.add(master);
+            when(mockPropertyDao.findByName("hide_prevention_stop_signs")).thenReturn(rows);
+            doAnswer(call -> { rows.clear(); return null; }).when(mockPropertyDao).removeByName("hide_prevention_stop_signs");
+            doAnswer(call -> { rows.add(call.getArgument(0)); return null; }).when(mockPropertyDao).persist(any(Property.class));
+            assertThat(preventionManager.getPreventionStopSigns()).containsExactly("master");
+            List<String> selected = List.of("a".repeat(160), "b".repeat(140), "Flu");
+            TransactionSynchronizationManager.initSynchronization();
+            try {
+                assertThat(preventionManager.setDisabledPreventions(selected)).isTrue();
+                assertThat(rows).hasSize(2).allMatch(row -> row.getValue().length() <= 255);
+                assertThat(preventionManager.getDisabledPreventions()).isEqualTo(selected);
+                assertThat(preventionManager.getPreventionStopSigns()).containsExactly("master");
+                TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+                assertThat(preventionManager.getPreventionStopSigns()).containsExactlyInAnyOrderElementsOf(selected);
+            } finally {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
+            assertThat(preventionManager.setDisabledPreventions(List.of("false"))).isTrue();
+            assertThat(preventionManager.getPreventionStopSigns()).containsExactly("false");
+        }
+
+        @Test
+        void shouldRetainSnapshot_whenPersistenceFails() {
+            Property row = new Property();
+            row.setValue("[Flu]");
+            when(mockPropertyDao.findByName("hide_prevention_stop_signs")).thenReturn(List.of(row));
+            var existing = preventionManager.getPreventionStopSigns();
+            doThrow(new IllegalStateException("synthetic")).when(mockPropertyDao).persist(any(Property.class));
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                    () -> preventionManager.setDisabledPreventions(List.of("master")));
+            assertThat(preventionManager.getPreventionStopSigns()).isSameAs(existing);
+        }
+
 
         @Test
         @DisplayName("should return false when null list is provided")
