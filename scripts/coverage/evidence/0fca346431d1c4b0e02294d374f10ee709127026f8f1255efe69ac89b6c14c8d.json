@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fa62abf20e7641bf3acb2ad6519fb59d09aeb1f4",
+  "comparisonSha256": "d971e316921b946950253342f84fd5a894a9e0ca0fb7370e4f1eef741362489d",
+  "baselineCommit": "e8671546e38d4f80b5ca912963a3be1d8f62fea9",
+  "baselineSourceTree": "fa62abf20e7641bf3acb2ad6519fb59d09aeb1f4",
+  "baselineReportSha256": "a21915df38df7adaa1a5e3131e335fd8b0c48c986f3a843c790e6ce3906edddc",
+  "baselineLane": "Focused JDK 25.0.5.1, Maven Surefire and JaCoCo 0.8.16 run for #7208. Covers EPSILON flowsheet mapping and filing, temporal parsing, upload, queue recovery and H2 lab version integration tests. Higher prior thresholds retained.",
+  "baselineTestCounts": {
+    "tests": 383,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "a018dba1a07e668454d82dca290b2fbaf52bf3c3f4e5336162d877f1749ab6d1",
+  "baselineTestReportsHashFormat": "SHA-256 of a report-relative-name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "ExcellerisON corrections filed as the chart's measurements",
+    "Generic HL7 report versions in measurement filing and review",
+    "HL7 lab results filed as measurements",
+    "LabMeasurementFilingService",
+    "LabMeasurementFilingService Integration Tests",
+    "Laboratory temporal field registry",
+    "io.github.carlos_emr.carlos.commn.dao.ExcellerisOntarioMappingIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.service.FieldNoteDateRangeUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.EpsilonFilingProjectionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.EpsilonUploadRoutesUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.EpsilonUploadHandlerUnitTest",
+    "io.github.carlos_emr.carlos.temporal.ClinicZoneUnitTest",
+    "io.github.carlos_emr.carlos.temporal.ClinicalDateUnitTest",
+    "io.github.carlos_emr.carlos.temporal.EpsilonEnvelopeUnitTest",
+    "io.github.carlos_emr.carlos.temporal.EpsilonReaderBaselineUnitTest",
+    "io.github.carlos_emr.carlos.temporal.EpsilonTimestampParserUnitTest",
+    "io.github.carlos_emr.carlos.temporal.ScheduledTimeUnitTest",
+    "io.github.carlos_emr.carlos.temporal.TemporalObservationHistoryUnitTest",
+    "io.github.carlos_emr.carlos.temporal.UtcDateTimeUnitTest",
+    "io.github.carlos_emr.carlos.utility.TemporalSessionValidatorUnitTest",
+    "with the shipped HL7_LAB_MEASUREMENT_FILTER"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/EpsilonFilingProjection.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 84.21052631578948,
+      "sourceBlob": "db3586558964ac884fab98ceb739171b6077989e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 91.20879120879121,
+      "instructions": 90.23199023199024,
+      "branches": 81.37254901960785,
+      "sourceBlob": "faa51aa7f359a596060bfb12787cf69c0546ab00"
+    }
+  }
+}
