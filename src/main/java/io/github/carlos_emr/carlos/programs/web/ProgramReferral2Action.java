@@ -21,9 +21,9 @@
  */
 package io.github.carlos_emr.carlos.programs.web;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgramReferral;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReferralFormDto;
 import io.github.carlos_emr.carlos.programs.service.ClinicalProgramManager;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
@@ -51,11 +51,12 @@ public class ProgramReferral2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
 
+    private final SecurityInfoManager securityInfoManager =
+            SpringUtils.getBean(SecurityInfoManager.class);
     private final ProgramReferralManager referralManager =
             SpringUtils.getBean(ProgramReferralManager.class);
     private final ClinicalProgramManager clinicalProgramManager =
             SpringUtils.getBean(ClinicalProgramManager.class);
-    private final ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
 
     private String method;
     private Integer demographicNo;
@@ -69,7 +70,7 @@ public class ProgramReferral2Action extends ActionSupport {
 
         String rawMethod = method != null ? method : request.getParameter("method");
         String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
-        referralManager.requireProgramPrivilege(loggedInInfo, "w");
+        requireProgramPrivilege(loggedInInfo, "w");
         if ("refer".equals(action)) {
             if (!"POST".equalsIgnoreCase(request.getMethod())) {
                 response.setHeader("Allow", "POST");
@@ -79,6 +80,12 @@ public class ProgramReferral2Action extends ActionSupport {
             return refer(loggedInInfo, request);
         }
         return form(loggedInInfo, request);
+    }
+
+    private void requireProgramPrivilege(LoggedInInfo loggedInInfo, String right) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_program", right, null)) {
+            throw new SecurityException("missing required sec object (_program)");
+        }
     }
 
     private String form(LoggedInInfo loggedInInfo, HttpServletRequest request) {
@@ -95,15 +102,29 @@ public class ProgramReferral2Action extends ActionSupport {
         }
         try {
             ClinicalProgramReferral created = referralManager.referPatient(loggedInInfo, referralForm);
-            addActionMessage(
-                    ClinicalProgramReferral.STATUS_ENROLLED.equals(created.getStatus())
-                            ? "Patient directly enrolled in the selected clinical program."
-                            : "Patient added to the clinical program waitlist.");
-            request.setAttribute("referralSaved", Boolean.TRUE);
             Integer savedDemoNo = referralForm.getDemographicNo();
+            Integer targetProgramId = created.getProgramId();
             referralForm = new ProgramReferralFormDto();
             referralForm.setDemographicNo(savedDemoNo);
-            populateFormViewAttributes(loggedInInfo, request, savedDemoNo);
+            List<ClinicalProgram> availablePrograms = populateFormViewAttributes(loggedInInfo, request, savedDemoNo);
+            boolean confidentialTarget = false;
+            if (targetProgramId != null && availablePrograms != null) {
+                for (ClinicalProgram prog : availablePrograms) {
+                    if (prog != null && targetProgramId.equals(prog.getId()) && prog.isConfidential()) {
+                        confidentialTarget = true;
+                        break;
+                    }
+                }
+            }
+            if (confidentialTarget) {
+                addActionMessage("Referral request submitted for review.");
+            } else {
+                addActionMessage(
+                        ClinicalProgramReferral.STATUS_ENROLLED.equals(created.getStatus())
+                                ? "Patient directly enrolled in the selected clinical program."
+                                : "Patient added to the clinical program waitlist.");
+            }
+            request.setAttribute("referralSaved", Boolean.TRUE);
             return "success";
         } catch (IllegalArgumentException | IllegalStateException ex) {
             addActionError(ex.getMessage());
@@ -112,7 +133,7 @@ public class ProgramReferral2Action extends ActionSupport {
         }
     }
 
-    private void populateFormViewAttributes(
+    private List<ClinicalProgram> populateFormViewAttributes(
             LoggedInInfo loggedInInfo,
             HttpServletRequest request,
             Integer demoNo) {
@@ -124,22 +145,31 @@ public class ProgramReferral2Action extends ActionSupport {
         for (ClinicalProgram prog : availablePrograms) {
             ids.add(prog.getId());
         }
-        java.util.Map<Integer, Long> rawCounts = clinicalProgramManager.getEnrolledCounts(ids);
+        java.util.Map<Integer, Long> rawCounts = clinicalProgramManager.getEnrolledCounts(loggedInInfo, ids);
         java.util.Set<Integer> staffProgramIds = clinicalProgramManager.getActiveStaffProgramIds(loggedInInfo);
         java.util.Map<Integer, Long> visibleEnrolledCounts = new java.util.HashMap<>();
+        java.util.Map<Integer, Integer> visibleCapacities = new java.util.HashMap<>();
         java.util.Map<Integer, Boolean> atCapacityFlags = new java.util.HashMap<>();
         for (ClinicalProgram prog : availablePrograms) {
-            long count = rawCounts.getOrDefault(prog.getId(), 0L);
-            boolean atCap = prog.getCapacity() != null && prog.getCapacity() > 0 && count >= prog.getCapacity();
-            atCapacityFlags.put(prog.getId(), atCap);
-            if (!prog.isConfidential() || staffProgramIds.contains(prog.getId())) {
+            boolean hideConfidentialMeta = prog.isConfidential() && !staffProgramIds.contains(prog.getId());
+            if (hideConfidentialMeta) {
+                atCapacityFlags.put(prog.getId(), Boolean.FALSE);
+            } else {
+                long count = rawCounts.getOrDefault(prog.getId(), 0L);
+                boolean atCap = prog.getCapacity() != null && prog.getCapacity() > 0 && count >= prog.getCapacity();
+                atCapacityFlags.put(prog.getId(), atCap);
                 visibleEnrolledCounts.put(prog.getId(), count);
+                if (prog.getCapacity() != null) {
+                    visibleCapacities.put(prog.getId(), prog.getCapacity());
+                }
             }
         }
         request.setAttribute("availablePrograms", availablePrograms);
         request.setAttribute("visibleEnrolledCounts", visibleEnrolledCounts);
+        request.setAttribute("visibleCapacities", visibleCapacities);
         request.setAttribute("atCapacityFlags", atCapacityFlags);
-        request.setAttribute("activeProviders", providerDao.getActiveProviders());
+        request.setAttribute("activeProviders", referralManager.getSelectableProviders(loggedInInfo));
+        return availablePrograms;
     }
 
     @StrutsParameter

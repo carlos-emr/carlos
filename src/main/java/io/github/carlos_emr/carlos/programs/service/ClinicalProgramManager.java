@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.programs.service;
 
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgramStaff;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.programs.dto.ClinicalProgramFormDto;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -55,11 +56,13 @@ public interface ClinicalProgramManager {
 
     boolean removeStaff(LoggedInInfo loggedInInfo, Integer programId, String providerNo);
 
-    Map<Integer, Long> getEnrolledCounts(Collection<Integer> programIds);
+    Map<Integer, Long> getEnrolledCounts(LoggedInInfo loggedInInfo, Collection<Integer> programIds);
 
     Set<Integer> getActiveStaffProgramIds(LoggedInInfo loggedInInfo);
 
     boolean isSiteRestricted(LoggedInInfo loggedInInfo);
 
     List<Site> getSelectableSites(LoggedInInfo loggedInInfo);
+
+    List<Provider> getSelectableProviders(LoggedInInfo loggedInInfo);
 }

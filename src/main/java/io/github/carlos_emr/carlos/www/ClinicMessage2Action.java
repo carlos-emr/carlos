@@ -130,7 +130,7 @@ public class ClinicMessage2Action extends ActionSupport {
             this.clinicMessage = ClinicMessageFormDto.withDefaults();
         }
 
-        populateFormContext(loggedInInfo);
+        populateFormContext(loggedInInfo, true);
         return RESULT_EDIT;
     }
 
@@ -152,7 +152,7 @@ public class ClinicMessage2Action extends ActionSupport {
             expiryDate = parseExpiry(dto.getExpiryDate(), dto.getExpiryTime());
         } catch (IllegalArgumentException e) {
             addActionError(e.getMessage());
-            populateFormContext(loggedInInfo);
+            populateFormContext(loggedInInfo, false);
             return RESULT_EDIT;
         }
 
@@ -162,7 +162,7 @@ public class ClinicMessage2Action extends ActionSupport {
             return list();
         } catch (IllegalArgumentException e) {
             addActionError(e.getMessage());
-            populateFormContext(loggedInInfo);
+            populateFormContext(loggedInInfo, false);
             return RESULT_EDIT;
         }
     }
@@ -214,15 +214,16 @@ public class ClinicMessage2Action extends ActionSupport {
         return clinicMessage;
     }
 
-    private void populateFormContext(LoggedInInfo loggedInInfo) {
+    private void populateFormContext(LoggedInInfo loggedInInfo, boolean allowInactiveSiteLookup) {
         boolean multisiteEnabled = IsPropertiesOn.isMultisitesEnable();
+        boolean siteRestricted = clinicMessageManager.isSiteRestricted(loggedInInfo);
         request.setAttribute("multisiteEnabled", multisiteEnabled);
-        request.setAttribute("siteRestricted", clinicMessageManager.isSiteRestricted(loggedInInfo));
+        request.setAttribute("siteRestricted", siteRestricted);
         if (multisiteEnabled) {
             List<Site> availableSites = clinicMessageManager.getSelectableSites(loggedInInfo);
             request.setAttribute("availableSites", availableSites);
             Integer selectedSiteId = this.clinicMessage != null ? this.clinicMessage.getSiteId() : null;
-            if (selectedSiteId != null) {
+            if (selectedSiteId != null && (allowInactiveSiteLookup || !siteRestricted)) {
                 boolean present = false;
                 if (availableSites != null) {
                     for (Site s : availableSites) {

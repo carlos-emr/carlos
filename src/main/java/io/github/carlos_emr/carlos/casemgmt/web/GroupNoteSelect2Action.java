@@ -103,7 +103,7 @@ public class GroupNoteSelect2Action extends ActionSupport {
         if (rawAnonymous != null) {
             try { count = number(request, "num_anonymous", true); }
             catch (IllegalArgumentException invalid) { return refuse(response, 400, null); }
-            if (Integer.parseInt(count) > 999) return refuse(response, 400, null);
+            if (Integer.parseInt(count) != 0) return refuse(response, 400, null);
         }
         Set<String> available = new LinkedHashSet<>();
         List<GroupNoteLink> existing = links.findLinksByNoteId(Integer.parseInt(selection.noteId()));

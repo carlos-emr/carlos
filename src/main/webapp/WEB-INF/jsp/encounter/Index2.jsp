@@ -153,8 +153,7 @@
 
     <%
         session.setAttribute("casemgmt_oscar_baseurl", request.getContextPath());
-        String hrefurl = request.getContextPath() + "/casemgmt/ViewForward?action=view" +
-        "&demographicNo=" + bean.demographicNo +
+        String hrefurl = request.getContextPath() + "/casemgmt/ViewForward?action=view&demographicNo=" + bean.demographicNo +
         "&chartContext=" + io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) +
         "&providerNo=" + bean.providerNo +
         "&providerName=" + URLEncoder.encode(bean.userName, StandardCharsets.UTF_8) +

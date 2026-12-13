@@ -125,7 +125,8 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, mockDocumentAttachmentManager);
         // AddEForm2Action's constructor resolves this via SpringUtils regardless of the path taken.
         registerMock(EmailManager.class, mockEmailManager);
-        // Reached through the template-write path this test exists to exercise.        registerMock(DemographicManager.class, mockDemographicManager);
+        // Reached through the template-write path this test exists to exercise.
+        registerMock(DemographicManager.class, mockDemographicManager);
         // Resolved by offerEDocApproval when the render is refused.
         registerMock(EFormRenderApprovalService.class, mockRenderApprovalService);
 

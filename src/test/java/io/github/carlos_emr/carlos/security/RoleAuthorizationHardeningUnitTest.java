@@ -58,8 +58,7 @@ import static org.mockito.Mockito.when;
 /**
  * Verifies exact live active role matching (rejecting substring matches such as
  * {@code clinic_administrator} or {@code pseudo_doctor} and ignoring stale
- * {@code session["userrole"]}) across {@link ViewBillingReportCenter2Action} and
- * {@link ProgramManager2Action}.
+ * {@code session["userrole"]}) in {@link ViewBillingReportCenter2Action}.
  *
  * @since 2026-12-05
  */

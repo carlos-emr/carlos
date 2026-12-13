@@ -28,15 +28,19 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramStaffDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgramStaff;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.programs.dto.ClinicalProgramFormDto;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.PersistenceException;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
@@ -150,6 +154,9 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
         }
 
         Integer effectiveSiteId = IsPropertiesOn.isMultisitesEnable() ? form.getSiteId() : null;
+        // Enforce caller site scope BEFORE probing siteDao.getById so a site-restricted admin
+        // cannot enumerate whether an out-of-scope site ID exists or is inactive.
+        accessService.verifyAdminSiteScope(loggedInInfo, effectiveSiteId);
         if (effectiveSiteId != null) {
             Site site = siteDao.getById(effectiveSiteId);
             if (site == null) {
@@ -160,7 +167,9 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
                 throw new IllegalArgumentException("Selected site is inactive.");
             }
         }
-        accessService.verifyAdminSiteScope(loggedInInfo, effectiveSiteId);
+        if (defaultLead != null) {
+            accessService.validateActiveProviderInScope(loggedInInfo, defaultLead, effectiveSiteId, true);
+        }
 
         if (isUpdate) {
             entity.setName(name);
@@ -244,11 +253,13 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
         if (cleanedProviderNo == null || cleanedProviderNo.length() > MAX_PROVIDER_NO_LENGTH) {
             throw new IllegalArgumentException("Valid provider number is required.");
         }
-        ClinicalProgram program = programDao.find(programId);
+        // Serialize concurrent staff mutations for the same program on the parent row lock.
+        ClinicalProgram program = programDao.findForUpdate(programId);
         if (program == null) {
             throw new IllegalArgumentException("Clinical program was not found.");
         }
         accessService.verifyAdminSiteScope(loggedInInfo, program.getSiteId());
+        accessService.validateActiveProviderInScope(loggedInInfo, cleanedProviderNo, program.getSiteId(), true);
 
         ClinicalProgramStaff existing = staffDao.findByProgramAndProvider(programId, cleanedProviderNo);
         if (existing != null) {
@@ -268,7 +279,11 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
         member.setLead(lead);
         member.setActive(true);
         member.setCreatedAt(new Date());
-        staffDao.persist(member);
+        try {
+            staffDao.persist(member);
+        } catch (DataIntegrityViolationException | PersistenceException ex) {
+            throw new IllegalStateException("Provider is already assigned to this clinical program.", ex);
+        }
         LogAction.addLogSynchronous(
                 loggedInInfo,
                 "ClinicalProgram.addStaff",
@@ -282,7 +297,7 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
         if (programId == null || programId <= 0 || StringUtils.isBlank(providerNo)) {
             return false;
         }
-        ClinicalProgram program = programDao.find(programId);
+        ClinicalProgram program = programDao.findForUpdate(programId);
         if (program == null) {
             return false;
         }
@@ -309,8 +324,33 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Integer, Long> getEnrolledCounts(Collection<Integer> programIds) {
-        return referralDao.countEnrolledByProgramIds(programIds);
+    public Map<Integer, Long> getEnrolledCounts(LoggedInInfo loggedInInfo, Collection<Integer> programIds) {
+        accessService.requireReportPrivilege(loggedInInfo);
+        if (programIds == null || programIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<ClinicalProgram> programs = programDao.findByIds(programIds);
+        if (programs.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Set<Integer> staffProgramIds = getActiveStaffProgramIds(loggedInInfo);
+        List<Integer> allowedIds = new ArrayList<>(programs.size());
+        for (ClinicalProgram program : programs) {
+            if (program == null || program.getId() == null) {
+                continue;
+            }
+            if (!accessService.isProgramWithinClinicalSiteScope(loggedInInfo, program)) {
+                continue;
+            }
+            if (program.isConfidential() && !staffProgramIds.contains(program.getId())) {
+                continue;
+            }
+            allowedIds.add(program.getId());
+        }
+        if (allowedIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return referralDao.countEnrolledByProgramIds(allowedIds);
     }
 
     @Override
@@ -332,5 +372,11 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
     @Transactional(readOnly = true)
     public List<Site> getSelectableSites(LoggedInInfo loggedInInfo) {
         return accessService.getSelectableSites(loggedInInfo);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Provider> getSelectableProviders(LoggedInInfo loggedInInfo) {
+        return accessService.getSelectableProviders(loggedInInfo);
     }
 }

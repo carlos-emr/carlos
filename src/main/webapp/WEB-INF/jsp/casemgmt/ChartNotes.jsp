@@ -163,10 +163,15 @@
     }
 
     try {
-        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao clinicPrefsDao =
-                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-        boolean clinicGroupNotesEnabled = clinicPrefsDao != null && clinicPrefsDao.isReadBooleanPreference(
-                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
+        boolean clinicGroupNotesEnabled = false;
+        try {
+            io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao clinicPrefsDao =
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+            clinicGroupNotesEnabled = clinicPrefsDao != null && clinicPrefsDao.isReadBooleanPreference(
+                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
+        } catch (RuntimeException ignored) {
+            clinicGroupNotesEnabled = false;
+        }
 
         String pId = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request);
         if (pId == null) {

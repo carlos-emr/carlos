@@ -93,7 +93,7 @@
                                     data-waitlist="${prog.waitlistEnabled}"
                                     data-at-capacity="${atCapacityFlags[prog.id] == true}"
                                     data-enrolled="${visibleEnrolledCounts[prog.id] != null ? visibleEnrolledCounts[prog.id] : ''}"
-                                    data-capacity="${prog.capacity != null ? prog.capacity : ''}"
+                                    data-capacity="${visibleCapacities[prog.id] != null ? visibleCapacities[prog.id] : ''}"
                                     <c:if test="${refForm.programId == prog.id}">selected</c:if>>
                                 ${carlos:forHtml(prog.name)}
                                 <c:if test="${prog.confidential}"> [Confidential]</c:if>

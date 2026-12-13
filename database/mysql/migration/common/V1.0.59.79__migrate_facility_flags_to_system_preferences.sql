@@ -32,7 +32,8 @@ FROM `Facility` f
 WHERE (f.`disabled` = 0 OR NOT EXISTS (SELECT 1 FROM `Facility` active_f WHERE active_f.`disabled` = 0))
   AND NOT EXISTS (
       SELECT 1 FROM `SystemPreferences` WHERE `name` = 'enable_digital_signatures'
-  );
+  )
+HAVING COUNT(*) > 0;
 
 INSERT INTO `SystemPreferences` (`name`, `value`, `updateDate`)
 SELECT
@@ -43,7 +44,8 @@ FROM `Facility` f
 WHERE (f.`disabled` = 0 OR NOT EXISTS (SELECT 1 FROM `Facility` active_f WHERE active_f.`disabled` = 0))
   AND NOT EXISTS (
       SELECT 1 FROM `SystemPreferences` WHERE `name` = 'rx_interaction_warning_level'
-  );
+  )
+HAVING COUNT(*) > 0;
 
 INSERT INTO `SystemPreferences` (`name`, `value`, `updateDate`)
 SELECT
@@ -54,7 +56,8 @@ FROM `Facility` f
 WHERE (f.`disabled` = 0 OR NOT EXISTS (SELECT 1 FROM `Facility` active_f WHERE active_f.`disabled` = 0))
   AND NOT EXISTS (
       SELECT 1 FROM `SystemPreferences` WHERE `name` = 'enable_group_notes'
-  );
+  )
+HAVING COUNT(*) > 0;
 
 INSERT INTO `SystemPreferences` (`name`, `value`, `updateDate`)
 SELECT
@@ -65,4 +68,5 @@ FROM `Facility` f
 WHERE (f.`disabled` = 0 OR NOT EXISTS (SELECT 1 FROM `Facility` active_f WHERE active_f.`disabled` = 0))
   AND NOT EXISTS (
       SELECT 1 FROM `SystemPreferences` WHERE `name` = 'enable_encounter_time'
-  );
+  )
+HAVING COUNT(*) > 0;

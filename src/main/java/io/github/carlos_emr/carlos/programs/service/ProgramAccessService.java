@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.programs.service;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.SuperRootRole;
 import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramStaffDao;
@@ -29,6 +30,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -59,6 +61,7 @@ public class ProgramAccessService {
     private final ProviderDataDao providerDataDao;
     private final SiteDao siteDao;
     private final ClinicalProgramStaffDao staffDao;
+    private ProviderDao providerDao;
 
     @Autowired
     public ProgramAccessService(
@@ -71,6 +74,11 @@ public class ProgramAccessService {
         this.providerDataDao = providerDataDao;
         this.siteDao = siteDao;
         this.staffDao = staffDao;
+    }
+
+    @Autowired(required = false)
+    public void setProviderDao(ProviderDao providerDao) {
+        this.providerDao = providerDao;
     }
 
     public void requireAdminPrivilege(LoggedInInfo loggedInInfo, String right) {
@@ -151,6 +159,106 @@ public class ProgramAccessService {
         return allActive != null ? allActive : Collections.emptyList();
     }
 
+    /**
+     * Returns active providers visible to the caller, filtered to co-site providers when the
+     * caller is subject to multisite site-access privacy restrictions.
+     *
+     * @param loggedInInfo LoggedInInfo current caller context
+     * @return List of active providers within authorized site scope
+     */
+    public List<Provider> getSelectableProviders(LoggedInInfo loggedInInfo) {
+        if (providerDao == null) {
+            return Collections.emptyList();
+        }
+        List<Provider> allActive = providerDao.getActiveProviders();
+        if (allActive == null || allActive.isEmpty()) {
+            return Collections.emptyList();
+        }
+        if (!isSiteRestricted(loggedInInfo)) {
+            return allActive;
+        }
+        Set<Integer> allowedSites = getProviderSiteIds(loggedInInfo.getLoggedInProviderNo());
+        if (allowedSites.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Set<String> coProviders = getSiteCoProviderNos(loggedInInfo.getLoggedInProviderNo());
+        if (coProviders.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Provider> filtered = new ArrayList<>();
+        for (Provider provider : allActive) {
+            if (provider != null && provider.getProviderNo() != null
+                    && coProviders.contains(provider.getProviderNo().trim())) {
+                filtered.add(provider);
+            }
+        }
+        return filtered;
+    }
+
+    /**
+     * Validates that a target provider exists, is active, and satisfies caller and program site
+     * scope rules.
+     *
+     * @param loggedInInfo LoggedInInfo caller context
+     * @param providerNo String trimmed provider number to validate
+     * @param programSiteId Integer optional program site ID (null for clinic-wide programs)
+     * @param enforceProgramSite boolean whether to require provider membership in {@code programSiteId}
+     */
+    public void validateActiveProviderInScope(
+            LoggedInInfo loggedInInfo,
+            String providerNo,
+            Integer programSiteId,
+            boolean enforceProgramSite) {
+        if (StringUtils.isBlank(providerNo)) {
+            return;
+        }
+        String cleaned = providerNo.trim();
+        if (providerDao != null) {
+            Provider provider = providerDao.getProvider(cleaned);
+            if (provider == null || !"1".equals(provider.getStatus())) {
+                throw new IllegalArgumentException("Selected provider was not found or is inactive.");
+            }
+        }
+        if (isSiteRestricted(loggedInInfo)) {
+            Set<Integer> allowedSites = getProviderSiteIds(loggedInInfo.getLoggedInProviderNo());
+            Set<String> coProviders = allowedSites.isEmpty()
+                    ? Collections.emptySet()
+                    : getSiteCoProviderNos(loggedInInfo.getLoggedInProviderNo());
+            if (!coProviders.contains(cleaned)) {
+                throw new SecurityException("Selected provider is outside authorized site scope.");
+            }
+        }
+        if (enforceProgramSite && programSiteId != null && IsPropertiesOn.isMultisitesEnable()) {
+            Set<Integer> providerSites = getProviderSiteIds(cleaned);
+            if (!providerSites.contains(programSiteId)) {
+                throw new IllegalArgumentException("Selected provider is not assigned to the program's site.");
+            }
+        }
+    }
+
+    /**
+     * Returns {@code true} when a default-lead provider is active and, for a site-scoped program,
+     * assigned to that program's site. Used when falling back to a program's default lead so an
+     * "All Clinics" default lead is preserved across sites while stale/inactive leads degrade to
+     * unassigned.
+     */
+    public boolean isDefaultLeadEligibleForProgram(String providerNo, Integer programSiteId) {
+        if (StringUtils.isBlank(providerNo)) {
+            return false;
+        }
+        String cleaned = providerNo.trim();
+        if (providerDao != null) {
+            Provider provider = providerDao.getProvider(cleaned);
+            if (provider == null || !"1".equals(provider.getStatus())) {
+                return false;
+            }
+        }
+        if (programSiteId != null && IsPropertiesOn.isMultisitesEnable()) {
+            return getProviderSiteIds(cleaned).contains(programSiteId);
+        }
+        return true;
+    }
+
     public void verifyAdminSiteScope(LoggedInInfo loggedInInfo, Integer programSiteId) {
         if (!isSiteRestricted(loggedInInfo)) {
             return;
@@ -165,6 +273,10 @@ public class ProgramAccessService {
         if (program == null) {
             return false;
         }
+        return isProgramWithinClinicalSiteScope(loggedInInfo, program.getSiteId());
+    }
+
+    public boolean isProgramWithinClinicalSiteScope(LoggedInInfo loggedInInfo, Integer programSiteId) {
         if (!isSiteRestricted(loggedInInfo)) {
             return true;
         }
@@ -172,15 +284,26 @@ public class ProgramAccessService {
         if (allowedSites.isEmpty()) {
             return false;
         }
-        return program.getSiteId() == null || allowedSites.contains(program.getSiteId());
+        return programSiteId == null || allowedSites.contains(programSiteId);
     }
 
     public boolean canAccessProgramQueue(LoggedInInfo loggedInInfo, ClinicalProgram program) {
-        if (!isProgramWithinClinicalSiteScope(loggedInInfo, program)) {
+        if (program == null) {
             return false;
         }
-        if (program.isConfidential()) {
-            return staffDao.isActiveStaff(program.getId(), loggedInInfo.getLoggedInProviderNo());
+        return canAccessProgramQueue(loggedInInfo, program.getId(), program.getSiteId(), program.isConfidential());
+    }
+
+    public boolean canAccessProgramQueue(
+            LoggedInInfo loggedInInfo,
+            Integer programId,
+            Integer programSiteId,
+            boolean confidential) {
+        if (!isProgramWithinClinicalSiteScope(loggedInInfo, programSiteId)) {
+            return false;
+        }
+        if (confidential) {
+            return loggedInInfo != null && staffDao.isActiveStaff(programId, loggedInInfo.getLoggedInProviderNo());
         }
         return true;
     }
@@ -188,6 +311,13 @@ public class ProgramAccessService {
     public PatientAccessContext createPatientAccessContext(
             LoggedInInfo loggedInInfo,
             Collection<Integer> demographicNos) {
+        return createPatientAccessContext(loggedInInfo, demographicNos, "r");
+    }
+
+    public PatientAccessContext createPatientAccessContext(
+            LoggedInInfo loggedInInfo,
+            Collection<Integer> demographicNos,
+            String requiredProgramRight) {
         boolean siteRestricted = isSiteRestricted(loggedInInfo);
         Set<Integer> allowedSites = siteRestricted
                 ? getProviderSiteIds(loggedInInfo.getLoggedInProviderNo())
@@ -195,22 +325,24 @@ public class ProgramAccessService {
         Set<String> coProviders = siteRestricted && !allowedSites.isEmpty()
                 ? getSiteCoProviderNos(loggedInInfo.getLoggedInProviderNo())
                 : Collections.emptySet();
+        String effectiveRight = StringUtils.isBlank(requiredProgramRight) ? "r" : requiredProgramRight;
 
         SecurityInfoManager.PrivilegeSnapshot snapshot = null;
         if (loggedInInfo != null && demographicNos != null && !demographicNos.isEmpty()) {
-            List<String> objects = new ArrayList<>(demographicNos.size() * 2);
+            List<String> objects = new ArrayList<>(demographicNos.size() * 3 + 2);
+            objects.add("_demographic");
+            objects.add("_program");
             for (Integer demoNo : demographicNos) {
                 if (demoNo != null && demoNo > 0) {
                     objects.add("_eChart$" + demoNo);
                     objects.add("_demographic$" + demoNo);
+                    objects.add("_program$" + demoNo);
                 }
             }
-            if (!objects.isEmpty()) {
-                snapshot = securityInfoManager.readOnlySnapshot(loggedInInfo, objects);
-            }
+            snapshot = securityInfoManager.readOnlySnapshot(loggedInInfo, objects);
         }
         return new PatientAccessContext(
-                loggedInInfo, securityInfoManager, snapshot, siteRestricted, allowedSites, coProviders);
+                loggedInInfo, securityInfoManager, snapshot, siteRestricted, allowedSites, coProviders, effectiveRight);
     }
 
     public boolean canAccessPatient(
@@ -218,10 +350,23 @@ public class ProgramAccessService {
             Integer demographicNo,
             Demographic demographic,
             Set<String> siteCoProviders) {
+        return canAccessPatient(loggedInInfo, demographicNo, demographic, siteCoProviders, "r");
+    }
+
+    public boolean canAccessPatient(
+            LoggedInInfo loggedInInfo,
+            Integer demographicNo,
+            Demographic demographic,
+            Set<String> siteCoProviders,
+            String requiredProgramRight) {
         if (loggedInInfo == null || demographicNo == null || demographicNo <= 0) {
             return false;
         }
-        if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
+        String demoKey = String.valueOf(demographicNo);
+        String effectiveRight = StringUtils.isBlank(requiredProgramRight) ? "r" : requiredProgramRight;
+        if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_program", effectiveRight, demoKey)
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", demoKey)) {
             return false;
         }
         if (isSiteRestricted(loggedInInfo)) {
@@ -253,6 +398,7 @@ public class ProgramAccessService {
         private final boolean siteRestricted;
         private final Set<Integer> allowedSites;
         private final Set<String> siteCoProviders;
+        private final String requiredProgramRight;
 
         PatientAccessContext(
                 LoggedInInfo loggedInInfo,
@@ -260,22 +406,32 @@ public class ProgramAccessService {
                 SecurityInfoManager.PrivilegeSnapshot snapshot,
                 boolean siteRestricted,
                 Set<Integer> allowedSites,
-                Set<String> siteCoProviders) {
+                Set<String> siteCoProviders,
+                String requiredProgramRight) {
             this.loggedInInfo = loggedInInfo;
             this.securityInfoManager = securityInfoManager;
             this.snapshot = snapshot;
             this.siteRestricted = siteRestricted;
             this.allowedSites = allowedSites;
             this.siteCoProviders = siteCoProviders;
+            this.requiredProgramRight = requiredProgramRight;
         }
 
         public boolean canAccess(Integer demographicNo, Demographic demographic) {
             if (loggedInInfo == null || demographicNo == null || demographicNo <= 0) {
                 return false;
             }
-            boolean allowed = snapshot != null
-                    ? snapshot.isAllowedAccessToPatientRecord(demographicNo)
-                    : securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo);
+            String demoKey = String.valueOf(demographicNo);
+            boolean allowed;
+            if (snapshot != null) {
+                allowed = snapshot.isAllowedAccessToPatientRecord(demographicNo)
+                        && snapshot.hasPrivilege("_program", requiredProgramRight, demoKey)
+                        && snapshot.hasPrivilege("_demographic", "r", demoKey);
+            } else {
+                allowed = securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)
+                        && securityInfoManager.hasPrivilege(loggedInInfo, "_program", requiredProgramRight, demoKey)
+                        && securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", demoKey);
+            }
             if (!allowed) {
                 return false;
             }

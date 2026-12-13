@@ -68,7 +68,7 @@ public class CdsExportViewModelAssembler {
                 exports.dispatcherRunning(),
                 "web-" + viewer.getLoggedInSecurity().getId(),
                 viewer.getLoggedInProviderNo(),
-                String.valueOf(io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId()),
+                "",
                 profiles,
                 categories);
     }

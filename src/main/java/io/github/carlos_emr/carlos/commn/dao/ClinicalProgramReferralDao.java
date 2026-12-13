@@ -35,6 +35,18 @@ import java.util.Map;
  */
 public interface ClinicalProgramReferralDao extends AbstractDao<ClinicalProgramReferral> {
 
+    /**
+     * Scalar projection for pre-lock referral authorization checks without hydrating either
+     * {@link ClinicalProgramReferral} or {@link io.github.carlos_emr.carlos.commn.model.ClinicalProgram}
+     * into the Hibernate L1 cache.
+     */
+    record ReferralAuthProjection(Integer programId, Integer demographicNo, Integer siteId, boolean confidential) {
+    }
+
+    ReferralAuthProjection findAuthProjection(Integer referralId);
+
+    int linkTicklerIfUnset(Integer referralId, Integer ticklerId);
+
     ClinicalProgramReferral findForUpdate(Integer id);
 
     ClinicalProgramReferral findActiveByProgramAndDemographic(Integer programId, Integer demographicNo);

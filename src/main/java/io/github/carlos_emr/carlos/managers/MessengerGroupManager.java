@@ -223,10 +223,10 @@ public class MessengerGroupManager {
     }
 
     private MsgProviderData getMemberData(LoggedInInfo loggedInInfo, int facilityId, String providerNo) {
-        if (facilityId >= 0) {
+        if (facilityId == 0 || io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.isKnownLocalFacilityId(facilityId)) {
             return getLocalMember(loggedInInfo, providerNo);
         }
-        logger.warn("Ignoring invalid facility ID {} for provider {}", facilityId, providerNo);
+        logger.warn("Ignoring non-local or invalid facility ID {} for provider {}", facilityId, providerNo);
         return null;
     }
 

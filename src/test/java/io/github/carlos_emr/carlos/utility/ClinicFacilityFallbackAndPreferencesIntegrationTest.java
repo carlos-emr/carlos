@@ -21,7 +21,11 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramReferralDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
+import io.github.carlos_emr.carlos.commn.model.ClinicalProgramReferral;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -40,15 +44,16 @@ import java.util.Date;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Integration tests for {@link ClinicFacilityFallback} and the migrated
- * {@link SystemPreferences.CLINIC_SETTINGS_KEYS} clinic-wide settings.
+ * Integration tests for {@link ClinicFacilityFallback}, migrated
+ * {@link SystemPreferences.CLINIC_SETTINGS_KEYS}, {@code V1.0.59.79} idempotency,
+ * and {@link ClinicalProgramReferralDao} projection/locking queries.
  *
  * @since 2026-12-13
  */
 @Tag("integration")
 @Tag("dao")
 @Transactional
-@DisplayName("ClinicFacilityFallback and migrated clinic SystemPreferences")
+@DisplayName("ClinicFacilityFallback, migrated clinic SystemPreferences, and ClinicalProgram DAOs")
 class ClinicFacilityFallbackAndPreferencesIntegrationTest extends CarlosTestBase {
 
     @PersistenceContext(unitName = "entityManagerFactory")
@@ -60,12 +65,23 @@ class ClinicFacilityFallbackAndPreferencesIntegrationTest extends CarlosTestBase
     @Autowired
     private SystemPreferencesDao systemPreferencesDao;
 
+    @Autowired
+    private ClinicalProgramDao clinicalProgramDao;
+
+    @Autowired
+    private ClinicalProgramReferralDao clinicalProgramReferralDao;
+
     @Test
-    @DisplayName("should return existing active Facility MIN(id) and seed default row when table is empty")
+    @DisplayName("should return existing active Facility MIN(id), verify known local IDs, and seed default row when empty")
     void shouldResolveOrSeedDefaultFacilityId_fromDatabase() {
+        ClinicFacilityFallback.resetForTesting();
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         Integer existingId = ClinicFacilityFallback.ensureAndQuery(jdbc);
         assertThat(existingId).isNotNull().isPositive();
+        assertThat(ClinicFacilityFallback.isKnownLocalFacilityId(existingId)).isTrue();
+        assertThat(ClinicFacilityFallback.isKnownLocalFacilityId(999999)).isFalse();
+        assertThat(ClinicFacilityFallback.isKnownLocalFacilityId(0)).isFalse();
+        assertThat(ClinicFacilityFallback.isKnownLocalFacilityId(-1)).isFalse();
 
         // Clear Facility rows inside the rolled-back test transaction to verify auto-seed path.
         jdbc.update("DELETE FROM Facility");
@@ -74,6 +90,76 @@ class ClinicFacilityFallbackAndPreferencesIntegrationTest extends CarlosTestBase
 
         Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM Facility", Integer.class);
         assertThat(count).isEqualTo(1);
+        ClinicFacilityFallback.resetForTesting();
+    }
+
+    @Test
+    @DisplayName("should not duplicate or overwrite pre-existing SystemPreferences rows when V1.0.59.79 HAVING COUNT(*) > 0 runs")
+    void shouldPreservePreExistingPreference_whenV105979InsertRunsAgain() {
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        jdbc.update("DELETE FROM SystemPreferences WHERE name = 'enable_digital_signatures'");
+        savePref(CLINIC_SETTINGS_KEYS.enable_digital_signatures, "false");
+        entityManager.flush();
+
+        jdbc.update("INSERT INTO SystemPreferences (name, value, updateDate) "
+                + "SELECT 'enable_digital_signatures', "
+                + "CASE WHEN COALESCE(MAX(COALESCE(f.enableDigitalSignatures, 0)), 1) <> 0 THEN 'true' ELSE 'false' END, "
+                + "CURRENT_TIMESTAMP "
+                + "FROM Facility f "
+                + "WHERE (f.disabled = 0 OR NOT EXISTS (SELECT 1 FROM Facility active_f WHERE active_f.disabled = 0)) "
+                + "AND NOT EXISTS (SELECT 1 FROM SystemPreferences WHERE name = 'enable_digital_signatures') "
+                + "HAVING COUNT(*) > 0");
+
+        Integer rowCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM SystemPreferences WHERE name = 'enable_digital_signatures'",
+                Integer.class);
+        assertThat(rowCount).isEqualTo(1);
+        assertThat(systemPreferencesDao.isReadBooleanPreference(CLINIC_SETTINGS_KEYS.enable_digital_signatures)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should resolve scalar ReferralAuthProjection, lock rows, and conditionally link Tickler ID")
+    void shouldQueryAuthProjectionAndLinkTickler_forClinicalProgramReferralDao() {
+        Date now = new Date();
+        ClinicalProgram program = new ClinicalProgram();
+        program.setName("FAKE DAO Test Program");
+        program.setWaitlistEnabled(true);
+        program.setConfidential(true);
+        program.setActive(true);
+        program.setCreatedAt(now);
+        program.setUpdatedAt(now);
+        clinicalProgramDao.persist(program);
+
+        ClinicalProgramReferral referral = new ClinicalProgramReferral();
+        referral.setProgramId(program.getId());
+        referral.setDemographicNo(101);
+        referral.setReferringProviderNo("999998");
+        referral.setStatus(ClinicalProgramReferral.STATUS_WAITLISTED);
+        referral.setPriority(ClinicalProgramReferral.PRIORITY_ROUTINE);
+        referral.setActiveKey(ClinicalProgramReferral.ACTIVE_KEY_ACTIVE);
+        referral.setReferredAt(now);
+        referral.setHoldTotalSeconds(0L);
+        referral.setCreatedAt(now);
+        referral.setUpdatedAt(now);
+        clinicalProgramReferralDao.persist(referral);
+        entityManager.flush();
+        entityManager.clear();
+
+        ClinicalProgramReferralDao.ReferralAuthProjection projection =
+                clinicalProgramReferralDao.findAuthProjection(referral.getId());
+        assertThat(projection).isNotNull();
+        assertThat(projection.programId()).isEqualTo(program.getId());
+        assertThat(projection.demographicNo()).isEqualTo(101);
+        assertThat(projection.confidential()).isTrue();
+        // Neither entity should have entered the L1 cache from the scalar projection.
+        assertThat(entityManager.contains(program)).isFalse();
+        assertThat(entityManager.contains(referral)).isFalse();
+
+        assertThat(clinicalProgramDao.findForUpdate(program.getId())).isNotNull();
+        assertThat(clinicalProgramReferralDao.findForUpdate(referral.getId())).isNotNull();
+
+        assertThat(clinicalProgramReferralDao.linkTicklerIfUnset(referral.getId(), 555)).isEqualTo(1);
+        assertThat(clinicalProgramReferralDao.linkTicklerIfUnset(referral.getId(), 666)).isEqualTo(0);
     }
 
     @Test

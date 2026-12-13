@@ -26,6 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Isolated;
 
 import java.lang.reflect.Constructor;
 import java.nio.file.Files;
@@ -34,13 +35,14 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Verifies that retired legacy CAISI / Toronto RFQ / program-location settings are warned
- * about and forcibly stripped when loaded into {@link CarlosProperties}.
+ * Verifies that retired legacy CAISI / Toronto RFQ / program-location / facility-filtering
+ * settings are warned about and forcibly stripped when loaded into {@link CarlosProperties}.
  *
  * @since 2026-12-13
  */
 @Tag("unit")
 @Tag("fast")
+@Isolated
 @DisplayName("CarlosProperties retired legacy keys")
 class CarlosPropertiesRetiredLegacyKeysUnitTest {
 
@@ -48,13 +50,14 @@ class CarlosPropertiesRetiredLegacyKeysUnitTest {
     Path tempDir;
 
     @Test
-    @DisplayName("should warn and strip retired caisi, TORONTO_RFQ, useProgramLocation, and ModuleNames=Caisi")
+    @DisplayName("should warn and strip retired caisi, TORONTO_RFQ, useProgramLocation, FILTER_ON_FACILITY, and ModuleNames=Caisi")
     void shouldWarnAndStripRetiredSettings_whenLegacyKeysEnabled() throws Exception {
         Path propsFile = tempDir.resolve("carlos-legacy.properties");
         Files.writeString(propsFile,
                 "caisi=on\n"
                         + "TORONTO_RFQ=yes\n"
                         + "useProgramLocation=true\n"
+                        + "FILTER_ON_FACILITY=true\n"
                         + "ModuleNames=Tickler,Caisi,Inbox\n");
 
         CarlosProperties configuration = freshProperties();
@@ -64,16 +67,19 @@ class CarlosPropertiesRetiredLegacyKeysUnitTest {
             assertThat(configuration.getProperty("caisi")).isEqualTo("off");
             assertThat(configuration.getProperty("TORONTO_RFQ")).isEqualTo("no");
             assertThat(configuration.getProperty("useProgramLocation")).isEqualTo("false");
+            assertThat(configuration.getProperty("FILTER_ON_FACILITY")).isEqualTo("false");
             assertThat(configuration.getProperty("ModuleNames")).isEqualTo("Tickler,Inbox");
             assertThat(configuration.isPropertyActive("caisi")).isFalse();
             assertThat(configuration.isPropertyActive("TORONTO_RFQ")).isFalse();
             assertThat(configuration.isPropertyActive("useProgramLocation")).isFalse();
+            assertThat(configuration.isFacilityFilteringEnabled()).isFalse();
 
             String joinedWarnings = String.join("\n", capture.messages());
             assertThat(joinedWarnings)
                     .contains("Legacy 'caisi' setting is retired")
                     .contains("Legacy 'TORONTO_RFQ' setting is retired")
                     .contains("Legacy 'useProgramLocation' setting is retired")
+                    .contains("Legacy 'FILTER_ON_FACILITY' setting is retired")
                     .contains("Legacy 'Caisi' entry in 'ModuleNames' is retired");
         }
     }

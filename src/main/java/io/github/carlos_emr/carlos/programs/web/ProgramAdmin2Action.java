@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgramStaff;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.programs.dto.ClinicalProgramFormDto;
 import io.github.carlos_emr.carlos.programs.service.ClinicalProgramManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -56,6 +57,8 @@ public class ProgramAdmin2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
 
+    private final SecurityInfoManager securityInfoManager =
+            SpringUtils.getBean(SecurityInfoManager.class);
     private final ClinicalProgramManager clinicalProgramManager =
             SpringUtils.getBean(ClinicalProgramManager.class);
     private final ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
@@ -77,34 +80,34 @@ public class ProgramAdmin2Action extends ActionSupport {
         String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
         switch (action) {
             case "edit":
-                clinicalProgramManager.requireAdminPrivilege(loggedInInfo, "w");
+                requireAdminPrivilege(loggedInInfo, "w");
                 return edit(loggedInInfo, request);
             case "save":
-                clinicalProgramManager.requireAdminPrivilege(loggedInInfo, "w");
+                requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
                 return save(loggedInInfo, request);
             case "activate":
-                clinicalProgramManager.requireAdminPrivilege(loggedInInfo, "w");
+                requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
                 return toggleActive(loggedInInfo, request, true);
             case "deactivate":
-                clinicalProgramManager.requireAdminPrivilege(loggedInInfo, "w");
+                requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
                 return toggleActive(loggedInInfo, request, false);
             case "addstaff":
-                clinicalProgramManager.requireAdminPrivilege(loggedInInfo, "w");
+                requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
                 return addStaff(loggedInInfo, request);
             case "removestaff":
-                clinicalProgramManager.requireAdminPrivilege(loggedInInfo, "w");
+                requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
@@ -112,8 +115,16 @@ public class ProgramAdmin2Action extends ActionSupport {
             case "":
             case "list":
             default:
-                clinicalProgramManager.requireAdminPrivilege(loggedInInfo, "r");
+                requireAdminPrivilege(loggedInInfo, "r");
                 return list(loggedInInfo, request);
+        }
+    }
+
+    private void requireAdminPrivilege(LoggedInInfo loggedInInfo, String right) {
+        if (loggedInInfo == null
+                || (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", right, null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.programs", right, null))) {
+            throw new SecurityException("missing required sec object (_admin or _admin.programs)");
         }
     }
 
@@ -123,14 +134,14 @@ public class ProgramAdmin2Action extends ActionSupport {
         for (ClinicalProgram p : programs) {
             ids.add(p.getId());
         }
-        Map<Integer, Long> rawCounts = clinicalProgramManager.getEnrolledCounts(ids);
+        Map<Integer, Long> rawCounts = clinicalProgramManager.getEnrolledCounts(loggedInInfo, ids);
         java.util.Set<Integer> staffProgramIds = clinicalProgramManager.getActiveStaffProgramIds(loggedInInfo);
         Map<Integer, String> enrolledDisplay = new HashMap<>();
         for (ClinicalProgram p : programs) {
-            long count = rawCounts.getOrDefault(p.getId(), 0L);
-            if (p.isConfidential() && !staffProgramIds.contains(p.getId()) && count < 5L) {
-                enrolledDisplay.put(p.getId(), "<5");
+            if (p.isConfidential() && !staffProgramIds.contains(p.getId())) {
+                enrolledDisplay.put(p.getId(), "Restricted");
             } else {
+                long count = rawCounts.getOrDefault(p.getId(), 0L);
                 enrolledDisplay.put(p.getId(), Long.toString(count));
             }
         }
@@ -168,7 +179,7 @@ public class ProgramAdmin2Action extends ActionSupport {
             programForm.setActive(true);
             programForm.setWaitlistEnabled(true);
         }
-        populateEditViewAttributes(loggedInInfo, request, programForm.getId());
+        populateEditViewAttributes(loggedInInfo, request, programForm.getId(), true);
         return "edit";
     }
 
@@ -177,11 +188,11 @@ public class ProgramAdmin2Action extends ActionSupport {
             ClinicalProgram saved = clinicalProgramManager.saveProgram(loggedInInfo, programForm);
             populateFormFromEntity(saved);
             addActionMessage("Clinical program saved.");
-            populateEditViewAttributes(loggedInInfo, request, saved.getId());
+            populateEditViewAttributes(loggedInInfo, request, saved.getId(), true);
             return "edit";
         } catch (IllegalArgumentException | IllegalStateException ex) {
             addActionError(ex.getMessage());
-            populateEditViewAttributes(loggedInInfo, request, programForm != null ? programForm.getId() : null);
+            populateEditViewAttributes(loggedInInfo, request, programForm != null ? programForm.getId() : null, false);
             return "edit";
         }
     }
@@ -208,7 +219,7 @@ public class ProgramAdmin2Action extends ActionSupport {
             return list(loggedInInfo, request);
         }
         populateFormFromEntity(program);
-        populateEditViewAttributes(loggedInInfo, request, program.getId());
+        populateEditViewAttributes(loggedInInfo, request, program.getId(), true);
         return "edit";
     }
 
@@ -224,7 +235,7 @@ public class ProgramAdmin2Action extends ActionSupport {
             return list(loggedInInfo, request);
         }
         populateFormFromEntity(program);
-        populateEditViewAttributes(loggedInInfo, request, program.getId());
+        populateEditViewAttributes(loggedInInfo, request, program.getId(), true);
         return "edit";
     }
 
@@ -241,15 +252,20 @@ public class ProgramAdmin2Action extends ActionSupport {
         programForm.setDefaultLeadProviderNo(entity.getDefaultLeadProviderNo());
     }
 
-    private void populateEditViewAttributes(LoggedInInfo loggedInInfo, HttpServletRequest request, Integer programId) {
+    private void populateEditViewAttributes(
+            LoggedInInfo loggedInInfo,
+            HttpServletRequest request,
+            Integer programId,
+            boolean allowInactiveSiteLookup) {
         boolean multisite = IsPropertiesOn.isMultisitesEnable();
+        boolean siteRestricted = clinicalProgramManager.isSiteRestricted(loggedInInfo);
         request.setAttribute("multisiteEnabled", multisite);
-        request.setAttribute("siteRestricted", clinicalProgramManager.isSiteRestricted(loggedInInfo));
+        request.setAttribute("siteRestricted", siteRestricted);
         if (multisite) {
             List<Site> availableSites = clinicalProgramManager.getSelectableSites(loggedInInfo);
             request.setAttribute("availableSites", availableSites);
             Integer selectedSiteId = programForm != null ? programForm.getSiteId() : null;
-            if (selectedSiteId != null) {
+            if (selectedSiteId != null && (allowInactiveSiteLookup || !siteRestricted)) {
                 boolean present = false;
                 if (availableSites != null) {
                     for (Site s : availableSites) {
@@ -267,7 +283,7 @@ public class ProgramAdmin2Action extends ActionSupport {
                 }
             }
         }
-        List<Provider> activeProviders = providerDao.getActiveProviders();
+        List<Provider> activeProviders = clinicalProgramManager.getSelectableProviders(loggedInInfo);
         request.setAttribute("activeProviders", activeProviders);
 
         if (programId != null && programId > 0) {

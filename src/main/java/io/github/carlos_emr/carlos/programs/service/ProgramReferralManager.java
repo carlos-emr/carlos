@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.programs.service;
 
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgramReferral;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.programs.dto.PatientProgramSummary;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReferralFormDto;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReportRowDto;
@@ -50,6 +51,8 @@ public interface ProgramReferralManager {
     List<ClinicalProgram> getAccessibleProgramsForClinicalView(LoggedInInfo loggedInInfo);
 
     List<ClinicalProgram> getAccessibleProgramsForReport(LoggedInInfo loggedInInfo);
+
+    List<Provider> getSelectableProviders(LoggedInInfo loggedInInfo);
 
     String getPatientDisplayName(LoggedInInfo loggedInInfo, Integer demographicNo);
 

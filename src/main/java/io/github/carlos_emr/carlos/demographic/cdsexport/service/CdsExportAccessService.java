@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportActorDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportJobDocumentDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportJobOwnerDto;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.ClinicFacilityFallback;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Date;
 import java.util.Objects;
@@ -1160,7 +1159,7 @@ public class CdsExportAccessService {
         return read(
                 () -> {
                     Security account = sessionAccount(supplied);
-                    Integer facility = ClinicFacilityFallback.getDefaultFacilityId();
+                    Integer facility = null;
                     LoggedInInfo current =
                             providerContext(account.getProviderNo(), facility, account);
                     requireAdministration(current);

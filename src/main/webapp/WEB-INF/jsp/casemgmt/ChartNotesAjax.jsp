@@ -119,9 +119,14 @@
     String ctx = request.getContextPath();
 
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    SystemPreferencesDao chartNotesPrefsDao = SpringUtils.getBean(SystemPreferencesDao.class);
-    boolean chartNotesEncounterTimeEnabled = chartNotesPrefsDao != null && chartNotesPrefsDao.isReadBooleanPreference(
-            SystemPreferences.CLINIC_SETTINGS_KEYS.enable_encounter_time);
+    boolean chartNotesEncounterTimeEnabled = false;
+    try {
+        SystemPreferencesDao chartNotesPrefsDao = SpringUtils.getBean(SystemPreferencesDao.class);
+        chartNotesEncounterTimeEnabled = chartNotesPrefsDao != null && chartNotesPrefsDao.isReadBooleanPreference(
+                SystemPreferences.CLINIC_SETTINGS_KEYS.enable_encounter_time);
+    } catch (RuntimeException ignored) {
+        chartNotesEncounterTimeEnabled = false;
+    }
     EmailManager emailManager = SpringUtils.getBean(EmailManager.class);
 EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManager.class);
 

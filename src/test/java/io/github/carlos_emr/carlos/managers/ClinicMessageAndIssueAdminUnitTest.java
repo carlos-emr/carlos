@@ -470,6 +470,175 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 assertThat(captor.getValue().getCode()).isEqualTo("CUSTOM_01");
             }
         }
+        @Test
+        @DisplayName("should preserve non-allowlisted Issue fields (type, priority, sortOrderId) on edit save")
+        void shouldPreserveNonAllowlistedIssueFields_whenUpdatingExistingIssue() {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.issueEditor", "w", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.issueEditor", "r", null)).thenReturn(true);
+            when(issueAdminManager.getIssueAdmins()).thenReturn(Collections.emptyList());
+
+            Issue existing = new Issue();
+            existing.setId(88L);
+            existing.setCode("CUSTOM_88");
+            existing.setDescription("Old Description");
+            existing.setRole("doctor");
+            existing.setType(Issue.CUSTOM_ISSUE);
+            existing.setPriority("HIGH");
+            existing.setSortOrderId(42);
+            when(issueAdminManager.getIssueAdmin("88")).thenReturn(existing);
+
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/issueAdmin");
+            request.setParameter("method", "save");
+            attachLoggedInInfo(request, loggedInInfo);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+                sac.when(ServletActionContext::getRequest).thenReturn(request);
+                sac.when(ServletActionContext::getResponse).thenReturn(response);
+
+                IssueAdmin2Action action = new IssueAdmin2Action() {
+                    @Override
+                    public String getText(String aTextName) {
+                        return aTextName;
+                    }
+                };
+                action.getIssueAdmin().setId(88L);
+                action.getIssueAdmin().setCode("CUSTOM_88");
+                action.getIssueAdmin().setDescription("Updated Description");
+                action.getIssueAdmin().setRole("doctor");
+
+                assertThat(action.execute()).isEqualTo("list");
+                ArgumentCaptor<Issue> captor = ArgumentCaptor.forClass(Issue.class);
+                verify(issueAdminManager).saveIssueAdmin(captor.capture());
+                assertThat(captor.getValue().getType()).isEqualTo(Issue.CUSTOM_ISSUE);
+                assertThat(captor.getValue().getPriority()).isEqualTo("HIGH");
+                assertThat(captor.getValue().getSortOrderId()).isEqualTo(42);
+                assertThat(captor.getValue().getDescription()).isEqualTo("Updated Description");
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("Admin DTO binding (#6649) and Messenger local facility guard")
+    class AdminDtoBindingAndMessengerTests {
+
+        @Test
+        @DisplayName("should enforce POST 405, clinic.id 409 conflict, and allowlisted updates on ClinicManage2Action")
+        void shouldEnforceClinicManage2ActionMethodConflictAndAllowlist() throws Exception {
+            var clinicDao = mock(io.github.carlos_emr.carlos.commn.dao.ClinicDAO.class);
+            var sysPrefsDao = mock(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+            registerMock(io.github.carlos_emr.carlos.commn.dao.ClinicDAO.class, clinicDao);
+            registerMock(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class, sysPrefsDao);
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+
+            // GET update -> 405 with Allow: POST
+            MockHttpServletRequest getReq = new MockHttpServletRequest("GET", "/admin/ManageClinic");
+            getReq.setParameter("method", "update");
+            attachLoggedInInfo(getReq, loggedInInfo);
+            MockHttpServletResponse getResp = new MockHttpServletResponse();
+            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+                sac.when(ServletActionContext::getRequest).thenReturn(getReq);
+                sac.when(ServletActionContext::getResponse).thenReturn(getResp);
+                var action = new io.github.carlos_emr.carlos.commn.web.ClinicManage2Action();
+                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(getResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+                assertThat(getResp.getHeader("Allow")).isEqualTo("POST");
+            }
+
+            // POST update with mismatched clinic.id -> 409 Conflict
+            var existing = new io.github.carlos_emr.carlos.commn.model.Clinic();
+            existing.setId(5);
+            existing.setClinicName("Existing Clinic");
+            when(clinicDao.getClinic()).thenReturn(existing);
+
+            MockHttpServletRequest conflictReq = new MockHttpServletRequest("POST", "/admin/ManageClinic");
+            conflictReq.setParameter("method", "update");
+            conflictReq.setParameter("clinic.id", "999");
+            attachLoggedInInfo(conflictReq, loggedInInfo);
+            MockHttpServletResponse conflictResp = new MockHttpServletResponse();
+            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+                sac.when(ServletActionContext::getRequest).thenReturn(conflictReq);
+                sac.when(ServletActionContext::getResponse).thenReturn(conflictResp);
+                var action = new io.github.carlos_emr.carlos.commn.web.ClinicManage2Action();
+                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(conflictResp.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+                verify(clinicDao, never()).save(any());
+            }
+
+            // POST update with matching clinic.id updates allowlisted fields including status 'I'
+            MockHttpServletRequest okReq = new MockHttpServletRequest("POST", "/admin/ManageClinic");
+            okReq.setParameter("method", "update");
+            okReq.setParameter("clinic.id", "5");
+            attachLoggedInInfo(okReq, loggedInInfo);
+            MockHttpServletResponse okResp = new MockHttpServletResponse();
+            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+                sac.when(ServletActionContext::getRequest).thenReturn(okReq);
+                sac.when(ServletActionContext::getResponse).thenReturn(okResp);
+                var action = new io.github.carlos_emr.carlos.commn.web.ClinicManage2Action();
+                action.getClinic().setClinicName("Updated Clinic");
+                action.getClinic().setStatus("I");
+                assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+                verify(clinicDao).save(existing);
+                assertThat(existing.getClinicName()).isEqualTo("Updated Clinic");
+                assertThat(existing.getStatus()).isEqualTo("I");
+            }
+        }
+
+        @Test
+        @DisplayName("should expose flat *FormDto types across all five admin and clinical-program Struts actions")
+        void shouldExposeFlatFormDtos_acrossAdminAndProgramActions() throws NoSuchMethodException {
+            assertThat(io.github.carlos_emr.carlos.commn.web.ClinicManage2Action.class
+                    .getMethod("getClinic").getReturnType())
+                    .isEqualTo(io.github.carlos_emr.carlos.commn.dto.ClinicFormDto.class);
+            assertThat(IssueAdmin2Action.class
+                    .getMethod("getIssueAdmin").getReturnType())
+                    .isEqualTo(io.github.carlos_emr.carlos.commn.dto.IssueAdminFormDto.class);
+            assertThat(ClinicMessage2Action.class
+                    .getMethod("getClinicMessage").getReturnType())
+                    .isEqualTo(io.github.carlos_emr.carlos.commn.dto.ClinicMessageFormDto.class);
+            assertThat(io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action.class
+                    .getMethod("getProgramForm").getReturnType())
+                    .isEqualTo(io.github.carlos_emr.carlos.programs.dto.ClinicalProgramFormDto.class);
+            assertThat(io.github.carlos_emr.carlos.programs.web.ProgramReferral2Action.class
+                    .getMethod("getReferralForm").getReturnType())
+                    .isEqualTo(io.github.carlos_emr.carlos.programs.dto.ProgramReferralFormDto.class);
+        }
+
+        @Test
+        @DisplayName("should return local member data only for facilityId 0 or known local facility and null for remote IDs")
+        void shouldResolveOnlyLocalFacilityMembers_inMessengerGroupManager() {
+            var providerManager = mock(ProviderManager2.class);
+            var oscarCommLocationsDao = mock(io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao.class);
+            var manager = new MessengerGroupManager();
+            org.springframework.test.util.ReflectionTestUtils.setField(manager, "securityInfoManager", securityInfoManager);
+            org.springframework.test.util.ReflectionTestUtils.setField(manager, "providerManager", providerManager);
+            org.springframework.test.util.ReflectionTestUtils.setField(manager, "oscarCommLocationsDao", oscarCommLocationsDao);
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.READ, null)).thenReturn(true);
+            when(oscarCommLocationsDao.findByCurrent1(1)).thenReturn(List.of());
+
+            Provider localProvider = new Provider();
+            localProvider.setProviderNo("999998");
+            localProvider.setFirstName("FAKE");
+            localProvider.setLastName("Doctor");
+            localProvider.setStatus("1");
+            when(providerManager.getProviderIfActive(loggedInInfo, "999998")).thenReturn(localProvider);
+
+            io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.resetForTesting();
+            var localIdZero = new io.github.carlos_emr.carlos.messenger.data.ContactIdentifier();
+            localIdZero.setContactId("999998");
+            localIdZero.setFacilityId(0);
+            assertThat(manager.getMemberData(loggedInInfo, localIdZero)).isNotNull();
+
+            var localIdOne = new io.github.carlos_emr.carlos.messenger.data.ContactIdentifier();
+            localIdOne.setContactId("999998");
+            localIdOne.setFacilityId(1);
+            assertThat(manager.getMemberData(loggedInInfo, localIdOne)).isNotNull();
+
+            var remoteId = new io.github.carlos_emr.carlos.messenger.data.ContactIdentifier();
+            remoteId.setContactId("999998");
+            remoteId.setFacilityId(99999);
+            assertThat(manager.getMemberData(loggedInInfo, remoteId)).isNull();
+        }
     }
 
     private static void attachLoggedInInfo(MockHttpServletRequest request, LoggedInInfo info) {

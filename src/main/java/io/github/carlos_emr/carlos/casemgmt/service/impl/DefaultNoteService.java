@@ -433,9 +433,17 @@ public class DefaultNoteService implements NoteService {
     }
 
     private List<GroupNoteLink> getGroupNoteIds(LoggedInInfo loggedInInfo, int demographicNo) {
-        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
-                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-        if (loggedInInfo == null || prefs == null || !prefs.isReadBooleanPreference(
+        if (loggedInInfo == null) {
+            return new ArrayList<GroupNoteLink>();
+        }
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs = null;
+        try {
+            prefs = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        } catch (RuntimeException ignored) {
+            return new ArrayList<GroupNoteLink>();
+        }
+        if (prefs == null || !prefs.isReadBooleanPreference(
                 io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)) {
             return new ArrayList<GroupNoteLink>();
         }

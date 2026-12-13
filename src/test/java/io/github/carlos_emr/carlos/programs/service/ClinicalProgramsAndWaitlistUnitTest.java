@@ -122,10 +122,12 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
 
         accessService = new ProgramAccessService(
                 securityInfoManager, providerSiteDao, providerDataDao, siteDao, staffDao);
+        accessService.setProviderDao(providerDao);
         referralManager = new ProgramReferralManagerImpl(
                 programDao, staffDao, referralDao, demographicDao, demographicMergedDao,
                 providerDao, securityInfoManager, ticklerManager, accessService);
 
+        registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(ProgramReferralManager.class, referralManager);
         registerMock(ClinicalProgramManager.class, clinicalProgramManager);
         registerMock(ProviderDao.class, providerDao);
@@ -133,11 +135,15 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
 
         Provider provider = new Provider();
         provider.setProviderNo("999998");
+        provider.setStatus("1");
         loggedInInfo = new LoggedInInfo();
         loggedInInfo.setLoggedInProvider(provider);
 
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_program", "r", null)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_program", "w", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_program"), any(), any())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_demographic"), eq("r"), any())).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(eq(loggedInInfo), any())).thenReturn(true);
     }
 
@@ -192,6 +198,11 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
             when(referralDao.findActiveByProgramAndDemographics(eq(11), any())).thenReturn(null);
             when(referralDao.countEnrolledByProgram(11)).thenReturn(0L);
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", "101")).thenReturn(true);
+            org.mockito.Mockito.doAnswer(inv -> {
+                ClinicalProgramReferral r = inv.getArgument(0);
+                r.setId(77);
+                return null;
+            }).when(referralDao).persist(any(ClinicalProgramReferral.class));
             when(ticklerManager.addTickler(eq(loggedInInfo), any(Tickler.class))).thenAnswer(inv -> {
                 Tickler t = inv.getArgument(1);
                 t.setId(501);
@@ -209,12 +220,59 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
 
                 ClinicalProgramReferral created = referralManager.referPatient(loggedInInfo, form);
 
-                assertThat(created.getTicklerId()).isEqualTo(501);
+                assertThat(created.getId()).isEqualTo(77);
+                verify(referralDao).linkTicklerIfUnset(77, 501);
                 ArgumentCaptor<Tickler> ticklerCaptor = ArgumentCaptor.forClass(Tickler.class);
                 verify(ticklerManager).addTickler(eq(loggedInInfo), ticklerCaptor.capture());
                 assertThat(ticklerCaptor.getValue().getMessage())
                         .contains("Diabetes Education")
                         .doesNotContain("A1c 9.2");
+            }
+        }
+
+        @Test
+        @DisplayName("should defer Tickler creation to afterCommit so outer rollbacks never orphan Ticklers")
+        void shouldDeferTicklerToAfterCommit_andSkipWhenRolledBack() {
+            ClinicalProgram standard = activeProgram(11, "Diabetes Education", true, false);
+            Demographic demo = patient(101, "999998");
+            when(demographicDao.getDemographicById(101)).thenReturn(demo);
+            when(programDao.findForUpdate(11)).thenReturn(standard);
+            when(referralDao.findActiveByProgramAndDemographics(eq(11), any())).thenReturn(null);
+            when(referralDao.countEnrolledByProgram(11)).thenReturn(0L);
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", "101")).thenReturn(true);
+            org.mockito.Mockito.doAnswer(inv -> {
+                ClinicalProgramReferral r = inv.getArgument(0);
+                r.setId(88);
+                return null;
+            }).when(referralDao).persist(any(ClinicalProgramReferral.class));
+            when(ticklerManager.addTickler(eq(loggedInInfo), any(Tickler.class))).thenAnswer(inv -> {
+                Tickler t = inv.getArgument(1);
+                t.setId(502);
+                return true;
+            });
+
+            ProgramReferralFormDto form = new ProgramReferralFormDto();
+            form.setDemographicNo(101);
+            form.setProgramId(11);
+            form.setCreateTickler(true);
+
+            org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+
+                referralManager.referPatient(loggedInInfo, form);
+
+                // Before commit, Tickler must NOT have been created yet
+                verify(ticklerManager, never()).addTickler(any(), any());
+                var syncs = org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations();
+                assertThat(syncs).hasSize(1);
+
+                // Simulate commit -> afterCommit runs and creates + links Tickler
+                syncs.get(0).afterCommit();
+                verify(ticklerManager).addTickler(eq(loggedInInfo), any(Tickler.class));
+                verify(referralDao).linkTicklerIfUnset(88, 502);
+            } finally {
+                org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
             }
         }
 
@@ -244,7 +302,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should refuse referral when patient record is locked out")
+        @DisplayName("should refuse referral when patient record is locked out or patient-scoped privilege denied")
         void shouldRefuseReferral_whenPatientLockedOut() {
             Demographic demo = patient(103, "999998");
             when(demographicDao.getDemographicById(103)).thenReturn(demo);
@@ -256,6 +314,74 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
 
             assertThatThrownBy(() -> referralManager.referPatient(loggedInInfo, form))
                     .isInstanceOf(SecurityException.class);
+
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 103)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_program", "w", "103")).thenReturn(false);
+            assertThatThrownBy(() -> referralManager.referPatient(loggedInInfo, form))
+                    .isInstanceOf(SecurityException.class);
+        }
+
+        @Test
+        @DisplayName("should validate priority and reason length before querying confidential program state")
+        void shouldValidateInputsBeforeDbQueries_toPreventOracles() {
+            ProgramReferralFormDto form = new ProgramReferralFormDto();
+            form.setDemographicNo(100);
+            form.setProgramId(80);
+            form.setPriority("BOGUS");
+
+            assertThatThrownBy(() -> referralManager.referPatient(loggedInInfo, form))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Invalid referral priority");
+            verify(programDao, never()).findForUpdate(any());
+            verify(referralDao, never()).findActiveByProgramAndDemographics(any(), any());
+            verify(staffDao, never()).isActiveStaff(any(), any());
+        }
+
+        @Test
+        @DisplayName("should allow All Clinics default lead across sites while filtering selectable providers in multisite mode")
+        void shouldPreserveAllClinicsDefaultLead_andFilterSelectableProvidersInMultisite() {
+            io.github.carlos_emr.carlos.commn.model.Site siteA = new io.github.carlos_emr.carlos.commn.model.Site();
+            siteA.setSiteId(1);
+            siteA.setStatus((byte) 1);
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+            when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(siteA));
+            io.github.carlos_emr.carlos.commn.model.ProviderData coProv =
+                    new io.github.carlos_emr.carlos.commn.model.ProviderData();
+            coProv.set("999998");
+            when(providerDataDao.findByProviderSite("999998")).thenReturn(List.of(coProv));
+
+            Provider pCaller = new Provider();
+            pCaller.setProviderNo("999998");
+            pCaller.setStatus("1");
+            Provider pOtherSite = new Provider();
+            pOtherSite.setProviderNo("888888");
+            pOtherSite.setStatus("1");
+            when(providerDao.getActiveProviders()).thenReturn(List.of(pCaller, pOtherSite));
+            when(providerDao.getProvider("888888")).thenReturn(pOtherSite);
+
+            ClinicalProgram allClinics = activeProgram(15, "All Clinics Rehab", true, false);
+            allClinics.setSiteId(null);
+            allClinics.setDefaultLeadProviderNo("888888");
+            Demographic demo = patient(105, "999998");
+            when(demographicDao.getDemographicById(105)).thenReturn(demo);
+            when(programDao.findForUpdate(15)).thenReturn(allClinics);
+            when(referralDao.findActiveByProgramAndDemographics(eq(15), any())).thenReturn(null);
+            when(referralDao.countEnrolledByProgram(15)).thenReturn(0L);
+
+            ProgramReferralFormDto form = new ProgramReferralFormDto();
+            form.setDemographicNo(105);
+            form.setProgramId(15);
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
+
+                assertThat(referralManager.getSelectableProviders(loggedInInfo))
+                        .extracting(Provider::getProviderNo)
+                        .containsExactly("999998");
+
+                ClinicalProgramReferral created = referralManager.referPatient(loggedInInfo, form);
+                assertThat(created.getAssignedProviderNo()).isEqualTo("888888");
+            }
         }
 
         @Test
@@ -297,10 +423,12 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
             enrolled.setStatus(ClinicalProgramReferral.STATUS_ENROLLED);
             enrolled.setActiveKey(ClinicalProgramReferral.ACTIVE_KEY_ACTIVE);
 
+            when(referralDao.findAuthProjection(200))
+                    .thenReturn(new ClinicalProgramReferralDao.ReferralAuthProjection(20, 100, null, false));
+            when(referralDao.findAuthProjection(201))
+                    .thenReturn(new ClinicalProgramReferralDao.ReferralAuthProjection(20, 100, null, false));
             when(programDao.findForUpdate(20)).thenReturn(deactivated);
             when(programDao.find(Integer.valueOf(20))).thenReturn(deactivated);
-            when(referralDao.find(Integer.valueOf(200))).thenReturn(waitlisted);
-            when(referralDao.find(Integer.valueOf(201))).thenReturn(enrolled);
             when(referralDao.findForUpdate(Integer.valueOf(200))).thenReturn(waitlisted);
             when(referralDao.findForUpdate(Integer.valueOf(201))).thenReturn(enrolled);
             when(demographicDao.getDemographicById(100)).thenReturn(patient(100, "999998"));
@@ -322,6 +450,31 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                         loggedInInfo, 200, "withdraw", false, "Patient moved");
                 assertThat(withdrawn.getStatus()).isEqualTo(ClinicalProgramReferral.STATUS_WITHDRAWN);
                 assertThat(withdrawn.getActiveKey()).isNull();
+            }
+        }
+
+        @Test
+        @DisplayName("should refuse transition before acquiring FOR UPDATE locks when canonical merged head is locked out")
+        void shouldRefuseTransitionBeforeLocking_whenCanonicalHeadIsLockedOut() {
+            when(referralDao.findAuthProjection(205))
+                    .thenReturn(new ClinicalProgramReferralDao.ReferralAuthProjection(21, 501, null, false));
+            when(demographicDao.getDemographicById(501)).thenReturn(patient(501, "999998"));
+            DemographicMerged link = new DemographicMerged();
+            link.setDemographicNo(501);
+            link.setMergedTo(500);
+            link.setDeleted(0);
+            when(demographicMergedDao.findCurrentByDemographicNo(501)).thenReturn(List.of(link));
+            when(demographicMergedDao.findCurrentByDemographicNo(500)).thenReturn(Collections.emptyList());
+            when(demographicDao.getDemographicById(500)).thenReturn(patient(500, "999998"));
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 500)).thenReturn(false);
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+
+                assertThatThrownBy(() -> referralManager.transitionReferral(loggedInInfo, 205, "enroll", false, null))
+                        .isInstanceOf(SecurityException.class);
+                verify(programDao, never()).findForUpdate(any());
+                verify(referralDao, never()).findForUpdate(any());
             }
         }
 
@@ -353,8 +506,9 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
             waitlisted.setDemographicNo(100);
             waitlisted.setStatus(ClinicalProgramReferral.STATUS_WAITLISTED);
 
+            when(referralDao.findAuthProjection(202))
+                    .thenReturn(new ClinicalProgramReferralDao.ReferralAuthProjection(21, 100, null, false));
             when(programDao.find(Integer.valueOf(21))).thenReturn(prog);
-            when(referralDao.find(Integer.valueOf(202))).thenReturn(waitlisted);
             when(referralDao.findForUpdate(Integer.valueOf(202))).thenReturn(waitlisted);
             when(demographicDao.getDemographicById(100)).thenReturn(patient(100, "999998"));
 
@@ -372,7 +526,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
     class PrivacyAndReportingTests {
 
         @Test
-        @DisplayName("should mask confidential program for non-staff and resolve merged demographic cluster")
+        @DisplayName("should mask confidential program for non-staff, strip IDs, and resolve merged demographic cluster")
         void shouldMaskConfidentialProgramAndIncludeMergedCharts_forPatientSummaries() {
             Demographic head = patient(500, "999998");
             when(demographicDao.getDemographicById(500)).thenReturn(head);
@@ -403,15 +557,50 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 List<PatientProgramSummary> masked = referralManager.getPatientProgramSummaries(loggedInInfo, 500);
                 assertThat(masked).hasSize(1);
                 assertThat(masked.get(0).isMasked()).isTrue();
+                assertThat(masked.get(0).getReferralId()).isNull();
+                assertThat(masked.get(0).getProgramId()).isNull();
                 assertThat(masked.get(0).getDisplayName()).isEqualTo(ProgramReferralManager.CONFIDENTIAL_MASKED_LABEL);
                 assertThat(masked.get(0).getReferredAt()).isNull();
 
-                // Active program staff see the real program name and date
+                // Active program staff see the real program name, IDs, and date
                 when(staffDao.findActiveProgramIdsByProviderNo("999998")).thenReturn(Set.of(30));
                 List<PatientProgramSummary> unmasked = referralManager.getPatientProgramSummaries(loggedInInfo, 500);
                 assertThat(unmasked.get(0).isMasked()).isFalse();
+                assertThat(unmasked.get(0).getReferralId()).isEqualTo(301);
+                assertThat(unmasked.get(0).getProgramId()).isEqualTo(30);
                 assertThat(unmasked.get(0).getDisplayName()).isEqualTo("Substance Use Support");
                 assertThat(unmasked.get(0).getReferredAt()).isNotNull();
+            }
+        }
+
+        @Test
+        @DisplayName("should flag reassignmentNeeded even when the last active staff member was removed")
+        void shouldFlagReassignmentNeeded_whenLastStaffRemovedFromProgram() {
+            ClinicalProgram prog = activeProgram(75, "Foot Care", true, false);
+            ClinicalProgramReferral ref = new ClinicalProgramReferral();
+            ref.setId(401);
+            ref.setProgramId(75);
+            ref.setDemographicNo(101);
+            ref.setStatus(ClinicalProgramReferral.STATUS_WAITLISTED);
+            ref.setAssignedProviderNo("555555");
+
+            io.github.carlos_emr.carlos.commn.model.ClinicalProgramStaff removed =
+                    new io.github.carlos_emr.carlos.commn.model.ClinicalProgramStaff();
+            removed.setProgramId(75);
+            removed.setProviderNo("555555");
+            removed.setActive(false);
+
+            when(programDao.findAllOrdered()).thenReturn(List.of(prog));
+            when(referralDao.findForWaitlist(any(), any(), any())).thenReturn(List.of(ref));
+            when(staffDao.findByProgramIds(any())).thenReturn(List.of(removed));
+            when(demographicDao.getDemographics(any())).thenReturn(List.of(patient(101, "999998")));
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+
+                var rows = referralManager.getWaitlistRows(loggedInInfo, 75, "ACTIVE", null);
+                assertThat(rows).hasSize(1);
+                assertThat(rows.get(0).isReassignmentNeeded()).isTrue();
             }
         }
 
@@ -474,6 +663,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 assertThat(ProgramReferralManagerImpl.escapeCsvCell("@SUM")).isEqualTo("\"'@SUM\"");
             }
         }
+
         @Test
         @DisplayName("should chunk demographic loads above MAX_SEARCH_RESULT_SIZE when building waitlist")
         void shouldChunkDemographicLoads_whenQueueExceedsMaxSearchResultSize() {
@@ -507,7 +697,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should neutralize confidential duplicate referral oracle for non-staff callers")
+        @DisplayName("should neutrally absorb confidential duplicate referrals for non-staff callers and write audit log")
         void shouldNeutralizeDuplicateOracle_whenNonStaffRefersToConfidentialProgram() {
             ClinicalProgram confidential = activeProgram(80, "Confidential Support", true, true);
             Demographic demo = patient(200, "999998");
@@ -525,13 +715,21 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
             ProgramReferralFormDto form = new ProgramReferralFormDto();
             form.setDemographicNo(200);
             form.setProgramId(80);
+            form.setAssignedProviderNo("777777");
 
             try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
                 props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
-                assertThatThrownBy(() -> referralManager.referPatient(loggedInInfo, form))
-                        .isInstanceOf(IllegalStateException.class)
-                        .hasMessage("Unable to submit referral for this clinical program.");
+                ClinicalProgramReferral absorbed = referralManager.referPatient(loggedInInfo, form);
+
+                // Synthetic status follows waitlistEnabled (WAITLISTED), never leaking existing ENROLLED status
+                assertThat(absorbed.getId()).isNull();
+                assertThat(absorbed.getStatus()).isEqualTo(ClinicalProgramReferral.STATUS_WAITLISTED);
                 verify(referralDao, never()).persist(any());
+                verify(staffDao, never()).isActiveStaff(80, "777777");
+                logActionMock.verify(() -> LogAction.addLogSynchronous(
+                        eq(loggedInInfo),
+                        eq("ClinicalProgramReferral.duplicateSuppressed"),
+                        eq("programId=80,demographicNo=200")));
             }
         }
     }

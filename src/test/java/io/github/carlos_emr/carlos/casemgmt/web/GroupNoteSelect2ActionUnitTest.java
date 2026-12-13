@@ -418,19 +418,19 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(xpath.evaluate("//action[@name='casemgmt/ViewGroupNoteSelectAction']/@class",doc)).endsWith(".ViewClinical2Action");
         assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp"))).doesNotContain("saveGroupNote","setGroupNote","SpringUtils");
     }
-    @ParameterizedTest @ValueSource(strings={"0","00","000","0000000000","02"})
-    void shouldAcceptNativeNonnegativeCount_whenDigitsContainLeadingZeros(String count) throws Exception {
+    @ParameterizedTest @ValueSource(strings={"0","00","000","0000000000"})
+    void shouldAcceptNativeZeroCount_whenDigitsContainLeadingZeros(String count) throws Exception {
         request.setMethod("POST");request.setParameter("num_anonymous",count);
         assertThat(action.save()).isEqualTo("success");
-        assertThat(action.saved.getGroupNoteTotalAnonymous()).isEqualTo(Integer.parseInt(count));
+        assertThat(action.saved.getGroupNoteTotalAnonymous()).isZero();
     }
     @Test void shouldAcceptMatchingZeroAliases_whenCountsRepeat() throws Exception {
         request.setMethod("POST");request.setParameter("num_anonymous",new String[]{"0","00","000"});
         assertThat(action.save()).isEqualTo("success");assertThat(action.saved.getGroupNoteTotalAnonymous()).isZero();
     }
-    @Test void shouldAcceptMatchingPositiveAliases_whenCountsRepeat() throws Exception {
+    @Test void shouldRejectPositiveAnonymousCounts_whenAnonymousClientsRetired() throws Exception {
         request.setMethod("POST");request.setParameter("num_anonymous",new String[]{"02","2"});
-        assertThat(action.save()).isEqualTo("success");assertThat(action.saved.getGroupNoteTotalAnonymous()).isEqualTo(2);
+        assertThat(action.save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(400);assertThat(action.saved).isNull();
     }
     @ParameterizedTest @ValueSource(strings={"-0","+0","0.0","0e0"})
     void shouldKeepNonDecimalCountsRefused_whenZeroCompatibilityIsAllowed(String count) throws Exception {

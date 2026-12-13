@@ -455,6 +455,10 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("tmp note {}", current - start);
         start = current;
 
+        request.setAttribute("readonly", Boolean.valueOf(this.caseManagementMgr.hasAccessRight(
+                "note-read-only", "access", loggedInInfo.getLoggedInProviderNo(), demoNo,
+                ChartProgramContext.resolve(request))));
+
         /* Dx */
         List<Dxresearch> dxList = this.caseManagementMgr.getDxByDemographicNo(demoNo);
         Map<String, Dxresearch> dxMap = new HashMap<String, Dxresearch>();
@@ -973,10 +977,7 @@ public class CaseManagementView2Action extends ActionSupport {
 
         List<SecUserRole> roles = secUserRoleDao.getUserRoles(loggedInInfo.getLoggedInProviderNo());
 
-        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
-                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-        if (prefs == null || !prefs.isReadBooleanPreference(
-                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)) return;
+        if (!isGroupNotesEnabled()) return;
 
         List<GroupNoteLink> noteLinks = groupNoteDao.findLinksByDemographic(demographicNo);
         for (GroupNoteLink noteLink : noteLinks) {
@@ -1140,15 +1141,23 @@ public class CaseManagementView2Action extends ActionSupport {
                 && new NoteDisplayLocal(loggedInInfo, note).isTypedEncounterNote();
     }
 
+    private boolean isGroupNotesEnabled() {
+        try {
+            io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+            return prefs != null && prefs.isReadBooleanPreference(
+                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     /** Matches addGroupNotes eligibility without granting the raw editor path or changing the owner. */
     private boolean canExpandGroupNote(LoggedInInfo login, int recipient, CaseManagementNote note) {
         String[] rawValues = request.getParameterValues("raw");
         if (rawValues == null || rawValues.length == 0) return false;
         for (String raw : rawValues) if (!"false".equals(raw)) return false;
-        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
-                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-        if (prefs == null || !prefs.isReadBooleanPreference(
-                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)
+        if (!isGroupNotesEnabled()
                 || groupNoteOwnerLocation(note.getDemographic_no()) == null
                 || note.getId() == null || note.getId() <= 0 || note.getId() > Integer.MAX_VALUE) return false;
 

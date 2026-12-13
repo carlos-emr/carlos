@@ -40,6 +40,8 @@ public interface ClinicalProgramStaffDao extends AbstractDao<ClinicalProgramStaf
 
     List<ClinicalProgramStaff> findActiveByProgramIds(Collection<Integer> programIds);
 
+    List<ClinicalProgramStaff> findByProgramIds(Collection<Integer> programIds);
+
     Set<Integer> findActiveProgramIdsByProviderNo(String providerNo);
 
     ClinicalProgramStaff findByProgramAndProvider(Integer programId, String providerNo);

@@ -21,7 +21,7 @@
  */
 package io.github.carlos_emr.carlos.programs.web;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -47,9 +47,10 @@ public class ProgramWaitlist2Action extends ActionSupport {
     private static final Set<String> TRANSITION_METHODS = Set.of(
             "enroll", "hold", "resume", "complete", "decline", "withdraw");
 
+    private final SecurityInfoManager securityInfoManager =
+            SpringUtils.getBean(SecurityInfoManager.class);
     private final ProgramReferralManager referralManager =
             SpringUtils.getBean(ProgramReferralManager.class);
-    private final ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
 
     private String method;
     private Integer programId;
@@ -68,7 +69,7 @@ public class ProgramWaitlist2Action extends ActionSupport {
         String rawMethod = method != null ? method : request.getParameter("method");
         String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
         if (TRANSITION_METHODS.contains(action)) {
-            referralManager.requireProgramPrivilege(loggedInInfo, "w");
+            requireProgramPrivilege(loggedInInfo, "w");
             if (!"POST".equalsIgnoreCase(request.getMethod())) {
                 response.setHeader("Allow", "POST");
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -82,9 +83,15 @@ public class ProgramWaitlist2Action extends ActionSupport {
                 addActionError(ex.getMessage());
             }
         } else {
-            referralManager.requireProgramPrivilege(loggedInInfo, "r");
+            requireProgramPrivilege(loggedInInfo, "r");
         }
         return list(loggedInInfo, request);
+    }
+
+    private void requireProgramPrivilege(LoggedInInfo loggedInInfo, String right) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_program", right, null)) {
+            throw new SecurityException("missing required sec object (_program)");
+        }
     }
 
     private String list(LoggedInInfo loggedInInfo, HttpServletRequest request) {
@@ -93,7 +100,7 @@ public class ProgramWaitlist2Action extends ActionSupport {
         request.setAttribute("selectedProgramId", programId);
         request.setAttribute("selectedStatus", effectiveStatus);
         request.setAttribute("selectedAssignedProviderNo", StringUtils.trimToEmpty(assignedProviderNo));
-        request.setAttribute("activeProviders", providerDao.getActiveProviders());
+        request.setAttribute("activeProviders", referralManager.getSelectableProviders(loggedInInfo));
         request.setAttribute(
                 "referrals",
                 referralManager.getWaitlistRows(loggedInInfo, programId, effectiveStatus, assignedProviderNo));

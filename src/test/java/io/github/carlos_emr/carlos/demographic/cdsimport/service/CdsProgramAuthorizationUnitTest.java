@@ -65,7 +65,6 @@ class CdsProgramAuthorizationUnitTest {
                         programs,
                         providers,
                         mock(SecurityDao.class));
-        ReflectionTestUtils.setField(access, "entityManager", em);
         var provider = new Provider();
         provider.setProviderNo("77");
         provider.setStatus("1");

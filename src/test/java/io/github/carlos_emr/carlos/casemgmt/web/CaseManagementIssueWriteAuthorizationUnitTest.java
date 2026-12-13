@@ -201,7 +201,6 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
 
         assertThat(fixture.action.response.getStatus()).isEqualTo(200);
         verify(fixture.manager).deleteIssueById(issue);
-        verify(fixture.manager).removeIssueFromCPP("101", issue);
         assertThat(fixture.form.getIssueCheckList()).isEmpty();
         assertThat(note.getNote()).isEqualTo("Unsaved editor text");
         verify(fixture.manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),

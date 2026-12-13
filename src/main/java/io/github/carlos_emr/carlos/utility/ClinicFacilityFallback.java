@@ -48,8 +48,41 @@ public final class ClinicFacilityFallback {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static volatile Integer cachedDefaultFacilityId;
+    private static volatile java.util.Set<Integer> cachedLocalFacilityIds;
 
     private ClinicFacilityFallback() {
+    }
+
+    /**
+     * Returns {@code true} when {@code facilityId} matches a local {@code Facility.id} row.
+     * Results are cached from a single {@code SELECT id FROM Facility} lookup to avoid N+1 queries.
+     *
+     * @param facilityId int candidate facility ID
+     * @return boolean {@code true} if {@code facilityId} is a known local facility
+     */
+    public static boolean isKnownLocalFacilityId(int facilityId) {
+        if (facilityId <= 0) {
+            return false;
+        }
+        java.util.Set<Integer> existing = cachedLocalFacilityIds;
+        if (existing != null && !existing.isEmpty()) {
+            return existing.contains(facilityId);
+        }
+        synchronized (ClinicFacilityFallback.class) {
+            if (cachedLocalFacilityIds != null && !cachedLocalFacilityIds.isEmpty()) {
+                return cachedLocalFacilityIds.contains(facilityId);
+            }
+            DataSource dataSource = resolveDataSource();
+            if (dataSource == null) {
+                return facilityId == 1;
+            }
+            java.util.Set<Integer> loaded = loadLocalFacilityIds(dataSource);
+            if (!loaded.isEmpty()) {
+                cachedLocalFacilityIds = java.util.Collections.unmodifiableSet(loaded);
+                return cachedLocalFacilityIds.contains(facilityId);
+            }
+            return false;
+        }
     }
 
     /**
@@ -170,11 +203,32 @@ public final class ClinicFacilityFallback {
     }
 
     /**
-     * Clears the cached facility ID. Intended for test teardown so transactional H2 tests do not
+     * Clears the cached facility IDs. Intended for test teardown so transactional H2 tests do not
      * leak stale IDs across test cases.
      */
     public static void resetForTesting() {
         cachedDefaultFacilityId = null;
+        cachedLocalFacilityIds = null;
+    }
+
+    private static java.util.Set<Integer> loadLocalFacilityIds(DataSource dataSource) {
+        try {
+            JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+            List<Integer> rows = jdbcTemplate.query("SELECT id FROM Facility", (rs, rowNum) -> {
+                int val = rs.getInt(1);
+                return rs.wasNull() ? null : val;
+            });
+            java.util.Set<Integer> ids = new java.util.HashSet<>();
+            for (Integer id : rows) {
+                if (id != null && id > 0) {
+                    ids.add(id);
+                }
+            }
+            return ids;
+        } catch (Exception e) {
+            LOGGER.debug("Facility table lookup failed when loading known local facility IDs", e);
+            return java.util.Collections.emptySet();
+        }
     }
 
     private static DataSource resolveDataSource() {

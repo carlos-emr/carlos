@@ -135,7 +135,7 @@ public class AddDemographicRelationship2Action extends ActionSupport {
         if (!isMutation) {
             PatientRecordAccess.require(securityInfoManager, login, patient, "_demographic", "w");
         } else {
-            Integer facilityId = io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId();
+            Integer facilityId = null;
             var details = new DemographicRelationshipService.Details(relation, "yes".equals(sdm),
                     "yes".equals(emergContact), notes, facilityId);
             var result = relationships.add(login, ownerId, Integer.parseInt(linkingDemo), details);

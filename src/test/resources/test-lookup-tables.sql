@@ -291,3 +291,18 @@ INSERT INTO Facility (
     0, 0, 0
 ) ON DUPLICATE KEY UPDATE name = VALUES(name);
 
+-- Legacy program_queue table retained in baseline schema and referenced by LookupDao.
+CREATE TABLE IF NOT EXISTS program_queue (
+    queue_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    client_id BIGINT NOT NULL DEFAULT 0,
+    referral_date DATETIME DEFAULT NULL,
+    provider_no BIGINT NOT NULL DEFAULT 0,
+    notes VARCHAR(255) DEFAULT NULL,
+    program_id BIGINT NOT NULL DEFAULT 0,
+    status VARCHAR(30) DEFAULT NULL,
+    referral_id BIGINT DEFAULT NULL,
+    temporary_admission_flag TINYINT(1) DEFAULT NULL,
+    present_problems VARCHAR(255) DEFAULT NULL,
+    intake_id INT DEFAULT NULL
+);
+

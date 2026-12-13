@@ -198,13 +198,13 @@
         "scripts/facility-disable-browser-checks.js"
       ],
       "source": "scripts/facility-disable-browser-checks.js",
-      "sourceSha256": "3cd54d75ab5cfab984ed36e255b989d51118125edeb5b3d8efc606e5a57730a9",
-      "minimumAssertions": 12,
+      "sourceSha256": "55d386b49c22251b287918903ae6486a454a72979ac18d0934f44223c319134c",
+      "minimumAssertions": 10,
       "requiredCases": [
-        "every parsed row retains its own POST form, including the first facility",
-        "Disable submits only the selected facility: 20959291",
-        "Disable submits only the selected facility: 20959292",
-        "Cancel leaves every facility unsubmitted"
+        "retired ListFacilities.jsp is removed",
+        "every parsed program row retains its own POST form",
+        "Deactivate submits only the selected active program",
+        "Activate submits only the selected inactive program"
       ]
     },
     {

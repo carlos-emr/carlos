@@ -2405,20 +2405,20 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             for (int i = 0; i < fields.length; i++) {
                 String raw = request.getParameter(fields[i]);
                 supplied[i] = raw != null;
-                if (StringUtils.isNotBlank(raw)) {
-                    values[i] = Integer.valueOf(raw.trim());
+                if (StringUtils.isNotEmpty(raw)) {
+                    values[i] = Integer.valueOf(raw);
                 }
                 String[] repeated = request.getParameterValues(fields[i]);
                 if (repeated != null) {
                     for (String value : repeated) {
-                        Integer parsed = StringUtils.isBlank(value) ? null : Integer.valueOf(value.trim());
+                        Integer parsed = StringUtils.isEmpty(value) ? null : Integer.valueOf(value);
                         if (!Objects.equals(values[i], parsed)) {
                             throw new NumberFormatException("Conflicting encounter durations");
                         }
                     }
                 }
             }
-            if ((values[0] != null && values[0] < 0)
+            if ((values[0] != null && (values[0] < 0 || values[0] > 999))
                     || (values[1] != null && (values[1] < 0 || values[1] > 59))) {
                 throw new NumberFormatException("Out-of-range encounter duration");
             }
@@ -2426,7 +2426,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                     && CarlosProperties.getInstance().isPropertyActive("ENCOUNTER_TIME_MANDATORY")) {
                 int hours = values[0] != null ? values[0] : 0;
                 int minutes = values[1] != null ? values[1] : 0;
-                if (hours + minutes <= 0) {
+                if (hours == 0 && minutes == 0) {
                     throw new NumberFormatException("Encounter duration is mandatory");
                 }
             }
@@ -3666,10 +3666,14 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
      */
     private List<CaseManagementNote> linkedGroupNoteHistory(LoggedInInfo loggedInInfo, int demographicNo,
                                                            long selectedId, CaseManagementNote selected) {
-        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
-                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-        if (!Objects.equals(selectedId, selected.getId()) || selectedId > Integer.MAX_VALUE
-                || prefs == null
+        if (!Objects.equals(selectedId, selected.getId()) || selectedId > Integer.MAX_VALUE) return null;
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs = null;
+        try {
+            prefs = SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+        if (prefs == null
                 || !prefs.isReadBooleanPreference(
                         io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)) return null;
         Set<Long> linkedIds = new HashSet<>();

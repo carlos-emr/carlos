@@ -100,7 +100,7 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
         String trimmedSite = StringUtils.trimToNull(selectedSiteName);
         if (trimmedSite != null && !"none".equalsIgnoreCase(trimmedSite) && !"all".equalsIgnoreCase(trimmedSite)) {
             Site site = siteDao.findByName(trimmedSite);
-            if (site != null && site.getSiteId() != null) {
+            if (site != null && site.getSiteId() != null && site.getStatus() == 1) {
                 if (restricted && !providerSites.contains(site.getSiteId())) {
                     return Collections.emptyList();
                 }
@@ -160,6 +160,14 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
         }
 
         Integer effectiveSiteId = IsPropertiesOn.isMultisitesEnable() ? siteId : null;
+        // Enforce caller site scope BEFORE probing siteDao.getById so a site-restricted admin
+        // cannot enumerate whether an out-of-scope site ID exists or is inactive.
+        if (isSiteRestricted(loggedInInfo)) {
+            Set<Integer> allowedSites = getProviderSiteIds(loggedInInfo.getLoggedInProviderNo());
+            if (allowedSites.isEmpty() || effectiveSiteId == null || !allowedSites.contains(effectiveSiteId)) {
+                throw new SecurityException("Clinic message site is outside authorized site scope.");
+            }
+        }
         if (effectiveSiteId != null) {
             Site site = siteDao.getById(effectiveSiteId);
             if (site == null) {
@@ -168,13 +176,6 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
             boolean preservingExistingInactiveSite = isUpdate && effectiveSiteId.equals(entity.getSiteId());
             if (site.getStatus() != 1 && !preservingExistingInactiveSite) {
                 throw new IllegalArgumentException("Selected site is inactive.");
-            }
-        }
-
-        if (isSiteRestricted(loggedInInfo)) {
-            Set<Integer> allowedSites = getProviderSiteIds(loggedInInfo.getLoggedInProviderNo());
-            if (allowedSites.isEmpty() || effectiveSiteId == null || !allowedSites.contains(effectiveSiteId)) {
-                throw new SecurityException("Clinic message site is outside authorized site scope.");
             }
         }
 

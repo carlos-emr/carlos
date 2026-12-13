@@ -82,6 +82,18 @@ public class ClinicalProgramStaffDaoImpl extends AbstractDaoImpl<ClinicalProgram
     }
 
     @Override
+    public List<ClinicalProgramStaff> findByProgramIds(Collection<Integer> programIds) {
+        if (programIds == null || programIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        TypedQuery<ClinicalProgramStaff> query = entityManager.createQuery(
+                "SELECT s FROM ClinicalProgramStaff s WHERE s.programId IN :programIds",
+                ClinicalProgramStaff.class);
+        query.setParameter("programIds", programIds);
+        return query.getResultList();
+    }
+
+    @Override
     public Set<Integer> findActiveProgramIdsByProviderNo(String providerNo) {
         if (StringUtils.isBlank(providerNo)) {
             return Collections.emptySet();

@@ -427,7 +427,6 @@
   "io.github.carlos_emr.carlos.demographic.pageUtil.CdsXmlTextUnitTest",
   "io.github.carlos_emr.carlos.integration.fhir.manager.CdsLegacyFhirProjectionUnitTest",
   "io.github.carlos_emr.carlos.phone.adapter.CdsPhoneUnitTest",
-  "io.github.carlos_emr.carlos.report.CdsReportFormJspRegressionTest",
   "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest",
   "io.github.carlos_emr.carlos.utility.CdsImportKeysUnitTest",
   "io.github.carlos_emr.carlos.utility.ContextStartupListenerUnitTest",

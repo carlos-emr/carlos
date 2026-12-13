@@ -28,7 +28,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -57,22 +56,12 @@ class JspRequestContextPathRegressionTest {
     // A stylesheet link made from the context path, capturing the path after it.
     private static final Pattern CONTEXT_STYLESHEET = Pattern.compile(
             "\\$\\{pageContext\\.request\\.contextPath\\}(/[\\w./-]+\\.css)");
-    /*
-     * casemgmt/attachClient.jsp is left to #4775 (the attach-client popup's own fix), which rewrites its
-     * links. The exemption stays after that merges: #4775's explanatory JSP comment quotes the
-     * ${request.contextPath} form, and this line scan does not skip comments.
-     */
-    private static final Set<String> FIXED_ELSEWHERE = Set.of("casemgmt/attachClient.jsp");
-
     @Test
     @DisplayName("should not read the request EL object in any JSP")
     void shouldNotReadRequestElObject_inAnyJsp() throws IOException {
         List<String> offenders = new ArrayList<>();
         try (Stream<Path> files = Files.walk(WEBAPP_ROOT)) {
             for (Path path : files.filter(Files::isRegularFile).filter(JspRequestContextPathRegressionTest::isJsp).toList()) {
-                if (FIXED_ELSEWHERE.contains(JSP_ROOT.relativize(path).toString().replace('\\', '/'))) {
-                    continue;
-                }
                 List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
                 for (int i = 0; i < lines.size(); i++) {
                     if (REQUEST_EL.matcher(lines.get(i)).find()) {
@@ -85,7 +74,7 @@ class JspRequestContextPathRegressionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"admin/facility/EditFacility.jsp", "admin/facility/ListFacilities.jsp",
+    @ValueSource(strings = {"programs/programAdminList.jsp", "programs/programAdminForm.jsp",
         "admin/sitesAdmin.jsp", "admin/sitesAdminDetail.jsp"})
     @DisplayName("should link stylesheets that the webapp ships")
     void shouldLinkShippedStylesheets_forFixedPage(String page) throws IOException {

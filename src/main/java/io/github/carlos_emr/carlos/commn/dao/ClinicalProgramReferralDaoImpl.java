@@ -48,6 +48,43 @@ public class ClinicalProgramReferralDaoImpl extends AbstractDaoImpl<ClinicalProg
     }
 
     @Override
+    public ReferralAuthProjection findAuthProjection(Integer referralId) {
+        if (referralId == null) {
+            return null;
+        }
+        TypedQuery<Object[]> query = entityManager.createQuery(
+                "SELECT r.programId, r.demographicNo, p.siteId, p.confidential "
+                        + "FROM ClinicalProgramReferral r, ClinicalProgram p "
+                        + "WHERE r.id = :id AND p.id = r.programId",
+                Object[].class);
+        query.setParameter("id", referralId);
+        query.setMaxResults(1);
+        List<Object[]> results = query.getResultList();
+        if (results.isEmpty()) {
+            return null;
+        }
+        Object[] row = results.get(0);
+        return new ReferralAuthProjection(
+                (Integer) row[0],
+                (Integer) row[1],
+                (Integer) row[2],
+                Boolean.TRUE.equals(row[3]));
+    }
+
+    @Override
+    public int linkTicklerIfUnset(Integer referralId, Integer ticklerId) {
+        if (referralId == null || ticklerId == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                "UPDATE ClinicalProgramReferral r SET r.ticklerId = :ticklerId "
+                        + "WHERE r.id = :id AND r.ticklerId IS NULL")
+                .setParameter("ticklerId", ticklerId)
+                .setParameter("id", referralId)
+                .executeUpdate();
+    }
+
+    @Override
     public ClinicalProgramReferral findForUpdate(Integer id) {
         if (id == null) {
             return null;
