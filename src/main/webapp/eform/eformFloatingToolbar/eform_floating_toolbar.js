@@ -1640,7 +1640,7 @@ function prepareSaveBeforeScriptOnlySubmit(button) {
         if (target !== button && !(typeof button.contains === "function" && button.contains(target))) {
             return;
         }
-        if (eFormValidationBlocked()) {
+        if (!checkEFormPhoneInputs() || eFormValidationBlocked()) {
             event.preventDefault();
             event.stopImmediatePropagation();
             return;

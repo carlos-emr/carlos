@@ -605,7 +605,12 @@
         if (!root.confirm(t.confirmClinic || '')) {
           return;
         }
-        var mine = revision;
+        var hadDirty = dirty;
+        if (dirty) {
+          root.clearTimeout(saveTimer);
+          dirty = false;
+        }
+        var mine = ++revision;
         say(t.saving);
         var snapshot = JSON.stringify(page.layout());
         keeping++;
@@ -616,12 +621,19 @@
             return answer;
           });
         }, 'clinic').then(function (answer) {
-          if (forChart && answer.source === 'CLINIC' && mine === revision) {
+          if (mine !== revision) {
+            return;
+          }
+          if (forChart && answer.source === 'CLINIC') {
             tellChart(answer.layout, true);
+          } else if (forChart && hadDirty) {
+            save();
           }
           say(t.clinicSaved);
         }).catch(function () {
-          say(t.saveFailed);
+          if (mine === revision) {
+            say(t.saveFailed);
+          }
         }).finally(function () {
           keeping--;
         });

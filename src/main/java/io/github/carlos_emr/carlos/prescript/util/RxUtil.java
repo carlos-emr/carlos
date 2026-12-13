@@ -269,7 +269,7 @@ public class RxUtil {
     private static final Pattern ADDITIONAL_DOSE = Pattern.compile(
             "(?i)\\b(?:" + ADMINISTRATION_VERB + "|(?:increase|decrease)\\h++to)\\h++(?:" + DOSE_AMOUNT + "|an?\\h++extra\\b)"
             + "|" + STEP_JOIN + "\\s*+" + DOSE_AMOUNT + "(?!\\h*+(?:times?|x)\\b)"
-            + "|(?:[,;:\\r\\n]|(?<!\\b(?:disp|qty))\\.|\\b(?:and|plus|or|otherwise)\\b)\\s*+" + DOSE_AMOUNT
+            + "|(?:[,;\\r\\n]|(?<!\\b(?:disp|qty))\\.|(?<!\\b(?:dispense|dispensed|disp|disp\\.|mitte|qty|qty\\.|quantity)):|\\b(?:and|plus|or|otherwise)\\b)\\s*+" + DOSE_AMOUNT
             + "(?:/\\d++)?\\h++(?:extra\\h++)?(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|drops?|gtts?|units?|mg|ml)\\b"
             + "|" + EXPLICIT_FREQUENCY.pattern() + "\\h++(?:instead|otherwise)\\b");
     // A dispensing cadence may share an explicit course with the administration.
@@ -280,7 +280,7 @@ public class RxUtil {
             "(?i)\\bdispensed?\\h++(?:" + WRITTEN_FREQUENCY.pattern() + "|weekly|monthly|daily|" + DISPENSE_COUNT + ")"
             + "(?=\\h++for\\h++[0-9])");
     private static final Pattern WRITTEN_DISPENSE_COUNT = Pattern.compile(
-            "(?i)\\b(?:dispensed?|disp\\.?|mitte|qty\\.?|quantity)\\h++" + DISPENSE_COUNT + "(?=\\h++for\\h++[0-9]|\\h++total\\b"
+            "(?i)\\b(?:dispensed?|disp\\.?|mitte|qty\\.?|quantity)(?::\\h*+|\\h++(?::\\h*+)?)" + DISPENSE_COUNT + "(?=\\h++for\\h++[0-9]|\\h++total\\b"
             + "|\\h++with\\h++(?:no|[0-9]++)\\h++(?:repeats?|refills?)\\b"
             + "|\\h*+\\(\\h*+(?:no|[0-9]++)\\h++(?:repeats?|refills?)\\h*+\\)"
             + "|\\h*+(?:[).;\\r\\n]|$"

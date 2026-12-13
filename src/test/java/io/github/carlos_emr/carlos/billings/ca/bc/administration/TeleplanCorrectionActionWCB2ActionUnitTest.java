@@ -758,6 +758,35 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         verify(transactions).commit(transaction);
     }
 
+    @Test
+    @DisplayName("should replace stale payeeNo with practitionerNo when reassigned provider has blank billing_no")
+    void shouldFallbackToPractitionerNo_whenReassigningToSoloProviderWithBlankBillingNo() throws Exception {
+        providerConstruction.close();
+        providerConstruction = org.mockito.Mockito.mockConstruction(ProviderData.class, (mock, context) -> {
+            when(mock.getBilling_no()).thenReturn("");
+            when(mock.getOhip_no()).thenReturn("54321");
+        });
+
+        Billing header = new Billing();
+        header.setProviderNo("101");
+        header.setProviderOhipNo("11111");
+        header.setStatus("W");
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
+
+        lockedClaim.setPayeeNo("G1111");
+        lockedClaim.setPractitionerNo("11111");
+
+        var action = postedSave("Submit");
+        action.setProviderNo("202");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(lockedClaim.getPayeeNo()).isEqualTo("54321");
+        assertThat(lockedClaim.getPractitionerNo()).isEqualTo("54321");
+        assertThat(header.getProviderNo()).isEqualTo("202");
+        assertThat(header.getProviderOhipNo()).isEqualTo("54321");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"O", ""})
     @DisplayName("should sync settled status to invoice header when adjustment settles the claim")

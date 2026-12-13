@@ -76,4 +76,43 @@ class RepeatedAbnormalFlagsUnitTest {
                     .as(parser.getClass().getSimpleName()).isEqualTo(expectedMeasurement);
         }
     }
+
+    @Test
+    void shouldTreatRepeatedNormalFlagsAsNormal_inEpsilonHandler() throws Exception {
+        String normalBody = String.join("\r",
+                "MSH|^~\\&|SYNTHETIC|EPSILON|CARLOS|TEST|20260310080000||ORU^R01|FLAGS|P|2.3",
+                "PID||9999999999|9999999999||FAKE^RESULT||19800102|F",
+                "ORC|RE||TEST1",
+                "OBR|1||TEST1|CHEM^Synthetic panel|||20260310080000",
+                "OBX|1|NM|QAGLU^Glucose||5|mmol/L|3-8|N~N|||F|||20260310080000") + "\r";
+        var normal = new EpsilonHandler();
+        normal.init(normalBody);
+        assertThat(normal.getOBXAbnormalFlag(0, 0)).isEqualTo("N~N");
+        assertThat(normal.isOBXAbnormal(0, 0)).isFalse();
+
+        var abnormal = new EpsilonHandler();
+        abnormal.init(normalBody.replace("|N~N|", "|N~H|"));
+        assertThat(abnormal.isOBXAbnormal(0, 0)).isTrue();
+    }
+
+    @Test
+    void shouldPreserveRepeatedFlags_inAlphaHandlerV22() throws Exception {
+        String body = String.join("\r",
+                "MSH|^~\\&|SYNTHETIC|ALPHA|CARLOS|TEST|20260310080000||ORU^R01|FLAGS|P|2.2",
+                "PID||9999999999|9999999999||FAKE^RESULT||19800102|F",
+                "OBR|1||TEST1|CHEM^Synthetic panel|||20260310080000",
+                "OBX|1|NM|QAGLU^Glucose||12|mmol/L|3-8|N~H|||F|||20260310080000") + "\r";
+        var parser = new AlphaHandler();
+        parser.init(body);
+        assertThat(parser.getOBXAbnormalFlag(0, 0)).isEqualTo("N~H");
+        assertThat(parser.isOBXAbnormal(0, 0)).isTrue();
+    }
+
+    @Test
+    void shouldTrimTokensAndIgnoreEmptySeparators_inEffectiveFlag() {
+        assertThat(MessageHandler.effectiveFlag("N ~ L")).isEqualTo("L");
+        assertThat(MessageHandler.effectiveFlag("~")).isEmpty();
+        assertThat(MessageHandler.effectiveFlag("~~")).isEmpty();
+        assertThat(MessageHandler.effectiveFlag("N~~N")).isEqualTo("N");
+    }
 }

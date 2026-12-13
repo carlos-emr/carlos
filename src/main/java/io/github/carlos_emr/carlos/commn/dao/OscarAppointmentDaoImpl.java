@@ -896,7 +896,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         boolean bySite = selectedSiteId != null && !"none".equalsIgnoreCase(selectedSiteId);
         boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
         Query query = createQuery("appt",
-                "appt.providerNo = :provider AND appt.appointmentDate = :day AND appt.status <> 'D'"
+                "appt.providerNo = :provider AND appt.appointmentDate = :day AND (appt.status IS NULL OR appt.status <> 'D')"
                 + (byProgram ? " AND appt.programId = :program" : "")
                 + (bySite ? " AND appt.location = :site" : "")
                 + " ORDER BY appt.startTime, appt.status DESC");

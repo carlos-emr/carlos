@@ -386,6 +386,7 @@ test('legacy dispense calculation rounds an exact decimal course once', () => {
   vm.runInNewContext(functionSource('ceilDispenseQuantity', 'function quantitySuggestionUnavailable('), context);
   assert.equal(context.ceilDispenseQuantity('2', 3, '1.5', 'Q8H'), 10);
   assert.equal(context.ceilDispenseQuantity('2', 6, '1.25', 'Q4-6H'), 16);
+  assert.equal(context.ceilDispenseQuantity('2', 6, '1.25', ' Q4-6H ', ' D '), 16);
   assert.equal(context.ceilDispenseQuantity('2', 8, '1.05', 'Q3-4H'), 18);
   assert.equal(context.ceilDispenseQuantity('2', 24, '0.1', 'Q1-2H'), 6);
   assert.equal(context.ceilDispenseQuantity('0.25', 3, '1.5', 'Q8H'), 2);

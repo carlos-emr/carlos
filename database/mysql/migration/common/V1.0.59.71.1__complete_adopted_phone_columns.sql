@@ -85,20 +85,21 @@ widen: BEGIN
         LEAVE widen;
     END IF;
     IF kind NOT IN ('char', 'varchar') THEN
-        SET problem = CONCAT('Review the column type before widening ', tbl, '.', col);
+        SET problem = CONCAT('Review the column type before widening ', table_name_, '.', column_name_);
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = problem;
     END IF;
     IF COALESCE(extra_, '') <> '' THEN
-        SET problem = CONCAT('Review extra column attributes before widening ', tbl, '.', col);
+        SET problem = CONCAT('Review extra column attributes before widening ', table_name_, '.', column_name_);
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = problem;
     END IF;
     -- Widening one end of a foreign key needs a coordinated change.
     IF EXISTS (SELECT 1 FROM information_schema.KEY_COLUMN_USAGE k
                 WHERE k.REFERENCED_TABLE_NAME IS NOT NULL AND
-                ((k.TABLE_SCHEMA = DATABASE() AND LOWER(k.TABLE_NAME) = LOWER(tbl) AND k.COLUMN_NAME = col)
-                 OR (k.REFERENCED_TABLE_SCHEMA = DATABASE() AND LOWER(k.REFERENCED_TABLE_NAME) = LOWER(tbl)
-                     AND k.REFERENCED_COLUMN_NAME = col))) THEN
-        SET problem = CONCAT('Review foreign keys before widening ', tbl, '.', col);
+                ((k.TABLE_SCHEMA = DATABASE() AND CAST(k.TABLE_NAME AS BINARY) = CAST(table_name_ AS BINARY)
+                      AND LOWER(k.COLUMN_NAME) = LOWER(column_name_))
+                 OR (k.REFERENCED_TABLE_SCHEMA = DATABASE() AND CAST(k.REFERENCED_TABLE_NAME AS BINARY) = CAST(table_name_ AS BINARY)
+                      AND LOWER(k.REFERENCED_COLUMN_NAME) = LOWER(column_name_)))) THEN
+        SET problem = CONCAT('Review foreign keys before widening ', table_name_, '.', column_name_);
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = problem;
     END IF;
     -- MariaDB names an inline check after its column, and MODIFY discards it unless it is
@@ -106,24 +107,24 @@ widen: BEGIN
     IF LOCATE('mariadb', LOWER(VERSION())) > 0 THEN
         SELECT COUNT(*), MAX(c.CHECK_CLAUSE) INTO check_count, check_
           FROM information_schema.CHECK_CONSTRAINTS c
-         WHERE c.CONSTRAINT_SCHEMA = DATABASE() AND LOWER(c.TABLE_NAME) = LOWER(tbl)
-           AND c.LEVEL = 'Column' AND c.CONSTRAINT_NAME = col;
+         WHERE c.CONSTRAINT_SCHEMA = DATABASE() AND CAST(c.TABLE_NAME AS BINARY) = CAST(table_name_ AS BINARY)
+           AND c.LEVEL = 'Column' AND LOWER(c.CONSTRAINT_NAME) = LOWER(column_name_);
         -- Metadata can show a four-byte character as '?'. Never install an ambiguous check.
         IF check_count > 1 OR (check_count = 1 AND
                 (check_ IS NULL OR CHAR_LENGTH(TRIM(check_)) = 0 OR LOCATE('?', check_) > 0)) THEN
-            SET problem = CONCAT('Cannot preserve the column CHECK before widening ', tbl, '.', col);
+            SET problem = CONCAT('Cannot preserve the column CHECK before widening ', table_name_, '.', column_name_);
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = problem;
         END IF;
     ELSEIF EXISTS (SELECT 1 FROM information_schema.TABLE_CONSTRAINTS c
-                    WHERE c.TABLE_SCHEMA = DATABASE() AND LOWER(c.TABLE_NAME) = LOWER(tbl) AND c.CONSTRAINT_TYPE = 'CHECK') THEN
-        SET problem = CONCAT('Cannot verify column CHECK metadata before widening ', tbl, '.', col);
+                    WHERE c.TABLE_SCHEMA = DATABASE() AND CAST(c.TABLE_NAME AS BINARY) = CAST(table_name_ AS BINARY) AND c.CONSTRAINT_TYPE = 'CHECK') THEN
+        SET problem = CONCAT('Cannot verify column CHECK metadata before widening ', table_name_, '.', column_name_);
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = problem;
     END IF;
     -- information_schema can show a four-byte character of a default as '?', while
     -- DEFAULT(column) keeps its bytes. The outer join supplies one row for an empty table.
     IF LOCATE('?', default_) > 0 THEN
         IF LOCATE('mariadb', LOWER(VERSION())) = 0 OR default_ NOT REGEXP '^''([^'']|'''')*''$' THEN
-            SET problem = CONCAT('Cannot verify the default expression before widening ', tbl, '.', col);
+            SET problem = CONCAT('Cannot verify the default expression before widening ', table_name_, '.', column_name_);
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = problem;
         END IF;
         SET @phone_widen_ddl = CONCAT('SELECT HEX(DEFAULT(t.`', REPLACE(column_name_, '`', '``'),

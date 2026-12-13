@@ -211,7 +211,7 @@ public class EFormInstanceService {
             addClearedDefaults(template.getFormHtml(), data.getFormData(), values);
         }
         LogAction.addLogStrict(loggedInInfo, LogConst.READ, AUDIT_CONTENT, String.valueOf(fdid),
-                String.valueOf(data.getDemographicId()), null);
+                auditDemographicNo(data), null);
         return new Instance(data, values);
     }
 
@@ -371,6 +371,9 @@ public class EFormInstanceService {
             throw new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND);
         }
         requireInstanceAccess(loggedInInfo, SecurityInfoManager.WRITE, previous);
+        if (previous.getDemographicId() == null || previous.getDemographicId() <= 0) {
+            throw new EFormInstanceException(EFormInstanceException.Reason.CHART_REVISION_REQUIRED);
+        }
         if (!previous.isCurrent()) {
             throw new EFormInstanceException(EFormInstanceException.Reason.RETIRED);
         }
@@ -411,7 +414,7 @@ public class EFormInstanceService {
         moveAttachments(links, previous.getDemographicId(), fdid, revision.getId());
 
         LogAction.addLogStrict(loggedInInfo, LogConst.UPDATE, AUDIT_CONTENT, String.valueOf(revision.getId()),
-                String.valueOf(previous.getDemographicId()), "Revision of eform data " + fdid);
+                auditDemographicNo(previous), "Revision of eform data " + fdid);
         return revision;
     }
 

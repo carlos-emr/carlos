@@ -266,7 +266,8 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         ProviderData provider = new ProviderData(submittedProvider);
         String payeeNo = provider.getBilling_no() == null ? "" : provider.getBilling_no().strip();
         String pracNo = provider.getOhip_no() == null ? "" : provider.getOhip_no().strip();
-        if (!payeeNo.isEmpty()) claim.setPayeeNo(payeeNo);
+        String effectivePayeeNo = !payeeNo.isEmpty() ? payeeNo : pracNo;
+        if (!effectivePayeeNo.isEmpty()) claim.setPayeeNo(effectivePayeeNo);
         if (!pracNo.isEmpty()) claim.setPractitionerNo(pracNo);
 
         masters.updateWcbCorrectionUnits(getBillingUnit(), invoice);
@@ -339,7 +340,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         w.setDoi(ConversionUtils.fromDateString(this.getW_doi()));
         w.setServiceLocation(this.getServiceLocation());
         w.setProviderNo(Integer.parseInt(submittedProvider));
-        w.setPayeeNo(provider.getBilling_no());
+        w.setPayeeNo(!payeeNo.isEmpty() ? provider.getBilling_no() : (!pracNo.isEmpty() ? pracNo : provider.getBilling_no()));
         w.setPracNo(provider.getOhip_no());
         wcbDao.merge(w);
     }

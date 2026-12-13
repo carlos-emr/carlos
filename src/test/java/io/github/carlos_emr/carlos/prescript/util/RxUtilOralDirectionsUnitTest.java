@@ -310,6 +310,10 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet PO every 8 hours for 7 days. Disp 7 tablets.",
             "Take 1 tablet PO every 8 hours for 7 days. Disp. 7 tablets.",
             "Take 1 tablet PO every 8 hours for 7 days. Qty 7 tablets.",
+            "Take 1 tablet PO every 8 hours for 7 days. Qty: 7 tablets.",
+            "Take 1 tablet PO every 8 hours for 7 days. Disp: 7 tablets.",
+            "Take 1 tablet PO every 8 hours for 7 days. Mitte: 7 tablets.",
+            "Take 1 tablet PO every 8 hours for 7 days. Dispense: 7 tablets.",
             "Take 1 tablet PO every 8 hours for 7 days. Quantity 7 tablets.",
             "Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets (no refills)."
     })

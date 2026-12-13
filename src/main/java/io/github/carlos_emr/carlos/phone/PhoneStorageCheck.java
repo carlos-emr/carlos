@@ -292,8 +292,10 @@ public final class PhoneStorageCheck {
         static Catalogue read(Connection connection, String schemaOrNull) throws SQLException {
             Map<String, String> tables = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
             Map<String, Map<String, String>> columns = new HashMap<>();
-            try (PreparedStatement query = connection.prepareStatement("SELECT TABLE_NAME, COLUMN_NAME"
-                    + " FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = COALESCE(?, DATABASE())")) {
+            try (PreparedStatement query = connection.prepareStatement("SELECT c.TABLE_NAME, c.COLUMN_NAME"
+                    + " FROM information_schema.COLUMNS c JOIN information_schema.TABLES t"
+                    + " ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND CAST(c.TABLE_NAME AS BINARY) = CAST(t.TABLE_NAME AS BINARY)"
+                    + " WHERE c.TABLE_SCHEMA = COALESCE(?, DATABASE()) AND t.TABLE_TYPE = 'BASE TABLE'")) {
                 query.setString(1, schemaOrNull);
                 try (ResultSet row = query.executeQuery()) {
                     while (row.next()) {

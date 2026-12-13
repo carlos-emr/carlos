@@ -810,7 +810,7 @@ public class Contact2Action extends ActionSupport {
         }
 
         if ("ajax".equalsIgnoreCase(postMethod)) {
-            forward = postMethod;
+            forward = "ajax";
         }
 
         //DynaValidatorForm dform = (DynaValidatorForm) form;

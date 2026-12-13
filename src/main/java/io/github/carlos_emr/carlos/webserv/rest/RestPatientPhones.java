@@ -79,7 +79,7 @@ final class RestPatientPhones {
         }
         extras.removeAll(empty);
         if (cell == null && (changedTop || oldCell != null && !renamed(oldCell))) {
-            cell = companion(CELL);
+            cell = newCompanion(CELL);
             applyExtra(cell, oldCell, top);
         }
         patient.setCellPhone(cell == null ? "" : cell.getValue());
@@ -164,18 +164,20 @@ final class RestPatientPhones {
 
     private DemographicExt companion(String key) {
         var result = submitted(key);
-        if (result == null) {
-            result = new DemographicExt(provider, patient.getDemographicNo(), key, "");
-            var current = stored.get(key);
-            if (current != null && current.getId() != null && !renamed(current)) {
-                result.setId(current.getId());
-                result.setHidden(current.isHidden());
-                result.setDateCreated(current.getDateCreated());
-            } else {
-                original(result);
-            }
-            extras.add(result);
+        return result != null ? result : newCompanion(key);
+    }
+
+    private DemographicExt newCompanion(String key) {
+        var result = new DemographicExt(provider, patient.getDemographicNo(), key, "");
+        var current = stored.get(key);
+        if (current != null && current.getId() != null && !renamed(current)) {
+            result.setId(current.getId());
+            result.setHidden(current.isHidden());
+            result.setDateCreated(current.getDateCreated());
+        } else {
+            original(result);
         }
+        extras.add(result);
         return result;
     }
 

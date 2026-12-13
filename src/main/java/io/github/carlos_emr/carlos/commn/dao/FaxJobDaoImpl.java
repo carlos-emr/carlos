@@ -73,7 +73,7 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
                 "select c from FaxConfig c where c.faxNumber in :lines order by c.id", FaxConfig.class)
                 .setParameter("lines", lines)
                 .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_READ).getResultList();
-        if (!FaxRouting.blockedLines(accounts).contains(job.getFax_line())) return false;
+        if (!FaxRouting.isBlocked(FaxRouting.blockedLines(accounts), job.getFax_line())) return false;
         job.setStatus(FaxJob.STATUS.CANCELLED);
         job.setStatusString(LOCAL_CANCELLATION_MESSAGE);
         // A repeated locking refresh in this transaction must see the disposition.
@@ -204,7 +204,7 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
         if (job == null || job.getStatus() != FaxJob.STATUS.WAITING || job.getJobId() != null
                 || job.getDirection() == FaxJob.Direction.IN
                 || faxLine == null || job.getFax_line() == null
-                || !FaxRouting.storedForms(faxLine).contains(job.getFax_line())) {
+                || !FaxRouting.sameLine(faxLine, job.getFax_line())) {
             return null;
         }
         return job;

@@ -381,9 +381,9 @@
                 if (sites !== 1 && sites !== 2) return undefined;
                 // Weekly/monthly counts are stored as floating-point reciprocals in freqMax/Min.
                 var intervals = {Q1WEEK: 7n, Q2WEEK: 14n, Q1MONTH: 30n, Q3MONTH: 90n, 'TWICE WEEKLY': 7n};
-                var durationScale = {D: 1n, W: 7n, M: 30n}[String(durationUnit).toUpperCase()];
+                var durationScale = {D: 1n, W: 7n, M: 30n}[String(durationUnit || '').trim().toUpperCase()];
                 if (!durationScale) return undefined;
-                var code = String(frequency).toUpperCase();
+                var code = String(frequency || '').trim().toUpperCase();
                 var interval = intervals[code];
                 // A restored twice-weekly direction may be absent from the clinic's frequency list.
                 if (!interval && !Number.isFinite(daily)) {

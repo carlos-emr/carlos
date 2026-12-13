@@ -156,18 +156,22 @@ public interface MessageHandler {
         String flags = com.google.common.base.Ascii.toUpperCase(org.apache.commons.lang3.StringUtils.trimToEmpty(source));
         if (flags.indexOf('~') < 0) return flags;
         boolean low = false;
-        String other = "N";
-        for (String flag : flags.split("~")) {
+        boolean normal = false;
+        String other = "";
+        for (String raw : flags.split("~")) {
+            String flag = raw.trim();
+            if (flag.isEmpty()) continue;
             switch (flag) {
                 case "L", "LL", "<", "LOW" -> low = true;
-                case "N" -> { }
+                case "N" -> normal = true;
                 default -> {
                     if (isAbnormalFlag(flag)) return "A";
                     other = flag;
                 }
             }
         }
-        return low ? "L" : other;
+        if (low) return "L";
+        return !other.isEmpty() ? other : (normal ? "N" : "");
     }
 
     /** HL7 OBX-8 numeric and qualitative abnormal or critical flags used by these feeds. */

@@ -506,10 +506,7 @@ public class AddEForm2Action extends ActionSupport {
             followOnStep = FollowOnStep.CHART_ENTRIES;
             //write template message to echart
             String program_no = new EctProgram(se).getProgram(providerNo);
-            String path = request.getRequestURL().toString();
-            String uri = request.getRequestURI();
-            path = path.substring(0, path.indexOf(uri));
-            path += request.getContextPath();
+            String path = Objects.toString(request.getContextPath(), "");
 
             EFormUtil.writeEformTemplate(loggedInInfo, paramNames, paramValues, curForm, fdid, program_no, path);
             followOnStep = FollowOnStep.FOLLOW_ON;

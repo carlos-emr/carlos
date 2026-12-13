@@ -868,3 +868,27 @@ test('from a chart, Save as clinic default does not clear the preview when the p
   await settle();
   assert.equal(page.told.length, toldBefore, 'chart keeps its temporary preview while provider layout overrides clinic');
 });
+
+test('from a chart, Save as clinic default cancels a pending debounced preview check', async () => {
+  const page = chartEditor();
+  page.change();
+  const edited = page.layout();
+
+  // Click Save as clinic default before the 400ms debounce timer fires.
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.requests.length, 1);
+  assert.equal(page.sent(0).method, 'save');
+  assert.equal(page.sent(0).scope, 'clinic');
+
+  page.requests[0].resolve({
+    ok: true,
+    headers: { get: () => 'application/json' },
+    json: () => Promise.resolve({ layout: edited, source: 'CLINIC', customised: false })
+  });
+  await settle();
+  await page.tick();
+  await settle();
+  assert.equal(page.requests.length, 1, 'cancelled debounce must not send a stale preview check');
+  assert.deepEqual(page.told[page.told.length - 1], { layout: edited, saved: true });
+});

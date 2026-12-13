@@ -490,7 +490,7 @@ public class AlphaHandler extends DefaultGenericHandler implements MessageHandle
     public String getOBXAbnormalFlag(int i, int j) {
         try {
             if (version.equals("2.2")) {
-                return (getString(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags(0).getValue()));
+                return MessageHandler.abnormalFlags(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags());
             } else {
                 return MessageHandler.abnormalFlags(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags());
             }

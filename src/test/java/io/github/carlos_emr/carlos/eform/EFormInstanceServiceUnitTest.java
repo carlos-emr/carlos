@@ -2312,6 +2312,35 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             logActionMock.verify(() -> LogAction.addLogStrict(loggedInInfo, LogConst.DELETE,
                     EFormInstanceService.AUDIT_CONTENT, "5", null, null));
         }
+
+        @Test
+        @DisplayName("should audit null demographicNo when reading a patient-independent form with zero demographicId")
+        void shouldAuditNullDemographicNo_whenReadingPatientIndependentForm() {
+            EFormData independent = instance(5, true);
+            independent.setPatientIndependent(true);
+            independent.setDemographicId(0);
+            when(eFormDataDao.find(5)).thenReturn(independent);
+
+            service.get(loggedInInfo, 5);
+
+            logActionMock.verify(() -> LogAction.addLogStrict(loggedInInfo, LogConst.READ,
+                    EFormInstanceService.AUDIT_CONTENT, "5", null, null));
+        }
+
+        @Test
+        @DisplayName("should refuse revising a patient-independent form whose demographicId is null or zero")
+        void shouldRefuseRevision_whenPatientIndependentFormHasNoPositiveDemographicId() {
+            EFormData independent = instance(5, true);
+            independent.setPatientIndependent(true);
+            independent.setDemographicId(null);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(independent);
+
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, "subject", Map.of(), "/carlos", Set.of()))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(ex -> ((EFormInstanceException) ex).getReason())
+                    .isEqualTo(EFormInstanceException.Reason.CHART_REVISION_REQUIRED);
+            verify(eFormDataDao, never()).merge(any());
+        }
     }
 
     @Nested

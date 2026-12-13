@@ -717,6 +717,41 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldKeepNewCellExtraAndTargetLatestStoredCell_whenOlderStoredCellAndNewCellSubmitted() {
+            Demographic patient = new Demographic();
+            patient.setDemographicNo(42);
+            var oldest = new DemographicExt("p", 42, "demo_cell", "+14165550101");
+            oldest.setId(1);
+            var latest = new DemographicExt("p", 42, "demo_cell", "+14165550102");
+            latest.setId(2);
+
+            var sent = new DemographicTo1();
+            sent.setDemographicNo(42);
+            sent.setCellPhone("416-555-0102");
+            var olderTo = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicExtTo1();
+            olderTo.setId(1);
+            olderTo.setDemographicNo(42);
+            olderTo.setKey("demo_cell");
+            olderTo.setValue("416-555-0101");
+            var addedTo = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicExtTo1();
+            addedTo.setDemographicNo(42);
+            addedTo.setKey("demo_cell");
+            addedTo.setValue("416-555-8888");
+            sent.setExtras(List.of(olderTo, addedTo));
+
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter();
+            var postedRow = converter.getAsDomainObject(loggedInInfo, sent);
+            new RestPatientPhones(postedRow, "p", List.of(oldest, latest)).apply(patient, sent);
+
+            assertThat(postedRow.getExtras()).filteredOn(e -> "demo_cell".equals(e.getKey()))
+                    .extracting(DemographicExt::getId, DemographicExt::storedValue)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(1, "+14165550101"),
+                            org.assertj.core.groups.Tuple.tuple(null, "+14165558888"),
+                            org.assertj.core.groups.Tuple.tuple(2, "+14165550102"));
+        }
+
+        @Test
         void shouldPreserveLegacyPhoneBytes_whenWholeRecordEditDoesNotChangeThem() throws Exception {
             Demographic stored = new Demographic();
             ReflectionTestUtils.setField(stored, "phone", "416-555-0100");

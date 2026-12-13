@@ -196,7 +196,7 @@ public class FaxStatusUpdater {
 
                 if (faxConfig == null) {
                     // Ownership can become ambiguous between the sweep and this lookup.
-                    if (FaxRouting.blockedLines(faxConfigDao.findAll(null, null)).contains(faxJob.getFax_line())) {
+                    if (FaxRouting.isBlocked(FaxRouting.blockedLines(faxConfigDao.findAll(null, null)), faxJob.getFax_line())) {
                         continue;
                     }
                     log.error("Could not find faxConfig for fax id {} with fax_line {} - marking as ERROR. Has the fax account been deleted?",

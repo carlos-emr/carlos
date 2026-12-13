@@ -75,6 +75,7 @@ final class ConversionSchema {
                 FROM information_schema.COLUMNS c JOIN information_schema.TABLES t
                 ON c.TABLE_SCHEMA=t.TABLE_SCHEMA AND CAST(c.TABLE_NAME AS BINARY)=CAST(t.TABLE_NAME AS BINARY)
                 WHERE c.TABLE_SCHEMA=COALESCE(?,DATABASE())
+                  AND t.TABLE_TYPE='BASE TABLE'
                 """)) {
             query.setString(1, schema);
             try (var result = query.executeQuery()) {

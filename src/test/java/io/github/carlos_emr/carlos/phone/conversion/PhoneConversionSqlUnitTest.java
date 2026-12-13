@@ -52,6 +52,7 @@ class PhoneConversionSqlUnitTest {
 
         assertThat(executedSql).singleElement().satisfies(sql -> {
             assertThat(sql).contains("CAST(c.TABLE_NAME AS BINARY)=CAST(t.TABLE_NAME AS BINARY)");
+            assertThat(sql).contains("t.TABLE_TYPE='BASE TABLE'");
             assertThat(DEPRECATED_BINARY_OPERATOR.matcher(sql).find()).isFalse();
         });
     }

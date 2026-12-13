@@ -231,7 +231,7 @@ public class ConfigureFax2Action extends ActionSupport {
                     boolean unchangedLine = !bindingChanged && entered.equals(stored.getFaxNumber())
                             && entered.matches("[0-9]{10}");
                     String line = unchangedLine ? entered : normalizeFaxNumber(entered);
-                    if (blockedLines.contains(line)) {
+                    if (FaxRouting.isBlocked(blockedLines, line)) {
                         throw new ConfigurationValidationException("This line has a disabled fax account. Reconcile its queue and inbox before reuse.");
                     }
                     FaxConfig existing = stored;
