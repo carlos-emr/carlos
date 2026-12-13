@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decision/DesAntenatalPlannerChecklistHandler_99_12.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 80.0,
+    "instructions": 91.89189189189189,
+    "branches": 100.0,
+    "missedLines": [
+      404
+    ],
+    "missedBranchLines": [],
+    "executableLines": 5,
+    "sourceBlob": "ccbab99cc587a298eec72725ff09ffdfa6749708"
+  },
+  "evidenceSha256": "b06d27d339161a65b117ffa75ac3227764fef0b84d8527bf605528734c862b10"
+}

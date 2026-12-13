@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 81.57894736842105,
+    "instructions": 82.11920529801324,
+    "branches": 100.0,
+    "missedLines": [
+      118,
+      119,
+      120,
+      121,
+      122,
+      123,
+      239,
+      245,
+      274,
+      328,
+      430
+    ],
+    "missedBranchLines": [
+      140,
+      151
+    ],
+    "executableLines": 40,
+    "sourceBlob": "bc3bf1ae982b5aa08d31ad34503773adcdd28bcd"
+  },
+  "evidenceSha256": "b06d27d339161a65b117ffa75ac3227764fef0b84d8527bf605528734c862b10"
+}

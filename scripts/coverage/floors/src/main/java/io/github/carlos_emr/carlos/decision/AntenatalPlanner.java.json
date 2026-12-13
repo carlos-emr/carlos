@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decision/AntenatalPlanner.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.7741935483871,
+    "instructions": 99.35483870967742,
+    "branches": 87.5,
+    "missedLines": [
+      48
+    ],
+    "missedBranchLines": [
+      34,
+      39,
+      47,
+      51
+    ],
+    "executableLines": 31,
+    "sourceBlob": "3cb2f0d542a94e94024aa55549453f8e5fbf7825"
+  },
+  "evidenceSha256": "b06d27d339161a65b117ffa75ac3227764fef0b84d8527bf605528734c862b10"
+}

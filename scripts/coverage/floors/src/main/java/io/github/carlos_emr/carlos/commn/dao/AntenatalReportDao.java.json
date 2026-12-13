@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/AntenatalReportDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      45,
+      46,
+      48,
+      50,
+      51,
+      52,
+      56,
+      57,
+      58,
+      59,
+      60,
+      61,
+      62,
+      63,
+      64,
+      65,
+      66,
+      67,
+      68,
+      69,
+      81,
+      82,
+      83,
+      84,
+      85,
+      86,
+      87,
+      89
+    ],
+    "missedBranchLines": [
+      51,
+      61,
+      63,
+      64,
+      68,
+      69,
+      86,
+      89
+    ],
+    "executableLines": 30,
+    "sourceBlob": "f2ca92cec6135d612f92fd1c0ed429684c475ab8"
+  },
+  "evidenceSha256": "b06d27d339161a65b117ffa75ac3227764fef0b84d8527bf605528734c862b10"
+}

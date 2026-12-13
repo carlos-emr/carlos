@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decision/gate/AnnualReviewEditor2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 73.52941176470588,
+    "instructions": 76.42857142857143,
+    "branches": 61.111111111111114,
+    "missedLines": [
+      47,
+      73,
+      74,
+      75,
+      76,
+      77,
+      78,
+      79,
+      80
+    ],
+    "missedBranchLines": [
+      45,
+      46,
+      67,
+      70,
+      75
+    ],
+    "executableLines": 34,
+    "sourceBlob": "9822a4fbd01da5c6904e2772c1f311584eba0237"
+  },
+  "evidenceSha256": "b06d27d339161a65b117ffa75ac3227764fef0b84d8527bf605528734c862b10"
+}

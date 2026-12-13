@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decision/AnnualReviewConfig.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.2439024390244,
+    "instructions": 94.73684210526316,
+    "branches": 77.89473684210526,
+    "missedLines": [
+      107,
+      111,
+      119,
+      128,
+      151,
+      163,
+      165,
+      166
+    ],
+    "missedBranchLines": [
+      83,
+      91,
+      96,
+      106,
+      110,
+      118,
+      122,
+      145,
+      149,
+      150,
+      153,
+      159,
+      161,
+      162,
+      165
+    ],
+    "executableLines": 82,
+    "sourceBlob": "2ed6a061c04318d7f84a2a4e7fd767f53736a7be"
+  },
+  "evidenceSha256": "b06d27d339161a65b117ffa75ac3227764fef0b84d8527bf605528734c862b10"
+}

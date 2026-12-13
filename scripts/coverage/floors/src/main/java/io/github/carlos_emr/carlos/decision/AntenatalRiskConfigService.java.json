@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decision/AntenatalRiskConfigService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 85.71428571428571,
+    "instructions": 81.48148148148148,
+    "branches": 100.0,
+    "missedLines": [
+      429
+    ],
+    "missedBranchLines": [],
+    "executableLines": 7,
+    "sourceBlob": "e37c72426693f9d97d04123a4da893b9819edafd"
+  },
+  "evidenceSha256": "b06d27d339161a65b117ffa75ac3227764fef0b84d8527bf605528734c862b10"
+}
