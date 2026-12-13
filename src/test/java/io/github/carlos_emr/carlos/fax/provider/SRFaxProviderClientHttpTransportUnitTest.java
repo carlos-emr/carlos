@@ -41,6 +41,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -85,6 +86,57 @@ class SRFaxProviderClientHttpTransportUnitTest extends CarlosUnitTestBase {
         assertThat(fax.getDocument()).isNull();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "{", "{}", "{\"Status\":\"unexpected\"}"})
+    void shouldRequireVerification_whenSendReplyIsIncomplete(String reply,
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+        var file = java.nio.file.Files.writeString(directory.resolve("fax.pdf"), "test document");
+        when(config.getFaxNumber()).thenReturn("9055551234");
+        when(config.getSenderEmail()).thenReturn("fax@example.invalid");
+        FaxJob fax = new FaxJob();
+        fax.setFile_name("fax.pdf");
+        fax.setDestination("9055559999");
+        responseBody = reply;
+
+        assertThatThrownBy(() -> client.sendFax(config, fax, file))
+                .isInstanceOfSatisfying(FaxProviderException.class, failure -> {
+                    assertThat(failure.isOutcomeUnknown()).isTrue();
+                    assertThat(failure.isTransient()).isFalse();
+                });
+        assertThat(recordedBody).contains("sFileContent_1=");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"202,true", "204,true", "408,true", "500,true", "502,true", "503,true", "504,true",
+            "400,false", "401,false", "403,false", "429,false"})
+    void shouldDistinguishHttpRejectionsFromUnconfirmedUploads_whenSending(int status, boolean unknown,
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+        var file = java.nio.file.Files.writeString(directory.resolve("fax.pdf"), "abc");
+        responseStatus = status;
+        responseBody = "";
+
+        assertThatThrownBy(() -> client.postDocument(localEndpoint, java.util.List.of(), file, null))
+                .isInstanceOfSatisfying(FaxProviderException.class, failure -> {
+                    assertThat(failure.getHttpStatus()).isEqualTo(status);
+                    assertThat(failure.isOutcomeUnknown()).isEqualTo(unknown);
+                    assertThat(failure.isTransient()).isFalse();
+                });
+        assertThat(recordedBody).endsWith("sFileContent_1=YWJj");
+    }
+
+    @Test
+    void shouldAllowRetry_whenConnectionFailsBeforeUpload(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory)
+            throws Exception {
+        var file = java.nio.file.Files.writeString(directory.resolve("fax.pdf"), "test document");
+        stopServer();
+        server = null;
+        assertThatThrownBy(() -> client.postDocument(localEndpoint, java.util.List.of(), file, null))
+                .isInstanceOfSatisfying(FaxProviderException.class, failure -> {
+                    assertThat(failure.isTransient()).isTrue();
+                    assertThat(failure.isOutcomeUnknown()).isFalse();
+                });
+    }
+
     @Test
     void shouldStreamDownload_withResultBeforeStatus() throws Exception {
         responseBody = "{\"Result\":\"SGVsbG8=\",\"Status\":\"Success\"}";
@@ -107,6 +159,7 @@ class SRFaxProviderClientHttpTransportUnitTest extends CarlosUnitTestBase {
     private static final String DUMMY_ACCESS_PWD = "test-access-pwd";
 
     private HttpServer server;
+    private String localEndpoint;
     private SRFaxProviderClient client;
     private FaxConfig config;
 
@@ -131,8 +184,8 @@ class SRFaxProviderClientHttpTransportUnitTest extends CarlosUnitTestBase {
         server.start();
 
         // Package-private test constructor points getSrfaxApiUrl() at the local mock.
-        client = new SRFaxProviderClient(
-                "http://127.0.0.1:" + server.getAddress().getPort() + "/srfax");
+        localEndpoint = "http://127.0.0.1:" + server.getAddress().getPort() + "/srfax";
+        client = new SRFaxProviderClient(localEndpoint);
 
         // Mocked FaxConfig bypasses EncryptionUtils in getFaxPasswd(). Dummy credentials only.
         config = mock(FaxConfig.class);

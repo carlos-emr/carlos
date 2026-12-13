@@ -50,11 +50,23 @@ async function workflow(s) {
   }
   /** The rows of a history popup, as [date, value] pairs. */
   async function history(title) {
-    await master.locator(`span[title="${title}"]`).first().hover();
+    const button = master.getByRole('button', { name: title, exact: true });
+    const dialog = master.getByRole('dialog', { name: title, exact: true });
+    await button.press('Enter');
+    await dialog.waitFor({ state: 'visible', timeout: TIMEOUT });
+    await dialog.locator('#historyItems li').first().waitFor({ state: 'visible', timeout: TIMEOUT });
+    const spoken = await dialog.locator('#historyItems li').allTextContents();
+    await master.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden', timeout: TIMEOUT });
+    h.assert(await button.evaluate(element => document.activeElement === element),
+      'History dialog did not return focus to its button');
+    await button.hover();
     const popup = master.locator('div.pup');
     await popup.waitFor({ state: 'visible', timeout: TIMEOUT });
-    return popup.locator('tr').evaluateAll(rows => rows.map(row => [...row.querySelectorAll('td')].map(cell => cell.textContent.trim()))
+    const entries = await popup.locator('tr').evaluateAll(rows => rows.map(row => [...row.querySelectorAll('td')].map(cell => cell.textContent.trim()))
       .filter(cells => cells.length === 2));
+    h.assert(entries.length === spoken.length, 'History preview and keyboard dialog show different counts');
+    return entries;
   }
 
   await s.step('the address history lists each address the patient had, with the date it was entered', async () => {

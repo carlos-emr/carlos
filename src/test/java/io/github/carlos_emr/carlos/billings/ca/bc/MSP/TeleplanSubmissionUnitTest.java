@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,9 +32,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,18 +44,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /** Regression tests for the legacy billing-ID CSV embedded in submission diagnostics. */
 @Tag("unit")
 @Tag("billing")
 class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
-    @BeforeEach
-    void setUp() {
-        registerMock(BillingDao.class, org.mockito.Mockito.mock(BillingDao.class));
-    }
-
     @Test
     void shouldKeepTheLegacyEmptySubmission_whenConstructedWithoutAFile() {
         var submission = new TeleplanSubmission();
@@ -91,7 +88,20 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRecordEachFilesOwnPractitioners_whenCommittingTheBatch(@TempDir java.nio.file.Path home) throws Exception {
+    void shouldPropagateAWriteFailure_whenTheOutputCannotBeFlushed(@TempDir java.nio.file.Path home) {
+        var batch = submission(new ArrayList<>(), new ArrayList<>());
+        var output = home.resolve("HL0001").toFile();
+        try (var streams = mockConstruction(FileOutputStream.class, (stream, context) ->
+                doThrow(new IOException("synthetic write failure")).when(stream)
+                        .write(any(byte[].class), anyInt(), anyInt()))) {
+            assertThatThrownBy(() -> batch.writeFile(output))
+                    .isInstanceOf(IOException.class).hasMessage("synthetic write failure");
+            assertThat(streams.constructed()).hasSize(1);
+        }
+    }
+
+    @Test
+    void shouldRecordEachFilesOwnPractitioners_whenCommittingTheBatch() {
         registerMock(BillingmasterDAO.class, org.mockito.Mockito.mock(BillingmasterDAO.class));
         var claimLines = new java.util.LinkedHashSet<>(List.of("22222"));
         var reportSections = new java.util.LinkedHashSet<>(List.of("11111", "22222"));
@@ -102,18 +112,51 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
              MockedConstruction<TeleplanLogDAO> logs = mockConstruction(TeleplanLogDAO.class);
              MockedConstruction<TeleplanSubmissionLinkDAO> links = mockConstruction(TeleplanSubmissionLinkDAO.class);
              MockedConstruction<TeleplanSequenceDAO> sequence = mockConstruction(TeleplanSequenceDAO.class)) {
-            submission.commit("HL0001", home.toString(), "L", "1", "100001");
+            var batch = submission.prepareBatch("HL0001", "L", "1", "100001");
+            assertThat(batch.name()).isEqualTo("HL0001");
+            assertThat(batch.claim()).isEqualTo("msp");
+            assertThat(batch.report()).isEqualTo("html");
+            batch.recordBatch().getAsInt();
 
             verify(activity.constructed().getFirst()).saveBillactivity(eq("L"), eq("1"), eq("HL0001.html"),
                     eq("HL0001"), eq("100001"), eq(java.util.Set.of("22222")), eq(java.util.Set.of("11111", "22222")),
                     eq("html"), eq("msp"), any(java.util.Date.class), anyInt(), anyString());
         }
-        assertThat(java.nio.file.Files.readString(home.resolve("HL0001"))).isEqualTo("msp" + System.lineSeparator());
-        assertThat(java.nio.file.Files.readString(home.resolve("HL0001.html"))).isEqualTo("html" + System.lineSeparator());
     }
 
     private TeleplanSubmission submission(ArrayList<String> ids, ArrayList<?> masterIds) {
         return new TeleplanSubmission("msp", "html", 0, ids, masterIds,
                 BigDecimal.ZERO, new ArrayList<>(), 0);
+    }
+
+    @Test
+    void shouldWriteBothNamedFilesInsideTheOutputDirectory_whenUsingTheDirectoryOverloads(
+            @TempDir java.nio.file.Path home) throws Exception {
+        var batch = submission(new ArrayList<>(), new ArrayList<>());
+        batch.writeFile("HL0001", home.toFile());
+        batch.writeHtml("HL0001.html", home.toFile());
+        assertThat(home.resolve("HL0001")).hasContent("msp");
+        assertThat(home.resolve("HL0001.html")).hasContent("html");
+    }
+
+    @Test
+    void shouldDeferMarkingBills_untilThePublisherAcceptsTheBatch() {
+        BillingmasterDAO masters = createAndRegisterMock(BillingmasterDAO.class);
+        var batch = submission(new ArrayList<>(List.of("41")), new ArrayList<>(List.of("123")));
+        batch.prepareBatch("HL0001", "L", "1", "100001");
+        verifyNoInteractions(masters);
+    }
+
+    @Test
+    void shouldSaveOnlyTheProvidedLogEntries_whenCommittingTheLogSeparately() {
+        var entries = new ArrayList<>();
+        var batch = new TeleplanSubmission("msp", "html", 3, new ArrayList<>(), new ArrayList<>(),
+                BigDecimal.TEN, entries, 1);
+        try (var logs = mockConstruction(TeleplanLogDAO.class);
+             var sequence = mockConstruction(TeleplanSequenceDAO.class)) {
+            batch.commitLog();
+            verify(logs.constructed().getFirst()).save(org.mockito.ArgumentMatchers.same(entries));
+            assertThat(sequence.constructed()).isEmpty();
+        }
     }
 }

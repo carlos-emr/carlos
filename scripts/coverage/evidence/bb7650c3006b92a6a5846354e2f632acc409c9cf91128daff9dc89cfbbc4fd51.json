@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "00e06f23a92f17cd69b8264667b74149a5ecbef9",
+  "comparisonSha256": "3523a02985de77b97b79b44e95948a3f1e658e14e7f256d94b572f650bde2d9c",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "650b8c98f573d661f3d2efe8c08aa13240a38fe4",
+  "baselineSourceTree": "00e06f23a92f17cd69b8264667b74149a5ecbef9",
+  "baselineReportSha256": "6dffb6214c6399d090e4c1b941996a1f49bf51c96bf7c004a611d6dd83ceb42d",
+  "baselineLane": "Focused Master Record release/2026.08 tests on OpenJDK 25, Maven 3.9.11, JaCoCo 0.8.16. Ran jacoco:prepare-agent surefire:test jacoco:report with two forks, selecting MasterRecord*Test, DemographicMergedUnitTest, DemographicEdit2ActionTest, DemographicEditJspSplitRegressionTest, WaitingListMasterRecordJspRegressionTest and DemographicMergeRecord2ActionMergeUnitTest. Metrics from check-coverage-floors.py measure() for this change. This run does not represent the complete release union.",
+  "baselineTestCounts": {
+    "tests": 188,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestRunCommit": "650b8c98f573d661f3d2efe8c08aa13240a38fe4",
+  "baselineTestReportsSha256": "0fc3d2c98853527d611f4c11dc04638b6bfb7e9a578363a0c9332195ae9b37d5",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted sha256sum lines for the selected Surefire TEST-*.xml files",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/data/DemographicMergeResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6c8ab12e974c2bb7570ef33562c8cf5ca6719ccb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/data/DemographicMerged.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "722863c002f3ec81e5f7cdff47cde144e96c4cf5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEdit2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "33d038c4fc5e951d850db82bcca8d206921647e8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c284d199cd41ae7a39c7f3471c616c02705ae3af"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "484530c1e76f09e0217d0ef4bb6519d0f8d2be3e"
+    }
+  }
+}

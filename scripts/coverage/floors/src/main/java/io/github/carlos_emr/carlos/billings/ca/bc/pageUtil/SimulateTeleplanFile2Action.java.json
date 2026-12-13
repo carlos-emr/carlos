@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SimulateTeleplanFile2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "40f95ddb14dc35d7351b6732bfddd5a5f5285b71"
+  },
+  "evidenceSha256": "3b26748dcfcae42becf78442742de9ccf6ec21218e948ce13cc24ebc82434d9d"
+}
