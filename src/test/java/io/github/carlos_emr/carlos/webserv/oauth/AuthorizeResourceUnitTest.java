@@ -172,6 +172,25 @@ class AuthorizeResourceUnitTest {
     }
 
     @Test
+    @DisplayName("should refuse an already approved request before staging a new nonce")
+    void shouldRefuseConsent_whenRequestTokenHasVerifier() throws Exception {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        token.setVerifier("existing");
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        resource(request, response, provider).showConsent("request-token");
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getErrorMessage()).isEqualTo("request_token_already_authorized");
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(request.getSession(false)).isNull();
+        assertThat(token.getVerifier()).isEqualTo("existing");
+    }
+
+    @Test
     @DisplayName("should leave the CXF exchange alone when the request token is unknown")
     void shouldNotMarkResponseWritten_whenRequestTokenUnknown() throws Exception {
         // The 400 is an ordinary error response, which CXF must finish as usual.

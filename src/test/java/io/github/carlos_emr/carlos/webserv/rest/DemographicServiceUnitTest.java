@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes;
+import org.springframework.mock.web.MockHttpServletRequest;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
@@ -116,6 +118,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
     @Mock
     private SecurityInfoManager securityInfoManager;
 
+    private final MockHttpServletRequest request = new MockHttpServletRequest();
     private DemographicService service;
     /** Swapped to null in UNAUTHORIZED tests. */
     private LoggedInInfo loggedInInfo;
@@ -128,6 +131,11 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
 
     private DemographicService serviceWithProjections(CdsLegacyProjectionService projections) {
         var result = new DemographicService(projections) {
+            @Override
+            protected MockHttpServletRequest getHttpServletRequest() {
+                return request;
+            }
+
             @Override
             protected LoggedInInfo getLoggedInInfo() {
                 return loggedInInfo;
@@ -368,6 +376,8 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldRetainValuesAndNumericDateWire_forOrdinaryNativeIncludes() throws Exception {
+            request.setAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS, new OAuthScopes.DemographicAccess(false,
+                    List.of("demographic.read", "allergy.read", "measurement.write", "note.read", "rx.read")));
             authorizeRecord();
             authorizeCategories("allergies", "measurements", "notes", "medications");
             var observed = new Date(946684800000L);
@@ -478,7 +488,24 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldRefuseMissingGrantsBeforeReadingAnyPartOfTheRecord() {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", 42)).thenReturn(true);
+            for (boolean restricted : List.of(true, false)) {
+                request.setAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS,
+                        new OAuthScopes.DemographicAccess(restricted, List.of("demographic.read")));
+                for (String include : List.of("allergies", "measurements", "notes", "medications")) {
+                    assertThrowsWithStatus(() -> service.getDemographicData(42, List.of(include)), Response.Status.FORBIDDEN);
+                }
+            }
+            request.setAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS,
+                    new OAuthScopes.DemographicAccess(false, List.of("demographic.read", "note.read")));
+            assertThrowsWithStatus(() -> service.getDemographicData(42, List.of("notes", "medications")), Response.Status.FORBIDDEN);
+            verifyNoInteractions(records, demographics, measurements, allergies, notes, medications);
+        }
+
+        @Test
         void shouldNotIntroduceBlanketImportBlock_forEmptyUnknownAndContactIncludes() throws Exception {
+            request.setAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS, new OAuthScopes.DemographicAccess(true, List.of()));
             authorizeRecord();
             for (List<String> includes : List.of(List.<String>of(), List.of("unrecognized"), List.of("contacts"))) {
                 assertThat(service.getDemographicData(42, includes).getDemographicNo()).isEqualTo(42);

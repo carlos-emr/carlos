@@ -138,10 +138,14 @@ public class AuthorizeResource {
             return;
         }
 
-        // Use YOUR RequestToken type
         RequestToken rt = provider.getRequestToken(tokenId);
         if (rt == null) {
             response.sendError(400, "Invalid oauth_token");
+            return;
+        }
+
+        if (rt.getVerifier() != null && !rt.getVerifier().isBlank()) {
+            response.sendError(409, "request_token_already_authorized");
             return;
         }
 

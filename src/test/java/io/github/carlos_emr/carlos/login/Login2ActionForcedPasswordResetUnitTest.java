@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.decisionSupport.service.DSService;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -1280,8 +1279,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should hold the consent-page OAuth token until a facility is chosen")
-    void shouldHoldOauthTokenForFacilitySelection_whenProviderHasMultipleFacilities() throws Exception {
+    @DisplayName("should preserve the consent nonce through sign-in while a facility is pending")
+    void shouldPreserveConsentNonce_whenProviderHasMultipleFacilities() throws Exception {
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
         stagePendingMfa(security);
@@ -1289,6 +1288,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         when(providerDao.getFacilityIds("999998")).thenReturn(Arrays.asList(10, 11));
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
         request.setParameter("oauth_token", "oauth-123");
+        String nonce = OAuthAuthorizationSessionState.stageNonce(request.getSession(), "oauth-123");
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
@@ -1298,16 +1298,14 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/select_facility?nextPage=provider");
-            // Not bound yet: the binding waits for the facility, so consent cannot complete early.
-            verify(serviceRequestTokenDao, never()).findByTokenId(anyString());
-            assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(request.getSession(false)))
-                    .isEqualTo("oauth-123");
+            verifyNoInteractions(serviceRequestTokenDao);
+            assertThat(OAuthAuthorizationSessionState.consumeNonce(request.getSession(false), "oauth-123", nonce)).isTrue();
         }
     }
 
     @Test
-    @DisplayName("should not hold a malformed OAuth token for facility selection")
-    void shouldNotHoldMalformedOauthToken_whenProviderHasMultipleFacilities() throws Exception {
+    @DisplayName("should ignore a malformed OAuth token for facility selection")
+    void shouldIgnoreMalformedOauthToken_whenProviderHasMultipleFacilities() throws Exception {
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
         stagePendingMfa(security);
@@ -1322,8 +1320,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             action.execute();
 
-            assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(request.getSession(false)))
-                    .isNull();
+            verifyNoInteractions(serviceRequestTokenDao);
         }
     }
 
@@ -2099,16 +2096,14 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should persist oauth token provider during ordinary login with Programs off")
-    void shouldPersistOauthTokenProvider_whenProgramsAreDisabled() throws Exception {
+    @DisplayName("should leave the OAuth request untouched during ordinary login with Programs off")
+    void shouldLeaveOauthTokenUnbound_whenProgramsAreDisabled() throws Exception {
         String originalUseProgramLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
-        ServiceRequestToken token = new ServiceRequestToken();
         request.setParameter("oauth_token", "oauth-123");
         stagePendingMfa(security);
         stubSuccessfulProviderLogin();
-        when(serviceRequestTokenDao.findByTokenId("oauth-123")).thenReturn(token);
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
 
         try {
@@ -2120,8 +2115,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 String result = action.execute();
 
                 assertThat(result).isEqualTo("none");
-                assertThat(token.getProviderNo()).isEqualTo("999998");
-                verify(serviceRequestTokenDao).merge(token);
+                verifyNoInteractions(serviceRequestTokenDao);
             }
         } finally {
             restoreProperty("useProgramLocation", originalUseProgramLocation);

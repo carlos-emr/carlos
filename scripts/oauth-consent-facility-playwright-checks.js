@@ -5,7 +5,7 @@
 // the facility choices itself, an approval while the choice is pending is refused without binding
 // the token or spending the consent nonce (LoginFilter's pending-facility gate redirects it to
 // /select_facility; AuthorizeResource's own 409 is a second line, pinned by unit tests), and
-// choosing one binds the request token to the provider so the original consent form completes. Uses a throwaway login (never the shared test account), an
+// choosing one resumes the original consent form. Only approval binds the provider. Uses a throwaway login (never the shared test account), an
 // owned cloned facility and an owned OAuth client; credentials are never logged.
 const crypto = require('node:crypto');
 const h = require('./lib/playwright-harness');
@@ -107,13 +107,13 @@ async function workflow(s) {
     h.assert(boundProvider(request.oauth_token) === '', 'A refused approval bound the request token');
   });
 
-  await s.step('choosing a facility binds the request token, audits the facility and resumes consent', async () => {
+  await s.step('choosing a facility records the audit and resumes consent without binding the request token', async () => {
     const logStart = sql.value('SELECT COALESCE(MAX(id),0) FROM log');
     await page.locator('#oauthFacilityChoices button', { hasText: facilityName }).click();
     await page.locator('#loggedin_div').waitFor({ state: 'visible' });
     h.assert(!(await page.locator('#oauthFacilityForm').isVisible()), 'The facility choices stayed on screen after a choice');
     h.assert((await page.locator('#providerName').textContent()).includes(marker), 'Consent names another provider');
-    h.assert(boundProvider(request.oauth_token) === throwaway, 'The chosen facility did not bind the request token to the provider');
+    h.assert(boundProvider(request.oauth_token) === '', 'Facility selection bound the request token before approval');
     // LogAction.addLog writes on its own thread: wait for the row rather than racing it.
     await expectValue(sql, `SELECT COUNT(*) FROM log WHERE id>${logStart} AND provider_no=${q(throwaway)}
       AND action='log in' AND content='login' AND contentId=${q('facilityId=' + facility)}`, '1',
@@ -128,6 +128,7 @@ async function workflow(s) {
     h.assert(approved.status() === 200, `Consent after facility choice was refused (HTTP ${approved.status()})`);
     const verifier = fields(await approved.text()).oauth_verifier;
     h.assert(verifier, 'Consent returned no verifier');
+    h.assert(boundProvider(request.oauth_token) === throwaway, 'Approval did not bind the consenting provider');
     const endpoint = app('/ws/oauth/token');
     const response = await signer.request.post(endpoint, { headers: { Authorization: sign('POST', endpoint, request, { oauth_verifier: verifier }) } });
     h.assert(response.status() === 200, 'OAuth access-token exchange failed');

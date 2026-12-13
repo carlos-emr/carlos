@@ -7,11 +7,9 @@ package io.github.carlos_emr.carlos.login.gate;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
-import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
 import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -34,7 +32,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -51,7 +48,6 @@ import static org.mockito.Mockito.when;
 class SelectFacility2ActionUnitTest extends CarlosUnitTestBase {
     private ProviderDao providerDao;
     private FacilityDao facilityDao;
-    private ServiceRequestTokenDao serviceRequestTokenDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MockedStatic<ServletActionContext> servletActionContextMock;
@@ -60,7 +56,6 @@ class SelectFacility2ActionUnitTest extends CarlosUnitTestBase {
     void setUp() {
         providerDao = mock(ProviderDao.class);
         facilityDao = mock(FacilityDao.class);
-        serviceRequestTokenDao = mock(ServiceRequestTokenDao.class);
         request = new MockHttpServletRequest("POST", "/select_facility");
         response = new MockHttpServletResponse();
         request.setContextPath("/carlos");
@@ -291,55 +286,35 @@ class SelectFacility2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should bind the held OAuth request token once a facility is chosen")
-    void shouldBindHeldOauthToken_whenFacilityIsChosen() throws Exception {
+    @DisplayName("should preserve the consent nonce when a facility is chosen")
+    void shouldPreserveConsentNonce_whenFacilityIsChosen() throws Exception {
         Facility facility = new Facility();
         facility.setId(10);
-        ServiceRequestToken token = new ServiceRequestToken();
         request.addParameter(Login2Action.SELECTED_FACILITY_ID, "10");
         request.addParameter("nextPage", "provider");
         request.getSession(false).setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
-        OAuthAuthorizationSessionState.holdTokenForFacilitySelection(request.getSession(false), "requestToken123");
+        String nonce = OAuthAuthorizationSessionState.stageNonce(request.getSession(false), "requestToken123");
         when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10, 11));
         when(facilityDao.find(10)).thenReturn(facility);
-        when(serviceRequestTokenDao.findByTokenId("requestToken123")).thenReturn(token);
 
         String result = action().execute();
 
         assertThat(result).isEqualTo("provider");
-        assertThat(token.getProviderNo()).isEqualTo("999998");
-        verify(serviceRequestTokenDao).merge(token);
-        assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(request.getSession(false)))
-                .isNull();
+        assertThat(OAuthAuthorizationSessionState.consumeNonce(request.getSession(false), "requestToken123", nonce)).isTrue();
     }
 
     @Test
-    @DisplayName("should not touch request tokens when no OAuth login is waiting")
-    void shouldNotBindAnyToken_whenNoOauthTokenIsHeld() throws Exception {
-        Facility facility = new Facility();
-        facility.setId(10);
-        request.addParameter(Login2Action.SELECTED_FACILITY_ID, "10");
-        request.addParameter("nextPage", "provider");
-        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10, 11));
-        when(facilityDao.find(10)).thenReturn(facility);
-
-        action().execute();
-
-        verifyNoInteractions(serviceRequestTokenDao);
-    }
-
-    @Test
-    @DisplayName("should keep the held OAuth token when the facility choice is refused")
-    void shouldKeepHeldOauthToken_whenFacilityIsUnauthorized() throws Exception {
+    @DisplayName("should keep the consent nonce when the facility choice is refused")
+    void shouldKeepConsentNonce_whenFacilityIsUnauthorized() throws Exception {
         request.addParameter(Login2Action.SELECTED_FACILITY_ID, "12");
         request.addParameter("nextPage", "provider");
-        OAuthAuthorizationSessionState.holdTokenForFacilitySelection(request.getSession(false), "requestToken123");
+        String nonce = OAuthAuthorizationSessionState.stageNonce(request.getSession(false), "requestToken123");
         when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10, 11));
 
         String result = action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
-        verifyNoInteractions(serviceRequestTokenDao);
+        assertThat(OAuthAuthorizationSessionState.consumeNonce(request.getSession(false), "requestToken123", nonce)).isTrue();
     }
 
     @Test
@@ -367,26 +342,6 @@ class SelectFacility2ActionUnitTest extends CarlosUnitTestBase {
                 .contains("\"providerNo\":\"999998\"")
                 .contains("\"providerName\":\"" + provider.getFormattedName() + "\"");
         assertThat(request.getSession(false).getAttribute(SessionConstants.PENDING_FACILITY_SELECTION)).isNull();
-        verify(serviceRequestTokenDao, never()).merge(any());
-    }
-
-    @Test
-    @DisplayName("should complete the facility choice when the held OAuth request token has since expired")
-    void shouldSkipBinding_whenHeldRequestTokenNoLongerExists() throws Exception {
-        Facility facility = new Facility();
-        facility.setId(10);
-        request.addParameter(Login2Action.SELECTED_FACILITY_ID, "10");
-        request.addParameter("nextPage", "provider");
-        OAuthAuthorizationSessionState.holdTokenForFacilitySelection(request.getSession(false), "expiredToken");
-        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10, 11));
-        when(facilityDao.find(10)).thenReturn(facility);
-        when(serviceRequestTokenDao.findByTokenId("expiredToken")).thenReturn(null);
-
-        String result = action().execute();
-
-        assertThat(result).isEqualTo("provider");
-        verify(serviceRequestTokenDao, never()).merge(any());
-        assertThat(request.getSession(false).getAttribute(SessionConstants.CURRENT_FACILITY)).isSameAs(facility);
     }
 
     @Test
@@ -409,6 +364,6 @@ class SelectFacility2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private SelectFacility2Action action() {
-        return new SelectFacility2Action(providerDao, facilityDao, serviceRequestTokenDao);
+        return new SelectFacility2Action(providerDao, facilityDao);
     }
 }
