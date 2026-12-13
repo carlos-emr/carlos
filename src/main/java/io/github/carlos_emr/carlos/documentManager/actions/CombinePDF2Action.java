@@ -60,7 +60,6 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class CombinePDF2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
