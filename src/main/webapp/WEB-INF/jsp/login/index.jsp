@@ -32,7 +32,10 @@
 
 <%@ page import="io.github.carlos_emr.carlos.login.UAgentInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.MfaManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<% pageContext.setAttribute("pageLocale", LocaleUtils.resolveBundleLocale(request)); %>
+<fmt:setLocale value="${pageLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri='jakarta.tags.core' prefix="c" %>
 
@@ -52,7 +55,7 @@
 <jsp:useBean id="LoginResourceBean" beanName="io.github.carlos_emr.carlos.login.LoginResourceBean" type="io.github.carlos_emr.carlos.login.LoginResourceBean"/>
 <c:set var="login_error" value="" scope="page"/>
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${carlos:forHtmlAttribute(pageLocale.language)}">
 
     <head>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>

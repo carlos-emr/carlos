@@ -313,4 +313,11 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.verifyNoMoreInteractions(dao);
     }
 
+    @Test
+    void shouldSkipDeleteBatch_whenNoRowsAreLocked() {
+        var deleted = new java.util.ArrayList<String>();
+        MobileDao.deleteExpired(java.util.List.of("busy"), ids -> java.util.List.of(), deleted::addAll);
+        assertThat(deleted).isEmpty();
+    }
+
 }

@@ -9,12 +9,15 @@
   @since 2026.08
 --%>
 <%@ page contentType="text/html; charset=UTF-8" session="false" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<% pageContext.setAttribute("pageLocale", LocaleUtils.resolveBundleLocale(request)); %>
+<fmt:setLocale value="${pageLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
 <!doctype html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${carlos:forHtmlAttribute(pageLocale.language)}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

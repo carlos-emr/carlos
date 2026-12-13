@@ -106,7 +106,6 @@ public class MobileClinicalService {
             if (!config.clinical()) throw new MobileError(503, "clinical_suspended");
             if (!settings.mappingConfigured()) throw new MobileError(503, "clinic_mapping_unavailable");
             ReadResult result = snapshot.execute(ignored -> query(access, config, operation, ref, parameters, locale));
-            if (result == null) throw new MobileError(503, "storage_unavailable");
             // Release the read connection before the independent audit borrows from the same pool.
             audit(access, operation, ref, "authorized", result.demographic(), result.clinicDay());
             unavailableUntil = Instant.EPOCH;

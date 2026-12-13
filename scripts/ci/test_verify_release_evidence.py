@@ -230,7 +230,13 @@ if '--nonzero' in sys.argv: sys.exit(7)
                     run.assert_not_called()
                     attest.assert_not_called()
             properties = self.base / "BC" / "carlos.properties"
-            for body in ("billregion=ON\n", "billregion=BC\nbillregion=ON\n", "# billregion=BC\n"):
+            for body in (
+                "billregion=ON\n",
+                "billregion=BC\nbillregion=ON\n",
+                "billregion=BC\nbillregion ON\n",
+                "billregion=BC\nbillregion\n",
+                "# billregion=BC\n",
+            ):
                 properties.write_text(body)
                 receipt = gate.run_check(self.plan_path, "installed-mobile", self.evidence, "BC", 1,
                                          artifact=artifact, root=self.root)

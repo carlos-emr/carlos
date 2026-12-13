@@ -7,23 +7,30 @@ package io.github.carlos_emr.carlos.mobile;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ParameterizedPreparedStatementSetter;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import javax.sql.DataSource;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 /** JdbcTemplate participates in the existing JpaTransactionManager via the same dataSource. */
 @Repository
 public class MobileDao {
     private final JdbcTemplate db;
+    private final NamedParameterJdbcTemplate namedDb;
 
     /** Uses the same clinic data source as the application transaction manager. */
     public MobileDao(@Qualifier("dataSource") DataSource source) {
         db = new JdbcTemplate(source);
+        namedDb = new NamedParameterJdbcTemplate(db);
     }
 
     record Client(String issuer, String redirect, String audience, String scopes, boolean enabled) {}
@@ -261,6 +268,10 @@ public class MobileDao {
     }
 
     void clean(long now) {
+        ParameterizedPreparedStatementSetter<String> expiryKey = (statement, key) -> {
+            statement.setString(1, key);
+            statement.setLong(2, now);
+        };
         // Serialize both cascades with account withdrawal. Defer a busy registration
         // until the next tick without delaying consent or the independent proof sweep.
         if (one("SELECT client_id FROM mobile_client WHERE client_id=? FOR UPDATE SKIP LOCKED",
@@ -268,36 +279,42 @@ public class MobileDao {
             // InnoDB range deletes lock the expiry index before the primary row, including
             // the next live grant. Consent updates take those locks in the opposite order.
             // Discover candidates without locks and follow issuance order for the deletes.
-            deleteExpired("SELECT flow_id FROM mobile_authorization WHERE expires_at<=? ORDER BY expires_at,flow_id LIMIT 5000",
-                    "SELECT flow_id FROM mobile_authorization WHERE flow_id IN (",
-                    "DELETE FROM mobile_authorization WHERE flow_id=? AND expires_at<=?", now);
+            deleteExpired(
+                    db.queryForList("SELECT flow_id FROM mobile_authorization WHERE expires_at<=? ORDER BY expires_at,flow_id LIMIT 5000",
+                            String.class, now),
+                    ids -> namedDb.queryForList("SELECT flow_id FROM mobile_authorization WHERE flow_id IN (:ids) FOR UPDATE SKIP LOCKED",
+                            Map.of("ids", ids), String.class),
+                    locked -> db.batchUpdate("DELETE FROM mobile_authorization WHERE flow_id=? AND expires_at<=?",
+                            locked, 250, expiryKey));
             // Drain children first. A cascading device delete must never bypass the
             // per-tick authorization budget. Recheck both predicates on deletion.
-            String empty = " AND NOT EXISTS (SELECT 1 FROM mobile_authorization a WHERE a.jkt=mobile_device.jkt)";
-            deleteExpired("SELECT jkt FROM mobile_device WHERE expires_at<=?" + empty + " ORDER BY expires_at,jkt LIMIT 500",
-                    "SELECT jkt FROM mobile_device WHERE jkt IN (",
-                    "DELETE FROM mobile_device WHERE jkt=? AND expires_at<=?" + empty, now);
+            deleteExpired(
+                    db.queryForList("SELECT jkt FROM mobile_device WHERE expires_at<=?"
+                            + " AND NOT EXISTS (SELECT 1 FROM mobile_authorization a WHERE a.jkt=mobile_device.jkt)"
+                            + " ORDER BY expires_at,jkt LIMIT 500", String.class, now),
+                    ids -> namedDb.queryForList("SELECT jkt FROM mobile_device WHERE jkt IN (:ids) FOR UPDATE SKIP LOCKED",
+                            Map.of("ids", ids), String.class),
+                    locked -> db.batchUpdate("DELETE FROM mobile_device WHERE jkt=? AND expires_at<=?"
+                            + " AND NOT EXISTS (SELECT 1 FROM mobile_authorization a WHERE a.jkt=mobile_device.jkt)",
+                            locked, 250, expiryKey));
         }
-        deleteExpired("SELECT proof_hash FROM mobile_proof WHERE expires_at<=? ORDER BY expires_at,proof_hash LIMIT 5000",
-                "SELECT proof_hash FROM mobile_proof WHERE proof_hash IN (",
-                "DELETE FROM mobile_proof WHERE proof_hash=? AND expires_at<=?", now);
+        deleteExpired(
+                db.queryForList("SELECT proof_hash FROM mobile_proof WHERE expires_at<=? ORDER BY expires_at,proof_hash LIMIT 5000",
+                        String.class, now),
+                ids -> namedDb.queryForList("SELECT proof_hash FROM mobile_proof WHERE proof_hash IN (:ids) FOR UPDATE SKIP LOCKED",
+                        Map.of("ids", ids), String.class),
+                locked -> db.batchUpdate("DELETE FROM mobile_proof WHERE proof_hash=? AND expires_at<=?",
+                        locked, 250, expiryKey));
     }
 
-    private void deleteExpired(String select, String lockById, String delete, long now) {
-        List<String> keys = db.queryForList(select, String.class, now);
+    static void deleteExpired(List<String> keys, UnaryOperator<List<String>> lockBatch,
+                              Consumer<List<String>> deleteBatch) {
         // Lock only the primary keys in this batch. Keep a busy item for the next
         // sweep without waiting for its transaction or rolling back other expiries.
         for (int start = 0; start < keys.size(); start += 250) {
             var candidates = keys.subList(start, Math.min(start + 250, keys.size()));
-            String parameters = String.join(",", java.util.Collections.nCopies(candidates.size(), "?"));
-            var locked = db.queryForList(lockById + parameters + ") FOR UPDATE SKIP LOCKED",
-                    String.class, candidates.toArray());
-            if (locked.isEmpty()) continue;
-            // A selected grant could have advanced before we obtained the lock.
-            db.batchUpdate(delete, locked, 250, (statement, key) -> {
-                statement.setString(1, key);
-                statement.setLong(2, now);
-            });
+            var locked = lockBatch.apply(candidates);
+            if (!locked.isEmpty()) deleteBatch.accept(locked);
         }
     }
 }

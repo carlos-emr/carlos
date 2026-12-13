@@ -432,4 +432,43 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         assertThrows(MobileError.class, () -> MobileVisits.history(invalid, ZONE, "arrived"));
     }
 
+    @Test
+    void shouldReturnForbiddenAndNotFound_whenReadDeniedOrOperationUnknown() {
+        var props = new Properties();
+        props.setProperty("mobile.facilityMapping", "program");
+        props.setProperty("mobile.statuses", "H:arrived");
+        var schedule = Mockito.mock(ScheduleManager.class);
+        var clinical = new MobileClinicalService(schedule, null, null, null, Mockito.mock(PlatformTransactionManager.class),
+                null, new MobileSettings(props));
+        var config = new MobileSettings.Config("https://example.test", "https://app.example.test", ZONE, true, true);
+        var actor = new LoggedInInfo();
+        var facility = new Facility();
+        facility.setId(7);
+        actor.setCurrentFacility(facility);
+        var login = new Security();
+        login.setId(1);
+        actor.setLoggedInSecurity(login);
+        var grant = Mockito.mock(OAuth2Authorization.class);
+        Mockito.when(grant.getId()).thenReturn("synthetic");
+        var access = new MobileGrantsService.Access(actor, grant, Set.of("schedule.read"));
+        var code = new AppointmentStatus();
+        code.setStatus("H");
+        code.setActive(1);
+        Mockito.when(schedule.getStatusCatalogue(actor, true))
+                .thenThrow(new jakarta.ws.rs.ForbiddenException("denied"))
+                .thenReturn(List.of(code));
+        var denied = assertThrows(MobileError.class, () ->
+                clinical.read(access, config, "statuses", null, Map.of(), Locale.ENGLISH));
+        assertThat(denied.status).isEqualTo(403);
+        assertThat(denied.code).isEqualTo("forbidden");
+        logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.statuses", "forbidden",
+                MobileProof.digest("synthetic:statuses"), null, "login=1 facility=7"));
+        var missing = assertThrows(MobileError.class, () ->
+                clinical.read(access, config, "other", null, Map.of(), Locale.ENGLISH));
+        assertThat(missing.status).isEqualTo(404);
+        assertThat(missing.code).isEqualTo("not_found");
+        logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.other", "not_found",
+                MobileProof.digest("synthetic:other"), null, "login=1 facility=7"));
+    }
+
 }
