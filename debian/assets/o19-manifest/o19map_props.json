@@ -2,7 +2,7 @@
  "format": 1,
  "kind": "o19map-props",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "PROPS_MAP_VERSION": "o19map-9+10548df8",
+ "PROPS_MAP_VERSION": "o19map-9+667b59ad",
  "O19_DEFAULTS": {
   "ALLOW_UPDATE_DOCUMENT_CONTENT": "false",
   "ALT_DISCHARGE_REASON": "no",
@@ -659,7 +659,8 @@
    "d": "carry"
   },
   "NEW_BC_TELEPLAN": {
-   "d": "carry"
+   "d": "dropped-flag",
+   "advisory": "misc"
   },
   "NEW_CONTACTS_UI": {
    "d": "carry"

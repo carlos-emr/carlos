@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/HealthCareTeamBlockLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 75.0,
+    "instructions": 76.45161290322581,
+    "branches": 51.851851851851855,
+    "sourceBlob": "228f22252505abcc2284cdc616db30ef69cf3275"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}

@@ -45,6 +45,7 @@
 %>
 
 <%@page import="java.util.*" %>
+<%@page import="io.github.carlos_emr.CarlosProperties" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicExtDao" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 
@@ -81,6 +82,7 @@
         <span class="label">Status Number:</span>
         <span class="info">${carlos:forHtml(demoExt["statusNum"])}</span>
     </li>
+    <% if ("false".equals(CarlosProperties.getInstance().getProperty("showBandNumberOnly", "true"))) { %>
     <li>
         <span class="label">First Nation Community: </span>
         <span class="info">
@@ -97,6 +99,7 @@
         <span class="label">Family Position: </span>
         <span class="info">${carlos:forHtml(demoExt["fNationFamilyPosition"])}</span>
     </li>
+    <% } %>
     <li>
         <span class="label">First Nation Status: </span>
         <span class="info">${carlos:forHtml(ethnicityMap[demoExt["ethnicity"]])}</span>

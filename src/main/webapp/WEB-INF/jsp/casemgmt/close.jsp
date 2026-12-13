@@ -29,11 +29,5 @@
 --%>
 
 
-<script type="text/javascript">
-// Check if the parent window (window.opener) is available
-if (window.opener) {
-    // Reload the parent window to ensure it reflects the latest changes
-    window.opener.location.reload(true);
-}
-    window.close();
-</script>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/closeEncounter.js" integrity="sha384-9hTToCFITHytKW93sXEO9qgjUVvDyH3/eC83Rgl4kxatqUVXM3gInH8YyGE7eZTi"></script>

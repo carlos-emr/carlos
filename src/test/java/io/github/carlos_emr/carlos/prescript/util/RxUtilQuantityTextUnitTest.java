@@ -34,6 +34,35 @@ import org.junit.jupiter.params.provider.ValueSource;
 class RxUtilQuantityTextUnitTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
+        "Take 1 tablet BID (dispense 14 tablets for 7 days) | 14.00 | ",
+        "Take 1 tablet BID (dispense 14 tablets for 7 days) | 14 | tabs",
+        "Take 1 tablet BID (dispense 14 tablets for 7 days) | 1 | box",
+        "Take 1 capsule BID, dispense 14 caps for 7 days | 1 pack | ",
+        "Take 1 capsule BID, dispense 14 caps for 7 days | 14.0 capsules | ",
+        "Take 1 capsule BID, dispense 14 caps for 7 days | | ",
+        "Take 1 tablet BID, dispense twice weekly for 7 days | 14 | ",
+        "Take 1 tablet BID x 4 weeks, dispense 14 tablets weekly | 56 | ",
+        "Take 1 tablet BID x 4 weeks, dispense 2 tablets for travel | 56 | "
+    })
+    void shouldAllowMatchingCountsPackagesAndPartialSupplies(String written, String amount, String unit) {
+        PrescriptionDispensingFooter.requireConsistentDispensing(written, amount, unit, 0);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 tablet BID (dispense 7 tablets for 7 days) | 14 | ",
+        "Take 1 tablet BID, DISPENSE 7 TABS FOR 7 DAYS | 14 | Tablets",
+        "Take 1 capsule BID for 1 week. Dispense 7 capsules. | 14 | cap",
+        "Take 1 capsule BID (dispense 7 caps for 7 days) | 14 caps | ",
+        "Take 1 tablet BID (dispense 14 tablets for 7 days). Dispense 7 tablets. | 14 | "
+    })
+    void shouldRefuseConflictingWrittenUnitCountsBeforeIssue(String written, String amount, String unit) {
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(written, amount, unit, 0))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
         "1,234,567.50 mL|1234567.5 mL|true", "1/2 mL|.5 mL|true", "1 \t2/3 tablets|5/3 tablets|true",
         "30 tablets|30 tablets|true", "1234 mL|1234 mL|true", "1. mL|1 mL|false",
         "1/ mL|1 mL|false", "1 2 tablets|1 tablets|false", "1,2 mL|12 mL|false",

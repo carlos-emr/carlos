@@ -27,7 +27,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
- * View gate for {@code billing/CA/BC/billingTeleplanGroupReport.jsp}. Enforces
+ * The historical group-report bookmark opens {@code TeleplanSubmission.jsp}. Enforces
  * {@code _admin.billing r} or {@code _billing r} before forwarding to the JSP, and computes the
  * caller's provider/site scope so non-admin or site-restricted logins only view and select
  * authorized batches and practitioners.
@@ -40,7 +40,7 @@ public final class ViewBillingTeleplanGroupReport2Action extends ActionSupport {
     public static final String SCOPE_ATTRIBUTE = "teleplanReadScope";
     /**
      * Request attribute holding the caller's {@link BcTeleplanAccessValidator.Scope} for generation:
-     * the practitioner numbers {@code ViewGenTeleplanGroupReport2Action} would accept as a selection.
+     * the practitioner numbers {@code GenerateTeleplanFile2Action} would accept as a selection.
      */
     public static final String GENERATE_SCOPE_ATTRIBUTE = "teleplanGenerateScope";
     /** Request attribute indicating whether the caller may generate clinic-wide {@code all} batches. */

@@ -84,7 +84,7 @@ class PhoneFormControlsPolicyUnitTest {
             assertThat(page).contains("addHeadJavascript(request.getContextPath()+\"/share/javascript/carlosPhoneInput.js\")");
         }
         assertThat(Files.readString(WEB.resolve(JSP + "administration/index.jsp"))).contains(INCLUDE);
-        assertThat(Files.readString(WEB.resolve("WEB-INF/jspf/demographic-field-length-limits.jspf")))
+        assertThat(Files.readString(WEB.resolve("js/demographic/field-length-limits.js")))
                 .contains("phone: 40,", "phone2: 40,");
     }
 
@@ -150,15 +150,15 @@ class PhoneFormControlsPolicyUnitTest {
                     .singleElement().satisfies(tag ->
                             assertThat(tag).doesNotMatch("(?is).*\\s(?:disabled|readonly|required)\\b.*"));
         }
-        String professional = Files.readString(WEB.resolve(JSP + "demographic/addEditProfessionalContact.jsp"));
-        assertThat(professional).contains("fieldname == \"pcontact.workPhone\" && fieldvalue.length == 0");
+        String professional = Files.readString(WEB.resolve("js/demographic/professional-contact-editor.js"));
+        assertThat(professional).contains("fieldname == 'pcontact.workPhone' && fieldvalue.length == 0");
     }
 
     @Test
     void shouldDefineNoFaxValidator_inSendTimePagesOrManager() throws IOException {
         String consultation = Files.readString(WEB.resolve(JSP + "encounter/oscarConsultationRequest/ConsultationFormRequest.jsp"));
         assertThat(consultation).doesNotContain("checkPhone(").contains("requestScope.phoneFaxError", "requestScope.errorMessage");
-        String resend = Files.readString(WEB.resolve(JSP + "admin/manageFaxes.jsp"));
+        String resend = Files.readString(WEB.resolve("js/manageFaxes.js"));
         assertThat(resend).contains("carlosPhoneInput.read(answer, 'fax')").doesNotContain("answer.trim().replace", "{7,15}");
         String cover = Files.readString(WEB.resolve(JSP + "fax/CoverPage.jsp"));
         assertThat(cover).doesNotContain("minlength:", ".val().length > 6");
