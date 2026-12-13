@@ -240,16 +240,16 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldAuditAFailedFilingWithNoPatient_whenTheLabIsNotMatchedYet() {
-        when(patientRoutings.findByLabNoAndLabTypeForUpdate(101, "HL7")).thenReturn(List.of());
-        doThrow(new IllegalStateException("broken")).when(measurementDao).persist(any(Measurement.class));
+    void shouldWriteNothingAfterCommit_whenTheLabIsNotMatchedYet() {
+        // #6142: a lab not matched to a patient yet is filed when it is matched, not before; release's earlier
+        // rule wrote it (and audited the failure) with no patient.
         inTransactionWithSynchronization();
         service("101").fileAfterCommit(filing("101", null, false));
 
         commit();
 
-        logActionMock.verify(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), any(), org.mockito.ArgumentMatchers.isNull(),
-                anyString()));
+        verify(patientRoutings, never()).findByLabNoAndLabTypeForUpdate(anyInt(), anyString());
+        verifyNoInteractions(measurementDao, measurementsDeletedDao, measurementsExtDao);
     }
 
     @Test
@@ -410,17 +410,14 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReplaceOnlyTheReportsOwnValues_whenNoPatientIsKnown() {
-        when(patientRoutings.findByLabNoAndLabTypeForUpdate(101, "HL7")).thenReturn(List.of());
-        Measurement own = stored(null);
-        Measurement ownOfAPatient = stored(7);
-        Measurement otherVersion = stored(7);
-        when(measurementDao.findByValue("lab_no", "101")).thenReturn(List.of(own, ownOfAPatient));
-        when(measurementDao.findByValue("lab_no", "100")).thenReturn(List.of(otherVersion));
+    void shouldFileNothing_whenNoPatientIsKnown() {
+        // #6142: with no usable patient there is no chart to file under, so nothing is read, archived or written
+        // (release's earlier rule replaced the report's own values here).
+        assertThat(service("100,101").file(filing("101", null, false)))
+                .isEqualTo(LabMeasurementFilingService.Result.PATIENT_CHANGED);
 
-        service("100,101").file(filing("101", null, false));
-
-        verify(measurementDao).batchRemoveAtomically(List.of(own, ownOfAPatient));
+        verify(patientRoutings, never()).findByLabNoAndLabTypeForUpdate(anyInt(), anyString());
+        verifyNoInteractions(measurementDao, measurementsDeletedDao, measurementsExtDao);
     }
 
     @Test

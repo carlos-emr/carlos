@@ -4,47 +4,9 @@
   "kind": "floor",
   "floor": {
     "lines": 100.0,
-    "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      242,
-      274,
-      275
-    ],
-    "missedBranchLines": [
-      235,
-      238,
-      241,
-      364,
-      365,
-      366,
-      398,
-      400,
-      401,
-      406,
-      407,
-      570,
-      637,
-      642,
-      645,
-      646,
-      649,
-      651,
-      661,
-      681,
-      685,
-      689,
-      691,
-      696,
-      716,
-      734,
-      735,
-      743,
-      751,
-      781
-    ],
-    "executableLines": 257,
-    "sourceBlob": "e70ccfc715a5e9102d4f9d4a659fbe07ce5355e1"
+    "instructions": 100.0,
+    "sourceBlob": "7d3552891ba7fb4445da04311562d44c8b343973"
   },
-  "evidenceSha256": "d52bab919b0f938c2346ce363b7ef4a9a85eeda13f6579b06fedb52145624bba"
+  "evidenceSha256": "e94baef899353b79affc167466bd3e1f2ba2905441a1e2a924f121e34d47af7c"
 }

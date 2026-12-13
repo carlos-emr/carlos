@@ -43,16 +43,20 @@ public final class FlywayRunnerNotesTest {
         logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_71"));
         logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_contact_engine_711"));
         logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_711"));
+        String formProcedure = PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_form_76");
+        logger.warn(formProcedure);
         require(sink.events.isEmpty(), "expected existing-object notes must not look like warnings");
         require(summary(notes).equals("schema setup: 1 index(es) and 1 column(s) were already present; "
                 + "kept their existing definitions." + System.lineSeparator()
-                + "schema setup: 11 temporary procedure(s) were already absent before creation."
+                + "schema setup: 12 temporary procedure(s) were already absent before creation."
                 + System.lineSeparator()), "summary must explain the no-ops");
 
         // Only the exact message/state/code combination is an expected note.
         // Real data collisions, truncation, unknown columns and format changes
         // must remain visible rather than being caught by an overbroad filter.
         List<String> warnings = List.of(
+                formProcedure.replace("form_76", "form_760"),
+                formProcedure.replace("1305", "1306"),
                 "DB: Duplicate entry '1' for key 'PRIMARY' (SQL State: 23000 - Error Code: 1062)",
                 "DB: Data truncated for column 'value' (SQL State: 01000 - Error Code: 1265)",
                 "DB: Unknown column 'missing' (SQL State: 42S22 - Error Code: 1054)",
@@ -79,6 +83,8 @@ public final class FlywayRunnerNotesTest {
         logger.error(INDEX);
         require(sink.events.getLast().equals("error:" + INDEX), "duplicate index errors must pass through");
         Exception cause = new IllegalStateException("migration failed");
+        logger.error(formProcedure);
+        require(sink.events.getLast().equals("error:" + formProcedure), "form procedure errors must pass through");
         logger.error(PROCEDURE);
         require(sink.events.getLast().equals("error:" + PROCEDURE), "missing procedure errors must pass through");
         logger.error(COLUMN, cause);

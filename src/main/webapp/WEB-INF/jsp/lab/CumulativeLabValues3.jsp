@@ -188,8 +188,10 @@
             String latestVal  = "";
             String latestDate = "";
             String latestAbn  = "N";
+            boolean latestText = false;
             if (idMap != null && !idMap.isEmpty()) {
                 Hashtable ht = idMap.get(idMap.keySet().iterator().next());
+                latestText = CommonLabTestValues.isTextResult(ht);
                 latestVal  = StringUtils.noNull((String) ht.get("result"));
                 latestDate = StringUtils.noNull((String) ht.get("date"));
                 latestAbn  = StringUtils.noNull((String) ht.get("abn"));
@@ -197,9 +199,11 @@
                     latestDate = latestDate.substring(0, 10);
                 }
             }
-            row.put("latestVal",  StringUtils.maxLenString(latestVal, 9, 8, "..."));
+            row.put("latestVal",  latestVal);
             row.put("latestDate", latestDate);
             row.put("latestAbn",  latestAbn);
+            // A final word result filed as text (#6122) is labelled, so it is not read as a number.
+            row.put("latestText", latestText);
 
             // One cell map per dated column, in sorted date order
             List<Map<String, String>> cells = new ArrayList<>();
@@ -207,16 +211,19 @@
                 String collection = dateEntry.get("key");
                 String cellVal = "";
                 String cellAbn = "N";
+                boolean cellText = false;
                 if (idMap != null) {
                     Hashtable ht = idMap.get(collection);
                     if (ht != null) {
                         cellVal = StringUtils.noNull((String) ht.get("result"));
                         cellAbn = StringUtils.noNull((String) ht.get("abn"));
+                        cellText = CommonLabTestValues.isTextResult(ht);
                     }
                 }
                 Map<String, String> cell = new HashMap<>();
-                cell.put("val", StringUtils.maxLenString(cellVal, 9, 8, "..."));
+                cell.put("val", cellVal);
                 cell.put("abn", cellAbn);
+                cell.put("text", String.valueOf(cellText));
                 cells.add(cell);
             }
             row.put("cells", cells);
@@ -245,9 +252,16 @@
 
     <style>
         body { padding: 0.75rem; }
-        /* Prevent column text from wrapping — lab values are compact */
+        /* Keep headers and dates compact. Full observations may wrap inside their cells. */
         #cumulativeLabTable th,
         #cumulativeLabTable td { white-space: nowrap; font-size: 0.8rem; }
+        #cumulativeLabTable .lab-result-cell { white-space: normal; }
+        .lab-result-value {
+            display: inline-block;
+            max-inline-size: 24ch;
+            overflow-wrap: break-word;
+            vertical-align: top;
+        }
         /* Section-header rows (e.g. "Hematology") */
         .lab-section-header > td {
             font-weight: 600;
@@ -318,10 +332,10 @@
                     <c:otherwise>
                         <tr>
                             <td>${carlos:forHtml(row['testName'])}</td>
-                            <td class="abn-${carlos:forHtmlAttribute(row['latestAbn'])}">${carlos:forHtml(row['latestVal'])}<c:if test="${row['latestAbn'] eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if></td>
+                            <td class="lab-result-cell abn-${carlos:forHtmlAttribute(row['latestAbn'])}"><span class="lab-result-value">${carlos:forHtml(row['latestVal'])}</span><c:if test="${row['latestText']}"> <span class="badge text-bg-light border" data-carlos-lab-text-result="true"><fmt:message key="lab.measurement.textResult"/></span></c:if><c:if test="${row['latestAbn'] eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if></td>
                             <td>${carlos:forHtml(row['latestDate'])}</td>
                             <c:forEach items="${row['cells']}" var="cell">
-                                <td class="abn-${carlos:forHtmlAttribute(cell['abn'])}">${carlos:forHtml(cell['val'])}<c:if test="${cell['abn'] eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if></td>
+                                <td class="lab-result-cell abn-${carlos:forHtmlAttribute(cell['abn'])}"><span class="lab-result-value">${carlos:forHtml(cell['val'])}</span><c:if test="${cell['text'] eq 'true'}"> <span class="badge text-bg-light border" data-carlos-lab-text-result="true"><fmt:message key="lab.measurement.textResult"/></span></c:if><c:if test="${cell['abn'] eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if></td>
                             </c:forEach>
                         </tr>
                     </c:otherwise>

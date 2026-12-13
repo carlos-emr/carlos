@@ -13,6 +13,8 @@
 package io.github.carlos_emr.carlos.lab.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -43,6 +45,10 @@ public final class ViewDisplayLabValue2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_lab)");
         }
 
+        if (!LabPatientAccess.requireCumulativePatient(securityInfoManager, loggedInInfo, request.getParameter("demographicNo"))) {
+            ServletActionContext.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         return SUCCESS;
     }
 }

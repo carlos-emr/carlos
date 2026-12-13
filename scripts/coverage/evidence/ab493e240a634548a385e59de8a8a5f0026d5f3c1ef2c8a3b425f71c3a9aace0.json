@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "29eecf579220f1d72232a926420e19e31b320d96",
+  "comparisonSha256": "517efb9275b0e8a3b8811389dcb5c0280070600d8165d239b79e25d069523d3a",
+  "baselineCommit": "fe65dd1819620af50ccd3fe1f853f217c6209ae8",
+  "baselineSourceTree": "29eecf579220f1d72232a926420e19e31b320d96",
+  "baselineReportSha256": "3444fda6a308901c83ce1fe9f9765646a8b1ca064a4cafb689793a3570bd8441",
+  "baselineLane": "Focused synthetic filing, access, graph and rendered JSP checks (H2) plus CdsExportMeasurementReadMariaDbIntegrationTest on an owned MariaDB 11.8.8 ON schema from the full Flyway chain. One fork per lane, Temurin 25.0.5+8 and JaCoCo 0.8.16. Exact compiled classes reused across both runs. The full release qualification is separate.",
+  "baselineTestCounts": {
+    "tests": 668,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestRunCommit": "fe65dd1819620af50ccd3fe1f853f217c6209ae8",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted Surefire manifest, one <sha256>  <filename> line per report",
+  "baselineTestReportsSha256": "d3f0c98c9f14fb8bad04def6709ebeb84d11f96a0f548ed4263dfebe73a72600",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "80f2c9abc1d0775d9d9bfda20f1d341c001fa8b2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7e962cfd0658441af62cc9fecd99a2a60bc9bad2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "37a48a6c28df5071fb2418bb85995e25e94fc4b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabTestValues.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2511344326b462bf0be3f72e605bb50c781b9b21"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewCumulativeLabValues2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "899cb2af6b735ccc1cadf7ac53b5e8b42e537479"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewDisplayLabValue2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d630d03570862d0e9f6aee9c09f5fc5ab171b259"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/service/LabPatientAccess.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c715d171354c7158f010bb801818e2a7126cd502"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "focusedMeasurementUnion": {
+    "compiledMeasurementDaoSha256": "56328d1f5830095b026ede414f26ea63cb30a9c81f5a0cf4dba50bca54fb6ded",
+    "h2ExecSha256": "986d3672d2d04b5a09aa2c47835f4161e1469b311540adadb73a5d020ec2c3e5",
+    "nativeExecSha256": "2017bb89f45bcf9d64d2dc2599d3c469365ad5f32f69d1391f0cdf039da1ee2b",
+    "mergedExecSha256": "ad6070851149d9c5e0a2aed5f19c26b1b69a99e3f7ffeef524a8ef4785f276d5"
+  }
+}

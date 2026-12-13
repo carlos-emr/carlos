@@ -31,6 +31,9 @@ package io.github.carlos_emr.carlos.lab.ca.on;
 
 import java.io.Serializable;
 import java.util.*;
+import java.util.function.IntPredicate;
+
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Obx;
@@ -45,6 +48,7 @@ import io.github.carlos_emr.carlos.commn.model.LabTestResults;
 import io.github.carlos_emr.carlos.commn.model.MdsMSH;
 import io.github.carlos_emr.carlos.commn.model.MdsOBX;
 import io.github.carlos_emr.carlos.commn.model.MdsZMN;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -81,7 +85,16 @@ public class CommonLabTestValues {
         return retval;
     }
 
+    public record LabTestKey(String name, String code) {}
+    public record PendingObservation(String report, String position, String observed) {}
+
     public static ArrayList<Hashtable<String, Serializable>> findUniqueLabsForPatient(String demographic) {
+        return findUniqueLabsForPatient(demographic, null, null);
+    }
+
+    /** Collect notices during Row Display's existing pass over the patient's routed source reports. */
+    public static ArrayList<Hashtable<String, Serializable>> findUniqueLabsForPatient(String demographic,
+            Map<LabTestKey, List<PendingObservation>> pendingNotes, IntPredicate readableReport) {
         CarlosProperties op = CarlosProperties.getInstance();
         String cml = op.getProperty("CML_LABS");
         String mds = op.getProperty("MDS_LABS");
@@ -101,7 +114,7 @@ public class CommonLabTestValues {
             labs.addAll(pathLabs);
         }
         if (hl7text != null && hl7text.trim().equals("yes")) {
-            ArrayList<Hashtable<String, Serializable>> hl7Labs = findUniqueLabsForPatientHL7Text(demographic);
+            ArrayList<Hashtable<String, Serializable>> hl7Labs = findUniqueLabsForPatientHL7Text(demographic, pendingNotes, readableReport);
             labs.addAll(hl7Labs);
         }
         return labs;
@@ -188,10 +201,20 @@ public class CommonLabTestValues {
     }
 
     public static ArrayList<Hashtable<String, Serializable>> findUniqueLabsForPatientHL7Text(String demographic) {
+        return findUniqueLabsForPatientHL7Text(demographic, null, null);
+    }
+
+    public static ArrayList<Hashtable<String, Serializable>> findUniqueLabsForPatientHL7Text(String demographic,
+            Map<LabTestKey, List<PendingObservation>> pendingNotes, IntPredicate readableReport) {
+        int patient = ConversionUtils.fromIntString(demographic);
+        Set<Integer> visited = new HashSet<>();
         ArrayList<Hashtable<String, Serializable>> labList = new ArrayList<Hashtable<String, Serializable>>();
 
         PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
-        for (PatientLabRouting p : dao.findByDemographicAndLabType(ConversionUtils.fromIntString(demographic), "HL7")) {
+        for (PatientLabRouting p : dao.findByDemographicAndLabType(patient, "HL7")) {
+            if (!visited.add(p.getLabNo())) continue;
+            FiledPositions filed = null;
+            Boolean mayReadPending = null;
             MessageHandler h = Factory.getHandler("" + p.getLabNo());
             for (int i = 0; i < h.getOBRCount(); i++) {
                 for (int j = 0; j < h.getOBXCount(i); j++) {
@@ -205,6 +228,22 @@ public class CommonLabTestValues {
                     t.put("title", ""); //TODO... not sure what title should be
                     t.put("identCode", h.getOBXIdentifier(i, j));
                     if (!labList.contains(t)) labList.add(t);
+                    if (pendingNotes != null && patient > 0
+                            && Hl7textResultsData.isFinalPendingResult(h.getOBXResult(i, j), status) && !h.isTestResultBlocked(i, j)) {
+                        if (mayReadPending == null) mayReadPending = readableReport.test(p.getLabNo());
+                        if (!mayReadPending) continue;
+                        String code = h.getOBXIdentifier(i, j);
+                        String report = String.valueOf(p.getLabNo());
+                        if (filed == null) filed = new FiledPositions(SpringUtils.getBean(MeasurementDao.class), patient, report);
+                        String position = i + "-" + j;
+                        if (!filed.couldHaveFiled(code, position)) {
+                            String observed = h.getTimeStamp(i, j);
+                            var note = new PendingObservation(report, position,
+                                    observed == null || observed.isBlank() ? h.getServiceDate() : observed);
+                            pendingNotes.computeIfAbsent(new LabTestKey(h.getOBXName(i, j), code),
+                                    key -> new ArrayList<>()).add(note);
+                        }
+                    }
 
                 }
             }
@@ -235,6 +274,7 @@ public class CommonLabTestValues {
             h.put("date", dateObserved);
             h.put("abn", abnormal);
             h.put("collDateDate", dateObserved);
+            putValueType(h, i, 4);
             labList.add(h);
         }
 
@@ -270,6 +310,7 @@ public class CommonLabTestValues {
             h.put("abn", abnormal);
             h.put("collDateDate", dateObserved);
             h.put("units", units);
+            putValueType(h, i, 5);
             labList.add(h);
         }
 
@@ -290,6 +331,11 @@ public class CommonLabTestValues {
     }
 
     public static ArrayList<Map<String, Serializable>> findValuesForTest(String labType, Integer demographicNo, String testName, String identCode) {
+        return findValuesForTest(labType, demographicNo, testName, identCode, null);
+    }
+
+    public static ArrayList<Map<String, Serializable>> findValuesForTest(String labType, Integer demographicNo,
+            String testName, String identCode, IntPredicate readableReport) {
         HashMap<String, Serializable> accessionMap = new HashMap<String, Serializable>();
         LinkedHashMap<String, Map<String, Serializable>> labMap = new LinkedHashMap<String, Map<String, Serializable>>();
         ArrayList<Map<String, Serializable>> labList = new ArrayList<Map<String, Serializable>>();
@@ -465,45 +511,71 @@ public class CommonLabTestValues {
 
         } else if (labType != null && labType.equals("HL7")) {
             MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
+            // The history reads each value from its report. A value filed as text is labelled so (#6122),
+            // matched by its report and its OBX position: another result with the same code in that report
+            // may be a number.
+            Set<String> textResults = new HashSet<>();
+            for (Object[] position : dao.findTextResultPositions(demographicNo == null ? 0 : demographicNo, identCode)) {
+                textResults.add(position[0] + "/" + position[1]);
+            }
 
             for (Object lNo : dao.findLabNumbers(demographicNo == null ? 0 : demographicNo, identCode)) {
                 String lab_no = String.valueOf(lNo);
+                FiledPositions filed = null;
+                if (readableReport != null) {
+                    Integer report = io.github.carlos_emr.carlos.lab.service.LabPatientAccess.positiveIdentity(lab_no);
+                    if (report == null || !readableReport.test(report)) continue;
+                }
+                Boolean uniqueCode = null;
 
                 MessageHandler handler = Factory.getHandler(lab_no);
-                boolean includeAll = handler instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler;
-                boolean found = false;
-                int i = 0;
-                while (i < handler.getOBRCount() && (!found || includeAll)) {
+                boolean useObservationTime = handler instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler;
+                // One history row for each observation of this identifier in the report, each marked by its
+                // own OBR-OBX position: a report can hold 5.7 and then a filed Not detected with the same
+                // code, and the graph can then count the text result it leaves out (#6142 review).
+                for (int i = 0; i < handler.getOBRCount(); i++) {
                     for (int j = 0; j < handler.getOBXCount(i); j++) {
-                        if (handler.getOBXIdentifier(i, j).equals(identCode) && MessageHandler.isCurrentMeasurement(handler, i, j)) {
+                        if (!handler.getOBXIdentifier(i, j).equals(identCode)
+                                || !MessageHandler.isCurrentMeasurement(handler, i, j)) {
+                            continue;
+                        }
+                        String result = handler.getOBXResult(i, j);
 
-                            String result = handler.getOBXResult(i, j);
-
-                            // only add measurements with actual results
-                            if (result != null && !result.isEmpty()) {
-                                Map<String, Serializable> h = new HashMap<>();
-                                h.put("testName", testName);
-                                String flag = handler.getOBXAbnormalFlag(i, j);
-                                h.put("abn", flag);
-                                h.put("measurementFlag", MessageHandler.measurementFlag(handler, i, j, flag));
-                                h.put("result", result);
-                                h.put("range", handler.getOBXReferenceRange(i, j));
-                                h.put("units", handler.getOBXUnits(i, j));
-                                h.put("lab_no", lab_no);
-
-                                String collDate = includeAll ? handler.getTimeStamp(i, j) : handler.getServiceDate();
-                                if (collDate == null || collDate.isEmpty()) {
-                                    collDate = includeAll ? handler.getServiceDate() : handler.getTimeStamp(i, j);
-                                }
-                                h.put("collDate", collDate);
-                                labList.add(h);
-                                found = true;
-                                if (!includeAll) break;
+                        // A filed sibling with the same identifier does not make Pending a history row.
+                        if (Hl7textResultsData.isFinalPendingResult(result, handler.getOBXResultStatus(i, j))) {
+                            if (handler.isTestResultBlocked(i, j)) continue;
+                            if (filed == null) filed = new FiledPositions(dao, demographicNo, lab_no);
+                            if (!filed.pendingPositions.contains(i + "-" + j)) {
+                                // A legacy measurement with no position can confirm this source row only if
+                                // both its stored code/value match and the code identifies just one observation.
+                                if (!filed.unpositionedPendingCodes.contains(identCode.trim())) continue;
+                                if (uniqueCode == null) uniqueCode = !hasRepeatedObservation(handler, identCode);
+                                if (!uniqueCode) continue;
+                            }
+                        }
+                        // only add measurements with actual results
+                        if (result != null && !result.isEmpty()) {
+                            Map<String, Serializable> h = new HashMap<>();
+                            h.put("testName", testName);
+                            String flag = handler.getOBXAbnormalFlag(i, j);
+                            h.put("abn", flag);
+                            h.put("measurementFlag", MessageHandler.measurementFlag(handler, i, j, flag));
+                            h.put("result", result);
+                            h.put("range", handler.getOBXReferenceRange(i, j));
+                            h.put("units", handler.getOBXUnits(i, j));
+                            h.put("lab_no", lab_no);
+                            if (textResults.contains(lab_no + "/" + i + "-" + j)) {
+                                h.put(VALUE_TYPE, MeasurementsExt.TEXT_VALUE_TYPE);
                             }
 
+                            String collDate = useObservationTime ? handler.getTimeStamp(i, j) : handler.getServiceDate();
+                            if (collDate == null || collDate.isEmpty()) {
+                                collDate = useObservationTime ? handler.getServiceDate() : handler.getTimeStamp(i, j);
+                            }
+                            h.put("collDate", collDate);
+                            labList.add(h);
                         }
                     }
-                    i++;
                 }
             }
 
@@ -514,6 +586,62 @@ public class CommonLabTestValues {
                 Comparator.nullsLast(Comparator.reverseOrder())));
 
         return labList;
+    }
+
+    /**
+     * Key of a value row that holds {@link MeasurementsExt#TEXT_VALUE_TYPE} when the result was filed as
+     * text (#6122); absent otherwise. The grid, value history and Row Display label such a value.
+     */
+    public static final String VALUE_TYPE = "valueType";
+
+    /** Copies a query row's trailing value_type column, when present and set, into a value row. */
+    private static void putValueType(Map<String, Serializable> row, Object[] columns, int index) {
+        if (columns.length > index && columns[index] != null) {
+            row.put(VALUE_TYPE, String.valueOf(columns[index]));
+        }
+    }
+
+    /** {@code true} when a value row from this class was filed as text (#6122). */
+    public static boolean isTextResult(Map<String, ?> row) {
+        return row != null && MeasurementsExt.TEXT_VALUE_TYPE.equals(row.get(VALUE_TYPE));
+    }
+
+    private static boolean hasRepeatedObservation(MessageHandler handler, String code) {
+        int matches = 0;
+        for (int i = 0; i < handler.getOBRCount(); i++) {
+            for (int j = 0; j < handler.getOBXCount(i); j++) {
+                if (code.equals(handler.getOBXIdentifier(i, j)) && ++matches > 1) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Position is authoritative. Rows predating that field can only be ruled out by their identifier. */
+    private static final class FiledPositions {
+        private final Set<String> positions = new HashSet<>();
+        private final Set<String> pendingPositions = new HashSet<>();
+        private final Set<String> unpositionedCodes = new HashSet<>();
+        private final Set<String> unpositionedPendingCodes = new HashSet<>();
+
+        FiledPositions(MeasurementDao dao, Integer patient, String report) {
+            for (Object[] row : dao.findFiledLabPositions(patient, report)) {
+                if (row[0] != null && !row[0].toString().isBlank()) {
+                    positions.add(row[0].toString());
+                    if (Hl7textResultsData.isPendingResult((String) row[2])) pendingPositions.add(row[0].toString());
+                } else {
+                    String code = Objects.toString(row[1], "").trim();
+                    unpositionedCodes.add(code);
+                    if (!code.isEmpty() && Hl7textResultsData.isPendingResult((String) row[2])) {
+                        unpositionedPendingCodes.add(code);
+                    }
+                }
+            }
+        }
+
+        boolean couldHaveFiled(String code, String position) {
+            return positions.contains(position) || unpositionedCodes.contains("")
+                    || unpositionedCodes.contains(code.trim());
+        }
     }
 
     private static String parseObservationId(String id) {

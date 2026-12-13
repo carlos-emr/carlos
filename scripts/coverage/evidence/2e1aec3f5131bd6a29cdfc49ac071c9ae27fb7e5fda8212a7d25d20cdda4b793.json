@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3acd6516a260335503f0fbdd9071ffc63287db0e",
+  "comparisonSha256": "084c772aaa700540bf5aecc5746682c21120f986e99f2715de83754fa749c77b",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "820d3e7373626161a3aa0ddeffe3d9d52347e0f1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "929c80a5e7580e38a883993a1c463ff6f3affe0b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e13ab36b6ee433578e6de9fe6146d0befe8a9599"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "44790d26d75a691ec66bbe599f6b3342355c65e5"
+    }
+  },
+  "baselineCommit": "8a342fd7d929da700393bdec2414d6039d8cded4",
+  "baselineSourceTree": "3acd6516a260335503f0fbdd9071ffc63287db0e",
+  "baselineReportSha256": "2b71c4b1b3ab07c1cd4f3f4c1dfab0a8991fdaa3995247f0b08dd2ea7a8c7513",
+  "baselineLane": "PR #6142: one JaCoCo 0.8.16 report built from the union of ten execution-data files over the same src/main/java tree (3acd6516, equal at PR head efb53e0d47, at CI merge ref d44c0005 and at the measured commit, which adds tests only). Nine are CI's own exec files for PR head efb53e0d47: run 47959641739 (\"Check Carlos EMR\"), the H2 tests job (merge ref d44c0005: efb53e0d47 into release 355f5dd792, an ancestor of it; 51239 tests, 0 failures, 0 errors, 553 skipped), its permission-report exec, and the four MariaDB DAO lane execs (generated, flyway, bc-flyway, legacy-url; job green, 0 failures); run 47959737199 (CDS coordinated import and export), the export, import and shared transfer execs (jobs green). The tenth is one JDK 25 JUnit launcher run at the measured commit of the four lab test classes this PR touches: 299 tests, 0 failures. The report is built from classes compiled at the measured commit with javac -g -parameters --release 25 (Temurin 25.0.5+8); JaCoCo class ids are CRC64 of the class bytes, and every measured class id equals the id CI recorded, so all ten files describe the same bytes (the build refuses any mismatch). Execution data is merged by probe, as JaCoCo merges any exec files. Each Java file this record covers is measured from that report with the checker's own measure(). No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 51239,
+    "skipped": 553,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestRunCommit": "d44c0005",
+  "baselineReportInputs": {
+    "ciExecutionDataManifestSha256": "7ecd6f3eb9e84d8ba301966b73463cc7dc65c2a70b639bf9fa01190f4fdc9dda",
+    "ciH2ExecutionDataSha256": "8637ae8d50e5032fa728592983c624afec074d2207c42e225d32865a1552fc36",
+    "launcherExecutionDataSha256": "b5b134229b02d06c70da5dfc7c77c9a319061a57e5bc01907af7198231b61de8"
+  },
+  "baselineAdditionalTestRuns": [
+    {
+      "commit": "8a342fd7d929da700393bdec2414d6039d8cded4",
+      "runner": "JUnit Platform launcher, Temurin JDK 25.0.5+8, javac -g --release 25 -parameters",
+      "testClasses": [
+        "io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsDataUnitTest",
+        "io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsDataOntarioVersionUnitTest",
+        "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceUnitTest",
+        "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceRefusalUnitTest"
+      ],
+      "testCounts": {
+        "tests": 299,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "testLogSha256": "2919094486b695e39d59c0f84e9520fe1f62df04627e9fb4949b1d537e8f7f76"
+    }
+  ]
+}
