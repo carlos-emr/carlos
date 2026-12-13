@@ -44,9 +44,11 @@ class FaxCoverPageJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static io.github.carlos_emr.carlos.app.CsrfGuardFixture csrf;
 
     @BeforeAll
     static void startServer() throws Exception {
+        csrf = io.github.carlos_emr.carlos.app.CsrfGuardFixture.loadShippedConfiguration();
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .grantRole("doctor", "x")
@@ -58,6 +60,7 @@ class FaxCoverPageJspIntegrationTest {
         if (server != null) {
             server.close();
         }
+        if (csrf != null) csrf.close();
     }
 
     @ParameterizedTest
@@ -94,6 +97,74 @@ class FaxCoverPageJspIntegrationTest {
         assertThat(page.document().getElementById("previewStatus")).isNull();
         assertThat(page.document().getElementById("preview-panel")).isNull();
         assertThat(page.body()).doesNotContain("Loading preview");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"EFORM", "CONSULTATION"})
+    void shouldUseTheNativeSubmitterForSendAndCancel(String type) throws Exception {
+        var page = server.render(PAGE, request -> prepareFax(request, type)).assertOk();
+        var form = page.document().getElementById("coverPageForm");
+        assertThat(form.selectFirst("input[name=CSRF-TOKEN]").val()).isNotBlank();
+        assertThat(form.select("input[name=method]")).isEmpty();
+        assertThat(form.selectFirst("#btnSend").attr("name")).isEqualTo("method");
+        assertThat(form.selectFirst("#btnSend").val()).isEqualTo("queue");
+        assertThat(form.selectFirst("#btnCancel").attr("name")).isEqualTo("method");
+        assertThat(form.selectFirst("#btnCancel").val()).isEqualTo("cancel");
+    }
+
+    @Test
+    void shouldMatchAFormattedLetterhead_withoutReplacingAnUnavailableExplicitChoice() throws Exception {
+        for (boolean explicit : List.of(false, true)) {
+            var page = server.render(PAGE, request -> {
+                prepareFax(request, "EFORM");
+                var first = new FaxConfig();
+                first.setFaxNumber("6045550101");
+                var second = new FaxConfig();
+                second.setFaxNumber("6045550102");
+                request.setAttribute("accounts", List.of(first, second));
+                request.setAttribute("letterheadFax", "604-555-0102 ext. 2");
+                if (explicit) request.setAttribute("faxAccount", "6045550199");
+            }).assertOk().document();
+            assertThat(page.selectFirst("#senderFaxAccount option[selected]").val())
+                    .isEqualTo(explicit ? "" : "6045550102");
+        }
+    }
+
+    @Test
+    void shouldRenderEscapedEditableValues_forACorrectableRefusal() throws Exception {
+        String name = "Clinic \"West\" & North";
+        String invalid = "555-0102";
+        String comments = "<desk> & follow-up";
+        var page = server.request(PAGE).parameter("comments", comments).parameter("coverpage", "true").render(request -> {
+            prepareFax(request, "EFORM");
+            request.setAttribute("faxCorrection", "Correct the copy number.");
+            request.setAttribute("faxAccount", "5550000001");
+            request.setAttribute("correctionCopies", List.of(
+                    new io.github.carlos_emr.carlos.fax.core.FaxRecipient(name, invalid),
+                    new io.github.carlos_emr.carlos.fax.core.FaxRecipient("", "604-555-0103 x22")));
+        }).assertOk().document();
+        assertThat(page.selectFirst("[role=alert]").text()).isEqualTo("Correct the copy number.");
+        assertThat(page.select("input[name=additionalRecipient_name]").eachAttr("value")).containsExactly(name, "");
+        assertThat(page.select("input[name=additionalRecipient_fax]").eachAttr("value")).containsExactly(invalid, "604-555-0103 x22");
+        assertThat(page.selectFirst("#commentsTextArea").val()).isEqualTo(comments);
+        assertThat(page.selectFirst("#coverpageyes").hasAttr("checked")).isTrue();
+        assertThat(page.selectFirst("#senderFaxAccount option[selected]").val()).isEqualTo("5550000001");
+    }
+
+    @Test
+    void shouldPreserveTheWholeTypedValue_inBothCopyRecipientFields() throws Exception {
+        String raw = "604-555-0101 x22";
+        String name = "Clinic \"West\" & partners";
+        var page = server.render(PAGE, request -> {
+            prepareFax(request, "CONSULTATION");
+            request.setAttribute("copyToRecipients", List.of(new io.github.carlos_emr.carlos.fax.core.FaxRecipient(name, raw)));
+        }).assertOk();
+        for (String field : List.of("faxRecipients", "copyToRecipients")) {
+            String members = page.document().selectFirst("input[name=" + field + "]").val();
+            var copy = new com.fasterxml.jackson.databind.ObjectMapper().readTree("{" + members + "}");
+            assertThat(copy.path("name").asText()).isEqualTo(name);
+            assertThat(copy.path("fax").asText()).isEqualTo(raw);
+        }
     }
 
     /** What Fax2Action.prepareFax leaves for its {@code preview} result once the PDF is staged. */

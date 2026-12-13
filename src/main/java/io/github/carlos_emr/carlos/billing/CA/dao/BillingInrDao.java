@@ -32,6 +32,7 @@
 
 package io.github.carlos_emr.carlos.billing.CA.dao;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
@@ -42,4 +43,20 @@ public interface BillingInrDao extends AbstractDao<BillingInr> {
     public List<Object[]> search_inrbilling_dt_billno(Integer billingInrNo);
 
     public List<BillingInr> findCurrentByProviderNo(String providerNo);
+
+    /**
+     * Reads one INR row and holds its write lock until the caller's transaction ends, so two INR
+     * batch runs that select the same row queue behind each other instead of both billing it.
+     * Callers that lock several rows lock them in ascending id order, so they cannot deadlock.
+     *
+     * @param id the {@code billinginr_no}
+     * @return the locked row, or null for a null id or a missing row
+     */
+    public BillingInr findForUpdate(Integer id);
+
+    /** Exact generation receipt. The caller holds the corresponding billinginr row lock. */
+    boolean hasBilledDate(int id, LocalDate serviceDate);
+
+    /** Records a previously unseen billed date inside the transaction holding the INR row lock. */
+    void recordBilledDate(int id, LocalDate serviceDate);
 }

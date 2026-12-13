@@ -25,16 +25,14 @@
   Keep request setup in the paired action and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<security:oscarSec roleName='${ sessionScope[userrole] }, ${ sessionScope[user] }' rights="w"
-                   objectName="_dashboardDrilldown">
-    <c:redirect url="/securityError?type=_dashboardDrilldown"/>
-</security:oscarSec>
+<%-- Access is enforced by DisplayDrilldown2Action (_dashboardDrilldown read) before this view is forwarded to.
+     The former oscarSec block here redirected users who HELD _dashboardDrilldown write (no reverse),
+     so it refused exactly the people the action had admitted. --%>
 
 <!DOCTYPE html >
 <html lang="">

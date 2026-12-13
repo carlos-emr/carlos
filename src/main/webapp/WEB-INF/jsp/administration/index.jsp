@@ -302,6 +302,7 @@
 </head>
 
 <body>
+    <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 <% if (showScheduleNav) { %>
     <jsp:include page="/WEB-INF/jsp/provider/mainMenu.jsp"/>
 <% } %>

@@ -44,6 +44,15 @@
 --%>
 <%@ page session="false" %>
 <%@ page isErrorPage="true" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%-- A page whose session another request ended while it ran (a logout in another tab, the browser
+     checks' teardown logout) read the invalidated session and failed. Answer it as a request that
+     arrived signed out, as LoginFilter would a moment later: no 500, no ERROR, no stack trace.
+     Every other failure carries on below unchanged. See SessionEndedDuringRequest. --%>
+<%
+    if (io.github.carlos_emr.carlos.sec.SessionEndedDuringRequest.answer(exception, request, response)) {
+        return;
+    }
+%>
 <%-- Struts exception mappings dispatch this JSP as a normal result, leaving the
      response at 200 with no servlet error status. Preserve an
      existing HTTP error status, but normalize a successful response to 500. --%>

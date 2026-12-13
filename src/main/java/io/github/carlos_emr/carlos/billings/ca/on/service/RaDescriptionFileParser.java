@@ -129,7 +129,7 @@ public class RaDescriptionFileParser {
                 + "<xml_total>" + newTotal + "</xml_total>"
                 + "<xml_other_total>" + otherTotal + "</xml_other_total>"
                 + "<xml_ob_total>" + obTotal + "</xml_ob_total>"
-                + "<xml_co_total>" + coTotal + "</xml_co_total>";
+                + "<xml_co_total>" + coTotal + "</xml_co_total>" + BillingOnRaService.sourceHashFragment(safeExisting);
     }
 
     private static void parseH1(String line, ParsedFile out) {

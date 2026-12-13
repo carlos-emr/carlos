@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/PATHL7Handler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 2,
+    "sourceBlob": "cd6187fed4f0ec07845e282bb5665af7d36605f2"
+  },
+  "evidenceSha256": "5f59e9149c4e7b1fcdda59e1213e4ae9d50cfe1f5083f3b939178dfb94d72705"
+}

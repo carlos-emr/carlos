@@ -38,10 +38,8 @@ import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.commn.model.*;
-import io.github.carlos_emr.carlos.util.DateUtils;
 import org.owasp.encoder.Encode;
 import org.apache.commons.lang3.time.DateFormatUtils;
 import org.apache.logging.log4j.Logger;
@@ -49,18 +47,14 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.VacancyDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.VacancyTemplateDao;
-import io.github.carlos_emr.carlos.PMmodule.exception.AdmissionException;
-import io.github.carlos_emr.carlos.PMmodule.exception.AlreadyAdmittedException;
 import io.github.carlos_emr.carlos.PMmodule.exception.AlreadyQueuedException;
 import io.github.carlos_emr.carlos.PMmodule.exception.ClientAlreadyRestrictedException;
-import io.github.carlos_emr.carlos.PMmodule.exception.ProgramFullException;
 import io.github.carlos_emr.carlos.PMmodule.exception.ServiceRestrictionException;
 import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramClientRestriction;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.model.Vacancy;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientRestrictionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
@@ -104,7 +98,6 @@ public class ClientManager2Action extends ActionSupport {
     private ClientRestrictionManager clientRestrictionManager = SpringUtils.getBean(ClientRestrictionManager.class);
     private LookupManager lookupManager = SpringUtils.getBean(LookupManager.class);
     private CaseManagementManager caseManagementManager = SpringUtils.getBean(CaseManagementManager.class);
-    private AdmissionManager admissionManager = SpringUtils.getBean(AdmissionManager.class);
     private ClientManager clientManager = SpringUtils.getBean(ClientManager.class);
     private ProgramManager programManager = SpringUtils.getBean(ProgramManager.class);
     private ProviderManager providerManager = SpringUtils.getBean(ProviderManager.class);
@@ -123,28 +116,30 @@ public class ClientManager2Action extends ActionSupport {
         this.cdsClientFormDao = cdsClientFormDao;
     }
 
+    private static LoggedInInfo requireLogin(HttpServletRequest request) {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (login == null) {
+            throw new SecurityException("A signed-in provider is required");
+        }
+        return login;
+    }
+
     public String execute() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pmm_management", "w", null)) {
             throw new SecurityException("missing required sec object (_pmm_management)");
         }
 
         String method = request.getParameter("method");
-        if ("admit".equals(method)) {
-            return admit();
-        } else if ("admit_select_program".equals(method)) {
-            return admit_select_program();
-        } else if ("cancel".equals(method)) {
-            return cancel();
-        } else if ("discharge".equals(method)) {
-            return discharge();
-        } else if ("discharge_community".equals(method)) {
-            return discharge_community();
-        } else if ("discharge_community_select_program".equals(method)) {
-            return discharge_community_select_program();
-        } else if ("discharge_select_program".equals(method)) {
-            return discharge_select_program();
-        } else if ("getGeneralFormsReport".equals(method)) {
+        if (method != null && java.util.Set.of("admit", "admit_select_program", "cancel", "discharge",
+                "discharge_community", "discharge_community_select_program", "discharge_select_program",
+                "save_joint_admission", "remove_joint_admission", "view_admission")
+                .contains(method)) {
+            response.setStatus(HttpServletResponse.SC_GONE);
+            addActionError("Legacy CAISI admissions and beds have been retired.");
+            return NONE;
+        }
+        if ("getGeneralFormsReport".equals(method)) {
             return getGeneralFormsReport();
         } else if ("edit".equals(method)) {
             return edit();
@@ -166,156 +161,16 @@ public class ClientManager2Action extends ActionSupport {
             return override_restriction();
         } else if ("save".equals(method)) {
             return save();
-        } else if ("save_joint_admission".equals(method)) {
-            return save_joint_admission();
-        } else if ("remove_joint_admission".equals(method)) {
-            return remove_joint_admission();
         } else if ("search_programs".equals(method)) {
             return search_programs();
         } else if ("update".equals(method)) {
             return update();
         }  else if ("view_referral".equals(method)) {
             return view_referral();
-        } else if ("view_admission".equals(method)) {
-            return view_admission();
         }
         this.setView(new ClientManagerFormBean());
 
         return edit();
-    }
-
-    public String admit() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        Admission admission = this.getAdmission();
-        Program program = this.getProgram();
-        String demographicNo = request.getParameter("id");
-
-        Program fullProgram = programManager.getProgram(String.valueOf(program.getId()));
-
-        try {
-            admissionManager.processAdmission(Integer.valueOf(demographicNo), loggedInInfo.getLoggedInProviderNo(), fullProgram, admission.getDischargeNotes(), admission.getAdmissionNotes(), admission.isTemporaryAdmission());
-        } catch (ProgramFullException e) {
-            addActionMessage(getText("admit.error", "Program is full."));
-        } catch (AdmissionException e) {
-            addActionMessage(getText("admit.error", e.getMessage()));
-        } catch (ServiceRestrictionException e) {
-            addActionMessage(getText("admit.service_restricted", new String[]{e.getRestriction().getComments(), e.getRestriction().getProvider().getFormattedName()}));
-        }
-
-        LogAction.log("write", "admit", demographicNo, request);
-
-        setEditAttributes(request, demographicNo);
-        return "edit";
-    }
-
-    public String admit_select_program() {
-
-        Program program = this.getProgram();
-        String demographicNo = request.getParameter("id");
-        setEditAttributes(request, demographicNo);
-
-        program = programManager.getProgram(program.getId());
-
-        request.setAttribute("do_admit", Boolean.valueOf(true));
-
-        return "edit";
-    }
-
-    public String cancel() {
-
-        Admission admission = this.getAdmission();
-        admission.setDischargeNotes("");
-        admission.setRadioDischargeReason("");
-
-        this.setView(new ClientManagerFormBean());
-        return edit();
-    }
-
-    public String discharge() {
-        Admission admission = this.getAdmission();
-        Program p = this.getProgram();
-        String id = request.getParameter("id");
-        List<Integer> dependents = clientManager.getDependentsList(Integer.valueOf(id));
-        String formattedDischargeDate = request.getParameter("dischargeDate");
-        Date dischargeDate = DateUtils.toDate(formattedDischargeDate);
-        boolean success = true;
-
-        try {
-            admissionManager.processDischarge(p.getId(), Integer.valueOf(id), admission.getDischargeNotes(), admission.getRadioDischargeReason(), dischargeDate, dependents, false, false);
-        } catch (AdmissionException e) {
-            addActionMessage(getText("discharge.failure", e.getMessage()));
-            success = false;
-        }
-
-        if (success) {
-            addActionMessage(getText("discharge.success"));
-            LogAction.log("write", "discharge", id, request);
-        }
-
-        setEditAttributes(request, id);
-        admission.setDischargeNotes("");
-        admission.setRadioDischargeReason("");
-        admission.setDischargeDate(new Date());
-        return "edit";
-    }
-
-    public String discharge_community() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        Admission admission = this.getAdmission();
-        Program program = this.getProgram();
-        String clientId = request.getParameter("id");
-        List<Integer> dependents = clientManager.getDependentsList(Integer.valueOf(clientId));
-
-        try {
-            admissionManager.processDischargeToCommunity(program.getId(), Integer.valueOf(clientId), loggedInInfo.getLoggedInProviderNo(), admission.getDischargeNotes(), admission.getRadioDischargeReason(), dependents, null);
-            LogAction.log("write", "discharge", clientId, request);
-            addActionMessage(getText("discharge.success"));
-        } catch (AdmissionException e) {
-            addActionMessage(getText("discharge.failure", e.getMessage()));
-        }
-
-        setEditAttributes(request, clientId);
-        admission.setDischargeNotes("");
-        admission.setRadioDischargeReason("");
-
-        return "edit";
-    }
-
-    public String discharge_community_select_program() {
-        String id = request.getParameter("id");
-
-        setEditAttributes(request, id);
-
-        Admission admission = null;
-        if (admission != null) {
-            request.setAttribute("admissionDate", admission.getAdmissionDate("yyyy-MM-dd"));
-        }
-
-
-        request.setAttribute("do_discharge", Boolean.valueOf(true));
-        request.setAttribute("community_discharge", Boolean.valueOf(true));
-        return "edit";
-    }
-
-    public String discharge_select_program() {
-        String id = request.getParameter("id");
-        String admissionId = request.getParameter("admission.id");
-        
-        Program program = this.getProgram();
-        request.setAttribute("programId", String.valueOf(program.getId()));
-        setEditAttributes(request, id);
-
-        request.setAttribute("do_discharge", Boolean.valueOf(true));
-
-        if (admissionId != null) {
-            Admission admission = admissionDao.find(Integer.parseInt(admissionId));
-            if (admission != null) {
-                request.setAttribute("admissionDate", admission.getAdmissionDate("yyyy-MM-dd"));
-            }
-        }
-
-        return "edit";
     }
 
     public String getGeneralFormsReport() {
@@ -378,7 +233,7 @@ public class ClientManager2Action extends ActionSupport {
         ClientReferral referral = this.getReferral();
 
         int clientId = Integer.parseInt(request.getParameter("id"));
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
 
         Program p1 = this.getProgram();
 
@@ -432,7 +287,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     private void referToLocalAgencyProgram(HttpServletRequest request, ClientReferral referral, Program p) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
 
         Program program = programManager.getProgram(p.getId());
 
@@ -441,9 +296,6 @@ public class ClientManager2Action extends ActionSupport {
         boolean success = true;
         try {
             clientManager.processReferral(referral);
-        } catch (AlreadyAdmittedException e) {
-            addActionMessage(getText("refer.already_admitted"));
-            success = false;
         } catch (AlreadyQueuedException e) {
             addActionMessage(getText("refer.already_referred"));
             success = false;
@@ -455,6 +307,7 @@ public class ClientManager2Action extends ActionSupport {
 
             // going to need this in case of override
             this.setReferral(referral);
+            success = false;
 
             // store permission
             request.setAttribute("hasOverridePermission", caseManagementManager.hasAccessRight("Service restriction override on referral", "access", loggedInInfo.getLoggedInProviderNo(), String.valueOf(referral.getClientId()), "" + program.getId()));
@@ -471,7 +324,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     public String refer_select_program() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
         Program p = this.getProgram();
         ClientReferral r = getReferral();
         String id = request.getParameter("id");
@@ -524,7 +377,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     public String service_restrict() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
 
         ProgramClientRestriction restriction = this.getServiceRestriction();
         Integer days = this.getServiceRestrictionLength();
@@ -575,7 +428,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     public String restrict_select_program() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
 
         Program p = this.getProgram();
         String id = request.getParameter("id");
@@ -594,7 +447,7 @@ public class ClientManager2Action extends ActionSupport {
     public String terminate_early() {
 
         int programClientRestrictionId = Integer.parseInt(request.getParameter("restrictionId"));
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
         clientRestrictionManager.terminateEarly(programClientRestrictionId, loggedInInfo.getLoggedInProviderNo());
 
         return edit();
@@ -602,7 +455,7 @@ public class ClientManager2Action extends ActionSupport {
 
     public String override_restriction() {
         ProgramClientRestriction restriction = this.getServiceRestriction();
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
 
         ClientReferral referral = this.getReferral();
 
@@ -616,9 +469,6 @@ public class ClientManager2Action extends ActionSupport {
         boolean success = true;
         try {
             clientManager.processReferral(referral, true);
-        } catch (AlreadyAdmittedException e) {
-            addActionMessage(getText("refer.already_admitted"));
-            success = false;
         } catch (AlreadyQueuedException e) {
             addActionMessage(getText("refer.already_referred"));
             success = false;
@@ -643,43 +493,6 @@ public class ClientManager2Action extends ActionSupport {
     }
 
 
-
-    public String save_joint_admission() {
-        JointAdmission jadmission = new JointAdmission();
-
-        String headClientId = request.getParameter("headClientId");
-        String clientId = request.getParameter("dependentClientId");
-        String type = request.getParameter("type");
-        Integer headInteger = Integer.valueOf(headClientId);
-        Integer clientInteger = Integer.valueOf(clientId);
-
-        jadmission.setAdmissionDate(new Date());
-        jadmission.setHeadClientId(headInteger);
-        jadmission.setArchived(false);
-        jadmission.setClientId(clientInteger);
-        jadmission.setProviderNo((String) request.getSession().getAttribute("user"));
-        jadmission.setTypeId(Integer.valueOf(type));
-        clientManager.saveJointAdmission(jadmission);
-        setEditAttributes(request, request.getParameter("clientId"));
-
-        return "edit";
-    }
-
-    public String remove_joint_admission() {
-        String clientId = request.getParameter("dependentClientId");
-        try {
-            // Session read via getAttribute("user"), not a session write.
-            // FP (CWE-501): reads authenticated provider from own session (set by Login2Action post-auth).
-            // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
-            clientManager.removeJointAdmission(Integer.valueOf(clientId), (String) request.getSession().getAttribute("user"));
-        } catch (NumberFormatException e) {
-            logger.warn("Invalid dependentClientId rejected in remove_joint_admission: {}", LogSafe.sanitize(clientId)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            setEditAttributes(request, request.getParameter("clientId"));
-            return "edit";
-        }
-        setEditAttributes(request, request.getParameter("clientId"));
-        return "edit";
-    }
 
     public String search_programs() {
         Program criteria = this.getProgram();
@@ -715,35 +528,6 @@ public class ClientManager2Action extends ActionSupport {
         return "view_referral";
     }
 
-    public String view_admission() {
-        String admissionId = request.getParameter("admissionId");
-        Admission admission = admissionManager.getAdmission(Long.valueOf(admissionId));
-        Demographic client = clientManager.getClientByDemographicNo("" + admission.getClientId());
-        String providerNo = admission.getProviderNo();
-        Provider provider = providerManager.getProvider(providerNo);
-
-
-        this.setAdmission(admission);
-        this.setClient(client);
-        this.setProvider(provider);
-        // The admission/discharge date-change history (audit actions update_admission_date and
-        // update_discharge_date) was removed (#6029) for the same reason as view_referral's.
-
-        return "view_admission";
-    }
-
-    private boolean isInDomain(long programId, List<?> programDomain) {
-        for (int x = 0; x < programDomain.size(); x++) {
-            ProgramProvider p = (ProgramProvider) programDomain.get(x);
-
-            if (p.getProgramId().longValue() == programId) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private void setEditAttributes(HttpServletRequest request, String demographicNo) {
@@ -752,7 +536,7 @@ public class ClientManager2Action extends ActionSupport {
 
     /** As {@link #setEditAttributes(HttpServletRequest, String)}, with the client already loaded. */
     private void setEditAttributes(HttpServletRequest request, String demographicNo, Demographic client) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         Integer facilityId = loggedInInfo.getCurrentFacility().getId();
@@ -772,19 +556,6 @@ public class ClientManager2Action extends ActionSupport {
 
         request.setAttribute("programDomain", programDomain);
 
-        // check role permission
-        HttpSession se = request.getSession();
-        List admissions = admissionManager.getCurrentAdmissions(Integer.valueOf(demographicNo));
-        for (Iterator it = admissions.iterator(); it.hasNext(); ) {
-            Admission admission = (Admission) it.next();
-            String inProgramId = String.valueOf(admission.getProgramId());
-            String inProgramType = admission.getProgramType();
-            if ("service".equalsIgnoreCase(inProgramType)) {
-                se.setAttribute("performAdmissionService", Boolean.valueOf(caseManagementManager.hasAccessRight("perform admissions", "access", providerNo, demographicNo, inProgramId)));
-
-            }
-        }
-
         String tabOverride = (String) request.getAttribute("tab.override");
 
         if (tabOverride != null && tabOverride.length() > 0) {
@@ -792,17 +563,6 @@ public class ClientManager2Action extends ActionSupport {
         }
 
         if (tabBean.getTab().equals("Summary")) {
-
-            // request.setAttribute("admissions", admissionManager.getCurrentAdmissions(Integer.valueOf(demographicNo)));
-            // only allow bed/service programs show up.(not external program)
-            List<Admission> currentAdmissionList = admissionManager.getCurrentAdmissionsByFacility(demographicId, facilityId);
-            ArrayList<AdmissionForDisplay> admissionList = new ArrayList<AdmissionForDisplay>();
-            for (Admission admission1 : currentAdmissionList) {
-                if (!"External".equalsIgnoreCase(programManager.getProgram(admission1.getProgramId()).getType())) {
-                    admissionList.add(new AdmissionForDisplay(admission1));
-                }
-            }
-            request.setAttribute("admissions", admissionList);
 
             // Intake functionality removed
             request.setAttribute("mostRecentQuickIntake", null);
@@ -812,30 +572,12 @@ public class ClientManager2Action extends ActionSupport {
 
 
             // CDS
-            populateCdsData(request, Integer.parseInt(demographicNo), facilityId);
+            populateCdsData(request, demographicId, facilityId, providerNo);
         }
 
         /* history */
         if (tabBean.getTab().equals("History")) {
-            ArrayList<AdmissionForDisplay> allResults = new ArrayList<AdmissionForDisplay>();
-
-            List<Admission> addLocalAdmissions = admissionManager.getAdmissionsByFacility(demographicId, facilityId);
-            for (Admission admission : addLocalAdmissions)
-                allResults.add(new AdmissionForDisplay(admission));
-
-            request.setAttribute("admissionHistory", allResults);
             request.setAttribute("referralHistory", getReferralsForHistory(loggedInInfo, demographicId, facilityId));
-        }
-
-        List<?> currentAdmissions = admissionManager.getCurrentAdmissions(Integer.valueOf(demographicNo));
-
-        for (int x = 0; x < currentAdmissions.size(); x++) {
-            Admission admission = (Admission) currentAdmissions.get(x);
-
-            if (isInDomain(admission.getProgramId().longValue(), providerManager.getProgramDomain(providerNo))) {
-                request.setAttribute("isInProgramDomain", Boolean.TRUE);
-                break;
-            }
         }
 
         /* forms */
@@ -910,70 +652,13 @@ public class ClientManager2Action extends ActionSupport {
             request.setAttribute("serviceRestrictionList", lookupManager.LoadCodeList("SRT", true, null, null));
         }
 
-        /* discharge */
-        if (tabBean.getTab().equals("Discharge")) {
-            request.setAttribute("communityPrograms", programManager.getCommunityPrograms());
-            request.setAttribute("serviceAdmissions", admissionManager.getCurrentServiceProgramAdmission(Integer.valueOf(demographicNo)));
-            request.setAttribute("temporaryAdmissions", admissionManager.getCurrentTemporaryProgramAdmission(Integer.valueOf(demographicNo)));
-            request.setAttribute("current_community_program", admissionManager.getCurrentCommunityProgramAdmission(Integer.valueOf(demographicNo)));
-            request.setAttribute("dischargeReasons", lookupManager.LoadCodeList("DRN", true, null, null));
-        }
-
         /* Relations */
         DemographicRelationship demoRelation = new DemographicRelationship();
         List<Map<String, Object>> relList = demoRelation.getDemographicRelationshipsWithNamePhone(loggedInInfo, demographicNo, facilityId);
-        List<JointAdmission> list = clientManager.getDependents(Integer.valueOf(demographicNo));
-        JointAdmission clientsJadm = clientManager.getJointAdmission(Integer.valueOf(demographicNo));
-        int familySize = list.size() + 1;
-        if (familySize > 1) {
-            request.setAttribute("groupHead", "yes");
-        }
-        if (clientsJadm != null) {
-            request.setAttribute("dependentOn", clientsJadm.getHeadClientId());
-            List<JointAdmission> depList = clientManager.getDependents(clientsJadm.getHeadClientId());
-            familySize = depList.size() + 1;
-            Demographic headClientDemo = clientManager.getClientByDemographicNo("" + clientsJadm.getHeadClientId());
-            request.setAttribute("groupName", headClientDemo.getFormattedName() + " Group");
-        }
-
-        if (relList != null && relList.size() > 0) {
-            for (Map<String, Object> h : relList) {
-                String demographic = (String) h.get("demographicNo");
-                Integer demoLong = Integer.valueOf(demographic);
-                JointAdmission demoJadm = clientManager.getJointAdmission(demoLong);
-
-                // IS PERSON JOINTLY ADMITTED WITH ME, They will either have the same HeadClient or be my headClient
-                if (clientsJadm != null && clientsJadm.getHeadClientId().longValue() == demoLong) { // they're my head client
-                    h.put("jointAdmission", "head");
-                } else if (demoJadm != null && clientsJadm != null && clientsJadm.getHeadClientId().longValue() == demoJadm.getHeadClientId().longValue()) {
-                    // They depend on the same person i do!
-                    h.put("jointAdmission", "dependent");
-                } else if (demoJadm != null && demoJadm.getHeadClientId().longValue() == Long.valueOf(demographicNo).longValue()) {
-                    // They depend on me
-                    h.put("jointAdmission", "dependent");
-                }
-                // Can this person be added to my depended List
-                if (clientsJadm == null && demoJadm == null && clientManager.getDependents(demoLong).size() == 0) {
-                    // yes if - i am not dependent on anyone
-                    // - this person is not dependent on someone
-                    // - this person is not a head of a family already
-                    h.put("dependentable", "yes");
-                }
-                if (demoJadm != null) { // DEPENDS ON SOMEONE
-                    h.put("dependentOn", demoJadm.getHeadClientId());
-                    if (demoJadm.getHeadClientId().longValue() == Long.valueOf(demographicNo).longValue()) {
-                        h.put("dependent", demoJadm.getTypeId());
-                    }
-                } else if (clientsJadm != null && clientsJadm.getHeadClientId().longValue() == demoLong) { // HEAD PERSON WON'T DEPEND ON ANYONE
-                    h.put("dependent", Long.valueOf(0));
-                }
-            }
+        if (relList != null && !relList.isEmpty()) {
             request.setAttribute("relations", relList);
-            request.setAttribute("relationSize", familySize);
-
         }
     }
-
 
     private List<ReferralSummaryDisplay> getReferralsForSummary(LoggedInInfo loggedInInfo, Integer demographicNo, Integer facilityId) {
         ArrayList<ReferralSummaryDisplay> allResults = new ArrayList<ReferralSummaryDisplay>();
@@ -1004,22 +689,6 @@ public class ClientManager2Action extends ActionSupport {
         return (allResults);
     }
 
-    public static String getEscapedAdmissionSelectionDisplay(int admissionId) {
-        Admission admission = admissionDao.getAdmission((long) admissionId);
-
-        StringBuilder sb = new StringBuilder();
-        if (admission != null) {
-            sb.append(admission.getProgramName());
-            sb.append(" ( ");
-            sb.append(DateFormatUtils.ISO_DATE_FORMAT.format(admission.getAdmissionDate()));
-            sb.append(" - ");
-            if (admission.getDischargeDate() == null) sb.append("current");
-            else sb.append(DateFormatUtils.ISO_DATE_FORMAT.format(admission.getDischargeDate()));
-            sb.append(" )");
-        }
-        return (Encode.forHtml(sb.toString()));
-    }
-
     public static String getEscapedProviderDisplay(String providerNo) {
         Provider provider = providerDao.getProvider(providerNo);
 
@@ -1046,9 +715,6 @@ public class ClientManager2Action extends ActionSupport {
         this.caseManagementManager = caseManagementManager;
     }
 
-    public void setAdmissionManager(AdmissionManager mgr) {
-        this.admissionManager = mgr;
-    }
 
 
 
@@ -1069,7 +735,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
 
-    private void populateCdsData(HttpServletRequest request, Integer demographicNo, Integer facilityId) {
+    private void populateCdsData(HttpServletRequest request, Integer demographicNo, Integer facilityId, String providerNo) {
         List<Admission> admissions = admissionDao.getAdmissions(demographicNo);
         List<Program> domain = null;
 
@@ -1078,7 +744,7 @@ public class ClientManager2Action extends ActionSupport {
 
         boolean restrict = "true".equals(CarlosProperties.getInstance().getProperty("caisi.cds.restrict_by_program_domain", "false"));
         if (restrict) {
-            domain = programManager.getProgramDomain(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
+            domain = programManager.getProgramDomain(providerNo);
         }
 
         for (Admission admission : admissions) {
@@ -1115,7 +781,6 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     private ClientManagerFormBean view;
-    private Admission admission;
     private Program program;
     private ClientReferral referral;
     private ProgramClientRestriction serviceRestriction;
@@ -1132,16 +797,6 @@ public class ClientManager2Action extends ActionSupport {
     @StrutsParameter
     public void setView(ClientManagerFormBean view) {
         this.view = view;
-    }
-
-    @StrutsParameter(depth = 1)
-    public Admission getAdmission() {
-        return admission;
-    }
-
-    @StrutsParameter
-    public void setAdmission(Admission admission) {
-        this.admission = admission;
     }
 
     @StrutsParameter(depth = 1)

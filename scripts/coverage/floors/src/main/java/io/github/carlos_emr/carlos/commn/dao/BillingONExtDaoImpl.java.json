@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONExtDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.08196721311475,
+    "instructions": 94.71698113207547,
+    "branches": 88.46153846153847,
+    "sourceBlob": "ed691096f68eed997d5f10c743443cc44c29dca2"
+  },
+  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+}

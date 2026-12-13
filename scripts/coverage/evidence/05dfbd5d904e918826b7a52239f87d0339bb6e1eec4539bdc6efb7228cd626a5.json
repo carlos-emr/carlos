@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8fe0f518eadd078a8bdd310b30ec8b02b6f09c27",
+  "comparisonSha256": "ff6b02f8fd6aa5e78855218246b138ff1f85738d04fca8dd3451490b5d2ceb0d",
+  "baselineCommit": "cae166ab3e49c87c4ce2ed9fab6aa2b8a1e2b7fc",
+  "baselineSourceTree": "8fe0f518eadd078a8bdd310b30ec8b02b6f09c27",
+  "baselineReportSha256": "2ca82d5ab23d234125e37ee917c5680fd9c683e6dd1cde4a644897491ccce8df",
+  "baselineLane": "Focused regression tests on cae166ab3e4 with JDK 25.0.3, Maven 3.9.11 and JaCoCo 0.8.16. Maven compiled the production and test sources. The final parameterized eForm test was recompiled with javac on the Maven test classpath. The first Surefire run exercised eForm revisions, measurement corrections, appointment availability, schedule sync, OAuth and related unit and H2 integration tests. The native tests used the same compiled classes with disposable MariaDB 11.8.9 Flyway databases for native integration tests including CDS exports. Counts include individual Surefire test cases from both runs, including tests repeated on both databases. Coverage compares against the release plan currentMain commit. This focused run retains higher existing thresholds and does not establish full release coverage.",
+  "baselineTestCounts": {
+    "tests": 1168,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "baselineTestReportsSha256": "d276273bbb8eb6546d9c0155b8ec1e564791fd3b368dad7f05b454f43db7c368",
+  "baselineTestReportsHashFormat": "SHA-256 of a UTF-8 manifest with one '<sha256>  <repository-relative path>' line per Surefire TEST-*.xml in target/final-reports and target/native-reports, sorted by path and terminated by LF",
+  "baselineTestRunCommit": "cae166ab3e49c87c4ce2ed9fab6aa2b8a1e2b7fc",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "eb20808ece9aab4e67a45bf464d2ef4749b0de60"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f9d6aa963bae83dca8188635cd382fb8708a37d1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 88.0952380952381,
+      "instructions": 84.64912280701755,
+      "branches": 75.0,
+      "sourceBlob": "e6fac2d016bcd4fff44d8219c62581d9e9d5022a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java": {
+      "lines": 98.46449136276391,
+      "instructions": 98.19559725730782,
+      "branches": 90.04629629629629,
+      "sourceBlob": "043691a31e408cd609fbe1e6e55fc0fe1fd93bba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "71852c90f0d65a66932d51aa3df71ec48227fca9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a714f38b2a72a8937c0b5ea92ca0268483a2a7f4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "lines": 90.0,
+      "instructions": 90.69069069069069,
+      "branches": 85.71428571428571,
+      "sourceBlob": "e8dd3f35735b86eef487753721c9c99cdc022993"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java": {
+      "lines": 100.0,
+      "instructions": 99.43693693693693,
+      "branches": 94.44444444444444,
+      "sourceBlob": "e62b7b7f72fcae882a149a9f7f70e48baab9e936"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

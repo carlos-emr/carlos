@@ -90,7 +90,7 @@
 </head>
 
 <body>
-<%-- No static POST form here, so seed the token the postTo() links need. --%>
+<%-- No static POST form here, so seed the token the postTo() buttons need. --%>
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 <h3><fmt:message key="admin.admin.btnBillingReconciliation"/></h3>
 
@@ -99,9 +99,58 @@
      `raImportFailed=true` on the request when OnRaImportService
      returned false (file unreadable / parse failure). --%>
 <c:if test="${raImportFailed}">
-    <div class="alert alert-danger" role="alert">
-        RA import failed &#8212; see server log for details. The displayed RA list
-        does not reflect the file you just attempted to import.
+    <c:choose>
+        <c:when test="${raImportOutcome eq 'IMPORT_BUSY'}">
+            <div class="alert alert-warning" role="alert"><fmt:message key="billing.on.ra.importBusy"/></div>
+        </c:when>
+        <c:when test="${raImportOutcome eq 'IMPORT_LOCK_UNAVAILABLE'}">
+            <div class="alert alert-danger" role="alert"><fmt:message key="billing.on.ra.importLockUnavailable"/></div>
+        </c:when>
+        <c:otherwise>
+            <div class="alert alert-danger" role="alert">
+                RA import failed &#8212; see server log for details. The displayed RA list
+                does not reflect the file you just attempted to import.
+            </div>
+        </c:otherwise>
+    </c:choose>
+</c:if>
+<%-- DocumentUploadServlet sets `raInboxCopyFailed=true` when an uploaded file was
+     stored for import but its copy for Ministry file management (ONEDT_INBOX)
+     could not be made. The import is unaffected, so this is a warning. --%>
+<c:if test="${raInboxCopyFailed}">
+    <div class="alert alert-warning" role="alert">
+        The uploaded file was stored for import, but it could not be copied to the
+        Ministry inbox folder used by MOH file management &#8212; see server log for
+        details. Copy it there yourself if you manage Ministry files in CARLOS.
+    </div>
+</c:if>
+<%-- DocumentUploadServlet sets `raInboxNameTaken=true` when an uploaded file was
+     stored for import but the Ministry inbox (ONEDT_INBOX) already holds a different
+     file under the same name. Nothing was written there: a copy under another name
+     would import this RA a second time from the MOH files page, and a copy over the
+     inbox file would destroy a Ministry file that may not have been imported yet. --%>
+<c:if test="${raInboxNameTaken}">
+    <div class="alert alert-warning" role="alert">
+        The uploaded file was stored for import, but it was not copied to the Ministry
+        inbox folder used by MOH file management, because that folder already holds a
+        different file with the same name. Do not replace that file: import it from the
+        MOH files page first if it has not been imported.
+    </div>
+</c:if>
+<%-- OnRaImportService sets raAlreadyImported when it rolls back a confirmed or possible
+     copy of an imported remittance advice. The banner identifies the prior file. --%>
+<c:if test="${raAlreadyImported}">
+    <div class="alert alert-warning" role="alert">
+        Remittance advice not imported:
+        <c:choose>
+            <c:when test="${raPossiblyAlreadyImported}">CARLOS found a possible duplicate</c:when>
+            <c:otherwise>CARLOS already has this remittance advice</c:otherwise>
+        </c:choose>
+        (payment date
+        <carlos:encode value="${raAlreadyImportedPaymentDate}"/>, total
+        <carlos:encode value="${raAlreadyImportedTotal}"/>) from the file
+        <carlos:encode value="${raAlreadyImportedFile}"/>. Nothing was changed.
+        <c:if test="${raPossiblyAlreadyImported}">Compare the two files before recording the remittance.</c:if>
     </div>
 </c:if>
 
@@ -134,20 +183,25 @@
                 <td align="center" class="report-print-hide">
                     <a href="${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAError?rano=<carlos:encode value='${row.raNo}' context='uriComponent'/>&proNo="
                        target="_blank">Error</a>
-                    | <a href="#" onclick="postTo('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRASummary','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>','_blank');return false;">Summary</a>
-                    | <a href="#" onclick="postTo('${pageContext.request.contextPath}/billing/CA/ON/ViewGenRADesc','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>','_blank');return false;">Report</a>
+                    | <button type="button" class="btn btn-link border-0 p-0 align-baseline"
+                              onclick="postTo('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRASummary','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>','_blank');">Summary</button>
+                    | <button type="button" class="btn btn-link border-0 p-0 align-baseline"
+                              onclick="postTo('${pageContext.request.contextPath}/billing/CA/ON/ViewGenRADesc','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>','_blank');">Report</button>
                 </td>
                 <td>
                     <c:choose>
                         <c:when test="${row.status == 'N'}">
                             <span class="report-print-hide">
-                            <a href="#" onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">Settle</a>
-                            <a href="#" onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">S35</a>
+                            <button type="button" class="btn btn-link border-0 p-0 align-baseline"
+                                    onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">Settle</button>
+                            <button type="button" class="btn btn-link border-0 p-0 align-baseline"
+                                    onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">S35</button>
                             </span>
                         </c:when>
                         <c:when test="${row.status == 'S'}">
                             <span class="report-print-hide">
-                            <a href="#" onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">S35</a>
+                            <button type="button" class="btn btn-link border-0 p-0 align-baseline"
+                                    onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">S35</button>
                             </span>
                         </c:when>
                         <c:otherwise>

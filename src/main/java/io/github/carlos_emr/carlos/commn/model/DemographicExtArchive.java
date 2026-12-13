@@ -28,6 +28,7 @@
 package io.github.carlos_emr.carlos.commn.model;
 
 import java.io.Serializable;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -71,7 +72,8 @@ public class DemographicExtArchive extends AbstractModel<Integer> implements Ser
         this.demographicNo = de.getDemographicNo();
         this.providerNo = de.getProviderNo();
         this.key = de.getKey();
-        this.value = de.getValue();
+        this.value = "demo_cell".equals(de.getKey())
+                ? PhoneColumn.historyValue(de.storedValue()) : de.storedValue();
         this.hidden = de.isHidden();
     }
 

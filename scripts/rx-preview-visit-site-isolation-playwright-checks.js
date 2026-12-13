@@ -90,7 +90,7 @@ function ownedSites(s) {
     const name = `${marker} ${label}${suffix}`;
     const id = key(h.insertId(sql, `INSERT INTO site (name, short_name, phone, fax, bg_color, address, city,
         province, postal, status)
-      VALUES (${q(name)}, ${q(`${hex}${label}`)}, '555-0100', '555-0101', '#FFFFFF', ${q(street)}, 'Testville',
+      VALUES (${q(name)}, ${q(`${hex}${label}`)}, '+16135550100', '+16135550101', '#FFFFFF', ${q(street)}, 'Testville',
         'ON', 'A1A1A1', 1)`, `site ${label}`), `site ${label}`);
     sites[label] = { id, name };
   }

@@ -81,6 +81,12 @@ public final class BillingOnThirdPartyPaymentsViewModel {
     private final String balanceDisplay;
     /** Validation errors that the bottom of the page renders. */
     private final List<String> errors;
+    /**
+     * True when some payments are listed with no amount because their amounts could not be
+     * confirmed: OSCAR 19 zero-total payments, and the creation payment of a CARLOS invoice that
+     * was paid before the payment ledger existed. The balances still count what they add up to.
+     */
+    private final boolean amountsUnconfirmed;
 
     private BillingOnThirdPartyPaymentsViewModel(Builder b) {
         this.today = b.today == null ? "" : b.today;
@@ -91,6 +97,7 @@ public final class BillingOnThirdPartyPaymentsViewModel {
         this.totalDisplay = b.totalDisplay == null ? "" : b.totalDisplay;
         this.balanceDisplay = b.balanceDisplay == null ? "" : b.balanceDisplay;
         this.errors = b.errors == null ? Collections.emptyList() : List.copyOf(b.errors);
+        this.amountsUnconfirmed = b.amountsUnconfirmed;
     }
 
     public static Builder builder() { return new Builder(); }
@@ -103,6 +110,7 @@ public final class BillingOnThirdPartyPaymentsViewModel {
     public String getTotalDisplay() { return totalDisplay; }
     public String getBalanceDisplay() { return balanceDisplay; }
     public List<String> getErrors() { return errors; }
+    public boolean isAmountsUnconfirmed() { return amountsUnconfirmed; }
 
     public static final class Builder {
         private String today;
@@ -113,6 +121,7 @@ public final class BillingOnThirdPartyPaymentsViewModel {
         private String totalDisplay;
         private String balanceDisplay;
         private List<String> errors;
+        private boolean amountsUnconfirmed;
 
         public Builder today(String v) { this.today = v; return this; }
         public Builder billingNo(String v) { this.billingNo = v; return this; }
@@ -122,6 +131,7 @@ public final class BillingOnThirdPartyPaymentsViewModel {
         public Builder totalDisplay(String v) { this.totalDisplay = v; return this; }
         public Builder balanceDisplay(String v) { this.balanceDisplay = v; return this; }
         public Builder errors(List<String> v) { this.errors = v == null ? null : List.copyOf(v); return this; }
+        public Builder amountsUnconfirmed(boolean v) { this.amountsUnconfirmed = v; return this; }
 
         public BillingOnThirdPartyPaymentsViewModel build() { return new BillingOnThirdPartyPaymentsViewModel(this); }
     }

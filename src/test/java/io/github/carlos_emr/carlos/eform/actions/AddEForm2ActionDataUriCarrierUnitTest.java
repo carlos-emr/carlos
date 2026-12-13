@@ -42,6 +42,7 @@ import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormDataUriCarrier;
+import io.github.carlos_emr.carlos.eform.EFormProseCarrier;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
 import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
@@ -276,6 +277,19 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNotStoreTheCsrfToken_asAnEFormValue() {
+        // CSRFGuard's script adds its token to every posted eForm; it is not a field of the form.
+        mockRequest.setParameter("CSRF-TOKEN", "SYNTHETIC-CSRF-TOKEN-VALUE");
+        mockRequest.setParameter("clinicalNote", "Routine follow up.");
+
+        assertThat(new AddEForm2Action().execute()).isEqualTo("missingContent");
+
+        assertThat(storedValue("clinicalNote")).isEqualTo("Routine follow up.");
+        assertThat(storedFields().get(0)).doesNotContain("CSRF-TOKEN");
+        assertThat(storedFields().get(1)).doesNotContain("SYNTHETIC-CSRF-TOKEN-VALUE");
+    }
+
+    @Test
     void shouldStoreFieldUnchanged_whenRequestCarriesNothing() {
         // An older page, or a form without a signature: nothing is rewritten.
         mockRequest.setParameter("SignatureBox", PNG);
@@ -321,5 +335,35 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
 
         verify(mockEformDataManager, times(1)).saveEformData(any(), any());
         assertThat(storedValue("SignatureBox")).isEqualTo(PNG);
+    }
+
+    @Test
+    void shouldRestoreCarriedProseAndExcludeCarrierParameters_whenValid() {
+        String prose = "Wound clean, day 3 post op\nPt <?>; find attached";
+        mockRequest.setParameter("ClinicalNotes", EFormProseCarrier.REFERENCE_PREFIX + NONCE + ":0");
+        mockRequest.setParameter(EFormProseCarrier.PARAMETER, prose);
+        mockRequest.setParameter(EFormProseCarrier.NONCE_PARAMETER, NONCE);
+
+        assertThat(new AddEForm2Action().execute()).isEqualTo("missingContent");
+
+        assertThat(storedValue("ClinicalNotes")).isEqualTo(prose);
+        assertThat(storedFields().get(0))
+                .doesNotContain(EFormProseCarrier.PARAMETER, EFormProseCarrier.NONCE_PARAMETER);
+    }
+
+    @Test
+    void shouldRefuseSaveBeforeStorage_whenCarriedProseReferenceIsInvalid() throws Exception {
+        mockRequest.setParameter("ClinicalNotes", EFormProseCarrier.REFERENCE_PREFIX + NONCE + ":5");
+        mockRequest.setParameter(EFormProseCarrier.PARAMETER, "Wound clean, day 3 post op");
+        mockRequest.setParameter(EFormProseCarrier.NONCE_PARAMETER, NONCE);
+
+        AddEForm2Action action = spy(new AddEForm2Action());
+        doReturn("prose refused").when(action).getText("eform.submitProseRefused");
+
+        assertThat(action.execute()).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockResponse.getContentAsString()).isEqualTo("prose refused");
+        verify(mockEformDataManager, never()).saveEformData(any(), any());
+        eFormUtilMock.verify(() -> EFormUtil.addEFormValues(any(), any(), anyInt(), anyInt(), anyInt()), never());
     }
 }

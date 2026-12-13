@@ -41,8 +41,21 @@ public class dxResearchBeanHandler {
 
     Vector<dxResearchBean> dxResearchBeanVector = new Vector<dxResearchBean>();
 
+    private final boolean loaded;
+
     public dxResearchBeanHandler(String demographicNo) {
-        init(demographicNo);
+        loaded = init(demographicNo);
+    }
+
+    /**
+     * Whether the constructor's read finished. A read that failed part way leaves the list holding
+     * only what was read before the failure, so a caller that reports the patient's registry must
+     * not take it for the whole of it.
+     *
+     * @return {@code false} when the read failed
+     */
+    public boolean isLoaded() {
+        return loaded;
     }
 
     public boolean init(String demographicNo) {

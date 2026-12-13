@@ -116,12 +116,15 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         action.caseManagementMgr = manager;
         locks = mock(CasemgmtNoteLockDao.class);
         injectDependency(action, "casemgmtNoteLockDao", locks);
+        OwnedNoteLockSaves.runWhileHeld(manager, locks);
         lock = new CasemgmtNoteLock();
         lock.setId(10L);
         lock.setNoteId(501L);
         lock.setDemographicNo(101);
         lock.setProviderNo("999998");
         lock.setSessionId(request.getSession().getId());
+        // A lock its editor has just renewed, as an open editor's is (NoteLockLease).
+        lock.setLockAcquired(new java.util.Date());
         request.getSession().setAttribute("casemgmtNoteLock101", lock);
         when(locks.find(10L)).thenReturn(lock);
         note = new CaseManagementNote();
@@ -175,7 +178,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
         verify(manager, never()).deleteTmpSave(any(), any(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         verify(locks, never()).removeForSession(any(), any(), any(), any());
         // The session note is the stored revision the chart still shows: nothing on it may change.
         assertThat(form.getCaseNote()).isSameAs(note);
@@ -225,7 +228,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         assertThat(lock.getNoteId()).isEqualTo(501L);
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -361,7 +364,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         assertThat(note.getHourOfEncTransportationTime()).isEqualTo(7);
         assertThat(note.getMinuteOfEncTransportationTime()).isEqualTo(8);
         verifyNoInteractions(manager);
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     private void seedDurationFields() {
@@ -413,7 +416,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
             }
             verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                     any(), any(), any(), any(), any(), any(), any());
-            verify(locks, never()).merge(any());
+            verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         }
     }
 
@@ -464,7 +467,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         assertThat(note.isSigned()).isFalse();
         assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(lock);
         verifyNoInteractions(manager);
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         verify(locks, never()).removeForSession(any(), any(), any(), any());
     }
 
@@ -473,7 +476,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         issue.setId(71L);
         issue.setDemographic_no(101);
         issue.setUpdate_date(STORED_DATE);
-        doReturn(true).when(issue).isWriteAccess("999998", 7);
+        when(manager.canWriteIssue(any(), same(issue), eq(7))).thenReturn(true);
         var issues = mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO.class);
         when(issues.findById(71L)).thenReturn(issue);
         injectDependency(action, "caseManagementIssueDao", issues);
@@ -545,8 +548,33 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).getNote(any());
         verify(manager, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
         verify(manager, never()).saveAndUpdateCaseIssues(any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         assertThat(note.getObservation_date()).isEqualTo(STORED_DATE);
+    }
+
+    @Test
+    void shouldPreserveIndentationAndSignatureNewline_whenSwitchingNotes() throws Exception {
+        String text = "  Follow up\n    Findings\n[Signed by FAKE provider]\n";
+        request.setParameter("noteTxt", text);
+        request.setParameter("obsDate", "15-Oct-2026 19:14");
+        when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call ->
+                new CaseManagementManager.CompactSaveResult(call.getArgument(1), call.getArgument(2)));
+
+        action.ajaxsave();
+
+        ArgumentCaptor<CaseManagementNote> saved = ArgumentCaptor.forClass(CaseManagementNote.class);
+        verify(manager).saveCompactNoteRevision(any(), saved.capture(), anyList(), any());
+        assertThat(saved.getValue().getNote()).isEqualTo(text);
+        assertThat(request.getAttribute("noteTxt")).isEqualTo(text);
+    }
+
+    @Test
+    void shouldRefuseBlankText_whenSwitchingNotes() throws Exception {
+        request.setParameter("noteTxt", "  \n\t");
+
+        assertThat(action.ajaxsave()).isNull();
+
+        verify(manager, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
     }
 
     @Test

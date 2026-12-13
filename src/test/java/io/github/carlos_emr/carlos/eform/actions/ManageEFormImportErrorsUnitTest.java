@@ -82,7 +82,54 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
         // There is no Struts container in this unit test; use its shipped English bundle.
         doAnswer(call -> ResourceBundle.getBundle("oscarResources", Locale.ENGLISH)
                 .getString(call.getArgument(0))).when(action).getText(anyString());
+        doAnswer(call -> new java.text.MessageFormat(ResourceBundle.getBundle("oscarResources", Locale.ENGLISH)
+                .getString(call.getArgument(0)), Locale.ENGLISH).format(call.getArgument(1, String[].class)))
+                .when(action).getText(anyString(), any(String[].class));
         return action;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pt-BR", "pl"})
+    void shouldNameFormAndFileInTheMissingHtmlRefusal_inEverySupportedLanguage(String language) {
+        Locale locale = Locale.forLanguageTag(language);
+        String message = ResourceBundle.getBundle("oscarResources", locale).getString("eform.importHtmlMissing");
+        assertThat(new java.text.MessageFormat(message, locale).format(new Object[] {"FAKE form", "FAKE-file.html"}))
+                .contains("ZIP", "FAKE form", "FAKE-file.html", "form.htmlFilename")
+                .doesNotContain("{0}", "{1}", "\uFFFD");
+    }
+
+    @Test
+    void shouldNameFormAndFile_whenArchiveLacksTheHtmlItsPropertiesName() throws Exception {
+        Path archive = temporary.resolve("renamed-html.zip");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
+            zip.putNextEntry(new ZipEntry("eform.properties"));
+            zip.write("form.name=FAKE Growth <b>Record</b>\nform.htmlFilename=renamed-later.html\n"
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("actual-name.html"));
+            zip.write("<html></html>".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        Path images = Files.createDirectory(temporary.resolve("images"));
+        try (var capture = LogCapture.forLogger(ManageEForm2Action.class);
+             var folders = mockStatic(ImageUpload2Action.class); var forms = mockStatic(EFormUtil.class)) {
+            folders.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
+
+            assertThat(action(archive).execute()).isEqualTo("fail");
+
+            // The page encodes each import error; the action hands it the plain names.
+            assertThat((List<?>) request.getAttribute("importErrors")).singleElement().asString()
+                    .contains("\"renamed-later.html\"", "\"FAKE Growth <b>Record</b>\"", "form.htmlFilename")
+                    .doesNotContain("within the import limits");
+            assertThat(request.getAttribute("status")).isNull();
+            assertThat(request.getAttribute("input")).isEqualTo("import");
+            forms.verify(() -> EFormUtil.saveEForm(any(EForm.class)), never());
+            assertThat(capture.events()).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(org.apache.logging.log4j.Level.WARN);
+                assertThat(event.getMessage().getFormattedMessage()).doesNotContain("FAKE", "renamed-later");
+            });
+        }
+        assertThat(images.resolve("actual-name.html")).doesNotExist();
     }
 
     @ParameterizedTest

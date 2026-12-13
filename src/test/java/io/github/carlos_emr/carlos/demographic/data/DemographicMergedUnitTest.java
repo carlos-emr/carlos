@@ -24,12 +24,20 @@ package io.github.carlos_emr.carlos.demographic.data;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.RecycleBin;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -59,6 +67,34 @@ class DemographicMergedUnitTest extends CarlosUnitTestBase {
         registerMock(RecycleBinDao.class, mock(RecycleBinDao.class));
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         merged = new DemographicMerged();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"automatic", "legacy", "edited", "differentPriority"})
+    void shouldRecycleOnlyTheAutomaticRestrictionOnUnmerge(String kind) {
+        var privileges = mock(SecObjPrivilegeDao.class);
+        var recycle = mock(RecycleBinDao.class);
+        var key = new SecObjPrivilegePrimaryKey("_all", "_eChart$2");
+        var rule = new SecObjPrivilege();
+        rule.setId(key);
+        rule.setProviderNo("legacy".equals(kind) ? "0" : Provider.SYSTEM_PROVIDER_NO);
+        rule.setPrivilege("edited".equals(kind) ? "|or|w|" : "|or|");
+        rule.setPriority("differentPriority".equals(kind) ? 1 : 0);
+        when(privileges.findForUpdate(key)).thenReturn(rule);
+
+        DemographicMerged.removeMergeRestriction(privileges, recycle, 2, "999998");
+
+        if ("automatic".equals(kind)) {
+            var record = ArgumentCaptor.forClass(RecycleBin.class);
+            verify(recycle).persist(record.capture());
+            assertThat(record.getValue().getProviderNo()).isEqualTo("999998");
+            assertThat(record.getValue().getKeyword()).isEqualTo("_all|_eChart$2");
+            assertThat(record.getValue().getTableContent()).contains("<privilege>|or|</privilege>");
+            verify(privileges).remove(key);
+        } else {
+            verify(recycle, never()).persist(any());
+            verify(privileges, never()).remove(key);
+        }
     }
 
     private void link(int source, int head) {
@@ -146,6 +182,24 @@ class DemographicMergedUnitTest extends CarlosUnitTestBase {
         assertThat(merged.getTail("1")).containsExactly("2", "3");
         assertThatThrownBy(() -> merged.Merge(info, "1", "4")).isInstanceOf(IllegalArgumentException.class);
         verify(dao, never()).persist(any());
+    }
+
+    @Test
+    void shouldStopResolvingTheSourceToItsOldHead_afterUnmerge() {
+        var row = new io.github.carlos_emr.carlos.commn.model.DemographicMerged();
+        row.setDemographicNo(2);
+        row.setMergedTo(1);
+        when(dao.findCurrentByDemographicNo(2))
+                .thenAnswer(call -> row.getDeleted() == 0 ? List.of(row) : List.of());
+        assertThat(merged.getHead("2")).isEqualTo("1");
+
+        merged.UnMerge(info, "2", "999998");
+        logActionMock.verify(() -> LogAction.addLogStrict(info, "DemographicMerged.UnMerge", "demographic",
+                "2", "2", "unmerged_demographic_no=2"));
+
+        verify(dao).merge(row);
+        assertThat(row.getLastUpdateUser()).isEqualTo("999998");
+        assertThat(merged.getHead("2")).isEqualTo("2");
     }
 
     @Test

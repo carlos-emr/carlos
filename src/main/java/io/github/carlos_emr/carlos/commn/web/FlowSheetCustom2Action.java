@@ -185,13 +185,34 @@ public class FlowSheetCustom2Action extends ActionSupport {
     private LoggedInInfo validateCustomizationPermissions(String scope, String demographicNo) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", demographicNo)) {
+        // Clinic and provider scope carry the placeholder "0" (or nothing), which is not a patient:
+        // the unified evaluator refuses a non-canonical patient id, so those scopes ask the general
+        // _demographic write question. A real patient id keeps the patient-specific check.
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w",
+                patientDemographicNoOrNull(demographicNo))) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
         flowSheetCustomizationService.validateScopePermission(loggedInInfo, scope);
 
         return loggedInInfo;
+    }
+
+    /**
+     * Maps the clinic/provider placeholder demographic ({@code null}, blank or exactly {@code "0"}) to
+     * {@code null} so the privilege check is not scoped to a non-existent patient. Any other value
+     * is passed through unchanged, so a malformed id is still refused by the evaluator.
+     *
+     * @param demographicNo the request's demographic value
+     * @return the patient id to scope the check to, or {@code null} for a non-patient scope
+     */
+    static String patientDemographicNoOrNull(String demographicNo) {
+        // Exactly "0", not a trimmed or padded form: parseScopeContext treats any other non-blank value
+        // as a patient scope, so a padded " 0 " must still reach the evaluator (and be refused).
+        if (demographicNo == null || demographicNo.isBlank() || "0".equals(demographicNo)) {
+            return null;
+        }
+        return demographicNo;
     }
 
     /**

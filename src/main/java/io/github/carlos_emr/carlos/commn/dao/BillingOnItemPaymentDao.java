@@ -35,9 +35,21 @@ public interface BillingOnItemPaymentDao extends AbstractDao<BillingOnItemPaymen
 
     List<BillingOnItemPayment> getItemsByPaymentId(int paymentId);
 
+    /**
+     * Whether a payment links to an allocation whose invoice or actual item owner does not match.
+     * An unset legacy invoice/item reference requires the other reference to confirm ownership.
+     */
+    boolean hasUnownedAllocationForPayment(int paymentId, int billingNo);
+
     int deleteByPaymentId(int paymentId);
 
-    BigDecimal getAmountPaidByItemId(int itemId);
+    /**
+     * Sums what was paid on one claim item, net of refunds.
+     *
+     * @param itemId the {@code billing_on_item} id
+     * @return paid minus refund at scale 2; {@code 0.00} when the item has no payment rows
+     */
+    BigDecimal getNetAmountPaidByItemId(int itemId);
 
     List<BillingOnItemPayment> getItemPaymentByInvoiceNoItemId(Integer ch1_id, Integer item_id);
 

@@ -123,6 +123,7 @@ class NativeQueryTypesIntegrationTest extends CarlosTestBase {
             session.flush();
             master.setDemographicNo(patient.getDemographicNo());
             master.setBillingNo(41403);
+            master.setWcbId(null); // Legacy invoice link
             master.setBillingstatus("O");
             master.setServiceDate("20260304");
             session.persist(master);

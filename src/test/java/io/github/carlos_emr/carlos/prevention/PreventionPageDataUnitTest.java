@@ -212,7 +212,9 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         assertThat(pageData.getDateOfBirth()).isEqualTo(patient.getBirthDay().getTime());
         verify(demographicManager).getDemographic(user, PATIENT);
         verifyNoMoreInteractions(demographicManager);
-        // Each distinct type is still read, once, alongside the single patient lookup.
+        // Each distinct type is still read, once, alongside the single patient lookup. "Flu" is a
+        // retired code, so it is read under the current "Inf" as well (issue #6987).
+        verify(preventionDao).findByTypeAndDemoNo("Inf", 7);
         verify(preventionDao).findByTypeAndDemoNo("Flu", 7);
         verify(preventionDao).findByTypeAndDemoNo("PAP", 7);
         verify(preventionDao).findByTypeAndDemoNo("MMR", 7);
@@ -442,6 +444,23 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
                 .isTrue();
         when(preventionManager.hideItem("Flu")).thenReturn(true);
         assertThat(config.display(Map.of("name", "Flu", "showIfMinRecordNum", "0"), patient, 0)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should decide as hideItem would when the caller gives the hidden types, without asking the manager")
+    void shouldMatchHideItem_whenHiddenTypesGiven() throws Exception {
+        PreventionDisplayConfig config = newDisplayConfig();
+        Map<String, String> flu = Map.of("name", "Flu", "minAge", "18");
+        java.util.function.Predicate<String> fluHidden = "Flu"::equals;
+
+        assertThat(config.display(flu, patient, 0, fluHidden)).as("hidden with no record").isFalse();
+        assertThat(config.display(flu, patient, 1, fluHidden)).as("a hidden type with a record still shows").isTrue();
+        assertThat(config.display(flu, patient, 0, name -> false)).isTrue();
+        assertThat(config.display(flu, null, 0, name -> false)).isFalse();
+        verify(preventionManager, org.mockito.Mockito.never()).hideItem(org.mockito.ArgumentMatchers.anyString());
+
+        when(preventionManager.hideItem("Flu")).thenReturn(true);
+        assertThat(config.display(flu, patient, 0)).as("the three-argument form still asks hideItem").isFalse();
     }
 
     @Test

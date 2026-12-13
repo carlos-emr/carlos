@@ -66,6 +66,19 @@ test('should reduce an ERROR event to logger, location, first non-filter CARLOS 
   assert.match(r.out, /^FAIL server log audit: 1 unexplained signature\(s\), 0 known, 1 event\(s\)/m);
 });
 
+test('should take the frame from a LogSafe.exceptionTrace line, which has no parentheses', (t) => {
+  // LogSafe.exceptionTrace prints "  at pkg.Class.method:N"; the matcher once required "(", so every
+  // LogSafe-logged event lost its @Frame and frame-pinned baseline entries explained nothing.
+  const r = audit(t, [
+    '2026-12-08 04:40:11,612 ERROR mailbox.Upload2Action (Upload2Action.java:371) - Delete failed:',
+    'io.github.carlos_emr.carlos.utility.FileValidationException',
+    '  at io.github.carlos_emr.carlos.utility.PathValidationUtils.validateStrictFileName:412',
+    '  at io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2Action.deleteUpload:371',
+  ], { baseline: fs.readFileSync(BASELINE, 'utf8') });
+  assert.match(r.out, /KNOWN +1 +ERROR mailbox\.Upload2Action \(Upload2Action\.java:371\) @PathValidationUtils\.validateStrictFileName :: io\.github\.carlos_emr\.carlos\.utility\.FileValidationException\n/);
+  assert.equal(r.status, 0, r.out);
+});
+
 test('only the exact synthetic renderer probe is baselined at the AP lookup log site', (t) => {
   const prefix = '2026-11-04 03:00:00,000 ERROR eform.efmformapconfig_005flookup_jsp (efmformapconfig_005flookup_jsp.java:353) - ';
   const message = 'AP config lookup requested an unconfigured key=';
@@ -617,48 +630,8 @@ test('an ordinary rejection without an error needs no exemption and a missing re
   assert.equal(fixture.inspect([]).status, 2);
 });
 
-function refusedFaxEvent(id, milliseconds = '001') {
-  return [
-    `2026-12-05 18:00:01,${milliseconds} ERROR core.FaxSender (FaxSender.java:177) - Fax send failed for fax id ${id} using provider MIDDLEWARE `,
-    'io.github.carlos_emr.carlos.fax.provider.FaxProviderException',
-    '  at io.github.carlos_emr.carlos.fax.provider.MiddlewareFaxProviderClient.sendFax:119',
-    '  at io.github.carlos_emr.carlos.fax.core.FaxSender.send:163',
-  ].join('\n');
-}
-
-test('matches a refused test relay send only to the observed fax job and its middleware error', async t => {
+test('leaves any unexpected fax transport failure visible in the server audit', t => {
   const fixture = observedFault(t);
-  const other = refusedFaxEvent('317');
-  const owned = refusedFaxEvent('924');
-  const earlier = refusedFaxEvent('924', '000');
-  fixture.append(earlier);
-  const confirm = fixture.mark('fax-relay-refusal');
-  fixture.append(other);
-  fixture.append(owned);
-  await confirm('924');
-  const [receipt] = fs.readdirSync(fixture.receipts);
-  const [record] = JSON.parse(fs.readFileSync(path.join(fixture.receipts, receipt)));
-  assert.deepEqual(Object.keys(record).sort(), ['digest', 'role']);
-  assert.equal(record.role, 'fax-relay-refusal');
-  assert.equal(fixture.inspect([owned]).status, 0);
-  const result = fixture.inspect([earlier, owned, other]);
-  assert.equal(result.status, 1);
-  assert.match(result.out, /UNKNOWN\s+2\s+ERROR core\.FaxSender/);
-  assert.doesNotMatch(result.out, /fax id (317|924)/);
-});
-
-test('refuses missing, duplicate, or different fax failures even with the same job ID', async t => {
-  const fixture = observedFault(t);
-  const confirm = fixture.mark('fax-relay-refusal');
-  await assert.rejects(confirm(''), /identify its owned fax job/);
-  const expected = refusedFaxEvent('924');
-  fixture.append(expected.replace('provider MIDDLEWARE', 'provider OTHER'));
-  fixture.append(expected.replace('MiddlewareFaxProviderClient.sendFax', 'MiddlewareFaxProviderClient.checkStatus'));
-  fixture.append(expected + '\nCaused by: java.io.IOException');
-  await assert.rejects(confirm('924'), /No matching middleware refusal/);
-  assert.deepEqual(fs.readdirSync(fixture.receipts), []);
-  fixture.append(expected);
-  fixture.append(refusedFaxEvent('924', '002'));
-  await assert.rejects(confirm('924'), /Multiple indistinguishable errors/);
-  assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+  const unexpected = '2026-12-05 18:00:01,001 ERROR core.FaxSender (FaxSender.java:177) - Fax send failed for fax id 924 using provider SRFAX';
+  assert.equal(fixture.inspect([unexpected]).status, 1);
 });

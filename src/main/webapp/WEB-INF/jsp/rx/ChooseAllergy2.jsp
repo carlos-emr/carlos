@@ -48,7 +48,6 @@
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.AllergyAtcClass" %>
@@ -278,8 +277,10 @@
                                     <td>
                                         <%
                                             int newSection = 0;
-                                            Hashtable drugClassHash = (Hashtable) request.getAttribute("drugClasses");
                                         %>
+                                        <%-- The class links beside a brand name read the classes the search action publishes as
+                                             the request attribute drugClasses. They were read from a scriptlet variable, which EL
+                                             cannot see, so no class link ever appeared (#6915). --%>
                                         <div class="LeftMargin">
                                             <c:choose>
                                                 <c:when test="${empty allergies}">
@@ -296,10 +297,10 @@
                                                             </a>
 
                                                             <!-- 显示药物分类 -->
-                                                            <c:forEach var="drugClass" items="${drugClassHash[allergy.value.drugrefId]}">
+                                                            <c:forEach var="drugClass" items="${drugClasses[allergy.value.drugrefId]}">
                                                                 &nbsp;&nbsp;&nbsp;
                                                                 <a style="color: orange" href="javascript:void(0)" data-id="${fn:escapeXml(drugClass[0])}" data-type="10" data-desc="${fn:escapeXml(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/rx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
-                                                                        ${drugClass[1]}
+                                                                        <carlos:encode value="${drugClass[1]}"/>
                                                                 </a>
                                                             </c:forEach>
                                                             <br/>
@@ -324,10 +325,10 @@
                                                                         </a>
 
                                                                         <!-- 显示药物分类 -->
-                                                                        <c:forEach var="drugClass" items="${drugClassHash[allergy.drugrefId]}">
+                                                                        <c:forEach var="drugClass" items="${drugClasses[allergy.drugrefId]}">
                                                                             &nbsp;&nbsp;&nbsp;
                                                                             <a style="color: orange" href="javascript:void(0)" data-id="${fn:escapeXml(drugClass[0])}" data-type="10" data-desc="${fn:escapeXml(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/rx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
-                                                                                    ${drugClass[1]}
+                                                                                    <carlos:encode value="${drugClass[1]}"/>
                                                                             </a>
                                                                         </c:forEach>
                                                                         <br/>

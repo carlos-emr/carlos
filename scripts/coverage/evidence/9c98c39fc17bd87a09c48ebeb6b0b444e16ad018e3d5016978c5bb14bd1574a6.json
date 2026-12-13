@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "86e8a2cc36184e0153da32e252d13e11e2ecf9d9",
+  "comparisonSha256": "01aa38d833ed918c7b6b4630d6da519cc7afbe168617c8fdafde623e01885ed6",
+  "baselineCommit": "0f25c56c777fba3b4b98d3d798d53614f4112cb7",
+  "baselineSourceTree": "86e8a2cc36184e0153da32e252d13e11e2ecf9d9",
+  "baselineReportSha256": "78e175088ab06284158b74c0d410bf9c0bf881d7d8ac599f01ed3cc0f324df93",
+  "baselineLane": "Local JaCoCo run at 0f25c56c777 (OpenJDK 25): mvn test jacoco:report -Dtest='PreventionBlockLoaderUnitTest,ChartSpaceBlock2ActionIntegrationTest,ChartSpaceBlock2ActionUnitTest,EctDisplayPrevention2ActionUnitTest,PreventionPageDataUnitTest,AddPrevention2ActionUnitTest,PreventionsSummaryUnreadableUnitTest' -Dgroups=. Re-measures PreventionBlockLoader after its hidden prevention list split stopped using a backtracking pattern; no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 129,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlock2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlock2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.PreventionBlockLoaderUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPrevention2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionPageDataUnitTest",
+    "io.github.carlos_emr.carlos.prevention.pageUtil.AddPrevention2ActionUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.conversion.summary.PreventionsSummaryUnreadableUnitTest"
+  ],
+  "baselineTestReportsSha256": "7d82e73a80f4c60143752b0c6467a5d9d051a0d4303a6a9448afc314de6052fd",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/PreventionBlockLoader.java": {
+      "lines": 71.81818181818181,
+      "instructions": 74.4721689059501,
+      "branches": 86.76470588235294,
+      "sourceBlob": "deb92f86e45d22d51cc8c5fbdaf81fab22e17627"
+    }
+  }
+}

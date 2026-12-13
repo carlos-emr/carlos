@@ -83,6 +83,7 @@ class DemographicConvertedFieldLimitsUnitTest extends CarlosUnitTestBase {
         var manager = mock(DemographicManager.class);
         var service = service(manager);
         var input = patient();
+        if (update) input.setDemographicNo(4255);
         input.setAlert("FAKE unchanged side effect");
         input.setWaitingListID(123);
         input.setWaitingListNote("FAKE unchanged waiting list");
@@ -108,6 +109,7 @@ class DemographicConvertedFieldLimitsUnitTest extends CarlosUnitTestBase {
         var manager = mock(DemographicManager.class);
         var service = service(manager);
         var input = patient();
+        if (update) input.setDemographicNo(4255);
         for (Field field : Field.values()) field.set.accept(input, "Ω".repeat(field.limit));
         if (update) {
             service.updateDemographicData(input);
@@ -129,6 +131,7 @@ class DemographicConvertedFieldLimitsUnitTest extends CarlosUnitTestBase {
         injectDependency(service, "securityInfoManager", security);
         injectDependency(service, "demographicManager", manager);
         injectDependency(service, "updateRecords", records);
+        injectDependency(service, "updateExtras", mock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class));
         when(records.findForUpdate(4255)).thenReturn(new Demographic());
         when(records.findFreshForUpdate(4255)).thenReturn(new Demographic());
         return service;
@@ -136,7 +139,6 @@ class DemographicConvertedFieldLimitsUnitTest extends CarlosUnitTestBase {
 
     private static DemographicTo1 patient() {
         var input = new DemographicTo1();
-        input.setDemographicNo(4255);
         input.setFirstName("FAKE"); input.setLastName("REST-LIMITS");
         input.setDobYear("2000"); input.setDobMonth("01"); input.setDobDay("01");
         return input;

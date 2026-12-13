@@ -163,18 +163,18 @@
                     </tr>
                     <tr>
                         <td><!-- <b><fmt:message key="SearchDrug.nameText"/></b>-->
-                            <%=surname%>, <%=firstName%><br/>
-                            <%=address%><br/>
-                            <%=city%>, <%=province%> <%=postal%><br/><br/>
+                            <carlos:encode value='<%= surname %>'/>, <carlos:encode value='<%= firstName %>'/><br/>
+                            <carlos:encode value='<%= address %>'/><br/>
+                            <carlos:encode value='<%= city %>'/>, <carlos:encode value='<%= province %>'/> <carlos:encode value='<%= postal %>'/><br/><br/>
                         </td>
                     </tr>
                     <tr>
                         <td>
                             <b><fmt:message key="SearchDrug.ageText"/></b>
-                            ${patient.age}
-                            <b>Gender:</b> ${patient.sex}
-                            <b>HC:</b> ${patient.hin}<br/>
-                            <b>User:</b> ${userlastname}, ${userfirstname}<br/>
+                            ${carlos:forHtmlContent(patient.age)}
+                            <b>Gender:</b> ${carlos:forHtmlContent(patient.sex)}
+                            <b>HC:</b> ${carlos:forHtmlContent(patient.hin)}<br/>
+                            <b>User:</b> ${carlos:forHtmlContent(userlastname)}, ${carlos:forHtmlContent(userfirstname)}<br/>
                         </td>
                     </tr>
                     <tr>

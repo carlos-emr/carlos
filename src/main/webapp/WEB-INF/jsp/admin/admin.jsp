@@ -293,26 +293,15 @@
                            onclick='popupPage(600,500,"${pageContext.request.contextPath}/billing/CA/BC/supServiceCodeAssocAction");return false;'><fmt:message key="admin.admin.ManageProcedureFeeCodeAssoc"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingManageReferralDoc");return false;'><fmt:message key="admin.admin.ManageReferralDoc"/></a></li>
-                    <oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="no"
-                                                defaultVal="true">
-                        <li><a href="#"
-                               onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingSim");return false;'><fmt:message key="admin.admin.SimulateSubFile"/></a></li>
-                        <li><a href="#"
-                               onclick='popupPage(800,720,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingTeleplanGroupReport");return false;'><fmt:message key="admin.admin.genTeleplanFile"/></a></li>
-                    </oscar:oscarPropertiesCheck>
-                    <oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="yes">
-                        <li><a href="#"
-                               onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/GenerateTeleplanFile");return false;'><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
-                        <li><a href="#"
-                               onclick='popupPage(800,720,"${pageContext.request.contextPath}/billing/CA/BC/SimulateTeleplanFile");return false;'><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
-                        <li><a href="#"
-                               onclick='popupPage(800,1000,"${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan");return false;'><fmt:message key="admin.admin.manageTeleplan"/></a></li>
-                    </oscar:oscarPropertiesCheck>
-                    <oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="no"
-                                                defaultVal="true">
-                        <li><a href="#"
-                               onclick='popupPage(600,800,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingTA");return false;'><fmt:message key="admin.admin.uploadRemittance"/></a></li>
-                    </oscar:oscarPropertiesCheck>
+
+                    <li><a href="#"
+                           onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/GenerateTeleplanFile");return false;'><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
+                    <li><a href="#"
+                           onclick='popupPage(800,720,"${pageContext.request.contextPath}/billing/CA/BC/SimulateTeleplanFile");return false;'><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
+                    <li><a href="#"
+                           onclick='popupPage(800,1000,"${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan");return false;'><fmt:message key="admin.admin.manageTeleplan"/></a></li>
+                    <li><a href="#"
+                           onclick='popupPage(600,800,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingTA");return false;'><fmt:message key="admin.admin.uploadRemittance"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(600,800,"${pageContext.request.contextPath}/billing/CA/BC/ViewReconcileReports");return false;'><fmt:message key="admin.admin.reconciliationReports"/></a></li>
                     <li><a href="#"
@@ -393,7 +382,8 @@
                 </security:oscarSec>
 
                 <% if (oscarVariables.getProperty("billregion", "").equals("ON")) { %>
-                <li><a href="#" onclick="popupPage(800,1000,'/billing/CA/ON/BillingONPayment');return false;"><fmt:message key="admin.admin.paymentReceived"/></a></li>
+                <li><a href="${pageContext.request.contextPath}/billing/CA/ON/BillingONPayment"
+                       onclick="popupPage(800, 1000, this.href); return false;"><fmt:message key="admin.admin.paymentReceived"/></a></li>
                 <% } %>
             </ul>
         </div>
@@ -632,8 +622,8 @@
                                        rights="r" reverse="<%=true%>">
                         <%-- Absent ENABLE_EDIT_APPT_STATUS means enabled; see CarlosProperties.isAppointmentStatusEditingEnabled(). --%>
                         <% if (CarlosProperties.getInstance().isAppointmentStatusEditingEnabled()) { %>
-                            <li><a href="#"
-                                   onclick="popupPage(500,600,'${pageContext.request.contextPath}/appointment/apptStatusSetting');return false;"
+                            <li><a href="${pageContext.request.contextPath}/appointment/apptStatusSetting"
+                                   onclick="popupPage(500, 600, this.href); return false;"
                                    title="<fmt:message key="admin.admin.scheduleSettingTitle"/>"><fmt:message key="admin.admin.appointmentStatusSetting"/></a></li>
                         <% } %>
 
@@ -649,8 +639,8 @@
 
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_admin.schedule.groupCreate"
                                            rights="w" reverse="<%=false%>">
-                            <li><a href="#"
-                                   onclick='popupPage(360,600, "${pageContext.request.contextPath}/admin/AdminNewGroup");return false;'><fmt:message key="admin.admin.btnAddGroupNoRecord"/></a></li>
+                            <li><a href="${pageContext.request.contextPath}/admin/AdminNewGroup"
+                                   onclick="popupPage(360, 600, this.href); return false;"><fmt:message key="admin.admin.btnAddGroupNoRecord"/></a></li>
                         </security:oscarSec>
                         <li><a href="#"
                                onclick='popupPage(360,600, "${pageContext.request.contextPath}/admin/ViewAdminDisplayMyGroup");return false;'><fmt:message key="admin.admin.btnSearchGroupNoRecords"/></a></li>
@@ -704,8 +694,8 @@
 
                     <security:oscarSec roleName="<%=roleName$%>"
                                        objectName="_admin,_admin.userAdmin" rights="r" reverse="<%=false%>">
-                        <li><a href="#"
-                               onclick='popupPage(300,600, "${pageContext.request.contextPath}/admin/ProviderAddRole");return false;'>
+                        <li><a href="${pageContext.request.contextPath}/admin/ProviderAddRole"
+                               onclick="popupPage(300, 600, this.href); return false;">
                             <fmt:message key="admin.admin.addRole"/></a></li>
                     </security:oscarSec>
 

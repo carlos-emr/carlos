@@ -74,6 +74,30 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldBuildLinksForEveryResult_whenHrmReportHasNoResultStatus() {
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        LabResultData withoutStatus = new LabResultData(LabResultData.HRM);
+        withoutStatus.setSegmentID("42");
+        withoutStatus.patientName = "Patient A";
+        withoutStatus.resultStatus = null;
+        LabResultData withStatus = new LabResultData(LabResultData.HRM);
+        withStatus.setSegmentID("43");
+        withStatus.patientName = "Patient B";
+        withStatus.resultStatus = "F";
+
+        List<String> links = new LabDataController().getLabLink(
+                new ArrayList<>(List.of(withoutStatus, withStatus)),
+                new InboxhubQuery(), "/carlos", "999998");
+
+        assertThat(links).hasSize(2);
+        assertThat(links.get(0)).contains("&id=42", "&status=&demoName=").doesNotContain("null");
+        assertThat(links.get(1)).contains("&id=43", "&status=F&demoName=");
+    }
+
+    @Test
     void shouldOpenSelectedReport_whenLinkingHistoricalLabVersion() {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);

@@ -72,6 +72,24 @@ class ErrorPageHttpStatusRegressionTest {
                 .doesNotContain("${exception");
     }
 
+    /**
+     * A page whose session a logout ended while it rendered must be answered as signed out before
+     * the page turns the response into a 500 or logs an ERROR, and nothing of the page may follow.
+     */
+    @Test
+    @DisplayName("should answer an ended session before setting the status or logging")
+    void shouldAnswerEndedSession_beforeStatusOrLogging() throws Exception {
+        String jsp = Files.readString(ERROR_PAGE, StandardCharsets.UTF_8);
+        String call = "io.github.carlos_emr.carlos.sec.SessionEndedDuringRequest.answer(exception, request, response)";
+
+        int answer = jsp.indexOf(call);
+        assertThat(answer).isPositive();
+        assertThat(jsp.substring(answer)).containsPattern(
+                "^\\Q" + call + "\\E\\)\\s*\\{\\s*return\\s*;\\s*}");
+        assertThat(answer).isLessThan(jsp.indexOf("response.getStatus()"));
+        assertThat(answer).isLessThan(jsp.indexOf("ErrorPageLogger.logIfPresent"));
+    }
+
     private static Path resolveProjectPath(Path relativePath) {
         Path current = Path.of(System.getProperty(BASEDIR_PROPERTY, System.getProperty("user.dir")))
                 .toAbsolutePath()

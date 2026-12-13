@@ -64,6 +64,14 @@ Other conventions
 
   * Source format is `3.0 (native)`: this repository packages itself; there
     is no upstream tarball.
+  * On Ubuntu 26.04 amd64, `debian/build-modsecurity.sh <output-dir>` builds
+    the ModSecurity backport shipped alongside this package. It verifies the
+    upstream 3.0.17 release tarball and the Debian packaging from Ubuntu's
+    archive before building them together. `debian/modsecurity.pin` records
+    the corresponding source versions and digests. Install the build
+    dependencies listed in the Debian Packages workflow. Both resulting .deb
+    files are required because the nginx connector depends on the headers
+    package, which depends on the exact runtime package version.
   * debhelper compat is pinned at 13 on purpose — at 14, dh_installtmpfiles
     would emit a `systemd-tmpfiles --purge` postrm snippet that could remove
     the patient document store. See the comment in debian/control before
@@ -71,3 +79,45 @@ Other conventions
   * Maintainer scripts follow the rule documented at the top of
     debian/carlos-emr.postrm: no lifecycle transition ever destroys clinical
     data or the material needed to read it.
+
+Canadian address index
+----------------------
+
+The normal package build prepares the June 2026 National Address Register
+for all thirteen provinces and territories. The resulting read-only file
+is shipped with the application and refreshed by package upgrades. The
+installer never downloads or loads addresses into the clinical database.
+
+  Source    https://www150.statcan.gc.ca/n1/pub/46-26-0002/2022001/202606.zip
+  Guide     https://www150.statcan.gc.ca/n1/pub/46-26-0002/462600022026001-eng.htm
+  Terms     https://www.statcan.gc.ca/en/reference/licence
+            https://open.yukon.ca/open-government-licence-yukon
+
+The archive is 1,665,944,959 bytes. Allow 10 GiB of extra scratch space for
+the download, sort and index. Builders can reuse a verified archive with
+CARLOS_NAR_ZIP=/absolute/path/to/202606.zip dpkg-buildpackage -us -uc -b.
+The same byte count and SHA-256 checks apply to downloaded and local files.
+The two published acquisition records below report the same digest.
+
+  https://github.com/Mokto/opengeocoding/blob/7d70668d3feb139c2e9a95a85c4a9ef5ec68e23c/docs/evaluation/registry/ca.md
+  https://github.com/adminatthebunker/CanadianPoliticalData/blob/c6223131c41a559eb2281402ae6296638840fad9/data/boundaries/_geocoding/PROVENANCE.md
+
+The June 2026 Ubuntu 26.04 build produced a 155,370,627-byte addresses.zip
+(148.2 MiB) with 10,906,974 distinct civic addresses. Only the index ships
+with the application. The original archive and sorting files stay on the
+build host. Compressed size can vary with the toolchain.
+
+The build reads only address CSV members. It checks the schema, row count,
+province coverage and number of usable rows, discards non-address fields,
+deduplicates civic addresses and indexes both postal and street lookups.
+Verify the source licence, third-party terms, usage, jurisdictional notices,
+counts and digest before changing vintages. Update debian/copyright and the
+version marker in the reader and writer together. Keep the index read-only
+and outside the web root. A package downgrade restores the matching index.
+
+For a standalone WAR use Python 3.11+, GNU sort and curl on the build host.
+Run python3 debian/build-address-index.py /path/to/addresses.zip, deploy the
+file read-only and pass -Dcarlos.addressIndex=/path/to/addresses.zip to the
+application JVM. Restart after replacing the file. No JVM option is needed
+with carlos-emr. A missing or incompatible file causes a visible lookup
+failure and HTTP 503. Check the package files and the application log.

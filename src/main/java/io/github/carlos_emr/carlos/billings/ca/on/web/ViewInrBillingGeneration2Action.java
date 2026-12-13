@@ -24,9 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import java.io.IOException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
-import java.util.Enumeration;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -36,17 +33,21 @@ import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingService;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.transaction.PlatformTransactionManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -62,25 +63,36 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * line. Closes the popup window via a {@code self.close()} script — the
  * legacy contract callers expect.</p>
  *
+ * <p>#7154 A8 (shared with the Ontario claim generator through
+ * {@link InrBatchBillingService}): the batch is one transaction. Each rendering of the INR Batch
+ * Billing page carries a {@link FormSubmissionGuard.Scope#INR_BATCH} token, so a
+ * double click, a reload or a second post of the same page bills nothing more
+ * and closes the window as the first post did; a post without a token is
+ * refused as stale. Under the source row locks, an accepted Last Bill Date or a stored
+ * source/date receipt matching the request refuses the whole batch with an HTTP 409 banner.
+ * A previously unbilled date remains available.</p>
+ *
  * @since 2026-04-26
  */
 public class ViewInrBillingGeneration2Action extends ActionSupport {
-
-    private static final Pattern INR_BILLING_PARAM = Pattern.compile("^inrbilling(\\d+)$");
 
     private final SecurityInfoManager securityInfoManager;
     private final BillingInrDao billingInrDao;
     private final BillingDao billingDao;
     private final BillingDetailDao billingDetailDao;
+    private final InrBatchBillingService batches;
 
     public ViewInrBillingGeneration2Action(SecurityInfoManager securityInfoManager,
                                 BillingInrDao billingInrDao,
                                 BillingDao billingDao,
-                                BillingDetailDao billingDetailDao) {
+                                BillingDetailDao billingDetailDao,
+                                BillingInrReportViewModelAssembler assembler,
+                                PlatformTransactionManager transactionManager) {
         this.securityInfoManager = securityInfoManager;
         this.billingInrDao = billingInrDao;
         this.billingDao = billingDao;
         this.billingDetailDao = billingDetailDao;
+        this.batches = new InrBatchBillingService(billingInrDao, assembler, transactionManager);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -110,32 +122,25 @@ public class ViewInrBillingGeneration2Action extends ActionSupport {
 
         String clinicNo = request.getParameter("clinic_no");
         String clinicRefCode = request.getParameter("xml_location");
-        String creator = request.getParameter("curUser");
+        String creator = loggedInInfo.getLoggedInProviderNo();
         String curDate = request.getParameter("curDate");
-        String appointmentDate = request.getParameter("xml_appointment_date");
 
         SimpleDateFormat timeFormatter = new SimpleDateFormat("HH:mm");
 
-        Enumeration<String> paramNames = request.getParameterNames();
-        Integer clinicNoValue = null;
-        while (paramNames.hasMoreElements()) {
-            String name = paramNames.nextElement();
-            Integer billingInrNo = inrBillingNoFromParam(name);
-            if (billingInrNo == null) {
-                continue;
+        // The token, the row locks, the same-day check and the transaction are shared with the
+        // Ontario claim generator; only the bills written for each row are this action's.
+        return batches.generate(request, response, loggedInInfo, (rows, serviceDate) -> {
+            String appointmentDate = serviceDate.toString();
+            int clinicNoValue = parseRequiredInt(clinicNo, "clinic_no");
+            for (var row : rows) {
+                persistOneBilling(row.billing(), row.demographic(), row.billing().getId(), clinicNoValue,
+                        clinicRefCode, creator, curDate, appointmentDate, timeFormatter);
             }
-            if (clinicNoValue == null) {
-                clinicNoValue = parseRequiredInt(clinicNo, "clinic_no");
-            }
+        }, () -> closeWindow(response));
+    }
 
-            for (Object[] row : billingInrDao.search_inrbilling_dt_billno(billingInrNo)) {
-                BillingInr inr = (BillingInr) row[0];
-                Demographic demo = (Demographic) row[1];
-                persistOneBilling(inr, demo, billingInrNo, clinicNoValue, clinicRefCode,
-                                  creator, curDate, appointmentDate, timeFormatter);
-            }
-        }
-
+    /** Ends the popup the legacy way: a {@code self.close()} script and no Struts result. */
+    private static String closeWindow(HttpServletResponse response) {
         response.setContentType("text/html");
         response.setCharacterEncoding("UTF-8");
         try {
@@ -199,7 +204,9 @@ public class ViewInrBillingGeneration2Action extends ActionSupport {
 
         billingDao.persist(billing);
 
-        Integer billNo = billingDao.search_billing_no_by_appt(demographicNo, 0);
+        // The persisted bill's own identity key; a lookup by (demographic, appointment 0) can return
+        // another appointment-0 bill of the same patient (#7154 A19).
+        Integer billNo = billing.getId();
         if (billNo == null) {
             throw new BillingValidationException("Unable to resolve generated INR billing number");
         }
@@ -234,14 +241,6 @@ public class ViewInrBillingGeneration2Action extends ActionSupport {
             return amount;
         }
         return amount.substring(0, dot) + amount.substring(dot + 1);
-    }
-
-    private static Integer inrBillingNoFromParam(String name) {
-        Matcher matcher = INR_BILLING_PARAM.matcher(name);
-        if (!matcher.matches()) {
-            return null;
-        }
-        return Integer.parseInt(matcher.group(1));
     }
 
     private static int parseRequiredInt(String value, String fieldName) {

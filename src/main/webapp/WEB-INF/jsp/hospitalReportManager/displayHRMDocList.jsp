@@ -153,7 +153,7 @@
                     <tr>
 
                         <td><a href="#"
-                               ONCLICK="popupPage('<%=request.getContextPath() %>/hospitalReportManager/Display?id=<carlos:encode value='<%= String.valueOf(curhrmdoc.get("id")) %>' context="uriComponent"/>&demographicNo=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>', 'HRM Report'); return false;"
+                               ONCLICK="popupPage('<%=request.getContextPath() %>/hospitalReportManager/Display?id=<carlos:encode value='<%= String.valueOf(curhrmdoc.get("id")) %>' context="uriComponent"/>&demographicNo=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&duplicateLabIds=<carlos:encode value='<%= (String) curhrmdoc.get("duplicateLabIds") %>' context="uriComponent"/>', 'HRM Report'); return false;"
                         ><carlos:encode value='<%= String.valueOf(curhrmdoc.get("report_type")) %>' context="html"/>
                         </a></td>
                         <td><carlos:encode value='<%= String.valueOf(curhrmdoc.get("description")) %>' context="html"/>

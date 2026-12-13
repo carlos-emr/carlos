@@ -590,4 +590,10 @@ class CdsExportDemographicPhonesMapperUnitTest {
                         records::add);
         return records.getFirst();
     }
+
+    @Test
+    void shouldSplitCanonicalMobileNumberAndExtension_onTheWire() throws Exception {
+        var out = map(List.of(property(1, "demo_cell", "+16135550103;ext=22")));
+        assertThat(out.phones()).contains(new CdsExportDemographicMappingDto.Phone("C", "613-555-0103", "22"));
+    }
 }

@@ -144,6 +144,14 @@
     <%@ include file="/WEB-INF/jsp/documentManager/documentMutationScripts.jspf" %>
 <script type="text/javascript"
             src="${pageContext.servletContext.contextPath}/share/javascript/oscarMDSIndex.js"></script>
+    <%-- showDocument.jsp's inline script calls setupDocDescriptionTypeahead(), carlosEnsureCsrfParam()
+         and fetchCsrfToken(). showDocLab() below runs a loaded document's inline scripts but, like
+         Prototype's Ajax.Updater before it, does not load the scripts the fragment names by src, so
+         this page loads them itself (issue #6914, BUG-D20-02). --%>
+    <script type="text/javascript"
+            src="${pageContext.servletContext.contextPath}/js/documentDescriptionTypeahead.js"></script>
+    <script type="text/javascript"
+            src="${pageContext.servletContext.contextPath}/share/javascript/csrfTokenFetch.js"></script>
 
 
     <script type="text/javascript">
@@ -291,13 +299,17 @@
 
             var pdfContainer = document.getElementById('docDispPDF_' + docid);
             while (pdfContainer.firstChild) { pdfContainer.removeChild(pdfContainer.firstChild); }
-            var pdfObj = document.createElement('object');
-            pdfObj.setAttribute('width', width);
-            pdfObj.setAttribute('height', height);
-            pdfObj.setAttribute('type', 'application/pdf');
-            pdfObj.setAttribute('data', url);
-            pdfObj.setAttribute('id', 'docPDF_' + docid);
-            pdfContainer.appendChild(pdfObj);
+            // A frame, not an <object>: the baseline Content-Security-Policy's object-src 'none'
+            // (#6903) refuses an <object> silently and leaves the preview blank. See showPDF in
+            // share/javascript/oscarMDSIndex.js for why framing the display route is safe.
+            var pdfFrame = document.createElement('iframe');
+            pdfFrame.setAttribute('width', width);
+            pdfFrame.setAttribute('height', height);
+            pdfFrame.setAttribute('title', 'Document preview');
+            pdfFrame.style.border = '0';
+            pdfFrame.setAttribute('src', url);
+            pdfFrame.setAttribute('id', 'docPDF_' + docid);
+            pdfContainer.appendChild(pdfFrame);
         }
 
         function removeFirstPage(id) {
@@ -964,16 +976,27 @@
             else
                 url = "";
 
-            //oscarLog('url='+url);
-            var data = "segmentID=" + docNo + "&providerNo=" + providerNo + "&searchProviderNo=" + searchProviderNo + "&status=" + status + "&demoName=" + demoName;
+            // A patient name or status may hold "&", "%", "+" or "#": encode every parameter
+            // so Tomcat 11 never rejects the request or splits the query string (#6909, W3B-D01-04).
+            var data = "segmentID=" + encodeURIComponent(docNo == null ? "" : docNo)
+                + "&providerNo=" + encodeURIComponent(providerNo == null ? "" : providerNo)
+                + "&searchProviderNo=" + encodeURIComponent(searchProviderNo == null ? "" : searchProviderNo)
+                + "&status=" + encodeURIComponent(status == null ? "" : status)
+                + "&demoName=" + encodeURIComponent(demoName == null ? "" : demoName);
             if (inQueue)
-                data += "&inQueue=" + inQueue;
+                data += "&inQueue=" + encodeURIComponent(inQueue);
             // oscarLog('url='+url+'+-+ \n data='+data+"----div:"+div);
             var placeholder = document.getElementById('docPlaceholder_' + docNo);
             var ajaxOptions = {
                 method: 'get',
                 parameters: data,
-                // Note: evalScripts is intentionally omitted to prevent execution of any scripts
+                // The document fragment (showDocument.jsp, same origin, server-rendered and
+                // encoded) wires up its own controls in inline scripts: the patient and provider
+                // searches, the description suggestions, the PDF preview and the macros. Without
+                // evalScripts none of them run, and a queued document cannot be linked to a
+                // patient or flagged to a provider from this page (issue #6914, BUG-D20-02). The
+                // main inbox runs the same scripts (appendHtmlWithScripts in oscarMDSIndex.js).
+                evalScripts: true,
                 onSuccess: function (transport) {
                     focusFirstDocLab();
                 }

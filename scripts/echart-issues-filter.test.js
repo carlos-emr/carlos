@@ -73,6 +73,10 @@ function harness({ searchData = [{ description: ' Safe & Sound ', code: 'A"B', i
   context.chartContext = '';
   vm.createContext(context);
   vm.runInContext(chartHelper, context);
+  // The note lock settling helpers that the save paths wait on (whenNoteLockSettled, noteLockIsSettling).
+  vm.runInContext(source.slice(source.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), source.indexOf("    // Whether this window's editor is open on note element")), context);
+  // Checking the lock again after a late release asks the server; here that check ends at once.
+  context.retakeNoteLockAfterLateRelease = (nId, done) => done();
   vm.runInContext(block('    var changeIssueMsg;', '    var closeWithoutSaveMsg;')
     + block('    var disposeNoteIssueSearch =', '    var ajaxRequest;')
     + block('    function showFilter(', '    function filterCheckBox(')
@@ -208,7 +212,7 @@ test('Change carries the persisted patient-issue ID from either row to the curre
   h.input.focus = () => {};
   for (const [name, id] of [['changeDiagnosisResolved', '91'], ['changeDiagnosisUnresolved', '92']]) {
     assert.ok(issueList.includes('data-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.id)}"\n'
-      + `                        onclick="return ${name}(this.dataset.issueId);"`));
+      + `                        data-note-action="${name}"`));
     h.context[name](id);
     h.context.saveIssueId(h.input, { id: 12, textContent: 'Safety' });
     h.context.assignNoteIssue({});

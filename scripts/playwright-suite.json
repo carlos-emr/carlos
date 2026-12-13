@@ -506,6 +506,28 @@
       "notes": "Generates actual claim files in a single-day service-date window, asserting downloaded service dates, zero/paid claim items and billed state; also verifies regeneration, locking and owned-file cleanup."
     },
     {
+      "name": "billing-on-bonus-claim-regenerate",
+      "script": "scripts/billing-on-bonus-claim-regenerate-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "BONUS_CLAIM_CODE",
+        "GROUP_DISK_DEMOGRAPHIC_NO",
+        "GROUP_DISK_PAID_CODE",
+        "GROUP_DISK_SERVICE_DATE",
+        "GROUP_DISK_TEMPLATE_PROVIDER",
+        "OHIP_DISK_DIR"
+      ],
+      "fixtures": "The billing-on-group-disk-zero-total fixture (three providers in a unique billing group, run marker in every row) plus one bonus claim for its PAID provider, stored as the bonus save stores it (no patient name, health number, version code, date of birth or sex; status I) and carrying the PAID marker, so that fixture's cleanup removes it, its item, the disk rows and the claim file. Cleanup then asserts no claim with the run marker is left.",
+      "notes": "Pins #6994 through Generate OHIP diskette and the R (regenerate) button: one owned provider files a patient claim and a bonus claim on the same service day. The downloaded file has the bonus claim's HEH record with health number, version code and date of birth blank, the patient claim's with the chart's, no out-of-province record, and both claims billed (B). After regeneration the claim records are byte for byte the same and the disk summary is unchanged. Before the fixes the bonus claim's blank date of birth failed the whole file, and once that was fixed regeneration wrote the patient's identity on the bonus claim."
+    },
+    {
       "name": "billing-on-provider-group-validation",
       "script": "scripts/billing-on-provider-group-validation-playwright-checks.js",
       "tiers": [
@@ -833,8 +855,8 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Patients named FAKE-PW<hex>-A/-B/-C/-D created through POST /ws/rs/demographics, plus a victim patient FAKE-PW<hex>-V with one extension row inserted by SQL, all with extension values FAKE-PW<hex>-*; cleanup deletes the patients and their admissions by last name and every demographicExt row by that value (wherever it was stored, including no patient) and asserts them gone.",
-      "notes": "A patient created over REST with extras (demo_cell) has each extension linked to the new demographic_no, whatever number the client sent, and the summary endpoint shows it (#5119); a client-supplied extension id never re-points another patient's extension row; two colliding extras fail the request and leave no patient, admission or extension row because creation is one transaction."
+      "fixtures": "Synthetic patients use a unique last-name prefix and reserved 555 telephone numbers with a run-specific extension. Cleanup checks patient and provider ownership, removes extensions, and checks for mislinked cells or unexpected phone repairs. Phone history stays intact.",
+      "notes": "REST links phone extensions to the new patient and shows them in the summary (#5119). A supplied extension ID cannot move another patient's data. Conflicting extras return 409 and retired admission requests return 410. POST with a patient number returns 400 and preserves the existing patient and extensions."
     },
     {
       "name": "demographic-rest-update-atomicity",
@@ -2154,9 +2176,10 @@
       "provinces": [
         "all"
       ],
-      "timeoutSec": 180,
+      "timeoutSec": 300,
       "env": [],
-      "notes": "Verify printed lab date boundaries and accession-version selection in downloaded chart PDFs."
+      "fixtures": "Owned FAKE patient (runWorkflow) with its notes and chart row, and synthetic HL7 labs (hl7TextMessage rows named by the run marker, with their hl7TextInfo, patientLabRouting and providerLabRouting rows; the provider routing files them to the test login's inbox while the run lasts). The last step adds a custom secRole FAKEPW<hex>R1 (described by the run marker) holding the seeded doctor role's rights except _lab, _rx, _prevention and _allergy, and one throwaway login from lib/authz-read-fixture.js in the test login's programs (program_provider rows copying the test login's); opening its chart leaves note locks for the owned patient. Cleanup removes the labs and their routing, the notes, the login, the role and its privileges, the patient and its locks, and asserts them gone. The seeded doctor role is only read. No clinic-wide state is changed.",
+      "notes": "Verify printed lab date boundaries and accession-version selection in downloaded chart PDFs, and that a login whose role is the doctor role without _lab, _rx, _prevention and _allergy gets none of the Labs, Medications, Preventions or Allergies print options and a 403 from both chart prints for each of those sections, while its notes-only print succeeds."
     },
     {
       "name": "lab-requisition-links",
@@ -4201,7 +4224,37 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Records and restores the echart_show_ocean SystemPreferences row and the OceanSetting singleton; opens an owned FAKE-PW patient; local disposable database only."
+      "mutates": [
+        "SystemPreferences",
+        "property:echart_show_ocean"
+      ],
+      "fixtures": "Records and restores the echart_show_ocean SystemPreferences row, the OceanSetting singleton and the test login's own echart_show_ocean eChart preference (turned on so the clinic switch is tested alone); opens an owned FAKE-PW patient; local disposable database only; must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+    },
+    {
+      "name": "echart-display-preferences",
+      "script": "scripts/echart-display-preferences-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "mutates": [
+        "property:echart_show_timer",
+        "property:echart_show_group_document_by_type",
+        "property:echart_show_DOB",
+        "property:echart_show_cell",
+        "property:echart_phone_tel_links",
+        "property:echart_show_HIN",
+        "property:echart_email_indicator",
+        "property:echart_show_fam_doc_widget",
+        "property:echart_show_ref_doc_widget",
+        "property:echart_show_ocean"
+      ],
+      "fixtures": "Snapshots the test login's eChart display preference rows, clears them to read the defaults, saves the opposite through Preferences > eChart and restores the rows exactly (ids included); gives an owned FAKE-PW patient a HIN, phones, email, Referral Doctor, a Family Doctor contact and two typed documents, removed with it; local disposable database only; must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "hrm-retired-statement",
@@ -4445,12 +4498,19 @@
         "BC"
       ],
       "profile": "legacy-teleplan",
-      "timeoutSec": 300,
+      "timeoutSec": 420,
       "env": [
         "HOME_DIR"
       ],
-      "fixtures": "Owned FAKE patient, billing physician and claim; deletes only its own activities/files and the new export logs on an exclusive disposable BC installation. No transmission to MSP.",
-      "notes": "Issue #6002: actual legacy Administration menu and form with NEW_BC_TELEPLAN=no; GET refusal, complete file/activity/log/status commit, authenticated creator despite a forged hidden value, and idempotent retry. Requires runner access to HOME_DIR and exclusive execution."
+      "fixtures": "Seeds and removes one billing physician (bc.createBillingPhysician; its unique practitioner number keeps Generate to the owned claims) and four claims (two MSP, one Pay Patient newborn and one WC) on the workflow's own FAKE patient, made a BC patient; cleanup deletes every BC billing row of the patient and the physician and asserts each is gone. Records the clinic-wide Teleplan state first (the billactivity, log_teleplantx and teleplan_submission_link high-water marks and the teleplan_sequence property) and restores it at the end: it deletes the rows written after the record, once each is proven the run's (each batch written during the run, each log line an owned claim's or a batch header, each link a run batch's to an owned claim) and the HOME_DIR files those batches name (batch file names only, inside HOME_DIR), puts the sequence back or removes it, and asserts all of it. Needs HOME_DIR, the server's Teleplan output directory reachable from the runner (SKIP without it). The batch number and the sequence are clinic-wide, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "Upgrade with NEW_BC_TELEPLAN=no left in the local properties. Run the same billing-bc-teleplan-file workflow as on a fresh installation, including access to manual upload.",
+      "mutates": [
+        "billactivity",
+        "log_teleplantx",
+        "teleplan_submission_link",
+        "property:teleplan_sequence",
+        "file:teleplan-home-dir"
+      ]
     },
     {
       "name": "billing-bc-legacy-teleplan-scope",
@@ -4466,8 +4526,15 @@
       "env": [
         "HOME_DIR"
       ],
-      "fixtures": "Owned FAKE patient, billing physician, _billing-w role and login with FAKE practitioner numbers, invoice, and two billactivity rows with their HOME_DIR files; deletes only its own rows, files and the new export logs on an exclusive disposable BC installation. No transmission to MSP.",
-      "notes": "PR #6960: a provider-scoped login's legacy generation is refused (403, nothing written or marked) when a corrected claim line belongs to another practitioner, and succeeds once that line is gone; a claim file shared with another physician is neither linked nor served while the login's own report is. Requires runner access to HOME_DIR and exclusive execution."
+      "fixtures": "Owned FAKE patient, billing physician, _billing-w role and login with FAKE practitioner numbers, invoice, and two historical activities with their HOME_DIR files. Restores the sequence and removes owned activities, links, logs and files. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). No transmission to MSP.",
+      "notes": "PR #6960: a provider-scoped login's generation through a saved bookmark is refused (403, nothing written or marked) when a corrected claim line belongs to another practitioner, and succeeds once that line is gone; a claim file shared with another physician is neither linked nor served while the login's own report is. Requires runner access to HOME_DIR and exclusive execution.",
+      "mutates": [
+        "billactivity",
+        "log_teleplantx",
+        "teleplan_submission_link",
+        "property:teleplan_sequence",
+        "file:teleplan-home-dir"
+      ]
     },
     {
       "name": "billing-bc-teleplan-file",
@@ -4490,8 +4557,38 @@
         "property:teleplan_sequence",
         "file:teleplan-home-dir"
       ],
-      "notes": "BC Administration ▸ Billing ▸ the Teleplan File2 items (NEW_BC_TELEPLAN=yes). The simulation, a dry run, lists exactly the owned claims. Generate for the owned physician writes one batch: its MSP file in HOME_DIR holds exactly the owned claims as C02 records, which are marked billed, logged and linked to the batch, and the Teleplan sequence moves. The Activity List lists the batch, and a second simulation lists none. Nothing is sent to MSP. First committed coverage of these pages. The last three steps are #4439 defects fixed with it: opening the Teleplan file item from the menu wrote a batch of its own (D3; the menu, a year link and a GET naming a physician now write none, and that GET answers 405), the Activity List's file links answered 404 (D5; they now download the batch's file, and a name no batch names or a path is refused) and the File2 labels were swapped (D4). Before that fix the check failed at the first of the three.",
-      "fixtures": "Seeds and removes one billing physician (bc.createBillingPhysician; its unique practitioner number keeps Generate to the owned claims) and two MSP claims on the workflow's own FAKE patient, made a BC patient; cleanup deletes every BC billing row of the patient and the physician and asserts each is gone. Records the clinic-wide Teleplan state first (the billactivity, log_teleplantx and teleplan_submission_link high-water marks and the teleplan_sequence property) and restores it at the end: it deletes the rows written after the record, once each is proven the run's (each batch written during the run, each log line an owned claim's or a batch header, each link a run batch's to an owned claim) and the HOME_DIR files those batches name (batch file names only, inside HOME_DIR), puts the sequence back or removes it, and asserts all of it. Needs HOME_DIR, the server's Teleplan output directory reachable from the runner (SKIP without it). The batch number and the sequence are clinic-wide, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+      "notes": "BC Administration ▸ Billing ▸ the Teleplan simulation and generation pages. A conflicting P102 links to the affected claim and blocks generation with HTTP 400 without changing files, rows or sequence. After correction the simulation shows the local IDs and health numbers of all four claims. Generate for the owned physician writes one batch: its MSP file in HOME_DIR holds exactly the owned claims as C02 records including the PP and WC registration suffixes, which are marked billed, logged and linked to the batch, and the Teleplan sequence moves. The Activity List lists the batch, and a second simulation lists none. Nothing is sent to MSP. First committed coverage of these pages. The last three steps are #4439 defects fixed with it: opening the Teleplan file item from the menu wrote a batch of its own (D3; the menu, a year link and a GET naming a physician now write none, and that GET answers 405), the Activity List's file links answered 404 (D5; they now download the batch's file, and a name no batch names or a path is refused) and the menu labels were swapped (D4). Before that fix the check failed at the first of the three.",
+      "fixtures": "Seeds and removes one billing physician (bc.createBillingPhysician; its unique practitioner number keeps Generate to the owned claims) and four claims (two MSP, one Pay Patient newborn and one WC) on the workflow's own FAKE patient, made a BC patient; cleanup deletes every BC billing row of the patient and the physician and asserts each is gone. Records the clinic-wide Teleplan state first (the billactivity, log_teleplantx and teleplan_submission_link high-water marks and the teleplan_sequence property) and restores it at the end: it deletes the rows written after the record, once each is proven the run's (each batch written during the run, each log line an owned claim's or a batch header, each link a run batch's to an owned claim) and the HOME_DIR files those batches name (batch file names only, inside HOME_DIR), puts the sequence back or removes it, and asserts all of it. Needs HOME_DIR, the server's Teleplan output directory reachable from the runner (SKIP without it). The batch number and the sequence are clinic-wide, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+    },
+    {
+      "name": "billing-bc-teleplan-send-once",
+      "script": "scripts/billing-bc-teleplan-send-once-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "BC"
+      ],
+      "timeoutSec": 600,
+      "env": [
+        "TELEPLAN_FAKE_BROKER_PORT",
+        "HOME_DIR",
+        "DOCUMENT_DIR",
+        "TELEPLAN_SLOW_SEND_CHECK"
+      ],
+      "mutates": [
+        "provider",
+        "providersite",
+        "billactivity",
+        "teleplan_response_log",
+        "property:teleplan_username",
+        "property:teleplan_password",
+        "file:teleplan-home-dir",
+        "file:document-dir"
+      ],
+      "notes": "Issue #7011 and CodeRabbit on #7019: Send on the BC Teleplan submission page, against a fake Teleplan broker the check runs on 127.0.0.1 (nothing reaches MSP). The run's claim file is a group's: two batches name it, as a BC group export writes them, and sending either uploads the file. A refused login uploads nothing and says so. An upload whose reply never comes leaves both batches unsent, says to check with MSP, and the page shows that warning beside each batch with Send again; the upload is kept in the database, marked ended, as one property row per batch (teleplan.unconfirmedSend.<batch id>, number@started@ended, the number Send again posts), so the warning outlives a restart of CARLOS. A second window opened before that upload presses the other batch's plain Send: nothing logs in or uploads, and the page says an earlier upload is unconfirmed (that window never saw the warning, and the other batch's Send uploads the same file). Send again asks first; a dismissed question posts nothing. While one window's Send again is uploading, that upload is already recorded in the database for both batches, not ended; a page opened meanwhile shows the upload under way beside both batches with no warning, Send or Send again (its outcome is not unknown yet); the other window's Send again of the other batch is refused at once without logging in (the login runs under the locks of every batch naming the file), and the page it returns shows the upload under way beside both batches with no Send at all (Send again is offered only once an upload has ended); the first then marks both batches sent. The page then shows both Sent with no warning and no upload record left. The broker counts every login and upload, and the run must make exactly 3 and 2. With TELEPLAN_SLOW_SEND_CHECK=1 (opt-in, about four minutes more, hence timeoutSec 600) the unconfirmed upload is the slowest a Send can be instead of a dropped connection: the login is answered after 110 s and the upload never is, the broker keeping both alive with interim 102 replies so the server's 30-second wait between bytes does not end them, and the server cancels the upload at its two-minute deadline; the Send's page must still reach the browser as the unknown-outcome page, through the packaged nginx (proxy_read_timeout 300 s) on an install, not as a gateway timeout (CodeRabbit on #7019). Before the fix the stale window's Send uploaded the file a second time and the check failed at that step.",
+      "fixtures": "Seeds and removes one billing physician (bc.createBillingPhysician) at the login's sites (a login restricted to its own sites, as the packaged admin is by _site_access_privacy, may send only the claims of physicians there), two unsent billactivity batches naming it and one synthetic claim file in HOME_DIR, and a fake Teleplan account (the teleplan_username and teleplan_password property rows). Cleanup deletes the physician's providersite rows, the batches and their file, the teleplan_response_log rows of the broker's replies (asserting there are no more than the broker's exchanges), the two account rows, the batches' upload records (property rows named teleplan.unconfirmedSend.<batch id>) and, when DOCUMENT_DIR is set, the response files the run's Sends left there, and asserts each is gone. The broker names every reply with a marker unique to the run (Filename=), so the server renames each response file to teleplan<marker><number> and logs both names: cleanup deletes only the log rows and files that carry the marker, plus the temporary teleplan.msp<number> name that a failed rename would leave, read from the run's own log rows. Needs TELEPLAN_FAKE_BROKER_PORT, with the server's TELEPLAN_URL at http://127.0.0.1:<port>/TeleplanBroker (SKIP without the variable, FAIL when the server never calls the broker), and HOME_DIR, the server's Teleplan output directory writable by this runner (SKIP without it). SKIPs when a Teleplan account is configured: it never sends with a real account, and its first Send uses the fake account with a login the broker refuses, so a server pointed at the real Teleplan uploads nothing. The Teleplan account and response log are clinic-wide, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "billing-bc-teleplan-sequence",
@@ -5070,7 +5167,7 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Owns one PW<hex> encounter template and the synthetic patient's chart notes; create/edit/delete through Administration > eChart > Insert a Template, inserts it through the chart's Template Search and saves the note.",
+      "fixtures": "Owns one PW<hex> encounter template and the synthetic patient's chart notes; create/edit/delete through Administration > eChart > Insert a Template, inserts it through the chart's Quick Open box and saves the note.",
       "notes": "Fails at its last step on 2026.08: Insert a Template ▸ Delete throws DetachedObjectException and deletes nothing."
     },
     {
@@ -5362,7 +5459,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Owned faxes rows for an owned patient admitted to an owned program, and an owned inactive SRFax-typed fax_config activated only around the mutating steps; files never exist, so nothing is transmitted."
+      "fixtures": "Owned faxes rows for an owned patient admitted to an owned program, and an owned inactive SRFax account activated only around mutating steps. Temporarily mark it retired to check local-only cancellation. No documents exist."
     },
     {
       "name": "billing-on-correction-delete",
@@ -6401,8 +6498,8 @@
       "env": [
         "CONSULT_FAX_DOCUMENT_STORE"
       ],
-      "notes": "Issue #5278. Letterhead ▸ Fax Account with two owned active senders and one inactive: the selector offers the active ones by number and name; Submit And Fax with the non-default sender opens the cover page on that sender (release/2026.08 compared the posted number with the account id and fell back to another sender, finding 327) and saves one referral; Send queues one job from exactly that sender's line and user, to the consultant, for the owned patient, logged against the referral, with a PDF of this referral in the document store; Update And Fax with the other sender does the same without a second referral; Cancel queues nothing; a sender deactivated after it was chosen is not replaced (no account selected) and Send is refused with an alert; two windows at once (E-Chart and clinic list) keep their own senders and patients. The senders are MIDDLEWARE accounts on an unroutable loopback relay with no inbound polling, so nothing leaves the host (a running scheduler fails the job at the provider boundary); consultation-fax-account-transport drives the relay call. Skips without consultation fax or the _fax right, and where any other fax sender account is active. Needs pdftotext and read access to the document store (CONSULT_FAX_DOCUMENT_STORE, default the packaged path).",
-      "fixtures": "Owned FAKE patient, service, consultant (lib/consultation-referral-fixture.js) and service link seeded by SQL; the service and consultant are in the clinic-wide pickers while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). A second owned patient with a referral; three owned fax_config rows (MIDDLEWARE, unroutable loopback relay, download off), which are clinic-wide while the run lasts. Cleanup removes the owned fax jobs with their FaxClientLog rows and PDFs, the accounts and every owned referral row, and asserts them gone.",
+      "notes": "Choose an active SRFax sender and verify the consultation, cover, queued destination, cancellation and unavailable-sender behavior. A retired sender must never be selectable.",
+      "fixtures": "Owned synthetic patients, referrals, senders without credentials, queued jobs and PDFs. Use an isolated installation with the scheduler idle. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "mutates": [
         "consultationServices",
         "professionalSpecialists",
@@ -6423,17 +6520,10 @@
         "all"
       ],
       "timeoutSec": 900,
-      "env": [
-        "CONSULT_FAX_DOCUMENT_STORE",
-        "FAX_TRANSPORT_STUB",
-        "FAX_TRANSPORT_STUB_PORT"
-      ],
-      "notes": "Issue #5278, transport. A local relay stub on 127.0.0.1 (FAX_TRANSPORT_STUB_PORT, default 18096) stands in for the fax provider: after Update And Fax ▸ Send from sender A, the fax scheduler (started from Configure Fax when stopped) calls the stub once, as A only (A's site credentials, fax user and fax password, the consultant as destination, A's fax line) with a document byte-identical to the PDF the job names, and the job is SENT with the stub's job id; a send from B, which the stub refuses with HTTP 500, leaves B's job in ERROR (Problem communicating with fax service) and is never retried through A. Manual: needs the operator prerequisite below; SKIPs without FAX_TRANSPORT_STUB=on. Needs pdftotext.",
-      "fixtures": "Operator prerequisite: add -Dcarlos.fax.middleware.allowedHosts=127.0.0.1 to CARLOS_JAVA_OPTS in /etc/carlos-emr/carlos-emr.env, carlos-ctl restart, export FAX_TRANSPORT_STUB=on; afterwards remove the option and restart again. Owned FAKE patient, service, consultant (lib/consultation-referral-fixture.js) and service link seeded by SQL; the service and consultant are in the clinic-wide pickers while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Two owned MIDDLEWARE fax_config rows pointed at the stub (download off), clinic-wide while the run lasts. If the fax scheduler was stopped the check starts it, as an administrator would; once the accounts are removed its cycles have nothing to send. Cleanup removes the owned jobs with their FaxClientLog rows and PDFs, the accounts and every owned referral row, and asserts them gone.",
+      "env": [],
+      "notes": "Check the disabled-account report in Configure Fax. Observe two successive scheduler completions to cover a full cycle after setup and verify queued, sent and error rows stay unchanged.",
+      "fixtures": "A retired account without credentials or endpoint and four owned synthetic jobs without documents. Requires a disposable installation with no other active accounts. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "mutates": [
-        "consultationServices",
-        "professionalSpecialists",
-        "serviceSpecialists",
         "fax_config",
         "faxes"
       ]
@@ -7084,6 +7174,17 @@
       "env": [],
       "notes": "Valid search, parsed-card confirmation and exact patient updates. Native validation must use POST with the track in the request body and absent from its URL; GET/HEAD are refused with 405/Allow POST. Malformed, missing, oversized and nameless tracks return HTTP 400 without disclosure or database changes, and a subsequent valid POST swipe remains usable (#4529).",
       "fixtures": "Owned synthetic patient given a unique synthetic HIN (valid Ontario check digit) and an X0X postal code; removed by runWorkflow."
+    },
+    {
+      "name": "legacy-form-patient-name",
+      "script": "scripts/legacy-form-patient-name-playwright-checks.js",
+      "tiers": ["core"],
+      "provinces": ["ON"],
+      "assertsDatabase": true,
+      "timeoutSec": 240,
+      "env": [],
+      "fixtures": "Owns one synthetic patient and that patient's saved forms.",
+      "notes": "Both annual exam templates and V2 copies, MMSE, perimenopausal and immunization/allergy render, save and reopen the exact chart name with punctuation (#7190)."
     },
     {
       "name": "clinical-forms-save-reopen",
@@ -8194,6 +8295,114 @@
       "env": [],
       "notes": "Master Record ▸ Billing ▸ Hospital Billing ▸ shortcut page 1 ▸ Next ▸ Save (#5055). Before the fix the link did not exist, so the shortcut pages had no opener and this check failed at its first step.",
       "fixtures": "runWorkflow FAKE- Ontario patient; the one hospital claim it saves (header, item, ext and transaction rows) is removed by id in cleanup."
+    },
+    {
+      "name": "billing-on-7154-claims",
+      "script": "scripts/billing-on-7154-claims-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 1200,
+      "env": [
+        "OHIP_DISK_DIR",
+        "ON_BILLING_PROPERTIES"
+      ],
+      "notes": "Checks Ontario bill entry, corrections, batch and INR, provider claim files and creator attribution against committed synthetic rows and the generated and regenerated file bytes. The installation enables onBillingSingleClick=yes.",
+      "fixtures": "Owned FAKE- patients, billers, a private two-provider billing team and throwaway login, fee codes, claims and two-member OHIP disk. Requires an exclusive disposable installed ON host (EXCLUSIVE=1). No submission to MOH or MCEDT."
+    },
+    {
+      "name": "billing-on-7154-remittance",
+      "script": "scripts/billing-on-7154-remittance-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 600,
+      "env": [
+        "CARLOS_PROPERTIES_FILE",
+        "DOCUMENT_DIR",
+        "ONEDT_OUTBOX",
+        "RA_DOCUMENT_DIR",
+        "RA_EDT_INBOX"
+      ],
+      "mutates": [
+        "appointment",
+        "billingservice",
+        "file:mcedt-outbox",
+        "file:obec-report-file"
+      ],
+      "notes": "Checks RA import and replay, MOH report file storage, fee schedule preview and apply, OBEC response handling and the issued OBEC export through Administration.",
+      "fixtures": "FAKE- patients, synthetic billers, remittance records, isolated fee rows and four boundary appointments. The check tracks individual input, report and outbox files and must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+    },
+    {
+      "name": "billing-on-7154-payments",
+      "script": "scripts/billing-on-7154-payments-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 1020,
+      "env": [
+        "CARLOS_DISPOSABLE_HOST",
+        "EXCLUSIVE",
+        "INVOICE_DIR"
+      ],
+      "mutates": [
+        "file:ontario-invoice-output"
+      ],
+      "notes": "Issue #7154 C1-C3, C5, C8, F1-F3, F6 and F8. Checks refund order, invoice PDFs and HTTP method declarations, report totals and filters, payment type refusals, payment settlement guards and deletion audit, plus the 101-item rejection and 100-item acceptance print boundaries.",
+      "fixtures": "Owned FAKE patient and physician, a private service code and payment type, synthetic Ontario bills and payment records, RA and EA rows, and PDFs written only for owned invoices. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Owned rows and files are removed by verified identity."
+    },
+    {
+      "name": "billing-on-7154-setup",
+      "script": "scripts/billing-on-7154-setup-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 600,
+      "env": [],
+      "mutates": [
+        "gstControl"
+      ],
+      "notes": "Eleven Ontario billing regression steps: GST report, All Providers EA, Visit Report and Larry Kain, private code GST, Manage Billing Form, GST rates, service fee editing, premium codes, shipped bonus indicators, disease registry refusal and shared favourites.",
+      "fixtures": "Runs against a disposable installed ON instance with FAKE patients, providers, billing rows, settings, dashboard and favourites. Snapshots and restores clinic-wide GST rates. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). No Ministry transmission. Cleans up and verifies owned fixture rows. Uses the installed WAR's indicator template bytes."
+    },
+    {
+      "name": "billing-on-issue-7141",
+      "script": "scripts/billing-on-issue-7141-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 600,
+      "env": [
+        "GROUP_DISK_SERVICE_DATE",
+        "OHIP_DISK_DIR",
+        "RA_DOCUMENT_DIR",
+        "RA_EDT_INBOX"
+      ],
+      "mutates": [
+        "gstControl"
+      ],
+      "notes": "One step per #7141 fix carried from #7166, named 7141-<item>: A4 shortcut Confirmation SLI code, A5 a rejected claim file releases its batch number, A11 INR update error keeps the popup open, A12 batch billing names a missing patient record and bills nothing, A13 a stale batch removal is explained, B3 an RA file that repeats a payment date keeps every group, C7 Payments Received under the context path, C9 status report by visit location, C11 third-party payments note wording, D5 GST control explains a refused percent. An ordinary failure lists each failed step. An unacknowledged write stops the check and retains its fixtures for reconciliation.",
+      "fixtures": "Snapshots and restores the clinic-wide gstControl, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). runWorkflow FAKE- patient; two FAKE- billing providers with their claims (A5, B3); a FAKE- INR billing row; per batch step a FAKE- provider, two FAKE- patients and their batch rows; owned bills with payment rows (C9, C11); the synthetic RA file, its raheader/radetail rows and stored copies; any disk rows a rejected claim file left. All removed and re-checked. Nothing is sent to MOH/MCEDT."
     },
     {
       "name": "encoder-null-document-review",
@@ -10653,6 +10862,25 @@
       "notes": "Issue #5279 section 10. Mammogram recall as of 2026-06-30: both patients Overdue; a mammogram entered on the patient's Preventions page makes the rerun report Pending, its result amended to Normal Up to date, and its date corrected to 2024-01-15 due; the untreated control stays Overdue on every run."
     },
     {
+      "name": "phone-numbers",
+      "script": "scripts/phone-numbers-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "mutates": [
+        "pharmacyInfo",
+        "Contact"
+      ],
+      "fixtures": "One FAKE-PW patient, directory contact and pharmacy under one marker. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Cleanup removes the contact, pharmacy, telephone originals, extension history and custom rows before the harness removes the patient.",
+      "notes": "Enter and edit numbers in the Master Record, contact directory and AJAX pharmacy editor. Check readable forms and physical MariaDB values with the browser reader loaded and blocked, including refusals, legacy text, extensions, preferences and typo fixes."
+    },
+    {
       "name": "demographic-address-phone-history",
       "script": "scripts/demographic-address-phone-history-playwright-checks.js",
       "tiers": [
@@ -12077,6 +12305,203 @@
       "env": [],
       "fixtures": "Owned FAKE- patient, one saved note seeded by SQL, a throwaway login (lib/throwaway-login-fixture.js) given the test provider's program memberships and default program; all removed by cleanup and asserted gone. No shared login or demo row changed.",
       "notes": "Passes on 2026.08 (control): a second provider clicking Edit on a note another provider is editing gets the 'being edited by another user' alert, no editor and no lock row."
+    },
+    {
+      "name": "concurrency-chart-note-locked-on-open",
+      "script": "scripts/concurrency-chart-note-locked-on-open-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 420,
+      "env": [],
+      "fixtures": "Owned FAKE- patient, one unsigned note seeded by SQL for a throwaway login (lib/throwaway-login-fixture.js) given the test provider's program memberships and default program; the notes, note locks and drafts the two charts leave are removed by cleanup and asserted gone. No shared login or demo row changed.",
+      "notes": "Pins #6992: a provider whose chart would open on a note another provider is editing is told once 'Another user is currently editing this note' and given a new note; that new note has its own lock, so it saves (HTTP 200) and its editor's keep-alive is answered 204. Before the fix the new note had no lock and every save of it was refused."
+    },
+    {
+      "name": "concurrency-chart-note-locked-on-open-second-browser",
+      "script": "scripts/concurrency-chart-note-locked-on-open-second-browser-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 420,
+      "env": [],
+      "fixtures": "Owned FAKE- patient, one patient issue and one unsigned note carrying it, seeded by SQL for a throwaway login (lib/throwaway-login-fixture.js) given the test provider's program memberships and default program; the notes, issues, note locks and drafts the three charts leave are removed by cleanup and asserted gone. No shared login or demo row changed. Skips on a database with no issue outside the chart summary boxes.",
+      "notes": "Pins #6992 for the new note a chart opens beside a note another provider is editing: it shows none of the locked note's issues ticked and is saved with none; the same provider's second browser gets the alert once and then the OSCAR 19 'You have started to edit this note in another window ... Do you wish to continue?' question, takes the new-note lock and saves (HTTP 200); the displaced first browser's draft save is refused (HTTP 409) with its text kept. Fails without either fix: the issue is ticked, or the question is never asked and the lock never moves."
+    },
+    {
+      "name": "concurrency-chart-note-lock-lease",
+      "script": "scripts/concurrency-chart-note-lock-lease-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 420,
+      "env": [],
+      "fixtures": "Owned FAKE- patient, two saved notes and one undated lock row seeded by SQL, a throwaway login (lib/throwaway-login-fixture.js) given the test provider's program memberships and default program; a lock's time is moved back by SQL to stand for a window that stopped reporting. Notes, note locks and drafts are removed by cleanup and asserted gone. No shared login or demo row changed.",
+      "notes": "Pins #3423: a live lock still answers 'being edited by another user'; a lock not renewed for longer than the lease, or with no time at all, is handed to the next provider without a prompt (same row, new holder); the window that comes back gets exactly one HTTP 409 marked lock-lost and the autosave conflict message; an open editor's keep-alive renews its lease (HTTP 204)."
+    },
+    {
+      "name": "concurrency-chart-note-abandoned-session",
+      "script": "scripts/concurrency-chart-note-abandoned-session-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 420,
+      "env": [],
+      "fixtures": "Owned FAKE- patient only; the note this run saves, the note lock and any draft are removed by cleanup and asserted gone. Two sessions of the shared test login; a lock's time is moved back by SQL to stand for a session abandoned with its editor open. No shared login or demo row changed.",
+      "notes": "Pins #3423's own steps: after a session is abandoned with the note editor open and its lease has run out, the same provider signs in again and opens the chart with no 'started to edit this note in another window' prompt, takes over the one lock row, and types and saves a note (HTTP 200, no 409, no lock-lost message). The live-window half (prompt, then takeover) stays with concurrency-chart-note-takeover."
+    },
+    {
+      "name": "demographic-inactive-care-team",
+      "script": "scripts/demographic-inactive-care-team-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "fixtures": "Owned FAKE- patient; two throwaway inactive provider rows (a doctor and a nurse, last name = the run marker) assigned by SQL as MRP, enrolled-to, nurse, midwife and resident. Cleanup removes the provider rows and the patient's demographiccust, extension and archive rows and asserts they are gone. No shared provider or demo row changed.",
+      "notes": "Pins #7003: each care-team list of the master record shows the assigned inactive provider selected and marked (Inactive), once; saving the form with an unrelated change keeps all five assignments; choosing a rostered status and accepting the 'set Enrolled To to the MRP?' question selects the inactive MRP in Enrolled To, which did not offer them, and that save stores it."
+    },
+    {
+      "name": "demographic-stored-province",
+      "script": "scripts/demographic-stored-province-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "fixtures": "Owned FAKE- patient whose province and residential province are set by SQL before each open; cleanup removes the archive, extension and demographiccust rows the saves leave and asserts they are gone. Skips where iso3166.2.enabled is off (the packaged default is on).",
+      "notes": "Pins #6986: a master record holding the bare codes an OSCAR 19 database and the CDS import store (BC, AB) opens on those provinces and saves them as CA-BC and CA-AB; OT and US, and CA-QC and CA-NS, are kept through a save. Before the fix every one of them was saved as Ontario."
+    },
+    {
+      "name": "login-pin-length",
+      "script": "scripts/login-pin-length-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "fixtures": "Throwaway login (lib/throwaway-login-fixture.js); only its security.pin is changed, by SQL, and cleanup removes every row it owns. Skips where the PIN is not stored as typed (ENCRYPT_PIN on) or the address is not asked for a PIN.",
+      "notes": "Pins #6993: an account whose PIN is five or six digits long reaches the schedule with it; a six digit PIN one digit off, and the right PIN with a seventh digit after it, are refused; the four digit PIN still signs in. Makes two refused sign-ins. When the client address is not on login_local_ip they also count against that address (login_max_failed_times, 3 in the shipped properties)."
+    },
+    {
+      "name": "typed-percent-keeps-session",
+      "script": "scripts/typed-percent-keeps-session-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "fixtures": "None: the check reads only. The search text is the run marker, which matches no patient.",
+      "notes": "Pins #6991: a request whose parameter holds a bare '%' is answered HTTP 400 and the session it came from is unchanged and still opens the schedule; the lab search sends a typed name holding '%', '&' and '+' encoded, the inbox it opens is answered 200, and the inbox's own request for its list repeats the name encoded and is answered 200. Before the fix the first request signed the user out and the list request was refused."
+    },
+    {
+      "name": "inbox-pdf-preview",
+      "script": "scripts/inbox-pdf-preview-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [
+        "DOCUMENT_DIR",
+        "RX_FAX_DOCUMENT_DIR"
+      ],
+      "fixtures": "The owned FAKE- patient (its NULL HIN set to '' as the Inbox name search needs) and one owned 2-page PDF in DOCUMENT_DIR with document / ctl_document / patientLabRouting rows and a New providerLabRouting row for the test login, all removed and asserted gone. Sets the test login's display_document_as preference to PDF and puts every row of it back as it was (removing the row if there was none), and the owned document is in that login's Inbox while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1): document-edit-replace-file, for one, reads the login's document viewer mode.",
+      "notes": "The document preview with the PDF display preference, which every other check leaves at its default (page images). Both the document viewer popup (documentManager/ViewShowDocument?inWindow=true) and the Inbox's preview-mode card for the document hold exactly one frame on the display route for that document, with a real size and no <object>, <embed> or <applet> on the page; the frame's own request is answered 200, application/pdf, inline, with nosniff, and the route serves exactly the stored file. The strict page check fails on any Content-Security-Policy violation. Before the fix the preview was an <object>, which the baseline policy's object-src 'none' (#6903) refuses: the preview was blank and the check failed on the violation.",
+      "mutates": [
+        "property:display_document_as",
+        "providerLabRouting"
+      ]
+    },
+    {
+      "name": "document-send-to-mrp",
+      "script": "scripts/document-send-to-mrp-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [
+        "DOCUMENT_DIR",
+        "RX_FAX_DOCUMENT_DIR"
+      ],
+      "fixtures": "The owned FAKE- patient and one owned PDF in DOCUMENT_DIR with document / ctl_document / patientLabRouting rows and a New providerLabRouting row for the test login. The patient's MRP is set to an unused provider number, then to the first active provider other than the test login, and put back. The routing rows Send to MRP adds for that provider (and anyone its Inbox forwarding rules name), and any row a regression writes for the unused number, belong to the document; all are removed and asserted gone. That provider's Inbox lists the owned document while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "Send to MRP from a document's page (documentManager/ViewMultiPageDocDisplay), through the visible box and its \"Send to Most Responsible Provider?\" confirm. With an MRP number on the patient record that names no provider, the post to oscarMDS/SendMRP for this document and patient is answered 409, the box unticks and stays usable, the page shows its failure marker, and no routing row is written or changed. With the MRP changed to an existing provider, the same box is answered 200, stays ticked and is disabled, the marker is hidden, and the document is New in that provider's Inbox with the test login's routing unchanged. The strict page check allows only the browser's one console line for the deliberate 409. Before the fix the first post was answered 200 and the document was routed to a number nobody signs in with (#6990).",
+      "mutates": [
+        "providerLabRouting"
+      ]
+    },
+    {
+      "name": "inbox-hrm-file-forward",
+      "script": "scripts/inbox-hrm-file-forward-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 420,
+      "env": [
+        "DOCUMENT_DIR"
+      ],
+      "fixtures": "Owned FAKE- patient (its NULL HIN set to the empty HIN the demographic form stores); a throwaway provider login that is the recipient (lib/throwaway-login-fixture.js); three owned text HRM XML files in DOCUMENT_DIR, one rewritten without its ResultStatus element, with their HRMDocument, HRMDocumentToDemographic and HRMDocumentToProvider rows. Cleanup removes exactly those rows and files and the throwaway login and asserts them gone. Skips without DOCUMENT_DIR.",
+      "notes": "Pins #6990 and #7001: the Inbox lists three owned hospital reports including one with no result status; Forward posts the ticked report and the chosen provider, gives the recipient one unsigned HRMDocumentToProvider row, leaves the sender's row alone and writes no providerLabRouting row, and the recipient, signed in, finds exactly that report; File signs the ticked report off for the sender with a time, and it is still out of the list after a new search. Before the fixes both buttons answered success and did nothing, and the report without a status emptied the list."
+    },
+    {
+      "name": "hrm-viewer-relinked-patient",
+      "script": "scripts/hrm-viewer-relinked-patient-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 420,
+      "env": [
+        "DOCUMENT_DIR"
+      ],
+      "fixtures": "Owned FAKE- patient and a second owned FAKE- patient (lib/owned-patient.js), both admitted to one of the test provider's programs; one owned text HRM XML file in DOCUMENT_DIR with its HRMDocument, HRMDocumentToDemographic and HRMDocumentToProvider rows. Cleanup removes those rows, the file, the admissions and the second patient with what the opened chart wrote for them, and asserts them gone. Skips without DOCUMENT_DIR or when the test provider belongs to no program.",
+      "notes": "Pins #7000: a hospital report opened from the Inbox is unlinked from its patient ((remove) disables the Master, Appt Hist, Msg, Tickler and E-Chart buttons) and linked to a second patient through the patient search; each of the five buttons then asks the server for the second patient's page and never the first patient's. Before the fix every button kept opening the patient the report had been taken away from."
     },
     {
       "name": "concurrency-security-record",
@@ -14390,7 +14815,6 @@
       "provinces": [
         "BC"
       ],
-      "profile": "legacy-teleplan",
       "timeoutSec": 300,
       "env": [
         "DOCUMENT_DIR"
@@ -14402,7 +14826,7 @@
         "billingmaster",
         "billing_history"
       ],
-      "notes": "BC Administration ▸ Billing ▸ Upload Remittance Files (NEW_BC_TELEPLAN=no) with a FAKE remittance for two owned submitted claims: an S21 header, an S01 paid line, an S03 refusal (AA) and an S22 summary. The check covers the reconciliation list with its payee and dollar amounts, the stored records, the paid claim settled, the remittance's Detail and Summary, and the refused claim's status. It then opens MSP Reconciliation Reports from the menu and, last, reads that list's Billed and Summary PDFs and downloads both CSV tables (PDF checks need pdftotext). First committed coverage of the upload. On 2026.08 it fails step by step until each fix merges. First, Submit answered HTTP 500 after storing the remittance before #4808 (#4806's release fix) merged on 18 Oct. Then Detail's stylesheet is refused (#4889; #4892). Then the refused claim's status is saved blank (#4933; #4937 is its release fix). Then MSP Reconciliation Reports answered HTTP 405 (#4767; #4778, merged on 18 Oct; #4439 D6). Last, the list's Billed and Summary PDF links answered HTTP 404 until #5070 (the fix for #5063, findings log 445) merged: written relative under the page's context-root base, they resolved to /<context>/createBillingReportAction. With all five applied, every step passes. It SKIPs without DOCUMENT_DIR or pdftotext, or when Upload Remittance Files isn't offered (NEW_BC_TELEPLAN=no); it runs in the legacy-teleplan profile (run-playwright-suite.js --profile legacy-teleplan).",
+      "notes": "BC Administration ▸ Billing ▸ Upload Remittance Files with a FAKE remittance for two owned submitted claims: an S21 header, an S01 paid line, an S03 refusal (AA), a transferred S00 sharing that folio and an S22 summary. Both remittance pages show the S00 as text and link only the local S03 to the correction form. The check covers the reconciliation list with its payee and dollar amounts, the stored records, the paid claim settled, the remittance's Detail and Summary, and the refused claim's status. It then opens MSP Reconciliation Reports from the menu and, last, reads that list's Billed and Summary PDFs and downloads both CSV tables (PDF checks need pdftotext). First committed coverage of the upload. On 2026.08 it fails step by step until each fix merges. First, Submit answered HTTP 500 after storing the remittance before #4808 (#4806's release fix) merged on 18 Oct. Then Detail's stylesheet is refused (#4889; #4892). Then the refused claim's status is saved blank (#4933; #4937 is its release fix). Then MSP Reconciliation Reports answered HTTP 405 (#4767; #4778, merged on 18 Oct; #4439 D6). Last, the list's Billed and Summary PDF links answered HTTP 404 until #5070 (the fix for #5063, findings log 445) merged: written relative under the page's context-root base, they resolved to /<context>/createBillingReportAction. With all five applied, every step passes. It SKIPs without DOCUMENT_DIR or pdftotext.",
       "fixtures": "Seeds and removes one billing physician (bc.createBillingPhysician), the workflow's own FAKE patient made a BC patient, and two submitted MSP claims for it. It writes the FAKE remittance file, whose name carries the run marker, in a temporary directory and uploads it. Cleanup deletes the remittance's teleplanS21, teleplanS00 and teleplanS22 rows by that file name, the uploaded copy in DOCUMENT_DIR and the local file, every BC billing row of the patient (including the billing-history rows the reconciliation writes) and the physician, and asserts each is gone. The remittance tables are shared with Settle Paid Claims (billing-bc-settle-paid-claims), so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
@@ -16264,11 +16688,7 @@
         "PATIENT_SET_ACTION": "repeat"
       },
       "fixtures": "Owned patient and unique bounded set name; all set rows removed and verified.",
-      "notes": "Demographic Report Tool > save owned patient to set > repeat same real Save: require one active membership. Extends the previously reported, unasserted finding 82.",
-      "expectedFailure": {
-        "finding": 82,
-        "step": "saving the same patient into the same set twice retains one membership"
-      }
+      "notes": "Demographic Report Tool repeat and concurrent saves retain one active membership, existing eligibility and archived history (finding 82)."
     },
     {
       "name": "patient-set-empty-query",
@@ -18411,6 +18831,18 @@
       "notes": "Issue 5271: minor markers and all offered provider levels, patient override and facility fallback."
     },
     {
+      "name": "document-chart-move",
+      "script": "scripts/document-chart-move-playwright-checks.js",
+      "tiers": ["extended"],
+      "assertsDatabase": true,
+      "provinces": ["all"],
+      "timeoutSec": 600,
+      "env": ["DOCUMENT_DIR"],
+      "mutates": ["ctl_document", "patientLabRouting", "casemgmt_note", "casemgmt_note_link"],
+      "fixtures": "Two owned charts, a third destination removed after selection, two PDFs and independent clinical notes. The routed document fixture must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "Issue 7184. Move a filed document through its viewer, repeat the accepted submission, reopen both charts and query both patient inboxes."
+    },
+    {
       "name": "document-metadata-controls",
       "script": "scripts/document-metadata-controls-playwright-checks.js",
       "tiers": [
@@ -19873,8 +20305,8 @@
       "mutates": [
         "fax_config"
       ],
-      "fixtures": "Requires a disposable host with no active fax account. Snapshots and byte-exactly restores the complete inactive fax_config table; the owned account and inbound polling stay disabled. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "#5783: verifies actual admin save/reset wiring and masked-credential roundtrip without contacting SRFax. Capped backoff and next-poll behavior are independently covered by real importer/action regressions."
+      "fixtures": "Requires a disposable host with no active fax account. Snapshots and byte-exactly restores the complete inactive fax_config table. Both owned accounts and inbound polling stay disabled. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "#5783: verifies actual admin save/reset wiring and masked-credential roundtrip, then creates and edits a separate account without contacting SRFax. Capped backoff and next-poll behavior are independently covered by real importer/action regressions."
     },
     {
       "name": "consultation-health-care-team",
@@ -20508,6 +20940,304 @@
         "REPORT_SECURITY_SCREENSHOT_DIR"
       ],
       "notes": "#6882 (#6570, #6628, #6659, #6660, #6680, #6805, #6820): verifies shipped scratchpad UTF-8 byte counter and paginated listVersions history, report form XSS encoding / literal Set field exclusion / POST-only gate, and INR/ThirdApptTime reporter HTML encoding in headless Chromium."
+    },
+    {
+      "name": "allergy-search-drug-class",
+      "script": "scripts/allergy-search-drug-class-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "ALLERGY_CLASS_SEARCH_TERM"
+      ],
+      "notes": "#6915 (second-pass item 28): the allergy search offers a brand name's drug class (the orange link) and records the allergy against the class (TYPECODE 10). Needs DrugRef with AHFS classes; the scratch servers have none, so it is qualified on the packaged install.",
+      "fixtures": "The allergy the check records; the patient's allergies and partial_date rows removed in cleanup."
+    },
+    {
+      "name": "allergy-unset-severity",
+      "script": "scripts/allergy-unset-severity-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "notes": "#6915 (item 27): the allergy list answered HTTP 500 for an allergy whose severity was NULL, empty, a letter or outside 1-5; it now reads Unknown in the Unknown colour. Fails against the page without the fix.",
+      "fixtures": "Seven allergies seeded by SQL (six active, one inactive) for the owned patient; removed with their partial_date rows."
+    },
+    {
+      "name": "appointment-create-new-patient",
+      "script": "scripts/appointment-create-new-patient-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "notes": "#6918: Create new patient from the add-appointment popup's patient search returns to the booking for the new patient instead of stopping at Successful Addition.",
+      "fixtures": "The patient the Add Appointment form's new-patient path creates (run marker as last name); removed with its admission and appointment rows."
+    },
+    {
+      "name": "appointment-type-kept",
+      "script": "scripts/appointment-type-kept-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 360,
+      "env": [],
+      "mutates": [
+        "provider",
+        "security",
+        "secUserRole"
+      ],
+      "notes": "#6921 (item 22): an appointment whose type is no longer listed keeps it on an unchanged save; choosing a type with no duration no longer writes undefined; Add Appointment keeps a posted unlisted type. Fails against both pages without the fix.",
+      "fixtures": "A throwaway login owning no appointments (lib/gap-provider-fixture.js) with one seeded appointment and the booking step 3 makes; one demo appointment type is read, never changed. Removed with archive rows. The throwaway login's provider, security and role rows are clinic-wide while the check runs. It must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+    },
+    {
+      "name": "billing-bc-icons",
+      "script": "scripts/billing-bc-icons-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "BC"
+      ],
+      "timeoutSec": 180,
+      "env": [],
+      "notes": "#6945 MED1-D20-06 (item 51): the BC bill form's icon-only search buttons and time fields draw their Font Awesome icons (the page did not load the stylesheet). Uses lib/font-awesome-icons.js.",
+      "fixtures": "None beyond the owned patient; no bill is saved."
+    },
+    {
+      "name": "billing-bc-time-picker",
+      "script": "scripts/billing-bc-time-picker-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "BC"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "mutates": [
+        "billingservice",
+        "diagnosticcode",
+        "provider"
+      ],
+      "notes": "#6937 (item 13): start and end times picked with the mouse reach the hidden fields, the Continue post and billingmaster.",
+      "fixtures": "One owned billing physician, one BC fee code and one diagnostic code described by the run marker. The fee and diagnostic code tables are clinic-wide, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). BC billing rows, codes and physician removed in cleanup."
+    },
+    {
+      "name": "billing-bc-wcb-save-and-bill",
+      "script": "scripts/billing-bc-wcb-save-and-bill-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "BC"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "mutates": [
+        "provider"
+      ],
+      "notes": "#6938: Save and Bill on a WCB form opens a WCB bill with the handed-over fee codes and diagnosis, and choosing the billing physician keeps the bill type.",
+      "fixtures": "One owned billing physician; the patient's wcb rows and BC billing rows, then the physician, removed in cleanup. Stops at the review; no bill is saved. The billing physician is a clinic-wide provider row while the check runs. It must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+    },
+    {
+      "name": "billing-on-code-grid-double-click",
+      "script": "scripts/billing-on-code-grid-double-click-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "notes": "#6946 MED1-D13-03 (item 46): a code double-clicked from row 11 or later of the bill form's code lists reaches the service code box uncorrupted. Skips when no list has 11 rows.",
+      "fixtures": "One owned appointment (lib/billing-on-bill-form.js), removed in cleanup; no bill is saved."
+    },
+    {
+      "name": "document-uploader-icons",
+      "script": "scripts/document-uploader-icons-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [],
+      "notes": "#6945 MED1-D20-06 (item 51): the document uploader's buttons and drop area draw their Font Awesome icons, and a chosen file's icon-only Remove button is named and removes the file. Fails against the page without the stylesheet and without the name.",
+      "fixtures": "A one-page PDF in a temporary directory, removed with it; nothing is uploaded."
+    },
+    {
+      "name": "echart-note-switch-unsaved",
+      "script": "scripts/echart-note-switch-unsaved-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 420,
+      "env": [],
+      "notes": "#6916 (item 6): Edit on a second note while the first has unsaved text asks one question, as in OSCAR 19, and opens the second note; a note whose lock went to another provider during the save is refused, not opened; a save made while a late release of the note's lock is still settling waits until the lock is taken back, then stores the text; with the release unanswered for over a minute, the page checks the lock itself, and a save the release then gets refused is sent once more on the lock taken back and stored.",
+      "fixtures": "The owned patient's notes and their link/ext/issue rows, drafts, note locks and eChart row, removed by patient id."
+    },
+    {
+      "name": "measurement-entry-local-date",
+      "script": "scripts/measurement-entry-local-date-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "notes": "#6946 MED1-D16-05 (item 2): the measurement popup pre-fills the browser's own day, not the UTC date (the context runs in America/Vancouver).",
+      "fixtures": "One BP reading carrying the run marker; the patient's readings, archived readings and encounter notes removed in cleanup."
+    },
+    {
+      "name": "patient-history-newest-first",
+      "script": "scripts/patient-history-newest-first-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 420,
+      "env": [
+        "LAB_UPLOAD_DOCUMENT_STORE"
+      ],
+      "notes": "#6946 MED1-D09-04 and #6945 MED1-D08-07 (items 48, 49): the patient's lab list and Appt. History list newest first, the lab date header sorts by date, and an undated lab no longer fails the list. Each part fails against a page without its fix. ON like lab-manual-entry-cumulative, whose Create Lab helper it uses; the Appt. History step is province-neutral.",
+      "fixtures": "Four appointments seeded by SQL and three labs filed through Inbox ▸ Create Lab under accessions of this run (one then undated by SQL); appointments and labs removed in cleanup."
+    },
+    {
+      "name": "schedule-quick-jump-from-month-go",
+      "script": "scripts/schedule-quick-jump-from-month-go-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [],
+      "notes": "#6945 (item 34): after the month view's Go, the day sheet's week and month jumps start from the shown date instead of 1899.",
+      "fixtures": "None: read-only navigation."
+    },
+    {
+      "name": "tickler-edit-inactive-assignee",
+      "script": "scripts/tickler-edit-inactive-assignee-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "mutates": [
+        "provider"
+      ],
+      "notes": "BUG-D16-05: editing a tickler keeps its assignee when that provider has been made inactive.",
+      "fixtures": "One inactive provider (run marker as last name) and one tickler assigned to it; tickler, comment and history rows, then the provider, removed in cleanup. The inactive provider is a clinic-wide provider row while the check runs. It must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+    },
+    {
+      "name": "tickler-list-print",
+      "script": "scripts/tickler-list-print-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "notes": "#6945 (item 35): the printed tickler list shows the list (the results table sat inside the print-hidden search box). Fails against the page without the fix.",
+      "fixtures": "One tickler for the owned patient (lib/concurrency-tickler.js), removed with its comment and history rows."
+    },
+    {
+      "name": "oauth-clinical-api",
+      "script": "scripts/oauth-clinical-api-playwright-checks.js",
+      "strictReleaseRequires": ["LAB_UPLOAD_DOCUMENT_STORE"],
+      "strictReleaseSelector": {
+        "name": "OAUTH_CLINICAL_API_ONLY",
+        "full": "all"
+      },
+      "tiers": [
+        "extended"
+      ],
+      "manual": true,
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 900,
+      "env": [
+        "OAUTH_CLINICAL_API_ONLY",
+        "CARLOS_PROPERTIES_FILE",
+        "CARLOS_DISPOSABLE_HOST",
+        "EXPECT_OAUTH_MODE",
+        "LAB_UPLOAD_DOCUMENT_STORE",
+        "REQUIRE_LAB_UPLOAD_VERIFICATION"
+      ],
+      "envSet": {
+        "EXPECT_OAUTH_MODE": "scoped"
+      },
+      "mutates": [
+        "file:document-dir",
+        "eform",
+        "measurementType",
+        "ServiceClient"
+      ],
+      "fixtures": "Needs a separate, disposable Ontario install in scoped OAuth mode (CARLOS_DISPOSABLE_HOST=true). Owns one temporary free-text measurement type, one synthetic patient with its measurements, medication, prescription, eForm instances and optional HL7 lab, two uniquely named eForm templates and one temporary ServiceClient with its tokens; all removed by run marker. Adds eForm templates and an OAuth client, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "OAuth REST acceptance for an external OAuth client such as an AI scribe: demographics, measurements (create, read, correct, retry and 4,000-character text in history and eChart), labs, prescribing/Rx, eForm templates and saved eForm instances (with scope refusals and database read-after-write on the scoped and mutating probes), plus read-only Rx lookup and schedule probes. Runbook: docs/ui-tests/oauth-clinical-api.md."
+    },
+    {
+      "name": "chartspace",
+      "script": "scripts/chartspace-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "CHARTSPACE_DEMOGRAPHIC_NO"
+      ],
+      "fixtures": "Read-only on an existing FAKE- demo patient (CHARTSPACE_DEMOGRAPHIC_NO, default 2); no fixtures, no writes."
     }
   ]
 }

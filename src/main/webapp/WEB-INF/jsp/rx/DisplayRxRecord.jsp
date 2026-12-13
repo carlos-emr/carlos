@@ -205,7 +205,7 @@
                 </tr>
                 <tr>
                     <td class="label">Patient:</td>
-                    <td><%= demographicDao.getDemographic("" + drug.getDemographicId()).getDisplayName() %>
+                    <td><%= SafeEncode.forHtmlContent(demographicDao.getDemographic("" + drug.getDemographicId()).getDisplayName()) %>
                     </td>
                 </tr>
                 <tr>

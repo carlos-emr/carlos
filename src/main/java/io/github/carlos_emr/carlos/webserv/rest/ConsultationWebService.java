@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
@@ -337,8 +338,8 @@ public class ConsultationWebService extends AbstractServiceImpl {
             return Response.status(Response.Status.BAD_REQUEST).entity("Invalid demographicId").build();
         }
         requirePatientConsultWrite(loggedInInfo, data.getDemographicId(), SecurityInfoManager.WRITE);
-        // Existence only; DemographicManager would add a _demographic read gate (HTTP 500 on denial).
-        if (demographicDao.getDemographicById(data.getDemographicId()) == null) {
+        // Lock the patient before writing the parent or locking links, as in eForm revisions.
+        if (demographicDao.findForUpdate(data.getDemographicId()) == null) {
             return Response.status(Response.Status.BAD_REQUEST).entity("Invalid demographicId").build();
         }
         if (data.getReferralDate() == null || data.getServiceId() == null || data.getUrgency() == null || data.getStatus() == null) {
@@ -386,8 +387,8 @@ public class ConsultationWebService extends AbstractServiceImpl {
             return Response.status(Response.Status.BAD_REQUEST).entity("Invalid demographicId").build();
         }
         requirePatientConsultWrite(loggedInInfo, data.getDemographicId(), SecurityInfoManager.UPDATE);
-        // Existence only; DemographicManager would add a _demographic read gate (HTTP 500 on denial).
-        if (demographicDao.getDemographicById(data.getDemographicId()) == null) {
+        // Lock the patient before writing the parent or locking links, as in eForm revisions.
+        if (demographicDao.findForUpdate(data.getDemographicId()) == null) {
             return Response.status(Response.Status.BAD_REQUEST).entity("Invalid demographicId").build();
         }
         if (data.getReferralDate() == null || data.getServiceId() == null || data.getUrgency() == null || data.getStatus() == null) {
@@ -563,9 +564,8 @@ public class ConsultationWebService extends AbstractServiceImpl {
         }
         if (patient == null || patient <= 0) throw new IllegalArgumentException("Invalid consultation response patient");
         requirePatientConsultWrite(loggedInInfo, patient, stored == null ? SecurityInfoManager.WRITE : SecurityInfoManager.UPDATE);
-        // Existence only: DemographicManager.getDemographic would add its own _demographic read
-        // check and fail with a plain RuntimeException (HTTP 500) after the checks above passed.
-        if (demographicDao.getDemographicById(patient) == null) {
+        // Serialize with eForm revisions before changing the response or locking its links.
+        if (demographicDao.findForUpdate(patient) == null) {
             throw new IllegalArgumentException("Unknown consultation response patient");
         }
 
@@ -812,7 +812,7 @@ public class ConsultationWebService extends AbstractServiceImpl {
         // for SRFax this is the API access_id) is a credential-adjacent value no consultation
         // client needs; expose the fax number only (mirrors FaxManagerImpl.getFaxGatewayAccounts).
         List<FaxConfigTo1> faxList = new ArrayList<FaxConfigTo1>();
-        List<FaxConfig> faxConfigList = faxConfigDao.findAll(null, null);
+        List<FaxConfig> faxConfigList = FaxRouting.supportedAccounts(faxConfigDao.findAll(null, null));
         for (FaxConfig faxConfig : faxConfigList) {
             if (!faxConfig.isActive()) {
                 continue;

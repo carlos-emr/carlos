@@ -107,6 +107,14 @@ public class Billing3rdPartyAddressDaoImpl extends AbstractDaoImpl<Billing3rdPar
                 where = "company_name like :compName0";
                 params.put("compName0", temp[0] + "%");
             }
+        } else if ("telephone".equals(search_mode) || "fax".equals(search_mode)) {
+            String digits = DemographicDaoImpl.phoneSearchDigits(keyword);
+            if (digits.isEmpty()) return List.of();
+            String column = "regexp_replace(" + search_mode + ", '[^0-9]', '')";
+            where = "(" + column + " like :digits or " + column + " like :nanp or " + column + " like :intl)";
+            params.put("digits", digits + "%");
+            params.put("nanp", "1" + digits + "%");
+            params.put("intl", "011" + digits + "%");
         } else {
             where = search_mode + " like :searchMode";
             params.put("searchMode", keyword + "%");

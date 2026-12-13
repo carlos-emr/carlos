@@ -32,6 +32,7 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.io.IOException;
 import java.util.Collections;
@@ -51,6 +52,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
+import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.commn.model.EncounterTemplate;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.PreferenceManager;
@@ -86,6 +89,9 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
     @Mock
     private PreferenceManager mockPreferenceManager;
 
+    @Mock
+    private CdsLegacyProjectionService mockCdsProjection;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -95,6 +101,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "consultationManager", mockConsultationManager);
         injectDependency(service, "encounterTemplateDao", mockEncounterTemplateDao);
         injectDependency(service, "preferenceManager", mockPreferenceManager);
+        service.setCdsLegacyProjectionService(mockCdsProjection);
         return service;
     }
 
@@ -158,9 +165,67 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
                     .get();
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(printers.constructed()).hasSize(1);
+            // A date-range print leaves unreadable notes out, so only the chart context is checked first.
+            verify(printers.constructed().getFirst()).requirePrintable(any(), eq(123), eq(true), eq(new String[0]), any());
             verify(printers.constructed().getFirst()).doPrint(any(), eq(123), eq(true), eq(new String[0]),
                     eq(false), eq(false), eq(false), eq(false), eq(false), eq(true),
                     any(java.util.Calendar.class), any(java.util.Calendar.class), any(), any());
+        }
+    }
+
+    @Test
+    @DisplayName("an imported CDS record the print cannot show answers 409 in plain text before the PDF stream starts")
+    void shouldReturn409BeforeStreaming_whenAPrintedCategoryHoldsUnprintableCdsData() {
+        grantPrintRead();
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), anyInt())).thenReturn(true);
+        doThrow(new CdsLegacyProjectionException()).when(mockCdsProjection)
+                .requireSupported(123, java.util.Set.of("ClinicalNotes", "PersonalHistory", "FamilyHistory",
+                        "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds",
+                        "MedicationsAndTreatments"));
+        try (var printers = mockConstruction(CaseManagementPrint.class)) {
+            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+                    .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"],\"rx\":true}").get();
+
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getMediaType().toString()).startsWith("text/plain");
+            assertThat(response.readEntity(String.class)).isEqualTo(new CdsLegacyProjectionException().getMessage());
+            assertThat(response.getHeaderString("Cache-Control")).isEqualTo("no-store");
+            assertThat(printers.constructed()).hasSize(1);
+            verify(printers.constructed().getFirst()).requirePrintable(any(), eq(123), eq(false), eq(new String[]{"42"}), any());
+            verifyNoMoreInteractions(printers.constructed().getFirst());
+        }
+    }
+
+    @Test
+    @DisplayName("a printed section the reader may not read answers 403 before the CDS check or the PDF stream")
+    void shouldReturn403BeforeTheCdsCheckOrStreaming_whenAPrintedSectionIsRefused() {
+        grantPrintRead();
+        try (var printers = mockConstruction(CaseManagementPrint.class)) {
+            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+                    .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"],\"allergies\":true}")
+                    .get();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(printers.constructed()).isEmpty();
+        }
+        verify(mockSecurityInfoManager).hasPrivilege(any(), eq("_allergy"), eq("r"), eq(123));
+        verifyNoInteractions(mockCdsProjection);
+    }
+
+    @Test
+    @DisplayName("a refused note selection answers 403 before the PDF stream starts")
+    void shouldReturn403BeforeStreaming_whenASelectedNoteIsRefused() {
+        grantPrintRead();
+        try (var printers = mockConstruction(CaseManagementPrint.class, (printer, context) ->
+                doThrow(new CaseManagementPrint.NoteAccessDeniedException())
+                        .when(printer).requirePrintable(any(), any(), anyBoolean(), any(), any()))) {
+            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+                    .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"]}").get();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(printers.constructed()).hasSize(1);
+            verify(printers.constructed().getFirst()).requirePrintable(any(), eq(123), eq(false), eq(new String[]{"42"}), any());
+            verifyNoMoreInteractions(printers.constructed().getFirst());
         }
     }
 

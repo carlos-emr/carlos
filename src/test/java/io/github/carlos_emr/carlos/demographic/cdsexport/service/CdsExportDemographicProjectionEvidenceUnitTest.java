@@ -686,6 +686,15 @@ class CdsExportDemographicProjectionEvidenceUnitTest {
         oldField("phone2", work == null ? "" : work.number());
     }
 
+    void carriedHomePhone(String value) {
+        source = new CdsDemographicNativeDto(source.sourceId(), source.firstName(), source.lastName(),
+                source.birthDate(), source.healthNumber(), source.issuer(), source.gender(), source.status(),
+                source.scalars(), source.mailing(), source.residential(), source.home(), source.work(),
+                source.cell(), source.primaryProvider(), source.details(), source.relations(),
+                source.diagnostics(), Map.of("phone", value), List.of());
+        oldField("phone", value);
+    }
+
     void preparedRelations(
             io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsDemographicRelationsDto.Person
                     family,

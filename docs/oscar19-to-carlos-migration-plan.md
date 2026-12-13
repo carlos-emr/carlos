@@ -281,7 +281,10 @@ importer therefore reconciles the role matrix instead of choosing one side:
   with a **binary** compare — the column's collation is case-insensitive and the
   map's `dTaP` would otherwise drag the valid pediatric `DTaP` into `Tdap` (the
   upstream script has that latent defect; codes the map does not know stay as
-  they are and are reported) — and the Rich Text Letter eForm is brought to
+  they are and are reported; the application carries the same table as
+  `PreventionTypeAliases`, so a flowsheet, report or stored row that still names a
+  retired code is read with the current one, and `PreventionTypeAliasesUnitTest`
+  fails when the two tables differ) — and the Rich Text Letter eForm is brought to
   2026.3.0 with the packaged scripts under `/usr/share/carlos-emr/schema/o19-fixups/`
   run through the ETL executor (`sql_mode=''`). The scripts address
   `form_name = 'Rich Text Letter'` with `subject LIKE 'Rich Text Letter Generator%'`
@@ -558,7 +561,7 @@ Beyond the mysqldump and the OscarDocument tar, capture:
 | MCEDT/EDT credentials (MOH GO-Secure user, MCEDT keystore/cert if configured) | Ontario billing upload/download continuity |
 | HRM SFTP private key + HRM decryption key (`OMD HRM` config) | HRM feed continuity (CARLOS retains HRM tables) |
 | Lab feed credentials (Excelleris/LifeLabs/MDS/CML poller configs, certs, any `hl7` dropbox paths, CDS/OLIS certs) | Re-provision feeds; note OLIS module is **not** in CARLOS — clinic must be told before cutover |
-| Fax setup details (Hylafax host or SRFax account) | CARLOS supports SRFax natively; Hylafax sites need an SRFax (or legacy relay) decision pre-cutover |
+| Fax setup details (Hylafax host or SRFax account) | CARLOS supports SRFax only. Reconcile the old queue and inbox and plan SRFax cutover before migration. |
 | Tomcat `server.xml`/TLS keystores | Reference only; CARLOS/podman terminates TLS differently |
 | Crontabs & backup scripts | Inventory of scheduled jobs (label reprints, backups, custom exports) that need CARLOS equivalents |
 | Any custom JSP/eForm assets living *outside* OscarDocument (rare; some sites drop images into the webapp) | Sweep `webapps/oscar*/eform*` and `images/` for clinic files |

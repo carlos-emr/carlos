@@ -27,6 +27,8 @@ import java.util.List;
  * @param revisionOrdered true when the report's chain is ordered by the lab's own revision evidence
  *                        (a CML report), so its last version is current
  * @param ontario whether exact retransmissions must retain the first delivery of each Ontario report
+ * @param gdml whether a Dynacare projection needs its routed history reread under the filing locks
+ * @param gdmlAbnormal whether that projection contains a current abnormal observation
  * @param accession the report's accession number used to lock the rows of its chain, when supplied and non-blank
  * @param fillerOrderNumber the report's filler order number, which locks a glucose tolerance
  *                          series filed under several accession numbers; may be blank
@@ -37,13 +39,25 @@ public record LabMeasurementFilingDto(
         Integer patient,
         boolean revisionOrdered,
         boolean ontario,
+        boolean gdml,
+        boolean gdmlAbnormal,
         String accession,
         String fillerOrderNumber,
         List<FiledMeasurementDto> measurements) {
 
     public LabMeasurementFilingDto(String labNo, Integer patient, boolean revisionOrdered, String accession,
                                   String fillerOrderNumber, List<FiledMeasurementDto> measurements) {
-        this(labNo, patient, revisionOrdered, false, accession, fillerOrderNumber, measurements);
+        this(labNo, patient, revisionOrdered, false, false, false, accession, fillerOrderNumber, measurements);
+    }
+
+    public LabMeasurementFilingDto(String labNo, Integer patient, boolean revisionOrdered, boolean ontario, String accession,
+                                  String fillerOrderNumber, List<FiledMeasurementDto> measurements) {
+        this(labNo, patient, revisionOrdered, ontario, false, false, accession, fillerOrderNumber, measurements);
+    }
+
+    public LabMeasurementFilingDto(String labNo, Integer patient, boolean revisionOrdered, boolean ontario, boolean gdml,
+                                  String accession, String fillerOrderNumber, List<FiledMeasurementDto> measurements) {
+        this(labNo, patient, revisionOrdered, ontario, gdml, false, accession, fillerOrderNumber, measurements);
     }
 
     public LabMeasurementFilingDto {

@@ -1,8 +1,12 @@
 # JSP Refactoring Guide for CARLOS EMR
 
+For new pages and the end state of a refactor, follow the [CARLOS MVC standard](architecture/mvc.md). Consolidating existing scriptlets is an intermediate step. Move the remaining work into the action, service or view model assembler.
+
 This document provides a step-by-step process for refactoring legacy JSP files in the CARLOS EMR codebase to achieve separation of concerns, modern HTML standards, and Bootstrap 5 compatibility.
 
 ## Goals
+
+For new and migrated pages follow the [MVC standard for linked scripts, integrity hashes and CSP](architecture/mvc.md#linked-scripts-and-content-security-policy). Legacy examples below are intermediate steps.
 
 1. **Separation of Concerns**: Move all scriptlet code to a single block at the top of the file
 2. **Modern View Layer**: Use JSTL and EL exclusively in the HTML view section

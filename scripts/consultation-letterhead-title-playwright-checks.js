@@ -81,7 +81,7 @@ async function workflow(s) {
   const referrals = ownedReferrals(s);
   const reason = `${marker} letterhead title referral`;
   const requestId = referrals.seed({ reason, letterheadName: letterheadNo, letterheadAddress: '1 Synthetic Letterhead Road',
-    letterheadPhone: '555-0181', letterheadFax: '555-0182' });
+    letterheadPhone: '+16135550181', letterheadFax: '+16135550182' });
   const title = () => referrals.ext(requestId).letterheadTitle;
 
   const list = await openConsultationsList(s);

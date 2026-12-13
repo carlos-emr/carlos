@@ -164,44 +164,58 @@ public class CarlosCsrfGuardFilter implements Filter {
             }
         }
 
-        InterceptRedirectResponse interceptResponse = new InterceptRedirectResponse(httpResponse, httpRequest, csrfGuard);
-
-        // Validate the request (CsrfValidator logs violations and invokes configured actions)
-        boolean valid;
+        // Everything after the wrap must release the parts the upload servlets spooled to disk.
         try {
-            valid = new CsrfValidator().isValid(forContainerPath(httpRequest), interceptResponse);
-        } catch (Exception e) {
-            LOGGER.error("Unexpected error during CSRF validation for {} method — rejecting with 403",
-                    httpRequest.getMethod(), e);
-            httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
-            return;
-        }
-        if (!valid) {
-            LOGGER.warn("CSRF validation failed for {} method — request blocked",
-                    httpRequest.getMethod());
-            // Actions such as Log have already been executed by CsrfValidator.
-            // Send 403 explicitly unless another action already committed the response.
-            if (!httpResponse.isCommitted()) {
+            InterceptRedirectResponse interceptResponse = new InterceptRedirectResponse(httpResponse, httpRequest, csrfGuard);
+
+            // Validate the request (CsrfValidator logs violations and invokes configured actions)
+            boolean valid;
+            try {
+                valid = new CsrfValidator().isValid(forContainerPath(httpRequest), interceptResponse);
+            } catch (Exception e) {
+                // The validator reads the token parameter. A body the container cannot decode is a
+                // malformed request, not a forged one: it gets the container's own answer (#6991).
+                var malformed = MalformedRequestParameters.in(e);
+                if (malformed != null) {
+                    MalformedRequestParameters.refuse(malformed, httpRequest, httpResponse);
+                    return;
+                }
+                LOGGER.error("Unexpected error during CSRF validation for {} method — rejecting with 403",
+                        httpRequest.getMethod(), e);
                 httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return;
             }
-            return;
-        }
-
-        // Generate session/page tokens if not yet created for this request
-        try {
-            LogicalSession logicalSession = csrfGuard.getLogicalSessionExtractor().extract(httpRequest);
-            if (logicalSession != null) {
-                csrfGuard.getTokenService().generateTokensIfAbsent(
-                        logicalSession.getKey(), httpRequest.getMethod(), httpRequest.getRequestURI());
+            if (!valid) {
+                LOGGER.warn("CSRF validation failed for {} method — request blocked",
+                        httpRequest.getMethod());
+                // Actions such as Log have already been executed by CsrfValidator.
+                // Send 403 explicitly unless another action already committed the response.
+                if (!httpResponse.isCommitted()) {
+                    httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+                }
+                return;
             }
-        } catch (Exception e) {
-            LOGGER.error("Failed to generate CSRF tokens for validated {} request — "
-                    + "continuing without token generation (next POST from this page WILL fail validation)",
-                    httpRequest.getMethod(), e);
-        }
 
-        // Validation passed — continue the filter chain
-        filterChain.doFilter(httpRequest, interceptResponse);
+            // Generate session/page tokens if not yet created for this request
+            try {
+                LogicalSession logicalSession = csrfGuard.getLogicalSessionExtractor().extract(httpRequest);
+                if (logicalSession != null) {
+                    csrfGuard.getTokenService().generateTokensIfAbsent(
+                            logicalSession.getKey(), httpRequest.getMethod(), httpRequest.getRequestURI());
+                }
+            } catch (Exception e) {
+                LOGGER.error("Failed to generate CSRF tokens for validated {} request — "
+                        + "continuing without token generation (next POST from this page WILL fail validation)",
+                        httpRequest.getMethod(), e);
+            }
+
+            // Validation passed — continue the filter chain
+            filterChain.doFilter(httpRequest, interceptResponse);
+        } finally {
+            if (httpRequest instanceof MultiReadHttpServletRequest multiRead && !multiRead.isAsyncStarted()) {
+                multiRead.deleteParts();
+            }
+        }
     }
 
     /**

@@ -42,7 +42,9 @@
 
 ## Fax Provider Feature Context (AI + Dev)
 
-- Provider-specific fax transport is now selected by `FaxConfig.providerType` (`MIDDLEWARE` or `SRFAX`).
+- Only explicit `SRFAX` accounts can send and receive. `MIDDLEWARE` identifies
+  disabled records for manual migration in Configure Fax. Preserve their jobs,
+  inbox files and line ownership. See `docs/fax-provider-configuration-and-ux.md`.
 - Admin configuration path is the existing UI: **Administration > Faxes > Configure Fax**.
 - Fax configuration requires `_admin.fax` write rights; scheduler controls use `_admin.fax.restart`.
 - SRFax duplicate prevention policy is unread/read flag based (unread-only pull + mark-as-read), not remote delete.

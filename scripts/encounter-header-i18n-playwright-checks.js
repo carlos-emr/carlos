@@ -38,15 +38,19 @@
  * single-language check ever written: one language is always right.
  *
  * WHAT IT ASSERTS, per language:
- *   1. The Java-rendered identity labels (Sex, Age, Next Appt., MRP) are in the
- *      browser's language.
+ *   1. The identity labels of the OSCAR 19 style header bar (MRP, HIN, Next Appt)
+ *      are in the browser's language. The bar's other items (sex, date of birth or
+ *      age, phone, email) are unlabelled values, as in OSCAR 19, and which of them
+ *      appear is the provider's eChart preference
+ *      (scripts/echart-display-preferences-playwright-checks.js).
  *   2. The <fmt:message> labels around them are in the SAME language -- the
  *      header is not half translated.
  *   3. The chart offers exactly ONE calculators control -- the drop-down beside
  *      the notes' Filter button, which replaced the header link; the header link
  *      must not return beside it -- and clicking it lists the calculators.
- *   4. The note-template search legend and its input placeholder are in the
- *      configured bundle (new translations remain marked English placeholders until verified).
+ *   4. The Quick Open legend, its input placeholder and the shortcut overlay's
+ *      empty state are in the configured bundle (new translations remain marked
+ *      English placeholders until verified), and the input is named by its legend.
  *   5. A reload of the same chart renders the same header as its FIRST open, and
  *      the page's own lang attributes name the language the server negotiated
  *      (an alpha15 report described an English first open that an F5 corrected).
@@ -91,17 +95,11 @@ const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
  * completely and the one the report came from.
  */
 const ENGLISH_LABELS = Object.freeze({
-  'patient-pronouns': 'Pronouns', 'patient-sex': 'Sex', 'patient-gender': 'Gender',
-  'patient-dob': 'DOB', 'patient-age': 'Age', 'patient-hin': 'HIN',
-  'patient-phone': 'Phone', 'patient-cell-phone': 'Cell Phone', 'patient-email': 'Email',
-  'patient-next-appointment': 'Next Appt.', 'patient-mrp': 'MRP',
+  'patient-hin': 'HIN', 'patient-next-appointment': 'Next Appt', 'patient-mrp': 'MRP',
 });
 const FRENCH_LABELS = Object.freeze({
   ...ENGLISH_LABELS,
-  'patient-pronouns': 'Pronoms', 'patient-sex': 'Sexe', 'patient-gender': 'Genre',
-  'patient-dob': 'DDN', 'patient-age': 'Âge', 'patient-phone': 'Téléphone',
-  'patient-cell-phone': 'Tél. cellulaire', 'patient-email': 'Courriel',
-  'patient-next-appointment': 'Prochain rendez-vous',
+  'patient-next-appointment': 'Prochain rdv',
 });
 
 const LANGUAGES = [
@@ -114,21 +112,23 @@ const LANGUAGES = [
     expectedLanguage: 'fr',
     javaLabels: FRENCH_LABELS,
     calculators: 'calculatrices',
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
+    templateNoMatches: 'No matches',
   },
   {
     tag: 'en-CA',
     acceptLanguage: 'en-CA,en;q=0.9',
     // language subtag the server must state it negotiated (html lang / #header-top-row lang)
     expectedLanguage: 'en',
-    // demographic.demographicaddrecordhtm.formSex / global.age  (Java-rendered)
+    // encounter.Index.msgMRP / patient.context.hin / encounter.Header.nextAppt (OSCAR 19's keys)
     javaLabels: ENGLISH_LABELS,
     // encounter.calculators.button  (JSP-rendered, the drop-down beside the notes' Filter button)
     calculators: 'calculators',
-    // encounter.templateSearch.legend / .namePlaceholder
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    // encounter.templateSearch.legend / .namePlaceholder / .noMatches (overlay empty state)
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
+    templateNoMatches: 'No matches',
   },
   {
     tag: 'fr-CA',
@@ -136,8 +136,9 @@ const LANGUAGES = [
     expectedLanguage: 'fr',
     javaLabels: FRENCH_LABELS,
     calculators: 'calculatrices',
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
+    templateNoMatches: 'No matches',
   },
   {
     tag: 'de-AT',
@@ -145,8 +146,9 @@ const LANGUAGES = [
     expectedLanguage: 'en',
     javaLabels: ENGLISH_LABELS,
     calculators: 'calculators',
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
+    templateNoMatches: 'No matches',
   },
   {
     tag: 'de-DE',
@@ -154,13 +156,14 @@ const LANGUAGES = [
     expectedLanguage: 'fr',
     javaLabels: FRENCH_LABELS,
     calculators: 'calculatrices',
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
+    templateNoMatches: 'No matches',
   },
 ];
 
-/** The identity block the Java half of the header renders. */
-const IDENTITY_LABELS = '#header #patient-label .label';
+/** The labelled items of the header bar (newEncounterHeader.jsp). */
+const IDENTITY_LABELS = '#header #header-top-row .label';
 /** The chart's calculators control: the drop-down toggle ChartNotes.jsp renders beside Filter. */
 const CALCULATOR_TOGGLE = '#chartCalculatorsToggle';
 /**
@@ -182,7 +185,8 @@ const TEMPLATE_INPUT = '#enTemplate';
 function parseInitialHeader(html) {
   const document = new DOMParser().parseFromString(html, 'text/html');
   const header = document.getElementById('header-top-row');
-  const labels = [...document.querySelectorAll('#header #patient-label .label')];
+  // Runs inside the page, so the selector is spelled out here rather than read from IDENTITY_LABELS.
+  const labels = [...document.querySelectorAll('#header #header-top-row .label')];
   if (!header || !labels.length) return null;
   return {
     identityLabelsById: Object.fromEntries(labels.map(label => [label.parentElement.id, label.textContent.trim()])),
@@ -233,7 +237,7 @@ async function readChartRequestLanguage(requests) {
  */
 async function openChart(context, masterPage, recorder, timeout) {
   // The record's navigation (#4468) marks its E-Chart link data-nav-popup="echart"; older pages call popupEChart().
-  const chartLink = masterPage.locator('.patient-nav a[data-nav-popup="echart"], a[onclick*="popupEChart"]').first();
+  const chartLink = masterPage.locator('.patient-nav a[data-nav-popup="echart"], a[data-popup="chart"], a[onclick*="popupEChart"]').first();
   assert(await chartLink.count() > 0,
     'The Master Record offers no E-Chart control, so a clinician cannot open the chart from the patient record');
   const { page } = await clickOpensPopupOrNavigates(masterPage, chartLink, {
@@ -271,13 +275,6 @@ async function readHeader(chartPage, timeout) {
     ? (await calculators.first().innerText()).replace(/\s*\u25BE\s*$/, '').trim()
     : '';
   const placeholder = (await templateInput.getAttribute('placeholder') || '').trim();
-  assert(await chartPage.getByRole('textbox', { name: placeholder, exact: true }).count() === 1,
-    'The template-search input must have an accessible name');
-  assert(await templateInput.evaluate((input) => {
-    const save = document.getElementById('saveImg');
-    return save && input.tabIndex === 0 && save.tabIndex === 0
-      && Boolean(input.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING);
-  }), 'Template search must precede Save in natural keyboard order');
 
   // The legend is read through the input's own <fieldset> rather than by
   // position, so an added fieldset elsewhere on the chart cannot silently make
@@ -289,6 +286,16 @@ async function readHeader(chartPage, timeout) {
     const element = fieldset && fieldset.querySelector('legend');
     return element ? element.textContent.trim() : '';
   }, TEMPLATE_INPUT);
+
+  // Named by its legend, not by the placeholder: the placeholder is a hint list
+  // ("template, form, eForm...") and is no name for a screen reader to announce.
+  assert(legend && await chartPage.getByRole('textbox', { name: legend, exact: true }).count() === 1,
+    'The Quick Open input must take its accessible name from the legend');
+  assert(await templateInput.evaluate((input) => {
+    const save = document.getElementById('saveImg');
+    return save && input.tabIndex === 0 && save.tabIndex === 0
+      && Boolean(input.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }), 'Template search must precede Save in natural keyboard order');
 
   return {
     identityLabels, calculatorCount, calculatorText, placeholder, legend,
@@ -314,7 +321,7 @@ async function readLangAttributes(chartPage) {
 
 /** Everything one language has to satisfy on its own. */
 function assertLanguage(language, header) {
-  for (const id of ['patient-sex', 'patient-dob', 'patient-age', 'patient-next-appointment', 'patient-mrp']) {
+  for (const id of ['patient-next-appointment', 'patient-mrp']) {
     assert(Object.hasOwn(header.identityLabelsById, id), `The ${language.tag} chart omitted identity label ${id}`);
   }
   for (const [id, text] of Object.entries(header.identityLabelsById)) {
@@ -436,6 +443,15 @@ async function walkInLanguage(browser, config, language, options) {
     await overlayInput.waitFor({ state: 'visible', timeout });
     assert(await overlayInput.getAttribute('aria-label') === await overlayInput.getAttribute('placeholder'),
       'The dynamic template search must retain its localized accessible name');
+    // A query nothing matches shows the empty state, which is bundle text too. The
+    // query is typed into the overlay's own search box, never into the note.
+    await overlayInput.fill('zz-no-such-entry-' + Date.now());
+    const emptyState = chartPage.locator('#templateShortcutOverlay .templateShortcutEmpty');
+    await emptyState.waitFor({ state: 'visible', timeout });
+    const emptyText = (await emptyState.innerText()).trim();
+    assert(emptyText === language.templateNoMatches,
+      `The ${language.tag} shortcut overlay's empty state reads ${JSON.stringify(emptyText)}, not `
+      + `${JSON.stringify(language.templateNoMatches)}`);
     await overlayInput.press('Escape');
 
     // The one control must actually work, not merely be the only one present. The entries are

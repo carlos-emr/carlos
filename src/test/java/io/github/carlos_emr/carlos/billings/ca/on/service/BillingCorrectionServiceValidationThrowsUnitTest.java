@@ -303,7 +303,11 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
         mockRequest.setParameter("amtPaid", "100.00");
         mockRequest.setParameter("payMethod", "CASH");
         mockRequest.setParameter("payType", "P");
-        BillingONCHeader1 bCh1 = new BillingONCHeader1();
+        // The fields a stored invoice always has: the payment's extension rows are keyed on them.
+        BillingONCHeader1 bCh1 = Mockito.spy(new BillingONCHeader1());
+        Mockito.doReturn(12345).when(bCh1).getId();
+        bCh1.setDemographicNo(700052);
+        bCh1.setPaid(new BigDecimal("100.00"));
         when(bCh1Dao.findForUpdate(Integer.valueOf(12345))).thenReturn(bCh1);
         when(billingPaymentTypeDao.find("CASH")).thenReturn(Mockito.mock(BillingPaymentType.class));
 
@@ -320,5 +324,7 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
                 Mockito.eq("CASH"),
                 Mockito.eq("999998"));
         inOrder.verify(bCh1Dao).merge(Mockito.same(bCh1));
+        Mockito.verify(billExtDao).setExtItem(Mockito.eq(12345), Mockito.eq(700052),
+                Mockito.eq(BillingONExtDao.KEY_PAYMENT), Mockito.eq("100.00"), Mockito.any(), Mockito.eq('1'));
     }
 }

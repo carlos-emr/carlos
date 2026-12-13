@@ -107,6 +107,9 @@
      <!-- Bootstrap -->
     <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
     <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/share/css/global.css"/>
+    <%-- The Add, Upload, Reset and Remove buttons and the drop area show Font Awesome icons; without
+         this stylesheet they were blank, and Remove, which has no text, was an empty box (#6945). --%>
+    <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css"/>
 
     <!-- jQuery for preference AJAX calls (CSRFGuard auto-patches jQuery XHR) -->
     <script src="<carlos:encode value='<%= context %>' context="htmlAttribute"/>/library/jquery/jquery-3.7.1.min.js"></script>
@@ -296,6 +299,8 @@
     'use strict';
 
     var uploadUrl = '<carlos:encode value='<%= context %>' context="javaScript"/>/documentManager/documentUpload?method=executeUpload';
+    <fmt:message key="REMOVE" var="removeLabel"/>
+    var removeLabel = '<carlos:encode value="${removeLabel}" context="javaScript"/>';
     var pendingFiles = [];
     var uploading = false;
 
@@ -381,6 +386,9 @@
         var removeBtn = document.createElement('button');
         removeBtn.type = 'button';
         removeBtn.className = 'btn btn-sm btn-outline-danger btn-remove';
+        // The button shows only an icon: name it for screen readers and on hover.
+        removeBtn.title = removeLabel;
+        removeBtn.setAttribute('aria-label', removeLabel);
         var removeIcon = document.createElement('i');
         removeIcon.className = 'fa-solid fa-xmark';
         removeBtn.appendChild(removeIcon);

@@ -139,25 +139,14 @@ Properties oscarVariables = CarlosProperties.getInstance();
 						</a>
 					</li>
 
-					<oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="no" defaultVal="true">
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingSim"><fmt:message key="admin.admin.SimulateSubFile"/></a></li>
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingTeleplanGroupReport"><fmt:message key="admin.admin.genTeleplanFile"/></a></li>
-					</oscar:oscarPropertiesCheck>
-					<oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="yes">
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/GenerateTeleplanFile"><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/SimulateTeleplanFile"><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/ManageTeleplan"><fmt:message key="admin.admin.manageTeleplan"/></a></li>
-					</oscar:oscarPropertiesCheck>
-					<oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="no"
-						defaultVal="true">
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingTA"><fmt:message key="admin.admin.uploadRemittance"/></a></li>
-					</oscar:oscarPropertiesCheck>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/GenerateTeleplanFile"><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/SimulateTeleplanFile"><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/ManageTeleplan"><fmt:message key="admin.admin.manageTeleplan"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingTA"><fmt:message key="admin.admin.uploadRemittance"/></a></li>
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/BC/ViewReconcileReports"><fmt:message key="admin.admin.reconciliationReports"/></a></li>
 					<li><a href='javascript:void(0);'
@@ -609,6 +598,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 		pageContext.setAttribute("canCreateFlowsheet", flowsheetLogin != null
 				&& (flowsheetSecurity.hasPrivilege(flowsheetLogin, "_admin", SecurityInfoManager.WRITE, null)
 						|| flowsheetSecurity.hasPrivilege(flowsheetLogin, "_admin.flowsheet", SecurityInfoManager.WRITE, null)));
+		pageContext.setAttribute("phoneWaiting", io.github.carlos_emr.carlos.phone.PhoneStorageState.waitingCount());
 	%>
 	<c:if test="${canCreateFlowsheet}">
 		<c:set var="canSeeSystemManagement" value="${true}" />
@@ -629,6 +619,12 @@ Properties oscarVariables = CarlosProperties.getInstance();
 			<div id="collapseEight" class="accordion-collapse collapse" data-bs-parent="#adminNav">
 			<div class="accordion-body">
 			<ul>
+                <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="r">
+                    <li><a href="javascript:void(0);" class="xlink" rel="${ctx}/admin/phoneReview?method=view">
+                        <fmt:message key="phone.review.title"/>
+                        <c:if test="${phoneWaiting gt 0}">(<c:out value="${phoneWaiting}"/>)</c:if>
+                    </a></li>
+                </security:oscarSec>
 				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="r" reverse="<%=false%>">
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/admin/ProviderAddRole">

@@ -32,6 +32,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillRecipient;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -165,6 +166,49 @@ class BillingView2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(request.getAttribute(BillingView2Action.RECEIPT_BILLING_NOS)).isEqualTo(List.of("101", "102"));
             verify(managers.constructed().get(0)).getBillView("101");
             verify(managers.constructed().get(0)).getBillView("102");
+        }
+    }
+
+    /**
+     * The receipt page fills "Billing To" and the billing note from the action. It rendered them
+     * empty, and "Update Invoice" then saved the empty values over the stored ones (issue #6938,
+     * W2B-D14-01).
+     */
+    @Test
+    void shouldHandThePageTheStoredRecipientAndNote_whenTheBillHasThem() throws Exception {
+        BillRecipient stored = new BillRecipient();
+        stored.setName("Acme Insurance");
+        stored.setAddress("1 Test Street");
+        stored.setCity("Victoria");
+        stored.setProvince("BC");
+        stored.setPostal("V8V1A1");
+        try (MockedConstruction<BillingViewBean> beans = mockConstruction(BillingViewBean.class,
+                     (bean, context) -> {
+                         when(bean.getBillingNo()).thenReturn("101");
+                         when(bean.getPatientNo()).thenReturn("1101");
+                         when(bean.getBillRecipient(anyString())).thenReturn(List.of(stored));
+                         when(bean.getMessageNotes()).thenReturn("Paid by cheque");
+                     });
+             MockedConstruction<BillingBillingManager> managers = mockConstruction(BillingBillingManager.class,
+                     (manager, context) -> {
+                         when(manager.getBillView(anyString())).thenReturn(new ArrayList<>());
+                         when(manager.getGrandTotal(any())).thenReturn("0.00");
+                     });
+             MockedConstruction<DemographicData> demographics = mockConstruction(DemographicData.class,
+                     (data, context) -> when(data.getDemographic(any(), anyString()))
+                             .thenAnswer(call -> patient(call.getArgument(1))))) {
+
+            view("101");
+
+            Object form = request.getAttribute(BillingView2Action.RECEIPT_FORM);
+            assertThat(form).isInstanceOf(BillingView2Action.class);
+            BillingView2Action receipt = (BillingView2Action) form;
+            assertThat(receipt.getRecipientName()).isEqualTo("Acme Insurance");
+            assertThat(receipt.getRecipientAddress()).isEqualTo("1 Test Street");
+            assertThat(receipt.getRecipientCity()).isEqualTo("Victoria");
+            assertThat(receipt.getRecipientProvince()).isEqualTo("BC");
+            assertThat(receipt.getRecipientPostal()).isEqualTo("V8V1A1");
+            assertThat(receipt.getMessageNotes()).isEqualTo("Paid by cheque");
         }
     }
 

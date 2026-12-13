@@ -36,6 +36,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -52,7 +54,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRefusedException;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRefusedException.Reason;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 
 /**
  * Unit tests for {@link UpdateBillingOnCorrection2Action} — the POST-only
@@ -181,5 +186,70 @@ class UpdateBillingOnCorrection2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockService, never()).updateInvoice(any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ITEM_FEE_UNAVAILABLE,A007A,billing.billingCorrection.refused.itemFeeUnavailable",
+            "INCOMPLETE_ROW,1,billing.billingCorrection.refused.incompleteRow"})
+    void shouldShowTheRefusalWith409_whenTheServiceRefusesTheCorrection(Reason reason, String argument, String messageKey) {
+        mockRequest.setParameter("xml_billing_no", "42");
+        when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))
+                .thenThrow(new BillingCorrectionRefusedException(reason, argument));
+
+        String result = newAction().execute();
+
+        assertThat(result).isEqualTo("correctionRefused");
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(mockRequest.getAttribute("correctionRefusalKey"))
+                .isEqualTo(messageKey);
+        assertThat(mockRequest.getAttribute("correctionRefusalArgument")).isEqualTo(argument);
+        assertThat(mockRequest.getAttribute("correctionBillingNo")).isEqualTo(42);
+    }
+
+    @Test
+    void shouldLeaveTheArgumentEmpty_whenTheRefusalNamesNoServiceCode() {
+        mockRequest.setParameter("xml_billing_no", "42");
+        when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))
+                .thenThrow(new BillingCorrectionRefusedException(Reason.PAID_EXCEEDS_TOTAL, null));
+
+        assertThat(newAction().execute()).isEqualTo("correctionRefused");
+
+        assertThat(mockRequest.getAttribute("correctionRefusalKey"))
+                .isEqualTo("billing.billingCorrection.refused.paidExceedsTotal");
+        assertThat(mockRequest.getAttribute("correctionRefusalArgument")).isNull();
+    }
+
+    @Test
+    void shouldAnswer409WithTheStaleRefusal_whenTheSameFormIsPostedTwice() {
+        // A second click of Save posts the same rendering again; the service finds the bill
+        // changed by the first save (#7154 A18).
+        mockRequest.setParameter("xml_billing_no", "42");
+        mockRequest.setParameter("correctionVersion", "0".repeat(64));
+        when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))
+                .thenReturn("submitClose")
+                .thenThrow(new BillingCorrectionRefusedException(Reason.STALE, null));
+
+        assertThat(newAction().execute()).isEqualTo("submitClose");
+        String second = newAction().execute();
+
+        assertThat(second).isEqualTo("correctionRefused");
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(mockRequest.getAttribute("correctionRefusalKey"))
+                .isEqualTo("billing.billingCorrection.refused.stale");
+        assertThat(mockRequest.getAttribute("correctionRefusalArgument")).isNull();
+    }
+
+    @Test
+    void shouldLeaveOtherValidationFailuresToTheGlobalMapping_whenTheServiceRejectsTheCorrection() {
+        mockRequest.setParameter("xml_billing_no", "42");
+        when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))
+                .thenThrow(new BillingValidationException("x"));
+
+        assertThatThrownBy(() -> newAction().execute())
+                .isExactlyInstanceOf(BillingValidationException.class)
+                .hasMessage("x");
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(mockRequest.getAttribute("correctionRefusalKey")).isNull();
     }
 }

@@ -30,6 +30,13 @@
 
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import java.util.List;
+import java.util.Map;
+import io.github.carlos_emr.carlos.phone.PhoneFields;
+import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
+import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
+import io.github.carlos_emr.carlos.phone.PhoneFormValue;
+import io.github.carlos_emr.carlos.phone.PhoneRoute;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -43,7 +50,19 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+
+/**
+ * Edits the logged-in provider's prescription and consultation fax number ({@code EditFaxNum}).
+ *
+ * <p>A GET or HEAD without a {@code faxNumber} renders the editor; only a POST saves. CSRFGuard does
+ * not check GET, so a GET or HEAD that carries {@code faxNumber} is refused with 405 before anything
+ * is written (#7110). The number is checked on the server before it is stored, because the stored
+ * value is printed back into the editor and used to send faxes.</p>
+ *
+ * @since 2001-11-01
+ */
 public class ProEditFaxNum2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -51,26 +70,51 @@ public class ProEditFaxNum2Action extends ActionSupport {
     HttpServletResponse response = ServletActionContext.getResponse();
 
 
+    // IMPROPER_UNICODE: case-insensitive comparison of the literal HTTP method name, not user-identity folding.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "case-insensitive comparison of the literal HTTP method name, not user-identity folding")
     public String execute()
             throws Exception {
+        // Refuse a save sent by GET or HEAD before any lookup or write; a bare GET or HEAD is the editor view.
+        String method = request.getMethod();
+        boolean isPost = "POST".equalsIgnoreCase(method);
+        if (!isPost) {
+            boolean readView = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
+            if (!readView || request.getParameter("faxNumber") != null) {
+                response.setHeader("Allow", readView ? "POST" : "GET, HEAD, POST");
+                response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+                return NONE;
+            }
+        }
+
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            return "eject";
+        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
         }
 
-        String forward;
-        String providerNo = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
         if (providerNo == null)
             return "eject";
+        if (!isPost) {
+            return SUCCESS;
+        }
 
-        ProviderFaxUpdater faxUpdater = new ProviderFaxUpdater(providerNo);
-        if (faxNumber != null && !faxNumber.isEmpty() && faxUpdater.setFax(faxNumber)) {
-            request.setAttribute("status", new String("complete"));
-            forward = SUCCESS;
-        } else
-            forward = ERROR;
-
-        return forward;
+        var updater = new ProviderFaxUpdater(providerNo);
+        var row = updater.firstProperty();
+        String posted = request.getParameter("faxNumber");
+        var value = new PhoneFormValue(PhoneFields.find("property", "faxnumber").orElseThrow(),
+                "faxNumber", posted != null, row == null ? null : row.getValue(), posted, null, null, null, null, false);
+        var checked = PhoneFormValidator.check(List.of(value), PhoneRoute.FORM, null);
+        if (checked.refused()) {
+            return PhoneFormErrors.refuse(request, response, checked,
+                    Map.of("faxNumber", "provider.editRxFax.msgProviderFaxNumber"));
+        }
+        updater.saveChecked(row, checked);
+        request.setAttribute("status", "complete");
+        return SUCCESS;
 
     }
 

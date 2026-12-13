@@ -33,9 +33,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONDiskNameDao;
@@ -51,6 +53,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingDomIdTokens;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao.ClaimDiskLink;
 import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -127,6 +130,13 @@ public class OhipClaimFileService {
     private BillingClaimHeaderDto currentClaimHeader = null;
     private BillingClaimItemDto currentItem = null;
     private Properties propBillingNo = null;
+    /**
+     * Claim numbers whose record in the file being regenerated carries no health number, version
+     * code or date of birth. Filled by {@link #readInBillingNo()} beside {@link #propBillingNo}.
+     */
+    private final Set<String> filedWithoutPatient = new HashSet<>();
+    /** Whether the claim being written goes to the ministry without patient identity. */
+    private boolean currentClaimWithoutPatient;
     private final DemographicManager demographicManager;
     private final BillingONCHeader1Dao cheaderDao;
     private final BillingONHeaderDao headerDao;
@@ -218,6 +228,8 @@ public class OhipClaimFileService {
     private String clinicBgColor;
     private HashMap<String, String> clinicShortName;
     private boolean summaryView;
+    private Set<Integer> groupClaimsRefiledOutsideDisk;
+    private final Set<Integer> groupClaimsOmittedByValidation = new HashSet<>();
     private String contextPath = "";
     private final List<String> pendingBilledClaimHeaderIds = new ArrayList<>();
     private String pendingBatchHeaderId;
@@ -310,12 +322,13 @@ public class OhipClaimFileService {
             // claim with admission_date stripped to the MOH submission
             // file, and the operator sees "file generated" with no
             // signal that one row inside is malformed. Throw the typed
-            // BillingDataLoadException (data integrity, not file write)
-            // so the operator-facing banner names the right cause.
+            // BillingDataLoadException with Phase.CLAIM_EXTRACT: it aborts
+            // claim-file generation, so the error page words it as a claim
+            // file failure ("claim batch was not submitted").
             throw new BillingDataLoadException(
                     "OHIP claim file aborted: bill " + h.getId()
                             + " has unparseable admission_date", e,
-                    BillingDataLoadException.Phase.DATE_PARSE,
+                    BillingDataLoadException.Phase.CLAIM_EXTRACT,
                     java.util.Map.of(
                             "billId", String.valueOf(h.getId()),
                             "field", "admission_date"));
@@ -375,11 +388,43 @@ public class OhipClaimFileService {
                 "fee for OHIP export item " + item.getId()));
     }
 
+    private static final String LEFT_OUT_WCB_OUT_OF_PROVINCE =
+            " is a WCB claim for a patient whose health card is not from Ontario; WCB claims need an Ontario health number. It was left out of this file. Bill WSIB directly or correct the claim.";
+
+    private static final String LEFT_OUT_PROVINCE_NOT_TWO_LETTERS =
+            " has a health card type that is not a two-letter province code, so it cannot be sent as a reciprocal (RMB) claim. It was left out of this file. Correct the patient's health card type or the claim's pay program.";
+
+    /**
+     * Refreshes the claim's patient fields from the chart, then decides whether the claim can be
+     * sent. A WCB claim for an out-of-province card would otherwise go out as RMB, and an RMB
+     * claim whose health-card type is not two letters would write a Header 2 of the wrong length,
+     * which is fatal for the whole provider file. Such a claim is left out instead.
+     *
+     * @return null when the claim can be written, otherwise the reason it is left out
+     */
+    private String refreshPatientAndCheckSendable(LoggedInInfo loggedInInfo) {
+        // Decided from the claim as stored, before updateDemoData replaces its patient fields.
+        currentClaimWithoutPatient = isBilledWithoutPatient(currentClaimHeader);
+        updateDemoData(loggedInInfo, currentClaimHeader);
+        String province = currentClaimHeader.getProvince();
+        if ("WCB".equals(currentClaimHeader.payProgram()) && isOtherProvince(province)) {
+            return LEFT_OUT_WCB_OUT_OF_PROVINCE;
+        }
+        if (isRMB() && (province == null || !province.matches("[A-Za-z]{2}"))) {
+            return LEFT_OUT_PROVINCE_NOT_TWO_LETTERS;
+        }
+        return null;
+    }
+
+    /** True for a real non-Ontario health-card type; null and blank are treated as Ontario. */
+    private static boolean isOtherProvince(String province) {
+        return province != null && !province.isBlank() && !"ON".equals(province);
+    }
+
     private String buildHeader1(LoggedInInfo loggedInInfo) {
         String ret = "";
         String header1 = null;
         String header2 = "";
-        updateDemoData(loggedInInfo, currentClaimHeader);
         String str1Hin = isRMB() ? space(10) : leftJustify(" ", 10, currentClaimHeader.getHin());
         String ver = isRMB() ? space(2) : leftJustify(" ", 2, upperAscii(currentClaimHeader.getVer()));
         String dob = leftJustify(" ", 8, compactDob(currentClaimHeader.getDob()));
@@ -577,7 +622,7 @@ public class OhipClaimFileService {
     }
 
     private String buildItem() {
-        String ret = currentItem.transactionId() + currentItem.recordId() + upperAscii(currentItem.serviceCode()) + space(2) + rightJustify("0", 6, currentItem.getFee().replaceAll("\\.", "")) + rightJustify("0", 2, currentItem.serviceNumber()) + currentItem.serviceDate().replaceAll("-", "") + leftJustify(" ", 4, upperAscii(currentItem.getDx())) + space(11) + space(5) + space(2) + space(6) + space(25);
+        String ret = currentItem.transactionId() + currentItem.recordId() + upperAscii(currentItem.serviceCode()) + space(2) + rightJustify("0", 6, currentItem.getFee().replaceAll("\\.", "")) + rightJustify("0", 2, currentItem.serviceNumber() == null ? null : currentItem.serviceNumber().trim()) + currentItem.serviceDate().replaceAll("-", "") + leftJustify(" ", 4, upperAscii(currentItem.getDx())) + space(11) + space(5) + space(2) + space(6) + space(25);
         if (ret.length() != 79) errorFatalMsg += "Item length wrong! - " + currentClaimHeader.getId() + "<br>";
         requireAscii(ret, "Item");
         return "\n" + ret + "\r";
@@ -610,6 +655,20 @@ public class OhipClaimFileService {
         if (currentClaimHeader.getVer() != null && (currentClaimHeader.getVer().length() > 2 || "##".equals(currentClaimHeader.getVer())))
             errorPartMsg += "Header1: Ver. code wrong!<br>";
 
+        // A bonus or incentive claim belongs to no one patient, so updateDemoData writes its
+        // name, health number, version code, date of birth and sex blank on purpose. Checking
+        // those blanks reported every such claim as having no date of birth, which is fatal and
+        // failed the provider's whole file (#6994).
+        if (!currentClaimWithoutPatient) {
+            checkHeader1PatientFields();
+        }
+
+        if (errorPartMsg.length() > 0)
+            errorMsg += currentClaimHeader.getId() + " - " + errorPartMsg;
+    }
+
+    /** The health number and date of birth of a claim that is billed for a patient. */
+    private void checkHeader1PatientFields() {
         //If HIN is not out of province and is not 10 digits, mark as invalid
         if (currentClaimHeader.getHin() == null || !(isRMB() || currentClaimHeader.getHin().matches("[0-9]{10}"))) {
             errorPartMsg += "Header1: HIN is invalid!<br>";
@@ -619,9 +678,6 @@ public class OhipClaimFileService {
         if (!compactDob(currentClaimHeader.getDob()).matches("[0-9]{8}")) {
             errorFatalMsg += "Header1: Date of birth missing or invalid! - " + currentClaimHeader.getId() + "<br>";
         }
-
-        if (errorPartMsg.length() > 0)
-            errorMsg += currentClaimHeader.getId() + " - " + errorPartMsg;
     }
 
 
@@ -685,9 +741,74 @@ public class OhipClaimFileService {
         }
     }
 
-    private void checkNoDetailRecord(int invCount) {
-        if (invCount == 0) errorPartMsg = "The billing no:" + currentClaimHeader.getId() + " should be marked as 'Delete'.<br>";
+    /**
+     * Records that a claim was left out of the file because it has no item record to send: all
+     * its items are deleted or settled, or it never had any.
+     *
+     * <p>The Ministry rejects the whole batch, every claim in the file, when a claim header is
+     * followed by neither an item record nor a health-number record ("CLM HDR1 NOT AFTER REC
+     * TYPE B, OR T"). Such a claim is therefore not written, not counted in the trailer and not
+     * marked billed; it stays as it is, and is reported on every run until it is corrected or
+     * deleted.</p>
+     */
+    private void reportClaimLeftOutWithoutItems(Integer claimId) {
+        reportClaimLeftOut(claimId, LEFT_OUT_NO_ITEMS);
+    }
+
+    private static final String LEFT_OUT_NO_ITEMS =
+            " has no service item to send and was left out of this file. Correct it or mark it as 'Delete'.";
+
+    private static final String LEFT_OUT_FILED_IN_LATER_BATCH =
+            " was sent again in a later claim file and was left out of this regenerated file.";
+
+    /** Names one claim left out of the file, with the reason, on the generation report. */
+    private void reportClaimLeftOut(Integer claimId, String reason) {
+        errorPartMsg = "The billing no:" + claimId + reason + "<br>";
         errorMsg += errorPartMsg;
+    }
+
+    /**
+     * True when regenerating an older file and the claim now belongs to a different batch: it was
+     * corrected and filed again in a later claim file. Claims with no batch link ({@code header_id}
+     * 0 or null) are legacy rows and are not treated as filed elsewhere. Only applies while
+     * regenerating, where the batch header carries the original batch id and the claim numbers
+     * were read from the old file.
+     */
+    private boolean filedInAnotherBatch(BillingONCHeader1 h) {
+        if (propBillingNo == null || currentBatchHeader == null) return false;
+        String batchId = currentBatchHeader.getId();
+        if (batchId == null || batchId.isBlank()) return false;
+        Integer claimBatch = h.getHeaderId();
+        if (claimBatch == null || claimBatch == 0) return false;
+        return !String.valueOf(claimBatch).equals(batchId);
+    }
+
+    /** Other members' batch headers can belong to the original disk too. */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public List<ClaimDiskLink> findGroupClaimLinksOutsideDisk(int originalDiskId) {
+        if (propBillingNo == null || propBillingNo.isEmpty()) return List.of();
+        List<Integer> originalClaimIds = propBillingNo.stringPropertyNames().stream()
+                .map(Integer::valueOf)
+                .sorted()
+                .toList();
+        return cheaderDao.findClaimLinksOutsideDisk(originalClaimIds, originalDiskId);
+    }
+
+    void setGroupClaimsRefiledOutsideDisk(Set<Integer> claimIds) {
+        groupClaimsRefiledOutsideDisk = claimIds;
+    }
+
+    Set<Integer> getGroupClaimsOmittedByValidation() {
+        return Set.copyOf(groupClaimsOmittedByValidation);
+    }
+
+    boolean originalFileHasOnlyOmittedClaims(Set<Integer> omittedClaims) {
+        return propBillingNo != null && !propBillingNo.isEmpty()
+                && propBillingNo.stringPropertyNames().stream().map(Integer::valueOf).allMatch(omittedClaims::contains);
+    }
+
+    private void recordGroupValidationOmission(Integer claimId) {
+        if (groupClaimsRefiledOutsideDisk != null) groupClaimsOmittedByValidation.add(claimId);
     }
 
     private String printErrorPartMsg() {
@@ -730,6 +851,7 @@ public class OhipClaimFileService {
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public void createBillingFileStr(LoggedInInfo loggedInInfo, String bid, String[] status, boolean simulation, String mohOffice, boolean summaryView, boolean useProviderMOH) {
         this.summaryView = summaryView;
+        groupClaimsOmittedByValidation.clear();
         resetGeneratedDiskFinalization();
         try {
             if (!"0".equals(bid)) { // for simulation only
@@ -769,9 +891,42 @@ public class OhipClaimFileService {
 
             for (BillingONCHeader1 h : claimHeaders) {
                 String bNo = "" + h.getId();
-
-                patientCount++;
+                if (filedInAnotherBatch(h)) {
+                    String reason = groupClaimsRefiledOutsideDisk == null || groupClaimsRefiledOutsideDisk.contains(h.getId())
+                            ? LEFT_OUT_FILED_IN_LATER_BATCH
+                            : " is linked to a different batch and was left out of this provider's regenerated batch.";
+                    reportClaimLeftOut(h.getId(), reason);
+                    if (!simulation) {
+                        htmlContentBuilder.append(printErrorPartMsg());
+                    } else {
+                        errorPartMsg = "";
+                    }
+                    continue;
+                }
+                List<BillingONItem> claimItems = itemsByHeaderId.getOrDefault(h.getId(), List.of());
+                if (claimItems.isEmpty()) {
+                    recordGroupValidationOmission(h.getId());
+                    reportClaimLeftOutWithoutItems(h.getId());
+                    if (!simulation) {
+                        htmlContentBuilder.append(printErrorPartMsg());
+                    } else {
+                        errorPartMsg = "";
+                    }
+                    continue;
+                }
                 currentClaimHeader = buildClaimHeaderDto(h, bNo, false);
+                String notSendable = refreshPatientAndCheckSendable(loggedInInfo);
+                if (notSendable != null) {
+                    recordGroupValidationOmission(h.getId());
+                    reportClaimLeftOut(h.getId(), notSendable);
+                    if (!simulation) {
+                        htmlContentBuilder.append(printErrorPartMsg());
+                    } else {
+                        errorPartMsg = "";
+                    }
+                    continue;
+                }
+                patientCount++;
                 ohipNo = currentClaimHeader.providerOhipNo();
 
                 valueBuilder.append(buildHeader1(loggedInInfo));
@@ -785,7 +940,7 @@ public class OhipClaimFileService {
                 invCount = 0;
 
                 boolean hasSliCode = currentClaimHeader.getLocation().trim().length() == 3;
-                for (BillingONItem boi : itemsByHeaderId.getOrDefault(h.getId(), List.of())) {
+                for (BillingONItem boi : claimItems) {
                     currentItem = buildClaimItemDto(boi);
                     recordCount++;
                     diagcode = currentItem.getDx();
@@ -816,7 +971,6 @@ public class OhipClaimFileService {
                     invCount++;
                     proItem++;
                 }
-                checkNoDetailRecord(invCount);
                 if (!simulation) {
                     htmlContentBuilder.append(printErrorPartMsg());
                 } else {
@@ -929,14 +1083,31 @@ public class OhipClaimFileService {
 
             for (BillingONCHeader1 b : claimHeaders) {
                 String bNo = "" + b.getId();
+                List<BillingONItem> claimItems = itemsByHeaderId.getOrDefault(b.getId(), List.of());
+                if (claimItems.isEmpty()) {
+                    reportClaimLeftOutWithoutItems(b.getId());
+                    htmlContentBuilder.append(printSiteErrorPartMsg());
+                    continue;
+                }
 
-                patientCount++;
                 currentClaimHeader = buildClaimHeaderDto(b, bNo, true);
-                if (currentClaimHeader.getClinic() == null || currentClaimHeader.getClinic().equalsIgnoreCase("null")) {
+                String notSendable = refreshPatientAndCheckSendable(loggedInInfo);
+                if (notSendable != null) {
+                    reportClaimLeftOut(b.getId(), notSendable);
+                    htmlContentBuilder.append(printSiteErrorPartMsg());
+                    continue;
+                }
+                patientCount++;
+                String clinic = currentClaimHeader.getClinic();
+                if (clinic == null || clinic.isBlank() || clinic.equalsIgnoreCase("null")) {
                     currentClaimHeader = currentClaimHeader.withClinic("");
                     clinicBgColor = "FFFFFF";
                 } else {
-                    clinicBgColor = siteDao.getByLocation(currentClaimHeader.getClinic()).getBgColor();
+                    // The claim stores the site's name, and a site can be renamed afterwards. A
+                    // name no site has now only loses the row its colour: it must not abort the
+                    // whole file.
+                    Site site = siteDao.getByLocation(clinic);
+                    clinicBgColor = site == null ? null : site.getBgColor();
                     clinicBgColor = (clinicBgColor == null || clinicBgColor.equalsIgnoreCase("null") ? "FFFFFF" : clinicBgColor);
                 }
 
@@ -945,7 +1116,7 @@ public class OhipClaimFileService {
                 // build billing detail
                 invCount = 0;
 
-                for (BillingONItem i : itemsByHeaderId.getOrDefault(b.getId(), List.of())) {
+                for (BillingONItem i : claimItems) {
                     currentItem = buildClaimItemDto(i);
                     recordCount++;
                     diagcode = currentItem.getDx();
@@ -961,7 +1132,6 @@ public class OhipClaimFileService {
                     htmlContentBuilder.append(printSiteErrorPartMsg());
                     invCount++;
                 }
-                checkNoDetailRecord(invCount);
                 htmlContentBuilder.append(printSiteErrorPartMsg());
                 if (eFlag.compareTo("1") == 0) {
                     stageHeaderBilledBatchId(currentClaimHeader.getId(), currentBatchHeader.getId());
@@ -1100,6 +1270,11 @@ public class OhipClaimFileService {
     public void updateHeader1BilledBatchId(String newInvNo, String batchId) {
         BillingONCHeader1 header = cheaderDao.find(Integer.parseInt(newInvNo));
         if (header == null) throw new BillingFileWriteException("Cannot finalize OHIP output: claim header no longer exists");
+        Integer filedBatch = header.getHeaderId();
+        if (BillingONCHeader1.BILLED.equals(header.getStatus())
+                && filedBatch != null && filedBatch != 0 && filedBatch != Integer.parseInt(batchId)) {
+            throw new BillingFileWriteException("Cannot finalize OHIP output: claim was filed in another batch");
+        }
         header.setStatusStrict(BillingStatus.BILLED);
         header.setHeaderId(Integer.parseInt(batchId));
         cheaderDao.merge(header);
@@ -1127,13 +1302,47 @@ public class OhipClaimFileService {
         }
     }
 
+    /**
+     * Whether a claim goes to the ministry without patient identity: a bonus or incentive claim,
+     * which belongs to no one patient (#6994).
+     *
+     * <p>A new bonus claim has status I. Filing it marks it B like every other claim, and the
+     * claim header has nowhere else to record that it was a bonus. Regenerating that file must
+     * still write the claim as it was filed, not with the name, health number and date of birth
+     * of the patient whose chart it was entered from. A billed claim counts as a bonus claim only
+     * when both sources agree: the save stored no patient name, health number or date of birth
+     * for it, as it does for every bonus claim, and its record in the file being regenerated
+     * carries no health number, version code or date of birth. A patient claim stored without
+     * identity still filed the chart's identity, and an old file's patient record without identity
+     * (written before fatal errors stopped generation) still names a patient in storage, so
+     * neither is taken for a bonus claim: both are refreshed from the chart and checked.
+     *
+     * <p>A patient claim changed to status I in Billing Correction keeps the patient's name in
+     * storage, so once filed it is regenerated with the patient's fields. Telling it apart would
+     * need a stored marker on the claim header.
+     */
+    private boolean isBilledWithoutPatient(BillingClaimHeaderDto claim) {
+        if (BillingONCHeader1.INDEPENDENT.equals(claim.getStatus())) {
+            return true;
+        }
+        return BillingONCHeader1.BILLED.equals(claim.getStatus())
+                && isBlank(claim.demographicName())
+                && isBlank(claim.getHin())
+                && isBlank(claim.getDob())
+                && filedWithoutPatient.contains(claim.getId());
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
     private void updateDemoData(LoggedInInfo loggedInInfo, BillingClaimHeaderDto chObj) {
         // last_name,first_name,dob,hin,ver,hc_type,sex
         List<String> demoFields = lookupService
                 .getPatientCurBillingDemo(loggedInInfo, chObj.demographicNo());
 
         //Bonus Billing (Incentives)? Block out patient data : update with patient data
-        if (BillingONCHeader1.INDEPENDENT.equals(chObj.getStatus())) {
+        if (currentClaimWithoutPatient) {
             currentClaimHeader = currentClaimHeader.withDemographicName("");
             currentClaimHeader = currentClaimHeader.withDob("");
             currentClaimHeader = currentClaimHeader.withHin("");
@@ -1153,7 +1362,7 @@ public class OhipClaimFileService {
         // card; only a real other-province code makes the claim RMB. Treating null
         // as RMB blanked the HIN and wrote "null" into the HER province field.
         String province = currentClaimHeader.getProvince();
-        if (province != null && !province.isBlank() && !"ON".equals(province)) currentClaimHeader = currentClaimHeader.withPayProgram("RMB");
+        if ("HCP".equals(currentClaimHeader.payProgram()) && isOtherProvince(province)) currentClaimHeader = currentClaimHeader.withPayProgram("RMB");
     }
 
     /**
@@ -1253,7 +1462,8 @@ public class OhipClaimFileService {
 
     /**
      * Reads billing numbers from the current OHIP file into the regeneration
-     * de-duplication set used by later claim-file generation.
+     * de-duplication set used by later claim-file generation, and notes which
+     * of those claims the file wrote without patient identity.
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
@@ -1270,6 +1480,7 @@ public class OhipClaimFileService {
                     htmlFilename, safeHtmlFile.toPath());
         }
         propBillingNo = new Properties();
+        filedWithoutPatient.clear();
         // Path-validate the filename before opening — companion writeFile/
         // writeHtml already do this; defense-in-depth so a future caller
         // that sets ohipFilename from user input can't traverse out of
@@ -1291,8 +1502,13 @@ public class OhipClaimFileService {
                 if (lineValue.startsWith("HEH")) {
                     // consider different cases
                     String bNo = "-1";
+                    boolean withoutPatient = false;
                     if (lineValue.length() == 79 && lineValue.substring(31, 34).matches("HCP|WCB|RMB")) {
                         bNo = lineValue.substring(23, 31);
+                        // Health number (10), version code (2) and date of birth (8). Only a
+                        // record of the standard layout is read; any other keeps the claim a
+                        // patient claim, as regeneration always treated it.
+                        withoutPatient = lineValue.substring(3, 23).isBlank();
                     } else {
                         int nt = 0;
                         if (lineValue.indexOf("HCPP") > 0) nt = lineValue.indexOf("HCPP");
@@ -1304,6 +1520,7 @@ public class OhipClaimFileService {
                     bNo = "" + Integer.parseInt(bNo);
 
                     propBillingNo.setProperty(bNo, "");
+                    if (withoutPatient) filedWithoutPatient.add(bNo);
                 }
             } while (true);
 

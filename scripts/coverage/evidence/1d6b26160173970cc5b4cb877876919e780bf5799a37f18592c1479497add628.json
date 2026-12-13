@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "75363476ce4bd0a5e721a3433e4e2d9f881a8044",
+  "comparisonSha256": "a46ef6820cf1e0df8a5601b3eb5ea2403cf1c414eecbe7fe8c96450bcd937549",
+  "baselineCommit": "c522db89f7a7f302e0866ca52243ce7f35d11acb",
+  "baselineSourceTree": "75363476ce4bd0a5e721a3433e4e2d9f881a8044",
+  "baselineReportSha256": "357a005375c5bfa160a80afdae1410115fa677163f3457ded5e23d43d99b7f1e",
+  "baselineLane": "Local JaCoCo run at c522db89f7 (OpenJDK 25): mvn test jacoco:report -Dtest='LegacyPageRedirectFilter*Test,ContainerRequestPath*Test' -Dtest.forkCount=1. Re-measures LegacyPageRedirectFilter.java after the comment-and-annotation-only SpotBugs suppression (c522db89f7); no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 30,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.ContainerRequestPathUnitTest",
+    "io.github.carlos_emr.carlos.app.LegacyPageRedirectFilterUnitTest"
+  ],
+  "baselineTestReportsSha256": "0da15f179962c41b735f6977c1f9e208151075a8af13927e28c7d3a2e178d8b0",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/LegacyPageRedirectFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2b670c0def10c6b45838ac3186a798227dcc4664"
+    }
+  }
+}

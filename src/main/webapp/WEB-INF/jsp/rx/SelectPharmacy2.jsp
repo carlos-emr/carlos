@@ -297,7 +297,7 @@
                                 if (filter.numeric) {
                                     const value = filter.value.trim();
                                     if (value === '') return true;
-                                    const digits = value.replace(/\D/g, '');
+                                    const digits = value.replace(/\D/g, '').replace(/^1(?=\d{10}$|310\d{4}$)/, '');
                                     // Invalid nonempty input must not become an empty match-all.
                                     return digits !== '' && text.replace(/\D/g, '').includes(digits);
                                 }
@@ -553,7 +553,7 @@
                         <h2><fmt:message key="SelectPharmacy.title"/>
                             <span style="font-size: small;">
 						<fmt:message key="SearchDrug.nameText"/>
-                        <%=surname%>, <%=firstName%>
+                        <carlos:encode value='<%= surname %>'/>, <carlos:encode value='<%= firstName %>'/>
                     </span>
                             <input type=button class="btn btn-secondary float-end" onclick="returnToRx();"
                                    value="Return to RX"/>

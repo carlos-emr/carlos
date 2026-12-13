@@ -44,7 +44,7 @@ public class FrmGrowthChartRecord extends FrmRecord {
 
         if (existingID <= 0) {
 
-            String sql = "SELECT demographic_no, last_name, first_name, sex, address, city, province, postal, phone, phone2, year_of_birth, month_of_birth, date_of_birth, hin FROM demographic WHERE demographic_no = ?";
+            String sql = "SELECT demographic_no, last_name, first_name, sex, address, city, province, postal, year_of_birth, month_of_birth, date_of_birth, hin FROM demographic WHERE demographic_no = ?";
             try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo)) {
                 if (rs.next()) {
                     java.util.Date date = UtilDateUtilities.calcDate(Misc.getString(rs, "year_of_birth"), Misc.getString(rs, "month_of_birth"), Misc.getString(rs, "date_of_birth"));
@@ -60,7 +60,6 @@ public class FrmGrowthChartRecord extends FrmRecord {
                     //props.setProperty("c_province", oscar.Misc.getString(rs,"province"));
                     //props.setProperty("c_postal", oscar.Misc.getString(rs,"postal"));
                     //props.setProperty("c_phn", oscar.Misc.getString(rs,"hin"));
-                    //props.setProperty("c_phone", oscar.Misc.getString(rs,"phone") +"  "+ oscar.Misc.getString(rs,"phone2"));
                 }
             }
         } else {

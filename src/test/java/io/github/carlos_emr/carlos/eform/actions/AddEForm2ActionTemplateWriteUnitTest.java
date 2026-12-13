@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -303,6 +304,61 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo("none");
         verifyTemplateWritten(true);
         verify(mockEformDataManager, times(1)).saveEformData(any(), any());
+    }
+
+    /**
+     * A template whose stored file name is refused is answered before anything is stored, and the
+     * answer must carry a failure status as well as the error page. The OSCAR 19 Rourke 2014 Sign &amp;
+     * Save posts in the background and treats any 2xx answer as a completed save: it then opens the
+     * next form, and when that form is not installed its notice tells the clinician the save is safe.
+     */
+    @Test
+    @DisplayName("should answer with a failure status and write nothing when the template file name is refused")
+    void shouldAnswerWithFailureStatus_whenTemplateFileNameIsRefused() throws Exception {
+        HashMap<String, Object> template = new HashMap<>();
+        template.put("formName", "Refused template");
+        template.put("formHtml", "<html><body><input name='field' value=''></body></html>");
+        template.put("formSubject", "");
+        template.put("formDate", "");
+        template.put("formFileName", ".hidden.html");
+        template.put("formCreator", "doc1");
+        eFormUtilMock.when(() -> EFormUtil.loadEForm(anyString())).thenReturn(template);
+
+        assertThat(new AddEForm2Action().execute()).isEqualTo("error");
+
+        assertThat(mockResponse.getStatus()).isEqualTo(500);
+        assertThat(mockRequest.getAttribute("error")).isEqualTo("true");
+        assertThat((String) mockRequest.getAttribute("errorMessage")).isNotBlank();
+        verify(mockEformDataManager, never()).saveEformData(any(), any());
+        verifyTemplateWritten(false);
+    }
+
+    @Test
+    @DisplayName("should refuse the save before anything is stored when the session has no logged-in user")
+    void shouldRefuseSave_whenSessionHasNoLoggedInUser() {
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(null);
+
+        assertThatThrownBy(() -> new AddEForm2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_eform)");
+
+        verify(mockEformDataManager, never()).saveEformData(any(), any());
+        verifyTemplateWritten(false);
+    }
+
+    @Test
+    @DisplayName("should refuse the save before anything is stored when the user lacks eForm write access")
+    void shouldRefuseSave_whenUserLacksEFormWriteAccess() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> new AddEForm2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_eform)");
+
+        verify(mockEformDataManager, never()).saveEformData(any(), any());
+        verifyTemplateWritten(false);
     }
 
     private void verifyTemplateWritten(boolean expected) {

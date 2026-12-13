@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "839f93a28826104c751cd0613491b1ff1d3352ec",
+  "comparisonSha256": "89ecb923f0aca8277db5c0ba69db96df9ef006bfc5e8a1a84ab0148addce734c",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "b1deaec550e4d411783ef465d0a9e80cd2233883",
+  "baselineSourceTree": "839f93a28826104c751cd0613491b1ff1d3352ec",
+  "baselineReportSha256": "d19e88953138e84afccc2ed39101dea7c1cec9a211d07e2d45184e18d34cd8f0",
+  "baselineLane": "Focused run, not a complete release lane: the three Java sources that commit b1deaec550e changed, CaseManagementPrint, CaseManagementEntry2Action and RecordUxService. Both selected chart prints (the encounter page's print and the REST record print) now refuse with 403, before the CDS legacy-projection check and before any PDF is built, a section the reader may not read: medications need _rx, labs _lab, preventions _prevention and allergies _allergy, the reads their chart panels need. One rule, CaseManagementPrint.unreadablePrintedSection, serves both prints. Measured on commit b1deaec550e, run locally and not in CI. Production and test classes were compiled from b1deaec550e after mvn clean (mvn test-compile, release 25). Then: mvn -B -ntp jacoco:prepare-agent surefire:test with -Dtest naming 42 test classes: the eleven CaseManagementPrint*Test classes, ChartPrintReadAccessUnitTest, DefaultNoteServiceIntegrationTest, MsgEncounterPdfComposerChartPrintUnitTest, MsgEncounterPdfComposerUnitTest, RecordUxServiceUnitTest, RecordUxServiceEndpointTest, RestAuthorizationMappingEndpointTest, RestPrivilegeGuardContractUnitTest and 23 classes that drive CaseManagementEntry2Action's save, autosave, issue, history and request-isolation paths (H2; OpenJDK 25 and Maven 3.9.11 on Ubuntu 24.04): 1317 cases in the Surefire reports, no failures, errors or skips. jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). Against the fixed comparison base the run executed every changed executable line of CaseManagementPrint (80) and CaseManagementEntry2Action (342), including each of the four refusals in both prints, and 43 of RecordUxService's 50; the 7 it did not execute are getSummary's left-hand summary checks, which no test in this run calls and this commit did not change. Only these sources are recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 1317,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "189160f7535f6ba356d60a2fd82cf20d392d93f54e20e42d87f5185312f2dc1f",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "b1deaec550e4d411783ef465d0a9e80cd2233883",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementPrint.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "23b0d0ee1f3c9225e087c7012744bf0c0776205d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.83527454242929,
+      "branches": 89.34426229508196,
+      "sourceBlob": "84670593ae0a72cca2db5d8cea811102623e7be8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RecordUxService.java": {
+      "lines": 86.0,
+      "instructions": 68.5,
+      "branches": 36.111111111111114,
+      "sourceBlob": "addcb50f6fd77cc64e1c67cc58b1f3527963f16b"
+    }
+  }
+}

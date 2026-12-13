@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPDFServlet.java",
   "kind": "floor",
   "floor": {
-    "lines": 76.92,
-    "sourceBlob": "905d02e5d9ff16c2b3cfe3e555185a0f641a017e",
-    "instructions": 70.0,
-    "branches": 100.0
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "580d99233e3a6ca11abcc55b43a30f98db2ee118"
   },
-  "evidenceSha256": "7d6792fc7d1fdf59a39ac33b11f8fc57c897675d85560d68004aa13e74f04e3f"
+  "evidenceSha256": "eab94fb6302e509489810f7b85f7cd7abeead536a6c908ee730b6ef37dabdf33"
 }

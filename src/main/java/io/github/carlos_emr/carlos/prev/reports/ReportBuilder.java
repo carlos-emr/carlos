@@ -29,9 +29,6 @@ package io.github.carlos_emr.carlos.prev.reports;
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 
-import java.text.DateFormat;
-import java.text.Format;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
@@ -42,6 +39,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
@@ -53,6 +51,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.AgeMonthsParser;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -65,6 +64,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasureme
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReportUtil;
 import io.github.carlos_emr.carlos.prevention.reports.ReportItem;
+import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportDisplay;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 public class ReportBuilder {
@@ -81,24 +81,21 @@ public class ReportBuilder {
         AgeMonthsParser.requireAgeBound(searchConfig.getAge1());
         AgeMonthsParser.requireAgeBound(searchConfig.getAge2());
         if (searchConfig.getAgeAsOf() == null) {
-            searchConfig.setAgeAsOf(new Date());
+            searchConfig.setAgeAsOf(searchConfig.getRosterAsOf() == null ? new Date() : searchConfig.getRosterAsOf());
         }
 
         searchConfig.setProviderNo(providerNo);
         searchConfig.setProviderName(providerDao.getProviderName(providerNo));
         List<Integer> demographicList = getDemographicDenominator(loggedInInfo, searchConfig, providerNo);
 
-        demographicList = PreventionReportAccess.readableCandidates(loggedInInfo,
-                SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), demographicList);
-
         Report report = new Report();
         report.setSearchConfig(searchConfig);
         List<ReportItem> items = new ArrayList<ReportItem>();
         //Circle through the denominator to see if they match the criteria
         for (Integer demographicNo : demographicList) {
-            ReportItem item = processForNumerator(loggedInInfo, searchConfig, providerNo, demographicNo, report);
-
-            populateDemographicInfo(loggedInInfo, item, searchConfig.getAgeAsOf());
+            Demographic demographic = demographicManager.getDemographic(loggedInInfo, demographicNo);
+            ReportItem item = processForNumerator(loggedInInfo, searchConfig, demographicNo, demographic, report);
+            populateDemographicInfo(loggedInInfo, item, demographic, searchConfig.getAgeAsOf());
             items.add(item);
         }
 
@@ -107,9 +104,12 @@ public class ReportBuilder {
         return report;
     }
 
-    private void populateDemographicInfo(LoggedInInfo loggedInInfo, ReportItem item, Date asofDate) {
-        Demographic demographic = demographicManager.getDemographic(loggedInInfo, item.getDemographicNo());
-        item.setDob(demographic.getBirthDay().getTime());
+    private void populateDemographicInfo(LoggedInInfo loggedInInfo, ReportItem item, Demographic demographic, Date asofDate) {
+        Calendar birthDay = demographic.getBirthDay();
+        if (birthDay != null) {
+            item.setDob(birthDay.getTime());
+            item.setAge(demographic.getAgeAsOf(asofDate));
+        }
         item.setSex(demographic.getSex());
         item.setLastname(demographic.getLastName());
         item.setFirstname(demographic.getFirstName());
@@ -117,7 +117,6 @@ public class ReportBuilder {
         item.setPhone(demographic.getPhone());
         item.setAddress(demographic.getAddress());
         item.setEmail(demographic.getEmail());
-        item.setAge(demographic.getAgeAsOf(asofDate));
         try {
             Provider provider = providerDao.getProvider(demographic.getRosterEnrolledTo());
             if (provider != null) {
@@ -156,18 +155,24 @@ public class ReportBuilder {
     }
 
     private List<Prevention> removeFutureItems(List<Prevention> list, Date asOfDate) {
-        List<Prevention> noFutureItems = new ArrayList<Prevention>();
-        DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
-        for (Prevention prevention : list) {
-            logger.info("prevention=" + prevention);
-            logger.info("preventionDate=" + prevention.getPreventionDate());
-            logger.info("asOfDate=" + asOfDate);
-            if (prevention.getPreventionDate() != null && prevention.getPreventionDate().before(asOfDate)) {
-                noFutureItems.add(prevention);
-            }
+        Date nextDay = DateUtils.addDays(DateUtils.truncate(asOfDate, Calendar.DAY_OF_MONTH), 1);
+        return list.stream().filter(event -> event.getPreventionDate() != null
+                && event.getPreventionDate().before(nextDay)).toList();
+    }
 
-        }
-        return noFutureItems;
+    private static Date ageDeadline(Demographic demographic, PreventionSearchConfigTo1 rule) {
+        Calendar deadline = demographic.getBirthDay();
+        if (deadline == null || rule.getByAge() < 0) return null;
+        int unit = switch (java.util.Objects.toString(rule.getByAgeTimeType(), "")) {
+            case "D" -> Calendar.DAY_OF_MONTH;
+            case "W" -> Calendar.WEEK_OF_YEAR;
+            case "M" -> Calendar.MONTH;
+            case "Y" -> Calendar.YEAR;
+            default -> -1;
+        };
+        if (unit < 0) return null;
+        deadline.add(unit, rule.getByAge());
+        return deadline.getTime();
     }
 
 
@@ -203,7 +208,8 @@ public class ReportBuilder {
     }
 
 
-    private ReportItem processForNumerator(LoggedInInfo loggedInInfo, PreventionSearchTo1 searchConfig, String providerNo, Integer demographicNo, Report report) {
+    private ReportItem processForNumerator(LoggedInInfo loggedInInfo, PreventionSearchTo1 searchConfig,
+                                          Integer demographicNo, Demographic demographic, Report report) {
         ReportItem item = new ReportItem();
         item.setDemographicNo(demographicNo);
         report.incrementTotalPatients();
@@ -229,99 +235,94 @@ public class ReportBuilder {
             }
         }
 
-        if (searchConfig.getTrackingCodes() != null && !searchConfig.getTrackingCodes().isEmpty()) {
-            //Need to search billing for the tracking Codes
-            //If found return as up to date, if not continue on.
-
-            Date startDate = searchConfig.getBillingTrackingCodeStart();
-            Date endDate = searchConfig.getBillingTrackingCodeEnd();
-            boolean trackingCodeFound = false;
-            for (String serviceCode : searchConfig.getTrackingCodes()) {
-                if (billingONCHeader1Dao.billedBetweenTheseDays(serviceCode, demographicNo, startDate, endDate)) {
-                    trackingCodeFound = true;
-                }
-            }
-            if (trackingCodeFound) {
-                report.incrementUp2Date();
-                setUptoDate(item);
-                return item;
-            }
-
-        }
-
-
-        if (searchConfig.getPreventions() == null || searchConfig.getPreventions().isEmpty()) {
-            //If the configuration does not have any prevention configuration, return no info.
-            //Most likely this has been run in error but catching this condition here.
-            setNoInfo(item);
-            logger.error("Preventions was empty returning no Info");
-            return item;
-        }
-
-
+        List<PreventionSearchConfigTo1> rules = searchConfig.getPreventions() == null
+                ? List.of() : searchConfig.getPreventions();
+        Date rosterAsOf = searchConfig.getRosterAsOf() == null ? searchConfig.getAgeAsOf() : searchConfig.getRosterAsOf();
         boolean noPreventionsFound = true;
         boolean requirementsMet = true;
         boolean hasRefusedPrevention = false;
+        boolean eligibilityReview = false;
 
         Date lastPreventionDate = null;
-        for (PreventionSearchConfigTo1 preventionSearchConfig : searchConfig.getPreventions()) {
+        for (PreventionSearchConfigTo1 preventionSearchConfig : rules) {
             List<Prevention> prev = getPreventionData(loggedInInfo, preventionSearchConfig, demographicNo);
+            Date asOf = preventionSearchConfig.getAsOfDate() == null
+                    ? searchConfig.getAgeAsOf() : preventionSearchConfig.getAsOfDate();
+            List<Prevention> noFutureItem = removeFutureItems(prev, asOf);
 
-            List<Prevention> noFutureItem = prev;
-
-            if (preventionSearchConfig.getDateCalcType() == PreventionSearchConfigTo1.ASOFDATE) {
-                noFutureItem = removeFutureItems(prev, preventionSearchConfig.getAsOfDate());
-            }
-            logger.info("number of items for patient " + demographicNo + " = " + noFutureItem.size() + "/" + prev.size());
-
-            if (noFutureItem.size() > 0) {
+            if (!noFutureItem.isEmpty()) {
                 noPreventionsFound = false;
-                if (preventionSearchConfig.getDateCalcType() == PreventionSearchConfigTo1.ASOFDATE) {  //PAP MAM FOBT FLU etc style
+                eligibilityReview |= noFutureItem.stream().anyMatch(Prevention::requiresEligibilityReview);
+                // The reader returns oldest first, including both names of a retired vaccine code.
+                hasRefusedPrevention |= noFutureItem.getLast().isRefused();
+                for (Prevention event : noFutureItem) {
+                    if (event.isComplete() && (lastPreventionDate == null || event.getPreventionDate().after(lastPreventionDate))) {
+                        lastPreventionDate = event.getPreventionDate();
+                    }
+                }
+            }
+            if (preventionSearchConfig.getHowManyPreventions() > 0) {
+                int dateCalc = preventionSearchConfig.getDateCalcType();
+                if (dateCalc == PreventionSearchConfigTo1.ASOFDATE) {
                     //PAP prevention within 42 Months prior to March 31st
                     //name: PAP  asOfDate:Mar 31st cutoffTimefromAsOfDate: 42
                     int requirementMet = 0;
                     Calendar cutOffTime = Calendar.getInstance();
-                    cutOffTime.setTime(preventionSearchConfig.getAsOfDate());
+                    cutOffTime.setTime(asOf);
                     cutOffTime.add(Calendar.MONTH, -preventionSearchConfig.getCutoffTimefromAsOfDate());
 
-                    boolean first = true;
                     for (Prevention lastPrevention : noFutureItem) {
-                        if (first && lastPrevention.isRefused()) {
-                            hasRefusedPrevention = true;
-                        }
-                        first = false;
-
                         if (lastPrevention.isComplete() && lastPrevention.getPreventionDate().after(cutOffTime.getTime())) {
                             requirementMet++;
                         }
-                        if (lastPrevention.isComplete()) {
-                            if (lastPreventionDate == null || lastPreventionDate.before(lastPrevention.getPreventionDate())) {
-                                lastPreventionDate = lastPrevention.getPreventionDate();
-                            }
-                        }
-
                     }
 
                     if (requirementMet < preventionSearchConfig.getHowManyPreventions()) {
                         requirementsMet = false;
                     }
-                } else if (preventionSearchConfig.getDateCalcType() == PreventionSearchConfigTo1.BYAGE) {
-
+                } else if (dateCalc == PreventionSearchConfigTo1.BYAGE) {
+                    Date deadline = ageDeadline(demographic, preventionSearchConfig);
+                    if (deadline == null) {
+                        eligibilityReview = true;
+                    } else {
+                        long doses = removeFutureItems(noFutureItem, deadline).stream().filter(Prevention::isComplete).count();
+                        requirementsMet &= doses >= preventionSearchConfig.getHowManyPreventions();
+                    }
+                } else {
+                    requirementsMet &= noFutureItem.stream().filter(Prevention::isComplete).count()
+                            >= preventionSearchConfig.getHowManyPreventions();
                 }
             }
         }
 
         if (lastPreventionDate != null) {
             item.setLastDate(lastPreventionDate);
-            item.setNumMonths(UtilDateUtilities.getNumMonths(lastPreventionDate, searchConfig.getRosterAsOf()) + " months");
+            item.setNumMonths(UtilDateUtilities.getNumMonths(lastPreventionDate, rosterAsOf) + " months");
 
         }
 
 
+        if (eligibilityReview) {
+            report.incrementEligibilityReviewPatients();
+            item.setState(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
+            item.setColor("yellow");
+            return item;
+        }
+        // A tracking code cannot decide billing or eligibility for a chart awaiting clinical review.
+        if (searchConfig.getTrackingCodes() != null && searchConfig.getTrackingCodes().stream().anyMatch(code ->
+                billingONCHeader1Dao.billedBetweenTheseDays(code, demographicNo,
+                        searchConfig.getBillingTrackingCodeStart(), searchConfig.getBillingTrackingCodeEnd()))) {
+            report.incrementUp2Date();
+            setUptoDate(item);
+            return item;
+        }
+        if (rules.isEmpty()) {
+            setNoInfo(item);
+            return item;
+        }
         if (noPreventionsFound) {
             //If not preventions were found return No Info
             setNoInfo(item);
-            logger.error("No preventions found for this patient returning no Info");
         } else if (requirementsMet) {
             setUptoDate(item);
             report.incrementUp2Date();
@@ -330,7 +331,7 @@ public class ReportBuilder {
         } else {
             setOverdue(item);
         }
-        letterProcessing(item, searchConfig.getMeasurementTrackingType(), searchConfig.getRosterAsOf());
+        letterProcessing(item, searchConfig.getMeasurementTrackingType(), rosterAsOf);
         return item;
 
 
@@ -607,274 +608,129 @@ public class ReportBuilder {
         return null;
     }
 
+    // Age at last birthday uses a sortable YYYYMMDD key. A partial date with a recorded zero
+    // month or day and a short year with optional leading whitespace or a plus sign keep their MariaDB
+    // interpretation. Malformed components and impossible dates cannot satisfy a completed-age or month-interval test.
+    private static final String DEMOGRAPHICS_WITH_BIRTH_DATE = """
+            (SELECT demographic_no, sex, birth_year, CASE WHEN birth_month BETWEEN 0 AND 12
+                AND birth_day BETWEEN 0 AND CASE
+                    WHEN birth_month = 2 THEN CASE WHEN birth_year <> 0 AND MOD(birth_year, 4) = 0
+                        AND (MOD(birth_year, 100) <> 0 OR MOD(birth_year, 400) = 0) THEN 29 ELSE 28 END
+                    WHEN birth_month IN (4, 6, 9, 11) THEN 30 ELSE 31 END
+                THEN birth_year * 10000 + birth_month * 100 + birth_day END AS birth_date_key
+             FROM (SELECT demographic_no, sex, birth_month, birth_day,
+                    CASE WHEN year_digits REGEXP '^[0-9]{1,4}$' THEN CAST(year_digits AS INTEGER) + CASE
+                        WHEN CHAR_LENGTH(year_digits) <> 2 OR (year_digits = '00' AND birth_month = 0 AND birth_day = 0) THEN 0
+                        WHEN year_digits < '70' THEN 2000 ELSE 1900 END END AS birth_year
+                   FROM (SELECT demographic_no, sex,
+                         REGEXP_REPLACE(year_of_birth, CONCAT('^[', CHAR(9), '-', CHAR(13), ' ]*[+]?[', CHAR(9), '-', CHAR(13), ' ]*'), '') AS year_digits,
+                         CAST(NULLIF(REGEXP_SUBSTR(month_of_birth, '^[0-9]{1,2}$'), '') AS INTEGER) AS birth_month,
+                         CAST(NULLIF(REGEXP_SUBSTR(date_of_birth, '^[0-9]{1,2}'), '') AS INTEGER) AS birth_day
+                         FROM demographic) raw_birth) normalized_birth) d
+            """;
+
+    // Calendar-year modes historically used MariaDB's numeric coercion of the year alone.
+    // Select that numeric prefix explicitly so malformed old values cannot abort the H2 query.
+    private static final String CALENDAR_BIRTH_YEAR = """
+            (CASE WHEN d.year_of_birth IS NOT NULL THEN COALESCE(CAST(NULLIF(REGEXP_SUBSTR(d.year_of_birth,
+                CONCAT('^[', CHAR(9), '-', CHAR(13), ' ]*[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?')),
+                '') AS DOUBLE), 0) END)
+            """;
+
+    private static Integer criterionNumber(String value) {
+        try {
+            return Integer.valueOf(value);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private static String dateKey(String dateExpression) {
+        return "(YEAR(" + dateExpression + ") * 10000 + MONTH(" + dateExpression + ") * 100 + DAY(" + dateExpression + "))";
+    }
+
+    private static String ageRangeBound(String bound, boolean lower, String asOf, String completedYears, Map<String, Object> params) {
+        String parameter = lower ? "minimumAge" : "maximumAge";
+        Integer years = criterionNumber(bound);
+        if (years == null) {
+            params.put(parameter, -AgeMonthsParser.parseMonths(bound));
+            String boundary = dateKey("TIMESTAMPADD(MONTH, :" + parameter + ", " + asOf + ")");
+            // The lower month boundary includes the birthday. The upper month boundary excludes it.
+            return "d.birth_date_key " + (lower ? "<= " : "> ") + boundary;
+        }
+        params.put(parameter, years);
+        return completedYears + (lower ? " >= :" : " <= :") + parameter;
+    }
+
     private List<Integer> getDemographicDenominator(LoggedInInfo loggedInInfo, PreventionSearchTo1 frm, String provider) {
-        List<Integer> list = new ArrayList<Integer>();
-
-        logger.debug("Building prevention report patient criteria");
-
-        // Initialize parameters map for parameterized query
         Map<String, Object> params = new HashMap<>();
-
-        StringBuilder stringBuffer = new StringBuilder("select demographic_no from demographic d "); // had, provider p / but i don't think i meed that
-
-        Integer ageStyle = null;
-        try {
-            ageStyle = Integer.parseInt(frm.getAgeStyle());
-        } catch (NumberFormatException e) {
+        String asOf = "CURRENT_DATE";
+        Integer yearStyle = criterionNumber(frm.getAgeCalc());
+        if (Integer.valueOf(1).equals(yearStyle)) {
+            asOf = "CAST(:asofDate AS DATE)";
         }
-        Integer yearStyle = null;
-        try {
-            yearStyle = Integer.parseInt(frm.getAgeCalc());
-        } catch (NumberFormatException e) {
-        }
-        String startYear = frm.getAge1();
-        String endYear = frm.getAge2();
-        String rosterStatus = frm.getRosterStat();
-
-        // Should this be passed in, or put in the  String providers = frm.getProviderNo();
-
-
-        Integer sex = null;
-        try {
-            sex = Integer.parseInt(frm.getSex());
-        } catch (NumberFormatException e) {
-        }
-
-        String asofDateSql = "CURRENT_DATE"; // SQL representation (either CURRENT_DATE or :asofDate parameter)
-        logger.error("what is date " + frm.getAgeAsOf());
-        if (yearStyle != null && yearStyle == 1) {
-            Format formatter = new SimpleDateFormat("yyyy-MM-dd");
-            String asofDateValue = formatter.format(frm.getAgeAsOf());
-            asofDateSql = ":asofDate";
-            params.put("asofDate", asofDateValue);
-        }
-
-        // is this needed ??? oscar.messenger.util.MsgStringQuote s = new oscar.messenger.util.MsgStringQuote();
-
-        boolean theWhereFlag = true;
-        boolean theFirstFlag = true;
-
-        boolean getprovider = false;
-/*
-		int yStyle = 0;
-		if(yearStyle != null && yearStyle == 1) {
-			yStyle = 1;
-		}
-*/
-        MiscUtils.getLogger().debug("date style" + ageStyle);
-        logger.info("where before age " + theWhereFlag);
-        if (ageStyle != null) {
-            switch (ageStyle) {
-                case 1:
-                    theWhereFlag = whereClause(stringBuffer, theWhereFlag);
-                    logger.info("where 1? " + theWhereFlag);
-                    if (yearStyle != null && yearStyle.equals("1")) {
-                        params.put("startYear1", startYear);
-                        stringBuffer.append(" ( ( YEAR(" + asofDateSql + ") -YEAR (DATE_FORMAT(CONCAT((d.year_of_birth), '-', (d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'))) - (RIGHT(" + asofDateSql + ",5)<RIGHT(DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'),5)) <  :startYear1 ) ");
-                    } else {
-                        params.put("startYear1b", startYear);
-                        stringBuffer.append(" ( YEAR(" + asofDateSql + ") - d.year_of_birth < :startYear1b  ) ");
-                    }
-                    theFirstFlag = false;
-                    break;
-                case 2:
-                    theWhereFlag = whereClause(stringBuffer, theWhereFlag);
-                    //if (ageStyle.equals("1")){
-                    params.put("startYear2", startYear);
-                    stringBuffer.append(" ( ( YEAR(" + asofDateSql + ") -YEAR (DATE_FORMAT(CONCAT((d.year_of_birth), '-', (d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'))) - (RIGHT(" + asofDateSql + ",5)<RIGHT(DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'),5)) >  :startYear2 ) ");
-                    //}else{
-                    //   stringBuffer.append(" ( YEAR("+asofDateSql+") - year_of_birth > "+startYear+"  ) ");
-                    //}
-                    theFirstFlag = false;
-                    break;
-                case 3:
-                    theWhereFlag = whereClause(stringBuffer, theWhereFlag);
-                    if (yearStyle != null && yearStyle.equals("1")) {
-                        params.put("startYear3", startYear);
-                        stringBuffer.append(" ( ( YEAR(" + asofDateSql + ") -YEAR (DATE_FORMAT(CONCAT((d.year_of_birth), '-', (d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'))) - (RIGHT(" + asofDateSql + ",5)<RIGHT(DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'),5)) =  :startYear3 ) ");
-                    } else {
-                        params.put("startYear3b", startYear);
-                        stringBuffer.append(" ( YEAR(" + asofDateSql + ") - d.year_of_birth = :startYear3b  ) ");
-                    }
-                    theFirstFlag = false;
-                    break;
-                case 4:
-                    theWhereFlag = whereClause(stringBuffer, theWhereFlag);
-                    MiscUtils.getLogger().debug("age style " + ageStyle);
-                    if (yearStyle != null && !yearStyle.equals("2")) {
-                        // stringBuffer.append(" ( ( YEAR("+asofDateSql+") -YEAR (DATE_FORMAT(CONCAT((year_of_birth), '-', (month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'))) - (RIGHT("+asofDateSql+",5)<RIGHT(DATE_FORMAT(CONCAT((year_of_birth),'-',(month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'),5)) >  "+startYear+" and ( YEAR("+asofDateSql+") -YEAR (DATE_FORMAT(CONCAT((year_of_birth), '-', (month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'))) - (RIGHT("+asofDateSql+",5)<RIGHT(DATE_FORMAT(CONCAT((year_of_birth),'-',(month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'),5)) <  "+endYear+"  ) ");
-
-                        //check to see if its a number
-                        if (verifyInt(startYear)) {
-                            params.put("startYear4", startYear);
-                            stringBuffer.append(" ( ( YEAR(" + asofDateSql + ") -YEAR (DATE_FORMAT(CONCAT((d.year_of_birth), '-', (d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'))) - (RIGHT(" + asofDateSql + ",5)<RIGHT(DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'),5)) >=  :startYear4 ) ");
-                        } else {
-                            // The interval quantity is a parsed integer.
-                            String interval = getInterval(startYear);
-                            stringBuffer.append(" ( date_sub(" + asofDateSql + ",interval " + interval + ") >= DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d')   ) ");
-                        }
-                        stringBuffer.append(" and ");
-                        if (verifyInt(endYear)) {
-                            params.put("endYear4", endYear);
-                            stringBuffer.append(" ( ( YEAR(" + asofDateSql + ") -YEAR (DATE_FORMAT(CONCAT((d.year_of_birth), '-', (d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'))) - (RIGHT(" + asofDateSql + ",5)<RIGHT(DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'),5)) <=  :endYear4  ) ");
-                        } else {
-                            // The interval quantity is a parsed integer.
-                            String interval = getInterval(endYear);
-                            stringBuffer.append(" ( date_sub(" + asofDateSql + ",interval " + interval + ") < DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d')   ) ");
-                        }
-                    } else {
-                        params.put("startYear4b", startYear);
-                        params.put("endYear4b", endYear);
-                        stringBuffer.append(" ( YEAR(" + asofDateSql + ") - d.year_of_birth > :startYear4b  and YEAR(" + asofDateSql + ") - d.year_of_birth < :endYear4b  ) ");
-                    }
-                    theFirstFlag = false;
-                    break;
-                default:
-                    break;
+        Integer selectedStyle = criterionNumber(frm.getAgeStyle());
+        int ageStyle = selectedStyle == null ? 0 : selectedStyle;
+        boolean completedAge = ageStyle == 2 || (ageStyle == 4 && yearStyle != null);
+        String source = completedAge ? DEMOGRAPHICS_WITH_BIRTH_DATE : "demographic d";
+        List<String> criteria = new ArrayList<>();
+        String calendarYears = "(YEAR(" + asOf + ") - " + CALENDAR_BIRTH_YEAR + ")";
+        String monthAndDay = "(MONTH(" + asOf + ") * 100 + DAY(" + asOf + "))";
+        String completedYears = "(CASE WHEN d.birth_date_key IS NOT NULL THEN YEAR(" + asOf + ") - d.birth_year"
+                + " - CASE WHEN " + monthAndDay + " < MOD(d.birth_date_key, 10000) THEN 1 ELSE 0 END END)";
+        switch (ageStyle) {
+            // The historical younger-than and exact-year filters compare birth years only.
+            case 1, 2, 3 -> {
+                String comparison = switch (ageStyle) {
+                    case 1 -> calendarYears + " < :age";
+                    case 2 -> completedYears + " > :age";
+                    default -> calendarYears + " = :age";
+                };
+                criteria.add(comparison);
+                params.put("age", frm.getAge1());
             }
-        }
-        logger.info("where after age " + theWhereFlag);
-		/*  This is done after
-		  if (rosterStatus != null) {
-			whereClause();
-			firstClause();
-			stringBuffer.append(" ( ");
-			for (int i = 0; i < rosterStatus.length; i++) {
-				theFirstFlag = 1;
-				if (i == (rosterStatus.length - 1)) {
-					stringBuffer.append(" d.roster_status = '" + rosterStatus[i] + "' )");
-				} else {
-					stringBuffer.append(" d.roster_status = '" + rosterStatus[i] + "' or  ");
-				}
-			}
-		}*/
-
-		
-/* This is done after now i thikn
-		if (providers != null) {
-			whereClause();
-			firstClause();
-			stringBuffer.append(" ( ");
-			for (int i = 0; i < providers.length; i++) {
-				theFirstFlag = 1;
-				if (i == (providers.length - 1)) {
-					stringBuffer.append(" d.provider_no = '" + providers[i] + "' )");
-				} else {
-					stringBuffer.append(" d.provider_no = '" + providers[i] + "' or  ");
-				}
-			}
-		}
-*/
-        logger.info("where " + theWhereFlag);
-        if (sex != null) {
-            switch (sex) {
-                case 1:
-                    theWhereFlag = whereClause(stringBuffer, theWhereFlag);
-                    theFirstFlag = firstClause(stringBuffer, theFirstFlag);
-                    stringBuffer.append(" ( d.sex =  'F' )");
-                    theFirstFlag = false;
-                    break;
-                case 2:
-                    theWhereFlag = whereClause(stringBuffer, theWhereFlag);
-                    theFirstFlag = firstClause(stringBuffer, theFirstFlag);
-                    stringBuffer.append(" ( d.sex = 'M' )");
-                    theFirstFlag = false;
-                    break;
-                default:
-                    break;
-            }
-        }
-
-        //removed roster_status condition in place more complex check below
-/* only check if rostered
-		if (getprovider) {
-			whereClause(stringBuffer, theWhereFlag);
-			firstClause();
-			stringBuffer.append(" ( d.provider_no = p.provider_no )");
-		}
-*/
-
-
-        logger.debug("SEARCH SQL STATEMENT \n" + stringBuffer.toString());
-        java.util.ArrayList<ArrayList<String>> searchedArray = new java.util.ArrayList<ArrayList<String>>();
-        try {
-            MiscUtils.getLogger().info(stringBuffer.toString());
-
-            FormsDao dao = SpringUtils.getBean(FormsDao.class);
-            List<Object[]> demographicList = dao.runParameterizedNativeQuery(stringBuffer.toString(), params);
-            logger.debug(" number of results from query " + demographicList.size());
-            for (Object[] o : demographicList) {
-                if (o == null) {
-                    continue;
+            case 4 -> {
+                if (completedAge) {
+                    criteria.add(ageRangeBound(frm.getAge1(), true, asOf, completedYears, params));
+                    criteria.add(ageRangeBound(frm.getAge2(), false, asOf, completedYears, params));
+                } else {
+                    criteria.add(calendarYears + " > :minimumAge AND " + calendarYears + " < :maximumAge");
+                    params.put("minimumAge", frm.getAge1());
+                    params.put("maximumAge", frm.getAge2());
                 }
-
-                //String demoNo = null;
-                Integer demographic = (Integer) o[0];
-                Date rosteredDate = frm.getRosterAsOf();
-                if (rosteredDate == null) {
-                    rosteredDate = new Date();
-                }
-                // need to check if they were rostered at this point to this providers  (asofRosterDate is only set if this is being called from prevention reports)
-                if (demographic != null && frm.getRosterStat() != null && provider != null) {
-                    //Only checking the first doc.  Only one should be included for finding the cumulative bonus
-                    try {
-                        if (!PreventionReportUtil.wasEnrolledToThisProvider(loggedInInfo, demographic, rosteredDate, provider)) {
-                            logger.info("Demographic :" + demographic + " was not included in returned array because they were not rostered to " + provider + " on " + frm.getRosterAsOf());
-                            continue;             //change this back to info
-                        } else {
-                            logger.error("Demographic :" + demographic + " was included in returned array because they were not rostered to " + provider + " on " + frm.getRosterAsOf());
-                            list.add(demographic);              //change this back to info
-                        }
-                    } catch (NumberFormatException e) {
-                        logger.error("Error", e);
-                    } catch (Exception e) {
-                        logger.error("Error", e);
-                    }
-                } else if (demographic != null && frm.getRosterStat() == null) {
-                    list.add(demographic);
-                }
-
-
             }
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+            default -> { /* no age criterion */ }
+        }
+        if (!criteria.isEmpty() && Integer.valueOf(1).equals(yearStyle)) {
+            params.put("asofDate", new java.sql.Date(frm.getAgeAsOf().getTime()));
+        }
+        Integer sex = criterionNumber(frm.getSex());
+        if (Integer.valueOf(1).equals(sex) || Integer.valueOf(2).equals(sex)) {
+            criteria.add("d.sex = :sex");
+            params.put("sex", sex == 1 ? "F" : "M");
+        }
+        String sql = "SELECT d.demographic_no FROM " + source;
+        if (!criteria.isEmpty()) {
+            sql += " WHERE " + String.join(" AND ", criteria);
         }
 
-
-        return list;
-    }
-
-    private boolean whereClause(StringBuilder stringBuffer, boolean theWhereFlag) {
-        if (stringBuffer != null) {
-            logger.info("where " + stringBuffer.toString());
-            if (theWhereFlag) {
-                stringBuffer.append(" where ");
-                theWhereFlag = false;
+        FormsDao dao = SpringUtils.getBean(FormsDao.class);
+        List<Object[]> candidates = dao.runParameterizedNativeQuery(sql, params);
+        List<Integer> candidateIds = new ArrayList<>();
+        for (Object[] candidate : candidates) {
+            if (candidate != null && candidate[0] != null) {
+                candidateIds.add((Integer) candidate[0]);
             }
         }
-        return theWhereFlag;
-    }
-
-    private boolean firstClause(StringBuilder stringBuffer, boolean theFirstFlag) {
-        if (!theFirstFlag) {
-            stringBuffer.append(" and ");
-            theFirstFlag = false;
+        List<Integer> readable = PreventionReportAccess.readableCandidates(loggedInInfo,
+                SpringUtils.getBean(SecurityInfoManager.class), candidateIds);
+        if (frm.getRosterStat() == null) {
+            return readable;
         }
-        return theFirstFlag;
-    }
-
-    boolean verifyInt(String str) {
-        boolean verify = true;
-        try {
-            Integer.parseInt(str);
-        } catch (Exception e) {
-            verify = false;
-        }
-        return verify;
-    }
-
-    String getInterval(String value) {
-        return AgeMonthsParser.parseMonths(value) + " month";
+        Date rosteredDate = frm.getRosterAsOf() == null ? new Date() : frm.getRosterAsOf();
+        // Roster history is clinical chart data. A read failure for a permitted chart must reach the caller.
+        return readable.stream().filter(patient -> PreventionReportUtil.wasEnrolledToThisProvider(
+                loggedInInfo, patient, rosteredDate, provider)).toList();
     }
 
 }

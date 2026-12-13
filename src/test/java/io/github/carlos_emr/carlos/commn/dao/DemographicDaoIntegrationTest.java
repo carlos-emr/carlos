@@ -1289,6 +1289,17 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldDistinguishFormattedPhoneFragmentsFromUnrelatedText() {
+            String prefix = uniquePrefix.substring(0, 3);
+            String term = "(" + prefix + ") " + uniquePrefix.substring(3, 6) + "-" + uniquePrefix.substring(6);
+            var formatted = new DemographicMergeSearch("search_phone", term, "last_name", 0, 10, false);
+            assertThat(demographicDao.searchForMerge(formatted, "999998", false))
+                    .extracting(Demographic::getDemographicNo).containsExactly(first.getDemographicNo());
+            var note = new DemographicMergeSearch("search_phone", "room " + prefix, "last_name", 0, 10, false);
+            assertThat(demographicDao.searchForMerge(note, "999998", false)).isEmpty();
+        }
+
+        @Test
         @DisplayName("should enforce the provider domain for every legacy merged search")
         void shouldRestrictMergedPatients_whenOutsideDomainIsDisabled() {
             List<java.util.function.BiFunction<String, Boolean, List<Demographic>>> searches = List.of(
@@ -1388,6 +1399,7 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Nested
+    @Tag("search")
     @DisplayName("Current patient search ordering and pagination")
     class PatientListPages {
         private Demographic first;
@@ -1450,6 +1462,132 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
             assertThat(search("search_phone", uniquePrefix, null, false, 0, 10))
                     .extracting(Demographic::getDemographicNo)
                     .containsExactly(first.getDemographicNo(), second.getDemographicNo(), inactive.getDemographicNo());
+        }
+
+        @Test
+        void shouldMatchLegacyAndCanonicalNumbers_whenSearchingByDisplayedPhone() {
+            first.setPhone("416-555-0100");
+            second.setPhone("416-555-0100");
+            demographicDao.save(first);
+            demographicDao.save(second);
+            patientEntityManager.flush();
+            patientEntityManager.createNativeQuery("UPDATE demographic SET phone=:phone WHERE demographic_no=:id")
+                    .setParameter("phone", "(416) 555-0100")
+                    .setParameter("id", first.getDemographicNo()).executeUpdate();
+            patientEntityManager.clear();
+            assertThat(search("search_phone", "416-555-0100", null, false, 0, 10))
+                    .extracting(Demographic::getDemographicNo)
+                    .contains(first.getDemographicNo(), second.getDemographicNo());
+            assertThat(search("search_phone", "unknown", null, false, 0, 10)).isEmpty();
+            assertThat(demographicDao.searchDemographicByPhoneAndStatus("416-555-0100", null, 10, 0,
+                    null, null, true, false, false)).extracting(Demographic::getDemographicNo)
+                    .contains(first.getDemographicNo(), second.getDemographicNo());
+            assertThat(demographicDao.findLabPatientChoices("search_phone", "416-555", "last_name", 0, 10))
+                    .extracting(DemographicDao.LabPatientChoice::id)
+                    .contains(first.getDemographicNo().toString(), second.getDemographicNo().toString());
+            assertThat(demographicDao.findLabPatientChoices("search_phone", "555-0100", "last_name", 0, 10))
+                    .extracting(DemographicDao.LabPatientChoice::id)
+                    .doesNotContain(first.getDemographicNo().toString(), second.getDemographicNo().toString());
+        }
+
+        @Test
+        void shouldFindCellOnlyMatch_throughThePublicAutocompleteLookup() {
+            var extra = new DemographicExt("999998", second.getDemographicNo(), "demo_cell", "+14165550101");
+            patientEntityManager.persist(extra);
+            patientEntityManager.flush();
+            assertThat(demographicDao.searchDemographicByPhone("416-555-0101", 10, 0, null, true))
+                    .extracting(Demographic::getDemographicNo).contains(second.getDemographicNo());
+        }
+
+        @Test
+        void shouldFindMatchingLegacyAndCanonicalNumbers_inCombinedAndExactLookups() {
+            first.setPhone("416-555-0176");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+            patientEntityManager.createNativeQuery("UPDATE demographic SET phone=:phone WHERE demographic_no=:id")
+                    .setParameter("phone", "(416) 555-0177")
+                    .setParameter("id", second.getDemographicNo()).executeUpdate();
+            patientEntityManager.clear();
+
+            assertThat(demographicDao.findByPhone("416-555-017", "0", 20))
+                    .extracting(Demographic::getDemographicNo)
+                    .containsExactlyInAnyOrder(first.getDemographicNo(), second.getDemographicNo());
+            assertThat(demographicDao.getDemographicByNamePhoneEmail("", "", "416-555-0176", "", "")
+                    .getDemographicNo()).isEqualTo(first.getDemographicNo());
+            assertThat(demographicDao.getDemographicByNamePhoneEmail("", "", "+14165550177", "", "")
+                    .getDemographicNo()).isEqualTo(second.getDemographicNo());
+            assertThat(demographicDao.getDemographicByNamePhoneEmail("", "", "416-555-017", "", "")).isNull();
+        }
+
+        @Test
+        void shouldRequireTheRequestedExtension_whenSeveralChartsShareABase() {
+            first.setPhone("+14165550176;ext=022");
+            second.setPhone("+14165550176");
+            first.setPhone2("+14165550177");
+            second.setPhone2("+14165550177;ext=12");
+            demographicDao.save(first);
+            demographicDao.save(second);
+            createDemographicExt(first.getDemographicNo(), "wPhoneExt", "32");
+            createDemographicExt(second.getDemographicNo(), "hPhoneExt", "22");
+            patientEntityManager.flush();
+            patientEntityManager.clear();
+            for (String input : List.of("+14165550176;ext=022", "(416) 555-0176 ext.    022")) {
+                assertThat(demographicDao.getDemographicByNamePhoneEmail(null, null, input, null, null)
+                        .getDemographicNo()).isEqualTo(first.getDemographicNo());
+            }
+            assertThat(demographicDao.getDemographicByNamePhoneEmail("", "", "4165550176x22", "", null)
+                    .getDemographicNo()).isEqualTo(second.getDemographicNo());
+            assertThat(demographicDao.getDemographicByNamePhoneEmail("", "", "", "4165550177 x32", "")
+                    .getDemographicNo()).isEqualTo(first.getDemographicNo());
+            assertThat(demographicDao.getDemographicByNamePhoneEmail("", "", "4165550176 x2", "", "")).isNull();
+            assertThat(demographicDao.getDemographicByNamePhoneEmail("", "", "41655501760", "", "")).isNull();
+            assertThat(demographicDao.getDemographicByNamePhoneEmail(null, null, "4165550176", null, null)).isNotNull();
+            assertThat(demographicDao.findByPhone("%", "0", 20)).isEmpty();
+        }
+
+        @Test
+        void shouldFindACompleteCanadianServiceNumber_withOrWithoutCountryPrefix() {
+            first.setPhone("310-0123");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+            for (String input : List.of("3100123", "13100123", "+13100123")) {
+                assertThat(demographicDao.getDemographicByNamePhoneEmail(null, null, input, null, null)
+                        .getDemographicNo()).isEqualTo(first.getDemographicNo());
+            }
+            assertThat(demographicDao.getDemographicByNamePhoneEmail(null, null, "100123", null, null)).isNull();
+        }
+
+        @Test
+        void shouldMatchRestPhoneCountsAndPages_forDisplayedAndCanonicalTerms() {
+            first.setPhone("416-555-0176");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+            var request = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest();
+            request.setMode(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest.SEARCHMODE.Phone);
+            request.setOutOfDomain(true);
+            request.setActive(true);
+            for (String input : List.of("416-555-0176", "+14165550176")) {
+                request.setKeyword(input);
+                int found = demographicDao.searchPatientCount(null, request);
+                assertThat(found).isEqualTo(1);
+                assertThat(demographicDao.searchPatients(null, request, 0, 100)).hasSize(found);
+                assertThat(demographicDao.searchPatients(null, request, 0, 100).get(0).getPhone())
+                        .isEqualTo("416-555-0176");
+            }
+        }
+
+        @Test
+        void shouldFindStoredInternationalNumbers_whenTheSearchSpellingHasATrunkMarker() {
+            first.setPhone("+442079460100");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+            for (String typed : List.of("+44 (0) 20 7946 0100", "011 44 (0) 20 7946 0100",
+                    "0044 20 7946 0100 ext. 22")) {
+                assertThat(search("search_phone", typed, null, false, 0, 10))
+                        .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+                assertThat(demographicDao.findLabPatientChoices("search_phone", typed, "last_name", 0, 10))
+                        .extracting(DemographicDao.LabPatientChoice::id).contains(first.getDemographicNo().toString());
+            }
         }
 
         @Test
@@ -1545,7 +1683,88 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldMatchTheStoredNumber_whenAPatientPhoneHasOnePreferenceMark() {
+            first.setPhone("416-555-0111");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+            var request = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest();
+            request.setMode(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest.SEARCHMODE.Phone);
+            request.setOutOfDomain(true);
+            request.setActive(true);
+            for (String term : List.of("*416-555-0111", "416-555-0111*")) {
+                assertThat(search("search_phone", term, null, false, 0, 10))
+                        .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+                assertThat(demographicDao.findLabPatientChoices("search_phone", term, "last_name", 0, 10))
+                        .extracting(row -> row.id()).contains(first.getDemographicNo().toString());
+                assertThat(demographicDao.searchDemographicByPhone(term, 10, 0, null, true))
+                        .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+                request.setKeyword(term);
+                assertThat(demographicDao.searchPatientCount(null, request)).isPositive();
+            }
+            for (String term : List.of("416*555-0111", "*416-555-0111*", "*room 416", "*")) {
+                assertThat(search("search_phone", term, null, false, 0, 10)).as(term).isEmpty();
+            }
+        }
+
+        @Test
+        void shouldMatchCompleteLabeledPhoneNumbers_andRejectIncidentalLabels() {
+            first.setPhone("+16045550123");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+            var request = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest();
+            request.setMode(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest.SEARCHMODE.Phone);
+            request.setOutOfDomain(true);
+            request.setActive(true);
+            for (String term : List.of("Phone: 604-555-0123", "Tel: 604-555-0123", "Ph: 604-555-0123",
+                    "T: 604-555-0123", "*Phone: 604-555-0123", "Phone: 604-555-0123*")) {
+                assertThat(search("search_phone", term, null, false, 0, 10)).as(term)
+                        .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+                assertThat(demographicDao.findLabPatientChoices("search_phone", term, "last_name", 0, 10)).as(term)
+                        .extracting(row -> row.id()).contains(first.getDemographicNo().toString());
+                assertThat(demographicDao.searchDemographicByPhone(term, 10, 0, null, true)).as(term)
+                        .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+                request.setKeyword(term);
+                assertThat(demographicDao.searchPatientCount(null, request)).as(term).isPositive();
+            }
+            for (String term : List.of("room 604", "room 604-555-0123", "Phone: 604",
+                    "Fax: 604-555-0123", "*Phone: 604-555-0123*", "604=555-0123")) {
+                assertThat(search("search_phone", term, null, false, 0, 10)).as(term).isEmpty();
+                assertThat(demographicDao.findLabPatientChoices("search_phone", term, "last_name", 0, 10)).as(term).isEmpty();
+                request.setKeyword(term);
+                assertThat(demographicDao.searchPatientCount(null, request)).as(term).isZero();
+            }
+        }
+
+        @Test
+        void shouldRejectIncidentalDigits_whenSearchingForPatientsByPhone() {
+            first.setPhone("416-555-0111");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+
+            assertThat(search("search_phone", "555-0111", null, false, 0, 10))
+                    .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+            assertThat(search("search_phone", "416-555-0111 ext. 23", null, false, 0, 10))
+                    .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+            String note = "room 416";
+            assertThat(search("search_phone", note, null, false, 0, 10)).isEmpty();
+            assertThat(demographicDao.findLabPatientChoices("search_phone", note, "last_name", 0, 10)).isEmpty();
+            assertThat(demographicDao.searchDemographicByPhoneAndStatus(note, null, 10, 0,
+                    null, null, true, false, false)).isEmpty();
+            var request = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest();
+            request.setMode(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest.SEARCHMODE.Phone);
+            request.setKeyword(note);
+            request.setOutOfDomain(true);
+            request.setActive(true);
+            assertThat(demographicDao.searchPatientCount(null, request)).isZero();
+            assertThat(demographicDao.searchPatients(null, request, 0, 10)).isEmpty();
+        }
+
+        @Test
         void shouldBindAllSearchValues_whenInputLooksLikeSql() {
+            // The incidental digits must match a stored phone regardless of the generated prefix.
+            first.setPhone("416-555-0111");
+            demographicDao.save(first);
+            patientEntityManager.flush();
             for (String mode : List.of("search_name", "search_phone", "search_hin", "search_chart_no", "search_address",
                     "search_dob", "search_demographic_no", "search_band_number", "unknown")) {
                 assertThat(search(mode, "' OR 1=1 --", null, false, 0, 10)).as(mode).isEmpty();

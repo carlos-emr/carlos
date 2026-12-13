@@ -119,10 +119,13 @@ class DemographicChartScriptletEncodingUnitTest {
         String form = Files.readString(EDIT_FORM_CLINICAL_JSP);
         String view = Files.readString(EDIT_VIEW_JSP);
 
+        // The five care-team lists (MRP, nurse, midwife, resident, enrolled-to) render
+        // CareTeamProviderOptions rows, which carry the provider number and the "last,first" name.
         assertThat(StringUtils.countMatches(form,
-                "<option value=\"<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>\"")).isEqualTo(5);
+                "<option value=\"<%=SafeEncode.forHtmlAttribute(option.providerNo())%>\"")).isEqualTo(5);
         assertThat(StringUtils.countMatches(form,
-                "<%=SafeEncode.forHtmlContent(p.getLastName() + \",\" + p.getFirstName())%>")).isEqualTo(5);
+                "<%=SafeEncode.forHtmlContent(option.name())%>")).isEqualTo(5);
+        assertThat(form).doesNotContain("<%=option.providerNo()%>").doesNotContain("<%=option.name()%>");
         assertThat(StringUtils.countMatches(form, ">><%=SafeEncode.forHtmlContent(status)%>")).isEqualTo(2);
         assertThat(StringUtils.countMatches(form, "<%=SafeEncode.forHtmlContent(_p.getName())%>")).isEqualTo(2);
         assertThat(form)
@@ -159,14 +162,14 @@ class DemographicChartScriptletEncodingUnitTest {
     }
 
     @Test
-    @DisplayName("should encode the referral doctor values the edit form writes into its script")
-    void shouldEncodeReferralDoctorValues_forJavaScript() throws Exception {
+    @DisplayName("should encode each referral number on its own option and read the selected option")
+    void shouldEncodeReferralDoctorValues_forOptionAttributes() throws Exception {
         String form = Files.readString(EDIT_FORM_CLINICAL_JSP);
 
+        assertThat(Files.readString(Path.of("src/main/webapp/js/demographic/record-actions.js")))
+                .contains("this.form.elements.r_doctor_ohip.value = this.selectedOptions[0]?.dataset.referralNo || ''");
         assertThat(form)
-                .contains("if (refName == \"<%=SafeEncode.forJavaScript("
-                        + "prop.getProperty(\"last_name\")+\",\"+prop.getProperty(\"first_name\"))%>\") {")
-                .contains("refNo = '<%=SafeEncode.forJavaScript(prop.getProperty(\"referral_no\", \"\"))%>';")
+                .contains("data-referral-no=\"<%=SafeEncode.forHtmlAttribute(prop.getProperty(\"referral_no\"))%>\"")
                 .contains("value=\"<%=SafeEncode.forHtmlAttribute("
                         + "prop.getProperty(\"last_name\")+\",\"+prop.getProperty(\"first_name\"))%>\"")
                 .contains("<%=SafeEncode.forHtmlContent("

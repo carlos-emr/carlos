@@ -25,6 +25,7 @@
  */
 package io.github.carlos_emr.carlos.fax.core;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import java.util.List;
 
 import org.apache.logging.log4j.Logger;
@@ -52,7 +53,7 @@ import org.springframework.stereotype.Service;
  *   <li><strong>In-Progress Polling:</strong> Only queries faxes in SENT or WAITING status
  *       with a non-null provider job ID</li>
  *   <li><strong>Multi-Account Support:</strong> Handles status updates across multiple FaxConfig accounts</li>
- *   <li><strong>Provider Abstraction:</strong> Works with any FaxProviderClient (MIDDLEWARE, SRFAX)</li>
+ *   <li><strong>Provider Abstraction:</strong> Operates on SRFax accounts only</li>
  *   <li><strong>Orphaned Fax Detection:</strong> Identifies faxes with deleted FaxConfig accounts</li>
  *   <li><strong>Error Resilience:</strong> Provider failures logged but do not stop processing queue</li>
  *   <li><strong>Status Synchronization:</strong> Updates both status enum and human-readable statusString</li>
@@ -129,7 +130,6 @@ public class FaxStatusUpdater {
      * <p>For each in-progress fax, the service makes one API call to the provider:
      * <ul>
      *   <li><strong>SRFax:</strong> Get_FaxStatus with sFaxDetailsID parameter</li>
-     *   <li><strong>Middleware:</strong> Provider-specific status endpoint</li>
      * </ul>
      * Provider responses include status code (e.g., "Success", "Failed") and human-readable
      * message (e.g., "Delivered to recipient", "Busy - will retry").</p>
@@ -195,6 +195,10 @@ public class FaxStatusUpdater {
                 FaxConfig faxConfig = faxConfigDao.getConfigByNumber(faxJob.getFax_line());
 
                 if (faxConfig == null) {
+                    // Ownership can become ambiguous between the sweep and this lookup.
+                    if (FaxRouting.blockedLines(faxConfigDao.findAll(null, null)).contains(faxJob.getFax_line())) {
+                        continue;
+                    }
                     log.error("Could not find faxConfig for fax id {} with fax_line {} - marking as ERROR. Has the fax account been deleted?",
                             faxJob.getId(), faxJob.getFax_line());
                     faxJob.setStatus(FaxJob.STATUS.ERROR);
@@ -203,7 +207,7 @@ public class FaxStatusUpdater {
                     continue;
                 }
 
-                if (faxConfig.isActive()) {
+                if (FaxRouting.supported(faxConfig) && faxConfig.isActive()) {
                     try {
                         FaxProviderClient providerClient = faxProviderClientFactory.getClient(faxConfig);
                         FaxJob faxJobUpdated = providerClient.fetchFaxStatus(faxConfig, faxJob);

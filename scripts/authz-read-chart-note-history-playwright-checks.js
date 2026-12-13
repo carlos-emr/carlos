@@ -15,6 +15,7 @@
  * (b) a doctor login locked out of the patient (|o| on _demographic$N and _eChart$N) must be
  * refused. Before these guards, both methods read the note by id alone and used demographicNo
  * only for the heading. A chart reader without the notes module must also be refused.
+ * The eForm APCache lookup is held to the same patient rule (lib/apcache-lookup-record-access-checks.js).
  *
  * Fixtures: the workflow's owned patient, one more owned patient, the saved note, one throwaway
  * er_clerk login and one throwaway doctor login with the lock rows; all removed and verified.
@@ -29,6 +30,7 @@ const { checkPrintProgramVisibility } = require('./lib/print-program-visibility-
 const { checkGroupNoteFullView } = require('./lib/group-note-full-view-checks');
 const { checkCompactSaveAndIssueHistory } = require('./lib/compact-save-history-checks');
 const { checkFormRecordMethods } = require('./lib/form-record-method-checks');
+const { checkApCacheLookupRecordAccess } = require('./lib/apcache-lookup-record-access-checks');
 const { requirePoppler } = require('./lib/stored-pdf-documents');
 
 const isEntry = method => r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
@@ -74,7 +76,7 @@ async function workflow(s) {
     await expectValue(sql, `SELECT note FROM casemgmt_note WHERE demographic_no=${patient} ORDER BY note_id DESC LIMIT 1`, text,
       'The note text did not reach casemgmt_note');
     noteId = sql.value(`SELECT MAX(note_id) FROM casemgmt_note WHERE demographic_no=${patient}`);
-    const rev = chart.locator('#encMainDiv a[onclick^="return showHistory("]').first();
+    const rev = chart.locator('#encMainDiv a[data-note-action="history"]').first();
     const history = await s.popup(chart, rev, 'note-history');
     h.assert(new URL(history.url()).searchParams.get('method') === 'notehistory'
       && new URL(history.url()).searchParams.get('noteId') === noteId, 'The rev link opened the history of another note');
@@ -157,6 +159,7 @@ async function workflow(s) {
   await checkGroupNoteFullView(s, { fixture });
   await checkCompactSaveAndIssueHistory(s, { fixture });
   await checkFormRecordMethods(s, { fixture });
+  await checkApCacheLookupRecordAccess(s, { fixture });
 }
 
 if (require.main === module) runWorkflow('authz-read-chart-note-history', workflow, {

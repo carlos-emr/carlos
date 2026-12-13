@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.42489270386267,
+    "instructions": 97.35720375106564,
+    "branches": 80.0,
+    "sourceBlob": "f40647880c5a500f837e74f52f395fd4e19560c4"
+  },
+  "evidenceSha256": "e2dfe6be7132fa5b26b0b61e292ac6f942d275606be1782197cecf42f6955cc3"
+}

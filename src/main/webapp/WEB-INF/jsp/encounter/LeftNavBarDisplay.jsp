@@ -383,6 +383,8 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
             } else {
                 out.println("<a class='links' style='" + colour + "display:block;overflow:hidden;text-overflow:ellipsis;' onmouseover=\"this.className='linkhover'\" onmouseout=\"this.className='links'\" href=\"" + url + "\" title='" + SafeEncode.forHtmlAttribute(item.getLinkTitle()) + "' target=\"_blank\">");
             }
+            // Titles are HTML by contract (Rx, Tickler and Measurements add markup): every producer encodes
+            // the stored text it puts in one. EctDisplayStoredTitleEncodingUnitTest pins the producers (#7107).
             out.println(item.getTitle());
             out.println("</a>");
             out.println("</span>");
@@ -398,7 +400,8 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
                 }
 
                 if (item.getValue() != null && !item.getValue().trim().equals("")) {
-                    out.println(item.getValue());
+                    // A measurement value is stored text; titles are HTML by contract, values are not (#7107).
+                    out.println(SafeEncode.forHtmlContent(item.getValue()));
                 }
                 out.println(DateUtils.getDate(item.getDate(), dateFormat, request.getLocale()));
                 out.println("</a>");
