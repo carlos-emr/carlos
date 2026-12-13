@@ -137,11 +137,11 @@ public final class ClinicFacilityFallback {
      * could be verified from the database.
      */
     private static Integer ensureAndQueryVerified(JdbcTemplate jdbcTemplate) {
-        Integer id = queryMinId(jdbcTemplate, "SELECT MIN(id) FROM Facility WHERE disabled = 0");
+        Integer id = queryMinEnabledFacilityId(jdbcTemplate);
         if (id != null && id > 0) {
             return id;
         }
-        id = queryMinId(jdbcTemplate, "SELECT MIN(id) FROM Facility");
+        id = queryMinAnyFacilityId(jdbcTemplate);
         if (id != null && id > 0) {
             return id;
         }
@@ -162,11 +162,11 @@ public final class ClinicFacilityFallback {
         } catch (Exception e) {
             LOGGER.warn("Unable to seed default Facility fallback row; re-querying existing rows", e);
         }
-        id = queryMinId(jdbcTemplate, "SELECT MIN(id) FROM Facility WHERE disabled = 0");
+        id = queryMinEnabledFacilityId(jdbcTemplate);
         if (id != null && id > 0) {
             return id;
         }
-        return queryMinId(jdbcTemplate, "SELECT MIN(id) FROM Facility");
+        return queryMinAnyFacilityId(jdbcTemplate);
     }
 
     private static Integer resolveInIsolatedTransaction(DataSource dataSource) {
@@ -193,8 +193,8 @@ public final class ClinicFacilityFallback {
         freshRead.setReadOnly(true);
         try {
             return freshRead.execute(status -> {
-                Integer id = queryMinId(jdbcTemplate, "SELECT MIN(id) FROM Facility WHERE disabled = 0");
-                return (id != null && id > 0) ? id : queryMinId(jdbcTemplate, "SELECT MIN(id) FROM Facility");
+                Integer id = queryMinEnabledFacilityId(jdbcTemplate);
+                return (id != null && id > 0) ? id : queryMinAnyFacilityId(jdbcTemplate);
             });
         } catch (RuntimeException ex) {
             LOGGER.debug("Fresh Facility lookup retry failed", ex);
@@ -248,12 +248,31 @@ public final class ClinicFacilityFallback {
         }
     }
 
-    private static Integer queryMinId(JdbcTemplate jdbcTemplate, String sql) {
+    private static Integer queryMinEnabledFacilityId(JdbcTemplate jdbcTemplate) {
         try {
-            List<Integer> rows = jdbcTemplate.query(sql, (rs, rowNum) -> {
-                int val = rs.getInt(1);
-                return rs.wasNull() ? null : val;
-            });
+            List<Integer> rows = jdbcTemplate.query(
+                    "SELECT MIN(id) FROM Facility WHERE disabled = 0",
+                    (rs, rowNum) -> {
+                        int val = rs.getInt(1);
+                        return rs.wasNull() ? null : val;
+                    });
+            if (!rows.isEmpty()) {
+                return rows.get(0);
+            }
+        } catch (Exception e) {
+            LOGGER.debug("Facility table lookup failed for enabled fallback query", e);
+        }
+        return null;
+    }
+
+    private static Integer queryMinAnyFacilityId(JdbcTemplate jdbcTemplate) {
+        try {
+            List<Integer> rows = jdbcTemplate.query(
+                    "SELECT MIN(id) FROM Facility",
+                    (rs, rowNum) -> {
+                        int val = rs.getInt(1);
+                        return rs.wasNull() ? null : val;
+                    });
             if (!rows.isEmpty()) {
                 return rows.get(0);
             }
