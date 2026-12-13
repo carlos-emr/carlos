@@ -647,6 +647,76 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldUpdateLatestCommentRow_whenLegacyChartHasMultiplePhoneComments() {
+            var patient = new Demographic();
+            patient.setDemographicNo(42);
+            patient.setPhone("+14165550100");
+            var oldest = new DemographicExt("p", 42, "phoneComment", "Old note");
+            oldest.setId(11);
+            var latest = new DemographicExt("p", 42, "phoneComment", "Current note");
+            latest.setId(12);
+            patient.setExtras(new DemographicExt[]{oldest, latest});
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter();
+
+            var sentMovedNote = converter.getAsTransferObject(loggedInInfo, patient);
+            assertThat(sentMovedNote.getPhoneComment()).isEqualTo("Current note");
+            sentMovedNote.setPhone("416-555-0100 (mom)");
+            var movedRow = converter.getAsDomainObject(loggedInInfo, sentMovedNote);
+            new RestPatientPhones(movedRow, "p", List.of(oldest, latest)).apply(patient, sentMovedNote);
+            assertThat(movedRow.getExtras()).filteredOn(e -> "phoneComment".equals(e.getKey()))
+                    .extracting(DemographicExt::getId, DemographicExt::getValue)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(11, "Old note"),
+                            org.assertj.core.groups.Tuple.tuple(12, movedRow.getPhoneComment()));
+            assertThat(movedRow.getPhoneComment()).contains("Current note", "mom");
+
+            var sentDirectEdit = converter.getAsTransferObject(loggedInInfo, patient);
+            sentDirectEdit.setPhoneComment("Edited comment");
+            var editedRow = converter.getAsDomainObject(loggedInInfo, sentDirectEdit);
+            new RestPatientPhones(editedRow, "p", List.of(oldest, latest)).apply(patient, sentDirectEdit);
+            assertThat(editedRow.getExtras()).filteredOn(e -> "phoneComment".equals(e.getKey()))
+                    .extracting(DemographicExt::getId, DemographicExt::getValue)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(11, "Old note"),
+                            org.assertj.core.groups.Tuple.tuple(12, "Edited comment"));
+            assertThat(editedRow.getPhoneComment()).isEqualTo("Edited comment");
+        }
+
+        @Test
+        void shouldUpdateLatestPreferenceRow_whenLegacyChartHasMultiplePhonePreferences() {
+            var patient = new Demographic();
+            patient.setDemographicNo(42);
+            patient.setPhone("+14165550100");
+            patient.setPhone2("+14165550101");
+            var oldest = new DemographicExt("p", 42, "phone_preference", "home");
+            oldest.setId(21);
+            var latest = new DemographicExt("p", 42, "phone_preference", "work");
+            latest.setId(22);
+            patient.setExtras(new DemographicExt[]{oldest, latest});
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter();
+
+            var sentMarked = converter.getAsTransferObject(loggedInInfo, patient);
+            sentMarked.setPhone("416-555-0100*");
+            var markedRow = converter.getAsDomainObject(loggedInInfo, sentMarked);
+            new RestPatientPhones(markedRow, "p", List.of(oldest, latest)).apply(patient, sentMarked);
+            assertThat(markedRow.getExtras()).filteredOn(e -> "phone_preference".equals(e.getKey()))
+                    .extracting(DemographicExt::getId, DemographicExt::getValue)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(21, "home"),
+                            org.assertj.core.groups.Tuple.tuple(22, "home"));
+
+            var sentCleared = converter.getAsTransferObject(loggedInInfo, patient);
+            sentCleared.setAlternativePhone("");
+            var clearedRow = converter.getAsDomainObject(loggedInInfo, sentCleared);
+            new RestPatientPhones(clearedRow, "p", List.of(oldest, latest)).apply(patient, sentCleared);
+            assertThat(clearedRow.getExtras()).filteredOn(e -> "phone_preference".equals(e.getKey()))
+                    .extracting(DemographicExt::getId, DemographicExt::getValue)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(21, "home"),
+                            org.assertj.core.groups.Tuple.tuple(22, ""));
+        }
+
+        @Test
         void shouldPreserveLegacyPhoneBytes_whenWholeRecordEditDoesNotChangeThem() throws Exception {
             Demographic stored = new Demographic();
             ReflectionTestUtils.setField(stored, "phone", "416-555-0100");

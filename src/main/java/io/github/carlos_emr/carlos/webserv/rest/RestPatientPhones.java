@@ -96,7 +96,8 @@ final class RestPatientPhones {
         }
         patient.setPhoneComment(after);
         var preference = submitted(PREFERENCE);
-        if (preference == null) preference = stored.get(PREFERENCE);
+        var oldPreference = stored.get(PREFERENCE);
+        if (preference == null && oldPreference != null && !renamed(oldPreference)) preference = oldPreference;
         String selected = preference == null ? null : preference.getValue();
         String desired = selected;
         for (var input : inputs) {
@@ -126,8 +127,19 @@ final class RestPatientPhones {
     }
 
     private DemographicExt submitted(String key) {
-        for (var extra : extras) if (key.equals(extra.getKey())) return extra;
-        return null;
+        var current = stored.get(key);
+        DemographicExt last = null;
+        DemographicExt lastNew = null;
+        for (var extra : extras) {
+            if (!key.equals(extra.getKey())) continue;
+            if (current != null && current.getId() != null && current.getId().equals(extra.getId())) return extra;
+            if (extra.getId() == null) lastNew = extra;
+            last = extra;
+        }
+        if (current != null && current.getId() != null && !renamed(current)) {
+            return lastNew;
+        }
+        return last;
     }
 
     private boolean renamed(DemographicExt previous) {
@@ -154,7 +166,14 @@ final class RestPatientPhones {
         var result = submitted(key);
         if (result == null) {
             result = new DemographicExt(provider, patient.getDemographicNo(), key, "");
-            original(result);
+            var current = stored.get(key);
+            if (current != null && current.getId() != null && !renamed(current)) {
+                result.setId(current.getId());
+                result.setHidden(current.isHidden());
+                result.setDateCreated(current.getDateCreated());
+            } else {
+                original(result);
+            }
             extras.add(result);
         }
         return result;

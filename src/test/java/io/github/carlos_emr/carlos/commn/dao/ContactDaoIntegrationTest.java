@@ -119,6 +119,28 @@ public class ContactDaoIntegrationTest extends CarlosTestBase {
         assertThat(dao.search("workPhone", "c.id", "555-0178")).extracting(Contact::getId).doesNotContain(contact.getId());
     }
 
+    @Test
+    void shouldRejectNonPhoneTextWithDigits_whenSearchingDirectoryPhones() {
+        var contact = new Contact();
+        contact.setFirstName("Fake");
+        contact.setLastName("RoomCheck");
+        contact.setWorkPhone("416-555-0123");
+        dao.persist(contact);
+        var professional = new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
+        professional.setFirstName("Fake");
+        professional.setLastName("RoomCheck");
+        professional.setWorkPhone("416-555-0123");
+        professionalDao.persist(professional);
+        dao.flush();
+
+        assertThat(dao.search("workPhone", "c.id", "416-555-0123")).extracting(Contact::getId).contains(contact.getId());
+        assertThat(professionalDao.search("workPhone", "c.id", "416-555-0123"))
+                .extracting(io.github.carlos_emr.carlos.commn.model.ProfessionalContact::getId)
+                .contains(professional.getId());
+        assertThat(dao.search("workPhone", "c.id", "Room 555-0123")).isEmpty();
+        assertThat(professionalDao.search("workPhone", "c.id", "Room 555-0123")).isEmpty();
+    }
+
     @Nested
     @DisplayName("search with search_name mode - LastName, FirstName")
     @Tag("search")

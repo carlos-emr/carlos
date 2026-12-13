@@ -278,12 +278,13 @@ public class Contact2Action extends ActionSupport {
         List<ContactUpdate> professionalUpdates = validateContactSaves(PROFESSIONAL_CONTACT_PREFIX, maxProContact, demographicNo, loggedInInfo);
         List<DemographicContact> removals = findContactRemovals(demographicNo);
 
-        if ("ajax".equalsIgnoreCase(postMethod)) {
-            forward = postMethod;
+        boolean ajax = "ajax".equalsIgnoreCase(postMethod);
+        if (ajax) {
+            forward = "ajax";
         }
 
-        saveContactRows(personalUpdates, DemographicContact.CATEGORY_PERSONAL, demographicNo, loggedInInfo);
-        saveContactRows(professionalUpdates, DemographicContact.CATEGORY_PROFESSIONAL, demographicNo, loggedInInfo);
+        saveContactRows(personalUpdates, DemographicContact.CATEGORY_PERSONAL, demographicNo, loggedInInfo, ajax);
+        saveContactRows(professionalUpdates, DemographicContact.CATEGORY_PROFESSIONAL, demographicNo, loggedInInfo, ajax);
 
         deleteContactAssociations(removals);
 
@@ -362,24 +363,41 @@ public class Contact2Action extends ActionSupport {
         member.setContactId(contactId);
     }
 
-    private void saveContactRows(List<ContactUpdate> updates, String category, int demographicNo, LoggedInInfo loggedInInfo) {
+    private static boolean sameContactId(int type, String submittedId, String storedId) {
+        if (submittedId.equals(storedId)) return true;
+        boolean directory = type == DemographicContact.TYPE_CONTACT || type == DemographicContact.TYPE_PROFESSIONALSPECIALIST;
+        if (!directory || storedId == null) return false;
+        try {
+            return positiveContactId(submittedId) == positiveContactId(storedId);
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    private static String normalizeTeamRole(String role) {
+        return StringUtils.trimToEmpty(role).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private void saveContactRows(List<ContactUpdate> updates, String category, int demographicNo, LoggedInInfo loggedInInfo, boolean ajax) {
         for (ContactUpdate update : updates) {
             ContactFields fields = update.fields();
             String contactId = fields.contactId();
             // The team popup only edits the role. Preserve every field it does not present.
-            if (DemographicContact.CATEGORY_PROFESSIONAL.equals(category) && update.associationId() > 0
-                    && "ajax".equals(request.getParameter("postMethod"))) {
+            if (DemographicContact.CATEGORY_PROFESSIONAL.equals(category) && update.associationId() > 0 && ajax) {
                 updateTeamRole(update.lockedAssociation(), demographicNo, contactId, fields.role());
                 continue;
             }
-            if (DemographicContact.CATEGORY_PROFESSIONAL.equals(category) && update.associationId() == 0
-                    && "ajax".equals(request.getParameter("postMethod"))) {
-                // A retry after a lost acknowledgement still carries zero. Reuse the existing
-                // team link without overwriting consent or reactivating an inactive member.
+            if (DemographicContact.CATEGORY_PROFESSIONAL.equals(category) && update.associationId() == 0 && ajax) {
+                // A retry after a lost acknowledgement still carries zero. Reuse an existing
+                // active team link with the same contact and role without overwriting consent,
+                // while allowing a second role or adding an active link beside an inactive row.
                 demographicDao.findForUpdate(demographicNo);
+                String normalizedRole = normalizeTeamRole(fields.role());
                 boolean linked = demographicContactDao.findByDemographicNoAndCategory(demographicNo, category)
-                        .stream().anyMatch(link -> link.getType() == update.type()
-                                && contactId.equals(link.getContactId()));
+                        .stream().anyMatch(link -> !link.isDeleted() && link.isActive()
+                                && link.getType() == update.type()
+                                && sameContactId(update.type(), contactId, link.getContactId())
+                                && normalizedRole.equals(normalizeTeamRole(link.getRole())));
                 if (linked) continue;
             }
             linkContactToDemographic(contactId, update.associationId(), demographicNo, fields.role(),
@@ -694,6 +712,7 @@ public class Contact2Action extends ActionSupport {
             request.setAttribute("specialties", specialtyList);
             request.setAttribute("contactRole", contactRole);
             request.setAttribute("demographicContactId", demographicContactId);
+            request.setAttribute("contactType", contactType);
         }
 
         return "pForm";

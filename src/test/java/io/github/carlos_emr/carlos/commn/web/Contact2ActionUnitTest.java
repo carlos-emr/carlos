@@ -1557,6 +1557,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         var link = new DemographicContact();
         link.setType(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
         link.setContactId("67890");
+        link.setRole("Parent");
         link.setConsentToContact(false);
         when(mockDemographicContactDao.findByDemographicNoAndCategory(DEMOGRAPHIC_NUMBER,
                 DemographicContact.CATEGORY_PROFESSIONAL)).thenReturn(java.util.List.of(link));
@@ -1566,6 +1567,103 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             verify(mockDemographicContactDao, never()).persist(any());
             verify(mockDemographicContactDao, never()).merge(any());
             assertThat(link.getConsentToContact()).isFalse();
+        });
+    }
+
+    @Test
+    void shouldAddSecondRole_whenSameProfessionalHasDifferentRole() {
+        prepareSave("0", "1");
+        prepareFacility();
+        addRequestParameter("postMethod", "ajax");
+        addSaveRow("procontact_1", "0", "67890", "3");
+        addRequestParameter("procontact_1.role", "15");
+        var existing = new DemographicContact();
+        existing.setType(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+        existing.setContactId("67890");
+        existing.setRole("14");
+        existing.setActive(true);
+        when(mockDemographicContactDao.findByDemographicNoAndCategory(DEMOGRAPHIC_NUMBER,
+                DemographicContact.CATEGORY_PROFESSIONAL)).thenReturn(java.util.List.of(existing));
+        withContactDao(() -> {
+            assertThat(new Contact2Action().saveManage()).isEqualTo("ajax");
+            verify(mockDemographicDao).findForUpdate(DEMOGRAPHIC_NUMBER);
+            var persisted = ArgumentCaptor.forClass(DemographicContact.class);
+            verify(mockDemographicContactDao).persist(persisted.capture());
+            assertThat(persisted.getValue().getContactId()).isEqualTo("67890");
+            assertThat(persisted.getValue().getRole()).isEqualTo("15");
+            assertThat(persisted.getValue().isActive()).isTrue();
+        });
+    }
+
+    @Test
+    void shouldAddActiveLink_whenExistingTeamLinkIsInactive() {
+        prepareSave("0", "1");
+        prepareFacility();
+        addRequestParameter("postMethod", "ajax");
+        addSaveRow("procontact_1", "0", "67890", "3");
+        addRequestParameter("procontact_1.role", "14");
+        var inactive = new DemographicContact();
+        inactive.setType(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+        inactive.setContactId("67890");
+        inactive.setRole("14");
+        inactive.setActive(false);
+        when(mockDemographicContactDao.findByDemographicNoAndCategory(DEMOGRAPHIC_NUMBER,
+                DemographicContact.CATEGORY_PROFESSIONAL)).thenReturn(java.util.List.of(inactive));
+        withContactDao(() -> {
+            assertThat(new Contact2Action().saveManage()).isEqualTo("ajax");
+            verify(mockDemographicDao).findForUpdate(DEMOGRAPHIC_NUMBER);
+            var persisted = ArgumentCaptor.forClass(DemographicContact.class);
+            verify(mockDemographicContactDao).persist(persisted.capture());
+            assertThat(persisted.getValue().getContactId()).isEqualTo("67890");
+            assertThat(persisted.getValue().getRole()).isEqualTo("14");
+            assertThat(persisted.getValue().isActive()).isTrue();
+            assertThat(inactive.isActive()).isFalse();
+        });
+    }
+
+    @Test
+    void shouldReuseCommittedProfessionalLink_whenAjaxRetryMatchesCanonicalIdAndRole() {
+        prepareSave("0", "1");
+        addRequestParameter("postMethod", "AJAX");
+        addSaveRow("procontact_1", "0", "67890", "3");
+        addRequestParameter("procontact_1.role", "CARDIOLOGY");
+        var existing = new DemographicContact();
+        existing.setType(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+        existing.setContactId("067890");
+        existing.setRole(" cardiology ");
+        existing.setActive(true);
+        when(mockDemographicContactDao.findByDemographicNoAndCategory(DEMOGRAPHIC_NUMBER,
+                DemographicContact.CATEGORY_PROFESSIONAL)).thenReturn(java.util.List.of(existing));
+        withContactDao(() -> {
+            assertThat(new Contact2Action().saveManage()).isEqualTo("ajax");
+            verify(mockDemographicDao).findForUpdate(DEMOGRAPHIC_NUMBER);
+            verify(mockDemographicContactDao, never()).persist(any());
+            verify(mockDemographicContactDao, never()).merge(any());
+        });
+    }
+
+    @Test
+    void shouldPreserveUneditedTeamFields_whenPostMethodIsUppercaseAjax() {
+        prepareSave("0", "1");
+        addRequestParameter("postMethod", "AJAX");
+        addSaveRow("procontact_1", "41", "67890", "3");
+        addRequestParameter("procontact_1.role", "15");
+        var member = existingAssociation(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+        member.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        member.setSdm("true");
+        member.setEc("true");
+        member.setNote("Keep this note");
+        member.setConsentToContact(false);
+        member.setActive(true);
+        withContactDao(() -> {
+            assertThat(new Contact2Action().saveManage()).isEqualTo("ajax");
+            verify(mockDemographicContactDao).updateTeamRole(41, DEMOGRAPHIC_NUMBER, "67890",
+                    DemographicContact.TYPE_PROFESSIONALSPECIALIST, "15");
+            verify(mockDemographicContactDao, never()).merge(any());
+            assertThat(member.getSdm()).isEqualTo("true");
+            assertThat(member.getEc()).isEqualTo("true");
+            assertThat(member.getNote()).isEqualTo("Keep this note");
+            assertThat(member.getConsentToContact()).isFalse();
         });
     }
 
@@ -2005,6 +2103,29 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         withDirectoryDependencies(() -> {
             assertThat(new Contact2Action().editHealthCareTeam()).isEqualTo("pForm");
             assertThat(mockRequest.getAttribute("contactRole")).isEqualTo("14");
+            assertThat(mockRequest.getAttribute("contactType")).isEqualTo(DemographicContact.TYPE_PROVIDER);
+        });
+    }
+
+    @Test
+    void shouldSetContactTypeAttribute_whenEditingHealthCareTeamSpecialist() {
+        registerContactActionBeans();
+        addRequestParameter("contactId", "72");
+        var association = personalContactRow();
+        association.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        association.setType(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+        association.setContactId("39");
+        association.setRole("14");
+        when(mockDemographicContactDao.find(72)).thenReturn(association);
+        var specialist = new ProfessionalSpecialist(39);
+        specialist.setLastName("FAKE-Spec");
+        when(mockProfessionalSpecialistDao.find(39)).thenReturn(specialist);
+        when(mockContactSpecialtyDao.findAll()).thenReturn(List.of());
+        withDirectoryDependencies(() -> {
+            assertThat(new Contact2Action().editHealthCareTeam()).isEqualTo("pForm");
+            assertThat(mockRequest.getAttribute("contactType"))
+                    .isEqualTo(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+            assertThat(mockRequest.getAttribute("demographicContactId")).isEqualTo("72");
         });
     }
 

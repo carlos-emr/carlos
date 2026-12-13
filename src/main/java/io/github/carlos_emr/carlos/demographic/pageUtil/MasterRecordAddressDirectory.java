@@ -32,7 +32,7 @@ import org.springframework.stereotype.Service;
  * retained. Each lookup streams a single partition and discards the query and results.
  */
 @Service
-public final class MasterRecordAddressDirectory {
+public final class MasterRecordAddressDirectory implements AutoCloseable {
     private static final Pattern POSTAL = Pattern.compile("[A-Z][0-9][A-Z][0-9][A-Z][0-9]");
     private static final Pattern CIVIC = Pattern.compile("^([1-9][0-9]{0,8})(?=[A-Z]? )");
     private static final Pattern PROVINCE = Pattern.compile("[A-Z]{2}");
@@ -55,9 +55,17 @@ public final class MasterRecordAddressDirectory {
     private synchronized ZipFile directory() throws IOException {
         if (index == null) {
             ZipFile file = new ZipFile(path.toFile());
-            if (file.getEntry("nar-202606-v1") == null) {
-                file.close();
-                throw new IOException("Unsupported Canadian address index");
+            try {
+                if (file.getEntry("nar-202606-v1") == null) {
+                    throw new IOException("Unsupported Canadian address index");
+                }
+            } catch (IOException | RuntimeException e) {
+                try {
+                    file.close();
+                } catch (IOException suppressed) {
+                    e.addSuppressed(suppressed);
+                }
+                throw e;
             }
             index = file;
         }
@@ -65,11 +73,13 @@ public final class MasterRecordAddressDirectory {
     }
 
     /** Close the shared read-only reference file when the application is undeployed. */
+    @Override
     @PreDestroy
     public synchronized void close() throws IOException {
         if (index != null) {
-            index.close();
+            ZipFile open = index;
             index = null;
+            open.close();
         }
     }
 

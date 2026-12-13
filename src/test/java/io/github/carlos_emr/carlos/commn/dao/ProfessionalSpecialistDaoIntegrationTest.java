@@ -241,4 +241,17 @@ public class ProfessionalSpecialistDaoIntegrationTest extends CarlosTestBase {
                     assertThat(row.faxNumber()).isEqualTo("416-555-0101");
                 });
     }
+
+    @Test
+    void shouldRejectNonPhoneTextWithDigits_whenSearchingSpecialistPhones() throws Exception {
+        var specialist = createSpecialist("Synthetic", "RoomPhone");
+        specialist.setPhoneNumber("416-555-0123");
+        dao.merge(specialist);
+        dao.flush();
+
+        assertThat(dao.findByContactNumber("workPhone", "416-555-0123")).contains(specialist);
+        assertThat(dao.findByPhoneContains("555-0123", 10)).contains(specialist);
+        assertThat(dao.findByContactNumber("workPhone", "Room 555-0123")).isEmpty();
+        assertThat(dao.findByPhoneContains("Room 555-0123", 10)).isEmpty();
+    }
 }
