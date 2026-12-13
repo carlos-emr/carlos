@@ -20,7 +20,8 @@
  * https://github.com/carlos-emr/carlos
  */
 package io.github.carlos_emr.carlos.managers;
-
+import org.mockito.Mockito;
+import java.util.Collections;
 import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
@@ -343,6 +344,67 @@ class MessengerDemographicManagerImplUnitTest extends CarlosUnitTestBase {
 
             assertThat(names).containsOnlyKeys(READABLE_PATIENT);
             assertThat(names.get(READABLE_PATIENT)).isEqualTo("Testperson, Alpha");
+        }
+
+        @Test
+        @DisplayName("should return single patient info without trailing separator")
+        void shouldReturnSinglePatientInfo_withoutTrailingSeparator() {
+            Demographic patient = new Demographic();
+            patient.setLastName("Doe");
+            patient.setFirstName("John");
+            patient.setAge(30);
+            LoggedInInfo loggedInInfo = new LoggedInInfo();
+            int messageId = 1;
+
+
+            Mockito.doReturn(List.of(patient))
+                .when(manager).getAttachedDemographics(loggedInInfo, messageId);
+
+            String result = manager.getAttachedDemographicNamesAndAges(loggedInInfo, messageId);
+            assertThat(result).isEqualTo("Doe, John 30 years");
+        }
+
+        @Test
+        @DisplayName("should return multiple patients separated by semicolon without trailing separator")
+        void shouldReturnMultiplePatients_withoutTrailingSeparator() {
+            // Given
+            Demographic patient1 = Mockito.mock(Demographic.class);
+            Mockito.when(patient1.getLastName()).thenReturn("Doe");
+            Mockito.when(patient1.getFirstName()).thenReturn("John");
+            Mockito.when(patient1.getAge()).thenReturn(30);
+
+            Demographic patient2 = Mockito.mock(Demographic.class);
+            Mockito.when(patient2.getLastName()).thenReturn("Smith");
+            Mockito.when(patient2.getFirstName()).thenReturn("Jane");
+            Mockito.when(patient2.getAge()).thenReturn(25);
+
+            LoggedInInfo loggedInInfo = new LoggedInInfo();
+            int messageId = 1;
+
+            Mockito.doReturn(List.of(patient1, patient2))
+                .when(manager).getAttachedDemographics(loggedInInfo, messageId);
+
+            // When
+            String result = manager.getAttachedDemographicNamesAndAges(loggedInInfo, messageId);
+
+            // Then
+            assertThat(result).isEqualTo("Doe, John 30 years; Smith, Jane 25 years");
+        }
+
+        @Test
+        @DisplayName("should return empty string when no patients are attached")
+        void shouldReturnEmptyString_whenNoPatients() {
+            // Given
+            LoggedInInfo loggedInInfo = new LoggedInInfo();
+            int messageId = 1;
+            Mockito.doReturn(Collections.emptyList())
+                .when(manager).getAttachedDemographics(loggedInInfo, messageId);
+
+            // When
+            String result = manager.getAttachedDemographicNamesAndAges(loggedInInfo, messageId);
+
+            // Then
+            assertThat(result).isEmpty();
         }
     }
 
