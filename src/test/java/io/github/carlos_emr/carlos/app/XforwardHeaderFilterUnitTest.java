@@ -34,12 +34,44 @@ import static org.mockito.Mockito.when;
 @Tag("security")
 class XforwardHeaderFilterUnitTest {
 
+    private static void forwarded(HttpServletRequest request, String... fields) {
+        when(request.getHeaders("X-Forwarded-For"))
+                .thenAnswer(call -> java.util.Collections.enumeration(java.util.List.of(fields)));
+    }
+
+    @Test
+    void shouldUseTheEntireChainAndCompareEquivalentIpv6Forms() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("2001:0db8:0000:0000:0000:0000:0000:0001");
+        forwarded(request, "192.0.2.10", "2001:db8:1::20, 2001:DB8::2");
+        var trusted = XforwardHeaderFilter.parseCsv("2001:db8::1, 2001:0DB8:0:0:0:0:0:2, invalid");
+        assertThat(trusted).hasSize(2);
+        var wrapped = new XforwardHeaderFilter.ModifyRemoteAddress(request, trusted, Set.of());
+        assertThat(wrapped.getRemoteAddr()).isEqualTo("2001:db8:1::20");
+        assertThat(wrapped.getRemoteAddr()).isEqualTo("2001:db8:1::20");
+    }
+
+    @Test
+    void shouldUseDirectPeerWhenTheLastFieldIsMissingOrMalformed() {
+        var peer = "192.0.2.1";
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn(peer);
+        var wrapped = new XforwardHeaderFilter.ModifyRemoteAddress(request, Set.of(peer), Set.of());
+        assertThat(wrapped.getRemoteAddr()).isEqualTo(peer);
+        forwarded(request, "198.51.100.5", "invalid");
+        assertThat(wrapped.getRemoteAddr()).isEqualTo(peer);
+        forwarded(request, "198.51.100.5", "");
+        assertThat(wrapped.getRemoteAddr()).isEqualTo(peer);
+        forwarded(request, "198.51.100.5", "203.0.113.1, 192.0.2.1");
+        assertThat(wrapped.getRemoteAddr()).isEqualTo("203.0.113.1");
+    }
+
     @Test
     @DisplayName("should ignore X-Forwarded-For when peer is not trusted")
     void shouldIgnoreHeaderWhenPeerIsNotTrusted() throws Exception {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getRemoteAddr()).thenReturn("203.0.113.10");
-        when(request.getHeader("X-Forwarded-For")).thenReturn("198.51.100.20");
+        forwarded(request, "198.51.100.20");
 
         XforwardHeaderFilter.ModifyRemoteAddress wrapper =
                 new XforwardHeaderFilter.ModifyRemoteAddress(
@@ -53,7 +85,7 @@ class XforwardHeaderFilterUnitTest {
     void shouldStripTrustedProxyHopsFromRight_whenPeerIsTrustedExactly() throws Exception {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getRemoteAddr()).thenReturn("127.0.0.1");
-        when(request.getHeader("X-Forwarded-For")).thenReturn("198.51.100.20, 127.0.0.1");
+        forwarded(request, "198.51.100.20, 127.0.0.1");
 
         XforwardHeaderFilter.ModifyRemoteAddress wrapper =
                 new XforwardHeaderFilter.ModifyRemoteAddress(
@@ -67,8 +99,7 @@ class XforwardHeaderFilterUnitTest {
     void shouldIgnoreSpoofedLeftmostEntries_whenTrustedProxyAppendsClient() throws Exception {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getRemoteAddr()).thenReturn("127.0.0.1");
-        when(request.getHeader("X-Forwarded-For"))
-                .thenReturn("203.0.113.200, 198.51.100.20");
+        forwarded(request, "203.0.113.200, 198.51.100.20");
 
         XforwardHeaderFilter.ModifyRemoteAddress wrapper =
                 new XforwardHeaderFilter.ModifyRemoteAddress(
@@ -82,7 +113,7 @@ class XforwardHeaderFilterUnitTest {
     void shouldHonorHeaderWhenPeerIsTrustedByCidr() throws Exception {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getRemoteAddr()).thenReturn("10.0.0.42");
-        when(request.getHeader("X-Forwarded-For")).thenReturn("198.51.100.20");
+        forwarded(request, "198.51.100.20");
 
         XforwardHeaderFilter.ModifyRemoteAddress wrapper =
                 new XforwardHeaderFilter.ModifyRemoteAddress(
@@ -98,7 +129,7 @@ class XforwardHeaderFilterUnitTest {
     void shouldFallbackWhenHeaderIsMalformed() throws Exception {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getRemoteAddr()).thenReturn("127.0.0.1");
-        when(request.getHeader("X-Forwarded-For")).thenReturn("not-an-ip");
+        forwarded(request, "not-an-ip");
 
         XforwardHeaderFilter.ModifyRemoteAddress wrapper =
                 new XforwardHeaderFilter.ModifyRemoteAddress(
@@ -124,7 +155,7 @@ class XforwardHeaderFilterUnitTest {
     void shouldFallBackToPeer_whenForwardedHopIsHostName() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getRemoteAddr()).thenReturn("127.0.0.1");
-        when(request.getHeader("X-Forwarded-For")).thenReturn("localhost");
+        forwarded(request, "localhost");
 
         XforwardHeaderFilter.ModifyRemoteAddress wrapper =
                 new XforwardHeaderFilter.ModifyRemoteAddress(
@@ -194,7 +225,7 @@ class XforwardHeaderFilterUnitTest {
         FilterChain chain = mock(FilterChain.class);
 
         when(request.getRemoteAddr()).thenReturn("127.0.0.1");
-        when(request.getHeader("X-Forwarded-For")).thenReturn("198.51.100.20");
+        forwarded(request, "198.51.100.20");
 
         filter.doFilter(request, response, chain);
 
