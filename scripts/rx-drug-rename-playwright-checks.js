@@ -5,7 +5,8 @@
 const h=require('./lib/playwright-harness');
 const {runWorkflow,expectValue}=require('./lib/workflow-session');
 const {prepareRx,saveOnly}=require('./lib/rx-ui-workflow');
-const {stageCustomDrug}=require('./rx-stash-patient-isolation-playwright-checks');
+const {createOwnedPatient,newOwnedMarker,removeOwnedPatient}=require('./lib/owned-patient');
+const {stageCustomDrug,openRx}=require('./rx-stash-patient-isolation-playwright-checks');
 const {stageFromSearch}=require('./rx-edit-discontinue-playwright-checks');
 const product=process.env.RX_RENAME_ACTION==='product';
 const name=product?'rx-product-name-change-confirmation':'rx-custom-name-edit';
@@ -62,6 +63,17 @@ async function workflow(s){
     };
     await assertProfile();
     if(!product){
+      const otherMarker=newOwnedMarker();
+      const otherPatient=createOwnedPatient(sql,{marker:otherMarker,provider:s.provider,firstName:'Second'});
+      s.cleanup(()=>removeOwnedPatient(sql,otherPatient,otherMarker));
+      const other=await openRx(s,otherPatient);
+      try{
+        h.assert(new URL(other.url()).searchParams.get('demographicNo')===otherPatient,'Rx did not switch patients');
+        h.assert(await other.locator(`#prescrip_${id}`).count()===0
+          && !(await other.locator('body').innerText()).includes(changed),'The renamed medication appeared on another profile');
+      }finally{
+        await other.close();
+      }
       await rx.reload({waitUntil:'domcontentloaded'});
       h.assert(new URL(rx.url()).searchParams.get('demographicNo')===patient,'Rx reopened another patient');
       await assertProfile();

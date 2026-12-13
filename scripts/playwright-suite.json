@@ -17422,8 +17422,8 @@
       "env": [
         "RX_RENAME_ACTION"
       ],
-      "fixtures": "Owned patient and one custom medication; all clinical rows removed and verified.",
-      "notes": "Commit a staged custom medication name on blur, save once and verify the exact quoted name on the stored drug and reopened patient profile."
+      "fixtures": "Two owned patients and one custom medication. All clinical rows removed and verified.",
+      "notes": "Commit a staged custom medication name on blur, save once and verify the exact quoted name on the stored drug and reopened patient profile after switching patients."
     },
     {
       "name": "rx-product-name-change-confirmation",
