@@ -339,7 +339,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         w.setToFollow(this.getW_tofollow());
         w.setDoi(ConversionUtils.fromDateString(this.getW_doi()));
         w.setServiceLocation(this.getServiceLocation());
-        w.setProviderNo(Integer.parseInt(submittedProvider));
+        w.setProviderNo(submittedProvider);
         w.setPayeeNo(!payeeNo.isEmpty() ? provider.getBilling_no() : (!pracNo.isEmpty() ? pracNo : provider.getBilling_no()));
         w.setPracNo(provider.getOhip_no());
         wcbDao.merge(w);

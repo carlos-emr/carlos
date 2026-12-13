@@ -158,5 +158,14 @@ public class PatientLabRoutingDaoIntegrationTest extends CarlosTestBase {
             assertThat(patientLabRoutingDao.findLabNosForDemographic(DEMO_1, PatientLabRoutingDao.HL7, List.of())).isEmpty();
             assertThat(patientLabRoutingDao.findLabNosForDemographic(DEMO_1, null, List.of(81001))).isEmpty();
         }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should bind labType, demographicNo, and testName in correct order for findMdsRoutings (#6912 BUG-D03-02)")
+        void shouldBindParametersInOrder_whenExecutingFindMdsRoutings() {
+            // Prior to the fix, ?1/?2/?3 were scrambled so Hibernate rejected Integer/String parameter types.
+            List<Object[]> results = patientLabRoutingDao.findMdsRoutings(DEMO_1, "GLUCOSE", "MDS");
+            assertThat(results).isEmpty();
+        }
     }
 }

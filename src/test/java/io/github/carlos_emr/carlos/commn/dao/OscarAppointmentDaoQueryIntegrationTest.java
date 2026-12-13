@@ -1546,5 +1546,29 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
             assertThat(row[1]).isEqualTo("John");
             assertThat(row[2]).isEqualTo("Smith");
         }
+
+        @Test
+        @DisplayName("listProviderAppointmentCounts should tolerate null start and end dates (#6912 BUG-D03-07)")
+        void shouldExecuteListProviderAppointmentCounts_withNullDateBounds() {
+            createAndPersistProvider("DR01", "Alice", "Alpha");
+            createAndPersist(today, "DR01", 100, "A");
+
+            List<Object[]> result = oscarAppointmentDao.listProviderAppointmentCounts(null, null);
+            assertThat(result).anySatisfy(row -> assertThat(row[0]).isEqualTo("DR01"));
+        }
+
+        @Test
+        @DisplayName("listAppointmentsByPeriodProvider should short-circuit empty lists and accept String providers with null dates (#6912 BUG-D03-07)")
+        void shouldSupportStringProvidersEmptyListsAndNullDates_inPeriodProviderQuery() {
+            assertThat(oscarAppointmentDao.listAppointmentsByPeriodProvider(yesterday, tomorrow, List.of())).isEmpty();
+            assertThat(oscarAppointmentDao.listAppointmentsByPeriodProvider(yesterday, tomorrow, null)).isEmpty();
+
+            createAndPersistProvider("00047", "Zero", "Padded");
+            createAndPersistProvider("DR02", "Alpha", "Num");
+            // Execute with alphanumeric and zero-padded String provider IDs and null date bounds
+            List<Object[]> results = oscarAppointmentDao.listAppointmentsByPeriodProvider(
+                    null, null, List.of("00047", "DR02"));
+            assertThat(results).isNotNull();
+        }
     }
 }

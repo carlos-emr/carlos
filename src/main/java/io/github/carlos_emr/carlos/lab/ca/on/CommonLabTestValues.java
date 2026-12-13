@@ -368,7 +368,7 @@ public class CommonLabTestValues {
                 String status = x.getObservationResultStatus();
 
                 // Skip the result if it is not supposed to be displayed
-                if (status.equals("I") || status.equals("W") || status.equals("X") || status.equals("D")) {
+                if ("I".equals(status) || "W".equals(status) || "X".equals(status) || "D".equals(status)) {
                     continue;
                 }
 
@@ -378,12 +378,14 @@ public class CommonLabTestValues {
 
                     int monthsBetween = 0;
                     if (ht != null) {
-                        Date dateA = UtilDateUtilities.StringToDate((String) ht.get("date"), "yyyyMMdd");
-                        Date dateB = UtilDateUtilities.StringToDate(collDate, "yyyyMMdd");
-                        if (dateA.before(dateB)) {
-                            monthsBetween = UtilDateUtilities.getNumMonths(dateA, dateB);
-                        } else {
-                            monthsBetween = UtilDateUtilities.getNumMonths(dateB, dateA);
+                        Date dateA = UtilDateUtilities.StringToDate((String) ht.get("date"), "yyyy-MM-dd HH:mm:ss");
+                        Date dateB = UtilDateUtilities.StringToDate(collDate, "yyyy-MM-dd HH:mm:ss");
+                        if (dateA != null && dateB != null) {
+                            if (dateA.before(dateB)) {
+                                monthsBetween = UtilDateUtilities.getNumMonths(dateA, dateB);
+                            } else {
+                                monthsBetween = UtilDateUtilities.getNumMonths(dateB, dateA);
+                            }
                         }
                     }
                     if (monthsBetween < 4) {
@@ -401,17 +403,21 @@ public class CommonLabTestValues {
 
                         Hashtable<String, Serializable> h = new Hashtable<String, Serializable>();
                         h.put("testName", testNam);
-                        h.put("abn", abn);
-                        h.put("result", result);
-                        h.put("range", range);
-                        h.put("units", units);
+                        h.put("abn", abn != null ? abn : "");
+                        h.put("result", result != null ? result : "");
+                        h.put("range", range != null ? range : "");
+                        h.put("units", units != null ? units : "");
                         h.put("lab_no", segId);
                         h.put("collDate", collDate);
-                        h.put("collDateDate", UtilDateUtilities.getDateFromString(collDate, "yyyy-MM-dd HH:mm:ss"));
+                        Date collDateDate = UtilDateUtilities.getDateFromString(collDate, "yyyy-MM-dd HH:mm:ss");
+                        if (collDateDate != null) {
+                            h.put("collDateDate", collDateDate);
+                        }
                         labMap.put(accessionNum, h);
                     }
                 }
             }
+            labList.addAll(labMap.values());
         } else if (labType != null && labType.equals("BCP")) {
             PatientLabRoutingDao dao = SpringUtils
                     .getBean(PatientLabRoutingDao.class);

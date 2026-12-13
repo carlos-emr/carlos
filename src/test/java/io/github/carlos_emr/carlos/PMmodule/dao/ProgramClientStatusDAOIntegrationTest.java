@@ -422,12 +422,13 @@ public class ProgramClientStatusDAOIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("query")
-        @DisplayName("should return admissions matching program and status")
+        @DisplayName("should return admissions matching program and client status")
         void shouldReturnAdmissions_whenMatchingProgramAndStatus() {
-            // Given - Create an Admission with status='current' matching our program and team
+            // Given - Create an Admission with status='current' matching our program and clientStatusId
             Admission admission = new Admission();
             admission.setProgramId(testProgramId1);
             admission.setTeamId(sharedTeamId1);
+            admission.setClientStatusId(testStatusId1);
             admission.setAdmissionStatus("current");
             admission.setProviderNo("999");
             admission.setClientId(sharedDemoNo1);
@@ -435,9 +436,9 @@ public class ProgramClientStatusDAOIntegrationTest extends CarlosTestBase {
             entityManager.persist(admission);
             entityManager.flush();
 
-            // When - getAllClientsInStatus filters by teamId (the ProgramClientStatus-like concept)
+            // When - getAllClientsInStatus filters by clientStatusId, not teamId
             List<Admission> results = programClientStatusDAO.getAllClientsInStatus(
-                testProgramId1, sharedTeamId1);
+                testProgramId1, testStatusId1);
 
             // Then
             assertThat(results)
@@ -445,19 +446,24 @@ public class ProgramClientStatusDAOIntegrationTest extends CarlosTestBase {
                 .first()
                 .satisfies(a -> {
                     assertThat(a.getProgramId()).isEqualTo(testProgramId1);
-                    assertThat(a.getTeamId()).isEqualTo(sharedTeamId1);
+                    assertThat(a.getClientStatusId()).isEqualTo(testStatusId1);
                     assertThat(a.getAdmissionStatus()).isEqualTo("current");
                 });
+            assertThat(programClientStatusDAO.hasAnyAdmissionsInStatus(testProgramId1, testStatusId1)).isTrue();
+            if (!testStatusId1.equals(sharedTeamId1)) {
+                assertThat(programClientStatusDAO.getAllClientsInStatus(testProgramId1, sharedTeamId1)).isEmpty();
+            }
         }
 
         @Test
         @Tag("query")
-        @DisplayName("should not return discharged admissions")
+        @DisplayName("should not return discharged admissions in current status query but detect them via hasAnyAdmissionsInStatus")
         void shouldNotReturnDischarged_whenStatusIsDischarged() {
-            // Given - Create a discharged admission (should NOT be returned)
+            // Given - Create a discharged admission referencing testStatusId2
             Admission discharged = new Admission();
             discharged.setProgramId(testProgramId2);
             discharged.setTeamId(sharedTeamId2);
+            discharged.setClientStatusId(testStatusId2);
             discharged.setAdmissionStatus("discharged");
             discharged.setProviderNo("999");
             discharged.setClientId(sharedDemoNo2);
@@ -467,10 +473,11 @@ public class ProgramClientStatusDAOIntegrationTest extends CarlosTestBase {
 
             // When
             List<Admission> results = programClientStatusDAO.getAllClientsInStatus(
-                testProgramId2, sharedTeamId2);
+                testProgramId2, testStatusId2);
 
-            // Then - discharged admissions should not be included
+            // Then - discharged admissions excluded from current list, but detected for deletion guard
             assertThat(results).isEmpty();
+            assertThat(programClientStatusDAO.hasAnyAdmissionsInStatus(testProgramId2, testStatusId2)).isTrue();
         }
 
         @Test

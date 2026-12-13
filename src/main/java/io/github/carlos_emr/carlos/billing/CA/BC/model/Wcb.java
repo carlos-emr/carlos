@@ -57,9 +57,8 @@ public class Wcb extends AbstractModel<Integer> {
     @Column(name = "demographic_no")
     private int demographicNo;
 
-    //TODO: change to string
     @Column(name = "provider_no")
-    private int providerNo;
+    private String providerNo = "";
 
     @Temporal(TemporalType.TIMESTAMP)
     @org.hibernate.annotations.ColumnTransformer(read = "CASE WHEN CAST(formCreated AS CHAR(30)) LIKE '0000-00-00%' THEN NULL ELSE formCreated END")
@@ -247,11 +246,11 @@ public class Wcb extends AbstractModel<Integer> {
         this.demographicNo = demographicNo;
     }
 
-    public int getProviderNo() {
+    public String getProviderNo() {
         return providerNo;
     }
 
-    public void setProviderNo(int providerNo) {
+    public void setProviderNo(String providerNo) {
         this.providerNo = providerNo;
     }
 

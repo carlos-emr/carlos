@@ -43,7 +43,7 @@ public class ProgramFunctionalUser implements Serializable {
 
     private Long _id; // fields
     private Long _programId;
-    private long _userTypeId;
+    private Long _userTypeId;
     private String _providerNo; // many to one
     private FunctionalUserType _userType;
     private Provider _provider;
@@ -108,7 +108,7 @@ public class ProgramFunctionalUser implements Serializable {
      * Return the value associated with the column: user_type_id
      */
     @jakarta.persistence.Column(name = "user_type_id")
-    public long getUserTypeId() {
+    public Long getUserTypeId() {
         return _userTypeId;
     }
 
@@ -117,7 +117,7 @@ public class ProgramFunctionalUser implements Serializable {
      *
      * @param _userTypeId the user_type_id value
      */
-    public void setUserTypeId(long _userTypeId) {
+    public void setUserTypeId(Long _userTypeId) {
         this._userTypeId = _userTypeId;
     }
 

@@ -53,7 +53,9 @@ public class ProgramQueue implements Serializable {
     private String _notes;
     private Long _programId;
     private String _status;
-    private boolean _temporaryAdmission;
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Column(name = "temporary_admission_flag")
+    private Boolean temporaryAdmission = Boolean.FALSE;
     private Long _referralId;
     private String _programName;
     private String _providerLastName;
@@ -258,18 +260,18 @@ public class ProgramQueue implements Serializable {
     /**
      * Return the value associated with the column: temporary_admission_flag
      */
-    @jakarta.persistence.Column(name = "temporary_admission_flag")
+    @jakarta.persistence.Transient
     public boolean isTemporaryAdmission() {
-        return _temporaryAdmission;
+        return Boolean.TRUE.equals(temporaryAdmission);
     }
 
     /**
      * Set the value related to the column: temporary_admission_flag
      *
-     * @param _temporaryAdmission the temporary_admission_flag value
+     * @param temporaryAdmission the temporary_admission_flag value
      */
-    public void setTemporaryAdmission(boolean _temporaryAdmission) {
-        this._temporaryAdmission = _temporaryAdmission;
+    public void setTemporaryAdmission(boolean temporaryAdmission) {
+        this.temporaryAdmission = temporaryAdmission;
     }
 
     /**

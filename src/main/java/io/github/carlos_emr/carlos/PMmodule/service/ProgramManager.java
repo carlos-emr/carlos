@@ -159,6 +159,8 @@ public interface ProgramManager {
 
     List<Admission> getAllClientsInTeam(Integer programId, Integer teamId);
 
+    boolean hasAnyAdmissionsInTeam(Integer programId, Integer teamId);
+
     List<Program> search(Program criteria);
 
     List<Program> searchByFacility(Program criteria, Integer facilityId);
@@ -196,6 +198,8 @@ public interface ProgramManager {
     boolean clientStatusNameExists(Integer programId, String statusName);
 
     List<Admission> getAllClientsInStatus(Integer programId, Integer statusId);
+
+    boolean hasAnyAdmissionsInStatus(Integer programId, Integer statusId);
 
     ProgramClientStatus getProgramClientStatus(String statusId);
 

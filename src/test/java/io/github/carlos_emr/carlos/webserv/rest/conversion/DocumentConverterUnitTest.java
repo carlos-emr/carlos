@@ -92,4 +92,41 @@ class DocumentConverterUnitTest extends CarlosUnitTestBase {
 
         assertThat(transfer.getReviews()).isEmpty();
     }
+
+    @Test
+    @DisplayName("should convert numeric reportMedia between Document Integer and DocumentTo1 String")
+    void shouldConvertNumericReportMedia_betweenDomainAndTransferObject() {
+        Document document = new Document(123);
+        document.setReportMedia(42);
+
+        DocumentTo1 transfer = converter.getAsTransferObject(null, document);
+        assertThat(transfer.getReportMedia()).isEqualTo("42");
+
+        Document roundTripped = converter.getAsDomainObject(null, transfer);
+        assertThat(roundTripped.getReportMedia()).isEqualTo(42);
+    }
+
+    @Test
+    @DisplayName("should convert blank or null reportMedia string to null Integer")
+    void shouldConvertBlankReportMedia_toNullInteger() {
+        DocumentTo1 transfer = new DocumentTo1();
+        transfer.setReportMedia("   ");
+
+        Document domain = converter.getAsDomainObject(null, transfer);
+        assertThat(domain.getReportMedia()).isNull();
+
+        transfer.setReportMedia(null);
+        assertThat(converter.getAsDomainObject(null, transfer).getReportMedia()).isNull();
+    }
+
+    @Test
+    @DisplayName("should throw ConversionException when reportMedia is not a valid integer")
+    void shouldThrowConversionException_whenReportMediaIsNonNumeric() {
+        DocumentTo1 transfer = new DocumentTo1();
+        transfer.setReportMedia("not-a-number");
+
+        assertThatThrownBy(() -> converter.getAsDomainObject(null, transfer))
+                .isInstanceOf(ConversionException.class)
+                .hasMessageContaining("reportMedia");
+    }
 }

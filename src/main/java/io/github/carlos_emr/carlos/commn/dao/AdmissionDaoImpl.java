@@ -584,6 +584,22 @@ public class AdmissionDaoImpl extends AbstractDaoImpl<Admission> implements Admi
     }
 
     @Override
+    public boolean hasAnyAdmissionsInTeam(Integer programId, Integer teamId) {
+        if (programId == null || programId <= 0) {
+            throw new IllegalArgumentException();
+        }
+        if (teamId == null || teamId <= 0) {
+            throw new IllegalArgumentException();
+        }
+        Query query = entityManager.createQuery(
+                "select count(a) from Admission a where a.programId = ?1 and a.teamId = ?2");
+        query.setParameter(1, programId);
+        query.setParameter(2, teamId);
+        Object count = query.getSingleResult();
+        return count instanceof Number number && number.longValue() > 0L;
+    }
+
+    @Override
     public Admission getTemporaryAdmission(Integer demographicNo) {
         Admission result = null;
         if (demographicNo == null || demographicNo <= 0) {

@@ -647,7 +647,9 @@ public class ProgramManager2Action extends ActionSupport {
         Program program = this.getProgram();
         ProgramTeam team = this.getTeam();
 
-        if (programManager.getAllProvidersInTeam(program.getId(), team.getId()).size() > 0 || programManager.getAllClientsInTeam(program.getId(), team.getId()).size() > 0) {
+        if (programManager.getAllProvidersInTeam(program.getId(), team.getId()).size() > 0
+                || programManager.getAllClientsInTeam(program.getId(), team.getId()).size() > 0
+                || programManager.hasAnyAdmissionsInTeam(program.getId(), team.getId())) {
             addActionMessage(getText("program.team.not_empty", program.getName()));
             this.setEditAttributes(request, String.valueOf(program.getId()));
             return edit();
@@ -1282,9 +1284,11 @@ public class ProgramManager2Action extends ActionSupport {
         ProgramFunctionalUser function = this.getFunction();
         function.setProgramId(program.getId().longValue());
 
-        Long pid = programManager.getFunctionalUserByUserType(program.getId().longValue(), function.getUserTypeId());
+        Long pid = function.getUserTypeId() != null
+                ? programManager.getFunctionalUserByUserType(program.getId().longValue(), function.getUserTypeId())
+                : null;
 
-        if (pid != null && function.getId().longValue() != pid.longValue()) {
+        if (pid != null && !pid.equals(function.getId())) {
             addActionMessage(getText("program_function.duplicate", program.getName()));
             this.setFunction(new ProgramFunctionalUser());
             setEditAttributes(request, String.valueOf(program.getId()));
@@ -1393,7 +1397,8 @@ public class ProgramManager2Action extends ActionSupport {
         Program program = this.getProgram();
         ProgramClientStatus status = this.getClient_status();
 
-        if (programManager.getAllClientsInStatus(program.getId(), status.getId()).size() > 0) {
+        if (programManager.getAllClientsInStatus(program.getId(), status.getId()).size() > 0
+                || programManager.hasAnyAdmissionsInStatus(program.getId(), status.getId())) {
             addActionMessage(getText("program.status.not_empty", program.getName()));
 
             this.setEditAttributes(request, String.valueOf(program.getId()));

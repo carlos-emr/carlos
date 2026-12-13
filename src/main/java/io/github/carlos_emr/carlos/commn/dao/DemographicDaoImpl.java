@@ -692,6 +692,15 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             false);
     }
 
+    private static final String EXCLUDE_MERGED_JPQL =
+            " AND (d.patientStatus IS NULL OR d.patientStatus <> 'MERGED')"
+            + " AND NOT EXISTS (SELECT merged.id FROM DemographicMerged merged"
+            + " WHERE merged.demographicNo=d.demographicNo AND merged.deleted=0 AND merged.mergedTo<>d.demographicNo)";
+
+    private static String escapeLike(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    }
+
     @Override
     public List<Demographic> searchDemographicByNameAndStatus(String searchStr, List<String> statuses, int limit,
                                                               int offset, String orderBy, String providerNo, boolean outOfDomain, boolean ignoreStatuses) {
@@ -706,14 +715,21 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         List<Demographic> list = new ArrayList<Demographic>();
         String queryString = "From Demographic d where d.lastName like :lastName ";
 
-        String[] name = Objects.requireNonNullElse(searchStr, "").split(",");
+        String[] name = Objects.requireNonNullElse(searchStr, "").split(",", 2);
+        boolean hasFirstName = name.length == 2 && !name[1].trim().isEmpty();
 
-        if (name.length == 2) {
+        if (hasFirstName) {
             queryString += " and (d.firstName like :firstName or d.alias like :firstName) ";
         }
 
         if (statuses != null) {
-            queryString += " and d.patientStatus " + ((ignoreStatuses) ? "not" : "") + "  in (:statuses)";
+            queryString += ignoreStatuses
+                    ? " and (d.patientStatus is null or d.patientStatus not in (:statuses))"
+                    : " and d.patientStatus in (:statuses)";
+        }
+
+        if (ignoreMerged) {
+            queryString += EXCLUDE_MERGED_JPQL;
         }
 
         if (providerNo != null && !outOfDomain) {
@@ -729,7 +745,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             q.setMaxResults(limit);
 
             q.setParameter("lastName", name[0].trim() + "%");
-            if (name.length == 2) {
+            if (hasFirstName) {
                 q.setParameter("firstName", name[1].trim() + "%");
             }
 
@@ -762,7 +778,8 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             return List.of();
         }
         if (search.statuses() != null && !search.statuses().isEmpty()) {
-            queryString += search.excludeStatuses() ? " AND d.patientStatus NOT IN (:statuses)"
+            queryString += search.excludeStatuses()
+                    ? " AND (d.patientStatus IS NULL OR d.patientStatus NOT IN (:statuses))"
                     : " AND d.patientStatus IN (:statuses)";
             parameters.put("statuses", search.statuses());
         }
@@ -786,13 +803,13 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         String keyword = search.keyword().trim();
         return switch (search.mode()) {
             case "search_name" -> {
-                String[] names = keyword.split(",", -1);
-                parameters.put("lastName", names[0].trim() + "%");
-                if (names.length == 2) {
-                    parameters.put("firstName", names[1].trim() + "%");
-                    yield "d.lastName LIKE :lastName AND (d.firstName LIKE :firstName OR d.alias LIKE :firstName)";
+                String[] names = keyword.split(",", 2);
+                parameters.put("lastName", escapeLike(names[0].trim()) + "%");
+                if (names.length == 2 && !names[1].trim().isEmpty()) {
+                    parameters.put("firstName", escapeLike(names[1].trim()) + "%");
+                    yield "d.lastName LIKE :lastName ESCAPE '!' AND (d.firstName LIKE :firstName ESCAPE '!' OR d.alias LIKE :firstName ESCAPE '!')";
                 }
-                yield "d.lastName LIKE :lastName";
+                yield "d.lastName LIKE :lastName ESCAPE '!'";
             }
             case "search_dob" -> {
                 var dob = DobSearchPattern.parse(keyword);
@@ -811,16 +828,16 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                         + " AND e.key='demo_cell' AND cast(function('regexp_replace', e.value, '[^0-9]', '') as String) LIKE :phone AND (d.patientStatus IS NULL OR d.patientStatus<>'MERGED')))";
             }
             case "search_hin" -> {
-                parameters.put("hin", keyword + "%");
-                yield "d.hin LIKE :hin";
+                parameters.put("hin", escapeLike(keyword) + "%");
+                yield "d.hin LIKE :hin ESCAPE '!'";
             }
             case "search_address" -> {
-                parameters.put(PARAM_ADDRESS, "%" + keyword + "%");
-                yield "d.address LIKE :address";
+                parameters.put(PARAM_ADDRESS, "%" + escapeLike(keyword) + "%");
+                yield "d.address LIKE :address ESCAPE '!'";
             }
             case "search_chart_no" -> {
-                parameters.put(PARAM_CHART_NO, keyword + "%");
-                yield "d.chartNo LIKE :chartNo";
+                parameters.put(PARAM_CHART_NO, escapeLike(keyword) + "%");
+                yield "d.chartNo LIKE :chartNo ESCAPE '!'";
             }
             case "search_demographic_no" -> {
                 try {
@@ -871,13 +888,13 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         String keyword = search.keyword().trim();
         return switch (search.mode()) {
             case "search_name" -> {
-                String[] names = keyword.split(",", -1);
-                parameters.put("lastName", names[0].trim() + "%");
-                if (names.length == 2) {
-                    parameters.put("firstName", names[1].trim() + "%");
-                    yield "d.lastName LIKE :lastName AND (d.firstName LIKE :firstName OR d.alias LIKE :firstName)";
+                String[] names = keyword.split(",", 2);
+                parameters.put("lastName", escapeLike(names[0].trim()) + "%");
+                if (names.length == 2 && !names[1].trim().isEmpty()) {
+                    parameters.put("firstName", escapeLike(names[1].trim()) + "%");
+                    yield "d.lastName LIKE :lastName ESCAPE '!' AND (d.firstName LIKE :firstName ESCAPE '!' OR d.alias LIKE :firstName ESCAPE '!')";
                 }
-                yield "d.lastName LIKE :lastName";
+                yield "d.lastName LIKE :lastName ESCAPE '!'";
             }
             case "search_dob" -> {
                 var dob = DobSearchPattern.parse(keyword);
@@ -897,12 +914,12 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                         + "AND e.key='demo_cell' AND cast(function('regexp_replace', e.value, '[^0-9]', '') as String) LIKE :phone))";
             }
             case "search_hin" -> {
-                parameters.put("hin", keyword + (search.merged() ? "%" : ""));
-                yield "d.hin LIKE :hin";
+                parameters.put("hin", escapeLike(keyword) + "%");
+                yield "d.hin LIKE :hin ESCAPE '!'";
             }
             case "search_address" -> {
-                parameters.put(PARAM_ADDRESS, (search.merged() ? "" : "%") + keyword + "%");
-                yield "d.address LIKE :address";
+                parameters.put(PARAM_ADDRESS, "%" + escapeLike(keyword) + "%");
+                yield "d.address LIKE :address ESCAPE '!'";
             }
             default -> throw new IllegalArgumentException("Invalid patient search mode");
         };
@@ -1021,7 +1038,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     public List<Demographic> searchDemographicByDOBAndStatus(String dobStr, List<String> statuses, int limit,
                                                              int offset, String orderBy, String providerNo, boolean outOfDomain, boolean ignoreStatuses) {
         return searchDemographicByDOBAndStatus(dobStr, statuses, limit, offset, orderBy, providerNo, outOfDomain,
-            ignoreStatuses, false);
+            ignoreStatuses, true);
     }
 
     @SuppressWarnings("unchecked")
@@ -1039,7 +1056,13 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         }
 
         if (statuses != null) {
-            queryString += " and d.patientStatus " + ((ignoreStatuses) ? "not" : "") + "  in (:statuses)";
+            queryString += ignoreStatuses
+                    ? " and (d.patientStatus is null or d.patientStatus not in (:statuses))"
+                    : " and d.patientStatus in (:statuses)";
+        }
+
+        if (ignoreMerged) {
+            queryString += EXCLUDE_MERGED_JPQL;
         }
 
         if (providerNo != null && !outOfDomain) {
@@ -1184,7 +1207,13 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                 + " OR cast(function('regexp_replace', d.phone2, '[^0-9]', '') as String) LIKE :phone)";
 
         if (statuses != null) {
-            queryString += " and d.patientStatus " + ((ignoreStatuses) ? "not" : "") + "  in (:statuses)";
+            queryString += ignoreStatuses
+                    ? " and (d.patientStatus is null or d.patientStatus not in (:statuses))"
+                    : " and d.patientStatus in (:statuses)";
+        }
+
+        if (ignoreMerged) {
+            queryString += EXCLUDE_MERGED_JPQL;
         }
 
         if (providerNo != null && !outOfDomain) {
@@ -1244,7 +1273,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     public List<Demographic> searchDemographicByHIN(String hinStr) {
         List<Demographic> list = new ArrayList<Demographic>();
 
-        String queryString = "From Demographic d where d.hin like :hin and d.patientStatus != 'MERGED' ";
+        String queryString = "From Demographic d where d.hin like :hin" + EXCLUDE_MERGED_JPQL;
 
         EntityManager session = entityManager();
             Query q = session.createQuery(queryString);
@@ -1309,7 +1338,13 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         String queryString = "From Demographic d where d.hin like :hin ";
 
         if (statuses != null) {
-            queryString += " and d.patientStatus " + ((ignoreStatuses) ? "not" : "") + "  in (:statuses)";
+            queryString += ignoreStatuses
+                    ? " and (d.patientStatus is null or d.patientStatus not in (:statuses))"
+                    : " and d.patientStatus in (:statuses)";
+        }
+
+        if (ignoreMerged) {
+            queryString += EXCLUDE_MERGED_JPQL;
         }
 
         if (providerNo != null && !outOfDomain) {
@@ -1606,7 +1641,13 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         String queryString = "From Demographic d where d.address like :address ";
 
         if (statuses != null) {
-            queryString += " and d.patientStatus " + ((ignoreStatuses) ? "not" : "") + "  in (:statuses)";
+            queryString += ignoreStatuses
+                    ? " and (d.patientStatus is null or d.patientStatus not in (:statuses))"
+                    : " and d.patientStatus in (:statuses)";
+        }
+
+        if (ignoreMerged) {
+            queryString += EXCLUDE_MERGED_JPQL;
         }
 
         if (providerNo != null && !outOfDomain) {
@@ -1708,11 +1749,15 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             + (cellSearch ? "AND regexp_replace(dext.value, '[^0-9]', '') LIKE :value" : "AND dext.value LIKE :value");
 
         if (statuses != null) {
-            queryString += " AND de.patient_status " + ((ignoreStatuses) ? "NOT" : "") + "  IN (:statuses)";
+            queryString += ignoreStatuses
+                    ? " AND (de.patient_status IS NULL OR de.patient_status NOT IN (:statuses))"
+                    : " AND de.patient_status IN (:statuses)";
         }
 
         if (ignoreMerged) {
-            queryString += " AND de.patient_status != 'MERGED'";
+            queryString += " AND (de.patient_status IS NULL OR de.patient_status <> 'MERGED')"
+                    + " AND NOT EXISTS (SELECT 1 FROM demographic_merged dm"
+                    + " WHERE dm.demographic_no=de.demographic_no AND dm.deleted=0 AND dm.merged_to<>de.demographic_no)";
         }
 
         if (providerNo != null && !outOfDomain) {
@@ -2376,9 +2421,42 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         }
     }
 
+    private static List<Demographic> hydrateDemographicsInOrder(EntityManager session, List<Integer> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        Map<Integer, Demographic> patients = new HashMap<>(ids.size());
+        final int batchSize = 500;
+        for (int start = 0; start < ids.size(); start += batchSize) {
+            List<Integer> batch = ids.subList(start, Math.min(start + batchSize, ids.size()));
+            for (Demographic patient : session.createQuery(
+                    "FROM Demographic d WHERE d.demographicNo IN :ids", Demographic.class)
+                    .setParameter("ids", batch)
+                    .getResultList()) {
+                patients.put(patient.getDemographicNo(), patient);
+            }
+        }
+        List<Demographic> ordered = new ArrayList<>(ids.size());
+        for (Integer key : ids) {
+            Demographic patient = patients.get(key);
+            if (patient != null) {
+                ordered.add(patient);
+            }
+        }
+        return ordered;
+    }
+
+    @SuppressWarnings("unchecked")
     private List<Demographic> clientSearchResults(EntityManager session, Query query,
             ClientSearchWindow window, boolean nativeSql, String queryText) {
-        if (window == null) return query.getResultList();
+        if (window == null) {
+            if (nativeSql) {
+                // Native d.* does not supply Hibernate's four @Formula columns. Hydrate the
+                // matching IDs through HQL so every mapped field is populated safely.
+                return hydrateDemographicsInOrder(session, query.getResultList());
+            }
+            return query.getResultList();
+        }
         String id = nativeSql ? "d.demographic_no" : "d.demographicNo";
         String last = nativeSql ? "d.last_name" : "d.lastName";
         String first = nativeSql ? "d.first_name" : "d.firstName";
@@ -2405,13 +2483,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                     order, true, Integer.class);
             window.total = ids.total();
             window.page = ids.page();
-            if (ids.rows().isEmpty()) return List.of();
-            Map<Integer, Demographic> patients = session.createQuery(
-                    "FROM Demographic d WHERE d.demographicNo IN :ids", Demographic.class)
-                    .setParameter("ids", ids.rows()).getResultList().stream()
-                    .collect(java.util.stream.Collectors.toMap(Demographic::getDemographicNo, patient -> patient));
-            return ids.rows().stream().map(key -> java.util.Objects.requireNonNull(patients.get(key),
-                    "Client search row disappeared")).toList();
+            return hydrateDemographicsInOrder(session, ids.rows());
         }
         QueryPage<Demographic> page = QueryPage.load(session, query, queryText, window.requested, 10,
                 order, false, Demographic.class);
@@ -2565,7 +2637,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     @NativeSql("demographic")
     private List<Demographic> searchWithSoundex(EntityManager session, ClientSearchFormBean bean,
                                                  String firstName, String lastName, String firstNameL, String lastNameL, ClientSearchWindow window) {
-        String sql = "SELECT " + (window == null ? "d.*" : "d.demographic_no")
+        String sql = "SELECT d.demographic_no"
                 + " FROM demographic d WHERE (d.anonymous != 'one-time-anonymous' OR d.anonymous IS NULL)";
         Map<String, Object> params = new HashMap<>();
 
@@ -2641,8 +2713,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             params.put("gender", gender);
         }
 
-        Query nativeQuery = window == null ? session.createNativeQuery(sql, Demographic.class)
-                : session.createNativeQuery(sql, Integer.class);
+        Query nativeQuery = session.createNativeQuery(sql, Integer.class);
         for (Map.Entry<String, Object> entry : params.entrySet()) {
             // Hibernate's JPA mode accepts Collection values via setParameter for IN clauses,
             // so we no longer need the Hibernate-specific setParameterList.
@@ -2971,7 +3042,18 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     @SuppressWarnings("unchecked")
     @Override
     public List<Demographic> search_catchment(String rosterStatus, int offset, int limit) {
-        String sql = "from Demographic d where d.rosterStatus=:status and (d.postal not like 'L0R%' and d.postal not like 'L3M%' and d.postal not like 'L8E%' and d.postal not like 'L9A%' and d.postal not like 'L8G%' and d.postal not like 'L9B%' and d.postal not like 'L8H%' and d.postal not like 'L9C%' and d.postal not like 'L8J%' and d.postal not like 'L9G%' and d.postal not like 'L8K%' and d.postal not like 'L9H%' and d.postal not like 'L8L%' and d.postal not like 'L9K%' and d.postal not like 'L8M%' and d.postal not like 'L8N%' and d.postal not like 'N0A%' and d.postal not like 'L8P%' and d.postal not like 'N3W%' and d.postal not like 'L8R%' and d.postal not like 'L8S%' and d.postal not like 'L8T%' and d.postal not like 'L8V%' and d.postal not like 'L8W%' and d.postal not like 'K8R%' and d.postal not like 'L0R%' and d.postal not like 'L5P%' and d.postal not like 'L8A%' and d.postal not like 'L8B%' and d.postal not like 'L8C%' and d.postal not like 'L8L%' and d.postal not like 'L9L%' and d.postal not like 'L9N%' and d.postal not like 'L9S%' and d.postal not like 'M9C%' and d.postal not like 'N0B%1L0' and d.postal not like 'L7L%' and d.postal not like 'L7M%' and d.postal not like 'L7N%' and d.postal not like 'L7P%' and d.postal not like 'L7R%' and d.postal not like 'L7S%' and d.postal not like 'L7T%' )";
+        String sql = "from Demographic d where d.rosterStatus=:status and (d.postal is null or ("
+                + "d.postal not like 'L0R%' and d.postal not like 'L3M%' and d.postal not like 'L8E%' and d.postal not like 'L9A%' "
+                + "and d.postal not like 'L8G%' and d.postal not like 'L9B%' and d.postal not like 'L8H%' and d.postal not like 'L9C%' "
+                + "and d.postal not like 'L8J%' and d.postal not like 'L9G%' and d.postal not like 'L8K%' and d.postal not like 'L9H%' "
+                + "and d.postal not like 'L8L%' and d.postal not like 'L9K%' and d.postal not like 'L8M%' and d.postal not like 'L8N%' "
+                + "and d.postal not like 'N0A%' and d.postal not like 'L8P%' and d.postal not like 'N3W%' and d.postal not like 'L8R%' "
+                + "and d.postal not like 'L8S%' and d.postal not like 'L8T%' and d.postal not like 'L8V%' and d.postal not like 'L8W%' "
+                + "and d.postal not like 'K8R%' and d.postal not like 'L5P%' and d.postal not like 'L8A%' and d.postal not like 'L8B%' "
+                + "and d.postal not like 'L8C%' and d.postal not like 'L9L%' and d.postal not like 'L9N%' and d.postal not like 'L9S%' "
+                + "and d.postal not like 'M9C%' and d.postal not like 'N0B%1L0' and d.postal not like 'L7L%' and d.postal not like 'L7M%' "
+                + "and d.postal not like 'L7N%' and d.postal not like 'L7P%' and d.postal not like 'L7R%' and d.postal not like 'L7S%' "
+                + "and d.postal not like 'L7T%')) order by d.lastName, d.firstName, d.demographicNo";
         EntityManager s = entityManager();
 
             Query q = s.createQuery(sql);

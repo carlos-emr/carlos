@@ -66,6 +66,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('appointment', 'reportable', NULL, NULL),
 ('appointment_status', 'reportable', NULL, NULL),
 ('appointmentArchive', 'reportable', NULL, NULL),
+('AppointmentSearch', 'reportable', NULL, NULL),
 ('appointmentType', 'reportable', NULL, NULL),
 ('AppUser', 'restricted', NULL, 'Per-provider authentication data for external applications'),
 ('batch_billing', 'reportable', NULL, NULL),

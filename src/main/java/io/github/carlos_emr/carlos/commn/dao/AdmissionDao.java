@@ -84,6 +84,8 @@ public interface AdmissionDao extends AbstractDao<Admission> {
 
     public List<Admission> getAdmissionsInTeam(Integer programId, Integer teamId);
 
+    public boolean hasAnyAdmissionsInTeam(Integer programId, Integer teamId);
+
     public Admission getTemporaryAdmission(Integer demographicNo);
 
     public List search(AdmissionSearchBean searchBean);

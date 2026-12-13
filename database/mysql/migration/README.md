@@ -112,6 +112,7 @@ migration/
            V1.0.59.75__default_patient_program.sql
            V1.0.59.76__preserve_legacy_form_patient_details.sql
            V1.0.59.77__chartspace_layout.sql
+           V1.0.59.78__fix_hibernate_schema_drift.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -133,6 +134,7 @@ migration/
            V1.0.59.31__restore_bcar2007_urine_culture_text.sql
            V1.0.59.36__preserve_bc_history_amount.sql
            V1.0.59.70__seed_bc_billing_reference_data.sql
+           V1.0.59.79__align_wcb_provider_no.sql
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
@@ -173,7 +175,7 @@ defaults patients to program 0. `V1.0.59.76` widens the name fields on the Annua
 MMSE, Perimenopausal and Immunization/Allergy forms to hold both chart names. It also makes
 room for the complete localized age on the four forms that store it. It leaves existing
 values and wider fields unchanged. ChartSpace (#4349) follows at `common/V1.0.59.77`
-(originally `V1.0.83` on `develop`). The next available version is `V1.0.59.78`.
+(originally `V1.0.83` on `develop`). Issue #6912 adds `common/V1.0.59.78` (`AppointmentSearch` table and `varchar(6)` provider ID alignment on `billing_preferences.providerNo` and `program_functional_user.provider_no`) and `bc/V1.0.59.79` (`varchar(6)` alignment on BC-only `wcb.provider_no`). The next available version is `V1.0.59.80`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed

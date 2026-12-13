@@ -52,4 +52,44 @@ class CommonLabTestValuesUnitTest extends CarlosUnitTestBase {
         assertThat(rows.getLast().get("collDateDate")).isInstanceOf(java.util.Date.class);
     }
 
+    @Test
+    void shouldReturnMdsLabValues_whenFindValuesForTestCalledForMds() {
+        var routingDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
+        var zmnDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.MdsZMNDao.class);
+
+        var obx = new io.github.carlos_emr.carlos.commn.model.MdsOBX();
+        obx.setId(501);
+        obx.setObservationIdentifier("123^GLUCOSE");
+        obx.setObservationValue("5.4");
+        obx.setAbnormalFlags(null);
+        obx.setObservationResultStatus("F");
+
+        var msh = new io.github.carlos_emr.carlos.commn.model.MdsMSH();
+        msh.setControlId("ACC123-1");
+        msh.setDateTime(java.sql.Timestamp.valueOf("2026-06-15 10:30:00"));
+
+        var routing = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        routing.setLabNo(501);
+
+        var zmn = new io.github.carlos_emr.carlos.commn.model.MdsZMN();
+        zmn.setReferenceRange("3.9-6.1");
+        zmn.setUnits("mmol/L");
+
+        when(routingDao.findMdsRoutings(17, "GLUCOSE", "MDS"))
+                .thenReturn(List.<Object[]>of(new Object[]{obx, msh, routing}));
+        when(zmnDao.findBySegmentIdAndReportName(501, "GLUCOSE")).thenReturn(zmn);
+
+        var rows = CommonLabTestValues.findValuesForTest("MDS", 17, "GLUCOSE");
+
+        assertThat(rows).hasSize(1);
+        assertThat(rows.getFirst())
+                .containsEntry("testName", "GLUCOSE")
+                .containsEntry("result", "5.4")
+                .containsEntry("abn", "")
+                .containsEntry("range", "3.9-6.1")
+                .containsEntry("units", "mmol/L")
+                .containsEntry("lab_no", "501");
+        assertThat(rows.getFirst().get("collDateDate")).isInstanceOf(java.util.Date.class);
+    }
+
 }

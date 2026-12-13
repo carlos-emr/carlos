@@ -2,15 +2,16 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "cb652d28fa03b10f4a4be8bef91995502d58fe1cf0f91fa482933afdbdbdfacd"
+      "physicalContractSha256": "bef3b3930c3e493ded7083855d8442974431aaef0f8afbc39654acbc909cf3bd"
     },
     "bc": {
-      "physicalContractSha256": "10f566841e978b516c259023638f9bb18332dfcb145471f9a7fc3ee357bdd80d"
+      "physicalContractSha256": "141e8b2b7702f6db0f96e374f4545ba4d12fd5c153c3e546557a5b434c3f0be3"
     }
   },
   "tables": {
     "AppDefinition": "OPERATIONAL",
     "AppUser": "OPERATIONAL",
+    "AppointmentSearch": "OPERATIONAL",
     "CVCImmunization": "MAPPED_SOURCE",
     "CVCMapping": "MAPPED_SOURCE",
     "CVCMedication": "REFERENCE",
@@ -1324,6 +1325,7 @@
     "messagelisttbl": "PATIENT-LINKED via message: read/deleted state per provider; recipients are already in messagetbl.sentto.",
     "casemgmt_tmpsave": "maintainer decision \u2014 autosaved drafts are not part of the signed record.",
     "chartspace_layout": "ChartSpace layout configuration (box ids and display settings) for the clinic and per provider; no patient data, not a patient clinical occurrence.",
+    "AppointmentSearch": "Online appointment search filter configuration per provider/clinic; no patient data, not a patient clinical occurrence.",
     "dx_associations": "Clinic-wide code crosswalk, no patient data.",
     "Consent_migration_audit": "Superseded version or audit history; the current record is exported. Prior flag values superseded by the current Consent row; migration audit, not chart content.",
     "demographicSets": "report cohort membership (set name, eligibility flag), no clinical content.",

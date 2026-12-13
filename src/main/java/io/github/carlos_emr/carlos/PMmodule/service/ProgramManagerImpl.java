@@ -318,6 +318,11 @@ public class ProgramManagerImpl implements ProgramManager {
         return admissionDao.getAdmissionsInTeam(programId, teamId);
     }
 
+    @Override
+    public boolean hasAnyAdmissionsInTeam(Integer programId, Integer teamId) {
+        return admissionDao.hasAnyAdmissionsInTeam(programId, teamId);
+    }
+
     public List<Program> search(Program criteria) {
         return this.programDao.search(criteria);
     }
@@ -435,6 +440,11 @@ public class ProgramManagerImpl implements ProgramManager {
 
     public List<Admission> getAllClientsInStatus(Integer programId, Integer statusId) {
         return clientStatusDAO.getAllClientsInStatus(programId, statusId);
+    }
+
+    @Override
+    public boolean hasAnyAdmissionsInStatus(Integer programId, Integer statusId) {
+        return clientStatusDAO.hasAnyAdmissionsInStatus(programId, statusId);
     }
 
     public ProgramClientStatus getProgramClientStatus(String statusId) {

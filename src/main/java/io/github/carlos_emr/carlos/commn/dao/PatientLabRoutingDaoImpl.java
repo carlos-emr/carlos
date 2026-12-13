@@ -224,7 +224,7 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     @SuppressWarnings("unchecked")
     @Override
     public List<Object[]> findUniqueTestNamesForPatientExcelleris(Integer demoNo, String labType) {
-        String sql = "SELECT DISTINCT p.labType, x.observationIdentifier FROM PatientLabRouting p, Hl7Msh m, Hl7Pid pi, Hl7Obr r, Hl7Obx x WHERE p.demographicNo = ?1 AND p.labNo = m.messageId AND pi.messageId = m.messageId AND r.id = pi.id AND r.id = x.obrId AND p.labType = ?2";
+        String sql = "SELECT DISTINCT p.labType, x.observationIdentifier FROM PatientLabRouting p, Hl7Msh m, Hl7Pid pi, Hl7Obr r, Hl7Obx x WHERE p.demographicNo = ?1 AND p.labNo = m.messageId AND pi.messageId = m.messageId AND r.pidId = pi.id AND r.id = x.obrId AND p.labType = ?2";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, demoNo);
         query.setParameter(2, labType);
@@ -291,9 +291,9 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
         String sql = "SELECT x, m, p FROM MdsOBX x, MdsMSH m, PatientLabRouting p WHERE p.labType = ?1 AND p.demographicNo = ?2 AND x.observationIdentifier like ?3 AND x.id = m.id AND m.id = p.labNo ORDER BY m.dateTime";
 
         Query query = entityManager.createQuery(sql);
-        query.setParameter(1, demoNo);
-        query.setParameter(2, "%^" + testName + "%");
-        query.setParameter(3, labType);
+        query.setParameter(1, labType);
+        query.setParameter(2, demoNo);
+        query.setParameter(3, "%^" + testName + "%");
         return query.getResultList();
     }
 

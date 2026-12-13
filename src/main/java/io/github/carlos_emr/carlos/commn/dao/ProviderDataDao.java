@@ -46,7 +46,11 @@ public interface ProviderDataDao extends AbstractDao<ProviderData> {
 
     List<ProviderData> findByProviderNo(String providerNo, String status, int limit, int offset);
 
+    List<ProviderData> findByProviderNo(String providerNo, String status, int limit, int offset, String orderBy);
+
     List<ProviderData> findByProviderName(String searchStr, String status, int limit, int offset);
+
+    List<ProviderData> findByProviderName(String searchStr, String status, int limit, int offset, String orderBy);
 
     List<ProviderData> findAllOrderByLastName();
 

@@ -100,7 +100,7 @@ public class ProgramClientStatusDAOImpl extends AbstractJpaDao implements Progra
             throw new IllegalArgumentException();
         }
 
-        String sSQL = "from Admission a where a.programId = ?1 and a.teamId = ?2 and a.admissionStatus='current'";
+        String sSQL = "from Admission a where a.programId = ?1 and a.clientStatusId = ?2 and a.admissionStatus='current'";
         List<Admission> results = (List<Admission>) JpqlQueryHelper.find(entityManager(), sSQL, programId, statusId);
 
         if (log.isDebugEnabled()) {
@@ -108,5 +108,18 @@ public class ProgramClientStatusDAOImpl extends AbstractJpaDao implements Progra
         }
 
         return results;
+    }
+
+    @Override
+    public boolean hasAnyAdmissionsInStatus(Integer programId, Integer statusId) {
+        if (programId == null || programId <= 0) {
+            throw new IllegalArgumentException();
+        }
+        if (statusId == null || statusId <= 0) {
+            throw new IllegalArgumentException();
+        }
+        String sSQL = "select count(a) from Admission a where a.programId = ?1 and a.clientStatusId = ?2";
+        List<?> results = JpqlQueryHelper.find(entityManager(), sSQL, programId, statusId);
+        return !results.isEmpty() && ((Number) results.get(0)).longValue() > 0L;
     }
 }

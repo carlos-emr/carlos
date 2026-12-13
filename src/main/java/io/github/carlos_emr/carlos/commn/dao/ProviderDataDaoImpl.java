@@ -229,11 +229,17 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
 
     @Override
     public List<ProviderData> findByProviderNo(String providerNo, String status, int limit, int offset) {
+        return findByProviderNo(providerNo, status, limit, offset, "provider_no");
+    }
 
+    @Override
+    public List<ProviderData> findByProviderNo(String providerNo, String status, int limit, int offset, String orderBy) {
         String sqlCommand = "From ProviderData p where p.id like ?1";
 
         if (status != null)
             sqlCommand += " and p.status = ?2 ";
+
+        sqlCommand += resolveProviderOrderByClause(orderBy, "p.id");
 
         Query query = entityManager.createQuery(sqlCommand);
         query.setFirstResult(offset);
@@ -250,23 +256,29 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
 
     @Override
     public List<ProviderData> findByProviderName(String searchStr, String status, int limit, int offset) {
+        return findByProviderName(searchStr, status, limit, offset, "last_name");
+    }
 
+    @Override
+    public List<ProviderData> findByProviderName(String searchStr, String status, int limit, int offset, String orderBy) {
         String queryString = "From ProviderData p where p.lastName like :lastName ";
 
-
-        String[] name = searchStr.split(",");
-        if (name.length == 2)
+        String[] name = searchStr.split(",", 2);
+        boolean hasFirstName = name.length == 2 && !name[1].trim().isEmpty();
+        if (hasFirstName)
             queryString += " and p.firstName like :firstName ";
 
         if (status != null)
             queryString += " and p.status = :status ";
+
+        queryString += resolveProviderOrderByClause(orderBy, "p.lastName, p.firstName, p.id");
 
         Query query = entityManager.createQuery(queryString);
         query.setFirstResult(offset);
         query.setMaxResults(limit);
 
         query.setParameter("lastName", name[0].trim() + "%");
-        if (name.length == 2)
+        if (hasFirstName)
             query.setParameter("firstName", name[1].trim() + "%");
         if (status != null)
             query.setParameter("status", status);
@@ -274,6 +286,19 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
         @SuppressWarnings("unchecked")
         List<ProviderData> results = query.getResultList();
         return results;
+    }
+
+    private static String resolveProviderOrderByClause(String orderBy, String defaultOrder) {
+        if ("last_name".equals(orderBy)) {
+            return " order by p.lastName, p.firstName, p.id";
+        }
+        if ("first_name".equals(orderBy)) {
+            return " order by p.firstName, p.lastName, p.id";
+        }
+        if ("provider_no".equals(orderBy)) {
+            return " order by p.id";
+        }
+        return " order by " + defaultOrder;
     }
 
     @Override

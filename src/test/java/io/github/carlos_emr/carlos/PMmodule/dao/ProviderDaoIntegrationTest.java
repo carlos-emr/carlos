@@ -2103,5 +2103,12 @@ public class ProviderDaoIntegrationTest extends CarlosTestBase {
             assertThat(providerDao.findCdsProviderNosByExactName("Élodie ", "Müller")).containsExactly("T001");
             assertThat(providerDao.findCdsProviderNosByExactName("Élodie", "Müller")).isEmpty();
         }
+
+        @Test
+        @DisplayName("getActiveProviders(programId) should query Secuserrole cleanly and guard null programId (#6912 BUG-D02-SEC-1)")
+        void shouldQuerySecuserroleCleanly_whenGettingActiveProvidersByProgram() {
+            assertThat(providerDao.getActiveProviders((Integer) null)).isEmpty();
+            assertThat(providerDao.getActiveProviders(10001)).isNotNull();
+        }
     }
 }

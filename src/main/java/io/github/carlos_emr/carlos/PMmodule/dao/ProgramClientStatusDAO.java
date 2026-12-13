@@ -47,4 +47,6 @@ public interface ProgramClientStatusDAO {
     public boolean clientStatusNameExists(Integer programId, String statusName);
 
     public List<Admission> getAllClientsInStatus(Integer programId, Integer statusId);
+
+    public boolean hasAnyAdmissionsInStatus(Integer programId, Integer statusId);
 }

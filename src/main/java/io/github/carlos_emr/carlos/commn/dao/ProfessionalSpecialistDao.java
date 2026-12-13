@@ -74,6 +74,8 @@ public interface ProfessionalSpecialistDao extends AbstractDao<ProfessionalSpeci
 
     List<ProfessionalSpecialist> findByReferralNo(String referralNo);
 
+    List<ProfessionalSpecialist> findByReferralNoPrefix(String referralNoPrefix);
+
     ProfessionalSpecialist getByReferralNo(String referralNo);
 
     List<ProfessionalSpecialist> search(String keyword);
