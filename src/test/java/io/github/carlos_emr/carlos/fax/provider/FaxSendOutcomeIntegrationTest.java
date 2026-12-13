@@ -87,7 +87,7 @@ class FaxSendOutcomeIntegrationTest extends CarlosTestBase {
         job.setStatus(FaxJob.STATUS.WAITING);
         job.setDirection(FaxJob.Direction.OUT);
         job.setFax_line(line);
-        job.setUser("-1");
+        job.setUser(config.getFaxUser());
         job.setDestination("9055550122");
         job.setFile_name("test-fax.pdf");
         job.setStamp(new Date());
