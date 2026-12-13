@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.Teleplan;
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileWriter;
+import java.util.OptionalInt;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -62,17 +63,30 @@ public class TeleplanService {
 
 
     public TeleplanAPI getTeleplanAPI(String username, String password) throws Exception {
-        TeleplanAPI tAPI = new TeleplanAPI(); //
+        return loggedIn(new TeleplanAPI(), username, password);
+    }
 
+    /**
+     * As {@link #getTeleplanAPI}, for sending a claim file: each request of the returned client, its log on included,
+     * is cancelled once {@link TeleplanAPI#SEND_EXCHANGE_DEADLINE} has passed, so the upload cannot still be running
+     * when its record is taken as over and Send again is offered.
+     */
+    public TeleplanAPI getTeleplanAPIForSend(String username, String password) throws Exception {
+        return loggedIn(new TeleplanAPI(TeleplanAPI.SEND_EXCHANGE_DEADLINE), username, password);
+    }
+
+    private static TeleplanAPI loggedIn(TeleplanAPI tAPI, String username, String password)
+            throws TeleplanLogOnException {
         TeleplanResponse tr = tAPI.login(username, password);
 
-
-        if (tr != null && tr.getResult().equals("SUCCESS")) {
+        if (tr != null && "SUCCESS".equals(tr.getResult())) {
             return tAPI;
         }
         //TODO: ALSO RESULT COULD BE   EXPIRED.PASSWORD   need some kind of trigger that will propmt user to change password
 
-        throw new Exception(tr.getMsgs());
+        // No reply with a result (the request failed, was cancelled at its deadline or was redirected; TeleplanAPI
+        // answers a reply without a result as none): not logged on.
+        throw new TeleplanLogOnException(tr == null ? "Teleplan did not answer the log on" : tr.getMsgs());
     }
 
 
@@ -89,27 +103,42 @@ public class TeleplanService {
     }
 
 
-    //ATTEMPT to get the latest sequence number from teleplan.	
-    //Creates a one-line (just the header )submission file with the last possible sequence number in it. 
-    //If it submits successfully the next sequence # is 1 (return 0 so that the incrementing program will roll to one)
-    //More than likely though this will be a failure and it will parse out the last committed number 
-    public int getSequenceNumber(TeleplanAPI tAPI, String datacenter) throws Exception {
+    /**
+     * Asks Teleplan for the last sequence number it committed for this data centre. It uploads a one-line file
+     * (just the header) carrying the last possible sequence number. If Teleplan accepts it, the next sequence number
+     * is 1, so this answers 0 for the caller's increment to roll to 1. Far more likely, Teleplan refuses it and its
+     * message names the last committed number, which this answers.
+     *
+     * @return the sequence number, or empty when Teleplan did not answer the probe: no reply with a result came (the
+     *     request failed, or Teleplan redirected it, which is not followed). The caller must then keep the stored
+     *     sequence as it is.
+     * @throws Exception when Teleplan answered with a message that names no last committed number
+     */
+    public OptionalInt getSequenceNumber(TeleplanAPI tAPI, String datacenter) throws Exception {
 
         String e = "VS1" + datacenter + "9999999V6242OSCAR_MCMASTER           V1.1      20030930OSCAR MCMASTER                          (905) 575-1300                                                                                   ";
 
         File getSequenceFile = File.createTempFile("oscarseq", "fil");
-        BufferedWriter out = new BufferedWriter(new FileWriter(getSequenceFile));
-        out.write(e);
-        out.close();
+        TeleplanResponse tr;
+        try {
+            try (BufferedWriter out = new BufferedWriter(new FileWriter(getSequenceFile))) {
+                out.write(e);
+            }
 
-        TeleplanResponse tr = tAPI.putMSPFile(getSequenceFile);
-        getSequenceFile.delete();
+            tr = tAPI.putMSPFile(getSequenceFile);
+        } finally {
+            getSequenceFile.delete();
+        }
+        if (tr == null) {
+            log.warn("Teleplan did not answer the sequence number probe; the stored sequence is kept");
+            return OptionalInt.empty();
+        }
         log.debug(tr.toString());
 
         if (tr.isSuccess()) {
-            return 0;  // what are the chances!
+            return OptionalInt.of(0);  // what are the chances!
         }
-        return findExpectedSequenceNumber(tr.getMsgs());
+        return OptionalInt.of(findExpectedSequenceNumber(tr.getMsgs()));
     }
 
     //////

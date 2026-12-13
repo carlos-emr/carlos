@@ -75,6 +75,18 @@ class BillingOnLookupServiceAnnotationUnitTest {
     }
 
     @Test
+    void shouldRequireTheCallersTransaction_onLockAppointment() throws NoSuchMethodException {
+        // A row lock taken outside a transaction is released when the statement ends, so the bill
+        // save and the schedule unbill would no longer serialize. MANDATORY fails loudly instead.
+        for (Class<?> owner : new Class<?>[] {BillingOnLookupService.class, BillingClaimSubmissionService.class}) {
+            Transactional tx = owner.getMethod("lockAppointment", String.class).getAnnotation(Transactional.class);
+            assertThat(tx).as("%s.lockAppointment @Transactional", owner.getSimpleName()).isNotNull();
+            assertThat(tx.propagation()).isEqualTo(org.springframework.transaction.annotation.Propagation.MANDATORY);
+            assertThat(tx.readOnly()).isFalse();
+        }
+    }
+
+    @Test
     void shouldHaveMethodLevelTransactional_onAddBillingFavouriteList() {
         assertHasMethodLevelTransactional("addBillingFavouriteList", String.class, String.class, String.class);
     }

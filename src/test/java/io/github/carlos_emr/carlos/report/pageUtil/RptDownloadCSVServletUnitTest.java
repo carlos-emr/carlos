@@ -954,6 +954,63 @@ class RptDownloadCSVServletUnitTest {
         assertThat(secondResponse.getContentAsString()).contains("select 2").doesNotContain("select 1");
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "report\"; filename*=UTF-8''evil.exe",
+            "report\\;name=\"bad",
+            "report\r\nX-Injected: 1"
+    })
+    @DisplayName("should prevent Content-Disposition parameter injection for hostile report names")
+    void shouldPreventHeaderInjection_whenReportNameContainsDelimiters(String hostileName) throws Exception {
+        MockHttpServletRequest request = baseRequest();
+        request.setParameter("id", "7");
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        try (var _ = mockConstruction(RptReportItem.class,
+                     (report, context) -> when(report.getReportName("7")).thenReturn(hostileName));
+             var _ = mockConstruction(RptFormQuery.class, (query, context) ->
+                     when(query.getQueryStr(anyString(), any())).thenReturn(new ParameterizedSql("select 1", List.of())));
+             var _ = mockConstruction(RptReportConfigData.class, (config, context) ->
+                     when(config.getAllFieldNameValue(anyString(), anyString())).thenReturn(new Vector[]{
+                             new Vector<>(List.of("v")), new Vector<>(List.of("v"))}));
+             var _ = mockConstruction(RptReportCreator.class, (reader, context) ->
+                     when(reader.query(anyString(), any(Vector.class), any(Object[].class))).thenReturn(new Vector<>()))) {
+            servlet().service(request, response);
+        }
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        String header = response.getHeader("Content-Disposition");
+        assertThat(header).doesNotContain("\r").doesNotContain("\n");
+        var parsed = org.springframework.http.ContentDisposition.parse(header);
+        assertThat(parsed.getType()).isEqualTo("attachment");
+        assertThat(parsed.getName()).isNull();
+        assertThat(parsed.getFilename()).endsWith(".csv").doesNotContain("\"").doesNotContain("\\").doesNotContain(";");
+    }
+
+    @Test
+    @DisplayName("should preserve legitimate Unicode report names via RFC 5987 Content-Disposition")
+    void shouldPreserveUnicodeReportName_inContentDisposition() throws Exception {
+        MockHttpServletRequest request = baseRequest();
+        request.setParameter("id", "7");
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        try (var _ = mockConstruction(RptReportItem.class,
+                     (report, context) -> when(report.getReportName("7")).thenReturn("Rapport été 漢字"));
+             var _ = mockConstruction(RptFormQuery.class, (query, context) ->
+                     when(query.getQueryStr(anyString(), any())).thenReturn(new ParameterizedSql("select 1", List.of())));
+             var _ = mockConstruction(RptReportConfigData.class, (config, context) ->
+                     when(config.getAllFieldNameValue(anyString(), anyString())).thenReturn(new Vector[]{
+                             new Vector<>(List.of("v")), new Vector<>(List.of("v"))}));
+             var _ = mockConstruction(RptReportCreator.class, (reader, context) ->
+                     when(reader.query(anyString(), any(Vector.class), any(Object[].class))).thenReturn(new Vector<>()))) {
+            servlet().service(request, response);
+        }
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        String header = response.getHeader("Content-Disposition");
+        var parsed = org.springframework.http.ContentDisposition.parse(header);
+        assertThat(parsed.getType()).isEqualTo("attachment");
+        assertThat(parsed.getFilename()).isEqualTo("Rapport_été_漢字.csv");
+    }
+
     @Test
     void shouldPropagateWriteFailure_whenClosingBufferedDownload() throws Exception {
         MockHttpServletRequest request = baseRequest();

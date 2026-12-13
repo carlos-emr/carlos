@@ -31,14 +31,19 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.Teleplan;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.FileNotFoundException;
-import java.io.InputStream;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.hc.client5.http.classic.methods.HttpPost;
+import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
 import org.apache.hc.client5.http.cookie.BasicCookieStore;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
@@ -75,26 +80,57 @@ public class TeleplanAPI {
     public static String ExternalActionGetAscii = "AgetAscii";
     public static String ExternalActionGetAsciiMF = "AgetAsciiMF";
     public static String ExternalActionPutAscii = "AputAscii";
-    public static String ExternalActionPutRemit = "AputRemit";
+    /** The broker action that uploads a claim file (both upload calls below send it). */
+    private static final String PUT_REMIT_ACTION = "AputRemit";
+    public static String ExternalActionPutRemit = PUT_REMIT_ACTION;
     public static String ExternalActionCheckE45 = "AcheckE45";
 
 
     //public String CONTACT_URL = "https://tlpt2.moh.hnet.bc.ca/TeleplanBroker";
     public String CONTACT_URL = "https://teleplan.hnet.bc.ca/TeleplanBroker";
 
+    /**
+     * How long each request of a Send (its log on, then its upload) may take, from asking for a connection to the last
+     * byte of the reply, before it is cancelled. The client's own timeouts bound only each wait (30 seconds to connect,
+     * 30 seconds between bytes of the reply), so a reply that trickles in, or a slow upload, could otherwise run on
+     * indefinitely. A Send makes two requests, so its upload is over at most four minutes after the upload's record
+     * was made: {@code TeleplanBatchSendService} takes a record as over fifteen minutes after it was made and then
+     * offers Send again, which must never happen while the first upload could still reach Teleplan. A cancelled
+     * upload has an unknown outcome, like any other failure after the request was written.
+     *
+     * <p>The two requests must also end in time for the page to reach the browser. The Send's page is written only
+     * once both are over, and the packaged nginx gives up waiting for it after {@code proxy_read_timeout} (300
+     * seconds, {@code debian/assets/nginx/proxy-params.conf}), so a Send that took longer showed a gateway timeout
+     * instead of its outcome. Two minutes each leaves a minute to record the outcome and render the page.</p>
+     */
+    public static final Duration SEND_EXCHANGE_DEADLINE = Duration.ofMinutes(2);
+
     private CloseableHttpClient httpclient = null;
     private HttpClientContext httpContext = null;
+    /** How long a request may take before it is cancelled, or {@code null} for no limit beyond the client's timeouts. */
+    private final Duration exchangeDeadline;
 
     /**
      * Creates a new instance of TeleplanAPI
      */
     public TeleplanAPI() {
+        this.exchangeDeadline = null;
         getClient();
     }
 
     public TeleplanAPI(String username, String password) {
+        this.exchangeDeadline = null;
         getClient();
 
+    }
+
+    /**
+     * A client each of whose requests is cancelled once {@code exchangeDeadline} has passed; a Send's client takes
+     * {@link #SEND_EXCHANGE_DEADLINE} ({@link TeleplanService#getTeleplanAPIForSend}).
+     */
+    TeleplanAPI(Duration exchangeDeadline) {
+        this.exchangeDeadline = Objects.requireNonNull(exchangeDeadline, "exchangeDeadline");
+        getClient();
     }
 
     private void getClient() {
@@ -122,11 +158,21 @@ public class TeleplanAPI {
         PoolingHttpClientConnectionManager connManager = new PoolingHttpClientConnectionManager();
         connManager.setDefaultConnectionConfig(connectionConfig);
 
+        // No automatic retries. HttpClient 5's default strategy sends a request again when the reply is 503 or 429,
+        // POST included when the body can be replayed, as a claim file can: one Send could then upload the claims
+        // twice, or report "nothing sent" for a retry that failed to connect after the first attempt reached
+        // Teleplan. Every Teleplan request is made once; a user sends again from the page.
+        // No redirects either, as with the HttpClient 3 client of OSCAR 19, which never followed one for a POST.
+        // HttpClient 5 follows them by default: a 307 or 308 would post the claim file a second time, and a failure
+        // to connect to a 302's target would read as "nothing sent" although the claim file had reached Teleplan.
+        // A redirect is answered as a reply without a result, which the Send reports as an unknown outcome.
         httpclient = HttpClients.custom()
                 .setConnectionManager(connManager)
                 .setDefaultCookieStore(cookieStore)
                 .setDefaultRequestConfig(requestConfig)
                 .setUserAgent("TeleplanPerl 1.0")
+                .disableAutomaticRetries()
+                .disableRedirectHandling()
                 .build();
     }
 
@@ -135,12 +181,11 @@ public class TeleplanAPI {
         try {
             HttpPost post = new HttpPost(url);
             post.setEntity(new UrlEncodedFormEntity(data));
+            Runnable exchangeOver = cancelAtDeadline(post);
             try (CloseableHttpResponse response = httpclient.execute(post)) {
-                InputStream in = response.getEntity().getContent();
-                tr = new TeleplanResponse();
-                tr.processResponseStream(in);
-                TeleplanResponseDAO trDAO = new TeleplanResponseDAO();
-                trDAO.save(tr);
+                tr = readReply(response);
+            } finally {
+                exchangeOver.run();
             }
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
@@ -148,7 +193,50 @@ public class TeleplanAPI {
         return tr;
     }
 
+    /**
+     * Teleplan's answer to a request, or {@code null} when it gave none: a redirect, or a reply without a result (an
+     * empty reply, one cut short, an error page, a trailer with a blank result). Every caller takes {@code null} as
+     * "Teleplan did not answer", so none goes on as if Teleplan had answered: a reply without a result once reached a
+     * password change as a refusal with no message, and a code-list download as a file with no name. The reply is
+     * returned only once it has been read through: a failure while it is read leaves the request unanswered, never
+     * answered by what was read before it. Every reply read is logged ({@link TeleplanResponseDAO}), with or without a
+     * result; a failure to log it is logged and does not change the answer.
+     */
+    private static TeleplanResponse readReply(CloseableHttpResponse response) throws IOException {
+        if (isRedirect(response)) {
+            return null;
+        }
+        TeleplanResponse reply = new TeleplanResponse();
+        reply.processResponseStream(response.getEntity().getContent());
+        try {
+            new TeleplanResponseDAO().save(reply);
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().error("Teleplan's reply could not be logged", e);
+        }
+        String result = reply.getResult();
+        if (result == null || result.isBlank()) {
+            log.warn("Teleplan's reply carried no result; the request is treated as unanswered");
+            return null;
+        }
+        return reply;
+    }
+
     private TeleplanResponse processRequest(String url, Map<String, Object> parts) {
+        try {
+            return processRequest(url, parts, false);
+        } catch (TeleplanNotSentException _) {
+            // Not thrown when reportNotSent is false.
+            return null;
+        }
+    }
+
+    /**
+     * Posts a multipart request. Any failure is logged and answered with {@code null}, except that, when
+     * {@code reportNotSent} is set, a failure before the request was written is thrown as
+     * {@link TeleplanNotSentException}.
+     */
+    private TeleplanResponse processRequest(String url, Map<String, Object> parts, boolean reportNotSent)
+            throws TeleplanNotSentException {
         TeleplanResponse tr = null;
         try {
             HttpPost post = new HttpPost(url);
@@ -167,16 +255,71 @@ public class TeleplanAPI {
 
             post.setEntity(builder.build());
 
+            Runnable exchangeOver = cancelAtDeadline(post);
+            // A redirect or a reply without a result leaves tr null, never "not sent": the request reached the
+            // server that answered.
             try (CloseableHttpResponse response = httpclient.execute(post)) {
-                InputStream in = response.getEntity().getContent();
-                tr = new TeleplanResponse();
-                tr.processResponseStream(in);
-                new TeleplanResponseDAO().save(tr);
+                tr = readReply(response);
+            } finally {
+                exchangeOver.run();
             }
         } catch (Exception e) {
+            if (reportNotSent && failedBeforeSending(e)) {
+                throw new TeleplanNotSentException(e);
+            }
             MiscUtils.getLogger().error("Error", e);
         }
         return tr;
+    }
+
+    /**
+     * Cancels {@code request} once this client's exchange deadline has passed, unless the returned task, run when the
+     * exchange is over, comes first. Cancelling closes the connection, so the request, or the read of its reply,
+     * fails: an upload's outcome is then unknown, never "not sent" ({@link #failedBeforeSending}). Without a deadline
+     * nothing is scheduled.
+     */
+    private Runnable cancelAtDeadline(HttpUriRequestBase request) {
+        if (exchangeDeadline == null) {
+            return () -> { };
+        }
+        CompletableFuture<Void> cancel = CompletableFuture.runAsync(() -> {
+            log.warn("A Teleplan request was still running after {} seconds and was cancelled",
+                    exchangeDeadline.toSeconds());
+            request.cancel();
+        }, CompletableFuture.delayedExecutor(exchangeDeadline.toMillis(), TimeUnit.MILLISECONDS));
+        return () -> cancel.cancel(false);
+    }
+
+    /**
+     * Whether Teleplan answered with a redirect, which the client does not follow ({@link #getClient()}). It is logged
+     * and answered like a reply without a result: an upload's outcome is then unknown.
+     */
+    private static boolean isRedirect(CloseableHttpResponse response) {
+        int code = response.getCode();
+        if (code >= 300 && code < 400) {
+            log.warn("Teleplan answered HTTP {}, a redirect, which is not followed; the request is treated as unanswered",
+                    code);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Whether {@code failure}, thrown by the HTTP client's {@code execute}, happened before any of the request was
+     * written: resolving the host, leasing or opening the connection, or the TLS handshake (no request bytes go out
+     * before the handshake completes). The client is built with automatic retries disabled ({@link #getClient()}), so
+     * this is the only attempt's failure.
+     * Anything else, including a timeout waiting for the reply or a connection closed after the request was
+     * written, may have reached Teleplan and is not one of these.
+     */
+    static boolean failedBeforeSending(Throwable failure) {
+        return failure instanceof java.net.UnknownHostException
+                || failure instanceof java.net.ConnectException
+                || failure instanceof java.net.NoRouteToHostException
+                || failure instanceof org.apache.hc.client5.http.ConnectTimeoutException
+                || failure instanceof org.apache.hc.client5.http.UnsupportedSchemeException
+                || failure instanceof org.apache.hc.core5.http.ConnectionRequestTimeoutException
+                || failure instanceof javax.net.ssl.SSLHandshakeException;
     }
 
     //////////
@@ -416,7 +559,7 @@ public class TeleplanAPI {
      */
     public TeleplanResponse putMSPFile(File f) throws FileNotFoundException {
         Map<String, Object> parts = new HashMap<>();
-        parts.put("ExternalAction", "AputRemit");
+        parts.put("ExternalAction", PUT_REMIT_ACTION);
         parts.put("submitFile", f);
         return processRequest(CONTACT_URL, parts);
 //
@@ -439,6 +582,27 @@ public class TeleplanAPI {
 //    }
 //    return $retVal;
 //            return null;
+    }
+
+    /**
+     * Uploads a claim file as {@link #putMSPFile} does, for a Send that must tell the user whether anything left
+     * this server. Only a failure known to come before the request was written to Teleplan is thrown. Every other
+     * failure is answered with {@code null}, whose outcome is unknown: the upload may or may not have reached
+     * Teleplan, so a caller must not treat it as written, nor as safe to send again.
+     *
+     * @param f File the claim file
+     * @return TeleplanResponse Teleplan's reply; {@code null} when the outcome is unknown: the exchange failed after
+     *         the request was written, failed in a way not known to come before it, was cancelled at its deadline, or
+     *         was redirected (never followed)
+     * @throws TeleplanNotSentException when the failure is known to come before the request was written, so nothing
+     *         reached Teleplan
+     * @since 2026-12-08
+     */
+    public TeleplanResponse putMSPFileForSend(File f) throws TeleplanNotSentException {
+        Map<String, Object> parts = new HashMap<>();
+        parts.put("ExternalAction", PUT_REMIT_ACTION);
+        parts.put("submitFile", f);
+        return processRequest(CONTACT_URL, parts, true);
     }
     //-------------------------------------------------------------------------
 

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "20c5c644afe39c8e870391e8d8e829657aec3dfa",
+  "comparisonSha256": "aaad2e7cd0d84e6195a07181ba421b2576c0abed64ee15541f161322c382dd80",
+  "baselineCommit": "ac8301002f2f76b25d57daa2330accefb3e57c84",
+  "baselineSourceTree": "20c5c644afe39c8e870391e8d8e829657aec3dfa",
+  "baselineReportSha256": "9458ef02b5b34798783faaf99d5ac5f181cdebd8efe7234f1c084a0850162285",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 116,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.ProviderRoleAssetRegressionTest",
+    "io.github.carlos_emr.carlos.admin.SecurityAddRecordAssetRegressionTest",
+    "io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidatorUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminPrivilegeBoundaryAndMultisiteUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeRoleWriteGuardUnitTest",
+    "io.github.carlos_emr.carlos.facility.FacilityManager2ActionUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043ConstructorInjectionUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043FieldShimRegressionUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest",
+    "io.github.carlos_emr.carlos.www.AdminEntityBindingAndFacilityScopeUnitTest",
+    "io.github.carlos_emr.carlos.www.WwwAdminMethodGuardUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dto/ClinicFormDto.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "02356bf158e579d7182fa5217aa1acf6ff39d62f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dto/FacilityMessageFormDto.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "87ff2f603d4d694b379e93172989a03f44043c99"
+    }
+  },
+  "exclusions": {}
+}

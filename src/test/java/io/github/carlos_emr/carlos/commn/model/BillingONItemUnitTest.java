@@ -57,7 +57,7 @@ class BillingONItemUnitTest {
         void shouldAcceptUnknownValueAndLogWarning_whenSetStatusUnknown() {
             BillingONItem item = new BillingONItem();
             long before = BillingStatus.unknownStatusWarningCount();
-            // "Z" is not in KNOWN_STATUSES = {O,S,D,B,P,N,I,W,A}. During the
+            // "Z" is not in KNOWN_STATUSES = {O,S,D,B,P,N,I,W,A,H,X}. During the
             // post-refactor deprecation window the lenient setter accepts the
             // value (matching BillingONCHeader1.setStatus) so operator-driven
             // correction cascades do not crash on legacy/unrecognised codes.

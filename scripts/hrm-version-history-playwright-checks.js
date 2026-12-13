@@ -47,6 +47,12 @@ async function workflow(s) {
     h.assert(await opened.opener() === page, 'Opening history severed the existing report-window opener');
     h.assert(new URL(opened.url()).searchParams.get('providerNo') === provider
       && new URL(opened.url()).searchParams.get('status') === 'N', 'The history link lost its inbox navigation context');
+    // The version opens for the patient this report was shown for, so a version linked to several
+    // patients keeps the chart's patient (HRMReportPatientLink.choose).
+    h.assert(new URL(opened.url()).searchParams.get('demographicNo') === String(patient),
+      'The history link did not carry the report\'s patient');
+    h.assert(await opened.locator(`#demofind${tied}hrm`).inputValue() === String(patient),
+      'The earlier version did not open for the report\'s patient');
     await opened.close();
   });
   const assertPicker = async (surface, rows, name, scope = '') => {

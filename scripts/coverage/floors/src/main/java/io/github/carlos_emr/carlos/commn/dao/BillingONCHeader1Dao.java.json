@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONCHeader1Dao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "ab5b763d7410a77ef24bd7494c0d028d25d9e519"
+  },
+  "evidenceSha256": "a12dba53fd0759d0c1c2f5da682683e2f1ed40e4e1637671899ed4fb0e251e70"
+}

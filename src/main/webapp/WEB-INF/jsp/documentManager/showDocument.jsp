@@ -226,9 +226,9 @@
     }
     String ackFunc;
     if(skipComment) {
-      ackFunc = "updateStatus('acknowledgeForm_" + SafeEncode.forJavaScript(docId) + "'," + inQueueB + ");";
+      ackFunc = "updateStatus('acknowledgeForm_" + SafeEncode.forJavaScript(docId) + "'," + inQueueB + "); return false;";
     } else {
-      ackFunc = "getDocComment('" + SafeEncode.forJavaScript(docId) + "','" + SafeEncode.forJavaScript(providerNo) + "'," + inQueueB + ");";
+      ackFunc = "getDocComment('" + SafeEncode.forJavaScript(docId) + "','" + SafeEncode.forJavaScript(providerNo) + "'," + inQueueB + "); return false;";
     }
 
     int slash = 0;
@@ -433,7 +433,9 @@
         }
     %>
     <%-- ackFunc is a whole statement whose values are JavaScript-encoded where it is built, so the attribute takes HTML-attribute
-         encoding: JavaScript-string encoding would escape the statement's own quotes and the handler would never run (#3941). --%>
+         encoding: JavaScript-string encoding would escape the statement's own quotes and the handler would never run (#3941).
+         It ends with "return false;": the handler posts the acknowledgement itself, and letting the submit go on to the
+         javascript:void(0) action is refused by the response's form-action 'self' policy and logged as a violation. --%>
     <form name="acknowledgeForm_<%=docId%>" id="acknowledgeForm_<%=docId%>" onsubmit="<carlos:encode value='<%= ackFunc %>' context="htmlAttribute"/>" method="post"
           action="javascript:void(0);">
         <input type="hidden" name="CSRF-TOKEN" value="">
@@ -1129,7 +1131,12 @@
     // Macro support: check if document is linked to patient, then apply macro
     function runDocMacro(name, formid, closeOnSuccess) {
         var url = '<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/documentManager/inboxManage';
-        var params = new URLSearchParams({method: 'isDocumentLinkedToDemographic', docId: '<carlos:encode value='<%= docId %>' context="javaScript"/>'});
+        // Several documents can be open on one page (the inbox, Pending Docs), and each one's
+        // fragment defines this function again. The document to check is therefore read from the
+        // clicked document's own form id, never from the fragment that happened to load last:
+        // otherwise the macro would run on one document with another document's patient.
+        var macroDocId = String(formid).replace(/^acknowledgeForm_/, '');
+        var params = new URLSearchParams({method: 'isDocumentLinkedToDemographic', docId: macroDocId});
         // The macro's link check is a POST too; it must not go out with an empty token either (#1408).
         carlosEnsureCsrfParam(params, '<carlos:encode value='<%= request.getContextPath() %>' context="javaScriptBlock"/>').then(function () {
             return fetch(url, {

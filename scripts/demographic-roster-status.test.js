@@ -10,27 +10,67 @@ const start = jsp.indexOf('function updateEnrolledTo()');
 const end = jsp.indexOf('function validateHC()', start);
 assert.ok(start >= 0 && end > start);
 
-function update(status, enrolled, confirmResult) {
-  const fields = { roster_status: { value: status }, enrolledTo: { value: enrolled }, mrp: { value: '42' } };
+// A select as the browser keeps it: its value is the selected option's, and a value none of
+// its options has selects nothing.
+function select(values, selected) {
+  const options = values.map(value => ({ value, text: `Provider ${value}` }));
+  let index = options.findIndex(option => option.value === selected);
+  return {
+    options,
+    get selectedIndex() { return index; },
+    get value() { return index < 0 ? '' : options[index].value; },
+    set value(next) { index = options.findIndex(option => option.value === String(next)); },
+    add(option) { options.push(option); },
+  };
+}
+
+function update(status, enrolled, confirmResult, { mrp = '42', offered = ['', '17', '42'] } = {}) {
+  const fields = { roster_status: { value: status }, enrolledTo: select(offered, enrolled),
+    mrp: select(['', '17', '42', '99'], mrp) };
   const prompts = [];
   const context = { document: { getElementById: id => fields[id] },
+    Option: function Option(text, value) { return { text, value }; },
     i18n: { msgConfirmEnrolledToMRP: 'Use MRP?', msgConfirmClearEnrolledTo: 'Clear for {0}?' },
     confirm(message) { prompts.push(message); return confirmResult; } };
   vm.runInNewContext(jsp.slice(start, end) + '\nupdateEnrolledTo();', context);
-  return { value: fields.enrolledTo.value, prompts };
+  return { value: fields.enrolledTo.value, prompts,
+    offered: fields.enrolledTo.options.map(option => `${option.value}:${option.text}`) };
 }
 
 test('rostering can enroll to the MRP using a native select value', () => {
-  assert.deepEqual(update('RO', '', true), { value: '42', prompts: ['Use MRP?'] });
+  const result = update('RO', '', true);
+  assert.equal(result.value, '42');
+  assert.deepEqual(result.prompts, ['Use MRP?']);
+  assert.equal(result.offered.length, 3, 'a provider the list already offers is not added again');
 });
 test('declining the roster confirmation preserves the enrolled provider', () => {
   assert.equal(update('RO', '17', false).value, '17');
 });
 test('leaving the roster clears the provider only after confirmation', () => {
-  assert.deepEqual(update('NR', '17', true), { value: '', prompts: ['Clear for NR?'] });
+  const cleared = update('NR', '17', true);
+  assert.equal(cleared.value, '');
+  assert.deepEqual(cleared.prompts, ['Clear for NR?']);
   assert.equal(update('NR', '17', false).value, '17');
 });
 test('unchanged enrollment does not prompt', () => {
   assert.deepEqual(update('RO', '42', true).prompts, []);
   assert.deepEqual(update('NR', '', true).prompts, []);
+});
+// The MRP list keeps a provider who is no longer an active doctor when the patient is assigned
+// to them (#7003); the Enrolled To list keeps only its own. Setting a select to a value it does
+// not offer selects nothing, and the save would clear the field the clinician asked to set.
+test('rostering enrolls to an MRP the Enrolled To list did not offer', () => {
+  const result = update('RO', '17', true, { mrp: '99' });
+  assert.equal(result.value, '99');
+  assert.deepEqual(result.offered, [':Provider ', '17:Provider 17', '42:Provider 42', '99:Provider 99']);
+});
+test('declining leaves the Enrolled To list as it was', () => {
+  const result = update('RO', '17', false, { mrp: '99' });
+  assert.equal(result.value, '17');
+  assert.equal(result.offered.length, 3);
+});
+test('rostering with no MRP chosen clears nothing that is not offered', () => {
+  const result = update('RO', '17', true, { mrp: '' });
+  assert.equal(result.value, '');
+  assert.equal(result.offered.length, 3);
 });

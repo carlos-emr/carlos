@@ -320,9 +320,14 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         OAuth1SignatureVerifier verifier = mock(OAuth1SignatureVerifier.class);
         when(verifier.verifySignature(any(), any(), eq(OAuth1Leg.RESOURCE))).thenReturn(TOKEN);
 
+        io.github.carlos_emr.carlos.security.AccountLivenessResolver livenessResolver =
+                mock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class);
+        when(livenessResolver.isProviderLive(PROVIDER_NO)).thenReturn(true);
+
         OAuthInterceptor interceptor = new OAuthInterceptor();
         ReflectionTestUtils.setField(interceptor, "oauthDataProvider", dataProvider);
         ReflectionTestUtils.setField(interceptor, "providerDao", providerDao);
+        ReflectionTestUtils.setField(interceptor, "accountLivenessResolver", livenessResolver);
         ReflectionTestUtils.setField(interceptor, "verifier", verifier);
         return interceptor;
     }

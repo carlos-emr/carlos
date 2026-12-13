@@ -47,8 +47,11 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingFavorite;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -71,7 +74,8 @@ import org.apache.struts2.ServletActionContext;
  * <ul>
  *   <li>{@code flaggedLabs} {@code {"files":["<id>:<TYPE>", ...]}}: at least one entry, each a
  *       positive int id and a type {@link CommonLabResultData#getMatchingLabs} can resolve;</li>
- *   <li>{@code selectedProviders} {@code {"providers":["<provider_no>", ...]}}: at least one;</li>
+ *   <li>{@code selectedProviders} {@code {"providers":["<provider_no>", ...]}}: at least one, each
+ *       the number of an existing provider;</li>
  *   <li>{@code selectedFavorites} {@code {"favorites":[...]}}: optional. Present, it is the
  *       sender's complete forwarding-favourites list as the picker showed it, and the stored list is
  *       made to match it (an empty list clears it). Absent, the stored favourites are left alone:
@@ -81,8 +85,14 @@ import org.apache.struts2.ServletActionContext;
  * routes nothing (issue #4558: the lab pages posted bare id lists and every one of them was
  * dropped, while one shared array let a failed provider parse route the lab to the favourites).
  *
+ * <p><b>Hospital reports.</b> An {@code HRM} entry is routed in the HRM module's own table, through
+ * the service the HRM viewer's "assign provider" uses, and only for a user who could assign it
+ * there ({@link HRMReportAccess#requireWrite}); see {@link CommonLabResultData#updateLabRouting}.
+ *
  * <p><b>Response.</b> {@code ajax=yes} (the Inbox) answers JSON {@code {"success":..,"files":[..]}}:
- * 200 routed, 400 refused before any write, 500 routing failed. A page post answers a redirect to
+ * 200 routed, 400 or 403 refused before any write, 500 routing failed. A 500 that also carries
+ * {@code "accepted":true} means the commit failed after every write was made, so the selection
+ * may have been routed. A page post answers a redirect to
  * the page it came from: the lab page's own display for the routed lab, or the patient lab list
  * for {@code oscarMDS/ReportReassign}. The redirect target is chosen from a fixed table by route,
  * never from the request, so it is always a same-origin application path.
@@ -113,15 +123,21 @@ public class ReportReassign2Action extends ActionSupport {
     private final Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final ProviderLabRoutingFavoritesDao favoritesDao;
+    private final HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+    private final ProviderDao providerDao;
 
     /** Struts builds this action with its no-arg constructor; the beans are resolved here once. */
     public ReportReassign2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(ProviderLabRoutingFavoritesDao.class));
+        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(ProviderLabRoutingFavoritesDao.class),
+                SpringUtils.getBean(HRMDocumentToDemographicDao.class), SpringUtils.getBean(ProviderDao.class));
     }
 
-    ReportReassign2Action(SecurityInfoManager securityInfoManager, ProviderLabRoutingFavoritesDao favoritesDao) {
+    ReportReassign2Action(SecurityInfoManager securityInfoManager, ProviderLabRoutingFavoritesDao favoritesDao,
+                          HRMDocumentToDemographicDao hrmDocumentToDemographicDao, ProviderDao providerDao) {
         this.securityInfoManager = securityInfoManager;
         this.favoritesDao = favoritesDao;
+        this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
+        this.providerDao = providerDao;
     }
 
     /** A request the action refuses before any write; its message never reaches the browser. */
@@ -155,17 +171,46 @@ public class ReportReassign2Action extends ActionSupport {
             files = requiredList("flaggedLabs", "files");
             labs = labSelection(files);
             providers = providerNumbers(requiredList("selectedProviders", "providers")).toArray(new String[0]);
+            requireKnownRecipients(providers);
             ArrayNode favoritesList = optionalList("selectedFavorites", "favorites");
             newFavorites = favoritesList == null ? null : providerNumbers(favoritesList);
         } catch (InvalidSelection invalid) {
             logger.warn("Lab forward refused: {}", invalid.getMessage());
             return refuse(ajax, HttpServletResponse.SC_BAD_REQUEST);
         }
+        // A hospital report is forwarded under the HRM viewer's rules, decided for the whole
+        // selection before anything is routed (issue #6990): _hrm write, and read access to every
+        // patient the report is filed to. The _lab right above does not speak for either.
+        try {
+            for (String[] lab : labs) {
+                if (LabResultData.HRM.equals(lab[1])) {
+                    HRMReportAccess.requireWrite(securityInfoManager, hrmDocumentToDemographicDao, loggedInInfo,
+                            Integer.parseInt(lab[0]));
+                }
+            }
+        } catch (SecurityException denied) {
+            logger.warn("Lab forward refused: a hospital report in the selection is not this user's to forward");
+            return refuse(ajax, HttpServletResponse.SC_FORBIDDEN);
+        }
         logger.debug("Forwarding {} lab(s) to {} provider(s)", labs.size(), providers.length);
 
         boolean success;
         try {
-            success = CommonLabResultData.updateLabRouting(labs, providers);
+            success = CommonLabResultData.updateLabRouting(labs, providers, loggedInInfo);
+        } catch (SecurityException denied) {
+            // A hospital report was matched to another patient after the check above; access was
+            // decided again with the report held, and nothing was routed.
+            logger.warn("Lab forward refused: a hospital report in the selection is no longer this user's to forward");
+            return refuse(ajax, HttpServletResponse.SC_FORBIDDEN);
+        } catch (CommonLabResultData.RoutingNotConfirmedException unconfirmed) {
+            // The commit failed after every write was made: the selection may have been routed.
+            // The Inbox says so ("accepted") and asks for a refresh rather than "not forwarded".
+            logger.error("Lab forward outcome is unconfirmed", unconfirmed);
+            if (ajax) {
+                writeJson(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, false, true, null);
+                return NONE;
+            }
+            return refuse(false, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         } catch (RuntimeException e) {
             logger.error("exception in ReportReassign2Action", e);
             return refuse(ajax, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -184,7 +229,7 @@ public class ReportReassign2Action extends ActionSupport {
         }
 
         if (ajax) {
-            writeJson(HttpServletResponse.SC_OK, true, files);
+            writeJson(HttpServletResponse.SC_OK, true, false, files);
             return NONE;
         }
         try {
@@ -257,6 +302,20 @@ public class ReportReassign2Action extends ActionSupport {
         return providers;
     }
 
+    /**
+     * Refuse a recipient no provider has. Routing to such a number would succeed and take the
+     * report out of the unclaimed inbox (a lab's "0" row, a hospital report's "-1" row) into an
+     * inbox nobody reads. The pages offer only real providers, so this refuses a stale or
+     * altered post, before anything in the selection is routed.
+     */
+    private void requireKnownRecipients(String[] providers) throws InvalidSelection {
+        for (String provider : providers) {
+            if (!providerDao.providerExists(provider)) {
+                throw new InvalidSelection("a recipient is not a provider");
+            }
+        }
+    }
+
     /** Make the sender's stored favourites match the posted list: add what is new, remove the rest by id. */
     private void syncFavorites(String providerNo, List<String> newFavorites) {
         List<ProviderLabRoutingFavorite> currentFavorites = favoritesDao.findFavorites(providerNo);
@@ -324,7 +383,7 @@ public class ReportReassign2Action extends ActionSupport {
     /** Answer a refused or failed forward: JSON for the Inbox, an HTTP error for a page post. */
     private String refuse(boolean ajax, int status) {
         if (ajax) {
-            writeJson(status, false, null);
+            writeJson(status, false, false, null);
             return NONE;
         }
         try {
@@ -338,9 +397,13 @@ public class ReportReassign2Action extends ActionSupport {
 
     // FindSecBugs XSS_SERVLET: the body is Jackson-serialized JSON (a boolean and validated "<id>:<TYPE>" strings), sent as application/json, never HTML.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "the body is Jackson-serialized JSON of a boolean and validated <id>:<TYPE> strings, sent as application/json, never HTML")
-    private void writeJson(int status, boolean success, ArrayNode files) {
+    private void writeJson(int status, boolean success, boolean accepted, ArrayNode files) {
         ObjectNode result = objectMapper.createObjectNode();
         result.put("success", success);
+        if (accepted) {
+            // As FileLabs answers it: part or all of the selection may have been written.
+            result.put("accepted", true);
+        }
         if (files != null) {
             result.set("files", files);
         }

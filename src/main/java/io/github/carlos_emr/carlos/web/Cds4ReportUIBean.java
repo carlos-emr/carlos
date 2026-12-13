@@ -960,7 +960,7 @@ public final class Cds4ReportUIBean {
                             totalPeople++;
                         }
                     } catch (NumberFormatException e) {
-                        logger.error("Expected a number here. answer=" + formData.getAnswer(), e);
+                        logger.warn("Unable to read numeric answer for CDS report");
                     }
                 }
             }

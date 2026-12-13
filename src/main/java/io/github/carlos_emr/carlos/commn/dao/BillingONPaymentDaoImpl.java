@@ -33,13 +33,11 @@ import jakarta.persistence.NoResultException;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
-import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.stereotype.Repository;
 
-import io.github.carlos_emr.carlos.util.DateUtils;
 
 /**
  * Hibernate-backed implementation of {@link BillingONPaymentDao}.
@@ -82,6 +80,23 @@ public class BillingONPaymentDaoImpl extends AbstractDaoImpl<BillingONPayment> i
                         + "LEFT JOIN FETCH bp.billingONCheader1 "
                         + "WHERE bp.billingNo = ?1 ORDER BY bp.id ASC");
         query.setParameter(1, billingNo);
+
+        @SuppressWarnings("unchecked")
+        List<BillingONPayment> results = query.getResultList();
+        return results;
+    }
+
+    @Override
+    public List<BillingONPayment> find3rdPartyPaymentsByBillingNosWithExtItems(List<Integer> billingNos) {
+        if (billingNos == null || billingNos.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+        // DISTINCT for the same reason as the single-invoice variant: one result row per ext item.
+        Query query = entityManager.createQuery(
+                "SELECT DISTINCT bp FROM BillingONPayment bp "
+                        + "LEFT JOIN FETCH bp.billingONExtItems "
+                        + "WHERE bp.billingNo IN (?1) ORDER BY bp.billingNo ASC, bp.id ASC");
+        query.setParameter(1, billingNos);
 
         @SuppressWarnings("unchecked")
         List<BillingONPayment> results = query.getResultList();
@@ -263,78 +278,47 @@ public class BillingONPaymentDaoImpl extends AbstractDaoImpl<BillingONPayment> i
         return results;
     }
 
+    /**
+     * Records one payment or refund on an invoice and adjusts the invoice's running paid total.
+     *
+     * <p>The row carries everything the payments window and the statements read from it: who
+     * recorded it, its payment type ({@code payMethod}, a {@code billing_payment_type} id, or 0
+     * when none was chosen), and the amount as {@code total_payment} or {@code total_refund}.
+     * Without them the payments window failed on the null payment type, and the amount counted
+     * as nothing, so settling the invoice again collected it twice.</p>
+     *
+     * <p>No {@code billing_on_ext} rows are written here. An invoice keeps one row per key holding
+     * running totals, and a second {@code payment} row made every later single-row lookup of that
+     * key fail; the caller updates those rows ({@code BillingCorrectionService}).</p>
+     *
+     * @param payType {@link BillingONPayment#PAYMENT} or {@link BillingONPayment#REFUND}
+     * @param payMethod the {@code billing_payment_type} id as text; blank when none was chosen
+     */
     public void createPayment(BillingONCHeader1 bCh1, Locale locale, String payType, BigDecimal paidAmt, String payMethod, String providerNo) {
-        //add new payment
+        boolean refund = BillingONPayment.REFUND.equals(payType);
         BillingONPayment newPayment = new BillingONPayment();
-        Date now = new Date();
-
         newPayment.setBillingNo(bCh1.getId());
         newPayment.setBillingOnCheader1(bCh1);
-        newPayment.setPaymentDate(now);
-        addPaymentItems(newPayment, bCh1, locale, now, payType, paidAmt, payMethod, providerNo);
+        newPayment.setPaymentDate(new Date());
+        newPayment.setCreator(providerNo);
+        newPayment.setPaymentTypeId(paymentTypeId(payMethod));
+        if (refund) {
+            newPayment.setTotal_refund(paidAmt);
+        } else {
+            newPayment.setTotal_payment(paidAmt);
+        }
         this.persist(newPayment);
 
         //update billing claim header's total paid amount to reflect new payment
         BigDecimal amtPaid = bCh1.getPaid();
-
-        if (payType.equals("P"))
-            amtPaid = amtPaid.add(paidAmt);
-        else
-            amtPaid = amtPaid.subtract(paidAmt);
-
-        bCh1.setPaid(amtPaid);
+        bCh1.setPaid(refund ? amtPaid.subtract(paidAmt) : amtPaid.add(paidAmt));
     }
 
-    private void addPaymentItems(BillingONPayment billingPayment, BillingONCHeader1 bCh1, Locale locale, Date payDate, String payType, BigDecimal paidAmt, String payMethod, String providerNo) {
-        //add creator's providerNo
-
-        BillingONExt bExt = new BillingONExt();
-
-        bExt.setBillingNo(bCh1.getId());
-        bExt.setDateTime(payDate);
-        bExt.setDemographicNo(bCh1.getDemographicNo());
-        bExt.setStatus('1');
-        bExt.setKeyVal("provider_no");
-        bExt.setValue(providerNo);
-
-        billingPayment.getBillingONExtItems().add(bExt);
-
-        //add pay date   
-        bExt = new BillingONExt();
-        bExt.setBillingNo(bCh1.getId());
-        bExt.setDateTime(payDate);
-        bExt.setDemographicNo(bCh1.getDemographicNo());
-        bExt.setStatus('1');
-        bExt.setKeyVal("payDate");
-        bExt.setValue(DateUtils.formatDateTime(payDate, locale));
-
-        billingPayment.getBillingONExtItems().add(bExt);
-
-        //add payment amount     
-        bExt = new BillingONExt();
-        bExt.setBillingNo(bCh1.getId());
-        bExt.setDateTime(payDate);
-        bExt.setDemographicNo(bCh1.getDemographicNo());
-        bExt.setStatus('1');
-
-        if (payType.equals("P")) {
-            bExt.setKeyVal("payment");
-            bExt.setValue(paidAmt.toPlainString());
-        } else {
-            bExt.setKeyVal("refund");
-            bExt.setValue(paidAmt.toPlainString());
+    /** The {@code billing_payment_type} id a pay method names, or 0 when it names none. */
+    private static int paymentTypeId(String payMethod) {
+        if (payMethod == null || !payMethod.trim().matches("\\d{1,9}")) {
+            return 0;
         }
-        billingPayment.getBillingONExtItems().add(bExt);
-
-        //add pay method     
-        bExt = new BillingONExt();
-        bExt.setBillingNo(bCh1.getId());
-        bExt.setDateTime(payDate);
-        bExt.setDemographicNo(bCh1.getDemographicNo());
-        bExt.setStatus('1');
-        bExt.setKeyVal("payMethod");
-        bExt.setValue(payMethod);
-
-        billingPayment.getBillingONExtItems().add(bExt);
+        return Integer.parseInt(payMethod.trim());
     }
 }

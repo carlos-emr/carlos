@@ -201,6 +201,17 @@ class DemographicMergeRecord2ActionMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectAMultiSourceMergeBeforeWritingIfOneSourceHasChildren() {
+        var existing = new DemographicMerged();
+        existing.setDemographicNo(13);
+        existing.setMergedTo(12);
+        when(dao.findCurrentByMergedTo(12)).thenReturn(List.of(existing));
+        assertThat(merge("10", "10", "11", "12")).isNotEqualTo("success");
+        verify(dao, never()).persist(any());
+        verify(privilegeDao, never()).persist(any());
+    }
+
+    @Test
     void shouldBuildFreshInjectedActions_throughTheStrutsSpringFactory() throws Exception {
         try (var context = new AnnotationConfigApplicationContext()) {
             context.registerBean(SecurityInfoManager.class, () -> security);

@@ -131,11 +131,12 @@ class ClinicalReportsJspEncodingRegressionTest extends io.github.carlos_emr.carl
     }
 
     @Test
-    @DisplayName("should encode the assembled base URL for its href attribute")
+    @DisplayName("should encode the context-path base for its href attribute")
     void shouldEncodeBaseUrl_whenPrintedIntoHref() throws Exception {
-        assertThat(read()).contains("<base href=\"<carlos:encode value='<%= request.getScheme()"
-                + " + \"://\" + request.getServerName() + \":\" + request.getServerPort()"
-                + " + request.getContextPath() + \"/\" %>' context=\"htmlAttribute\"/>\">");
+        // The context path alone: an origin built from the request names the server's port, not
+        // the browser's, behind a port-forward (JspBaseHrefPolicyUnitTest).
+        assertThat(read()).contains("<base href=\"<carlos:encode value='<%= request.getContextPath() + \"/\" %>'"
+                + " context=\"htmlAttribute\"/>\">");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -147,7 +148,7 @@ class ClinicalReportsJspEncodingRegressionTest extends io.github.carlos_emr.carl
             case "baseRaw" -> {
                 Matcher base = ENCODE_TAG.matcher(original);
                 assertThat(base.find()).isTrue();
-                assertThat(base.group()).contains("request.getServerName()");
+                assertThat(base.group()).contains("request.getContextPath() + \"/\"");
                 Matcher expression = RAW_OUTPUT.matcher(base.group());
                 assertThat(expression.find()).isTrue();
                 yield original.substring(0, base.start()) + expression.group() + original.substring(base.end());

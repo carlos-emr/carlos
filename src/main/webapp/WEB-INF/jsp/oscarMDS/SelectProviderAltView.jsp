@@ -47,54 +47,57 @@
     <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/screen.js"></script>
     <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/rx.js"></script>
     <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/Oscar.js"></script>
+    <fmt:message key="oscarMDS.selectProvider.msgChooseProvider" var="msgChooseProvider"/>
+    <fmt:message key="oscarMDS.selectProvider.msgOpenerGone" var="msgOpenerGone"/>
+    <fmt:message key="oscarMDS.selectProvider.forwardFailed" var="msgFailed"/>
     <title><fmt:message key="oscarMDS.selectProvider.title"/></title>
 </head>
 <%String docId = request.getParameter("doc_no");%>
 <script language='JavaScript'>
 
-    function doStuff() {
-        var docId = '<carlos:encode value='<%= docId %>' context="javaScriptBlock"/>';
-        var allSelected = "";
-        if (document.providerSelectForm.selectedProviders.selectedIndex == -1) {
-            alert("Please select at least one provider");
-        } else {
-            for (i = 0; i < document.providerSelectForm.selectedProviders.options.length; i++) {
-                if (document.providerSelectForm.selectedProviders.options[i].selected) {
-                    if (allSelected != "") {
-                        allSelected = allSelected + ",";
-                    }
-                    allSelected = allSelected + document.providerSelectForm.selectedProviders.options[i].value;
+    function forwardSelectedLab(form) {
+        const providerIds = Array.from(form.selectedProviders.selectedOptions, option => option.value);
+        if (!providerIds.length) {
+            alert('<carlos:encode value='${msgChooseProvider}' context="javaScriptBlock"/>');
+            return false;
+        }
+        const labId = '<carlos:encode value='<%= docId %>' context="javaScriptBlock"/>';
+        const source = window.opener && !window.opener.closed && window.opener.document.forms['reassignForm_' + labId];
+        if (!source) {
+            alert('<carlos:encode value='${msgOpenerGone}' context="javaScriptBlock"/>');
+            return false;
+        }
+        const expected = labId + ":HL7";
+        const data = new URLSearchParams(new FormData(source));
+        data.set("flaggedLabs", JSON.stringify({files: [expected]}));
+        data.set("selectedProviders", JSON.stringify({providers: providerIds}));
+        data.set("ajax", "yes");
+        const submit = form.querySelector('[type=submit]');
+        if (submit.disabled) return false;
+        submit.disabled = true;
+        const failed = () => {
+            submit.disabled = false;
+            alert('<carlos:encode value='${msgFailed}' context="javaScriptBlock"/>');
+        };
+        CarlosAjax.request('<%=request.getContextPath()%>/oscarMDS/Forward', {
+            method: 'post', postBody: data.toString(), onFailure: failed,
+            onSuccess: function (transport) {
+                let receipt;
+                try { receipt = JSON.parse(transport.responseText); } catch (error) { failed(); return; }
+                if (!receipt || receipt.success !== true || !Array.isArray(receipt.files)
+                        || !receipt.files.includes(expected)) {
+                    failed();
+                    return;
                 }
+                window.close();
             }
-            //self.close();
-            var f = self.opener.document.forms['reassignForm_' + docId];
-            f.selectedProviders.value = allSelected;
-            forwardDocLab(docId);
-            alert("Success!");
-            // f.submit();
-            self.close();
-        }
-    }
-
-    function forwardDocLab(doclabid) {
-
-        if (doclabid) {
-            var form = self.opener.document.forms['reassignForm_' + doclabid];
-            var data = new URLSearchParams(new FormData(form)).toString();
-
-            var url = '<%=request.getContextPath()%>' + "/oscarMDS/Forward";
-            CarlosAjax.request(url, {
-                method: 'post', postBody: data, onSuccess: function (transport) {
-
-
-                }
-            });
-        }
+        });
+        return false;
     }
 </script>
 
 <body>
-<form name="providerSelectForm" method="post" action="AssignLab">
+<form name="providerSelectForm" method="post" onsubmit="return forwardSelectedLab(this)">
     <center>
         <p><font size="-1"><fmt:message key="oscarMDS.selectProvider.msgSelectProvider"/>:</font></p>
         <select name="selectedProviders" size="10" multiple>
@@ -106,9 +109,9 @@
             </option>
             <% } %>
         </select>
-        <p><input type="button" class="button"
+        <p><input type="submit" class="button"
                   value="<fmt:message key="oscarMDS.selectProvider.btnOk"/>"
-                  onclick="doStuff()"> <input type="button" class="button"
+                  > <input type="button" class="button"
                                               value="<fmt:message key="oscarMDS.selectProvider.btnCancel"/>"
                                               onclick="window.close()"></p>
     </center>

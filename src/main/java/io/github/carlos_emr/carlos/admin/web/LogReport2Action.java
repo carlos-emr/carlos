@@ -61,9 +61,9 @@ import org.apache.struts2.ServletActionContext;
  * </ul>
  *
  * <p>The {@code content} parameter is sanitised via an allowlist: only the
- * literal values {@code "login"} and {@code "admin"} are passed through; all
- * other values default to the wildcard {@code "%"} so that the query matches
- * all content types.</p>
+ * literal value {@code "login"} is passed through. Every other value, the
+ * page's {@code "admin"} choice included, becomes the wildcard {@code "%"}, so
+ * the query matches all content types, as OSCAR 19 read the Admin choice.</p>
  *
  * <p>Request attributes set for the JSP:
  * <ul>
@@ -168,11 +168,12 @@ public class LogReport2Action extends ActionSupport {
             String providerNo = request.getParameter("providerNo");
             boolean bAll = "*".equals(providerNo);
 
-            // Allowlist the content parameter — only known values pass through literally;
-            // everything else becomes a wildcard.
+            // Allowlist the content parameter: only "login" passes through literally.
+            // The page's "Admin" choice means every content type, as OSCAR 19 read it;
+            // no log row has the content "admin", so matching it literally listed nothing.
             String contentParam = request.getParameter("content");
             String content;
-            if ("login".equals(contentParam) || "admin".equals(contentParam)) {
+            if ("login".equals(contentParam)) {
                 content = contentParam;
             } else {
                 content = "%";

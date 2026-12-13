@@ -448,58 +448,11 @@ public class HRMModifyDocument2Action extends ActionSupport {
         int clearedCount = 0;
         final int requestedState = signedOffValue;
         try {
-            clearedCount = mutateReport(reportId, () -> {
-                int signedOff = requestedState;
-                int changedRows = 0;
-                Date signedOffAt = new Date();
-
-                // EVERY matching row, not the last one. HRMDocumentToProvider has no unique constraint
-                // on (hrmDocumentId, providerNo) — only PRIMARY KEY(id) and two non-unique indexes —
-                // and findByHrmDocumentIdAndProviderNo returns results.get(size - 1). Signing off just
-                // that row left any other signedOff=0 row for the same pair behind, so the server kept
-                // listing the report while the viewer had already hidden or closed it. That is the
-                // "sign-off does nothing" the tester reported, and no amount of client-side
-                // notification fixes it. HRMReportParser already reads these rows as a list.
-                List<HRMDocumentToProvider> providerMappings =
-                        hrmDocumentToProviderDao.findByHrmDocumentIdAndProviderNoList(reportId, providerNo);
-                if (providerMappings == null || providerMappings.isEmpty()) {
-                    //check for unclaimed records, if those exist..update them
-                    providerMappings = hrmDocumentToProviderDao.findByHrmDocumentIdAndProviderNoList(reportId, "-1");
-                }
-
-                if (providerMappings == null || providerMappings.isEmpty()) {
-                    // No row at all: sign-off creates one, and a row that never sat in anybody's inbox
-                    // is not a row that left it, so it is deliberately not counted (a standalone
-                    // report, or one viewed through another provider's inbox).
-                    HRMDocumentToProvider hrmDocumentToProvider = new HRMDocumentToProvider();
-                    hrmDocumentToProvider.setHrmDocumentId(reportId);
-                    hrmDocumentToProvider.setProviderNo(providerNo);
-                    hrmDocumentToProvider.setSignedOff(signedOff);
-                    hrmDocumentToProvider.setSignedOffTimestamp(signedOffAt);
-                    hrmDocumentToProviderDao.persist(hrmDocumentToProvider);
-                } else {
-                    for (HRMDocumentToProvider providerMapping : providerMappings) {
-                        // Read the previous state before writing. The inbox includes reports with routing rows
-                        // whose signedOff is EXACTLY 0 (CategoryData: "hp.signedOff=0"), so
-                        // only such a row can leave it. A row whose signedOff is NULL is not counted:
-                        // the column is nullable (int(11) DEFAULT NULL) and "signedOff = 0" does not
-                        // match NULL in SQL, so legacy rows were never in the badge either. Treating
-                        // NULL as unsigned would walk the badge below the server's figure.
-                        hrmDocumentToProviderDao.refresh(providerMapping);
-                        boolean previouslyUnsigned = Integer.valueOf(0).equals(providerMapping.getSignedOff());
-                        providerMapping.setProviderNo(providerNo);
-
-                        providerMapping.setSignedOff(signedOff);
-                        providerMapping.setSignedOffTimestamp(signedOffAt);
-                        hrmDocumentToProviderDao.merge(providerMapping);
-
-                        if (signedOff == 1 && previouslyUnsigned) {
-                            changedRows++;
-                        }
-                    }
-                }
-                return changedRows;
-            });
+            // Every row the provider holds for the report, an unclaimed row claimed rather than
+            // duplicated, and a row created when there is none: HrmProviderRoutingService owns
+            // those rules, because the Inbox's bulk File signs a report off through it too (#6990).
+            clearedCount = mutateReport(reportId, () ->
+                    hrmProviderRoutingService.setSignedOff(reportId, providerNo, requestedState, new Date()));
             success = true;
         } catch (Exception e) {
             MiscUtils.getLogger().error("Tried to set signed off status on document but failed.", e);

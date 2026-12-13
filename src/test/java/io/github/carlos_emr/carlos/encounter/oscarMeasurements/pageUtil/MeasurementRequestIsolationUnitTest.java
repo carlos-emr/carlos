@@ -2,8 +2,10 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
@@ -38,6 +40,7 @@ class MeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
     enum Read { HISTORY, INDEX, SETUP }
     private SecurityInfoManager security;
     private MeasurementDao measurements;
+    private MeasurementTypeDao measurementTypes;
     private MeasurementsDeletedDao deleted;
     private LoggedInInfo login;
     private MockHttpSession session;
@@ -47,7 +50,11 @@ class MeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
     void setUp() {
         security = createAndRegisterMock(SecurityInfoManager.class);
         measurements = createAndRegisterMock(MeasurementDao.class);
+        measurementTypes = createAndRegisterMock(MeasurementTypeDao.class);
         deleted = createAndRegisterMock(MeasurementsDeletedDao.class);
+        MeasurementType wt = new MeasurementType();
+        wt.setType("WT");
+        when(measurementTypes.findByType("WT")).thenReturn(List.of(wt));
         login = mock(LoggedInInfo.class);
         session = new MockHttpSession();
         session.setAttribute("user", "999998");

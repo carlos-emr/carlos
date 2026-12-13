@@ -116,6 +116,12 @@ public class BillingPaymentSaveService {
         String demographicNo = cheader1.getDemographicNo().toString();
         Map<Integer, BillingONItem> billItemsById = requireExistingActionableItems(cmd);
 
+        // Read the refunds to date before the header's paid moves: on an imported OSCAR 19
+        // invoice they may come from the payment ledger, which checks against that header.
+        BigDecimal refundsBefore = cmd.sumRefund.compareTo(BigDecimal.ZERO) > 0
+                ? BillingOnRefundTotalResolver.resolve(cmd.billNo, cheader1, bExtDao, bPaymentDao)
+                : null;
+
         // 1. billing_on_ext: net payment key (also bumps header.paid).
         // Refunds reduce the invoice's paid aggregate; the positive refund
         // total is still stored separately below for audit/display.
@@ -139,10 +145,9 @@ public class BillingPaymentSaveService {
                     cmd.sumDiscount.add(extDiscount).toString());
         }
         // 3. billing_on_ext: refund
-        if (cmd.sumRefund.compareTo(BigDecimal.ZERO) > 0) {
-            BigDecimal extRefund = bExtDao.getAccountVal(cmd.billNo, BillingONExtDao.KEY_REFUND);
+        if (refundsBefore != null) {
             upsertExtKey(cmd.billNo, demographicNo, BillingONExtDao.KEY_REFUND,
-                    cmd.sumRefund.add(extRefund).toString());
+                    cmd.sumRefund.add(refundsBefore).toString());
         }
         // 4. billing_on_ext: credit
         if (cmd.sumCredit.compareTo(BigDecimal.ZERO) > 0) {

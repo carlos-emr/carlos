@@ -87,6 +87,7 @@ class FormSubmissionGuardWiringRegressionTest {
             "struts-scheduling.xml, appointment/AddRecord",
             "struts-scheduling.xml, appointment/appointmentgrouprecords",
             "struts-billing.xml, billing/CA/ON/BillingONSave",
+            "struts-billing.xml, billing/CA/ON/Add3rdPartyPayment",
             "struts-demographic.xml, demographic/DemographicAddRecord",
             "struts-encounter.xml, encounter/AddService",
             "struts-clinical.xml, Pregnancy"

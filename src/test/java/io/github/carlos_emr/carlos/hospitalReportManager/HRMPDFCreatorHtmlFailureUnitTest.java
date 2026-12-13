@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -76,6 +75,11 @@ class HRMPDFCreatorHtmlFailureUnitTest extends CarlosUnitTestBase {
     private final ByteArrayOutputStream output = new ByteArrayOutputStream();
 
     private HRMPDFCreator creatorForHtmlReport(MockedStatic<HRMReportParser> parser, OutputStream target) {
+        return creatorForReport(parser, target, ".html", REPORT_HTML.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private HRMPDFCreator creatorForReport(MockedStatic<HRMReportParser> parser, OutputStream target,
+            String extension, byte[] content) {
         var dao = mock(HRMDocumentDao.class);
         var stored = new HRMDocument();
         stored.setReportFile(REPORT_FILE);
@@ -89,10 +93,45 @@ class HRMPDFCreatorHtmlFailureUnitTest extends CarlosUnitTestBase {
 
         var report = mock(HRMReport.class);
         when(report.isBinary()).thenReturn(true);
-        when(report.getFileExtension()).thenReturn(".html");
-        when(report.getBinaryContent()).thenReturn(REPORT_HTML.getBytes(StandardCharsets.UTF_8));
+        when(report.getFileExtension()).thenReturn(extension);
+        when(report.getBinaryContent()).thenReturn(content);
         parser.when(() -> HRMReportParser.parseReport(user, REPORT_FILE)).thenReturn(report);
         return new HRMPDFCreator(target, HRM_ID, user);
+    }
+
+    @Test
+    void shouldPrintEveryPage_whenSenderProvidesUppercaseTiff() throws Exception {
+        var writer = javax.imageio.ImageIO.getImageWritersByFormatName("TIFF").next();
+        var tiff = new ByteArrayOutputStream();
+        try (var stream = new javax.imageio.stream.MemoryCacheImageOutputStream(tiff)) {
+            writer.setOutput(stream);
+            writer.prepareWriteSequence(null);
+            for (int width : new int[] {12, 24}) {
+                var page = new java.awt.image.BufferedImage(width, 8, java.awt.image.BufferedImage.TYPE_INT_RGB);
+                writer.writeToSequence(new javax.imageio.IIOImage(page, null, null), null);
+            }
+            writer.endWriteSequence();
+        } finally {
+            writer.dispose();
+        }
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            creatorForReport(parser, output, ".TIFF", tiff.toByteArray()).printPdf();
+        }
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(output.toByteArray())) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(2);
+            for (var page : pdf.getPages()) {
+                assertThat(page.getResources().getXObjectNames()).hasSize(1);
+            }
+        }
+    }
+
+    @Test
+    void shouldKeepOriginalAttachmentOutOfPrint_whenItIsRichText() {
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            var creator = creatorForReport(parser, output, ".rtf", "{\\rtf1 A synthetic report}".getBytes(StandardCharsets.US_ASCII));
+            assertThatThrownBy(creator::printPdf).isInstanceOf(PDFGenerationException.class);
+            assertThat(output.size()).isZero();
+        }
     }
 
     @Test
@@ -157,8 +196,8 @@ class HRMPDFCreatorHtmlFailureUnitTest extends CarlosUnitTestBase {
             edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EFormData.class))).thenReturn(converted);
             HRMPDFCreator creator = creatorForHtmlReport(parser, failing);
 
-            // The write failure keeps the handling every branch of printPdf has always had (logged).
-            assertThatCode(creator::printPdf).doesNotThrowAnyException();
+            // A failed copy must be visible to the packet that requested this report.
+            assertThatThrownBy(creator::printPdf).isInstanceOf(PDFGenerationException.class);
         }
 
         assertThat(converted).doesNotExist();
@@ -167,9 +206,7 @@ class HRMPDFCreatorHtmlFailureUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should log a fixed warning, with no path and no stack trace, when the temporary file cannot be deleted")
     void shouldWarnWithoutPath_whenTempPdfCannotBeDeleted() throws Exception {
-        // A directory with a file in it can be neither read as a PDF nor deleted: the read failure keeps the
-        // handling printPdf has always had, and the delete failure in the finally block must neither replace
-        // it nor carry the temporary file's name into the log.
+        // Preserve the read failure and keep the path out of the cleanup warning.
         Path undeletable = Files.createDirectory(tempDir.resolve("temporaryPDF-undeletable"));
         Files.writeString(undeletable.resolve("keep"), "x");
 
@@ -179,14 +216,14 @@ class HRMPDFCreatorHtmlFailureUnitTest extends CarlosUnitTestBase {
             edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EFormData.class))).thenReturn(undeletable);
             HRMPDFCreator creator = creatorForHtmlReport(parser, output);
 
-            assertThatCode(creator::printPdf).doesNotThrowAnyException();
+            assertThatThrownBy(creator::printPdf).isInstanceOf(PDFGenerationException.class);
 
             assertThat(capture.events())
                     .filteredOn(event -> event.getLevel() == Level.WARN)
                     .singleElement()
                     .satisfies(event -> {
                         assertThat(event.getMessage().getFormattedMessage())
-                                .startsWith("Could not delete the temporary PDF of an HTML HRM report")
+                                .startsWith("Could not delete the temporary PDF of an HRM report")
                                 .doesNotContain("temporaryPDF")
                                 .doesNotContain(tempDir.toString());
                         assertThat(event.getThrown()).as("the exception message names the file").isNull();

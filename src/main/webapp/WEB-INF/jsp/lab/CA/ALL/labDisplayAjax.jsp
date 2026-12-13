@@ -55,6 +55,10 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "Ce laboratoire n'a pas"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="oscarMDS.index.msgConfirmAcknowledgeUnmatched" var="confirmAcknowledgeUnmatchedMessage"/>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -161,6 +165,14 @@
     boolean cmlVersionChainUnavailable = !displayVersions.reliable();
 
     MessageHandler handler = Factory.getHandler(segmentID);
+    if (handler == null) {
+        // As in labDisplay.jsp: a stored report its parser cannot read has no handler, and the
+        // inbox preview would otherwise fail with a NullPointerException.
+%>
+<div class="alert alert-warning" role="alert" data-testid="lab-unreadable"><fmt:message key="oscarMDS.segmentDisplay.msgUnreadable"/></div>
+<%
+        return;
+    }
     // Inline preview of PDFs embedded in HL7 ED results (#3977): read the lab display
     // preferences once per page; lab-embedded-pdf-preview.jspf counts the preview rows.
     LabPdfPreviewSettings labPdfPreviewSettings = SpringUtils.getBean(LabPdfPreviewSettingsService.class).load();
@@ -346,7 +358,7 @@
     }
 
     confirmAckUnmatched = function () {
-        return confirm('<fmt:message key="oscarMDS.index.msgConfirmAcknowledgeUnmatched"/>');
+        return confirm('${carlos:forJavaScript(confirmAcknowledgeUnmatchedMessage)}');
     }
     updateStatus = function (formid) {
         var url = '<%=request.getContextPath()%>' + "/oscarMDS/UpdateStatus";
@@ -405,11 +417,11 @@
         <input type="hidden" name="ajax" value="yes"/>
     </form>
     <form name="labLabelForm" id="labLabelForm<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" method='POST'
-          onsubmit="createLabLabel('labLabelForm<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>');" action="javascript:void(0);">
+          onsubmit="createLabLabel('labLabelForm<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>'); return false;" action="javascript:void(0);">
         <input type="hidden" id="labNum" name="lab_no" value="<carlos:encode value='<%= String.valueOf(lab_no) %>' context="htmlAttribute"/>">
         <input type="hidden" id="label" name="label" value="<carlos:encode value='<%= label %>' context="htmlAttribute"/>">
     </form>
-    <form name="acknowledgeForm" id="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" onsubmit="javascript:void(0);" method="post"
+    <form name="acknowledgeForm" id="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" onsubmit="return false;" method="post"
           action="javascript:void(0);">
 
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
@@ -481,6 +493,12 @@
                                         labelval = "(not set)";
 
                                     } %>
+                                <% if (hl7Lab != null && "ExcellerisON".equals(handler.getMsgType()) && hl7Lab.getDiscipline() != null) { %>
+                                <div class="text-break" data-testid="lab-discipline">
+                                    <strong><fmt:message key="oscarMDS.index.msgDiscipline"/></strong>
+                                    <span><carlos:encode value='<%= hl7Lab.getDiscipline() %>' context="html"/></span>
+                                </div>
+                                <% } %>
                                 <span id="labelspan_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" class="Field2"><i>Label: <carlos:encode value='<%= labelval %>' context="html"/> </i></span>
                                 <span class="Field2" id="labNextAppointment<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"><i>Next Appointment: <oscar:nextAppt
                                         demographicNo="<%=demographicID%>"/></i></span>

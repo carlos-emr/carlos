@@ -26,6 +26,7 @@ import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.admin.web.SecuritySearchResults2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -46,6 +47,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -71,15 +73,25 @@ class AdminSecurityReadGate2ActionUnitTest extends CarlosUnitTestBase {
                 Arguments.of("view search records",
                         (Function<SecurityInfoManager, ActionSupport>) ViewSecuritySearchRecordsHtm2Action::new),
                 Arguments.of("view update security",
-                        (Function<SecurityInfoManager, ActionSupport>) ViewSecurityUpdateSecurity2Action::new),
+                        (Function<SecurityInfoManager, ActionSupport>) securityInfoManager ->
+                                new ViewSecurityUpdateSecurity2Action(securityInfoManager, inScopeLoginValidator())),
                 Arguments.of("search results",
                         (Function<SecurityInfoManager, ActionSupport>) SecuritySearchResults2Action::new)
         );
     }
 
+    /** The update-security gate also checks its target login; these tests cover only the read privilege. */
+    private static UserAdminTargetValidator inScopeLoginValidator() {
+        UserAdminTargetValidator validator = mock(UserAdminTargetValidator.class);
+        when(validator.mayAdministerLogin(any(), anyInt())).thenReturn(true);
+        return validator;
+    }
+
     @BeforeEach
     void setUp() {
         request = new MockHttpServletRequest();
+        // The update-security gate needs a positive security record ID; the other gates ignore it.
+        request.setParameter("keyword", "1");
         securityInfoManager = mock(SecurityInfoManager.class);
         loggedInInfo = mock(LoggedInInfo.class);
 

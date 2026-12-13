@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.FunctionalCentreDao;
+import io.github.carlos_emr.carlos.commn.dto.FacilityFormDto;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -549,7 +550,7 @@ class PmmoduleJspMigrationActionRoutingIntegrationTest extends CarlosWebTestBase
         facility.setId(5);
         when(facilityDao.find(any())).thenReturn(facility);
         FacilityManager2Action action = newFacilityManagerAction();
-        action.setFacility(facility);
+        action.setFacility(FacilityFormDto.from(facility));
 
         assertThat(executeAction(action)).isEqualTo("none");
         assertThat(getMockResponse().getStatus()).isEqualTo(405);
@@ -566,9 +567,10 @@ class PmmoduleJspMigrationActionRoutingIntegrationTest extends CarlosWebTestBase
         addRequestParameter("method", "save");
         Facility facility = new Facility("FAKE facility", "FAKE contact");
         facility.setId(5);
+        when(facilityDao.find((Object) Integer.valueOf(5))).thenReturn(facility);
         when(mockLoggedInInfo.getCurrentFacility()).thenReturn(facility);
         FacilityManager2Action action = newFacilityManagerAction();
-        action.setFacility(facility);
+        action.setFacility(FacilityFormDto.from(facility));
 
         assertThat(executeAction(action)).isEqualTo("list");
         verify(facilityDao).merge(facility);
@@ -589,7 +591,7 @@ class PmmoduleJspMigrationActionRoutingIntegrationTest extends CarlosWebTestBase
     void shouldRefuseFacilitySaveBeforeWriting_whenTheSessionIsMissing() {
         mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
         FacilityManager2Action action = newFacilityManagerAction();
-        action.setFacility(new Facility("FAKE facility", "FAKE contact"));
+        action.setFacility(FacilityFormDto.from(new Facility("FAKE facility", "FAKE contact")));
 
         assertThatThrownBy(action::save)
                 .isInstanceOf(SecurityException.class)

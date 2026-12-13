@@ -5,7 +5,7 @@
  *
  * User path: Schedule ▸ Administration ▸ eChart ▸ "Insert a Template" (loads
  * /admin/ProviderTemplate into the #dynamic-content iframe) ▸ Save / Edit / Delete,
- * then Master Record ▸ E-Chart ▸ "Template Search" (#enTemplate, the chart's own
+ * then Master Record ▸ E-Chart ▸ "Quick Open" (#enTemplate, the chart's own
  * autocompleter, which POSTs /encounter/InsertTemplate and appends the text to the
  * active note) ▸ Save.
  *

@@ -36,13 +36,61 @@ import org.apache.logging.log4j.Logger;
 public class GeneralExceptionMapper implements ExceptionMapper<Exception> {
     private static final Logger logger = MiscUtils.getLogger();
 
+    private static final String[] DIAGNOSTIC_MARKERS = {
+            "JAXBException",
+            "UnmarshalException",
+            "Wstx",
+            "jakarta.xml.bind.",
+            "javax.xml.stream.",
+            "com.ctc.wstx.",
+            "com.fasterxml.jackson.",
+            "org.apache.",
+            "org.hibernate.",
+            "org.springframework.",
+            "java.lang.",
+            "io.github.carlos_emr.",
+            "Caused by:",
+            "Expected elements are"
+    };
+
     @Override
     public Response toResponse(Exception exception) {
         if (exception instanceof jakarta.ws.rs.WebApplicationException responseException) {
-            return responseException.getResponse();
+            return sanitizeWebApplicationResponse(responseException);
         }
         RestErrorDiagnostics.log(logger, Level.ERROR, exception);
         ErrorResponse body = ErrorResponse.of("INTERNAL_ERROR", "An unexpected error occurred while processing the request.");
         return Response.status(Response.Status.INTERNAL_SERVER_ERROR).type(MediaType.APPLICATION_JSON).entity(body).build();
+    }
+
+    private Response sanitizeWebApplicationResponse(jakarta.ws.rs.WebApplicationException responseException) {
+        Response existing = responseException.getResponse();
+        int status = existing.getStatus();
+        Object entity = existing.getEntity();
+        if (status >= 400 && entity instanceof String text && containsInternalDiagnostic(text)) {
+            RestErrorDiagnostics.log(logger, status >= 500 ? Level.ERROR : Level.WARN, responseException);
+            ErrorResponse body = status >= 500
+                    ? ErrorResponse.of("INTERNAL_ERROR", "An unexpected error occurred while processing the request.")
+                    : safeClientError(status);
+            return Response.status(status).type(MediaType.APPLICATION_JSON).entity(body).build();
+        }
+        return existing;
+    }
+
+    private static boolean containsInternalDiagnostic(String text) {
+        for (String marker : DIAGNOSTIC_MARKERS) {
+            if (text.contains(marker)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static ErrorResponse safeClientError(int status) {
+        return switch (status) {
+            case 400 -> ErrorResponse.of("VALIDATION_ERROR", "Request payload or parameters are invalid.");
+            case 413 -> ErrorResponse.of("PAYLOAD_TOO_LARGE", "Request payload exceeds allowed limits.");
+            default -> ErrorResponse.of("CLIENT_ERROR", "The request could not be processed.");
+        };
     }
 }
