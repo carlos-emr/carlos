@@ -463,12 +463,24 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     // Use the production writer and log DAO in the fixture transaction. A single WCB service
     // with a report produces four C02/N01 pairs on the same folio, even across rollover.
     private java.util.List<String> workSafeRefusals(int lastSequence) throws Exception {
+        return workSafeRefusals(lastSequence, false);
+    }
+
+    @Test
+    void shouldWriteAllFourNotes_whenTheReportIsAnAdditionalFee() throws Exception {
+        assertThat(workSafeRefusals(1000, true)).hasSize(4);
+    }
+
+    private java.util.List<String> workSafeRefusals(int lastSequence, boolean extra) throws Exception {
         jdbc.update("UPDATE billing SET billingtype='WCB', appointment_no=0, clinic_no=0 WHERE billing_no=?", BILL);
         jdbc.update("UPDATE billingmaster SET paymentMethod=1, billing_unit='1', billing_code='19937',"
                 + " demographic_no=985546, appointment_no=0, dx_code1='250' WHERE billingmaster_no=?", MASTER);
         jdbc.update("INSERT INTO wcb (billing_no,demographic_no,provider_no,formCreated,formEdited,status,"
                 + "w_feeitem,w_reporttype,w_problem,w_clinicinfo,w_servicedate,w_doi,w_duration,w_estimatedate,w_workdate)"
                 + " VALUES (?,985546,'BC54',NOW(),NOW(),'O','19937','P','','TEST','2026-10-15','2026-10-14',1,'2026-10-17','2026-10-18')", BILL);
+        if (extra) {
+            jdbc.update("UPDATE wcb SET w_feeitem='19950', w_extrafeeitem='19937' WHERE billing_no=?", BILL);
+        }
         var worker = new Demographic();
         worker.setHin("9012372173");
         var patients = Mockito.mock(DemographicManager.class);
@@ -517,6 +529,13 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(reports.select_user_bill_report_wcb(MASTER)).isEmpty();
         jdbc.update("UPDATE billingmaster SET wcb_id=? WHERE billingmaster_no=?", active, MASTER);
         jdbc.update("UPDATE wcb SET billing_no=0 WHERE id=?", active);
+        master(MASTER + 1, "W", "20261015", "7.25");
+        jdbc.update("UPDATE billingmaster SET wcb_id=?,demographic_no=985546,billing_code='19937' WHERE billingmaster_no=?",
+                active, MASTER + 1);
+        jdbc.update("UPDATE billingmaster SET bill_amount='12.34',billing_code='19950' WHERE billingmaster_no=?", MASTER);
+        jdbc.update("UPDATE wcb SET bill_amount='12.34',w_feeitem='19950',w_extrafeeitem='19937' WHERE id=?", active);
+        assertThat(reports.select_user_bill_report_wcb(MASTER).getFirst()[14].toString()).isEqualTo("12.34");
+        assertThat(reports.select_user_bill_report_wcb(MASTER + 1).getFirst()[14].toString()).isEqualTo("7.25");
         assertThat(dao.lockWcbCorrectionFormId(MASTER)).isEqualTo(active);
         assertThat(reports.select_user_bill_report_wcb(MASTER)).singleElement().satisfies(row ->
                 assertThat(((Number) row[61]).intValue()).isEqualTo(active));
