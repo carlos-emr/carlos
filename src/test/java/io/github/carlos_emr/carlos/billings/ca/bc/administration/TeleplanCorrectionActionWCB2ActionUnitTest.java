@@ -377,7 +377,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepTheAdditionalClaimWhenBothPostedFeesAreUnchanged() throws Exception {
+    void shouldKeepTheAdditionalClaim_whenBothPostedFeesAreUnchanged() throws Exception {
         var action = postedSave("Submit");
         Wcb form = new Wcb();
         form.setFeeItem("19950");
@@ -398,7 +398,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseToClearTheAdditionalFeeWhenItWasExplicitlyPosted() throws Exception {
+    void shouldRefuseToClearTheAdditionalFee_whenItWasExplicitlyPosted() throws Exception {
         var action = postedSave("Submit");
         request.setParameter("w_extrafeeitem", "");
         action.execute();
