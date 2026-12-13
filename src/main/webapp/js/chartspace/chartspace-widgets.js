@@ -74,7 +74,7 @@
         return cs.oceanBlock(id, !!(options.ocean && options.ocean.shown), options.ocean);
       }
     }],
-    ['photos', { create: photo }]
+    ['photos', { refreshWith: 'documents', create: photo }]
   ]);
 
   function choices(options, widgets) {

@@ -1040,7 +1040,7 @@
           room -= card.getBoundingClientRect().height + gap; // loading, empty or no-access message
         }
       });
-      if (host === regions.right && drawer && drawer.offsetParent) {
+      if (drawer && drawer.offsetParent && drawer.parentNode === host.parentNode) {
         room -= drawer.getBoundingClientRect().height + gapOf(drawer);
       }
       var rows = allocateRows(totals, Math.floor(room / rowPx));

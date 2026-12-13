@@ -151,4 +151,26 @@ class ChartSpaceIssuedWidgetsUnitTest {
         assertThat(restored).isInstanceOf(ChartSpaceIssuedWidgets.class);
         assertThat(((ChartSpaceIssuedWidgets) restored).definition(key)).isPresent();
     }
+
+    @Test
+    @DisplayName("should retain all keys when two threads issue widgets concurrently on a fresh session")
+    void shouldRetainAllKeys_whenTwoThreadsIssueOnAFreshSession() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        var barrier = new java.util.concurrent.CyclicBarrier(2);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> {
+                barrier.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return ChartSpaceIssuedWidgets.issue(session, layoutOf(Map.of("w1", latest("ECG")))).get("w1");
+            });
+            var second = pool.submit(() -> {
+                barrier.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return ChartSpaceIssuedWidgets.issue(session, layoutOf(Map.of("w1", latest("HOLT")))).get("w1");
+            });
+            String firstKey = first.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            String secondKey = second.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            ChartSpaceIssuedWidgets issued = ChartSpaceIssuedWidgets.of(session).orElseThrow();
+            assertThat(issued.definition(firstKey)).isPresent();
+            assertThat(issued.definition(secondKey)).isPresent();
+        }
+    }
 }

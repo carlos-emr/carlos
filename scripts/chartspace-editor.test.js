@@ -923,3 +923,21 @@ test('a provider override preserves the chart preview check already in flight du
   await settle();
   assert.deepEqual(page.told, [{ layout: edited, saved: false }]);
 });
+
+test('a failed clinic default save does not trap Done after Discard', async () => {
+  const page = chartEditor();
+  page.change();
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(0).scope, 'clinic');
+  page.requests[0].resolve(REFUSED);
+  await settle();
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.deepEqual(page.closed, [], 'Done stays blocked immediately after a failed clinic save');
+  page.$('cs-layout-discard').dispatch('click');
+  await settle();
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.deepEqual(page.closed, [true], 'Discard clears the failed clinic save so Done can close');
+});

@@ -289,6 +289,7 @@
       dirty = false;
       pending = false;
       saveFailed = false;
+      writeFailed.clinic = false;
       revision++;
     }
 
@@ -354,6 +355,7 @@
       }
       revision++;
       dirty = true;
+      writeFailed.clinic = false;
       page.relayout(next);
       root.clearTimeout(saveTimer);
       saveTimer = root.setTimeout(save, SAVE_DELAY_MS);
@@ -443,6 +445,7 @@
         function restore() {
           if (mine === revision) {
             writeFailed.provider = false;
+            writeFailed.clinic = false;
             tellChart(savedLayout, true);
             say(t.discarded);
             showHere(savedLayout);
