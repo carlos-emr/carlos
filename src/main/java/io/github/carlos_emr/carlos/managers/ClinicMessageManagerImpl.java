@@ -25,7 +25,6 @@ import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemMessageDao;
-import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -95,7 +94,7 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
             return systemMessageDao.findActiveForSites(now, Collections.emptyList());
         }
 
-        boolean restricted = isSiteRestricted(loggedInInfo);
+        boolean restricted = isSiteRestrictedForSchedule(loggedInInfo);
         Set<Integer> providerSites = getProviderSiteIds(loggedInInfo.getLoggedInProviderNo());
 
         String trimmedSite = StringUtils.trimToNull(selectedSiteName);
@@ -110,14 +109,14 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
         }
 
         if (restricted) {
-            // Fail closed for site-restricted providers with no assigned sites (still shows clinic-wide announcements only if assigned).
             if (providerSites.isEmpty()) {
                 return Collections.emptyList();
             }
             return systemMessageDao.findActiveForSites(now, providerSites);
         }
 
-        return systemMessageDao.findActiveForSites(now, providerSites);
+        Set<Integer> allActiveSiteIds = getAllActiveSiteIds();
+        return systemMessageDao.findActiveForSites(now, allActiveSiteIds);
     }
 
     @Override
@@ -150,11 +149,25 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
             throw new IllegalArgumentException("Expiry date and time are required.");
         }
 
+        SystemMessage entity = null;
+        boolean isUpdate = id != null && id > 0;
+        if (isUpdate) {
+            entity = systemMessageDao.find(id);
+            if (entity == null) {
+                throw new IllegalArgumentException("Clinic message was not found.");
+            }
+            verifySiteOwnership(loggedInInfo, entity.getSiteId());
+        }
+
         Integer effectiveSiteId = IsPropertiesOn.isMultisitesEnable() ? siteId : null;
         if (effectiveSiteId != null) {
             Site site = siteDao.getById(effectiveSiteId);
             if (site == null) {
                 throw new IllegalArgumentException("Selected site was not found.");
+            }
+            boolean preservingExistingInactiveSite = isUpdate && effectiveSiteId.equals(entity.getSiteId());
+            if (site.getStatus() != 1 && !preservingExistingInactiveSite) {
+                throw new IllegalArgumentException("Selected site is inactive.");
             }
         }
 
@@ -165,14 +178,7 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
             }
         }
 
-        SystemMessage entity;
-        boolean isUpdate = id != null && id > 0;
         if (isUpdate) {
-            entity = systemMessageDao.find(id);
-            if (entity == null) {
-                throw new IllegalArgumentException("Clinic message was not found.");
-            }
-            verifySiteOwnership(loggedInInfo, entity.getSiteId());
             entity.setMessage(cleaned);
             entity.setSiteId(effectiveSiteId);
             entity.setExpiryDate(expiryDate);
@@ -229,6 +235,12 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
     @Override
     @Transactional(readOnly = true)
     public boolean isSiteRestricted(LoggedInInfo loggedInInfo) {
+        return isSiteRestrictedForSchedule(loggedInInfo)
+                && !io.github.carlos_emr.carlos.commn.SuperRootRole.isHeldByFullAdministrator(
+                        securityInfoManager, loggedInInfo);
+    }
+
+    private boolean isSiteRestrictedForSchedule(LoggedInInfo loggedInInfo) {
         return loggedInInfo != null
                 && IsPropertiesOn.isMultisitesEnable()
                 && securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null);
@@ -254,14 +266,28 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
         if (StringUtils.isBlank(providerNo)) {
             return Collections.emptySet();
         }
-        List<ProviderSite> sites = providerSiteDao.findByProviderNo(providerNo);
-        if (sites == null || sites.isEmpty()) {
+        List<Site> activeSites = siteDao.getActiveSitesByProviderNo(providerNo);
+        if (activeSites == null || activeSites.isEmpty()) {
             return Collections.emptySet();
         }
         Set<Integer> ids = new LinkedHashSet<>();
-        for (ProviderSite ps : sites) {
-            if (ps != null && ps.getId() != null) {
-                ids.add(ps.getId().getSiteId());
+        for (Site site : activeSites) {
+            if (site != null && site.getSiteId() != null) {
+                ids.add(site.getSiteId());
+            }
+        }
+        return ids;
+    }
+
+    private Set<Integer> getAllActiveSiteIds() {
+        List<Site> allActive = siteDao.getAllActiveSites();
+        if (allActive == null || allActive.isEmpty()) {
+            return Collections.emptySet();
+        }
+        Set<Integer> ids = new LinkedHashSet<>();
+        for (Site site : allActive) {
+            if (site != null && site.getSiteId() != null) {
+                ids.add(site.getSiteId());
             }
         }
         return ids;

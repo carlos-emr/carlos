@@ -31,8 +31,6 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportJobDto;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ClinicFacilityFallback;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.util.Date;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
@@ -47,7 +45,6 @@ public class CdsImportAccessService {
     private final CdsProgramContextService programs;
     private final ProviderDao providers;
     private final SecurityDao accounts;
-    @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
 
     public CdsImportAccessService(SecurityInfoManager security, CdsImportConfigurationService configuration,
             CdsCourseService courses, CdsProgramContextService programs, ProviderDao providers,
@@ -114,8 +111,7 @@ public class CdsImportAccessService {
         if (actor.programId() != null && !command.synthetic()) {
             var program = programs.metadata(actor.programId());
             if (program == null
-                    || !io.github.carlos_emr.carlos.utility.CdsImportKeys.asciiKeyword("active", program.status())
-                    || (actor.facilityId() != null && !Objects.equals(program.facilityId(), actor.facilityId()))) deny();
+                    || !io.github.carlos_emr.carlos.utility.CdsImportKeys.asciiKeyword("active", program.status())) deny();
             if (!programs.member(actor.providerNo(), actor.programId())) deny();
         }
         effective.setInitiatingCode("CdsImport/" + actor.operator());

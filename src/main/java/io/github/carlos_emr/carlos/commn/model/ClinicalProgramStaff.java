@@ -29,6 +29,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
+import jakarta.persistence.UniqueConstraint;
 
 import java.util.Date;
 
@@ -39,7 +40,11 @@ import java.util.Date;
  * @since 2026-12-13
  */
 @Entity
-@Table(name = "clinical_program_staff")
+@Table(
+        name = "clinical_program_staff",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_cps_program_provider",
+                columnNames = {"program_id", "provider_no"}))
 public class ClinicalProgramStaff extends AbstractModel<Integer> {
 
     @Id

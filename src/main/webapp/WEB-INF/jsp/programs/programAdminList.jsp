@@ -33,18 +33,16 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
+<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
 <c:set var="canReadProgramAdmin" value="${false}"/>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r"><c:set var="canReadProgramAdmin" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.programs" rights="r"><c:set var="canReadProgramAdmin" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="r"><c:set var="canReadProgramAdmin" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin.programs" rights="r"><c:set var="canReadProgramAdmin" value="${true}"/></security:oscarSec>
 <c:if test="${not canReadProgramAdmin}">
-    <% response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.programs"); return; %>
+    <c:redirect url="/securityError?type=_admin.programs"/>
 </c:if>
 <c:set var="canWriteProgramAdmin" value="${false}"/>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w"><c:set var="canWriteProgramAdmin" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.programs" rights="w"><c:set var="canWriteProgramAdmin" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="w"><c:set var="canWriteProgramAdmin" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin.programs" rights="w"><c:set var="canWriteProgramAdmin" value="${true}"/></security:oscarSec>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
@@ -138,7 +136,7 @@
                                     </td>
                                 </c:if>
                                 <td>
-                                    ${enrolledCounts[prog.id] != null ? enrolledCounts[prog.id] : 0}
+                                    ${carlos:forHtml(enrolledDisplay[prog.id] != null ? enrolledDisplay[prog.id] : '0')}
                                     <c:choose>
                                         <c:when test="${not empty prog.capacity}"> / ${prog.capacity}</c:when>
                                         <c:otherwise> / &infin;</c:otherwise>

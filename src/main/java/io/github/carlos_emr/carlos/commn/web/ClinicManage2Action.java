@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.dto.ClinicFormDto;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
-import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -148,30 +147,34 @@ public class ClinicManage2Action extends ActionSupport {
         }
         phones.save(checked, () -> clinicDAO.save(entity), entity::getId);
 
-        int rxLevel = dto.getRxInteractionWarningLevel();
-        if (rxLevel < 0 || rxLevel > 4) {
-            rxLevel = 0;
-        }
-        Map<CLINIC_SETTINGS_KEYS, String> prefUpdates = new EnumMap<>(CLINIC_SETTINGS_KEYS.class);
-        prefUpdates.put(CLINIC_SETTINGS_KEYS.enable_digital_signatures, String.valueOf(dto.isEnableDigitalSignatures()));
-        prefUpdates.put(CLINIC_SETTINGS_KEYS.rx_interaction_warning_level, String.valueOf(rxLevel));
-        prefUpdates.put(CLINIC_SETTINGS_KEYS.enable_group_notes, String.valueOf(dto.isEnableGroupNotes()));
-        prefUpdates.put(CLINIC_SETTINGS_KEYS.enable_encounter_time, String.valueOf(dto.isEnableEncounterTime()));
-        if (systemPreferencesDao != null) {
-            systemPreferencesDao.upsertPreferences(prefUpdates);
-        }
-
-        LogAction.addLogSynchronous(loggedInInfo, "ClinicManage.update",
-                "enable_digital_signatures=" + dto.isEnableDigitalSignatures()
-                        + ",rx_interaction_warning_level=" + rxLevel
-                        + ",enable_group_notes=" + dto.isEnableGroupNotes()
-                        + ",enable_encounter_time=" + dto.isEnableEncounterTime());
-
         ClinicFormDto refreshed = ClinicFormDto.from(entity);
-        refreshed.setEnableDigitalSignatures(dto.isEnableDigitalSignatures());
-        refreshed.setRxInteractionWarningLevel(rxLevel);
-        refreshed.setEnableGroupNotes(dto.isEnableGroupNotes());
-        refreshed.setEnableEncounterTime(dto.isEnableEncounterTime());
+        if (clinicSettingsSubmitted) {
+            int rxLevel = dto.getRxInteractionWarningLevel();
+            if (rxLevel < 0 || rxLevel > 4) {
+                rxLevel = 0;
+            }
+            Map<CLINIC_SETTINGS_KEYS, String> prefUpdates = new EnumMap<>(CLINIC_SETTINGS_KEYS.class);
+            prefUpdates.put(CLINIC_SETTINGS_KEYS.enable_digital_signatures, String.valueOf(dto.isEnableDigitalSignatures()));
+            prefUpdates.put(CLINIC_SETTINGS_KEYS.rx_interaction_warning_level, String.valueOf(rxLevel));
+            prefUpdates.put(CLINIC_SETTINGS_KEYS.enable_group_notes, String.valueOf(dto.isEnableGroupNotes()));
+            prefUpdates.put(CLINIC_SETTINGS_KEYS.enable_encounter_time, String.valueOf(dto.isEnableEncounterTime()));
+            if (systemPreferencesDao != null) {
+                systemPreferencesDao.upsertPreferences(prefUpdates);
+            }
+
+            LogAction.addLogSynchronous(loggedInInfo, "ClinicManage.update",
+                    "enable_digital_signatures=" + dto.isEnableDigitalSignatures()
+                            + ",rx_interaction_warning_level=" + rxLevel
+                            + ",enable_group_notes=" + dto.isEnableGroupNotes()
+                            + ",enable_encounter_time=" + dto.isEnableEncounterTime());
+
+            refreshed.setEnableDigitalSignatures(dto.isEnableDigitalSignatures());
+            refreshed.setRxInteractionWarningLevel(rxLevel);
+            refreshed.setEnableGroupNotes(dto.isEnableGroupNotes());
+            refreshed.setEnableEncounterTime(dto.isEnableEncounterTime());
+        } else {
+            populateClinicSettings(refreshed);
+        }
         this.setClinic(refreshed);
         request.setAttribute("clinicForm", entity);
         request.setAttribute("clinicSettings", refreshed);
@@ -191,6 +194,7 @@ public class ClinicManage2Action extends ActionSupport {
     }
 
     private ClinicFormDto clinic = new ClinicFormDto();
+    private boolean clinicSettingsSubmitted;
 
     private static boolean matchesManagedClinic(Clinic clinic, String expected) {
         return clinic != null && clinic.getId() != null && clinic.getId() > 0
@@ -205,5 +209,10 @@ public class ClinicManage2Action extends ActionSupport {
     @StrutsParameter
     public void setClinic(ClinicFormDto clinic) {
         this.clinic = clinic;
+    }
+
+    @StrutsParameter
+    public void setClinicSettingsSubmitted(boolean clinicSettingsSubmitted) {
+        this.clinicSettingsSubmitted = clinicSettingsSubmitted;
     }
 }

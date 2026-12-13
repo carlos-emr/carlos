@@ -29,6 +29,9 @@
 
         <global-results>
             <result name="securityError">/WEB-INF/jsp/error/securityError.jsp</result>
+            <result name="input" type="httpheader">
+                <param name="status">400</param>
+            </result>
         </global-results>
 
         <global-exception-mappings>

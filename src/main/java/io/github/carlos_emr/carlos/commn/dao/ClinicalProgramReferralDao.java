@@ -35,7 +35,11 @@ import java.util.Map;
  */
 public interface ClinicalProgramReferralDao extends AbstractDao<ClinicalProgramReferral> {
 
+    ClinicalProgramReferral findForUpdate(Integer id);
+
     ClinicalProgramReferral findActiveByProgramAndDemographic(Integer programId, Integer demographicNo);
+
+    ClinicalProgramReferral findActiveByProgramAndDemographics(Integer programId, Collection<Integer> demographicNos);
 
     long countEnrolledByProgram(Integer programId);
 

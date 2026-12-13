@@ -219,7 +219,26 @@ public class ClinicMessage2Action extends ActionSupport {
         request.setAttribute("multisiteEnabled", multisiteEnabled);
         request.setAttribute("siteRestricted", clinicMessageManager.isSiteRestricted(loggedInInfo));
         if (multisiteEnabled) {
-            request.setAttribute("availableSites", clinicMessageManager.getSelectableSites(loggedInInfo));
+            List<Site> availableSites = clinicMessageManager.getSelectableSites(loggedInInfo);
+            request.setAttribute("availableSites", availableSites);
+            Integer selectedSiteId = this.clinicMessage != null ? this.clinicMessage.getSiteId() : null;
+            if (selectedSiteId != null) {
+                boolean present = false;
+                if (availableSites != null) {
+                    for (Site s : availableSites) {
+                        if (s != null && selectedSiteId.equals(s.getSiteId())) {
+                            present = true;
+                            break;
+                        }
+                    }
+                }
+                if (!present) {
+                    Site existingSite = siteDao.getById(selectedSiteId);
+                    if (existingSite != null) {
+                        request.setAttribute("inactiveSelectedSite", existingSite);
+                    }
+                }
+            }
         }
     }
 

@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgramReferral;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
@@ -47,17 +48,35 @@ public class ClinicalProgramReferralDaoImpl extends AbstractDaoImpl<ClinicalProg
     }
 
     @Override
+    public ClinicalProgramReferral findForUpdate(Integer id) {
+        if (id == null) {
+            return null;
+        }
+        return entityManager.find(ClinicalProgramReferral.class, id, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    @Override
     public ClinicalProgramReferral findActiveByProgramAndDemographic(Integer programId, Integer demographicNo) {
         if (programId == null || demographicNo == null) {
             return null;
         }
+        return findActiveByProgramAndDemographics(programId, Collections.singleton(demographicNo));
+    }
+
+    @Override
+    public ClinicalProgramReferral findActiveByProgramAndDemographics(
+            Integer programId,
+            Collection<Integer> demographicNos) {
+        if (programId == null || demographicNos == null || demographicNos.isEmpty()) {
+            return null;
+        }
         TypedQuery<ClinicalProgramReferral> query = entityManager.createQuery(
                 "SELECT r FROM ClinicalProgramReferral r "
-                        + "WHERE r.programId = :programId AND r.demographicNo = :demographicNo "
+                        + "WHERE r.programId = :programId AND r.demographicNo IN :demographicNos "
                         + "AND r.activeKey = :activeKey",
                 ClinicalProgramReferral.class);
         query.setParameter("programId", programId);
-        query.setParameter("demographicNo", demographicNo);
+        query.setParameter("demographicNos", demographicNos);
         query.setParameter("activeKey", ClinicalProgramReferral.ACTIVE_KEY_ACTIVE);
         query.setMaxResults(1);
         List<ClinicalProgramReferral> results = query.getResultList();

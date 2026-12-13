@@ -106,10 +106,8 @@ Ontario, Canada
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Appointment" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.model.Program" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProviderManager" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramManager" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
 <%@ page import="io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
@@ -209,7 +207,7 @@ Ontario, Canada
 
     String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-    List<Program> programs = programManager.getActiveProgramByFacility(providerNo, io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId());
+    List<Program> programs = programManager.getActiveProgramDomain(providerNo);
 
     LookupListManager lookupListManager = SpringUtils.getBean(LookupListManager.class);
     LookupList reasonCodes = lookupListManager.findLookupListByName(loggedInInfo, "reasonCode");

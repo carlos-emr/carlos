@@ -34,7 +34,6 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
 <%@ page import="java.nio.charset.StandardCharsets" %>
@@ -261,7 +260,7 @@
                         </oscar:oscarPropertiesCheck>
 
                         
-                        <security:oscarSec roleName="<%=roleName$%>" objectName="_program" rights="r">
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_program" rights="r">
                             <%
                                 long programPendingCount = 0L;
                                 try {
@@ -273,10 +272,11 @@
                                 } catch (RuntimeException ignored) {
                                     programPendingCount = 0L;
                                 }
+                                pageContext.setAttribute("programPendingCount", programPendingCount);
                             %>
                             <li id="programsNav">
                                 <a href="javascript:void(0)" title="Programs &amp; Waitlist"
-                                   onclick="popup(750, 1150, '<%= request.getContextPath() %>/programs/ProgramWaitlist', 'programsWaitlist'); return false;">Programs<% if (programPendingCount > 0) { %> <span style="background:#dc3545;color:#fff;border-radius:10px;padding:0 5px;font-size:11px;"><%= programPendingCount %></span><% } %></a>
+                                   onclick="popup(750, 1150, '${pageContext.request.contextPath}/programs/ProgramWaitlist', 'programsWaitlist'); return false;">Programs<c:if test="${programPendingCount > 0}"> <span style="background:#dc3545;color:#fff;border-radius:10px;padding:0 5px;font-size:11px;">${programPendingCount}</span></c:if></a>
                             </li>
                         </security:oscarSec>
 

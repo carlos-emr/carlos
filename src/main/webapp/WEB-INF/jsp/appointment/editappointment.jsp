@@ -178,7 +178,7 @@
 
     String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-    List<Program> programs = programManager.getActiveProgramByFacility(providerNo, io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId());
+    List<Program> programs = programManager.getActiveProgramDomain(providerNo);
 
     LookupListManager lookupListManager = SpringUtils.getBean(LookupListManager.class);
     LookupList reasonCodes = lookupListManager.findLookupListByName(loggedInInfo, "reasonCode");

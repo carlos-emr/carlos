@@ -39,7 +39,6 @@
 --%>
 
 <!-- add by caisi -->
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 <!-- add by caisi end<style>* {border:1px solid black;}</style> -->
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>

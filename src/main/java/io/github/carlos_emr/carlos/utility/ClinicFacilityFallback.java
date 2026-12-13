@@ -23,6 +23,9 @@ package io.github.carlos_emr.carlos.utility;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.util.List;
@@ -34,7 +37,10 @@ import java.util.List;
  *
  * <p>Queries {@code SELECT MIN(id) FROM Facility WHERE disabled = 0} (falling back to
  * {@code SELECT MIN(id) FROM Facility}); if the table is empty, inserts a default row supplying
- * every {@code NOT NULL} column from {@code V1__baseline_schema.sql} and re-queries {@code MIN(id)}.</p>
+ * every {@code NOT NULL} column from {@code V1__baseline_schema.sql} and re-queries {@code MIN(id)}.
+ * Executes in an isolated {@code PROPAGATION_REQUIRES_NEW} transaction when a Spring transaction
+ * manager is available, and caches only verified positive database IDs so transient database errors
+ * never poison the cache.</p>
  *
  * @since 2026-12-13
  */
@@ -49,7 +55,7 @@ public final class ClinicFacilityFallback {
     /**
      * Returns the default {@code Facility.id}, creating a default row if the table is empty.
      *
-     * @return Integer default facility ID (falls back to {@code 1} if no DataSource is available)
+     * @return Integer default facility ID (falls back to uncached {@code 1} if no DB row can be resolved)
      */
     public static Integer getDefaultFacilityId() {
         return ensureAndGetDefaultFacilityId();
@@ -73,7 +79,7 @@ public final class ClinicFacilityFallback {
             if (dataSource == null) {
                 return 1;
             }
-            Integer resolved = ensureAndQuery(new JdbcTemplate(dataSource));
+            Integer resolved = resolveInIsolatedTransaction(dataSource);
             if (resolved != null && resolved > 0) {
                 cachedDefaultFacilityId = resolved;
                 return resolved;
@@ -86,9 +92,18 @@ public final class ClinicFacilityFallback {
      * Queries or inserts a default {@code Facility} row using the supplied {@link JdbcTemplate}.
      *
      * @param jdbcTemplate JdbcTemplate to execute against
-     * @return Integer resolved facility ID
+     * @return Integer resolved facility ID (falls back to {@code 1} if unverified)
      */
     public static Integer ensureAndQuery(JdbcTemplate jdbcTemplate) {
+        Integer resolved = ensureAndQueryVerified(jdbcTemplate);
+        return resolved != null && resolved > 0 ? resolved : 1;
+    }
+
+    /**
+     * Queries or inserts a default {@code Facility} row, returning {@code null} when no row ID
+     * could be verified from the database.
+     */
+    private static Integer ensureAndQueryVerified(JdbcTemplate jdbcTemplate) {
         Integer id = queryMinId(jdbcTemplate, "SELECT MIN(id) FROM Facility WHERE disabled = 0");
         if (id != null && id > 0) {
             return id;
@@ -107,15 +122,51 @@ public final class ClinicFacilityFallback {
                             + "enableEncounterTransportationTime, rxInteractionWarningLevel, displayAllVacancies"
                             + ") VALUES ("
                             + "'Default Clinic', 'Default Clinic Facility', 0, 0, 0, 0, "
-                            + "0, 0, 0, "
+                            + "0, 1, 0, "
                             + "0, 0, 0, 0, "
                             + "0, CURRENT_TIMESTAMP, 0, "
                             + "0, 0, 0)");
         } catch (Exception e) {
             LOGGER.warn("Unable to seed default Facility fallback row; re-querying existing rows", e);
         }
-        id = queryMinId(jdbcTemplate, "SELECT MIN(id) FROM Facility");
-        return id != null && id > 0 ? id : 1;
+        id = queryMinId(jdbcTemplate, "SELECT MIN(id) FROM Facility WHERE disabled = 0");
+        if (id != null && id > 0) {
+            return id;
+        }
+        return queryMinId(jdbcTemplate, "SELECT MIN(id) FROM Facility");
+    }
+
+    private static Integer resolveInIsolatedTransaction(DataSource dataSource) {
+        PlatformTransactionManager txManager = resolveTransactionManager();
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+        if (txManager == null) {
+            return ensureAndQueryVerified(jdbcTemplate);
+        }
+        TransactionTemplate readWriteNew = new TransactionTemplate(txManager);
+        readWriteNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        readWriteNew.setReadOnly(false);
+        try {
+            Integer resolved = readWriteNew.execute(status -> ensureAndQueryVerified(jdbcTemplate));
+            if (resolved != null && resolved > 0) {
+                return resolved;
+            }
+        } catch (RuntimeException ex) {
+            LOGGER.warn("Isolated default Facility resolution failed; retrying read in fresh transaction", ex);
+        }
+        // Re-query in a brand-new transaction snapshot in case a concurrent startup node inserted
+        // the row after our MVCC snapshot started.
+        TransactionTemplate freshRead = new TransactionTemplate(txManager);
+        freshRead.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        freshRead.setReadOnly(true);
+        try {
+            return freshRead.execute(status -> {
+                Integer id = queryMinId(jdbcTemplate, "SELECT MIN(id) FROM Facility WHERE disabled = 0");
+                return (id != null && id > 0) ? id : queryMinId(jdbcTemplate, "SELECT MIN(id) FROM Facility");
+            });
+        } catch (RuntimeException ex) {
+            LOGGER.debug("Fresh Facility lookup retry failed", ex);
+            return null;
+        }
     }
 
     /**
@@ -131,6 +182,14 @@ public final class ClinicFacilityFallback {
             return SpringUtils.getBean(DataSource.class);
         } catch (RuntimeException e) {
             LOGGER.debug("DataSource bean not available when resolving default facility ID", e);
+            return null;
+        }
+    }
+
+    private static PlatformTransactionManager resolveTransactionManager() {
+        try {
+            return SpringUtils.getBean(PlatformTransactionManager.class);
+        } catch (RuntimeException e) {
             return null;
         }
     }

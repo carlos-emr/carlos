@@ -356,11 +356,17 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(403);
         assertThat(action.saved).isNull();assertThat(link.isActive()).isTrue();
     }
-    @ParameterizedTest @NullSource @ValueSource(strings={"","-1","1.5","2147483901","1000"})
+    @ParameterizedTest @ValueSource(strings={"","-1","1.5","2147483901","1000"})
     void shouldRefuseInvalidAnonymousCountBeforeAnySave_whenUsingNativeGroupSelection(String count) throws Exception {
-        request.setMethod("POST"); if(count==null)request.removeParameter("num_anonymous");else request.setParameter("num_anonymous",count);
+        request.setMethod("POST");request.setParameter("num_anonymous",count);
         assertThat(action.save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(400);
         assertThat(action.saved).isNull();assertThat(form.isGroupNote()).isFalse();
+    }
+    @Test
+    void shouldDefaultAnonymousCountToZero_whenOmittedFromGroupNoteSelectionForm() throws Exception {
+        request.setMethod("POST");request.removeParameter("num_anonymous");request.setParameter("group_client_id","202");
+        assertThat(action.save()).isEqualTo("success");
+        assertThat(action.saved).isNotNull();assertThat(action.saved.getGroupNoteTotalAnonymous()).isZero();
     }
     @Test
     void shouldRenderTheActual303Location_whenTheOriginatingContextIsCaptured() throws Exception {

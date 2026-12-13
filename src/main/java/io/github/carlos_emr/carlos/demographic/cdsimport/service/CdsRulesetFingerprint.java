@@ -91,7 +91,7 @@ public record CdsRulesetFingerprint(String sha256) {
         "PMmodule/model/ProgramProvider",
         "commn/model/ProviderDefaultProgram",
         "model/security/Secrole",
-        "commn/model/Facility",
+        "utility/ClinicFacilityFallback",
         "commn/model/Appointment",
         "commn/dao/OscarAppointmentDao",
         "commn/dao/OscarAppointmentDaoImpl",

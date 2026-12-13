@@ -541,7 +541,7 @@
                                        reverse="<%=false%>">
                         <li><a href="#"
                                onclick='popupPage(600,900, "${pageContext.request.contextPath}/issueAdmin");return false;'>
-                            Issue Editor</a>
+                            <fmt:message key="admin.admin.issueEditor"/></a>
                         </li>
                     </security:oscarSec>
                 </ul>
@@ -630,7 +630,7 @@
             <div class="adminBox">
                 <h3>&nbsp;<fmt:message key="admin.admin.SystemManagement"/></h3>
                 <ul>
-
+                    <security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
                     <li><a href="javascript:void(0);" onclick='popupPage(550,800, "${pageContext.request.contextPath}/lookupListManagerAction?method=manageSingle&listName=consultApptInst");return false;'>
                         <fmt:message key="admin.admin.encounter.consult.appointmentIntructions"/></a>
                     </li>
@@ -653,6 +653,7 @@
 
                     <li><a href="#"
                            onclick='popupPage(720,900, "${pageContext.request.contextPath}/admin/ManageClinic");return false;'><fmt:message key="admin.admin.clinicAdmin"/></a></li>
+                    </security:oscarSec>
                     <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.systemMessage" rights="r" reverse="<%=false%>">
                         <li><a href="#"
                                onclick='popupPage(600,900, "${pageContext.request.contextPath}/ClinicMessage");return false;'>Clinic Messages</a></li>
@@ -661,6 +662,7 @@
                         <li><a href="#"
                                onclick='popupPage(700,1000, "${pageContext.request.contextPath}/programs/ProgramAdmin");return false;'>Clinical Programs</a></li>
                     </security:oscarSec>
+                    <security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
                     <%
                         if (IsPropertiesOn.isMultisitesEnable()) {
                     %>
@@ -701,6 +703,7 @@
                                onclick='popupPage(800,1000,"${pageContext.request.contextPath}/admin/uploadEntryText");return false;'><fmt:message key="admin.admin.uploadEntryTxt"/></a>
                         </li>
                     </oscar:oscarPropertiesCheck>
+                    </security:oscarSec>
 
                         <%--		 	<%--%>
                         <%--				if (oscar.oscarSecurity.CRHelper.isCRFrameworkEnabled())--%>

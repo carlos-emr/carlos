@@ -2,29 +2,19 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import static org.assertj.core.api.Assertions.*;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
-import io.github.carlos_emr.carlos.commn.model.Admission;
-import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import java.util.HashSet;
-import java.util.Set;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 @Tag("integration") @Tag("dao") @Transactional
 class ServerTablePagingIntegrationTest extends CarlosTestBase {
     @Autowired private ProfessionalSpecialistDao specialists;
-    @Autowired private DemographicDao demographics;
     @jakarta.persistence.PersistenceContext(unitName = "entityManagerFactory")
     private jakarta.persistence.EntityManager entityManager;
 
@@ -81,4 +71,25 @@ class ServerTablePagingIntegrationTest extends CarlosTestBase {
                 .extracting(ProfessionalSpecialist::getId).containsExactly(specialist.getId());
     }
 
+    @Test
+    void shouldKeepSearchValuesBound_whenCriteriaContainSqlSyntax() {
+        String prefix = "Sql" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        ProfessionalSpecialist specialist = new ProfessionalSpecialist();
+        specialist.setFirstName("Same");
+        specialist.setLastName(prefix);
+        specialist.setDeleted(false);
+        specialists.persist(specialist);
+        entityManager.flush();
+
+        assertThat(specialists.findDirectoryPage(null, prefix, "", null, null, true, 0).rows())
+                .extracting(ProfessionalSpecialist::getId).containsExactly(specialist.getId());
+
+        for (String payload : List.of("' OR '1'='1", "'; DROP TABLE professionalSpecialists; --", "%' UNION SELECT 1 --")) {
+            assertThat(specialists.findDirectoryPage(payload, null, null, null, null, true, 0).rows()).isEmpty();
+            assertThat(specialists.findDirectoryPage(null, payload, null, null, null, true, 0).rows()).isEmpty();
+            assertThat(specialists.findDirectoryPage(null, null, payload, null, null, true, 0).rows()).isEmpty();
+            assertThat(specialists.findDirectoryPage(null, null, null, payload, null, true, 0).rows()).isEmpty();
+            assertThat(specialists.findDirectoryPage(null, null, null, null, payload, true, 0).rows()).isEmpty();
+        }
+    }
 }

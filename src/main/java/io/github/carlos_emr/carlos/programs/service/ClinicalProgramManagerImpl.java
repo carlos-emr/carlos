@@ -79,6 +79,12 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
 
     @Override
     @Transactional(readOnly = true)
+    public void requireAdminPrivilege(LoggedInInfo loggedInInfo, String right) {
+        accessService.requireAdminPrivilege(loggedInInfo, right);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<ClinicalProgram> getProgramsForAdmin(LoggedInInfo loggedInInfo) {
         accessService.requireAdminPrivilege(loggedInInfo, "r");
         if (accessService.isSiteRestricted(loggedInInfo)) {
@@ -132,24 +138,31 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
             throw new IllegalArgumentException("Default lead provider number is invalid.");
         }
 
-        Integer effectiveSiteId = IsPropertiesOn.isMultisitesEnable() ? form.getSiteId() : null;
-        if (effectiveSiteId != null) {
-            Site site = siteDao.getById(effectiveSiteId);
-            if (site == null) {
-                throw new IllegalArgumentException("Selected site was not found.");
-            }
-        }
-        accessService.verifyAdminSiteScope(loggedInInfo, effectiveSiteId);
-
         Date now = new Date();
         boolean isUpdate = form.getId() != null && form.getId() > 0;
-        ClinicalProgram entity;
+        ClinicalProgram entity = null;
         if (isUpdate) {
             entity = programDao.find(form.getId());
             if (entity == null) {
                 throw new IllegalArgumentException("Clinical program was not found.");
             }
             accessService.verifyAdminSiteScope(loggedInInfo, entity.getSiteId());
+        }
+
+        Integer effectiveSiteId = IsPropertiesOn.isMultisitesEnable() ? form.getSiteId() : null;
+        if (effectiveSiteId != null) {
+            Site site = siteDao.getById(effectiveSiteId);
+            if (site == null) {
+                throw new IllegalArgumentException("Selected site was not found.");
+            }
+            boolean preservingExistingInactiveSite = isUpdate && effectiveSiteId.equals(entity.getSiteId());
+            if (site.getStatus() != 1 && !preservingExistingInactiveSite) {
+                throw new IllegalArgumentException("Selected site is inactive.");
+            }
+        }
+        accessService.verifyAdminSiteScope(loggedInInfo, effectiveSiteId);
+
+        if (isUpdate) {
             entity.setName(name);
             entity.setDescription(description);
             entity.setSiteId(effectiveSiteId);
@@ -282,6 +295,11 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
         }
         existing.setActive(false);
         staffDao.merge(existing);
+        if (cleanedProviderNo.equals(StringUtils.trimToNull(program.getDefaultLeadProviderNo()))) {
+            program.setDefaultLeadProviderNo(null);
+            program.setUpdatedAt(new Date());
+            programDao.merge(program);
+        }
         LogAction.addLogSynchronous(
                 loggedInInfo,
                 "ClinicalProgram.removeStaff",
@@ -293,6 +311,15 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
     @Transactional(readOnly = true)
     public Map<Integer, Long> getEnrolledCounts(Collection<Integer> programIds) {
         return referralDao.countEnrolledByProgramIds(programIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Integer> getActiveStaffProgramIds(LoggedInInfo loggedInInfo) {
+        if (loggedInInfo == null || StringUtils.isBlank(loggedInInfo.getLoggedInProviderNo())) {
+            return Collections.emptySet();
+        }
+        return staffDao.findActiveProgramIdsByProviderNo(loggedInInfo.getLoggedInProviderNo());
     }
 
     @Override

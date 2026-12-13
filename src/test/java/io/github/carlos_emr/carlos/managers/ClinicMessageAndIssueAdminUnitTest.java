@@ -28,8 +28,6 @@ import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.ProviderSite;
-import io.github.carlos_emr.carlos.commn.model.ProviderSitePK;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -119,11 +117,13 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
         void shouldRefuseOutOfScopeSite_whenAdminIsSiteRestricted() {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.systemMessage", "w", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
-            ProviderSite ps = new ProviderSite();
-            ps.setId(new ProviderSitePK("999998", 10));
-            when(providerSiteDao.findByProviderNo("999998")).thenReturn(List.of(ps));
+            Site site10 = new Site();
+            site10.setSiteId(10);
+            site10.setStatus((byte) 1);
+            when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(site10));
             Site site20 = new Site();
             site20.setSiteId(20);
+            site20.setStatus((byte) 1);
             when(siteDao.getById(20)).thenReturn(site20);
 
             try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
@@ -145,13 +145,42 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
         @DisplayName("should fail closed on schedule banner when site-restricted provider has zero assigned sites")
         void shouldReturnEmptyBanner_whenSiteRestrictedProviderHasNoSites() {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
-            when(providerSiteDao.findByProviderNo("999998")).thenReturn(Collections.emptyList());
+            when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(Collections.emptyList());
 
             try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
                 props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
 
                 assertThat(clinicMessageManager.getActiveMessagesForSchedule(loggedInInfo, null)).isEmpty();
                 verify(systemMessageDao, never()).findActiveForSites(any(), any());
+            }
+        }
+
+        @Test
+        @DisplayName("should refuse assigning an inactive site on create while preserving it on edit")
+        void shouldRefuseInactiveSiteOnCreate_andPreserveOnEdit() {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+            Site inactiveSite = new Site();
+            inactiveSite.setSiteId(30);
+            inactiveSite.setStatus((byte) 0);
+            when(siteDao.getById(30)).thenReturn(inactiveSite);
+
+            SystemMessage existing = new SystemMessage();
+            existing.setSiteId(30);
+            existing.setMessage("Old message");
+            when(systemMessageDao.find(Integer.valueOf(77))).thenReturn(existing);
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
+
+                assertThatThrownBy(() -> clinicMessageManager.saveMessage(
+                        loggedInInfo, null, "New message", 30, new Date()))
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageContaining("Selected site is inactive");
+
+                SystemMessage updated = clinicMessageManager.saveMessage(
+                        loggedInInfo, 77, "Updated message", 30, new Date());
+                assertThat(updated.getSiteId()).isEqualTo(30);
+                assertThat(updated.getMessage()).isEqualTo("Updated message");
             }
         }
 
@@ -279,6 +308,130 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 assertThat(result).isEqualTo("list");
                 assertThat(action.getActionErrors()).contains("System coding issues cannot be deleted.");
                 verify(issueAdminManager, never()).removeIssueAdmin("55");
+            }
+        }
+
+        @Test
+        @DisplayName("should return 400 Bad Request for non-numeric or non-positive IDs on edit, save, and delete")
+        void shouldReturn400_whenIssueIdInvalid() {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.issueEditor", "w", null)).thenReturn(true);
+
+            MockHttpServletRequest editReq = new MockHttpServletRequest("GET", "/issueAdmin");
+            editReq.setParameter("method", "edit");
+            editReq.setParameter("id", "not-a-number");
+            attachLoggedInInfo(editReq, loggedInInfo);
+            MockHttpServletResponse editResp = new MockHttpServletResponse();
+
+            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+                sac.when(ServletActionContext::getRequest).thenReturn(editReq);
+                sac.when(ServletActionContext::getResponse).thenReturn(editResp);
+                assertThat(new IssueAdmin2Action().execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(editResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            }
+
+            MockHttpServletRequest deleteReq = new MockHttpServletRequest("POST", "/issueAdmin");
+            deleteReq.setParameter("method", "delete");
+            deleteReq.setParameter("id", "0");
+            attachLoggedInInfo(deleteReq, loggedInInfo);
+            MockHttpServletResponse deleteResp = new MockHttpServletResponse();
+
+            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+                sac.when(ServletActionContext::getRequest).thenReturn(deleteReq);
+                sac.when(ServletActionContext::getResponse).thenReturn(deleteResp);
+                assertThat(new IssueAdmin2Action().execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(deleteResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            }
+        }
+
+        @Test
+        @DisplayName("should reject missing row on delete, code collisions case-insensitively, and overlong codes")
+        void shouldValidateMissingDeleteCodeCollisionAndLength_onIssueAdmin() {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.issueEditor", "w", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.issueEditor", "r", null)).thenReturn(true);
+
+            Issue existing = new Issue();
+            existing.setId(10L);
+            existing.setCode("Asthma");
+            existing.setType(Issue.CUSTOM_ISSUE);
+            when(issueAdminManager.getIssueAdmins()).thenReturn(List.of(existing));
+            when(issueAdminManager.getIssueAdmin("999")).thenReturn(null);
+
+            MockHttpServletRequest deleteReq = new MockHttpServletRequest("POST", "/issueAdmin");
+            deleteReq.setParameter("method", "delete");
+            deleteReq.setParameter("id", "999");
+            attachLoggedInInfo(deleteReq, loggedInInfo);
+            MockHttpServletResponse deleteResp = new MockHttpServletResponse();
+
+            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+                sac.when(ServletActionContext::getRequest).thenReturn(deleteReq);
+                sac.when(ServletActionContext::getResponse).thenReturn(deleteResp);
+                IssueAdmin2Action action = new IssueAdmin2Action() {
+                    @Override public String getText(String aTextName) { return aTextName; }
+                };
+                assertThat(action.execute()).isEqualTo("list");
+                assertThat(action.getActionErrors()).contains("issueAdmin.missing");
+                verify(issueAdminManager, never()).removeIssueAdmin("999");
+            }
+
+            MockHttpServletRequest saveReq = new MockHttpServletRequest("POST", "/issueAdmin");
+            saveReq.setParameter("method", "save");
+            attachLoggedInInfo(saveReq, loggedInInfo);
+            MockHttpServletResponse saveResp = new MockHttpServletResponse();
+
+            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+                sac.when(ServletActionContext::getRequest).thenReturn(saveReq);
+                sac.when(ServletActionContext::getResponse).thenReturn(saveResp);
+                IssueAdmin2Action dupAction = new IssueAdmin2Action() {
+                    @Override public String getText(String aTextName) { return aTextName; }
+                };
+                dupAction.getIssueAdmin().setCode("ASTHMA");
+                dupAction.getIssueAdmin().setDescription("Duplicate case");
+                assertThat(dupAction.execute()).isEqualTo("edit");
+                assertThat(dupAction.getActionErrors()).contains("issueAdmin.code.exist");
+
+                IssueAdmin2Action longCodeAction = new IssueAdmin2Action();
+                longCodeAction.getIssueAdmin().setCode("A".repeat(21));
+                longCodeAction.getIssueAdmin().setDescription("Too long");
+                assertThat(longCodeAction.execute()).isEqualTo("edit");
+                assertThat(longCodeAction.getActionErrors()).contains("Issue code must be 20 characters or fewer.");
+            }
+        }
+
+        @Test
+        @DisplayName("should treat legacy blank-type custom issues as editable and normalize type on save")
+        void shouldAllowEditingLegacyBlankTypeCustomIssue() {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.issueEditor", "w", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.issueEditor", "r", null)).thenReturn(true);
+            when(issueAdminManager.getIssueAdmins()).thenReturn(Collections.emptyList());
+
+            Issue legacy = new Issue();
+            legacy.setId(42L);
+            legacy.setCode("LEGACY_1");
+            legacy.setDescription("Legacy Issue");
+            legacy.setType(null);
+            when(issueAdminManager.getIssueAdmin("42")).thenReturn(legacy);
+
+            MockHttpServletRequest saveReq = new MockHttpServletRequest("POST", "/issueAdmin");
+            saveReq.setParameter("method", "save");
+            attachLoggedInInfo(saveReq, loggedInInfo);
+            MockHttpServletResponse saveResp = new MockHttpServletResponse();
+
+            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+                sac.when(ServletActionContext::getRequest).thenReturn(saveReq);
+                sac.when(ServletActionContext::getResponse).thenReturn(saveResp);
+                IssueAdmin2Action action = new IssueAdmin2Action() {
+                    @Override public String getText(String aTextName) { return aTextName; }
+                };
+                action.getIssueAdmin().setId(42L);
+                action.getIssueAdmin().setCode("LEGACY_1");
+                action.getIssueAdmin().setDescription("Updated Legacy Issue");
+                action.getIssueAdmin().setRole("");
+
+                assertThat(action.execute()).isEqualTo("list");
+                ArgumentCaptor<Issue> captor = ArgumentCaptor.forClass(Issue.class);
+                verify(issueAdminManager).saveIssueAdmin(captor.capture());
+                assertThat(captor.getValue().getType()).isEqualTo(Issue.CUSTOM_ISSUE);
+                assertThat(captor.getValue().getDescription()).isEqualTo("Updated Legacy Issue");
             }
         }
 

@@ -34,18 +34,16 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
+<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
 <c:set var="canReadClinicMessages" value="${false}"/>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r"><c:set var="canReadClinicMessages" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.systemMessage" rights="r"><c:set var="canReadClinicMessages" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="r"><c:set var="canReadClinicMessages" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin.systemMessage" rights="r"><c:set var="canReadClinicMessages" value="${true}"/></security:oscarSec>
 <c:if test="${not canReadClinicMessages}">
-    <% response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.systemMessage"); return; %>
+    <c:redirect url="/securityError?type=_admin.systemMessage"/>
 </c:if>
 <c:set var="canWriteClinicMessages" value="${false}"/>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w"><c:set var="canWriteClinicMessages" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.systemMessage" rights="w"><c:set var="canWriteClinicMessages" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="w"><c:set var="canWriteClinicMessages" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin.systemMessage" rights="w"><c:set var="canWriteClinicMessages" value="${true}"/></security:oscarSec>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>

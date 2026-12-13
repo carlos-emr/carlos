@@ -119,8 +119,8 @@
     String ctx = request.getContextPath();
 
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    SystemPreferencesDao clinicPrefsDao = SpringUtils.getBean(SystemPreferencesDao.class);
-    boolean clinicEncounterTimeEnabled = clinicPrefsDao != null && clinicPrefsDao.isReadBooleanPreference(
+    SystemPreferencesDao chartNotesPrefsDao = SpringUtils.getBean(SystemPreferencesDao.class);
+    boolean chartNotesEncounterTimeEnabled = chartNotesPrefsDao != null && chartNotesPrefsDao.isReadBooleanPreference(
             SystemPreferences.CLINIC_SETTINGS_KEYS.enable_encounter_time);
     EmailManager emailManager = SpringUtils.getBean(EmailManager.class);
 EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManager.class);
@@ -757,7 +757,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
 
 
                     <%
-                        if (clinicEncounterTimeEnabled || (program != null && program.getEnableEncounterTime())) {
+                        if (chartNotesEncounterTimeEnabled || (program != null && program.getEnableEncounterTime())) {
                     %>
                     <div style="clear: right; margin-right: 3px; float: right;">
                         <fmt:message key="encounter.encounterTime.title"/>:&nbsp;<span

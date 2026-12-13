@@ -68,6 +68,7 @@
 <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
 <fmt:setBundle basename="oscarResources"/>
 
+<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib prefix="record" tagdir="/WEB-INF/tags" %>
@@ -347,7 +348,7 @@
                                                                 <ul>
                                                                     <%
                                                                         DemographicRelationship demoRelation = new DemographicRelationship();
-                                                                        List relList = demoRelation.getDemographicRelationshipsWithNamePhone(loggedInInfo, demographic.getDemographicNo().toString(), io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId());
+                                                                        List relList = demoRelation.getDemographicRelationshipsWithNamePhone(loggedInInfo, demographic.getDemographicNo().toString(), null);
                                                                         for (int reCounter = 0; reCounter < relList.size(); reCounter++) {
                                                                             HashMap relHash = (HashMap) relList.get(reCounter);
                                                                             String dNo = (String) relHash.get("demographicNo");
@@ -1080,13 +1081,14 @@
                                                             </oscar:oscarPropertiesCheck>
                                                                 <%-- TOGGLED OFF PROGRAM ADMISSIONS --%>
 
-                                                            <security:oscarSec roleName="<%=roleName$%>" objectName="_program" rights="r">
+                                                            <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_program" rights="r">
+                                                                <% pageContext.setAttribute("clinicalProgramDemoNo", demographic.getDemographicNo()); %>
                                                                 <div class="demographicSection" id="clinicalPrograms">
                                                                     <h3><i class="fa-solid fa-hospital-user" aria-hidden="true"></i> Clinical Programs
-                                                                        <security:oscarSec roleName="<%=roleName$%>" objectName="_program" rights="w">
-                                                                            <a href="javascript:void(0);"
-                                                                               style="font-size:12px;margin-left:8px;"
-                                                                               onclick="window.open('<%= request.getContextPath() %>/programs/ProgramReferral?demographicNo=<%= demographic.getDemographicNo() %>', 'programReferral', 'width=760,height=680,scrollbars=yes,resizable=yes'); return false;">[+ Refer to Program]</a>
+                                                                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_program" rights="w">
+                                                                            <a href="${pageContext.request.contextPath}/programs/ProgramReferral?demographicNo=${carlos:forUriComponent(clinicalProgramDemoNo)}"
+                                                                               target="_blank" rel="noopener"
+                                                                               style="font-size:12px;margin-left:8px;">[+ Refer to Program]</a>
                                                                         </security:oscarSec>
                                                                     </h3>
                                                                     <ul>
@@ -1094,21 +1096,23 @@
                                                                             try {
                                                                                 io.github.carlos_emr.carlos.programs.service.ProgramReferralManager progRefMgr =
                                                                                         SpringUtils.getBean(io.github.carlos_emr.carlos.programs.service.ProgramReferralManager.class);
-                                                                                java.util.List<io.github.carlos_emr.carlos.programs.service.ProgramReferralManager.PatientProgramSummary> progSummaries =
+                                                                                java.util.List<io.github.carlos_emr.carlos.programs.dto.PatientProgramSummary> progSummaries =
                                                                                         progRefMgr != null ? progRefMgr.getPatientProgramSummaries(loggedInInfo, demographic.getDemographicNo()) : java.util.Collections.emptyList();
                                                                                 if (progSummaries.isEmpty()) {
                                                                         %>
                                                                         <li><span class="info text-muted">No clinical program referrals.</span></li>
                                                                         <%
                                                                                 } else {
-                                                                                    for (io.github.carlos_emr.carlos.programs.service.ProgramReferralManager.PatientProgramSummary s : progSummaries) {
+                                                                                    for (io.github.carlos_emr.carlos.programs.dto.PatientProgramSummary s : progSummaries) {
                                                                         %>
-                                                                        <li><span class="label"><%= SafeEncode.forHtmlContent(s.getStatus()) %>:</span>
-                                                                            <span class="info"><%= SafeEncode.forHtmlContent(s.getDisplayName()) %></span>
+                                                                        <li><span class="label"><carlos:encode value="<%= s.getStatus() %>" context="html"/>:</span>
+                                                                            <span class="info"><carlos:encode value="<%= s.getDisplayName() %>" context="html"/></span>
                                                                         </li>
                                                                         <%
                                                                                     }
                                                                                 }
+                                                                            } catch (SecurityException se) {
+                                                                                throw se;
                                                                             } catch (RuntimeException ignored) {
                                                                                 // Clinical program summaries unavailable
                                                                             }

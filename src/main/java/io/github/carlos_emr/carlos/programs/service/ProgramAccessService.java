@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.programs.service;
 
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
+import io.github.carlos_emr.carlos.commn.SuperRootRole;
 import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramStaffDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
@@ -29,7 +30,6 @@ import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
-import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -38,6 +38,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -54,7 +56,6 @@ import java.util.Set;
 public class ProgramAccessService {
 
     private final SecurityInfoManager securityInfoManager;
-    private final ProviderSiteDao providerSiteDao;
     private final ProviderDataDao providerDataDao;
     private final SiteDao siteDao;
     private final ClinicalProgramStaffDao staffDao;
@@ -67,7 +68,6 @@ public class ProgramAccessService {
             SiteDao siteDao,
             ClinicalProgramStaffDao staffDao) {
         this.securityInfoManager = securityInfoManager;
-        this.providerSiteDao = providerSiteDao;
         this.providerDataDao = providerDataDao;
         this.siteDao = siteDao;
         this.staffDao = staffDao;
@@ -101,21 +101,22 @@ public class ProgramAccessService {
     public boolean isSiteRestricted(LoggedInInfo loggedInInfo) {
         return loggedInInfo != null
                 && IsPropertiesOn.isMultisitesEnable()
-                && securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null);
+                && securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null)
+                && !SuperRootRole.isHeldByFullAdministrator(securityInfoManager, loggedInInfo);
     }
 
     public Set<Integer> getProviderSiteIds(String providerNo) {
         if (StringUtils.isBlank(providerNo)) {
             return Collections.emptySet();
         }
-        List<ProviderSite> sites = providerSiteDao.findByProviderNo(providerNo);
-        if (sites == null || sites.isEmpty()) {
+        List<Site> activeSites = siteDao.getActiveSitesByProviderNo(providerNo);
+        if (activeSites == null || activeSites.isEmpty()) {
             return Collections.emptySet();
         }
         Set<Integer> ids = new LinkedHashSet<>();
-        for (ProviderSite ps : sites) {
-            if (ps != null && ps.getId() != null) {
-                ids.add(ps.getId().getSiteId());
+        for (Site site : activeSites) {
+            if (site != null && site.getSiteId() != null) {
+                ids.add(site.getSiteId());
             }
         }
         return ids;
@@ -184,6 +185,34 @@ public class ProgramAccessService {
         return true;
     }
 
+    public PatientAccessContext createPatientAccessContext(
+            LoggedInInfo loggedInInfo,
+            Collection<Integer> demographicNos) {
+        boolean siteRestricted = isSiteRestricted(loggedInInfo);
+        Set<Integer> allowedSites = siteRestricted
+                ? getProviderSiteIds(loggedInInfo.getLoggedInProviderNo())
+                : Collections.emptySet();
+        Set<String> coProviders = siteRestricted && !allowedSites.isEmpty()
+                ? getSiteCoProviderNos(loggedInInfo.getLoggedInProviderNo())
+                : Collections.emptySet();
+
+        SecurityInfoManager.PrivilegeSnapshot snapshot = null;
+        if (loggedInInfo != null && demographicNos != null && !demographicNos.isEmpty()) {
+            List<String> objects = new ArrayList<>(demographicNos.size() * 2);
+            for (Integer demoNo : demographicNos) {
+                if (demoNo != null && demoNo > 0) {
+                    objects.add("_eChart$" + demoNo);
+                    objects.add("_demographic$" + demoNo);
+                }
+            }
+            if (!objects.isEmpty()) {
+                snapshot = securityInfoManager.readOnlySnapshot(loggedInInfo, objects);
+            }
+        }
+        return new PatientAccessContext(
+                loggedInInfo, securityInfoManager, snapshot, siteRestricted, allowedSites, coProviders);
+    }
+
     public boolean canAccessPatient(
             LoggedInInfo loggedInInfo,
             Integer demographicNo,
@@ -209,5 +238,54 @@ public class ProgramAccessService {
             return coProviders.contains(demographic.getProviderNo().trim());
         }
         return true;
+    }
+
+    /**
+     * Precomputed per-request patient-access context avoiding N+1 privilege and site queries
+     * when filtering waitlist queues, schedule badges, and aggregate reports.
+     *
+     * @since 2026-12-13
+     */
+    public static final class PatientAccessContext {
+        private final LoggedInInfo loggedInInfo;
+        private final SecurityInfoManager securityInfoManager;
+        private final SecurityInfoManager.PrivilegeSnapshot snapshot;
+        private final boolean siteRestricted;
+        private final Set<Integer> allowedSites;
+        private final Set<String> siteCoProviders;
+
+        PatientAccessContext(
+                LoggedInInfo loggedInInfo,
+                SecurityInfoManager securityInfoManager,
+                SecurityInfoManager.PrivilegeSnapshot snapshot,
+                boolean siteRestricted,
+                Set<Integer> allowedSites,
+                Set<String> siteCoProviders) {
+            this.loggedInInfo = loggedInInfo;
+            this.securityInfoManager = securityInfoManager;
+            this.snapshot = snapshot;
+            this.siteRestricted = siteRestricted;
+            this.allowedSites = allowedSites;
+            this.siteCoProviders = siteCoProviders;
+        }
+
+        public boolean canAccess(Integer demographicNo, Demographic demographic) {
+            if (loggedInInfo == null || demographicNo == null || demographicNo <= 0) {
+                return false;
+            }
+            boolean allowed = snapshot != null
+                    ? snapshot.isAllowedAccessToPatientRecord(demographicNo)
+                    : securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo);
+            if (!allowed) {
+                return false;
+            }
+            if (siteRestricted) {
+                if (allowedSites.isEmpty() || demographic == null || StringUtils.isBlank(demographic.getProviderNo())) {
+                    return false;
+                }
+                return siteCoProviders.contains(demographic.getProviderNo().trim());
+            }
+            return true;
+        }
     }
 }

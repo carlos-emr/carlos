@@ -33,8 +33,6 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportJobOwnerDt
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ClinicFacilityFallback;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.util.Date;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
@@ -57,9 +55,6 @@ public class CdsExportAccessService {
     private final ProviderDao providers;
     private final SecurityDao accounts;
     private final io.github.carlos_emr.carlos.casemgmt.dao.CdsExportNoteAccessDao notes;
-
-    @PersistenceContext(unitName = "entityManagerFactory")
-    private EntityManager entityManager;
 
     /**
      * The transaction of one call: new, read-committed and read-only, as the class's calls have

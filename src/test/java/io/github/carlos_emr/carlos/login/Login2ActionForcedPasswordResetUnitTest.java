@@ -1273,6 +1273,76 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"doctor", "admin"})
+    @DisplayName("should retain one sign-in audit row when the landing redirect fails")
+    void shouldRetainOneSignInAudit_whenLandingRedirectFails(String role) throws Exception {
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security, new String[]{"999998", "Test", "Provider", "", role, "0"});
+        stubSuccessfulProviderLogin();
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        response = spy(response);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        doThrow(new java.io.IOException("FAKE landing redirect failure")).when(response).sendRedirect(anyString());
+
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+                    .isInstanceOf(java.io.IOException.class).hasMessage("FAKE landing redirect failure");
+            logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq("log in"), eq("login"),
+                    anyString(), anyString()), org.mockito.Mockito.times(1));
+            assertPendingMfaCleared();
+        }
+    }
+
+    @Test
+    @DisplayName("should still write the fallback sign-in audit row when completing the sign-in fails")
+    void shouldAuditTheAcceptedSignIn_whenCompletingItFails() throws Exception {
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        stubSuccessfulProviderLogin();
+        when(providerPreferenceDao.find("999998")).thenThrow(new IllegalStateException("FAKE preference lookup failure"));
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+                    .isInstanceOf(IllegalStateException.class).hasMessage("FAKE preference lookup failure");
+            logActionMock.verify(() -> LogAction.addLog("999998", "log in", "login", "",
+                    request.getRemoteAddr()), org.mockito.Mockito.times(1));
+        }
+    }
+
+    @Test
+    @DisplayName("should report the original failure when the audit of the accepted sign-in fails too")
+    void shouldKeepTheOriginalFailure_whenAuditingTheAcceptedSignInAlsoFails() throws Exception {
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        stubSuccessfulProviderLogin();
+        when(providerPreferenceDao.find("999998")).thenThrow(new IllegalStateException("FAKE preference lookup failure"));
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        IllegalStateException auditFailure = new IllegalStateException("FAKE audit failure");
+        logActionMock.when(() -> LogAction.addLog("999998", "log in", "login", "", request.getRemoteAddr()))
+                .thenThrow(auditFailure);
+
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            // The caller must see why the sign-in failed, not why its audit row could not be written.
+            org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+                    .isInstanceOf(IllegalStateException.class).hasMessage("FAKE preference lookup failure")
+                    .satisfies(failure -> assertThat(failure.getSuppressed()).containsExactly(auditFailure));
+        }
+    }
+
     @Test
     @DisplayName("should start BC alert timer when billing region is BC")
     void shouldStartBcAlertTimer_whenBillingRegionIsBc() throws Exception {

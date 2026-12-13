@@ -37,9 +37,9 @@ public class ClinicalProgramFormDto implements Serializable {
     private String description;
     private Integer siteId;
     private Integer capacity;
-    private boolean waitlistEnabled = true;
+    private boolean waitlistEnabled = false;
     private boolean confidential = false;
-    private boolean active = true;
+    private boolean active = false;
     private String defaultLeadProviderNo;
 
     public Integer getId() {

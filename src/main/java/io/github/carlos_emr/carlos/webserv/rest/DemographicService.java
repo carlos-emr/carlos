@@ -114,7 +114,6 @@ import io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteConflict;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 
 

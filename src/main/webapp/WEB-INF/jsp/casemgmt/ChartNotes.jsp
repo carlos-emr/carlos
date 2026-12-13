@@ -59,7 +59,6 @@
 <%@include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
 <fmt:setBundle basename="oscarResources"/>
-<%@taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>

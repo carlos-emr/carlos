@@ -373,6 +373,13 @@ public class CarlosProperties extends Properties {
         }
         incoming.setProperty("useProgramLocation", "false");
 
+        String filterOnFacility = incoming.getProperty("FILTER_ON_FACILITY", "false").strip().toLowerCase(java.util.Locale.ROOT);
+        if (!filterOnFacility.isEmpty() && !java.util.Set.of("off", "false", "no").contains(filterOnFacility)) {
+            MiscUtils.getLogger().warn("Legacy 'FILTER_ON_FACILITY' setting is retired and has been ignored. "
+                    + "Remove 'FILTER_ON_FACILITY' from your carlos.properties file.");
+        }
+        incoming.setProperty("FILTER_ON_FACILITY", "false");
+
         String moduleNames = incoming.getProperty("ModuleNames");
         if (moduleNames != null) {
             java.util.List<String> kept = new java.util.ArrayList<>();

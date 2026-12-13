@@ -1254,7 +1254,7 @@
         var displayPrefix = ctx + "/encounter/";
         var path = typeof url === "string" ? url.split(/[?#]/)[0] : "";
         var canRetry = path.indexOf(displayPrefix) === 0
-            && /^display(?:FamilyDoctor|ReferringDoctor|Prevention|Tickler|Messages|Documents|Labs|HRM|Measurements|Consultation|Econsultation|Forms|EForms|Disease|Allergy|Rx|Issues|ResolvedIssues|DecisionSupportAlerts|Episodes|Pregnancies|Contacts)$/
+            && /^display(?:FamilyDoctor|ReferringDoctor|Prevention|Tickler|Messages|Documents|Labs|HRM|Measurements|Consultation|Econsultation|Forms|EForms|Disease|Allergy|Rx|Issues|ResolvedIssues|DecisionSupportAlerts|Episodes|Programs|Pregnancies|Contacts)$/
                 .test(path.slice(displayPrefix.length));
         var retryTimeoutMs = 15000;
 
@@ -3553,6 +3553,31 @@ function updateCPPNote() {
     var encMinError;
     var encTimeMandatoryMsg;
     var encTimeMandatory;
+    function validateEncounterTimeInputs() {
+        var hourEl = document.getElementById("hourOfEncounterTime");
+        if (hourEl == null) return true;
+        var minEl = document.getElementById("minuteOfEncounterTime");
+        var hourRaw = (hourEl.value || "").trim();
+        var minRaw = minEl ? (minEl.value || "").trim() : "";
+        var nonNegInt = /^\d+$/;
+        if ((hourRaw !== "" && !nonNegInt.test(hourRaw)) ||
+            (minRaw !== "" && !nonNegInt.test(minRaw))) {
+            alert(encTimeError);
+            return false;
+        }
+        var hours = hourRaw === "" ? 0 : parseInt(hourRaw, 10);
+        var mins = minRaw === "" ? 0 : parseInt(minRaw, 10);
+        if (mins > 59) {
+            alert(encMinError);
+            return false;
+        }
+        if (encTimeMandatory && hours === 0 && mins === 0) {
+            alert(encTimeMandatoryMsg);
+            return false;
+        }
+        return true;
+    }
+
     function ajaxSaveNote(div, noteId, noteTxt, complete, preserveEditor) {
 
         if (lostNoteLock) {
@@ -3565,25 +3590,8 @@ function updateCPPNote() {
             return false;
         }
 
-
-        if (document.getElementById("hourOfEncounterTime") != null) {
-            if (isNaN(document.getElementById("hourOfEncounterTime").value) ||
-                isNaN(document.getElementById("minuteOfEncounterTime").value)) {
-                alert(encTimeError);
-                return false;
-            }
-            if (!isNaN(document.getElementById("minuteOfEncounterTime").value) &&
-                parseInt(document.getElementById("minuteOfEncounterTime").value) > 59) {
-                alert(encMinError);
-                return false;
-            }
-            if (parseInt(document.getElementById("minuteOfEncounterTime").value) == 0 &&
-                parseInt(document.getElementById("hourOfEncounterTime").value) == 0) {
-                if (encTimeMandatory) {
-                    alert(encTimeMandatoryMsg);
-                    return false;
-                }
-            }
+        if (typeof validateEncounterTimeInputs === "function" && !validateEncounterTimeInputs()) {
+            return false;
         }
 
 
@@ -3716,24 +3724,8 @@ function updateCPPNote() {
             return false;
         }
 
-        if (document.getElementById("hourOfEncounterTime") != null) {
-            if (isNaN(document.getElementById("hourOfEncounterTime").value) ||
-                isNaN(document.getElementById("minuteOfEncounterTime").value)) {
-                alert(encTimeError);
-                return false;
-            }
-            if (!isNaN(document.getElementById("minuteOfEncounterTime").value) &&
-                parseInt(document.getElementById("minuteOfEncounterTime").value) > 59) {
-                alert(encMinError);
-                return false;
-            }
-            if (parseInt(document.getElementById("minuteOfEncounterTime").value) == 0 &&
-                parseInt(document.getElementById("hourOfEncounterTime").value) == 0) {
-                if (encTimeMandatory) {
-                    alert(encTimeMandatoryMsg);
-                    return false;
-                }
-            }
+        if (typeof validateEncounterTimeInputs === "function" && !validateEncounterTimeInputs()) {
+            return false;
         }
         document.forms["caseManagementEntryForm"].method.value = method;
         document.forms["caseManagementEntryForm"].ajax.value = false;
@@ -3845,24 +3837,8 @@ function updateCPPNote() {
             return false;
         }
 
-        if (document.getElementById("hourOfEncounterTime") != null) {
-            if (isNaN(document.getElementById("hourOfEncounterTime").value) ||
-                isNaN(document.getElementById("minuteOfEncounterTime").value)) {
-                alert(encTimeError);
-                return false;
-            }
-            if (!isNaN(document.getElementById("minuteOfEncounterTime").value) &&
-                parseInt(document.getElementById("minuteOfEncounterTime").value) > 59) {
-                alert(encMinError);
-                return false;
-            }
-            if (parseInt(document.getElementById("minuteOfEncounterTime").value) == 0 &&
-                parseInt(document.getElementById("hourOfEncounterTime").value) == 0) {
-                if (encTimeMandatory) {
-                    alert(encTimeMandatoryMsg);
-                    return false;
-                }
-            }
+        if (typeof validateEncounterTimeInputs === "function" && !validateEncounterTimeInputs()) {
+            return false;
         }
 
         // While the sign-in check runs, autosave is paused and the note's controls are held

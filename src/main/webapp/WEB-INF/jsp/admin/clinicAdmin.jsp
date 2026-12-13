@@ -28,8 +28,6 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE HTML>
-
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -62,7 +60,7 @@
     }
 %>
 <c:set var="canWriteClinicAdmin" value="${false}"/>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w"><c:set var="canWriteClinicAdmin" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="w"><c:set var="canWriteClinicAdmin" value="${true}"/></security:oscarSec>
 
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
@@ -132,12 +130,14 @@
 
                 <hr class="my-4"/>
                 <h5 class="mb-3">Clinical Feature Settings</h5>
+                <input type="hidden" name="clinicSettingsSubmitted" value="true"/>
+                <% pageContext.setAttribute("clinicSettingsModel", clinicSettings); %>
                 <div class="row g-3">
                     <div class="col-md-6">
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" name="clinic.enableDigitalSignatures"
                                    id="clinicEnableDigitalSignatures" value="true"
-                                   <%= clinicSettings.isEnableDigitalSignatures() ? "checked" : "" %> />
+                                   ${clinicSettingsModel.enableDigitalSignatures ? 'checked' : ''} />
                             <label class="form-check-label" for="clinicEnableDigitalSignatures">
                                 Enable Digital Signatures (Rx, Consultations, eForms)
                             </label>
@@ -147,7 +147,7 @@
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" name="clinic.enableGroupNotes"
                                    id="clinicEnableGroupNotes" value="true"
-                                   <%= clinicSettings.isEnableGroupNotes() ? "checked" : "" %> />
+                                   ${clinicSettingsModel.enableGroupNotes ? 'checked' : ''} />
                             <label class="form-check-label" for="clinicEnableGroupNotes">
                                 Enable Group Notes
                             </label>
@@ -157,7 +157,7 @@
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" name="clinic.enableEncounterTime"
                                    id="clinicEnableEncounterTime" value="true"
-                                   <%= clinicSettings.isEnableEncounterTime() ? "checked" : "" %> />
+                                   ${clinicSettingsModel.enableEncounterTime ? 'checked' : ''} />
                             <label class="form-check-label" for="clinicEnableEncounterTime">
                                 Enable Encounter Time Entry
                             </label>
@@ -168,11 +168,11 @@
                             Default Rx Interaction Warning Level
                         </label>
                         <select class="form-select" name="clinic.rxInteractionWarningLevel" id="clinicRxInteractionWarningLevel">
-                            <option value="0" <%= clinicSettings.getRxInteractionWarningLevel() == 0 ? "selected" : "" %>>Not Specified (Show All)</option>
-                            <option value="1" <%= clinicSettings.getRxInteractionWarningLevel() == 1 ? "selected" : "" %>>Low (Minor, Moderate, Major)</option>
-                            <option value="2" <%= clinicSettings.getRxInteractionWarningLevel() == 2 ? "selected" : "" %>>Medium (Moderate, Major)</option>
-                            <option value="3" <%= clinicSettings.getRxInteractionWarningLevel() == 3 ? "selected" : "" %>>High (Major Only)</option>
-                            <option value="4" <%= clinicSettings.getRxInteractionWarningLevel() == 4 ? "selected" : "" %>>None (Suppress Warnings)</option>
+                            <option value="0" ${clinicSettingsModel.rxInteractionWarningLevel == 0 ? 'selected' : ''}>Not Specified (Show All)</option>
+                            <option value="1" ${clinicSettingsModel.rxInteractionWarningLevel == 1 ? 'selected' : ''}>Low (Minor, Moderate, Major)</option>
+                            <option value="2" ${clinicSettingsModel.rxInteractionWarningLevel == 2 ? 'selected' : ''}>Medium (Moderate, Major)</option>
+                            <option value="3" ${clinicSettingsModel.rxInteractionWarningLevel == 3 ? 'selected' : ''}>High (Major Only)</option>
+                            <option value="4" ${clinicSettingsModel.rxInteractionWarningLevel == 4 ? 'selected' : ''}>None (Suppress Warnings)</option>
                         </select>
                     </div>
                 </div>

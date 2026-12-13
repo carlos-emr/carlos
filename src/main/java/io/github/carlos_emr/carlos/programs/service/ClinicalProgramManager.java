@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Service interface for administering {@link ClinicalProgram} definitions and staff assignments.
@@ -37,6 +38,8 @@ import java.util.Map;
  * @since 2026-12-13
  */
 public interface ClinicalProgramManager {
+
+    void requireAdminPrivilege(LoggedInInfo loggedInInfo, String right);
 
     List<ClinicalProgram> getProgramsForAdmin(LoggedInInfo loggedInInfo);
 
@@ -53,6 +56,8 @@ public interface ClinicalProgramManager {
     boolean removeStaff(LoggedInInfo loggedInInfo, Integer programId, String providerNo);
 
     Map<Integer, Long> getEnrolledCounts(Collection<Integer> programIds);
+
+    Set<Integer> getActiveStaffProgramIds(LoggedInInfo loggedInInfo);
 
     boolean isSiteRestricted(LoggedInInfo loggedInInfo);
 

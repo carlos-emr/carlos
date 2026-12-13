@@ -233,7 +233,8 @@ class AdministrationNavigationRegressionTest {
     void shouldGateSystemManagementSection_withPerObjectReadChecks() throws IOException {
         assertEntryGuardedByEachObject(Files.readString(LEFT_NAV), "admin.admin.SystemManagement",
                 "canSeeSystemManagement", "r", "_admin", "_admin.measurements", "_admin.document",
-                "_admin.flowsheet", "_admin.misc", "_admin.userAdmin");
+                "_admin.flowsheet", "_admin.misc", "_admin.userAdmin",
+                "_admin.systemMessage", "_admin.programs");
     }
 
     @Test

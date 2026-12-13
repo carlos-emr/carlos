@@ -32,7 +32,6 @@
 package io.github.carlos_emr.carlos.eform.actions;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;

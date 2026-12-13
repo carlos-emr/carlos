@@ -31,9 +31,9 @@ import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgramReferral;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgramStaff;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -49,7 +49,10 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -63,6 +66,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Default implementation of {@link ProgramReferralManager}.
@@ -84,6 +88,9 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
     private static final int MAX_NOTES_LENGTH = 4000;
     private static final int MAX_PROVIDER_NO_LENGTH = 6;
     private static final long SECONDS_PER_DAY = 86400L;
+    private static final String MASKED_STATUS_LABEL = "Active";
+    private static final String CONFIDENTIAL_REFERRAL_ERROR =
+            "Unable to submit referral for this clinical program.";
 
     private final ClinicalProgramDao programDao;
     private final ClinicalProgramStaffDao staffDao;
@@ -94,6 +101,7 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
     private final SecurityInfoManager securityInfoManager;
     private final TicklerManager ticklerManager;
     private final ProgramAccessService accessService;
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     public ProgramReferralManagerImpl(
@@ -115,6 +123,17 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
         this.securityInfoManager = securityInfoManager;
         this.ticklerManager = ticklerManager;
         this.accessService = accessService;
+    }
+
+    @Autowired(required = false)
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void requireProgramPrivilege(LoggedInInfo loggedInInfo, String right) {
+        accessService.requireProgramPrivilege(loggedInInfo, right);
     }
 
     @Override
@@ -142,7 +161,7 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
     @Transactional(readOnly = true)
     public List<ClinicalProgram> getAccessibleProgramsForReport(LoggedInInfo loggedInInfo) {
         accessService.requireReportPrivilege(loggedInInfo);
-        return loadProgramsInSiteScope(loggedInInfo);
+        return filterAccessibleClinicalPrograms(loggedInInfo, loadProgramsInSiteScope(loggedInInfo));
     }
 
     @Override
@@ -182,7 +201,15 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
             throw new SecurityException("Patient record access is not permitted.");
         }
 
-        ClinicalProgram program = programDao.find(programId);
+        Integer canonicalDemographicNo = resolveCanonicalHead(demographicNo);
+        if (!canonicalDemographicNo.equals(demographicNo)) {
+            Demographic headDemo = demographicDao.getDemographicById(canonicalDemographicNo);
+            if (headDemo == null || !accessService.canAccessPatient(loggedInInfo, canonicalDemographicNo, headDemo, null)) {
+                throw new SecurityException("Patient record access is not permitted.");
+            }
+        }
+
+        ClinicalProgram program = programDao.findForUpdate(programId);
         if (program == null) {
             throw new IllegalArgumentException("Selected clinical program was not found.");
         }
@@ -193,14 +220,27 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
             throw new IllegalStateException("Inactive programs cannot accept new referrals.");
         }
 
-        ClinicalProgramReferral existing = referralDao.findActiveByProgramAndDemographic(programId, demographicNo);
+        boolean confidentialNonStaff = program.isConfidential()
+                && !staffDao.isActiveStaff(programId, loggedInInfo.getLoggedInProviderNo());
+
+        Set<Integer> chartCluster = resolveMergedDemographicCluster(canonicalDemographicNo);
+        ClinicalProgramReferral existing = referralDao.findActiveByProgramAndDemographics(programId, chartCluster);
         if (existing != null) {
-            throw new IllegalStateException("Patient already has an active referral or enrollment in this program.");
+            throw new IllegalStateException(
+                    confidentialNonStaff
+                            ? CONFIDENTIAL_REFERRAL_ERROR
+                            : "Patient already has an active referral or enrollment in this program.");
         }
 
         long enrolled = referralDao.countEnrolledByProgram(programId);
         boolean atCapacity = program.getCapacity() != null && enrolled >= program.getCapacity();
         if (atCapacity && !form.isConfirmOverCapacity()) {
+            if (confidentialNonStaff) {
+                throw new IllegalStateException(
+                        program.isWaitlistEnabled()
+                                ? "This program is currently at capacity. Confirm over-capacity referral to add the patient to the waitlist."
+                                : "This program is currently at capacity and does not use a waitlist. Confirm over-capacity enrollment to proceed.");
+            }
             if (program.isWaitlistEnabled()) {
                 throw new IllegalStateException(
                         "This program is currently at capacity (" + enrolled + "/" + program.getCapacity()
@@ -221,12 +261,24 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
             }
         }
 
-        String assignedProviderNo = StringUtils.trimToNull(form.getAssignedProviderNo());
+        String explicitAssigned = StringUtils.trimToNull(form.getAssignedProviderNo());
+        String assignedProviderNo = explicitAssigned;
+        boolean usedDefaultLead = false;
         if (assignedProviderNo == null) {
             assignedProviderNo = StringUtils.trimToNull(program.getDefaultLeadProviderNo());
+            usedDefaultLead = assignedProviderNo != null;
         }
         if (assignedProviderNo != null && assignedProviderNo.length() > MAX_PROVIDER_NO_LENGTH) {
             throw new IllegalArgumentException("Assigned provider number is invalid.");
+        }
+        if (program.isConfidential() && assignedProviderNo != null
+                && !staffDao.isActiveStaff(programId, assignedProviderNo)) {
+            if (usedDefaultLead) {
+                assignedProviderNo = null;
+            } else {
+                throw new IllegalArgumentException(
+                        "Assigned provider must be an active staff member of this confidential program.");
+            }
         }
 
         String reason = StringUtils.trimToNull(form.getReason());
@@ -241,7 +293,7 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
         Date now = new Date();
         ClinicalProgramReferral referral = new ClinicalProgramReferral();
         referral.setProgramId(programId);
-        referral.setDemographicNo(demographicNo);
+        referral.setDemographicNo(canonicalDemographicNo);
         referral.setReferringProviderNo(loggedInInfo.getLoggedInProviderNo());
         referral.setAssignedProviderNo(assignedProviderNo);
         referral.setPriority(priority);
@@ -264,7 +316,10 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
             referralDao.persist(referral);
         } catch (DataIntegrityViolationException | PersistenceException ex) {
             throw new IllegalStateException(
-                    "Patient already has an active referral or enrollment in this program.", ex);
+                    confidentialNonStaff
+                            ? CONFIDENTIAL_REFERRAL_ERROR
+                            : "Patient already has an active referral or enrollment in this program.",
+                    ex);
         }
 
         // Ticklers are strictly forbidden for confidential programs so confidential enrollment
@@ -294,13 +349,21 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
             throw new IllegalArgumentException("Referral ID is required.");
         }
         String normalizedAction = StringUtils.trimToEmpty(action).toLowerCase(Locale.ROOT);
-        ClinicalProgramReferral referral = referralDao.find(referralId);
-        if (referral == null) {
+        ClinicalProgramReferral lookup = referralDao.find(referralId);
+        if (lookup == null) {
             throw new IllegalArgumentException("Referral was not found.");
         }
-        ClinicalProgram program = programDao.find(referral.getProgramId());
+        // Maintain consistent lock ordering (ClinicalProgram before ClinicalProgramReferral)
+        // to prevent deadlocks between referPatient and concurrent enroll transitions.
+        ClinicalProgram program = "enroll".equals(normalizedAction)
+                ? programDao.findForUpdate(lookup.getProgramId())
+                : programDao.find(lookup.getProgramId());
         if (program == null) {
             throw new IllegalArgumentException("Clinical program was not found.");
+        }
+        ClinicalProgramReferral referral = referralDao.findForUpdate(referralId);
+        if (referral == null) {
+            throw new IllegalArgumentException("Referral was not found.");
         }
         if (!accessService.canAccessProgramQueue(loggedInInfo, program)) {
             throw new SecurityException("Caller is not authorized to manage referrals for this program.");
@@ -408,7 +471,7 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
         referralDao.merge(referral);
 
         if (shouldCompleteTickler && referral.getTicklerId() != null && !program.isConfidential()) {
-            maybeCompleteReferralTickler(loggedInInfo, referral.getTicklerId());
+            maybeCompleteReferralTickler(loggedInInfo, referral.getDemographicNo(), referral.getTicklerId());
         }
 
         LogAction.addLogSynchronous(
@@ -460,16 +523,10 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
             return Collections.emptyList();
         }
 
-        Set<Integer> demoIds = new LinkedHashSet<>();
-        for (ClinicalProgramReferral ref : rawReferrals) {
-            if (ref.getDemographicNo() != null) {
-                demoIds.add(ref.getDemographicNo());
-            }
-        }
+        Set<Integer> demoIds = collectDemographicIds(rawReferrals);
         Map<Integer, Demographic> demographicsById = loadDemographicsMap(demoIds);
-        Set<String> siteCoProviders = accessService.isSiteRestricted(loggedInInfo)
-                ? accessService.getSiteCoProviderNos(loggedInInfo.getLoggedInProviderNo())
-                : null;
+        ProgramAccessService.PatientAccessContext accessContext =
+                accessService.createPatientAccessContext(loggedInInfo, demoIds);
 
         Map<Integer, Long> enrolledCounts = referralDao.countEnrolledByProgramIds(targetProgramIds);
         Map<Integer, Set<String>> activeStaffByProgram = loadActiveStaffProviderSets(targetProgramIds);
@@ -479,7 +536,7 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
         List<WaitlistRowDto> rows = new ArrayList<>();
         for (ClinicalProgramReferral ref : rawReferrals) {
             Demographic demo = demographicsById.get(ref.getDemographicNo());
-            if (!accessService.canAccessPatient(loggedInInfo, ref.getDemographicNo(), demo, siteCoProviders)) {
+            if (!accessContext.canAccess(ref.getDemographicNo(), demo)) {
                 continue;
             }
             ClinicalProgram prog = programById.get(ref.getProgramId());
@@ -534,21 +591,15 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
             return 0L;
         }
 
-        Set<Integer> demoIds = new LinkedHashSet<>();
-        for (ClinicalProgramReferral ref : pending) {
-            if (ref.getDemographicNo() != null) {
-                demoIds.add(ref.getDemographicNo());
-            }
-        }
+        Set<Integer> demoIds = collectDemographicIds(pending);
         Map<Integer, Demographic> demographicsById = loadDemographicsMap(demoIds);
-        Set<String> siteCoProviders = accessService.isSiteRestricted(loggedInInfo)
-                ? accessService.getSiteCoProviderNos(loggedInInfo.getLoggedInProviderNo())
-                : null;
+        ProgramAccessService.PatientAccessContext accessContext =
+                accessService.createPatientAccessContext(loggedInInfo, demoIds);
 
         long count = 0L;
         for (ClinicalProgramReferral ref : pending) {
             Demographic demo = demographicsById.get(ref.getDemographicNo());
-            if (accessService.canAccessPatient(loggedInInfo, ref.getDemographicNo(), demo, siteCoProviders)) {
+            if (accessContext.canAccess(ref.getDemographicNo(), demo)) {
                 count++;
             }
         }
@@ -596,15 +647,17 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
             if (prog == null) {
                 continue;
             }
-            boolean masked = prog.isConfidential() && !staffProgramIds.contains(prog.getId());
+            boolean masked = prog.isConfidential()
+                    && (!staffProgramIds.contains(prog.getId())
+                    || !accessService.isProgramWithinClinicalSiteScope(loggedInInfo, prog));
             String displayName = masked ? CONFIDENTIAL_MASKED_LABEL : prog.getName();
             summaries.add(new PatientProgramSummary(
                     ref.getId(),
                     prog.getId(),
                     displayName,
-                    ref.getStatus(),
-                    ref.getPriority(),
-                    ref.getReferredAt(),
+                    masked ? MASKED_STATUS_LABEL : ref.getStatus(),
+                    masked ? null : ref.getPriority(),
+                    masked ? null : ref.getReferredAt(),
                     masked));
         }
         return summaries;
@@ -618,7 +671,10 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
             Date endDate,
             Integer programId) {
         accessService.requireReportPrivilege(loggedInInfo);
-        List<ClinicalProgram> accessiblePrograms = loadProgramsInSiteScope(loggedInInfo);
+        // Restrict confidential program reports to active staff of those programs so non-staff
+        // callers cannot probe confidential membership via narrow date-range differencing.
+        List<ClinicalProgram> accessiblePrograms = filterAccessibleClinicalPrograms(
+                loggedInInfo, loadProgramsInSiteScope(loggedInInfo));
         if (accessiblePrograms.isEmpty()) {
             return Collections.emptyList();
         }
@@ -637,9 +693,23 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
         for (ClinicalProgram p : targetPrograms) {
             targetIds.add(p.getId());
         }
-        List<ClinicalProgramReferral> referrals = referralDao.findForReport(targetIds, startDate, endDate);
+        List<ClinicalProgramReferral> rawReferrals = referralDao.findForReport(targetIds, startDate, endDate);
+        if (rawReferrals.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // Enforce patient-level multisite and lockout controls before aggregating.
+        Set<Integer> demoIds = collectDemographicIds(rawReferrals);
+        Map<Integer, Demographic> demographicsById = loadDemographicsMap(demoIds);
+        ProgramAccessService.PatientAccessContext accessContext =
+                accessService.createPatientAccessContext(loggedInInfo, demoIds);
+
         Map<Integer, List<ClinicalProgramReferral>> byProgram = new HashMap<>();
-        for (ClinicalProgramReferral ref : referrals) {
+        for (ClinicalProgramReferral ref : rawReferrals) {
+            Demographic demo = demographicsById.get(ref.getDemographicNo());
+            if (!accessContext.canAccess(ref.getDemographicNo(), demo)) {
+                continue;
+            }
             byProgram.computeIfAbsent(ref.getProgramId(), k -> new ArrayList<>()).add(ref);
         }
 
@@ -694,17 +764,20 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
             String avgWaitDisplay = formatWaitAggregate(waitSamples, confidential, false);
             String medianWaitDisplay = formatWaitAggregate(waitSamples, confidential, true);
 
+            String[] formattedCounts = formatReportCounts(
+                    total, waitlisted, onHold, enrolled, completed, declined, withdrawn, confidential);
+
             rows.add(new ProgramReportRowDto(
                     program.getId(),
                     program.getName(),
                     confidential,
-                    formatCount(total, confidential),
-                    formatCount(waitlisted, confidential),
-                    formatCount(onHold, confidential),
-                    formatCount(enrolled, confidential),
-                    formatCount(completed, confidential),
-                    formatCount(declined, confidential),
-                    formatCount(withdrawn, confidential),
+                    formattedCounts[0],
+                    formattedCounts[1],
+                    formattedCounts[2],
+                    formattedCounts[3],
+                    formattedCounts[4],
+                    formattedCounts[5],
+                    formattedCounts[6],
                     avgWaitDisplay,
                     medianWaitDisplay));
         }
@@ -793,19 +866,62 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
         return false;
     }
 
-    private static String formatCount(long count, boolean confidential) {
-        if (confidential && count > 0L && count < SMALL_CELL_THRESHOLD) {
-            return "<5";
+    /**
+     * Formats report counts with complementary small-cell suppression on confidential programs
+     * so hidden {@code <5} counts cannot be reconstructed via {@code total - visible}.
+     */
+    private static String[] formatReportCounts(
+            long total,
+            long waitlisted,
+            long onHold,
+            long enrolled,
+            long completed,
+            long declined,
+            long withdrawn,
+            boolean confidential) {
+        long[] values = {total, waitlisted, onHold, enrolled, completed, declined, withdrawn};
+        String[] formatted = new String[values.length];
+        if (!confidential) {
+            for (int i = 0; i < values.length; i++) {
+                formatted[i] = Long.toString(values[i]);
+            }
+            return formatted;
         }
-        return Long.toString(count);
+        if (total < SMALL_CELL_THRESHOLD) {
+            for (int i = 0; i < formatted.length; i++) {
+                formatted[i] = "<5";
+            }
+            return formatted;
+        }
+        // Any confidential row with a small breakdown cell suppresses the breakdown so
+        // complementary subtraction (total - sum(other cells)) cannot expose small cells
+        // and zero cells are not distinguishable from 1..4.
+        boolean anySmallCell = false;
+        for (int i = 1; i < values.length; i++) {
+            if (values[i] < SMALL_CELL_THRESHOLD) {
+                anySmallCell = true;
+                break;
+            }
+        }
+        formatted[0] = Long.toString(total);
+        if (anySmallCell) {
+            for (int i = 1; i < values.length; i++) {
+                formatted[i] = values[i] < SMALL_CELL_THRESHOLD ? "<5" : "Suppressed";
+            }
+        } else {
+            for (int i = 1; i < values.length; i++) {
+                formatted[i] = Long.toString(values[i]);
+            }
+        }
+        return formatted;
     }
 
     private static String formatWaitAggregate(List<Long> samples, boolean confidential, boolean median) {
-        if (samples.isEmpty()) {
-            return "-";
-        }
         if (confidential && samples.size() < SMALL_CELL_THRESHOLD) {
             return "<5";
+        }
+        if (samples.isEmpty()) {
+            return "-";
         }
         if (median) {
             List<Long> sorted = new ArrayList<>(samples);
@@ -836,25 +952,29 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
             LoggedInInfo loggedInInfo,
             ClinicalProgram program,
             ClinicalProgramReferral referral) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", null)) {
+        String demoKey = referral.getDemographicNo() != null ? String.valueOf(referral.getDemographicNo()) : null;
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", demoKey)) {
             return;
         }
         try {
-            Tickler tickler = new Tickler();
-            tickler.setDemographicNo(referral.getDemographicNo());
-            tickler.setCreator(loggedInInfo.getLoggedInProviderNo());
-            tickler.setTaskAssignedTo(
-                    StringUtils.isNotBlank(referral.getAssignedProviderNo())
-                            ? referral.getAssignedProviderNo()
-                            : loggedInInfo.getLoggedInProviderNo());
-            tickler.setStatus(Tickler.STATUS.A);
-            tickler.setPriority(mapTicklerPriority(referral.getPriority()));
-            tickler.setServiceDate(new Date());
-            // Non-PHI notification text only (no patient identifiers, reason, or clinical notes).
-            tickler.setMessage("Program referral pending review (Program: "
-                    + program.getName() + ", Ref #" + referral.getId() + ")");
-            if (ticklerManager.addTickler(loggedInInfo, tickler) && tickler.getId() != null) {
-                referral.setTicklerId(tickler.getId());
+            Integer createdTicklerId = runInIsolatedTransaction(() -> {
+                Tickler tickler = new Tickler();
+                tickler.setDemographicNo(referral.getDemographicNo());
+                tickler.setCreator(loggedInInfo.getLoggedInProviderNo());
+                tickler.setTaskAssignedTo(
+                        StringUtils.isNotBlank(referral.getAssignedProviderNo())
+                                ? referral.getAssignedProviderNo()
+                                : loggedInInfo.getLoggedInProviderNo());
+                tickler.setStatus(Tickler.STATUS.A);
+                tickler.setPriority(mapTicklerPriority(referral.getPriority()));
+                tickler.setServiceDate(new Date());
+                // Non-PHI notification text only (no patient identifiers, reason, or clinical notes).
+                tickler.setMessage("Program referral pending review (Program: "
+                        + program.getName() + ", Ref #" + referral.getId() + ")");
+                return ticklerManager.addTickler(loggedInInfo, tickler) ? tickler.getId() : null;
+            });
+            if (createdTicklerId != null) {
+                referral.setTicklerId(createdTicklerId);
                 referralDao.merge(referral);
             }
         } catch (RuntimeException ex) {
@@ -862,15 +982,33 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
         }
     }
 
-    private void maybeCompleteReferralTickler(LoggedInInfo loggedInInfo, Integer ticklerId) {
-        if (ticklerId == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null)) {
+    private void maybeCompleteReferralTickler(LoggedInInfo loggedInInfo, Integer demographicNo, Integer ticklerId) {
+        String demoKey = demographicNo != null ? String.valueOf(demographicNo) : null;
+        if (ticklerId == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", demoKey)) {
             return;
         }
         try {
-            ticklerManager.completeTickler(loggedInInfo, ticklerId, loggedInInfo.getLoggedInProviderNo());
+            runInIsolatedTransaction(() -> {
+                ticklerManager.updateStatusIfCurrent(
+                        loggedInInfo,
+                        ticklerId,
+                        loggedInInfo.getLoggedInProviderNo(),
+                        Tickler.STATUS.A,
+                        Tickler.STATUS.C);
+                return Boolean.TRUE;
+            });
         } catch (RuntimeException ex) {
             logger.warn("Unable to auto-complete linked Tickler id={}", ticklerId, ex);
         }
+    }
+
+    private <T> T runInIsolatedTransaction(Supplier<T> work) {
+        if (transactionManager == null) {
+            return work.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template.execute(status -> work.get());
     }
 
     private static Tickler.PRIORITY mapTicklerPriority(String referralPriority) {
@@ -925,16 +1063,31 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
         return ClinicalProgramReferral.ACTIVE_STATUSES;
     }
 
+    private static Set<Integer> collectDemographicIds(List<ClinicalProgramReferral> referrals) {
+        Set<Integer> demoIds = new LinkedHashSet<>();
+        for (ClinicalProgramReferral ref : referrals) {
+            if (ref != null && ref.getDemographicNo() != null) {
+                demoIds.add(ref.getDemographicNo());
+            }
+        }
+        return demoIds;
+    }
+
     private Map<Integer, Demographic> loadDemographicsMap(Set<Integer> demoIds) {
         if (demoIds == null || demoIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        List<Demographic> loaded = demographicDao.getDemographics(new ArrayList<>(demoIds));
-        Map<Integer, Demographic> map = new HashMap<>();
-        if (loaded != null) {
-            for (Demographic d : loaded) {
-                if (d != null && d.getDemographicNo() != null) {
-                    map.put(d.getDemographicNo(), d);
+        List<Integer> allIds = new ArrayList<>(demoIds);
+        int batchSize = DemographicDao.MAX_SEARCH_RESULT_SIZE;
+        Map<Integer, Demographic> map = new HashMap<>(allIds.size());
+        for (int start = 0; start < allIds.size(); start += batchSize) {
+            int end = Math.min(start + batchSize, allIds.size());
+            List<Demographic> loaded = demographicDao.getDemographics(new ArrayList<>(allIds.subList(start, end)));
+            if (loaded != null) {
+                for (Demographic d : loaded) {
+                    if (d != null && d.getDemographicNo() != null) {
+                        map.put(d.getDemographicNo(), d);
+                    }
                 }
             }
         }
@@ -953,24 +1106,29 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
         return map;
     }
 
+    private Integer resolveCanonicalHead(Integer demographicNo) {
+        DemographicMergeResolver resolver = new DemographicMergeResolver(demographicMergedDao);
+        Integer head = resolver.findHead(demographicNo);
+        return (head != null && head > 0) ? head : demographicNo;
+    }
+
     private Set<Integer> resolveMergedDemographicCluster(Integer demographicNo) {
         Set<Integer> cluster = new LinkedHashSet<>();
         cluster.add(demographicNo);
-        int headNo = demographicNo;
-        List<DemographicMerged> parents = demographicMergedDao.findCurrentByDemographicNo(demographicNo);
-        if (parents != null && !parents.isEmpty()) {
-            for (DemographicMerged link : parents) {
-                if (link != null && link.getDeleted() == 0 && link.getMergedTo() > 0) {
-                    headNo = link.getMergedTo();
-                    cluster.add(headNo);
-                }
-            }
-        }
-        List<DemographicMerged> children = demographicMergedDao.findCurrentByMergedTo(headNo);
-        if (children != null) {
-            for (DemographicMerged link : children) {
-                if (link != null && link.getDeleted() == 0 && link.getDemographicNo() > 0) {
-                    cluster.add(link.getDemographicNo());
+        DemographicMergeResolver resolver = new DemographicMergeResolver(demographicMergedDao);
+        Integer head = resolver.findHead(demographicNo);
+        int headNo = (head != null && head > 0) ? head : demographicNo;
+        cluster.add(headNo);
+        List<String> tail = resolver.getTail(headNo);
+        if (tail != null) {
+            for (String childId : tail) {
+                try {
+                    int parsed = Integer.parseInt(StringUtils.trimToEmpty(childId));
+                    if (parsed > 0) {
+                        cluster.add(parsed);
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Skip malformed merge link IDs
                 }
             }
         }

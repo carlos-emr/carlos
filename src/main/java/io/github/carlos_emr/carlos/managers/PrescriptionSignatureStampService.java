@@ -200,13 +200,6 @@ public class PrescriptionSignatureStampService {
         if (!CarlosProperties.getInstance().isRxSignatureEnabled()) {
             return null;
         }
-        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
-                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-        if (prefs == null || !prefs.isReadBooleanPreference(
-                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)) {
-            MiscUtils.getLogger().debug("Rx stamp not applied: clinic digital signatures unavailable");
-            return null;
-        }
         if (!Objects.equals(loggedInInfo.getLoggedInProviderNo(), providerNo)) {
             // Only the prescriber signs their own script; the manager refuses this too, but
             // deciding it here keeps the refusal out of the warn log for the common re-render case.
@@ -215,6 +208,13 @@ public class PrescriptionSignatureStampService {
         }
 
         try {
+            io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
+                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+            if (prefs == null || !prefs.isReadBooleanPreference(
+                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)) {
+                MiscUtils.getLogger().debug("Rx stamp not applied: clinic digital signatures unavailable");
+                return null;
+            }
             DigitalSignature saved = digitalSignatureManager.saveStampSignature(
                     loggedInInfo, providerNo, demographicNo, ModuleType.PRESCRIPTION);
             if (saved == null || saved.getId() == null) {

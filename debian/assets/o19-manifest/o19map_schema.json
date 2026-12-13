@@ -13472,7 +13472,8 @@
    "id",
    "message",
    "creationDate",
-   "expiryDate"
+   "expiryDate",
+   "site_id"
   ],
   "access_type": [
    "access_id",
@@ -44241,7 +44242,8 @@
      "id",
      "message",
      "creationDate",
-     "expiryDate"
+     "expiryDate",
+     "site_id"
     ],
     "access_type": [
      "access_id",

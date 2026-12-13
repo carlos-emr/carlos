@@ -69,6 +69,7 @@ public class ProgramReferral2Action extends ActionSupport {
 
         String rawMethod = method != null ? method : request.getParameter("method");
         String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
+        referralManager.requireProgramPrivilege(loggedInInfo, "w");
         if ("refer".equals(action)) {
             if (!"POST".equalsIgnoreCase(request.getMethod())) {
                 response.setHeader("Allow", "POST");
@@ -123,8 +124,21 @@ public class ProgramReferral2Action extends ActionSupport {
         for (ClinicalProgram prog : availablePrograms) {
             ids.add(prog.getId());
         }
+        java.util.Map<Integer, Long> rawCounts = clinicalProgramManager.getEnrolledCounts(ids);
+        java.util.Set<Integer> staffProgramIds = clinicalProgramManager.getActiveStaffProgramIds(loggedInInfo);
+        java.util.Map<Integer, Long> visibleEnrolledCounts = new java.util.HashMap<>();
+        java.util.Map<Integer, Boolean> atCapacityFlags = new java.util.HashMap<>();
+        for (ClinicalProgram prog : availablePrograms) {
+            long count = rawCounts.getOrDefault(prog.getId(), 0L);
+            boolean atCap = prog.getCapacity() != null && prog.getCapacity() > 0 && count >= prog.getCapacity();
+            atCapacityFlags.put(prog.getId(), atCap);
+            if (!prog.isConfidential() || staffProgramIds.contains(prog.getId())) {
+                visibleEnrolledCounts.put(prog.getId(), count);
+            }
+        }
         request.setAttribute("availablePrograms", availablePrograms);
-        request.setAttribute("enrolledCounts", clinicalProgramManager.getEnrolledCounts(ids));
+        request.setAttribute("visibleEnrolledCounts", visibleEnrolledCounts);
+        request.setAttribute("atCapacityFlags", atCapacityFlags);
         request.setAttribute("activeProviders", providerDao.getActiveProviders());
     }
 

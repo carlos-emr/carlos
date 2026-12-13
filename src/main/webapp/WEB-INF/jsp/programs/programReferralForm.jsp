@@ -34,13 +34,11 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
+<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
 <c:set var="canWriteProgram" value="${false}"/>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_program" rights="w"><c:set var="canWriteProgram" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_program" rights="w"><c:set var="canWriteProgram" value="${true}"/></security:oscarSec>
 <c:if test="${not canWriteProgram}">
-    <% response.sendRedirect(request.getContextPath() + "/securityError?type=_program"); return; %>
+    <c:redirect url="/securityError?type=_program"/>
 </c:if>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
@@ -93,7 +91,8 @@
                             <option value="${carlos:forHtmlAttribute(prog.id)}"
                                     data-confidential="${prog.confidential}"
                                     data-waitlist="${prog.waitlistEnabled}"
-                                    data-enrolled="${enrolledCounts[prog.id] != null ? enrolledCounts[prog.id] : 0}"
+                                    data-at-capacity="${atCapacityFlags[prog.id] == true}"
+                                    data-enrolled="${visibleEnrolledCounts[prog.id] != null ? visibleEnrolledCounts[prog.id] : ''}"
                                     data-capacity="${prog.capacity != null ? prog.capacity : ''}"
                                     <c:if test="${refForm.programId == prog.id}">selected</c:if>>
                                 ${carlos:forHtml(prog.name)}
@@ -181,10 +180,16 @@
         } else {
             ticklerWrap.classList.remove('d-none');
         }
+        var atCapacity = opt.getAttribute('data-at-capacity') === 'true';
         var cap = parseInt(opt.getAttribute('data-capacity') || '', 10);
-        var enrolled = parseInt(opt.getAttribute('data-enrolled') || '0', 10);
-        if (!isNaN(cap) && cap > 0 && enrolled >= cap) {
-            capWarn.textContent = 'Enrolled: ' + enrolled + ' / ' + cap + ' (At Capacity)';
+        var enrolledAttr = opt.getAttribute('data-enrolled');
+        var enrolled = enrolledAttr !== null && enrolledAttr !== '' ? parseInt(enrolledAttr, 10) : NaN;
+        if (atCapacity) {
+            if (!isNaN(cap) && cap > 0 && !isNaN(enrolled)) {
+                capWarn.textContent = 'Enrolled: ' + enrolled + ' / ' + cap + ' (At Capacity)';
+            } else {
+                capWarn.textContent = 'This program is currently at or above capacity.';
+            }
             capWarn.classList.remove('d-none');
             capConfirmWrap.classList.remove('d-none');
         } else {

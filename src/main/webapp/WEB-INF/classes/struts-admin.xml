@@ -50,10 +50,16 @@
         <action name="ClinicMessage" class="io.github.carlos_emr.carlos.www.ClinicMessage2Action" method="execute">
             <result name="list">/WEB-INF/jsp/admin/messages/clinicMessageList.jsp</result>
             <result name="edit">/WEB-INF/jsp/admin/messages/clinicMessageForm.jsp</result>
+            <result name="input" type="httpheader">
+                <param name="status">400</param>
+            </result>
         </action>
         <action name="issueAdmin" class="io.github.carlos_emr.carlos.www.IssueAdmin2Action">
             <result name="list">/WEB-INF/jsp/admin/issues/issueAdminList.jsp</result>
             <result name="edit">/WEB-INF/jsp/admin/issues/issueAdminForm.jsp</result>
+            <result name="input" type="httpheader">
+                <param name="status">400</param>
+            </result>
         </action>
         <action name="admin/AuditLogPurge" class="io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action">
             <result name="success">/WEB-INF/jsp/admin/auditLogPurge.jsp</result>

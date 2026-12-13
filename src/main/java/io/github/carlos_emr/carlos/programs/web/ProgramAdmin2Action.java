@@ -77,28 +77,34 @@ public class ProgramAdmin2Action extends ActionSupport {
         String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
         switch (action) {
             case "edit":
+                clinicalProgramManager.requireAdminPrivilege(loggedInInfo, "w");
                 return edit(loggedInInfo, request);
             case "save":
+                clinicalProgramManager.requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
                 return save(loggedInInfo, request);
             case "activate":
+                clinicalProgramManager.requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
                 return toggleActive(loggedInInfo, request, true);
             case "deactivate":
+                clinicalProgramManager.requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
                 return toggleActive(loggedInInfo, request, false);
             case "addstaff":
+                clinicalProgramManager.requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
                 return addStaff(loggedInInfo, request);
             case "removestaff":
+                clinicalProgramManager.requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
@@ -106,6 +112,7 @@ public class ProgramAdmin2Action extends ActionSupport {
             case "":
             case "list":
             default:
+                clinicalProgramManager.requireAdminPrivilege(loggedInInfo, "r");
                 return list(loggedInInfo, request);
         }
     }
@@ -116,8 +123,19 @@ public class ProgramAdmin2Action extends ActionSupport {
         for (ClinicalProgram p : programs) {
             ids.add(p.getId());
         }
+        Map<Integer, Long> rawCounts = clinicalProgramManager.getEnrolledCounts(ids);
+        java.util.Set<Integer> staffProgramIds = clinicalProgramManager.getActiveStaffProgramIds(loggedInInfo);
+        Map<Integer, String> enrolledDisplay = new HashMap<>();
+        for (ClinicalProgram p : programs) {
+            long count = rawCounts.getOrDefault(p.getId(), 0L);
+            if (p.isConfidential() && !staffProgramIds.contains(p.getId()) && count < 5L) {
+                enrolledDisplay.put(p.getId(), "<5");
+            } else {
+                enrolledDisplay.put(p.getId(), Long.toString(count));
+            }
+        }
         request.setAttribute("programs", programs);
-        request.setAttribute("enrolledCounts", clinicalProgramManager.getEnrolledCounts(ids));
+        request.setAttribute("enrolledDisplay", enrolledDisplay);
         boolean multisite = IsPropertiesOn.isMultisitesEnable();
         request.setAttribute("multisiteEnabled", multisite);
         if (multisite) {
@@ -228,7 +246,26 @@ public class ProgramAdmin2Action extends ActionSupport {
         request.setAttribute("multisiteEnabled", multisite);
         request.setAttribute("siteRestricted", clinicalProgramManager.isSiteRestricted(loggedInInfo));
         if (multisite) {
-            request.setAttribute("availableSites", clinicalProgramManager.getSelectableSites(loggedInInfo));
+            List<Site> availableSites = clinicalProgramManager.getSelectableSites(loggedInInfo);
+            request.setAttribute("availableSites", availableSites);
+            Integer selectedSiteId = programForm != null ? programForm.getSiteId() : null;
+            if (selectedSiteId != null) {
+                boolean present = false;
+                if (availableSites != null) {
+                    for (Site s : availableSites) {
+                        if (s != null && selectedSiteId.equals(s.getSiteId())) {
+                            present = true;
+                            break;
+                        }
+                    }
+                }
+                if (!present) {
+                    Site existingSite = siteDao.getById(selectedSiteId);
+                    if (existingSite != null) {
+                        request.setAttribute("inactiveSelectedSite", existingSite);
+                    }
+                }
+            }
         }
         List<Provider> activeProviders = providerDao.getActiveProviders();
         request.setAttribute("activeProviders", activeProviders);

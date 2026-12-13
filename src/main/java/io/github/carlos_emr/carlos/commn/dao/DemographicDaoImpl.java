@@ -43,7 +43,6 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 
 import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
 import io.github.carlos_emr.carlos.phone.PhoneFix;
@@ -51,7 +50,6 @@ import io.github.carlos_emr.carlos.phone.PhoneNumberParser;
 import io.github.carlos_emr.carlos.phone.PhoneReadContext;
 import io.github.carlos_emr.carlos.phone.PhoneReading;
 import io.github.carlos_emr.carlos.phone.PhoneRoute;
-import io.github.carlos_emr.carlos.utils.Utility;
 import org.apache.commons.lang3.StringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -60,7 +58,6 @@ import jakarta.persistence.Tuple;
 
 import org.apache.logging.log4j.Logger;
 import org.hibernate.query.NativeQuery;
-import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.commn.DemographicSearchResultTransformer;
 import io.github.carlos_emr.carlos.commn.Gender;
 import io.github.carlos_emr.carlos.commn.NativeSql;
@@ -89,7 +86,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.JpqlQueryHelper;
 import io.github.carlos_emr.carlos.utility.LogSafe;

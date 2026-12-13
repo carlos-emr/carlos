@@ -29,6 +29,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
+import jakarta.persistence.UniqueConstraint;
 
 import java.util.Date;
 import java.util.Set;
@@ -44,7 +45,11 @@ import java.util.Set;
  * @since 2026-12-13
  */
 @Entity
-@Table(name = "clinical_program_referral")
+@Table(
+        name = "clinical_program_referral",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_cpr_one_active",
+                columnNames = {"program_id", "demographic_no", "active_key"}))
 public class ClinicalProgramReferral extends AbstractModel<Integer> {
 
     public static final String STATUS_WAITLISTED = "WAITLISTED";
@@ -92,7 +97,7 @@ public class ClinicalProgramReferral extends AbstractModel<Integer> {
     @Column(name = "priority", nullable = false, length = 16)
     private String priority = PRIORITY_ROUTINE;
 
-    @Column(name = "active_key", columnDefinition = "TINYINT(1)")
+    @Column(name = "active_key", columnDefinition = "SMALLINT")
     private Integer activeKey;
 
     @Column(name = "reason", length = 255)

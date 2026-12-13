@@ -33,7 +33,6 @@
 
 package io.github.carlos_emr.carlos.webserv.oauth;
 
-import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.inject.Inject;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;

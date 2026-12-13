@@ -45,7 +45,6 @@
 
 
 
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <style type="text/css" media="print">
     .header {

@@ -98,11 +98,13 @@ public class GroupNoteSelect2Action extends ActionSupport {
         if (!"POST".equals(request.getMethod())) return refuse(response, 405, "POST");
         Selection selection = authorize(request, response);
         if (selection == null) return NONE;
-        String count;
-        try { count = number(request, "num_anonymous", true); }
-        catch (IllegalArgumentException invalid) { return refuse(response, 400, null); }
-        // The native field is three digits; never turn a malformed request into unbounded patient creation.
-        if (Integer.parseInt(count) > 999) return refuse(response, 400, null);
+        String count = "0";
+        String[] rawAnonymous = request.getParameterValues("num_anonymous");
+        if (rawAnonymous != null) {
+            try { count = number(request, "num_anonymous", true); }
+            catch (IllegalArgumentException invalid) { return refuse(response, 400, null); }
+            if (Integer.parseInt(count) > 999) return refuse(response, 400, null);
+        }
         Set<String> available = new LinkedHashSet<>();
         List<GroupNoteLink> existing = links.findLinksByNoteId(Integer.parseInt(selection.noteId()));
         for (Member member : members(selection, existing)) available.add(member.id());

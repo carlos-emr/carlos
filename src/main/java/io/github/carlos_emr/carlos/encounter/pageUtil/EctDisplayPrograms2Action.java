@@ -46,11 +46,6 @@ public class EctDisplayPrograms2Action extends EctDisplayAction {
     @Override
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
-        if (loggedInInfo == null
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_program", "r", null)) {
-            return true;
-        }
-
         int demographicNo;
         try {
             demographicNo = Integer.parseInt(bean.demographicNo);
@@ -58,12 +53,17 @@ public class EctDisplayPrograms2Action extends EctDisplayAction {
             return true;
         }
 
+        if (loggedInInfo == null
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_program", "r", bean.demographicNo)) {
+            return true;
+        }
+
         String waitlistUrl = request.getContextPath() + "/programs/ProgramWaitlist";
         dao.setLeftHeading("Clinical Programs");
         dao.setLeftPopup(650, 1050, "ProgramWaitlist", waitlistUrl);
-        dao.setRightHeadingID(CMD);
 
-        if (securityInfoManager.hasPrivilege(loggedInInfo, "_program", "w", null)) {
+        if (securityInfoManager.hasPrivilege(loggedInInfo, "_program", "w", bean.demographicNo)) {
+            dao.setRightHeadingID(CMD);
             String referUrl = request.getContextPath() + "/programs/ProgramReferral?demographicNo=" + demographicNo;
             dao.setRightPopup(640, 760, "ReferProgram" + demographicNo, referUrl);
         }
@@ -74,25 +74,28 @@ public class EctDisplayPrograms2Action extends EctDisplayAction {
 
         for (PatientProgramSummary summary : summaries) {
             NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-            if (summary.getReferredAt() != null) {
-                item.setDate(summary.getReferredAt());
-            }
             String truncatedName = StringUtils.maxLenString(
                     summary.getDisplayName(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
             String safeName = SafeEncode.forHtmlContent(truncatedName);
-            String safeStatus = SafeEncode.forHtmlContent(summary.getStatus());
-            item.setTitle(safeName + " (" + safeStatus + ")");
-            item.setLinkTitle(summary.getDisplayName() + " - " + summary.getStatus());
-
-            if (ClinicalProgramReferral.STATUS_WAITLISTED.equals(summary.getStatus())) {
-                item.setColour("#0d6efd");
-            } else if (ClinicalProgramReferral.STATUS_ON_HOLD.equals(summary.getStatus())) {
-                item.setColour("#6c757d");
-            }
 
             if (summary.isMasked()) {
+                item.setTitle(safeName);
+                item.setLinkTitle(summary.getDisplayName());
                 item.setURL("return false;");
             } else {
+                if (summary.getReferredAt() != null) {
+                    item.setDate(summary.getReferredAt());
+                }
+                String safeStatus = SafeEncode.forHtmlContent(summary.getStatus());
+                item.setTitle(safeName + " (" + safeStatus + ")");
+                item.setLinkTitle(summary.getDisplayName() + " - " + summary.getStatus());
+
+                if (ClinicalProgramReferral.STATUS_WAITLISTED.equals(summary.getStatus())) {
+                    item.setColour("#0d6efd");
+                } else if (ClinicalProgramReferral.STATUS_ON_HOLD.equals(summary.getStatus())) {
+                    item.setColour("#6c757d");
+                }
+
                 String safeWaitlistUrl = request.getContextPath()
                         + "/programs/ProgramWaitlist?programId=" + summary.getProgramId();
                 item.setURL("popupPage(650,1050,'ProgramWaitlist','" + safeWaitlistUrl + "'); return false;");

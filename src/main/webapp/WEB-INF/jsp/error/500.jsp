@@ -28,11 +28,11 @@
 
 --%>
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-
-
+<%@page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@page isErrorPage="true" %>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
 <head>
     <meta charset="UTF-8">
     <title>CARLOS EMR - System Error</title>

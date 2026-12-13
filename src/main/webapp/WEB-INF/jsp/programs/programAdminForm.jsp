@@ -34,14 +34,12 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
+<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
 <c:set var="canWriteProgramAdmin" value="${false}"/>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w"><c:set var="canWriteProgramAdmin" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.programs" rights="w"><c:set var="canWriteProgramAdmin" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="w"><c:set var="canWriteProgramAdmin" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin.programs" rights="w"><c:set var="canWriteProgramAdmin" value="${true}"/></security:oscarSec>
 <c:if test="${not canWriteProgramAdmin}">
-    <% response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.programs"); return; %>
+    <c:redirect url="/securityError?type=_admin.programs"/>
 </c:if>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
@@ -110,6 +108,11 @@
                                 <c:if test="${not siteRestricted}">
                                     <option value="" <c:if test="${empty progForm.siteId}">selected</c:if>>All Clinics</option>
                                 </c:if>
+                                <c:if test="${not empty inactiveSelectedSite}">
+                                    <option value="${carlos:forHtmlAttribute(inactiveSelectedSite.siteId)}" selected>
+                                        ${carlos:forHtml(inactiveSelectedSite.name)} (Inactive)
+                                    </option>
+                                </c:if>
                                 <c:forEach var="site" items="${availableSites}">
                                     <option value="${carlos:forHtmlAttribute(site.siteId)}"
                                             <c:if test="${progForm.siteId == site.siteId}">selected</c:if>>
@@ -137,6 +140,7 @@
                         <div class="form-check mt-2">
                             <input id="progWaitlist" class="form-check-input" type="checkbox" name="programForm.waitlistEnabled" value="true"
                                    <c:if test="${progForm.waitlistEnabled}">checked</c:if>/>
+                            <input type="hidden" id="__checkbox_progWaitlist" name="__checkbox_programForm.waitlistEnabled" value="true"/>
                             <label class="form-check-label" for="progWaitlist">Enable Waitlist Queue</label>
                         </div>
                     </div>
@@ -144,6 +148,7 @@
                         <div class="form-check mt-2">
                             <input id="progConfidential" class="form-check-input" type="checkbox" name="programForm.confidential" value="true"
                                    <c:if test="${progForm.confidential}">checked</c:if>/>
+                            <input type="hidden" id="__checkbox_progConfidential" name="__checkbox_programForm.confidential" value="true"/>
                             <label class="form-check-label" for="progConfidential">Confidential Program</label>
                         </div>
                         <div class="form-text">Restricts waitlist &amp; chart details to assigned staff; disables Ticklers.</div>
@@ -152,6 +157,7 @@
                         <div class="form-check mt-2">
                             <input id="progActive" class="form-check-input" type="checkbox" name="programForm.active" value="true"
                                    <c:if test="${progForm.active}">checked</c:if>/>
+                            <input type="hidden" id="__checkbox_progActive" name="__checkbox_programForm.active" value="true"/>
                             <label class="form-check-label" for="progActive">Active</label>
                         </div>
                     </div>

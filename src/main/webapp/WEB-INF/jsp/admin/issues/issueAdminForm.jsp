@@ -46,14 +46,12 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
+<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
 <c:set var="canWriteIssueEditor" value="${false}"/>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w"><c:set var="canWriteIssueEditor" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.issueEditor" rights="w"><c:set var="canWriteIssueEditor" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="w"><c:set var="canWriteIssueEditor" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin.issueEditor" rights="w"><c:set var="canWriteIssueEditor" value="${true}"/></security:oscarSec>
 <c:if test="${not canWriteIssueEditor}">
-    <% response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.issueEditor"); return; %>
+    <c:redirect url="/securityError?type=_admin.issueEditor"/>
 </c:if>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
@@ -102,7 +100,7 @@
                 <div class="mb-3">
                     <label for="issueAdmin.code" class="form-label fw-semibold"><fmt:message key="issueAdmin.code"/></label>
                     <input type="text" name="issueAdmin.code" id="issueAdmin.code" class="form-control"
-                           value="${carlos:forHtmlAttribute(issueForm.code)}" maxlength="100" required/>
+                           value="${carlos:forHtmlAttribute(issueForm.code)}" maxlength="20" required/>
                 </div>
 
                 <div class="mb-3">

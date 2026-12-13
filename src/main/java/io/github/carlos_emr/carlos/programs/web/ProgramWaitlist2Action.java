@@ -68,6 +68,7 @@ public class ProgramWaitlist2Action extends ActionSupport {
         String rawMethod = method != null ? method : request.getParameter("method");
         String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
         if (TRANSITION_METHODS.contains(action)) {
+            referralManager.requireProgramPrivilege(loggedInInfo, "w");
             if (!"POST".equalsIgnoreCase(request.getMethod())) {
                 response.setHeader("Allow", "POST");
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -80,6 +81,8 @@ public class ProgramWaitlist2Action extends ActionSupport {
             } catch (IllegalArgumentException | IllegalStateException ex) {
                 addActionError(ex.getMessage());
             }
+        } else {
+            referralManager.requireProgramPrivilege(loggedInInfo, "r");
         }
         return list(loggedInInfo, request);
     }

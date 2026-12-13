@@ -35,14 +35,12 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
+<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
 <c:set var="canWriteClinicMessages" value="${false}"/>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w"><c:set var="canWriteClinicMessages" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.systemMessage" rights="w"><c:set var="canWriteClinicMessages" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="w"><c:set var="canWriteClinicMessages" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin.systemMessage" rights="w"><c:set var="canWriteClinicMessages" value="${true}"/></security:oscarSec>
 <c:if test="${not canWriteClinicMessages}">
-    <% response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.systemMessage"); return; %>
+    <c:redirect url="/securityError?type=_admin.systemMessage"/>
 </c:if>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
@@ -93,6 +91,11 @@
                         <select id="clinicMessageSiteId" name="clinicMessage.siteId" class="form-select">
                             <c:if test="${not siteRestricted}">
                                 <option value="" <c:if test="${empty msgForm.siteId}">selected</c:if>>All Clinics</option>
+                            </c:if>
+                            <c:if test="${not empty inactiveSelectedSite}">
+                                <option value="${carlos:forHtmlAttribute(inactiveSelectedSite.siteId)}" selected>
+                                    ${carlos:forHtml(inactiveSelectedSite.name)} (Inactive)
+                                </option>
                             </c:if>
                             <c:forEach var="site" items="${availableSites}">
                                 <option value="${carlos:forHtmlAttribute(site.siteId)}"

@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import org.springframework.stereotype.Repository;
 
@@ -94,5 +95,13 @@ public class ClinicalProgramDaoImpl extends AbstractDaoImpl<ClinicalProgram> imp
                 ClinicalProgram.class);
         query.setParameter("ids", ids);
         return query.getResultList();
+    }
+
+    @Override
+    public ClinicalProgram findForUpdate(Integer id) {
+        if (id == null) {
+            return null;
+        }
+        return entityManager.find(ClinicalProgram.class, id, LockModeType.PESSIMISTIC_WRITE);
     }
 }

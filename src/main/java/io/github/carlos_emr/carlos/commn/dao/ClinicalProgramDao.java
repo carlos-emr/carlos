@@ -42,4 +42,13 @@ public interface ClinicalProgramDao extends AbstractDao<ClinicalProgram> {
     List<ClinicalProgram> findActiveBySiteIds(Collection<Integer> siteIds);
 
     List<ClinicalProgram> findByIds(Collection<Integer> ids);
+
+    /**
+     * Loads a clinical program with a row-level {@code PESSIMISTIC_WRITE} lock so concurrent
+     * capacity checks and enrollments for the same program are serialized at the database level.
+     *
+     * @param id Integer clinical program ID
+     * @return ClinicalProgram locked entity, or {@code null} if not found
+     */
+    ClinicalProgram findForUpdate(Integer id);
 }

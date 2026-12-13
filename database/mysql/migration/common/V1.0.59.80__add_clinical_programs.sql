@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS `clinical_program_referral` (
     `assigned_provider_no` VARCHAR(6) NULL,
     `status` VARCHAR(20) NOT NULL,
     `priority` VARCHAR(16) NOT NULL DEFAULT 'ROUTINE',
-    `active_key` TINYINT(1) NULL,
+    `active_key` SMALLINT NULL,
     `reason` VARCHAR(255) NULL,
     `notes` TEXT NULL,
     `outcome_notes` TEXT NULL,
@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS `clinical_program_referral` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_cpr_one_active` (`program_id`, `demographic_no`, `active_key`),
     KEY `idx_cpr_program_status` (`program_id`, `status`, `priority`, `referred_at`),
+    KEY `idx_cpr_program_referred` (`program_id`, `referred_at`),
     KEY `idx_cpr_demo_status` (`demographic_no`, `status`),
     KEY `idx_cpr_assigned` (`assigned_provider_no`, `status`),
     CONSTRAINT `fk_cpr_program` FOREIGN KEY (`program_id`) REFERENCES `clinical_program` (`id`)

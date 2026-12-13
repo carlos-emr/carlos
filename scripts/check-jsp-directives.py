@@ -39,21 +39,7 @@ DYNAMIC_DISPATCH = re.compile(r'''<jsp:(?:include|forward)\b((?:[^>"']|"[^"]*"|'
 
 # Existing Struts 1 markup tracked by #6050. Limit exemptions by file and tag
 # name and count closing tags as well. The gate accepts fewer occurrences.
-LEGACY_HTML_TAGS = {
-    'WEB-INF/jsp/PMmodule/Admin/ProgramEdit/access.jsp': (
-        'select', 'options', 'select', 'hidden', 'hidden', 'checkbox', 'cancel',
-    ),
-    'WEB-INF/jsp/PMmodule/Admin/ProgramEdit/client_status.jsp': ('hidden', 'text', 'cancel'),
-    'WEB-INF/jsp/PMmodule/Admin/ProgramEdit/queue.jsp': ('hidden',),
-    'WEB-INF/jsp/PMmodule/Admin/ProgramEdit/service_restrictions.jsp': ('text', 'text', 'hidden'),
-    'WEB-INF/jsp/PMmodule/Admin/ProgramEdit/staff.jsp': (
-        'rewrite', 'hidden', 'hidden', 'select', 'options', 'select', 'cancel',
-    ),
-    'WEB-INF/jsp/PMmodule/Admin/ProgramEdit/teams.jsp': ('hidden', 'text', 'cancel'),
-    'WEB-INF/jsp/PMmodule/Admin/ProgramView/queue.jsp': (
-        'hidden', 'hidden', 'radio', 'radio', 'radio', 'radio', 'radio',
-    ),
-}
+LEGACY_HTML_TAGS = {}
 
 
 def attributes(text):

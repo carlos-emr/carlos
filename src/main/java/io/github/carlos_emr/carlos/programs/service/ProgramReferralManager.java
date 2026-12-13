@@ -43,6 +43,8 @@ public interface ProgramReferralManager {
     String CONFIDENTIAL_MASKED_LABEL = "Confidential Program (Restricted)";
     int SMALL_CELL_THRESHOLD = 5;
 
+    void requireProgramPrivilege(LoggedInInfo loggedInInfo, String right);
+
     List<ClinicalProgram> getAvailableProgramsForReferral(LoggedInInfo loggedInInfo);
 
     List<ClinicalProgram> getAccessibleProgramsForClinicalView(LoggedInInfo loggedInInfo);

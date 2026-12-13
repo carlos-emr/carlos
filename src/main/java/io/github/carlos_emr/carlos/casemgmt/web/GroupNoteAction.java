@@ -32,7 +32,9 @@ import java.util.List;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -44,6 +46,7 @@ public class GroupNoteAction {
     private static Logger logger = MiscUtils.getLogger();
 
     private static GroupNoteDao groupNoteDao = (GroupNoteDao) SpringUtils.getBean(GroupNoteDao.class);
+    private static DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
 
     public static int saveGroupNote(LoggedInInfo loggedInInfo, CaseManagementEntryFormBean cform, String programId) {
         return saveGroupNote(loggedInInfo, cform, programId, membersForSave(cform.getNoteId()));
@@ -70,6 +73,12 @@ public class GroupNoteAction {
         if (!currentMembers.isEmpty()) {
             for (ExistingMember member : currentMembers) {
                 GroupNoteLink link = member.link();
+                if (link.isAnonymous()) {
+                    Demographic d = demographicDao.getDemographic(String.valueOf(link.getDemographicNo()));
+                    if (d != null) {
+                        d.setPatientStatus("DL");
+                    }
+                }
                 link.setActive(false);
                 groupNoteDao.merge(link);
             }

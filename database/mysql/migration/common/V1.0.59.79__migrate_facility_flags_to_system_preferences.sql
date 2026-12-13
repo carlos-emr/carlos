@@ -16,7 +16,7 @@ INSERT INTO `Facility` (
 )
 SELECT
     'Default Clinic', 'Default Clinic Facility', 0, 0, 0, 0,
-    0, 0, 0,
+    0, 1, 0,
     0, 0, 0, 0,
     0, NOW(), 0,
     0, 0, 0
@@ -26,59 +26,43 @@ WHERE NOT EXISTS (SELECT 1 FROM `Facility`);
 INSERT INTO `SystemPreferences` (`name`, `value`, `updateDate`)
 SELECT
     'enable_digital_signatures',
-    CASE WHEN COALESCE(f.`enableDigitalSignatures`, 0) <> 0 THEN 'true' ELSE 'false' END,
+    CASE WHEN COALESCE(MAX(COALESCE(f.`enableDigitalSignatures`, 0)), 1) <> 0 THEN 'true' ELSE 'false' END,
     NOW()
-FROM (
-    SELECT `enableDigitalSignatures`
-    FROM `Facility`
-    ORDER BY `disabled` ASC, `id` ASC
-    LIMIT 1
-) f
-WHERE NOT EXISTS (
-    SELECT 1 FROM `SystemPreferences` WHERE `name` = 'enable_digital_signatures'
-);
+FROM `Facility` f
+WHERE (f.`disabled` = 0 OR NOT EXISTS (SELECT 1 FROM `Facility` active_f WHERE active_f.`disabled` = 0))
+  AND NOT EXISTS (
+      SELECT 1 FROM `SystemPreferences` WHERE `name` = 'enable_digital_signatures'
+  );
 
 INSERT INTO `SystemPreferences` (`name`, `value`, `updateDate`)
 SELECT
     'rx_interaction_warning_level',
-    CAST(COALESCE(f.`rxInteractionWarningLevel`, 0) AS CHAR),
+    CAST(COALESCE(MIN(CASE WHEN f.`rxInteractionWarningLevel` BETWEEN 0 AND 4 THEN f.`rxInteractionWarningLevel` ELSE 0 END), 0) AS CHAR),
     NOW()
-FROM (
-    SELECT `rxInteractionWarningLevel`
-    FROM `Facility`
-    ORDER BY `disabled` ASC, `id` ASC
-    LIMIT 1
-) f
-WHERE NOT EXISTS (
-    SELECT 1 FROM `SystemPreferences` WHERE `name` = 'rx_interaction_warning_level'
-);
+FROM `Facility` f
+WHERE (f.`disabled` = 0 OR NOT EXISTS (SELECT 1 FROM `Facility` active_f WHERE active_f.`disabled` = 0))
+  AND NOT EXISTS (
+      SELECT 1 FROM `SystemPreferences` WHERE `name` = 'rx_interaction_warning_level'
+  );
 
 INSERT INTO `SystemPreferences` (`name`, `value`, `updateDate`)
 SELECT
     'enable_group_notes',
-    CASE WHEN COALESCE(f.`enableGroupNotes`, 0) <> 0 THEN 'true' ELSE 'false' END,
+    CASE WHEN COALESCE(MAX(COALESCE(f.`enableGroupNotes`, 0)), 0) <> 0 THEN 'true' ELSE 'false' END,
     NOW()
-FROM (
-    SELECT `enableGroupNotes`
-    FROM `Facility`
-    ORDER BY `disabled` ASC, `id` ASC
-    LIMIT 1
-) f
-WHERE NOT EXISTS (
-    SELECT 1 FROM `SystemPreferences` WHERE `name` = 'enable_group_notes'
-);
+FROM `Facility` f
+WHERE (f.`disabled` = 0 OR NOT EXISTS (SELECT 1 FROM `Facility` active_f WHERE active_f.`disabled` = 0))
+  AND NOT EXISTS (
+      SELECT 1 FROM `SystemPreferences` WHERE `name` = 'enable_group_notes'
+  );
 
 INSERT INTO `SystemPreferences` (`name`, `value`, `updateDate`)
 SELECT
     'enable_encounter_time',
-    CASE WHEN COALESCE(f.`enableEncounterTime`, 0) <> 0 THEN 'true' ELSE 'false' END,
+    CASE WHEN COALESCE(MAX(COALESCE(f.`enableEncounterTime`, 0)), 0) <> 0 THEN 'true' ELSE 'false' END,
     NOW()
-FROM (
-    SELECT `enableEncounterTime`
-    FROM `Facility`
-    ORDER BY `disabled` ASC, `id` ASC
-    LIMIT 1
-) f
-WHERE NOT EXISTS (
-    SELECT 1 FROM `SystemPreferences` WHERE `name` = 'enable_encounter_time'
-);
+FROM `Facility` f
+WHERE (f.`disabled` = 0 OR NOT EXISTS (SELECT 1 FROM `Facility` active_f WHERE active_f.`disabled` = 0))
+  AND NOT EXISTS (
+      SELECT 1 FROM `SystemPreferences` WHERE `name` = 'enable_encounter_time'
+  );

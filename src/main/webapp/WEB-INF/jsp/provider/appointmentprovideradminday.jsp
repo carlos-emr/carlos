@@ -32,12 +32,10 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao" %>
 <%@ page import="io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoader" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
 <%@page import="io.github.carlos_emr.carlos.util.*" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.SiteDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Site" %>
@@ -58,7 +56,6 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.NavPath" %>
 
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
@@ -314,9 +311,6 @@
     boolean isWeekView = "true".equals(request.getParameter("weekView"));
     String provNum = request.getParameter("provider_no");
     if (provNum == null || provNum.isBlank()) {
-        isWeekView = false;
-    }
-    if (caisiView != null && "true".equals(caisiView)) {
         isWeekView = false;
     }
     int nProvider;
@@ -1502,7 +1496,10 @@
             for (io.github.carlos_emr.carlos.commn.model.SystemMessage clinicMsg : activeClinicMessages) {
                 long expiryEpoch = clinicMsg.getExpiryDate() != null ? clinicMsg.getExpiryDate().getTime() : 0L;
                 int msgHash = clinicMsg.getMessage() != null ? clinicMsg.getMessage().hashCode() : 0;
-                String dismissKey = "clinicMsgDismissed:" + clinicMsg.getId() + ":" + expiryEpoch + ":" + msgHash;
+                String dismissProvider = (loggedInInfo1 != null && loggedInInfo1.getLoggedInProviderNo() != null)
+                        ? loggedInInfo1.getLoggedInProviderNo() : "";
+                long loginEpoch = session != null ? session.getCreationTime() : 0L;
+                String dismissKey = "clinicMsgDismissed:" + dismissProvider + ":" + loginEpoch + ":" + clinicMsg.getId() + ":" + expiryEpoch + ":" + msgHash;
         %>
         <div class="clinic-message-item" data-dismiss-key="<%= SafeEncode.forHtmlAttribute(dismissKey) %>"
              style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 12px;margin-bottom:4px;background:#fff3cd;border:1px solid #ffecb5;border-radius:4px;color:#664d03;font-size:13px;">

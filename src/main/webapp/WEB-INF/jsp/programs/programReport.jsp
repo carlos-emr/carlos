@@ -33,16 +33,14 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
+<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
 <c:set var="canViewProgramReport" value="${false}"/>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_program" rights="r"><c:set var="canViewProgramReport" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r"><c:set var="canViewProgramReport" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.programs" rights="r"><c:set var="canViewProgramReport" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.reporting" rights="r"><c:set var="canViewProgramReport" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_program" rights="r"><c:set var="canViewProgramReport" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="r"><c:set var="canViewProgramReport" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin.programs" rights="r"><c:set var="canViewProgramReport" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin.reporting" rights="r"><c:set var="canViewProgramReport" value="${true}"/></security:oscarSec>
 <c:if test="${not canViewProgramReport}">
-    <% response.sendRedirect(request.getContextPath() + "/securityError?type=_program"); return; %>
+    <c:redirect url="/securityError?type=_program"/>
 </c:if>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">

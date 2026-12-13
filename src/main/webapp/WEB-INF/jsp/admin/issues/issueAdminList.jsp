@@ -38,18 +38,16 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
+<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
 <c:set var="canReadIssueEditor" value="${false}"/>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r"><c:set var="canReadIssueEditor" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.issueEditor" rights="r"><c:set var="canReadIssueEditor" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="r"><c:set var="canReadIssueEditor" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin.issueEditor" rights="r"><c:set var="canReadIssueEditor" value="${true}"/></security:oscarSec>
 <c:if test="${not canReadIssueEditor}">
-    <% response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.issueEditor"); return; %>
+    <c:redirect url="/securityError?type=_admin.issueEditor"/>
 </c:if>
 <c:set var="canWriteIssueEditor" value="${false}"/>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w"><c:set var="canWriteIssueEditor" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.issueEditor" rights="w"><c:set var="canWriteIssueEditor" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="w"><c:set var="canWriteIssueEditor" value="${true}"/></security:oscarSec>
+<security:oscarSec roleName="${roleName$}" objectName="_admin.issueEditor" rights="w"><c:set var="canWriteIssueEditor" value="${true}"/></security:oscarSec>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
@@ -110,7 +108,7 @@
                         <td>${carlos:forHtml(issueAdmin.role)}</td>
                         <td>
                             <c:choose>
-                                <c:when test="${issueAdmin.type == 'userDefined'}">
+                                <c:when test="${issueAdmin.type == 'userDefined' or empty issueAdmin.type}">
                                     <span class="badge text-bg-primary">Custom</span>
                                 </c:when>
                                 <c:otherwise>
@@ -120,7 +118,7 @@
                         </td>
                         <c:if test="${canWriteIssueEditor}">
                             <td class="text-end">
-                                <c:if test="${issueAdmin.type == 'userDefined'}">
+                                <c:if test="${issueAdmin.type == 'userDefined' or empty issueAdmin.type}">
                                     <a class="btn btn-outline-primary btn-sm"
                                        href="${pageContext.request.contextPath}/issueAdmin?method=edit&amp;id=${carlos:forHtmlAttribute(issueAdmin.id)}">
                                         Edit
