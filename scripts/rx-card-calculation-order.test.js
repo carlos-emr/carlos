@@ -700,3 +700,30 @@ test('an ambiguous eye instruction clears only the unchanged suggestion and bloc
     assert.equal(quantity.value, newerQuantity || '28');
   }
 });
+
+test('a written count conflict keeps the typed quantity visible and blocks saving until corrected', () => {
+  const f = fixture();
+  const card = f.field('set');
+  const quantity = f.field('quantity');
+  const directions = f.field('instructions');
+  const status = f.elements.get('rxCalculationStatus_11');
+  const warning = 'Check the written dispensing quantity against the dose and course duration.';
+  card.querySelector = () => quantity;
+  quantity.value = f.field('quantityStr').textContent = '21';
+  directions.value = 'Take 1 tablet BID (dispense 7 tablets for 7 days)';
+  f.context.parseIntr(directions);
+  f.reply(f.requests[0], {duration: '7', calQuantity: '0', priceQuantity: '21', policyViolations: [warning]});
+  assert.equal(quantity.value, '21');
+  assert.equal(f.field('quantityStr').textContent, '21');
+  assert.equal(card.attributes.get('data-calculation-blocked'), 'true');
+  assert.equal(status.textContent, warning);
+  assert.equal(f.field('set', '22').attributes.has('data-calculation-blocked'), false);
+
+  directions.value = 'Take 1 tablet BID (dispense 14 tablets for 7 days)';
+  f.context.parseIntr(directions);
+  f.reply(f.requests[1], {duration: '7', calQuantity: '14', priceQuantity: '14'});
+  assert.equal(quantity.value, '14');
+  assert.equal(f.field('quantityStr').textContent, '14');
+  assert.equal(status.textContent, '');
+  assert.equal(card.attributes.has('data-calculation-blocked'), false);
+});

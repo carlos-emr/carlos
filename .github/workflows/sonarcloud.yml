@@ -51,6 +51,9 @@ permissions:
   pull-requests: write
   packages: read
 
+env:
+  SONAR_SCANNER_VERSION: '5.7.0.6970'
+
 jobs:
   build:
     name: Build and analyze
@@ -105,14 +108,23 @@ jobs:
           SONAR_REPORT_PATH: ${{ runner.temp }}/sonar-quality-latest.json
         run: python3 scripts/sonar_reliability_report.py
 
-      - name: Cache SonarCloud packages
-        # Keyed on the files that pin the scanner/plugin versions so the entry is
-        # refreshed when they change; the previous constant key could never be
-        # updated once saved.
+      - name: Cache SonarCloud packages (push)
+        # Keyed only on the scanner version (not pom.xml) and saved only on branch
+        # pushes so PRs do not write 600+ MB per-branch caches that evict Linux-maven-*.
+        if: github.event_name == 'push'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .sonar-cache
-          key: ${{ runner.os }}-sonar-${{ hashFiles('.github/workflows/sonarcloud.yml', 'pom.xml') }}
+          key: ${{ runner.os }}-sonar-${{ env.SONAR_SCANNER_VERSION }}
+          restore-keys: |
+            ${{ runner.os }}-sonar-
+
+      - name: Restore SonarCloud packages (pull request)
+        if: github.event_name != 'push'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .sonar-cache
+          key: ${{ runner.os }}-sonar-${{ env.SONAR_SCANNER_VERSION }}
           restore-keys: |
             ${{ runner.os }}-sonar-
 
@@ -166,7 +178,7 @@ jobs:
           # GNU tee -p continues writing to the log if that optional reader exits early.
           set +e
           docker exec -e GITHUB_TOKEN -e SONAR_TOKEN -e MAVEN_OPTS=-Xmx2g \
-            carlos-tomcat-dev mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.7.0.6970:sonar \
+            carlos-tomcat-dev mvn -B "org.sonarsource.scanner.maven:sonar-maven-plugin:${SONAR_SCANNER_VERSION}:sonar" \
             -Pskip-dependency-lock \
             -Dsonar.host.url=https://sonarcloud.io \
             -Dsonar.projectKey=carlos-emr_carlos \

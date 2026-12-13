@@ -1774,7 +1774,7 @@
         "TimelineNoteDaoIntegrationTest": 8,
         "DefaultNoteServiceTimelineUnitTest": 14,
         "ScheduleTemplateLoaderIntegrationTest": 1,
-        "StoredLabUploadIntegrationTest": 1,
+        "StoredLabUploadIntegrationTest": 2,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5
       },
       "requireCoverage": true,
@@ -2046,6 +2046,10 @@
             },
             {
               "name": "shouldReadOnlyReportPhoneFields_forSelectedPatients",
+              "container": ""
+            },
+            {
+              "name": "shouldFailWithoutRecordingPayment_whenValidatedLineIsRemoved",
               "container": ""
             },
             {
@@ -5962,7 +5966,7 @@
         "RptFormQueryIntegrationTest": 2,
         "TimelineNoteDaoIntegrationTest": 8,
         "ScheduleTemplateLoaderIntegrationTest": 1,
-        "StoredLabUploadIntegrationTest": 1,
+        "StoredLabUploadIntegrationTest": 2,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
         "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
         "PhoneSchemaMariaDbIntegrationTest": 9,
@@ -6014,7 +6018,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 49,
+        "BcBillingNativeMariaDbIntegrationTest": 50,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
@@ -6054,7 +6058,7 @@
         "RptFormQueryIntegrationTest": 2,
         "TimelineNoteDaoIntegrationTest": 8,
         "ScheduleTemplateLoaderIntegrationTest": 1,
-        "StoredLabUploadIntegrationTest": 1,
+        "StoredLabUploadIntegrationTest": 2,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
         "PhoneSchemaMariaDbIntegrationTest": 9,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
@@ -10446,7 +10450,8 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilQuantityTextUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilInstrucParserUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -10482,6 +10487,20 @@
       "workstreams": [
         "T05",
         "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxLookupService.java": {
+      "reason": "Check that instruction parsing preserves fractional courses in JSON and XML and returns whole courses as integers.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxLookupServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxLookupServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
@@ -10553,7 +10572,8 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxLookupServiceEndpointTest.java"
       ],
       "checks": [
         "java-all",
@@ -20859,7 +20879,8 @@
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxSendOutcomeIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -21011,7 +21032,8 @@
       "reason": "Verify form escaping, backup decoding and constant-memory uploads after removing the XML request format.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDocumentStreamingUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxStreamingMemoryIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxStreamingMemoryIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxSendOutcomeIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -21107,14 +21129,29 @@
         "T15"
       ]
     },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderException.java": {
+      "reason": "Separate retryable connection failures from unconfirmed uploads that require verification before resend.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/SRFaxProviderClientHttpTransportUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxSendOutcomeIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/fax/provider/SRFaxProviderClient.java": {
-      "reason": "Check fax routing and sender selection, including provider conversion of a destination before enqueue or dispatch.",
+      "reason": "Check SRFax routing and verify that a lost response after upload leaves the job unconfirmed across two polls.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/SRFaxProviderClientHttpTransportUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxSendOutcomeIntegrationTest.java"
       ],
       "checks": [
         "java-all"

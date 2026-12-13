@@ -389,6 +389,22 @@ class CdsClinicalNormalizationServiceUnitTest {
                 .isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"25 mcg per hour patch", "25 mcg per mL", "25 mcg PER 2 tablets", "25 mcg per 5 mL"})
+    void shouldRequireReconciliation_whenBareStrengthWouldLoseWrittenDenominator(String description)
+            throws Exception {
+        var values = new LinkedHashMap<>(Map.of(
+                "Strength/Amount", "25", "Strength/UnitOfMeasure", "mcg",
+                "Dosage", "1", "DosageUnitOfMeasure", "tablet", "Route", "PO",
+                "Frequency", "OD", "Quantity", "10", "NumberOfRefills", "0"));
+        assertThat(service.medication(medication(values)).sourceRequiresReconciliation()).isFalse();
+        values.put("DrugDescription", description);
+        var value = service.medication(medication(values));
+        assertThat(value.sourceRequiresReconciliation()).isTrue();
+        assertThat(value.diagnostics()).extracting(diagnostic -> diagnostic.code())
+                .contains("CDS_RX_DESCRIPTION_NAMES_OTHER_STRENGTHS");
+    }
+
     @Test
     void shouldStillNameOtherStrengths_forCombinationsConcentrationsAndMultiUnitStrengths() {
         // #6197 decision: only the same amount and unit per ONE dosage unit is the same strength.
@@ -427,6 +443,12 @@ class CdsClinicalNormalizationServiceUnitTest {
                         CdsClinicalNormalizationService.describesOtherStrengths(
                                 "250 mg/5 mL", "250", "mg/5mL"))
                 .isFalse();
+        assertThat(CdsClinicalNormalizationService.describesOtherStrengths(
+                "250 mg per 5 mL", "250", "mg/5mL")).isFalse();
+        assertThat(CdsClinicalNormalizationService.describesOtherStrengths(
+                "25 mcg/mL", "25", "mcg per mL")).isFalse();
+        assertThat(CdsClinicalNormalizationService.describesOtherStrengths(
+                "500 mg peritoneal solution", "500", "mg")).isFalse();
         assertThat(
                         CdsClinicalNormalizationService.describesOtherStrengths(
                                 "500 mg/capsule", "500", "mg"))

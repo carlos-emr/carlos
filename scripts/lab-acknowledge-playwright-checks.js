@@ -66,10 +66,11 @@
  *   asserts each names the rendered segment.
  *
  * FIXTURE AND CLEANUP. The demo dataset routes every lab to provider 0, so no
- * provider has a reviewable inbox item. This check copies a demo lab into THREE owned
+ * provider has a reviewable inbox item. This check copies a demo lab into four owned
  * versions sharing a new accession (the messages, info rows, patient links and
  * provider-0 routing rows), routes the chain to the test provider, and acknowledges
- * the latest version. An older acknowledgement must keep its status, comment and timestamp;
+ * the third delivery, which has the most final results. A later correction with
+ * fewer final results must remain NEW. An older acknowledgement must keep its status, comment and timestamp;
  * the intervening NEW version must still be filed (#3879). Finally it removes the copies and every row
  * the review wrote for it (routing, the routing lock, the table_modification row the
  * application files when it deletes the provider-0 routing row), asserted by key.
@@ -246,38 +247,45 @@ function resolveSegment() {
     const rendered = renderedSegmentFor(requested);
     assert(rendered === requested,
       `LAB_SEGMENT_ID=${requested} is not the latest version (${rendered});`
-      + ' this acknowledgement fixture deliberately reviews the latest report');
+      + ' this fixture requires a template that renders as itself');
     return { segmentId: requested, demographicNo: linked };
   }
-  // Acknowledge the latest version; historical row identity is covered separately.
+  // Identical copies are separate deliveries on generic feeds. CML requires revision
+  // evidence and ExcellerisON treats identical copies as retransmissions.
   const candidates = sqlRows(
     'SELECT h.lab_no, pl.demographic_no FROM hl7TextInfo h'
     + " JOIN patientLabRouting pl ON pl.lab_no=h.lab_no AND pl.lab_type='HL7'"
-    + " JOIN hl7TextMessage m ON m.lab_id=h.lab_no AND IFNULL(m.type,'') <> 'CLS'"
+    + " JOIN hl7TextMessage m ON m.lab_id=h.lab_no AND m.type NOT IN ('','CLS','CML','ExcellerisON')"
     + ' ORDER BY h.lab_no'
   );
   const row = candidates.find(([labNo]) => renderedSegmentFor(labNo) === labNo);
-  assert(row, 'the deployment has no non-CLS HL7 lab linked to a patient that is its own rendered segment; set LAB_SEGMENT_ID');
+  assert(row, 'the deployment has no generic delivery-ordered HL7 lab linked to a patient that is its own rendered segment; set LAB_SEGMENT_ID');
   return { segmentId: row[0], demographicNo: row[1] };
 }
 
 // The owned copy of a demo lab (lib/owned-lab.js): cloneLab() makes it and returns its number, removeOwnedLab() removes it and
 // every row the review wrote for it, by its own keys, and asserts it gone.
 const { cloneLab, removeOwnedLab } = createOwnedLab({ sql, sqlRows, lockNotShared: LOCK_NOT_SHARED });
-const olderOwnedLabs = [];
+const otherOwnedLabs = [];
+let laterCorrection;
 let olderVersions = [];
 let olderAcknowledgement = null;
 
 /** Own every version so the regression never changes a demo report's review history. */
-function seedOlderVersions(template) {
-  for (let index = 0; index < 2; index++) {
+function seedReviewVersions(template) {
+  function otherDelivery() {
     const owned = createOwnedLab({ sql, sqlRows, lockNotShared: LOCK_NOT_SHARED });
-    olderOwnedLabs.push(owned);
-    olderVersions.push(owned.cloneLab(template));
+    otherOwnedLabs.push(owned);
+    return owned.cloneLab(template);
   }
+  // Generic sources use delivery order for review. Display order still uses final counts.
+  olderVersions = [otherDelivery(), otherDelivery()];
+  segmentId = cloneLab(template);
+  laterCorrection = otherDelivery();
   const accession = sql(`SELECT accessionNum FROM hl7TextInfo WHERE lab_no=${Number(segmentId)}`);
-  [...olderVersions, segmentId].forEach((id, index) => {
-    sql(`UPDATE hl7TextInfo SET accessionNum='${escapeSql(accession)}', final_result_count=${index}
+  [...olderVersions, segmentId, laterCorrection].forEach((id, index) => {
+    const count = id === laterCorrection ? 1 : index;
+    sql(`UPDATE hl7TextInfo SET accessionNum='${escapeSql(accession)}', final_result_count=${count}
       WHERE lab_no=${Number(id)}`);
   });
 }
@@ -307,10 +315,12 @@ function routingRow() {
 
 /** Routes the chosen lab to the test provider as unreviewed, remembering what was there. */
 function seedRouting() {
-  assert(sql(`SELECT type FROM hl7TextMessage WHERE lab_id=${Number(segmentId)}`) !== 'CLS',
-    'the acknowledgement fixture requires a non-CLS source chain');
+  const source = sql(`SELECT type FROM hl7TextMessage WHERE lab_id=${Number(segmentId)}`);
+  assert(source && !['CLS', 'CML', 'ExcellerisON'].includes(source),
+    'the acknowledgement fixture requires a generic delivery-ordered source');
   const chain = matchingSegmentsFor(segmentId);
-  assert(chain.at(-1) === String(segmentId), 'the selected lab is no longer the latest version');
+  assert(chain.length === 4 && chain.at(-1) === String(segmentId),
+    'the four owned versions must display the reviewed lab last');
   routingFixture = createLabRoutingFixture(sql, sqlRows, providerNo, chain);
   routingFixture.prepare();
 }
@@ -405,7 +415,7 @@ function seedShowLatestRouting(probe) {
 function cleanupFixture() {
   const failures = [];
   for (const cleanup of [() => showLatestRoutingFixture?.cleanup(), cleanupQueueLink,
-    () => routingFixture?.cleanup(), removeOwnedLab, ...olderOwnedLabs.map(owned => () => owned.removeOwnedLab())]) {
+    () => routingFixture?.cleanup(), removeOwnedLab, ...otherOwnedLabs.map(owned => () => owned.removeOwnedLab())]) {
     try { cleanup(); } catch (error) { failures.push(error); }
   }
   if (failures.length) throw new AggregateError(failures, 'Lab acknowledgement fixture cleanup failed');
@@ -612,8 +622,7 @@ require('./lib/legacy-check').runLegacyCheck('lab-acknowledge',async({cancellati
     const resolved = resolveSegment();
     demographicNo = resolved.demographicNo;
     // Only owned copies are routed and reviewed; the demonstration report remains a template.
-    segmentId = cloneLab(resolved.segmentId);
-    seedOlderVersions(resolved.segmentId);
+    seedReviewVersions(resolved.segmentId);
     seedRouting();
     seedEarlierAcknowledgement();
     seedQueueLink();
@@ -654,7 +663,10 @@ require('./lib/legacy-check').runLegacyCheck('lab-acknowledge',async({cancellati
     assert(sql(`SELECT status FROM providerLabRouting WHERE provider_no='${escapeSql(providerNo)}'
       AND lab_type='HL7' AND lab_no=${Number(olderVersions[1])}`) === 'F',
     'the unreviewed version after the older acknowledgement was not filed');
-    pass('the older acknowledgement audit is unchanged and the following unreviewed version is filed');
+    assert(sql(`SELECT status FROM providerLabRouting WHERE provider_no='${escapeSql(providerNo)}'
+      AND lab_type='HL7' AND lab_no=${Number(laterCorrection)}`) === 'N',
+    'reviewing the preceding report filed a later correction with fewer final results');
+    pass('the older acknowledgement is unchanged, the intervening report is filed and the later correction remains new');
 
     const unreviewed = sql(
       `SELECT COUNT(*) FROM providerLabRouting WHERE provider_no='${escapeSql(providerNo)}'`

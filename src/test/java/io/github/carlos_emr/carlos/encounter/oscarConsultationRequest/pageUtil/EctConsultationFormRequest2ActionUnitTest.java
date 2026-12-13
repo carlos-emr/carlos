@@ -250,19 +250,23 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).contains("\"errorMessage\":null");
         assertThat(response.getContentAsString()).contains("\"warningMessage\":null");
         assertThat(response.getContentAsString()).contains("\"signatureImg\":\"77\"");
-        verify(consultationSignatureService).saveManualSignatureForPreview(
+        var order = org.mockito.Mockito.inOrder(demographicDao, consultationRequestDao, consultationSignatureService);
+        order.verify(demographicDao).findForUpdate(1);
+        order.verify(consultationRequestDao).lockForEdit(9);
+        order.verify(consultationSignatureService).saveManualSignatureForPreview(
                 loggedInInfo, 9, 1, "9999981000", "9999981000", "999998");
         verify(documentAttachmentManager).renderConsultationFormWithAttachments(request, response);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"missing", "stale", "duplicate"})
+    @ValueSource(strings = {"missing", "stale", "duplicate", "missing-patient"})
     void unverifiedPrintPreviewCannotReplaceTheCurrentConsultationSignature(String version) throws Exception {
         var current = consultationRequest(1);
         openEditForm(current);
         if ("missing".equals(version)) request.removeParameter(ConsultationEditVersion.PARAMETER);
         if ("duplicate".equals(version)) request.addParameter(ConsultationEditVersion.PARAMETER, "second");
         if ("stale".equals(version)) current.setSignatureImg("newer-signature");
+        if ("missing-patient".equals(version)) when(demographicDao.findForUpdate(1)).thenReturn(null);
         request.setParameter("newSignature", "true");
         action.execute();
         assertThat(response.getStatus()).isEqualTo(409);
@@ -686,10 +690,11 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         order.verify(transactions).commit(any());
     }
 
-    @Test
-    void shouldRollBackBeforeParentOrLinks_whenConsultationPatientDisappears() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"Submit", "Update"})
+    void shouldRollBackBeforeParentOrLinks_whenConsultationPatientDisappears(String submission) throws Exception {
         when(demographicDao.findForUpdate(1)).thenReturn(null);
-        action.setSubmission("Update");
+        action.setSubmission(submission);
         action.setService("1");
         action.setSpecialist("7");
         when(consultationSignatureService.saveConsultationStamp(loggedInInfo, "999998", 1))
@@ -698,6 +703,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         action.execute();
 
         assertThat(response.getStatus()).isEqualTo(400);
+        verify(consultationRequestDao, never()).persist(any());
         verify(consultationRequestDao, never()).lockForEdit(any());
         verify(consultationManager, never()).archiveConsultationRequest(anyInt());
         verify(consultationRequestDao, never()).merge(any());

@@ -342,6 +342,321 @@ document.addEventListener("formdata", function (event) {
  * AJAX post of that form to addEForm needs.
  */
 // <eform-data-uri-carrier>
+// <eform-field-carrier>
+/** 128 random bits as 32 lower-case hex digits: carrier nonce shape. */
+function newEFormCarrierNonce() {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join("");
+}
+
+// A preflight FormData must expose the original values to validation, before either carrier rewrites them.
+const eformPreflights = new WeakSet();
+
+function appendEFormSelectEntries(entries, control) {
+    const options = control.selectedOptions || control.options || [];
+    for (const opt of options) {
+        if (opt.selected && !opt.matches(":disabled")) {
+            entries.push([control.name, opt.value]);
+        }
+    }
+}
+
+function appendEFormInputEntry(entries, control, submitter) {
+    const type = String(control.type || "text").toLowerCase();
+    if (type === "checkbox" || type === "radio") {
+        if (control.checked) {
+            entries.push([control.name, control.value]);
+        }
+        return;
+    }
+    if (type === "submit") {
+        if (control === submitter) {
+            entries.push([control.name, control.value]);
+        }
+        return;
+    }
+    if (!/^(?:button|file|image|reset)$/.test(type)) {
+        entries.push([control.name, control.value]);
+    }
+}
+
+/** Appends all successful [name, value] entries contributed by one enabled form control. */
+function appendEFormControlEntries(entries, control, submitter) {
+    const tag = control.tagName;
+    if (tag === "TEXTAREA") {
+        entries.push([control.name, control.value]);
+    } else if (tag === "SELECT") {
+        appendEFormSelectEntries(entries, control);
+    } else if (tag === "BUTTON") {
+        if (control === submitter) {
+            entries.push([control.name, control.value]);
+        }
+    } else if (tag === "INPUT") {
+        appendEFormInputEntry(entries, control, submitter);
+    }
+}
+
+/** Collects all successful [name, value] entries that an eForm submission will post. */
+function collectEFormSubmittableEntries(form, submitter) {
+    const entries = [];
+    for (const control of form.elements || []) {
+        if (control.name && !(typeof control.matches === "function" && control.matches(":disabled"))) {
+            appendEFormControlEntries(entries, control, submitter);
+        }
+    }
+    return entries;
+}
+
+/** Collects enabled text/non-button controls and their [name, value] pairs from an eForm. */
+function collectEFormCarrierControls(form) {
+    const controls = Array.prototype.filter.call(form.elements || [], function (control) {
+        const tag = control.tagName;
+        return control.name && !control.matches(":disabled")
+            && (tag === "TEXTAREA" || (tag === "INPUT"
+                && !/^(?:button|checkbox|file|image|radio|reset|submit)$/i.test(control.type)));
+    });
+    return {
+        controls: controls,
+        entries: controls.map(function (control) { return [control.name, control.value]; }),
+    };
+}
+
+/**
+ * Builds a client-side eForm field carrier that moves selected values into a fixed WAF-scoped
+ * parameter before POSTing to /eform/addEForm and leaves "<referencePrefix><nonce>:<n>" in place.
+ */
+function createEFormFieldCarrier(options) {
+    const PARAMETER = options.parameter;
+    const NONCE_PARAMETER = options.nonceParameter;
+    const REFERENCE_PREFIX = options.referencePrefix;
+    const MAX_VALUES = options.maxValues;
+    const shouldCarry = options.shouldCarry;
+    const findLimitViolation = options.findLimitViolation;
+    const onLimitViolation = options.onLimitViolation;
+
+    /**
+     * True when this submission is a same-origin POST to the eForm save route. A submit button's
+     * formaction/formmethod override the form's own, so a button that posts elsewhere (or by GET)
+     * is never rewritten for a destination that could not restore it. Read through the attributes:
+     * a template field named "action" or "method" replaces form.action/form.method.
+     */
+    function postsToEFormSave(form, submitter) {
+        if (!(form instanceof HTMLFormElement)) {
+            return false;
+        }
+        const overrides = function (name) {
+            return typeof submitter?.hasAttribute === "function" && submitter.hasAttribute(name);
+        };
+        const method = overrides("formmethod") ? submitter.getAttribute("formmethod") : form.getAttribute("method");
+        if (String(method || "").toLowerCase() !== "post") {
+            return false;
+        }
+        let action;
+        try {
+            action = new URL((overrides("formaction") ? submitter.getAttribute("formaction")
+                : form.getAttribute("action")) || "", document.baseURI);
+        } catch (e) {
+            return false;
+        }
+        return action.origin === window.location.origin && /\/eform\/addEForm(?:;[^/]*)?$/.test(action.pathname);
+    }
+
+    // The submitter of the submission in progress, per form. A native submission fires submit, then
+    // (in the same task, if not cancelled) builds its request; form.submit() fires no submit event
+    // and has no submitter. Forgotten on the next task, so a cancelled click never applies to a later
+    // form.submit().
+    const submitters = new WeakMap();
+    function rememberSubmitter(form, submitter) {
+        if (!(form instanceof HTMLFormElement)) return;
+        submitters.set(form, submitter || null);
+        setTimeout(function () {
+            if (submitters.get(form) === (submitter || null)) submitters.delete(form);
+        }, 0);
+    }
+
+    function checkEntriesLimit(entries) {
+        if (typeof findLimitViolation !== "function") return null;
+        const violation = findLimitViolation(entries);
+        if (violation && typeof onLimitViolation === "function") {
+            onLimitViolation(violation);
+        }
+        return violation;
+    }
+
+    function checkFormLimits(form, submitter) {
+        if (typeof findLimitViolation !== "function") return null;
+        return checkEntriesLimit(collectEFormSubmittableEntries(form, submitter));
+    }
+
+    // Let the browser apply textarea hard wrapping and template formdata listeners while
+    // cancellation is still possible. Older FormData constructors ignore a second argument,
+    // so include the active button separately.
+    function checkSubmissionLimits(form, submitter) {
+        if (typeof findLimitViolation !== "function") return null;
+        if (typeof FormData !== "function") return checkFormLimits(form, submitter);
+        eformPreflights.add(form);
+        try {
+            const entries = Array.from(new FormData(form).entries());
+            if (submitter && submitter.form === form && submitter.name && !submitter.matches(":disabled")) {
+                appendEFormControlEntries(entries, submitter, submitter);
+            }
+            return checkEntriesLimit(entries);
+        } finally {
+            eformPreflights.delete(form);
+        }
+    }
+
+    /**
+     * Plans one submission: for [name, value] entries in posting order, returns the replacement value
+     * for each carried entry (by entry index), the carried values (an identical value carried once)
+     * and the nonce the references bear.
+     */
+    function plan(entries, nonce) {
+        const replacements = new Map();
+        const carried = [];
+        const positions = new Map();
+        entries.forEach(function (entry, i) {
+            const name = entry[0];
+            const value = entry[1];
+            if (!shouldCarry(name, value)) return;
+            let position = positions.get(value);
+            if (position === undefined) {
+                if (carried.length >= MAX_VALUES) return;
+                position = carried.length;
+                positions.set(value, position);
+                carried.push(value);
+            }
+            replacements.set(i, REFERENCE_PREFIX + nonce + ":" + position);
+        });
+        return {replacements: replacements, carried: carried, nonce: nonce};
+    }
+
+    /** Rewrites a FormData in place, keeping every entry's position. Returns the number carried. */
+    function carryFormData(formData) {
+        const entries = Array.from(formData.entries());
+        const violation = checkEntriesLimit(entries);
+        if (violation) {
+            throw new RangeError("eForm carrier limit exceeded: " + violation);
+        }
+        if (formData.getAll(PARAMETER).length > 0) return 0;
+        const result = plan(entries, newEFormCarrierNonce());
+        if (result.carried.length === 0) return 0;
+        new Set(entries.map(function (entry) { return entry[0]; })).forEach(function (name) {
+            formData.delete(name);
+        });
+        entries.forEach(function (entry, i) {
+            formData.append(entry[0], result.replacements.has(i) ? result.replacements.get(i) : entry[1]);
+        });
+        result.carried.forEach(function (value) { formData.append(PARAMETER, value); });
+        formData.append(NONCE_PARAMETER, result.nonce);
+        return result.carried.length;
+    }
+
+    /**
+     * Without the formdata event: disables each carried control for this one submission and posts its
+     * reference and the carried values from temporary hidden inputs, all undone on the next task (the
+     * browser has built the request by then). A cancelled submission is undone the same way.
+     */
+    function carryControls(form, submitter) {
+        if (checkFormLimits(form, submitter || null)) return -1;
+        if (form.querySelector('input[name="' + PARAMETER + '"]:not(:disabled)')) return 0;
+        const collected = collectEFormCarrierControls(form);
+        const controls = collected.controls;
+        const result = plan(collected.entries, newEFormCarrierNonce());
+        if (result.carried.length === 0) return 0;
+        const added = [];
+        function addHidden(name, value, after) {
+            const input = document.createElement("input");
+            input.type = "hidden";
+            input.name = name;
+            input.value = value;
+            if (after) {
+                // Directly after the control it stands in for, so a repeated name keeps its value
+                // order (the server stores a name's first value), and in the same form.
+                if (after.hasAttribute("form")) input.setAttribute("form", after.getAttribute("form"));
+                after.after(input);
+            } else {
+                form.appendChild(input);
+            }
+            added.push(input);
+        }
+        const disabled = [];
+        result.replacements.forEach(function (reference, i) {
+            const control = controls[i];
+            control.disabled = true;
+            disabled.push(control);
+            addHidden(control.name, reference, control);
+        });
+        result.carried.forEach(function (value) { addHidden(PARAMETER, value); });
+        addHidden(NONCE_PARAMETER, result.nonce);
+        setTimeout(function () {
+            added.forEach(function (input) { input.remove(); });
+            disabled.forEach(function (control) { control.disabled = false; });
+        }, 0);
+        return result.carried.length;
+    }
+
+    const nativeSubmit = HTMLFormElement.prototype.submit;
+    if (eformFormDataEventSupported) {
+        document.addEventListener("submit", function (event) {
+            rememberSubmitter(event.target, event.submitter);
+        }, true);
+        if (typeof findLimitViolation === "function") {
+            document.addEventListener("submit", function (event) {
+                const submitter = event.submitter || submitters.get(event.target) || null;
+                if (!event.defaultPrevented
+                        && postsToEFormSave(event.target, submitter)
+                        && checkSubmissionLimits(event.target, submitter)) {
+                    event.preventDefault();
+                }
+            });
+        }
+        // form.submit() never uses a submitter's overrides, even when a submit handler calls it
+        // while the clicked button's submission is still being dispatched.
+        HTMLFormElement.prototype.submit = function () {
+            submitters.delete(this);
+            if (postsToEFormSave(this, null) && checkSubmissionLimits(this, null)) {
+                return undefined;
+            }
+            return nativeSubmit.apply(this, arguments);
+        };
+        document.addEventListener("formdata", function (event) {
+            if (event.formData && !eformPreflights.has(event.target) && postsToEFormSave(event.target, submitters.get(event.target))) {
+                carryFormData(event.formData);
+            }
+        }, true);
+    } else {
+        HTMLFormElement.prototype.submit = function () {
+            if (postsToEFormSave(this, null) && carryControls(this, null) < 0) {
+                return undefined;
+            }
+            return nativeSubmit.apply(this, arguments);
+        };
+        // These browsers lack SubmitEvent.submitter too: take it from the click that starts a native
+        // submission (implicit Enter submission dispatches that click as well).
+        let clicked = null;
+        document.addEventListener("click", function (event) {
+            const control = event.target instanceof Element
+                ? event.target.closest("button, input[type=submit], input[type=image]") : null;
+            if (!control || (control.type !== "submit" && control.type !== "image")) return;
+            clicked = control;
+            setTimeout(function () { clicked = null; }, 0);
+        }, true);
+        // Bubble phase on document, after the template's own submit handlers have written the pads.
+        document.addEventListener("submit", function (event) {
+            const submitter = event.submitter || (clicked?.form === event.target ? clicked : null);
+            if (!event.defaultPrevented && postsToEFormSave(event.target, submitter)
+                    && carryControls(event.target, submitter) < 0) {
+                event.preventDefault();
+            }
+        });
+    }
+
+    return {plan: plan, carryFormData: carryFormData, carryControls: carryControls,
+        checkFormLimits: checkFormLimits, postsToEFormSave: postsToEFormSave};
+}
+// </eform-field-carrier>
 const eformDataUriCarrier = (function () {
     const PARAMETER = "carlos-data-uri";
     const NONCE_PARAMETER = "carlos-data-uri-nonce";
@@ -387,186 +702,142 @@ const eformDataUriCarrier = (function () {
         return !!strokes && strokes[1].length <= MAX_PAYLOAD_CHARS;
     }
 
-    /**
-     * True when this submission is a same-origin POST to the eForm save route. A submit button's
-     * formaction/formmethod override the form's own, so a button that posts elsewhere (or by GET)
-     * is never rewritten for a destination that could not restore it. Read through the attributes:
-     * a template field named "action" or "method" replaces form.action/form.method.
-     */
-    function postsToEFormSave(form, submitter) {
-        if (!(form instanceof HTMLFormElement)) {
-            return false;
-        }
-        const overrides = function (name) {
-            return typeof submitter?.hasAttribute === "function" && submitter.hasAttribute(name);
-        };
-        const method = overrides("formmethod") ? submitter.getAttribute("formmethod") : form.getAttribute("method");
-        if (String(method || "").toLowerCase() !== "post") {
-            return false;
-        }
-        let action;
-        try {
-            action = new URL((overrides("formaction") ? submitter.getAttribute("formaction")
-                : form.getAttribute("action")) || "", document.baseURI);
-        } catch (e) {
-            return false;
-        }
-        return action.origin === window.location.origin && /\/eform\/addEForm(?:;[^/]*)?$/.test(action.pathname);
-    }
+    const carrier = createEFormFieldCarrier({
+        parameter: PARAMETER,
+        nonceParameter: NONCE_PARAMETER,
+        referencePrefix: REFERENCE_PREFIX,
+        maxValues: MAX_VALUES,
+        shouldCarry: function (name, value) { return name !== PARAMETER && isCarriable(value); },
+    });
 
-    // The submitter of the submission in progress, per form. A native submission fires submit, then
-    // (in the same task, if not cancelled) builds its request; form.submit() fires no submit event
-    // and has no submitter. Forgotten on the next task, so a cancelled click never applies to a later
-    // form.submit().
-    const submitters = new WeakMap();
-    function rememberSubmitter(form, submitter) {
-        if (!(form instanceof HTMLFormElement)) return;
-        submitters.set(form, submitter || null);
-        setTimeout(function () {
-            if (submitters.get(form) === (submitter || null)) submitters.delete(form);
-        }, 0);
-    }
-
-    /** 128 random bits as 32 lower-case hex digits: EFormDataUriCarrier's nonce shape. */
-    function newNonce() {
-        const bytes = new Uint8Array(16);
-        crypto.getRandomValues(bytes);
-        return Array.from(bytes, function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join("");
-    }
-
-    /**
-     * Plans one submission: for [name, value] entries in posting order, returns the replacement value
-     * for each carried entry (by entry index), the carried values (an identical value carried once)
-     * and the nonce the references bear.
-     */
-    function plan(entries, nonce) {
-        const replacements = new Map();
-        const carried = [];
-        const positions = new Map();
-        entries.forEach(function (entry, i) {
-            const value = entry[1];
-            if (entry[0] === PARAMETER || !isCarriable(value)) return;
-            let position = positions.get(value);
-            if (position === undefined) {
-                if (carried.length >= MAX_VALUES) return;
-                position = carried.length;
-                positions.set(value, position);
-                carried.push(value);
-            }
-            replacements.set(i, REFERENCE_PREFIX + nonce + ":" + position);
-        });
-        return {replacements: replacements, carried: carried, nonce: nonce};
-    }
-
-    /** Rewrites a FormData in place, keeping every entry's position. Returns the number carried. */
-    function carryFormData(formData) {
-        if (formData.getAll(PARAMETER).length > 0) return 0;
-        const entries = Array.from(formData.entries());
-        const result = plan(entries, newNonce());
-        if (result.carried.length === 0) return 0;
-        new Set(entries.map(function (entry) { return entry[0]; })).forEach(function (name) {
-            formData.delete(name);
-        });
-        entries.forEach(function (entry, i) {
-            formData.append(entry[0], result.replacements.has(i) ? result.replacements.get(i) : entry[1]);
-        });
-        result.carried.forEach(function (value) { formData.append(PARAMETER, value); });
-        formData.append(NONCE_PARAMETER, result.nonce);
-        return result.carried.length;
-    }
-
-    /**
-     * Without the formdata event: disables each carried control for this one submission and posts its
-     * reference and the carried values from temporary hidden inputs, all undone on the next task (the
-     * browser has built the request by then). A cancelled submission is undone the same way.
-     */
-    function carryControls(form) {
-        if (form.querySelector('input[name="' + PARAMETER + '"]:not(:disabled)')) return 0;
-        const controls = Array.prototype.filter.call(form.elements, function (control) {
-            const tag = control.tagName;
-            return control.name && !control.matches(":disabled")
-                && (tag === "TEXTAREA" || (tag === "INPUT"
-                    && !/^(?:button|checkbox|file|image|radio|reset|submit)$/i.test(control.type)));
-        });
-        const result = plan(controls.map(function (control) { return [control.name, control.value]; }),
-            newNonce());
-        if (result.carried.length === 0) return 0;
-        const added = [];
-        function addHidden(name, value, after) {
-            const input = document.createElement("input");
-            input.type = "hidden";
-            input.name = name;
-            input.value = value;
-            if (after) {
-                // Directly after the control it stands in for, so a repeated name keeps its value
-                // order (the server stores a name's first value), and in the same form.
-                if (after.hasAttribute("form")) input.setAttribute("form", after.getAttribute("form"));
-                after.after(input);
-            } else {
-                form.appendChild(input);
-            }
-            added.push(input);
-        }
-        const disabled = [];
-        result.replacements.forEach(function (reference, i) {
-            const control = controls[i];
-            control.disabled = true;
-            disabled.push(control);
-            addHidden(control.name, reference, control);
-        });
-        result.carried.forEach(function (value) { addHidden(PARAMETER, value); });
-        addHidden(NONCE_PARAMETER, result.nonce);
-        setTimeout(function () {
-            added.forEach(function (input) { input.remove(); });
-            disabled.forEach(function (control) { control.disabled = false; });
-        }, 0);
-        return result.carried.length;
-    }
-
-    const nativeSubmit = HTMLFormElement.prototype.submit;
-    if (eformFormDataEventSupported) {
-        document.addEventListener("submit", function (event) {
-            rememberSubmitter(event.target, event.submitter);
-        }, true);
-        // form.submit() never uses a submitter's overrides, even when a submit handler calls it
-        // while the clicked button's submission is still being dispatched.
-        HTMLFormElement.prototype.submit = function () {
-            submitters.delete(this);
-            return nativeSubmit.apply(this, arguments);
-        };
-        document.addEventListener("formdata", function (event) {
-            if (event.formData && postsToEFormSave(event.target, submitters.get(event.target))) {
-                carryFormData(event.formData);
-            }
-        }, true);
-    } else {
-        HTMLFormElement.prototype.submit = function () {
-            if (postsToEFormSave(this, null)) carryControls(this);
-            return nativeSubmit.apply(this, arguments);
-        };
-        // These browsers lack SubmitEvent.submitter too: take it from the click that starts a native
-        // submission (implicit Enter submission dispatches that click as well).
-        let clicked = null;
-        document.addEventListener("click", function (event) {
-            const control = event.target instanceof Element
-                ? event.target.closest("button, input[type=submit], input[type=image]") : null;
-            if (!control || (control.type !== "submit" && control.type !== "image")) return;
-            clicked = control;
-            setTimeout(function () { clicked = null; }, 0);
-        }, true);
-        // Bubble phase on document, after the template's own submit handlers have written the pads.
-        document.addEventListener("submit", function (event) {
-            const submitter = event.submitter || (clicked?.form === event.target ? clicked : null);
-            if (!event.defaultPrevented && postsToEFormSave(event.target, submitter)) {
-                carryControls(event.target);
-            }
-        });
-    }
-
-    return {isCarriable: isCarriable, plan: plan, carryFormData: carryFormData, carryControls: carryControls,
-        postsToEFormSave: postsToEFormSave};
+    return {isCarriable: isCarriable, plan: carrier.plan, carryFormData: carrier.carryFormData,
+        carryControls: carrier.carryControls, postsToEFormSave: carrier.postsToEFormSave};
 })();
 // </eform-data-uri-carrier>
+
+/*
+ * Clinical prose in author-named eForm fields (#7058). Author-defined field names cannot be listed
+ * in ModSecurity rules, so ordinary clinical wording ("day 3 post op", "; find attached", "head CT",
+ * "<?>", pasted internal IP links) in a clinic's own eForm fields triggers CRS PL1 rules and 403s
+ * the save. Using the same carrier pattern as eformDataUriCarrier above, this moves non-structural
+ * prose values into the fixed "carlos-eform-prose" argument (covered by rule 1168 for the six
+ * clinical-prose families only; attack-xss stays enabled) and leaves "carlos-eform-prose:<nonce>:<n>"
+ * in place for AddEForm2Action to restore through EFormProseCarrier.
+ */
+// <eform-prose-carrier>
+const eformProseCarrier = (function () {
+    const PARAMETER = "carlos-eform-prose";
+    const NONCE_PARAMETER = "carlos-eform-prose-nonce";
+    const REFERENCE_PREFIX = "carlos-eform-prose:";
+    // Keep aligned with EFormProseCarrier.MAX_VALUES and MAX_VALUE_CHARS.
+    const MAX_VALUES = 512;
+    const MAX_VALUE_CHARS = 256 * 1024;
+    const DATA_URI_REFERENCE_PREFIX = "carlos-data-uri:";
+    const SAFE_NUMERIC_OR_DATE = /^[0-9./:\-+, ]+$/;
+    const SAFE_SIMPLE_TOKEN = /^[A-Za-z0-9_-]{1,32}$/;
+    const RESERVED = new Set([
+        "efmfid",
+        "efmdemographic_no",
+        "efmprovider_no",
+        "eform_link",
+        "parentajaxid",
+        "newform",
+        "subject",
+        "letter",
+        "faxeform",
+        "print",
+        "skipsave",
+        "saveasedoc",
+        "saveanddownloadeform",
+        "emaileform",
+        "docno",
+        "labno",
+        "formno",
+        "eformno",
+        "hrmno",
+        "recipient",
+        "recipientfaxnumber",
+        "letterheadfax",
+        "csrf-token",
+        "carloseformsubmission",
+        "carlos-image-link",
+        "carlos-data-uri",
+        "carlos-data-uri-nonce",
+        PARAMETER,
+        NONCE_PARAMETER,
+    ]);
+
+    function isReservedName(name) {
+        return typeof name !== "string" || name.length === 0 || RESERVED.has(name.toLowerCase());
+    }
+
+    function isProseCandidate(name, value) {
+        if (isReservedName(name) || typeof value !== "string" || value.length === 0) {
+            return false;
+        }
+        if (value.lastIndexOf(DATA_URI_REFERENCE_PREFIX, 0) === 0 || value.lastIndexOf("data:image/", 0) === 0) {
+            return false;
+        }
+        return !(SAFE_NUMERIC_OR_DATE.test(value) || SAFE_SIMPLE_TOKEN.test(value));
+    }
+
+    /** True when this author-named field value should travel via carlos-eform-prose. */
+    function isCarriable(name, value) {
+        return isProseCandidate(name, value) && value.length <= MAX_VALUE_CHARS;
+    }
+
+    /** Returns a limit violation code when entries exceed prose carrier bounds, or null when within limits. */
+    function findLimitViolation(entries) {
+        const distinct = new Set();
+        for (const entry of entries) {
+            const name = entry[0];
+            const value = entry[1];
+            if (!isProseCandidate(name, value)) {
+                continue;
+            }
+            // Native encoders expand lone line breaks to CRLF after the formdata event.
+            if (value.length > MAX_VALUE_CHARS || (value.length > MAX_VALUE_CHARS / 2
+                    && value.replace(/\r\n|[\r\n]/g, "\r\n").length > MAX_VALUE_CHARS)) {
+                return "value-too-large";
+            }
+            distinct.add(value);
+            if (distinct.size > MAX_VALUES) {
+                return "too-many-values";
+            }
+        }
+        return null;
+    }
+
+    function reportLimitViolation(violation) {
+        if (typeof clearWorkflowFlags === "function") {
+            clearWorkflowFlags();
+        }
+        if (typeof HideSpin === "function") {
+            HideSpin();
+        }
+        const message = violation === "value-too-large"
+            ? "This eForm cannot be saved because a text field exceeds the 256 KB limit. Shorten the text and try again."
+            : "This eForm cannot be saved because more than 512 distinct text fields were entered. Reduce the number of filled fields and try again.";
+        if (typeof alert === "function") {
+            alert(message);
+        }
+    }
+
+    const carrier = createEFormFieldCarrier({
+        parameter: PARAMETER,
+        nonceParameter: NONCE_PARAMETER,
+        referencePrefix: REFERENCE_PREFIX,
+        maxValues: MAX_VALUES,
+        shouldCarry: isCarriable,
+        findLimitViolation: findLimitViolation,
+        onLimitViolation: reportLimitViolation,
+    });
+
+    return {isCarriable: isCarriable, isReservedName: isReservedName, findLimitViolation: findLimitViolation,
+        checkFormLimits: carrier.checkFormLimits, plan: carrier.plan, carryFormData: carrier.carryFormData,
+        carryControls: carrier.carryControls, postsToEFormSave: carrier.postsToEFormSave};
+})();
+// </eform-prose-carrier>
 
 function submitEForm() {
 	const ef = getEForm();
@@ -579,6 +850,11 @@ function submitEForm() {
 		clearWorkflowFlags();
 		HideSpin();
 		showErrorAlert();
+		return false;
+	}
+	if (typeof eformProseCarrier !== "undefined"
+			&& eformProseCarrier.postsToEFormSave(ef, null)
+			&& eformProseCarrier.checkFormLimits(ef, null)) {
 		return false;
 	}
 	ef.submit();
@@ -813,6 +1089,12 @@ function remoteSave() {
 		// submit-bound spinner is armed: an abort after those leaves the toolbar's inputs on a form
 		// the user is still editing.
 		if (eFormValidationBlocked()) {
+			return false;
+		}
+		const proseForm = getEForm();
+		if (proseForm && typeof eformProseCarrier !== "undefined"
+				&& eformProseCarrier.postsToEFormSave(proseForm, null)
+				&& eformProseCarrier.checkFormLimits(proseForm, null)) {
 			return false;
 		}
 

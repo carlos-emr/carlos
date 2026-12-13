@@ -87,7 +87,7 @@
         "scripts/eform-toolbar-browser-check.js"
       ],
       "source": "scripts/eform-toolbar-browser-check.js",
-      "sourceSha256": "1551624cfc4b9d739937e603f363dfa6cdda294809981b4dd38588352d238ce8",
+      "sourceSha256": "87ffb768908786fff2e34d0b077c376bcf511f6d065a5498add30813b846ee15",
       "minimumAssertions": 1398
     },
     {

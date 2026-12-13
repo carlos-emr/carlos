@@ -458,7 +458,7 @@
                         </tr>
                         <tr>
                             <td class="FormLabel">Report Type:</td>
-                            <td><input type="text" name="w_reporttype"
+                            <td><input type="text" name="w_reporttype" id="w_reporttype" maxlength="1"
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_reporttype()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>

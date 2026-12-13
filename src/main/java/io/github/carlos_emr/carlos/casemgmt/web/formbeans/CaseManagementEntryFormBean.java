@@ -51,6 +51,7 @@ public class CaseManagementEntryFormBean implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private CaseManagementNote caseNote;
+    private boolean restoredDraftPending;
     private CaseManagementCPP cpp;
     private String demoNo;
     private String noteId;
@@ -204,6 +205,16 @@ public class CaseManagementEntryFormBean implements Serializable {
 
     public void setCaseNote(CaseManagementNote caseNote) {
         this.caseNote = caseNote;
+        restoredDraftPending = false;
+    }
+
+    /** Whether this editor opened on recovered text that differs from the stored note. */
+    public boolean isRestoredDraftPending() {
+        return restoredDraftPending;
+    }
+
+    public void setRestoredDraftPending(boolean restoredDraftPending) {
+        this.restoredDraftPending = restoredDraftPending;
     }
 
     public String getDemoNo() {
