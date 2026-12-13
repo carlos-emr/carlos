@@ -1,0 +1,145 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.mobile;
+
+import com.nimbusds.jose.jwk.ECKey;
+import java.time.Instant;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState;
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.ECDSASigner;
+import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import java.util.Date;
+import java.util.Properties;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
+
+@Tag("integration")
+public class MobileMaintenanceIntegrationTest {
+    /** H2 implementation of the MariaDB admission gate's lock probe. */
+    public static long held(String name) {
+        return 42;
+    }
+
+    @Test
+    void shouldDenyClinicalWorkWithRetryButCommitLogout_whenTheJdbcGateIsHeld() throws Exception {
+        var raw = new DriverManagerDataSource("jdbc:h2:mem:" + MobileProof.random() + ";MODE=MariaDB;DB_CLOSE_DELAY=-1");
+        new ResourceDatabasePopulator(new FileSystemResource(
+                "database/mysql/migration/common/V1.0.59.78__mobile_authorizations.sql")).execute(raw);
+        var sql = new JdbcTemplate(raw);
+        sql.execute("CREATE ALIAS IS_USED_LOCK FOR '" + getClass().getName() + ".held'");
+        sql.execute("CREATE TABLE appointment (appointment_no int)");
+        var props = new Properties();
+        props.setProperty("mobile.enabled", "true");
+        props.setProperty("mobile.clinical", "true");
+        props.setProperty("mobile.issuer", "https://clinic.example");
+        props.setProperty("mobile.redirect", "https://app.example/return");
+        props.setProperty("mobile.zone", "America/Toronto");
+        var settings = new MobileSettings(props);
+        settings.initialized();
+        var key = new ECKeyGenerator(Curve.P_256).generate();
+        String jkt = key.computeThumbprint().toString();
+        String token = MobileProof.random();
+        String flow = MobileProof.random();
+        long now = Instant.now().getEpochSecond();
+        var seed = new MobileDao(raw);
+        seed.register(settings.read(), String.join(" ", MobileSettings.SCOPES), "17");
+        seed.enrol(new MobileDao.Device(jkt, 17, "720001", 3, now + 600, false), 17, now);
+        seed.begin(flow, jkt, MobileProof.random(), MobileProof.random(), "schedule.read", now);
+        seed.consent(flow, "schedule.read", now, 17);
+        seed.approve(flow, MobileProof.random(), now, 17);
+        seed.exchange(flow, MobileProof.digest(token), now, now + 300, 17);
+
+        var gate = new CdsJdbcAdmissionState("synthetic");
+        var guarded = new DelegatingDataSource(raw) {
+            @Override
+            public java.sql.Connection getConnection() throws java.sql.SQLException {
+                return CdsJdbcAdmissionGuard.wrap(super.getConnection(), gate);
+            }
+        };
+        assertThatThrownBy(() -> new JdbcTemplate(guarded).queryForList("SELECT * FROM appointment"))
+                .hasRootCauseMessage("CDS maintenance is entering or active; clinical work requires retry after reopening");
+        var tx = new DataSourceTransactionManager(guarded);
+        var dao = new MobileDao(guarded);
+        var clients = new MobileClients(dao, settings);
+        var identity = mock(MobileIdentity.class);
+        var actor = new LoggedInInfo();
+        var login = new Security();
+        login.setId(17);
+        actor.setLoggedInSecurity(login);
+        var facility = new Facility();
+        facility.setId(3);
+        actor.setCurrentFacility(facility);
+        var provider = new Provider();
+        provider.setProviderNo("720001");
+        actor.setLoggedInProvider(provider);
+        when(identity.resolve(any(), any())).thenReturn(actor);
+        when(identity.allowed(any(), any())).thenReturn(Set.of("schedule.read"));
+        var grants = new MobileGrants(dao, clients, new MobileConsents(dao),
+                new MobileAuthorizations(dao, clients, settings), identity,
+                new MobileAdministration(dao, clients, identity, settings, tx));
+        var clinical = mock(MobileClinical.class);
+        var filter = new MobileProtocol(settings, grants, clinical);
+        var hold = mock(CdsImportMaintenanceService.class);
+        when(hold.isClinicalAccessBlocked()).thenReturn(true);
+        try (var beans = mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(CdsImportMaintenanceService.class)).thenReturn(hold);
+            var read = invoke(filter, key, token, "GET", "/mobile/v1/schedule");
+            assertThat(read.getStatus()).isEqualTo(503);
+            assertThat(read.getHeader("Retry-After")).isEqualTo("60");
+            assertThat(read.getContentAsString()).contains("clinical_maintenance");
+            verify(clinical).audit(any(), eq("clinical"), isNull(), eq("clinical_maintenance"));
+            verifyNoMoreInteractions(clinical);
+            var logout = invoke(filter, key, token, "POST", "/mobile/v1/logout");
+            assertThat(logout.getStatus()).isEqualTo(204);
+            assertThat(seed.token(MobileProof.digest(token))).isNull();
+            assertThat(seed.deliveries()).singleElement().extracting(MobileDao.Event::operation).isEqualTo("logout");
+        }
+    }
+
+    private static MockHttpServletResponse invoke(MobileProtocol filter, ECKey key, String token,
+            String method, String path) throws Exception {
+        var header = new JWSHeader.Builder(JWSAlgorithm.ES256).type(new JOSEObjectType("dpop+jwt"))
+                .jwk(key.toPublicJWK()).build();
+        var claims = new JWTClaimsSet.Builder().jwtID(MobileProof.random()).issueTime(new Date())
+                .claim("htu", "https://clinic.example" + path).claim("htm", method)
+                .claim("ath", MobileProof.digest(token)).build();
+        var jwt = new SignedJWT(header, claims);
+        jwt.sign(new ECDSASigner(key));
+        var request = new MockHttpServletRequest(method, path);
+        request.setSecure(true);
+        request.setServletPath(path);
+        request.addHeader("Authorization", "DPoP " + token);
+        request.addHeader("DPoP", jwt.serialize());
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> { throw new AssertionError(); });
+        return response;
+    }
+}
