@@ -101,6 +101,7 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
     }
 
 
+    @Override
     public SearchConfig getProviderSearchConfig(String providerNo) {
         if (providerNo == null || providerNo.isBlank()) {
             return null;
@@ -108,16 +109,33 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
         // SearchConfig and its filters are mutable. Do not share them between
         // requests or keep using stale schedules and keys after configuration edits.
         try {
-            AppointmentSearch stored = appointmentSearchDao.findForProvider(providerNo);
-            if (stored == null) {
-                return null;
-            }
-            return SearchConfig.forBooking(providerNo, stored.getFileContents(),
-                    CarlosProperties.getInstance().getProperty(EncryptionUtils.SECRET_KEY_ENV_VAR));
+            return loadConfig(providerNo, appointmentSearchDao.findForProvider(providerNo));
         } catch (Exception e) {
             logger.warn("Appointment search configuration unavailable ({})", e.getClass().getSimpleName());
             return null;
         }
+    }
+
+    private static SearchConfig loadConfig(String providerNo, AppointmentSearch stored) throws Exception {
+        if (stored == null) return null;
+        return SearchConfig.forBooking(providerNo, stored.getFileContents(),
+                CarlosProperties.getInstance().getProperty(EncryptionUtils.SECRET_KEY_ENV_VAR));
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.SERIALIZABLE,
+            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public <T> T withBookingConfig(String providerNo, java.util.function.Function<SearchConfig, T> confirm) {
+        if (providerNo == null || providerNo.isBlank()) throw new AppointmentSearchException("Missing provider");
+        SearchConfig config;
+        try {
+            config = loadConfig(providerNo, appointmentSearchDao.lockForBooking(providerNo));
+        } catch (Exception failure) {
+            throw new AppointmentSearchException("Booking configuration unavailable", failure);
+        }
+        if (config == null) throw new AppointmentSearchException("Missing booking configuration");
+        return confirm.apply(config);
     }
 
     @Override

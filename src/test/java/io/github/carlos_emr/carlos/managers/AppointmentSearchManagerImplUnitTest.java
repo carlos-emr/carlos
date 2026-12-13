@@ -126,19 +126,25 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
             record.setFileContents(java.util.Objects.requireNonNull(stream).readAllBytes());
         }
         when(store.findForProvider("1000")).thenReturn(record);
+        when(store.lockForBooking("1000")).thenReturn(record);
         var settings = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
         String firstKey = io.github.carlos_emr.carlos.utility.EncryptionUtils.generateSecretKey();
         String nextKey = io.github.carlos_emr.carlos.utility.EncryptionUtils.generateSecretKey();
         try (var props = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
             props.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(settings);
             when(settings.getProperty(io.github.carlos_emr.carlos.utility.EncryptionUtils.SECRET_KEY_ENV_VAR))
-                    .thenReturn(firstKey, firstKey, nextKey, null);
+                    .thenReturn(firstKey, firstKey, firstKey, nextKey, null);
             var config = appointmentSearchManager.getProviderSearchConfig("1000");
             assertThat(config).isNotNull();
             String token = config.encrypt("8:1000");
             var other = appointmentSearchManager.getProviderSearchConfig("1000");
             assertThat(other).isNotSameAs(config);
             assertThat(other.getAppointmentTypeId(token)).isEqualTo(8L);
+            Long confirmed = appointmentSearchManager.withBookingConfig("1000", locked -> locked.getAppointmentTypeId(token));
+            assertThat(confirmed).isEqualTo(8L);
+            org.mockito.Mockito.verify(store).lockForBooking("1000");
+            assertThatThrownBy(() -> appointmentSearchManager.withBookingConfig("unknown", locked -> "ignored"))
+                    .isInstanceOf(AppointmentSearchManager.AppointmentSearchException.class);
             assertThat(appointmentSearchManager.getProviderSearchConfig("1000").getAppointmentTypeId(token)).isNull();
             assertThat(appointmentSearchManager.getProviderSearchConfig("1000")).isNull();
             assertThat(appointmentSearchManager.getProviderSearchConfig(" ")).isNull();

@@ -143,6 +143,11 @@ class SearchConfigUnitTest {
     @Test
     void shouldRejectBooking_whenKeyOrConfigurationIsInvalid() throws Exception {
         String key = io.github.carlos_emr.carlos.utility.EncryptionUtils.generateSecretKey();
+        for (String invalid : java.util.List.of("0", "-5")) {
+            String xml = XML.replace("appointment_codes=", "duration=\"" + invalid + "\" appointment_codes=");
+            assertThatThrownBy(() -> reload("777111", key, xml)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Invalid provider duration");
+        }
         assertThatThrownBy(() -> reload("777111", null, XML)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> reload("777111", "AA==", XML)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> reload("777111", key, XML.replace("15", "0"))).isInstanceOf(IllegalArgumentException.class);

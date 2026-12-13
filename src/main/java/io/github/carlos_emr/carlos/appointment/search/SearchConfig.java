@@ -670,6 +670,9 @@ public class SearchConfig {
         if (provider.getProviderNo() == null || provider.getProviderNo().isBlank()) {
             throw new IllegalArgumentException("Missing booking provider");
         }
+        if (provider.getAppointmentDurations().values().stream().anyMatch(minutes -> minutes == null || minutes <= 0)) {
+            throw new IllegalArgumentException("Invalid provider duration");
+        }
         for (var entry : provider.getAppointmentTypes().entrySet()) {
             if (getAppointmentType(Long.valueOf(entry.getKey())) == null || entry.getValue().length == 0) {
                 throw new IllegalArgumentException("Invalid appointment type");
@@ -689,6 +692,14 @@ public class SearchConfig {
         secretKey = keyGenerator.generateKey();
     }
 
+    /**
+     * Uses the key derived for this provider and configuration.
+     *
+     * @param toEncrypt the booking data
+     * @return Base64-encoded authenticated ciphertext
+     * @throws IllegalStateException if no booking key is available
+     * @throws Exception if the input or cryptographic operation is invalid
+     */
     public String encrypt(String toEncrypt) throws Exception {
         if (secretKey == null) throw new IllegalStateException("Booking key unavailable");
         byte[] iv = new byte[GCM_IV_LENGTH_BYTES];
@@ -702,6 +713,14 @@ public class SearchConfig {
         return new String(java.util.Base64.getEncoder().encode(out.array()), StandardCharsets.UTF_8);
     }
 
+    /**
+     * Uses the key derived for this provider and configuration.
+     *
+     * @param toDecrypt the encrypted offer
+     * @return the authenticated booking data
+     * @throws IllegalStateException if no booking key is available
+     * @throws Exception if the input or cryptographic operation is invalid
+     */
     public String decrypt(String toDecrypt) throws Exception {
         if (secretKey == null) throw new IllegalStateException("Booking key unavailable");
         byte[] raw = Base64.getDecoder().decode(toDecrypt);

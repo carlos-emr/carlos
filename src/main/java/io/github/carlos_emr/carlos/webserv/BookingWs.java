@@ -171,11 +171,19 @@ public class BookingWs extends AbstractWs {
     public AppointmentConfirmationTransfer bookAppointment(String encryptedAppointmentTimeSlot, String appointmentNotes) {
         requirePrivilege(APPOINTMENT_OBJECT, "w");
         String providerNo = this.getLoggedInInfo().getLoggedInProviderNo();
-        SearchConfig config = appointmentSearchManager.getProviderSearchConfig(providerNo);
-
-        if (config == null) {
+        try {
+            return appointmentSearchManager.withBookingConfig(providerNo, config ->
+                    confirmAppointment(providerNo, config, encryptedAppointmentTimeSlot, appointmentNotes));
+        } catch (SecurityException denied) {
+            throw denied;
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to confirm appointment ({})", failure.getClass().getSimpleName());
             return new AppointmentConfirmationTransfer(new BookingError("ERROR", "Unable to create appointment"));
         }
+    }
+
+    private AppointmentConfirmationTransfer confirmAppointment(String providerNo, SearchConfig config,
+                                                               String encryptedAppointmentTimeSlot, String appointmentNotes) {
         try {
             TimeSlot timeslot = config.decryptTimeSlot(encryptedAppointmentTimeSlot);
             requirePatientAccess(APPOINTMENT_OBJECT, "w", timeslot.getDemographicNo());
@@ -213,25 +221,17 @@ public class BookingWs extends AbstractWs {
                 return new AppointmentConfirmationTransfer(new BookingError("DOUBLE_BOOKED", msg));
             }
 
-            //There was a check to see if there was more than one appt book for that day but
-			/*if(appointmentId == -1){
-				String msg = "You may not book more appointments on this day.";
-				logger.debug(msg);
-				return new AppointmentConfirmationTransfer(new BookingError("LIMIT_EXCEED", msg));
-			}*/
             if (appointmentId != null) {
                 return new AppointmentConfirmationTransfer(timeslot.getAvailableApptTime(), endTime, getLongExtDateTime(getLoggedInInfo().getLocale(), timeslot.getAvailableApptTime()), EDocUtil.getProviderName(timeslot.getProviderNo()), config.getTitle());
             }
 
+            throw new IllegalStateException("Appointment was not persisted");
         } catch (SecurityException denied) {
             throw denied;
-        } catch (Exception e) {
-            logger.error("Unexpected error", e);
+        } catch (Exception failure) {
+            throw new IllegalStateException("Unable to confirm appointment", failure);
         }
-        return new AppointmentConfirmationTransfer(new BookingError("ERROR", "Unable to create appointment"));
-
     }
-
 
     //cancelAppointment
 
