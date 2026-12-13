@@ -1,104 +1,132 @@
-# Main Branch Code Review Remediation Plan — Full Validated Findings (`C1`–`C4`, `H1`–`H28`, `M1`–`M26`, `L1`–`L12`)
+# Remediation plan for the CARLOS main branch review
 
-> **Baseline commit:** `f392bd759` (`main`, 2026-12-13)
-> **Scope:** Complete remediation plan for all adversarially validated findings from the 12-agent review of `main`: **4 Critical (`C1`–`C4`)**, **28 High groups (`H1`–`H28`, 40 items)**, **26 Medium (`M1`–`M26`)**, and **12 Low / defense-in-depth (`L1`–`L12`)**.
-> **Tracking Issue:** https://github.com/carlos-emr/carlos/issues/7239
+[Tracking issue #7239](https://github.com/carlos-emr/carlos/issues/7239) covers the review of [`main` at `f392bd759`](https://github.com/carlos-emr/carlos/commit/f392bd7593e3558166b15f17a173e482b5b52830) on 2026-12-13. The IDs track reported findings. Verify each one on its target branch before changing code.
 
-**Goal:** Remediate every validated Critical, High, Medium, and Low defect on `main` across **14 priority-ordered, independently reviewable pull requests** (plus maintainer-applied `.github/workflows/` patches), with targeted JUnit 5, shell, and Playwright verification for every fix.
+| Severity | Groups | Distinct items |
+| --- | ---: | ---: |
+| Critical (`C1`–`C4`) | 4 | 4 |
+| High (`H1`–`H28`) | 28 | 41 |
+| Medium (`M1`–`M26`) | 26 | 26 |
+| Low (`L1`–`L12`) | 12 | 12 |
+| **Total** | **70** | **83** |
 
-**Architecture:** Fixes are ordered strictly by risk tier (`P0` Critical/Clinical Safety → `P1` High Security/Auth/XSS/Transport/Infra → `P2` Medium & Low Correctness/Hardening) and grouped by subsystem so security boundaries can be reviewed independently of clinical correctness and packaging changes. Every fix reuses CARLOS's canonical primitives: `PatientRecordAccess` / `PatientApiAccess` (`isAllowedAccessToPatientRecord`), `SafeEncode` / `<carlos:encode>`, `PathValidationUtils`, `LogSafe`, `HttpMethodGuardFilter`, and `ImportZipInputStream`.
+`H26` has five parts and `H28` has ten. The other 26 High groups have one item each. Count `H12` once across REST and web and `M23` once across clinical and PMmodule work. Keep a separate result for each part.
 
-**Tech Stack:** Java 25, Spring 7.0.11, Spring Security 7.1.3, Struts 7.5.1, Hibernate 7.2.7, Apache CXF, Jakarta Servlet/JSP, Caffeine 3.3.1, Maven 3, JUnit 5, Mockito, AssertJ, Python 3 (O19 manifests), POSIX shell (Debian packaging), GitHub Actions.
+## Delivery order and dependencies
 
----
+The 14 workstreams keep the `PR 1`–`PR 14` labels from #7239. Each label identifies a scope of work and may span several pull requests. Numbers prefixed with `#` refer to GitHub records.
 
-## Global Constraints
+1. **Choose the branch.** Follow the [release process](../../release-process.md#supported-release-fix-cycle). Start supported fixes on the oldest affected maintenance line, currently `release/2026.08` for this review. Confirm impact there and forward-merge accepted fixes into newer supported lines and `develop`. Normal development targets `develop`. Reserve `main` for release promotion. File and line references below refer to the review baseline.
+2. **Start with P0.** Prioritize consent, clinical decisions and chart visibility. Verify the HRM matching path independently so it does not delay the logging correction. Schedule High items in workstreams 13 and 14 alongside the P1 work in 4–9. Schedule remaining Medium and Low changes as P2 unless required by an earlier fix.
+3. **Coordinate overlapping changes before coding and again before merge.** Compare the target with the related PR. Record which items it covers and test the remaining work on the integrated revision.
 
-1. **No PHI in logs, errors, or audit descriptions:** Never log clinical notes, comments, MRNs, HINs, patient names, or raw exception messages that may echo PHI; use fixed client-facing refusal strings and `LogSafe.sanitize()` / `LogSafe.exceptionTrace()`.
-2. **CARLOS null-safe encoding wrappers only:** Use `<carlos:encode value="..." context="..."/>`, `${carlos:forHtmlAttribute(...)}`, or `SafeEncode.forXxx(...)` — never `<e:forXxx>` or raw `Encode.forXxx(...)`.
-3. **Patient-record lockout boundary:** `SecurityInfoManager.hasPrivilege(info, "<module>", right, demoNo)` checks `<module>$<demoNo>` only and does **not** evaluate `_demographic$<demoNo>` or `_eChart$<demoNo>`. All patient-bound reads/writes must enforce `PatientRecordAccess.require()` / `PatientApiAccess.require()` (which check both module privilege and `isAllowedAccessToPatientRecord()`).
-4. **CAISI / PMmodule coordination (#7211, #7238):** PR 13 overlaps retirement PR #7238. Note that **`H17` (`ClientManager2Action`) has no `isProgramsEnabled()` gate** (reachable even under default `program=off`) and **`H16` (`StaffManager2Action`) allows facility self-escalation** — if #7238 will not merge immediately, patch `H16`/`H17` promptly; otherwise verify full removal when #7238 lands.
-5. **Frozen SQL update scripts (`L12`):** Do not modify historical files under `database/mysql/updates/`; confirm Flyway `V1.0.12__portable_billing_filename_unique_indexes.sql` supersedes `L12`.
-6. **`.github/**` workflow ownership (`H28.10`, `M26`):** Workflow edits belong to repository maintainers; supply exact patches for maintainer application.
-7. **Verification discipline:** Every PR uses Conventional Commits with DCO sign-off (`Signed-off-by`), preserves copyright headers, passes targeted JUnit 5 tests (`mvn test -Dtest=...`), runs `scripts/lint/check-encoder-null-safety.sh` for JSP edits, and passes `mvn test-compile`.
+| Related work | Workstreams | Decision |
+| --- | --- | --- |
+| [#7211](https://github.com/carlos-emr/carlos/issues/7211) and [#7238](https://github.com/carlos-emr/carlos/pull/7238) | 1, 3, 13 | #7211 covers the `caisi` preference. #7238 changes facility selection, chart code and PMmodule. Keep active release paths covered until removal is verified. Recheck retained preferences independently. |
+| [#7221](https://github.com/carlos-emr/carlos/pull/7221) | 5, 6, 10 | Coordinate `H14`, `H24` and `M18` on booking rules and provider locking. Reuse the scheduling implementation that lands. Track recurring appointment permissions, booking configuration and quick-booking independently. |
+| [#7219](https://github.com/carlos-emr/carlos/pull/7219) and #7238 | 1, 6, 13 | Recheck login flows and allocate any new Flyway version against the integrated branch. Both reviewed PRs proposed `V1.0.59.78`. Resolve ordering and run schema checks before merging. |
 
----
+## Verification and reporting
 
-## Workstream Overview (Priority Order)
+- Follow the [security policy](../../../SECURITY.md#reporting-a-vulnerability). Keep sensitive evidence, reproductions and embargoed patches in private advisories. Use only synthetic data for tests. Limit public updates to IDs, status and non-sensitive results.
+- For each item, record the target branch and commit, normal workflow, expected and observed result, test command, and implementation or removal commit. Keep it open until the fix passes on the target or the affected behaviour is demonstrably gone. An open PR or a passing baseline test alone cannot close an item.
+- Use Java 25 and the JUnit Jupiter version pinned by [`pom.xml`](../../../pom.xml). Run `mvn test-compile` and the affected tests, for example `mvn test -Dtest=PreventionManagerUnitTest`. Add a regression that demonstrates the original problem and passes with the correction. Include an allowed workflow and a refusal or failure case with no unintended changes.
+- For JSP changes run `scripts/lint/check-encoder-null-safety.sh`, compile the pages with `mvn package -Pjspc -DskipTests=true` and exercise the affected browser workflow. For migrations run `python3 scripts/schema-contract.py --verify-files` and test fresh installation and upgrade on the affected database profiles. Record skipped checks explicitly.
+- Keep copyright headers, use Conventional Commits and include DCO sign-off. Supply workflow changes for maintainer application and verify the resulting runs before closing those tasks.
+
+## Shared implementation rules
+
+- Keep PHI out of logs, errors and audit descriptions. Use fixed messages, `LogSafe.sanitize()` and `LogSafe.exceptionTrace()` as appropriate.
+- Encode for the output context using `<carlos:encode>`, CARLOS tag functions or `SafeEncode`. Keep file operations within configured directories with `PathValidationUtils` and bound archive imports with `ImportZipInputStream`.
+- Enforce both patient-record restrictions and the relevant module privilege with `PatientRecordAccess.require()` or `PatientApiAccess.require()`. Use the authenticated clinician and the patient associated with the loaded record.
+- Preserve published Flyway migrations and historical SQL under `database/mysql/updates/`. See `L12` for the existing Ontario migration.
+
+## Workstream Overview
 
 | Priority | Workstream | Findings Covered | Target Subsystem |
 | --- | --- | --- | --- |
-| **P0** | **PR 1** | `C1`, `H11` | OAuth 1.0a token-binding consent bypass & `demographics/{id}?includes[]=` scope bypass |
-| **P0** | **PR 2** | `C2`, `H28.3`, `H28.4`, `H28.5` | Annual review/antenatal XML overwrite + XSS, antenatal BMI formula, prevention stop-signs & HRM auto-routing |
-| **P0** | **PR 3** | `C3`, `C4`, `H8`, `H9`, `M5` | Chart/note program-domain, CAISI role, facility isolation & chart printing |
-| **P1** | **PR 4** | `H1`, `H2`, `H3`, `H4`, `H5`, `H6`, `H7` | Inbox/DOC/queue RBAC, `importEconsult` overwrite, `CombinePDF`, signed-note escalation & legacy encounter views |
-| **P1** | **PR 5** | `H10`, `H12`, `H13`, `H14`, `H15`, `H18`, `H19`, `H20` | Systemic patient-record lockout (`isAllowedAccessToPatientRecord`) & object-level authz sweep |
-| **P1** | **PR 6** | `H21`, `H22`, `H23`, `H24`, `H25` | MFA lockout/TOTP replay, PIN hashing, `XforwardHeaderFilter`, SOAP `BookingWs` & wet-signature isolation |
-| **P1** | **PR 7** | `H26`, `M6`, `L3`, `L4`, `L5` | High/Medium/Low XSS (`boxover.js`, `LeftNavBarDisplay`, `signatureControl`, `EctDisplayEconsult`, `episodeList`, etc.) & `500.jsp` |
-| **P1** | **PR 8** | `H27`, `M1`, `M2`, `M3`, `M4` | GET-CSRF mutations (`AddShortMeasurement`, `DisplayMessages`, `getEReferAttachments`, `ScheduleTemplateCodeSetting`) & author/lock spoofing |
-| **P1** | **PR 9** | `H28.1`, `H28.2`, `H28.6`, `H28.7`, `H28.8`, `M7`, `M9`, `M10`, `M11`, `L1`, `L2` | SMTP TLS hostname check, `dhir/submit` Struts stack, HL7 fail-open/PHI logs, zip bomb, `QueueCache`, file/backup hygiene |
-| **P2** | **PR 10** | `M16`, `M17`, `M18`, `M19` | Demographics, `PhoneReviewDao` `BASE TABLE` filter & Master Record quick-booking math |
-| **P2** | **PR 11** | `M20`, `M21`, `M22`, `M23` (clinical), `L6`, `L9`, `L10`, `L12` | Billing, reporting, flowsheets, Rx, prevention & BC lab correctness |
-| **P2** | **PR 12** | `M12`, `M13`, `M14`, `M15`, `M24`, `L7`, `L8`, `L11` | `OntarioMD`, `OscarJobUtils`, `HL7A04Data`, `JDBCUtil`, MCEDT, `Doc2PDF` & legacy SHA comparator |
-| **P1/P2** | **PR 13** | `H16`, `H17`, `M8`, `M23` (PMmodule) | PMmodule / CAISI escalation & containment (coordinate with #7211 / #7238) |
-| **P1/P2** | **PR 14** | `H28.9`, `H28.10`, `M25`, `M26` | Debian `postinst` manual TLS protection, `postrm`, O19 manifest & maintainer CI supply-chain patches |
+| **P0** | **PR 1** | `C1`, `H11` | OAuth consent and clinical read scopes |
+| **P0** | **PR 2** | `C2`, `H28.3`, `H28.4`, `H28.5` | Decision planners, antenatal BMI, prevention settings and HRM routing review |
+| **P0** | **PR 3** | `C3`, `C4`, `H8`, `H9`, `M5` | Chart, note and print visibility |
+| **P1** | **PR 4** | `H1`, `H2`, `H3`, `H4`, `H5`, `H6`, `H7` | Inbox, documents, eConsult and encounter access |
+| **P1** | **PR 5** | `H10`, `H12`, `H13`, `H14`, `H15`, `H18`, `H19`, `H20` | Patient and record permissions by workflow |
+| **P1** | **PR 6** | `H21`, `H22`, `H23`, `H24`, `H25` | MFA, PINs, proxy configuration, booking and signatures |
+| **P1** | **PR 7** | `H26`, `M6`, `L3`, `L4`, `L5` | Output encoding, tooltips and error pages |
+| **P1** | **PR 8** | `H27`, `M1`, `M2`, `M3`, `M4` | HTTP methods, author attribution and note locks |
+| **P1** | **PR 9** | `H28.1`, `H28.2`, `H28.6`, `H28.7`, `H28.8`, `M7`, `M9`, `M10`, `M11`, `L1`, `L2` | Transport, imports, caching, files and backups |
+| **P2** | **PR 10** | `M16`, `M17`, `M18`, `M19` | Demographics, phone review and quick-booking |
+| **P2** | **PR 11** | `M20`, `M21`, `M22`, `M23` (clinical), `L6`, `L9`, `L10`, `L12` | Billing, reporting and clinical workflows |
+| **P2** | **PR 12** | `M12`, `M13`, `M14`, `M15`, `M24`, `L7`, `L8`, `L11` | Integrations, core utilities, HL7 A04 and MCEDT |
+| **P1/P2** | **PR 13** | `H16`, `H17`, `M8`, `M23` (PMmodule) | Retained programs and retirement checks |
+| **P1/P2** | **PR 14** | `H28.9`, `H28.10`, `M25`, `M26` | Debian packaging, O19 migration and maintainer CI changes |
 
 ---
 
-## P0 · Critical & Clinical-Safety Workstreams
+## P0 · Critical and clinical safety work
 
-### PR 1 · OAuth 1.0a Token-Binding & Scope Enforcement (`C1`, `H11`)
+### PR 1 · OAuth consent and read scopes (`C1`, `H11`)
 
-- **Task 1.1 (`C1`) — Stop overwriting `srt.providerNo` at login/facility selection and reject already-verified request tokens:**
-  - **Files:** `src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java` (L1462–1465, L1494, L1507–1527), `src/main/java/io/github/carlos_emr/carlos/login/gate/SelectFacility2Action.java` (L165–168, L181–187), `src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java` (L133–186).
-  - **Fix:** Remove `srt.setProviderNo(providerNo); serviceRequestTokenDao.merge(srt);` from both `Login2Action.bindOauthTokenForAuthenticatedSession()` and `SelectFacility2Action.bindRequestToken()` (provider binding already runs atomically in `OscarOAuthDataProvider.finalizeAuthorization()` via `setVerifierIfUnset()` only upon explicit user approval with a valid session nonce). In `AuthorizeResource.showConsent()`, reject any request token where `rt.getVerifier() != null && !rt.getVerifier().isBlank()` with HTTP `409` (`request_token_already_authorized`) before rendering `3rdpartyLogin.jsp`.
-  - **Tests:** Add regression tests proving (a) a pre-authorized token cannot be rebound by logging in as a second user (single-facility or multi-facility), (b) `GET /ws/oauth/authorize?oauth_token=<verified>` returns 409, and (c) normal OAuth 1.0a consent still binds the consenting provider upon clicking Authorize.
+- **Task 1.1 (`C1`) — Bind the provider only on explicit approval**
+  - **Files** — `src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java` (L1462–1465, L1494, L1507–1527), `src/main/java/io/github/carlos_emr/carlos/login/gate/SelectFacility2Action.java` (L165–168, L181–187), `src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java` (L133–186).
+  - **Change** — Keep login and facility selection responsible for continuing the consent flow. Remove the provider write and merge from `Login2Action.bindOauthTokenForAuthenticatedSession()` and `SelectFacility2Action.bindRequestToken()`. Leave the atomic write in `OscarOAuthDataProvider.finalizeAuthorization()` via `setVerifierIfUnset()`. In `AuthorizeResource.showConsent()` return HTTP 409 (`request_token_already_authorized`) for an already verified request before rendering `3rdpartyLogin.jsp`.
+  - **Existing tests** — Update `Login2ActionForcedPasswordResetUnitTest.shouldPersistOauthTokenProvider_whenProgramsAreDisabled`, `SelectFacility2ActionUnitTest.shouldBindHeldOauthToken_whenFacilityIsChosen` and [the facility Playwright check](../../../scripts/oauth-consent-facility-playwright-checks.js). They currently expect a provider write before consent. If #7238 removes the facility flow, retire only those assertions and exercise the remaining login flow.
+  - **Acceptance** — In each supported login flow the request stays unbound through sign-in and any facility choice. Declining consent leaves it unbound. Approval binds the consenting provider exactly once. An already verified request keeps its original provider and returns 409. Preserve the facility audit and successful consent completion where available.
 
-- **Task 1.2 (`H11`) — Enforce OAuth scopes and `LEGACY_RESTRICTED` boundary on `GET /ws/services/demographics/{id}?includes[]=`:**
-  - **Files:** `src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java` (L519–555), `src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java` (L313–340, L476–511).
-  - **Fix:** In `OAuthInterceptor.enforceScope()`, reject clinical `includes[]` values (`allergies`, `measurements`, `notes`, `medications`) with HTTP `403` (`restricted_endpoint`) in `LEGACY_RESTRICTED` mode; in `SCOPED` mode, propagate granted scopes (or enforce per-category scopes: `allergy.read`, `measurement.read`, `note.read`, `rx.read`) before populating included clinical domains in `DemographicService`.
-  - **Tests:** Verify `LEGACY_RESTRICTED` blocks clinical `includes[]` while allowing base demographic reads, and `SCOPED` with only `demographic.read` returns `403 insufficient_scope` when requesting clinical `includes[]`.
+- **Task 1.2 (`H11`) — Enforce OAuth scopes and `LEGACY_RESTRICTED` boundary on `GET /ws/services/demographics/{id}?includes[]=`**
+  - **Files** — `src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java` (L519–555), `src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java` (L313–340, L476–511).
+  - **Change** — In `OAuthInterceptor.enforceScope()`, reject clinical `includes[]` values (`allergies`, `measurements`, `notes`, `medications`) with HTTP `403` (`restricted_endpoint`) in `LEGACY_RESTRICTED` mode. In `SCOPED` mode, enforce `allergy.read`, `measurement.read`, `note.read` and `rx.read` for the corresponding categories before populating clinical data in `DemographicService`.
+  - **Acceptance** — In `OAuthInterceptorScopeEnforcementUnitTest` and `DemographicServiceUnitTest` cover a base demographic read, each of the four clinical categories and a mixed request. Restricted legacy reads may return the base fields. A scoped read succeeds with all required grants and returns 403 with no partial clinical result when one is absent. Keep the existing patient and module checks.
 
 ---
 
 ### PR 2 · Clinical Safety & Decision Planners (`C2`, `H28.3`, `H28.4`, `H28.5`)
 
-- **Task 2.1 (`C2`) — Admin-gate annual review XML editors and encode SAX/planner HTML output:**
-  - **Files:** `src/main/java/io/github/carlos_emr/carlos/decision/gate/ViewDecision2Action.java` (L79–103), `src/main/webapp/WEB-INF/classes/struts-clinical.xml` (L69–92), `src/main/webapp/WEB-INF/jsp/decision/annualreview/checklistedit.jsp` (L70–82), `riskedit.jsp` (L68–80), `annualreviewplannerprint.jsp` (L195, L206), `src/main/java/io/github/carlos_emr/carlos/decision/DesAnnualReviewPlannerChecklistHandler.java` (L242–350), `DesAntenatalPlannerChecklistHandler_99_12.java` (L232–340).
-  - **Fix:** Extract annual review XML editing into dedicated POST-only Struts2 actions mirroring `SaveAntenatalRiskConfig2Action`: require `_admin w` / `_admin.misc w`, validate XML against a strict element/attribute allowlist with XXE disabled, and write atomically into `DOCUMENT_DIR`. Encode every attribute/character output in both SAX handlers via `SafeEncode.forHtmlContent` / `forHtmlAttribute` / `forJavaScriptAttribute` (allowlisting `<font>` attributes and safe `http:`/`https:`/relative `<a>` URLs). Encode `patientName`, `sex`, and `age` in `annualreviewplannerprint.jsp:195` and enforce `PatientRecordAccess.require()` in `ViewDecision2Action` when `demographic_no` is present.
+- **Task 2.1 (`C2`) — Admin-gate annual review XML editors and encode SAX/planner HTML output**
+  - **Files** — `src/main/java/io/github/carlos_emr/carlos/decision/gate/ViewDecision2Action.java` (L79–103), `src/main/webapp/WEB-INF/classes/struts-clinical.xml` (L69–92), `src/main/webapp/WEB-INF/jsp/decision/annualreview/checklistedit.jsp` (L70–82), `riskedit.jsp` (L68–80), `annualreviewplannerprint.jsp` (L195, L206), `src/main/java/io/github/carlos_emr/carlos/decision/DesAnnualReviewPlannerChecklistHandler.java` (L242–350), `DesAntenatalPlannerChecklistHandler_99_12.java` (L232–340).
+  - **Change** — Extract annual review XML editing into dedicated POST-only Struts2 actions mirroring `SaveAntenatalRiskConfig2Action`. Require `_admin w` / `_admin.misc w`, validate XML against a strict element/attribute allowlist with XXE disabled, and write atomically into `DOCUMENT_DIR`. Encode every attribute/character output in both SAX handlers via `SafeEncode.forHtmlContent` / `forHtmlAttribute` / `forJavaScriptAttribute` (allowlisting `<font>` attributes and safe `http:`/`https:`/relative `<a>` URLs). Encode `patientName`, `sex`, and `age` in `annualreviewplannerprint.jsp:195` and enforce `PatientRecordAccess.require()` in `ViewDecision2Action` when `demographic_no` is present.
+  - **Acceptance** — Exercise a valid shared configuration update, a refused update and invalid XML in a disposable configuration directory. A failed save leaves the previous file intact. Verify the patient planner still saves and prints correctly. Extend `ViewDecision2ActionTest` and the [annual review browser check](../../../scripts/antenatal-annual-review-planner-playwright-checks.js) without changing a clinic’s live files.
 
-- **Task 2.2 (`H28.3`) — Fix antenatal BMI formula (`wt / (ht * ht)`):**
-  - **Files:** `src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp` (L183–188), `antenatalplannerprint.jsp` (L135–169).
-  - **Fix:** Replace `Float.parseFloat(wt) / Float.parseFloat(ht) * Float.parseFloat(ht)` with a unit-tested Java helper computing `wt / (ht * ht)` and parsing via `Float.parseFloat` with `NaN`/`Infinite` guards (eliminating the buggy manual `.` character loop).
-  - **Tests:** Verify underweight (`48 kg / 1.70 m` -> BMI `16.6` -> risk `97`), normal (`62 kg / 1.70 m` -> BMI `21.5` -> `98`), and high (`85 kg / 1.70 m` -> BMI `29.4` -> `99`).
+- **Task 2.2 (`H28.3`) — Use one antenatal BMI calculation and one risk band per valid measurement**
+  - **Inputs** — [The interactive planner](../../../src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp#L107-L116) initializes `finalEDB`, `wt` and `ht` to null after retirement of `formONAR`. [Print](../../../src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplannerprint.jsp#L72-L88) reads `formAR` through `AntenatalReportDao.findPlanner(formId, patientId)`. Confirm the form and patient mapping and the stored units before sharing this lookup. Preserve the missing-data state when a patient has no applicable record. Do not revive the retired form or infer measurements.
+  - **Files** — `src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp` (L107–109, L163–199), `antenatalplannerprint.jsp` (L72–88, L131–177) and `AntenatalReportDao.java`.
+  - **Change** — Share one helper for both views. Validate the original decimal inputs, units and supported ranges. Compute `kg / (m × m)`. Match the [bundled checklist](../../../src/main/webapp/decision/antenatal/desantenatalplannerchecklist_99_12.xml#L110-L112) with mutually exclusive bands. Select `97` below 20, `98` from 20 through 25 inclusive, and `99` above 25. Compare unrounded decimal values, for example weight against `20 × height²` and `25 × height²`. Round only for display.
+  - **Acceptance** — At 1.70 m, 48, 62 and 85 kg give 16.6, 21.5 and 29.4 to one decimal and select `97`, `98` and `99` respectively. Assert exactly one flag at BMI 19.5, 20, 25 and 25.5 (`97`, `98`, `98`, `99`). Test 57.80 kg at 1.70 m as an exact boundary. Missing, zero, invalid or non-finite inputs produce no calculated flag. Test the patient lookup and compare screen and print with the same synthetic form. The annual review browser check omits antenatal screens, so add dedicated coverage.
 
-- **Task 2.3 (`H28.4`) — Fix prevention stop-sign multi-row persistence, cache invalidation & crashes:**
-  - **Files:** `src/main/java/io/github/carlos_emr/carlos/managers/PreventionManagerImpl.java` (L359–379, L443–511), `src/main/webapp/WEB-INF/jsp/prevention/PreventionManager.jsp` (L130–211).
-  - **Fix:** Concatenate all `hide_prevention_stop_signs` rows in `getDisabledPreventionList()` (and JSP), handle null/empty lists in `getDisabledPreventions()` and `setDisabledPreventions()` without deleting rows before crashing, annotate `setDisabledPreventions()` `@Transactional`, refresh/clear `listMatches` after commit, and route JSP saves through `PreventionManager.setDisabledPreventions()`.
+- **Task 2.3 (`H28.4`) — Fix prevention stop-sign multi-row persistence, cache invalidation & crashes**
+  - **Files** — `src/main/java/io/github/carlos_emr/carlos/managers/PreventionManagerImpl.java` (L359–379, L443–511), `src/main/webapp/WEB-INF/jsp/prevention/PreventionManager.jsp` (L130–211).
+  - **Change** — Read all `hide_prevention_stop_signs` rows through the manager. Preserve the `master` and `false` settings. Validate null and empty selections before replacing rows. Route JSP updates through transactional `PreventionManager.setDisabledPreventions()`. Refresh or invalidate `listMatches` only after commit, preserving the existing snapshot and read lock.
+  - **Acceptance** — Extend `PreventionManagerUnitTest` and exercise the database write. Round-trip a selection longer than 255 characters, then clear it. Verify the settings page and day sheet agree after commit and a failed update preserves both the saved rows and cached view. Test concurrent reads separately from the type list in `M23`.
 
-- **Task 2.4 (`H28.5`) — Harden HRM automatic patient matching & fix JAXB log format string:**
-  - **Files:** `src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportParser.java` (L241–246, L269–303), `src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java` (L1244–1256).
-  - **Fix:** Refuse auto-routing when `report.getHCN()` is null/blank or non-alphanumeric; query by exact equality (`=`) rather than SQL `LIKE`; collect all candidates and auto-route **only** when `matches.size() == 1` (leaving ambiguous matches unfiled for manual assignment); log a fixed string + `LogSafe.exceptionTrace(e)` at L245 without concatenating `msg`.
+- **Task 2.4 (`H28.5`) — Correct HRM parser logging and verify the matching workflow**
+  - **Files** — `src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportParser.java` (L241–246, L269–303), `src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java` (L1244–1256).
+  - **Parser** — Replace the raw JAXB message in the [parse error log](../../../src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportParser.java#L241-L246) with a fixed message and `LogSafe.exceptionTrace(e)`. This correction can proceed independently.
+  - **Matching needs confirmation** — The baseline review found no production call to the private `routeReportToDemographic(HRMReport, HRMDocument)` overload. Trace the supported import workflow on the target and record the caller, configuration and outcome with synthetic data. Keep the routing severity provisional. If the path is retired, document the evidence and handle cleanup separately. Leave shared DAO behaviour unchanged without an active use case and a caller review.
+  - **If active** — Use a dedicated exact lookup for valid health numbers. Retain the configured demographic matching criteria, including date of birth. Only one qualifying patient permits assignment. Leave missing, invalid, unmatched and ambiguous records for manual review.
+  - **Acceptance** — Use `HRMReportParserFixtureUnitTest` to check valid and malformed fixtures with no raw payload in logs. For an active path, verify zero, one and multiple matches in both matching modes, plus a birth-date mismatch. Confirm manual assignment still works. Record parser and routing outcomes independently.
 
 ---
 
 ### PR 3 · Chart/Note Program-Domain, CAISI Role & Print Isolation (`C3`, `C4`, `H8`, `H9`, `M5`)
 
-- **Task 3.1 (`C3`) — Harden `ConsultationClinicalData2Action` & `PrescriptionManagerImpl.getLongTermDrugs`:**
-  - **Files:** `src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationClinicalData2Action.java` (L77–307), `src/main/java/io/github/carlos_emr/carlos/managers/PrescriptionManagerImpl.java` (L318–328).
-  - **Fix:** Validate canonical positive `demographicNo` in `execute()`, enforce `PatientRecordAccess.require(..., "_con", "r")`, require per-method patient-scoped `_rx r` / `_allergy r` / `_eChart r` + `_casemgmt.notes r` + program-domain + `CaseManagementView2Action.canReadIssueCode()` + `getActiveNotes()` + unconditional `filterNotes()`. Harden `PrescriptionManagerImpl.getLongTermDrugs()` to require patient-scoped `_rx r` + `isAllowedAccessToPatientRecord()`.
+- **Task 3.1 (`C3`) — Harden `ConsultationClinicalData2Action` & `PrescriptionManagerImpl.getLongTermDrugs`**
+  - **Files** — `src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationClinicalData2Action.java` (L77–307), `src/main/java/io/github/carlos_emr/carlos/managers/PrescriptionManagerImpl.java` (L318–328).
+  - **Change** — Validate canonical positive `demographicNo` in `execute()`, enforce `PatientRecordAccess.require(..., "_con", "r")`, require per-method patient-scoped `_rx r` / `_allergy r` / `_eChart r` + `_casemgmt.notes r` + program-domain + `CaseManagementView2Action.canReadIssueCode()` + `getActiveNotes()` + unconditional `filterNotes()`. Harden `PrescriptionManagerImpl.getLongTermDrugs()` to require patient-scoped `_rx r` + `isAllowedAccessToPatientRecord()`.
+  - **Acceptance** — Compare consultation data with the same clinician’s chart for medications, allergies, active notes and issues. Verify the permitted sections remain usable and restricted sections return no clinical content.
 
-- **Task 3.2 (`C4`) — Remove `programId == null / "0"` bypasses of `filterNotes()` across CaseMgmt:**
-  - **Files:** `src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java` (L1082, L1116–1120, L1177–1266, L1372–1396), `CaseManagementEntry2Action.java` (L907–921, L2510–2514, L3691–3700, L3792–3802).
-  - **Fix:** Resolve program via `ChartProgramContext.resolveForPrint(request, loggedInInfo)`, invoke `caseManagementMgr.filterNotes(...)` unconditionally without `if (programId != null && !"0".equals(programId))` guards, and enforce `isClientInProgramDomain`/`isClientReferredInProgramDomain` in `listNotes()`.
+- **Task 3.2 (`C4`) — Remove `programId == null / "0"` bypasses of `filterNotes()` across CaseMgmt**
+  - **Files** — `src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java` (L1082, L1116–1120, L1177–1266, L1372–1396), `CaseManagementEntry2Action.java` (L907–921, L2510–2514, L3691–3700, L3792–3802).
+  - **Change** — Use `ChartProgramContext.resolveForPatient` for an authorized patient loaded from a record, `resolve` for a chart request and `resolveForPrint` for printing. Always apply `caseManagementMgr.filterNotes(...)` and the patient’s program-domain checks, including `listNotes()`. Preserve the manager’s behaviour when programs are disabled.
+  - **Acceptance** — Cover view, list, search, editor references, save, note history and issue history with programs enabled and disabled. Check missing, zero and active program contexts, and two chart windows. Extend `ChartProgramContextUnitTest`, `CaseManagementViewFilterUnitTest` and `CaseManagementNoteRoleFilterUnitTest`.
 
-- **Task 3.3 (`H8`) — Enforce program-domain, module/CPP privileges & filters on all chart printing:**
-  - **Files:** `src/main/java/io/github/carlos_emr/carlos/casemgmt/web/EChartPrint2Action.java` (L123–257), `OscarChartPrinter.java` (L876–948), `CaseManagementEntry2Action.java` (L4304–4318), `RecordUxService.java` (L617–630), `CaseManagementPrint.java` (L368–498), `MeasurementPrint.java` (L82–155).
-  - **Fix:** Enforce program-domain access on `/OscarChartPrint`, `CaseManagementEntry?method=print`, and REST `/{id}/print`; null-check `demographic` before headers in `EChartPrint2Action`; gate every printed section on patient-scoped read rights (`_allergy`, `_rx`, `_prevention`, `_tickler`, `_dxresearch`, `_measurement`, `canReadIssueCode`); allowlist `extPrint*` beans; filter `currentIssues` with `filterIssues()`, call `filterNotes()` unconditionally, and exclude locked/archived/`Hide Cpp` notes on `printRx`-only `OMeds`.
+- **Task 3.3 (`H8`) — Enforce program-domain, module/CPP privileges & filters on all chart printing**
+  - **Files** — `src/main/java/io/github/carlos_emr/carlos/casemgmt/web/EChartPrint2Action.java` (L123–257), `OscarChartPrinter.java` (L876–948), `CaseManagementEntry2Action.java` (L4304–4318), `RecordUxService.java` (L617–630), `CaseManagementPrint.java` (L368–498), `MeasurementPrint.java` (L82–155).
+  - **Change** — Enforce program-domain access on `/OscarChartPrint`, `CaseManagementEntry?method=print`, and REST `/{id}/print`. Null-check `demographic` before headers in `EChartPrint2Action`. Gate every printed section on patient-scoped read rights (`_allergy`, `_rx`, `_prevention`, `_tickler`, `_dxresearch`, `_measurement`, `canReadIssueCode`). Allowlist `extPrint*` beans. Filter `currentIssues` with `filterIssues()`, call `filterNotes()` unconditionally, and exclude locked/archived/`Hide Cpp` notes on `printRx`-only `OMeds`.
+  - **Acceptance** — Compare each print entry point against the permitted chart sections, including a medications-only print and an absent patient. Extend `CaseManagementPrintVisibilityIntegrationTest` and [the chart print workflow](../../../scripts/echart-print-playwright-checks.js).
 
-- **Task 3.4 (`H9`, `M5`) — Program-domain gates on note writes/locks, ChartSpace CPP blocks, note copy & `DefaultNoteService`:**
-  - **Files:** `CaseManagementEntry2Action.java` (L253–332), `ChartSpaceBlockAction.java` (L164–217), `CppNoteBlockLoader.java` (L97–125), `EctIncomingEncounter2Action.java` (L448–458), `DefaultNoteService.java` (L136–340).
-  - **Fix:** Add program-domain checks in `requireNoteWriteAccess()`, `ChartSpaceBlockAction` (for `CppNoteBlockLoader`), and `EctIncomingEncounter2Action` (removing the `program_domain.show_echart` exemption for note copies); call `filterNotes()` unconditionally in `CppNoteBlockLoader` and `EctIncomingEncounter2Action`; in `DefaultNoteService.findNotes()`, filter `group_note` by `reporter_caisi_role` + facility rules and gate `eform`/`invoice` entries on patient-scoped `_eform r` / `_billing r`.
+- **Task 3.4 (`H9`, `M5`) — Program-domain gates on note writes/locks, ChartSpace CPP blocks, note copy & `DefaultNoteService`**
+  - **Files** — `CaseManagementEntry2Action.java` (L253–332), `ChartSpaceBlockAction.java` (L164–217), `CppNoteBlockLoader.java` (L97–125), `EctIncomingEncounter2Action.java` (L448–458), `DefaultNoteService.java` (L136–340).
+  - **Change** — Add program-domain checks in `requireNoteWriteAccess()`, `ChartSpaceBlockAction` (for `CppNoteBlockLoader`), and `EctIncomingEncounter2Action` (removing the `program_domain.show_echart` exemption for note copies). Call `filterNotes()` unconditionally in `CppNoteBlockLoader` and `EctIncomingEncounter2Action`. In `DefaultNoteService.findNotes()`, filter `group_note` by `reporter_caisi_role` + facility rules and gate `eform`/`invoice` entries on patient-scoped `_eform r` / `_billing r`.
+  - **Acceptance** — Compare the timeline, CPP blocks, copied notes and editor against the same patient and role. A refused edit leaves the original note and its history unchanged. Repeat for whichever group-note and clinic settings remain after #7238.
 
 ---
 
@@ -106,141 +134,209 @@
 
 ### PR 4 · Inbox, Document, eConsult & Signed-Note Escalation Fixes (`H1`–`H7`)
 
-- **Task 4.1 (`H1`) — Enforce DOC & non-HL7 lab authorization in inbox mutations:**
-  - **Files:** `CommonLabResultData.java` (L566–570, L1000–1023, L1108–1166), `ReportReassign2Action.java`, `SendMostResponProv2Action.java`, `ReportMacro2Action.java`, `ReportStatusUpdate2Action.java` (L178–238).
-  - **Fix:** In `routeSelection()`, add an explicit `DOC` branch acquiring the document lock and enforcing `requireStoredDocumentWriteAccess` + `requireQueueAccess` + `expectedPatient` check. In `updateReportChainInTransaction()`, `ReportStatusUpdate2Action.addComment()`, and `fileLabsChecked()`, enforce `requireStoredDocumentWriteAccess` for `DOC` and `LabPatientAccess` + patient-scoped `_lab w` for all non-DOC/non-HRM lab types (including `HL7`, `CML`, `MDS`, `BCP`, `Spire`, `ALPHA`, `TRUENORTH`).
+- **Task 4.1 (`H1`) — Enforce DOC & non-HL7 lab authorization in inbox mutations**
+  - **Files** — `CommonLabResultData.java` (L566–570, L1000–1023, L1108–1166), `ReportReassign2Action.java`, `SendMostResponProv2Action.java`, `ReportMacro2Action.java`, `ReportStatusUpdate2Action.java` (L178–238).
+  - **Change** — In `routeSelection()`, add an explicit `DOC` branch acquiring the document lock and enforcing `requireStoredDocumentWriteAccess` + `requireQueueAccess` + `expectedPatient` check. In `updateReportChainInTransaction()`, `ReportStatusUpdate2Action.addComment()`, and `fileLabsChecked()`, enforce `requireStoredDocumentWriteAccess` for `DOC` and `LabPatientAccess` + patient-scoped `_lab w` for all non-DOC/non-HRM lab types (including `HL7`, `CML`, `MDS`, `BCP`, `Spire`, `ALPHA`, `TRUENORTH`).
+  - **Acceptance** — Use `CommonLabResultDataFilingUnitTest` and transaction tests to cover filing, routing, comments and status changes for documents and lab formats. A failed authorization or stale assignment leaves all affected rows unchanged.
 
-- **Task 4.2 (`H2`) — Prevent arbitrary `DOCUMENT_DIR` overwrite & enforce patient/OAuth scope in `importEconsult`:**
-  - **Files:** `ConsultationWebService.java` (L626–641), `ConsultationManagerImpl.java` (L416–436), `OtnEconsultConverter.java` (L43–80), `DocumentManagerImpl.java` (L599–639).
-  - **Fix:** Enforce `PatientApiAccess.require` (`_con w` + `_newCasemgmt.documents w`) and OAuth `document.write` scope; generate collision-free filenames via `createUniqueDocumentFile()` (never overwriting files belonging to another demographic) and validate non-null binary content before opening output streams.
+- **Task 4.2 (`H2`) — Prevent arbitrary `DOCUMENT_DIR` overwrite & enforce patient/OAuth scope in `importEconsult`**
+  - **Files** — `ConsultationWebService.java` (L626–641), `ConsultationManagerImpl.java` (L416–436), `OtnEconsultConverter.java` (L43–80), `DocumentManagerImpl.java` (L599–639).
+  - **Change** — Enforce `PatientApiAccess.require` (`_con w` + `_newCasemgmt.documents w`) and OAuth `document.write` scope. Generate collision-free filenames via `createUniqueDocumentFile()` (never overwriting files belonging to another demographic) and validate non-null binary content before opening output streams.
+  - **Acceptance** — Import two consultations with identical attachment names and verify distinct contents and patient associations. Empty input, a refused import or failed persistence must leave no new file or partial document.
 
-- **Task 4.3 (`H3`, `H4`) — Fix queue RBAC caller check (`searchProviderNo`) & `CombinePDF2Action` IDOR:**
-  - **Files:** `DmsInboxManage2Action.java` (L865–965), `InboxManagerImpl.java` (L129–188), `CombinePDF2Action.java` (L88–113).
-  - **Fix:** Evaluate `_queue.<qid>` against authenticated `loggedInInfo` (never `searchProviderNo`) and filter locked patients in `DmsInboxManage2Action` and `InboxManagerImpl`. In `CombinePDF2Action`, enforce `requireStoredDocumentReadAccess()` per `docNo`, return 400/404 for invalid/missing docs, and remove the `Cache-Control: cache, must-revalidate` / `Pragma: public` overrides.
+- **Task 4.3 (`H3`, `H4`) — Fix queue RBAC caller check (`searchProviderNo`) & `CombinePDF2Action` IDOR**
+  - **Files** — `DmsInboxManage2Action.java` (L865–965), `InboxManagerImpl.java` (L129–188), `CombinePDF2Action.java` (L88–113).
+  - **Change** — Evaluate `_queue.<qid>` against authenticated `loggedInInfo` (never `searchProviderNo`) and filter locked patients in `DmsInboxManage2Action` and `InboxManagerImpl`. In `CombinePDF2Action`, enforce `requireStoredDocumentReadAccess()` per `docNo`, return 400/404 for invalid/missing docs, and remove the `Cache-Control: cache, must-revalidate` / `Pragma: public` overrides.
+  - **Acceptance** — Verify queue contents for the authenticated user and check that combining valid documents preserves ordering. A missing or excluded document must produce no partial PDF. Extend `DmsInboxManage2ActionUnitTest` and `CombinePDF2ActionUnitTest`.
 
-- **Task 4.4 (`H5`, `H6`, `H7`) — Close signed-note vertical escalations & legacy encounter `_appointment r` exposure:**
-  - **Files:** `DbTicklerAdd2Action.java` (L270–305), `HealthTrackerUpdate2Action.java` (L151–183), `HealthTrackerSubmissionService.java` (L122–164), `ViewProviderEncounterPrint2Action.java` (L21–32), `ViewProviderEncounterSingle2Action.java` (L21–32).
-  - **Fix:** Require patient-scoped `_eChart w` + `_casemgmt.notes w` (+ `!note-read-only`) before persisting signed `CaseManagementNote` in `DbTicklerAdd2Action` (`writeToEncounter=true`) and `HealthTrackerSubmissionService`. In both legacy encounter gate actions, load `Encounter` and enforce patient-scoped `_eChart r` + `isAllowedAccessToPatientRecord(enc.getDemographicNo())`.
+- **Task 4.4 (`H5`, `H6`, `H7`) — Close signed-note vertical escalations & legacy encounter `_appointment r` exposure**
+  - **Files** — `DbTicklerAdd2Action.java` (L270–305), `HealthTrackerUpdate2Action.java` (L151–183), `HealthTrackerSubmissionService.java` (L122–164), `ViewProviderEncounterPrint2Action.java` (L21–32), `ViewProviderEncounterSingle2Action.java` (L21–32).
+  - **Change** — Require patient-scoped `_eChart w` + `_casemgmt.notes w` (+ `!note-read-only`) before persisting signed `CaseManagementNote` in `DbTicklerAdd2Action` (`writeToEncounter=true`) and `HealthTrackerSubmissionService`. In both legacy encounter gate actions, load `Encounter` and enforce patient-scoped `_eChart r` + `isAllowedAccessToPatientRecord(enc.getDemographicNo())`.
+  - **Acceptance** — Test tickler and Health Tracker updates with and without encounter writes. Verify a permitted note is saved once, a restricted note is never created, and both encounter views agree on read access.
 
 ---
 
-### PR 5 · Systemic Patient-Record Lockout & Object-Level AuthZ Sweep (`H10`, `H12`, `H13`, `H14`, `H15`, `H18`, `H19`, `H20`)
+### PR 5 · Patient and record permissions (`H10`, `H12`, `H13`, `H14`, `H15`, `H18`, `H19`, `H20`)
 
-- **Task 5.1 (`H10`, `H12` REST) — Enforce `PatientApiAccess.require()` across REST clinical endpoints:**
-  - **Files:** `RecordUxService.java` (L365–437 — `getFullSummmary` + 8 aliases), `RxWebService.java` (L412–918 — plus require `"w"` and reload DTO in `recordPrescriptionPrint`), `AllergyManagerImpl.java` (L70–87), `PreventionManagerImpl.java` (L265–276, L514–540), `LabManagerImpl.java` (L101–205), `FormsService.java` (L129–330), `DemographicService.java` (L251–263, L859–870 — plus `"d"` on `DELETE /{id}`), `InboxService.java` (L75–149), `ConsultationWebService.java` (L203–220, L437–453, L602–614) & `ConsultationManagerImpl.java` (L186–223 — enforce `_con r` before `getConsultationCount` and exclude locked patients).
+Submit 5.1 and 5.2 separately. Split 5.2 by the four feature groups below. Review 5.3 separately for flowsheets, scheduling, waiting lists and billing. Separate the email and prescription changes in 5.4. Link the results for both halves of `H12` before closing it.
 
-- **Task 5.2 (`H12` Web) — Enforce `PatientRecordAccess.require()` across Web actions & gates:**
-  - **Files:**
-    - Demographics: `DemographicExtService2Action.java`, `DemographicUpdate2Action.java`, `ViewDemographicAudit2Action.java`, `ViewDisplayHealthCareTeam2Action.java`, `ViewManageHealthCareTeam2Action.java`, `ViewDisplayFirstNationsModule2Action.java`, `ViewManageFirstNationsModule2Action.java`, `SaveDemographicAccessory2Action.java` (+ set `da.setDemographicNo(...)` in `providersavedemographicaccessory.jsp:73`).
-    - eForms & Forms: `ViewEFormShowData2Action.java`, `ViewEFormAddData2Action.java`, `AddEForm2Action.java`, `EformDataManagerImpl.java` (L106–118), `ViewForm2Action.java`, `Frm2Action.java`.
-    - Labs, Preventions & Receipts: `ViewCumulativeLabValues2Action.java`, `ViewDisplayLabValue2Action.java`, `ViewLabBcReport2Action.java`, `AddPrevention2Action.java`, `PrintAppointmentReceipt2Action.java` (require `_appointment r` + `PatientRecordAccess`, drop per-request `System.setProperty`, encode `defaultPrinterName` for PDF JS).
-    - Ticklers, InboxHub, HRM, DxResearch & CDS: `AddTickler2Action.java` (migrate to 2-arg `addTickler`), `ViewTicklerEdit2Action.java`, `EditTickler2Action.java` & `TicklerAttachmentService.java`, `LabDataController.java` & `CategoryData.java` (extend lockout/module/queue filters to `DOCUMENT_PATIENT` & `LAB_PATIENT`), `HRMModifyDocument2Action.java` (`assignDemographic`: check `HRMReportAccess.mayReadPatient` on target `patientId`), `dxResearchUpdate2Action.java` (load/verify `research.getDemographicNo()` before `PartialDate` mutation), `ViewDxResearch2Action.java`, `DSGuideline2Action.java`.
+- **Task 5.1 (`H10`, `H12` REST) — Enforce `PatientApiAccess.require()` across REST clinical endpoints**
+  - **Files** — `RecordUxService.java` (L365–437 — `getFullSummmary` + 8 aliases), `RxWebService.java` (L412–918 — plus require `"w"` and reload DTO in `recordPrescriptionPrint`), `AllergyManagerImpl.java` (L70–87), `PreventionManagerImpl.java` (L265–276, L514–540), `LabManagerImpl.java` (L101–205), `FormsService.java` (L129–330), `DemographicService.java` (L251–263, L859–870 — plus `"d"` on `DELETE /{id}`), `InboxService.java` (L75–149), `ConsultationWebService.java` (L203–220, L437–453, L602–614) & `ConsultationManagerImpl.java` (L186–223 — enforce `_con r` before `getConsultationCount` and exclude locked patients).
+  - **Change** — Apply `PatientApiAccess.requireChart()` and the permission for the requested summary to the shared summary method and all eight aliases. Use the record’s actual patient for each read, count, print, write and delete.
+  - **Acceptance** — Extend `RecordUxServiceUnitTest` and `DemographicServiceUnitTest`. Verify all eight aliases match the shared summary policy, lists and counts agree, and each write requires the correct operation. Include a permitted patient and a restricted patient.
 
-- **Task 5.3 (`H13`, `H14`, `H15`, `H18`) — Object-level authz for flowsheets, appointments, waiting lists & ON billing:**
-  - **Files:** `FlowSheetCustom2Action.java` & `FlowSheetCustomizationService.java` (authorize `archiveMod` against loaded entity's actual scope/`providerNo`/`demographicNo` + lockout), `RecurringAppointmentService.java` & `appointmentgrouprecords.jsp` (`_appointment d` on `Group Delete` + `AppointmentPatientAccess`), `ViewEditAppointmentWrite2Action.java`, `AppointmentStatusTransitionService.java`, `appointmentaddrecordcard.jsp` (migrate writes to `ScheduleManager`, fix `"ned_time"` -> `"end_time"`), `WLWaitingListNameUtil.java` (verify `groupNo`), `WLAdd2WaitingList2Action.java` & `WLRemoveFromWaitingList2Action.java` (patient lockout + `isSelectable()`), `BillingCorrectionService.java` (share site/team/multisite authorization from `BillingOnCorrectionViewModelAssembler` on locked `BillingONCHeader1`, require `correctionVersion`).
+- **Task 5.2 (`H12` Web) — Enforce `PatientRecordAccess.require()` across Web actions & gates**
+  - **Files**
+    - **Demographics** — `DemographicExtService2Action.java`, `DemographicUpdate2Action.java`, `ViewDemographicAudit2Action.java`, `ViewDisplayHealthCareTeam2Action.java`, `ViewManageHealthCareTeam2Action.java`, `ViewDisplayFirstNationsModule2Action.java`, `ViewManageFirstNationsModule2Action.java`, `SaveDemographicAccessory2Action.java` (+ set `da.setDemographicNo(...)` in `providersavedemographicaccessory.jsp:73`).
+    - **eForms & Forms** — `ViewEFormShowData2Action.java`, `ViewEFormAddData2Action.java`, `AddEForm2Action.java`, `EformDataManagerImpl.java` (L106–118), `ViewForm2Action.java`, `Frm2Action.java`.
+    - **Labs, Preventions & Receipts** — `ViewCumulativeLabValues2Action.java`, `ViewDisplayLabValue2Action.java`, `ViewLabBcReport2Action.java`, `AddPrevention2Action.java`, `PrintAppointmentReceipt2Action.java` (require `_appointment r` + `PatientRecordAccess`, drop per-request `System.setProperty`, encode `defaultPrinterName` for PDF JS).
+    - **Ticklers, InboxHub, HRM, DxResearch & CDS** — `AddTickler2Action.java` (migrate to 2-arg `addTickler`), `ViewTicklerEdit2Action.java`, `EditTickler2Action.java` & `TicklerAttachmentService.java`, `LabDataController.java` & `CategoryData.java` (extend lockout/module/queue filters to `DOCUMENT_PATIENT` & `LAB_PATIENT`), `HRMModifyDocument2Action.java` (in `assignDemographic` check `HRMReportAccess.mayReadPatient` on target `patientId`), `dxResearchUpdate2Action.java` (load/verify `research.getDemographicNo()` before `PartialDate` mutation), `ViewDxResearch2Action.java`, `DSGuideline2Action.java`.
+  - **Acceptance** — For each feature group, cover a successful view and save, an unavailable chart and an inconsistent patient association. Verify refused operations cause no document, attachment, clinical or billing changes.
 
-- **Task 5.4 (`H19`, `H20`) — Email recipient/fdid/password enforcement & Rx autocomplete scoping:**
-  - **Files:** `EmailSend2Action.java` (L183–206, L527–565), `EformDataManagerImpl.java` (L303–313), `EmailManager.java` (L491–562), `RxWriteScript2Action.java` (L850–893, L3015–3053), `DrugDaoImpl.java` (L631–639, L792–800), `RxUtil.java` (L4332–4379).
-  - **Fix:** Stage `fdid`/`deleteEFormAfterEmail` server-side with patient-ownership verification; validate `receiverEmailAddress` against `emailComposeManager.getRecipients`; require minimum non-blank password length server-side when encrypted. Scope Rx instruction autocomplete to curated templates (`CtlSpecialInstructions`) or the authorized patient/provider with escaped `LIKE` wildcards, `DISTINCT`, and `LIMIT`.
+- **Task 5.3 (`H13`, `H14`, `H15`, `H18`) — Object-level authz for flowsheets, appointments, waiting lists & ON billing**
+  - **Files** — `FlowSheetCustom2Action.java` & `FlowSheetCustomizationService.java` (authorize `archiveMod` against loaded entity's actual scope/`providerNo`/`demographicNo` + lockout), `RecurringAppointmentService.java` & `appointmentgrouprecords.jsp` (`_appointment d` on `Group Delete` + `AppointmentPatientAccess`), `ViewEditAppointmentWrite2Action.java`, `AppointmentStatusTransitionService.java`, `appointmentaddrecordcard.jsp` (migrate writes to `ScheduleManager`, fix `"ned_time"` -> `"end_time"`), `WLWaitingListNameUtil.java` (verify `groupNo`), `WLAdd2WaitingList2Action.java` & `WLRemoveFromWaitingList2Action.java` (patient lockout + `isSelectable()`), `BillingCorrectionService.java` (share site/team/multisite authorization from `BillingOnCorrectionViewModelAssembler` on locked `BillingONCHeader1`, require `correctionVersion`).
+  - **Acceptance** — Exercise each owner and site boundary, group deletion, recurring bookings, waiting-list eligibility and stale invoice versions. Use `RecurringAppointmentServiceIntegrationTest` and `AppointmentStatusTransitionServiceUnitTest`. Reconcile `H14` with #7221 before altering the booking transaction.
+
+- **Task 5.4 (`H19`, `H20`) — Email recipient/fdid/password enforcement & Rx autocomplete scoping**
+  - **Files** — `EmailSend2Action.java` (L183–206, L527–565), `EformDataManagerImpl.java` (L303–313), `EmailManager.java` (L491–562), `RxWriteScript2Action.java` (L850–893, L3015–3053), `DrugDaoImpl.java` (L631–639, L792–800), `prescript/util/RxUtil.java` (L4332–4379).
+  - **Change** — Stage `fdid`/`deleteEFormAfterEmail` server-side with patient-ownership verification. Validate `receiverEmailAddress` against `emailComposeManager.getRecipients`. Require minimum non-blank password length server-side when encrypted. Scope Rx instruction autocomplete to curated templates (`CtlSpecialInstructions`) or the authorized patient/provider with escaped `LIKE` wildcards, `DISTINCT`, and `LIMIT`.
+  - **Acceptance** — Verify the intended recipient, document ownership, encryption policy and deletion only after a successful send. For prescriptions, verify suggestions are authorized, distinct and bounded. Cover an empty result and ordinary punctuation.
 
 ---
 
 ### PR 6 · AuthN/MFA, PIN Hashing, Proxy IPs, SOAP `BookingWs` & Wet Signatures (`H21`–`H25`)
 
-- **Task 6.1 (`H21`) — Account-level MFA lockout, challenge caps & TOTP replay protection:**
-  - **Files:** `Login2Action.java` (L972–992, L1107–1125), `PendingMfaChallengeCache.java` (L57–62), Flyway migration adding `last_used_totp_step` (if not present).
-  - **Fix:** Track cumulative MFA failures per `security_no` feeding into account lockout/backoff; cap concurrent pending challenges per `security_no`; persist `last_used_totp_step` with an atomic conditional update (`WHERE last_used_totp_step < :matchedStep`).
+Submit 6.1–6.5 as separate changes. Keep migrations with their consumers and document upgrade, compatibility and rollback for persisted data. Coordinate 6.1 with the login changes in workstream 1 and 6.4 with workstreams 5 and 10.
 
-- **Task 6.2 (`H22`) — Salted BCrypt PIN hashing & fixed self-service PIN updates:**
-  - **Files:** `carlos.properties` (L787, L1526), `Misc.java` (L791–804), `LoginCheckLoginBean.java` (L505–515), `providerupdatepassword.jsp` (L81–132).
-  - **Fix:** Migrate PIN verification/storage to `SecurityManager.encodePassword()` / `matchesPassword()` with transparent migration on successful login; unify `providerupdatepassword.jsp` through a service method, guard `checkPasswordAgainstPrevious` with `if (passwordUpdateRequired)`, and rate-limit failed self-service checks.
+- **Task 6.1 (`H21`) — Account-level MFA lockout, challenge caps & TOTP replay protection**
+  - **Files** — `Login2Action.java` (L972–992, L1107–1125), `PendingMfaChallengeCache.java` (L57–62), Flyway migration adding `last_used_totp_step` (if not present).
+  - **Change** — Apply account-level backoff and a limit on pending challenges. Record the last accepted time step atomically, including a defined initial state for existing accounts. Check migration order against the intended release and the work in #7219 and #7238.
+  - **Acceptance** — Exercise first use after upgrade, simultaneous submissions, expiration and recovery after backoff. Only one submission can succeed in a time step. Verify separate accounts remain independent.
 
-- **Task 6.3 (`H23`) — Fix multi-header `X-Forwarded-For` & IPv6 proxy matching:**
-  - **Files:** `src/main/java/io/github/carlos_emr/carlos/app/XforwardHeaderFilter.java` (L134–153, L216–227).
-  - **Fix:** Collect all `super.getHeaders("X-Forwarded-For")` joined with `","` and canonicalize `trustedProxyIps` / `remoteAddr` via `InetAddress.ofLiteral()`.
+- **Task 6.2 (`H22`) — Salted BCrypt PIN hashing & fixed self-service PIN updates**
+  - **Files** — `src/main/resources/carlos.properties` (L787, L1526), `Misc.java` (L791–804), `LoginCheckLoginBean.java` (L505–515), `providerupdatepassword.jsp` (L81–132).
+  - **Change** — Migrate PIN verification/storage to `SecurityManager.encodePassword()` / `matchesPassword()` with transparent migration on successful login. Unify `providerupdatepassword.jsp` through a service method, guard `checkPasswordAgainstPrevious` with `if (passwordUpdateRequired)`, and rate-limit failed self-service checks.
+  - **Acceptance** — Verify successful legacy migration, subsequent sign-in, a PIN-only update, unchanged password history, and rollback on a failed update. Confirm existing and new records are readable through the planned rollout.
 
-- **Task 6.4 (`H24`) — Fail-closed `SearchConfig` encryption & atomic `BookingWs` double-booking check:**
-  - **Files:** `SearchConfig.java` (L77, L416, L623–655), `BookingWs.java` (L170–211), `ScheduleManagerImpl.java` (L507–575), `AppointmentSearchManagerImpl.java` (L87).
-  - **Fix:** Initialize AES-256-GCM/HMAC key automatically and throw `IllegalStateException` if `secretKey == null`; validate `timeslot.getProviderNo()` against `allowedProviders` and schedule; pass `timeslot.getProviderNo()` (not service account) to `removeIfDoubleBooked()`; check `tempAppointment.getStatus()` against `C/CS/CV/D/N`; perform conflict check + insert under a provider+date lock without swallowing exceptions; replace `searchConfigCache` with `ConcurrentHashMap`.
+- **Task 6.3 (`H23`) — Fix multi-header `X-Forwarded-For` & IPv6 proxy matching**
+  - **Files** — `src/main/java/io/github/carlos_emr/carlos/app/XforwardHeaderFilter.java` (L134–153, L216–227).
+  - **Change** — Collect all `super.getHeaders("X-Forwarded-For")` joined with `","` and canonicalize `trustedProxyIps` / `remoteAddr` via `InetAddress.ofLiteral()`.
+  - **Acceptance** — Extend `XforwardHeaderFilterUnitTest` for IPv4 and IPv6, repeated headers, malformed input and direct connections. Confirm the expected client address in each supported deployment mode.
 
-- **Task 6.5 (`H25`) — Session-bound CSPRNG wet signatures, immediate temp cleanup & DB encryption:**
-  - **Files:** `DigitalSignatureUtils.java` (L47–98), `SaveSignatureUpload2Action.java` (L101–271), `ImageRenderingServlet.java` (L249–306), `DigitalSignatureManagerImpl.java` (L215–257).
-  - **Fix:** Generate 128-bit `SecureRandom` `signatureRequestId` bound to creator `HttpSession` + `providerNo`; store temp files under owner-only `0700`/`0600` temp dir; enforce session ownership in preview & upload; delete temp file in `finally` on success; enforce patient + module-matching write rights (`_con`/`_rx`/`_eform`); encrypt bytes via `EncryptionUtils.encrypt` in `storeDigitalSignatureFromTempFileToDB()`.
+- **Task 6.4 (`H24`) — Fail-closed `SearchConfig` encryption & atomic `BookingWs` double-booking check**
+  - **Files** — `SearchConfig.java` (L77, L416, L623–655), `BookingWs.java` (L170–211), `ScheduleManagerImpl.java` (L507–575), `AppointmentSearchManagerImpl.java` (L87).
+  - **Change** — Validate booking configuration, key availability and compatibility with existing records before accepting bookings. Keep the configuration cache thread-safe. Compare #7221 with the target first. Reuse its provider lock and availability logic if integrated. Otherwise validate the chosen provider, schedule and full time interval under a common lock through insertion. Apply the same status rules to search and confirmation. Preserve existing encrypted configuration across restart and key changes. Preserve intentional staff overlaps and report a failed transaction without a partial booking.
+  - **Acceptance** — Run `AppointmentSearchManagerImplUnitTest` and `ScheduleManagerUnitTest` and a database concurrency case. Two competing confirmations for the same slot yield one booking. Cover cancellations, no-shows, custom statuses, overnight visits and clock changes. Verify configuration readback after restart and refusal of unusable configuration.
+
+- **Task 6.5 (`H25`) — Session-bound CSPRNG wet signatures, immediate temp cleanup & DB encryption**
+  - **Files** — `DigitalSignatureUtils.java` (L47–98), `SaveSignatureUpload2Action.java` (L101–271), `ImageRenderingServlet.java` (L249–306), `DigitalSignatureManagerImpl.java` (L215–257).
+  - **Change** — Generate 128-bit `SecureRandom` `signatureRequestId` bound to creator `HttpSession` + `providerNo`. Store temp files under owner-only `0700`/`0600` temp dir. Enforce session ownership in preview & upload. Clean up temporary files in `finally` after processing. Enforce patient + module-matching write rights (`_con`/`_rx`/`_eform`). Encrypt bytes via `EncryptionUtils.encrypt` in `storeDigitalSignatureFromTempFileToDB()`.
+  - **Acceptance** — Verify preview, authorized save, readback and cleanup after completion, expiry or failure. Ensure previously stored signatures remain readable during the transition and cancelled operations leave no new record.
 
 ---
 
 ### PR 7 · High, Medium & Low XSS / Output Encoding & Error Pages (`H26`, `M6`, `L3`, `L4`, `L5`)
 
-- **Task 7.1 (`H26.1`) — Neutralize `boxover.js` `fadespeed` `setTimeout` eval & global `title` `innerHTML`:**
-  - **Files:** `src/main/webapp/share/javascript/boxover.js` (L53–76, L149–150, L210–218, L322), `SafeEncode.java` (L200–202).
-  - **Fix:** Replace string `setTimeout` calls with function callbacks, parse `fadespeed` via `parseFloat` bounded to `(0, 1]`, restrict `boxover.js` to an opt-in `data-boxover` attribute with `textContent`/sanitized rendering, and escape `[`/`]` in `SafeEncode.forTooltipText()`.
+- **Task 7.1 (`H26.1`) — Neutralize `boxover.js` `fadespeed` `setTimeout` eval & global `title` `innerHTML`**
+  - **Files** — `src/main/webapp/share/javascript/boxover.js` (L53–76, L149–150, L210–218, L322), `SafeEncode.java` (L200–202).
+  - **Change** — Replace string `setTimeout` calls with function callbacks, parse `fadespeed` via `parseFloat` bounded to `(0, 1]`, restrict `boxover.js` to an opt-in `data-boxover` attribute with `textContent`/sanitized rendering, and escape `[`/`]` in `SafeEncode.forTooltipText()`.
+  - **Acceptance** — Exercise enabled tooltips and ordinary title text in the browser. Verify brackets and punctuation display literally, timing stays bounded and native titles remain usable.
 
-- **Task 7.2 (`H26.2`, `H26.3`, `H26.4`, `H26.5`) — Close High reflected & stored XSS vectors:**
-  - **Files:** `EctDisplayAction.java` (L470–473), `LeftNavBarDisplay.jsp` (L126, L204, L316–321, L381–382, L473–486), `signatureControl.jsp` (L76–88), `AddEForm2Action.java` (L339–407), `EctDisplayEconsult2Action.java` (L81–148), `episodeList.jsp` (L128–133), `Episode2Action.java` (L163–170), `EctSelectMeasurementGroup2Action.java` (L71–138), `MeasurementGroupDSadd.jsp` (L58–85), `MeasurementGroupDSremove.jsp` (L58–105).
-  - **Fix:** Hex-validate `hC` (`^[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$`) and switch `trackWindowString` to `SafeEncode.forJavaScriptAttribute()`; construct `<img>`/`<iframe>` via DOM APIs + same-origin URL validation in `signatureControl.jsp` & `AddEForm2Action`; encode `EctDisplayEconsult2Action` titles (+ `_con r` guard + `EctDisplayStoredTitleEncodingUnitTest`); encode `episodeList.jsp` `code`/`codingSystem`/`status`; enforce `_admin`/`_admin.measurements` + valid group name in `EctSelectMeasurementGroup2Action` and encode `MeasurementGroupDS*.jsp`.
+- **Task 7.2 (`H26.2`, `H26.3`, `H26.4`, `H26.5`) — Close High reflected & stored XSS vectors**
+  - **Files** — `EctDisplayAction.java` (L470–473), `LeftNavBarDisplay.jsp` (L126, L204, L316–321, L381–382, L473–486), `signatureControl.jsp` (L76–88), `AddEForm2Action.java` (L339–407), `EctDisplayEconsult2Action.java` (L81–148), `episodeList.jsp` (L128–133), `Episode2Action.java` (L163–170), `EctSelectMeasurementGroup2Action.java` (L71–138), `MeasurementGroupDSadd.jsp` (L58–85), `MeasurementGroupDSremove.jsp` (L58–105).
+  - **Change** — Hex-validate `hC` (`^[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$`) and switch `trackWindowString` to `SafeEncode.forJavaScriptAttribute()`. Construct `<img>`/`<iframe>` via DOM APIs + same-origin URL validation in `signatureControl.jsp` & `AddEForm2Action`. Encode `EctDisplayEconsult2Action` titles (+ `_con r` guard + `EctDisplayStoredTitleEncodingUnitTest`). Encode `episodeList.jsp` `code`/`codingSystem`/`status`. Enforce `_admin`/`_admin.measurements` + valid group name in `EctSelectMeasurementGroup2Action` and encode `MeasurementGroupDS*.jsp`.
+  - **Acceptance** — Extend `EctDisplayStoredTitleEncodingUnitTest`. Verify consult titles, navigation colours, signature previews, episode fields and group names render correctly for authorized users, including punctuation and missing values.
 
-- **Task 7.3 (`M6`, `L3`, `L4`, `L5`) — Encode remaining JSPs, allowlist quick-link URLs & retire/harden `500.jsp`:**
-  - **Files:** `printappointment.jsp` (L48–72 + null-coalesce), `appointmentprovideradminmonth.jsp` (L611–753), `UserPreferences.jsp` (L170), `TemplateFlowSheetPage.jspf` (L1027, L1038 + empty-array guard), `currentCodeList.jsp` (L84), `addappointment.jsp` (L1312) & `editappointment.jsp` (L1136) (`L3`), `ProviderPreferencesUIBean.java` (L344–356) & `appointmentFormsLinks.jspf` (L86–113) (`L4`), `struts-prescription.xml` (L49–52), `500.jsp` & `log_error.jspf` (`L5`).
+- **Task 7.3 (`M6`, `L3`, `L4`, `L5`) — Encode remaining JSPs, allowlist quick-link URLs & retire/harden `500.jsp`**
+  - **Files** — `printappointment.jsp` (L48–72 + null-coalesce), `appointmentprovideradminmonth.jsp` (L611–753), `UserPreferences.jsp` (L170), `TemplateFlowSheetPage.jspf` (L1027, L1038 + empty-array guard), `currentCodeList.jsp` (L84), `addappointment.jsp` (L1312) & `editappointment.jsp` (L1136) (`L3`), `ProviderPreferencesUIBean.java` (L344–356) & `appointmentFormsLinks.jspf` (L86–113) (`L4`), `struts-prescription.xml` (L49–52), `500.jsp` & `log_error.jspf` (`L5`).
+  - **Acceptance** — Compile the affected pages. Exercise scheduling, preferences, templates and quick links with null fields, punctuation and a permitted link. Verify rejected links remain inactive and error pages preserve the intended status without diagnostic content.
 
 ---
 
 ### PR 8 · CSRF, HTTP Method Guards & Request Integrity (`H27`, `M1`, `M2`, `M3`, `M4`)
 
-- **Task 8.1 (`H27`) — Block GET-CSRF on bulk measurements & bulk messenger actions:**
-  - **Files:** `EctAddShortMeasurement2Action.java` (L67–158), `MsgDisplayMessages2Action.java` (L217–251), `HttpMethodGuardFilter.java`.
-  - **Fix:** Require `POST` (405 on non-POST) in both actions and register in `HttpMethodGuardFilter`; enforce per-patient `_measurement w` + `isAllowedAccessToPatientRecord` and strip raw `comment` from debug logs in `EctAddShortMeasurement2Action`.
+- **Task 8.1 (`H27`) — Keep mailbox navigation readable and require POST for changes**
+  - **Files** — `EctAddShortMeasurement2Action.java` (L67–158), `MsgDisplayMessages2Action.java` (L217–251), `HttpMethodGuardFilter.java`.
+  - **Change** — Require POST for bulk measurement writes, enforce patient-specific measurement permission and keep comments out of logs. Preserve GET for [mailbox tabs, sorting and pagination](../../../src/main/webapp/WEB-INF/jsp/messenger/DisplayMessages.jsp#L394-L455). Require POST and the existing CSRF protection for `btnDelete`, `btnRead` and `btnUnread`. In `HttpMethodGuardFilter` distinguish these mutations from page reads, or route the mutations to a dedicated POST action. Avoid a blanket POST rule for `DisplayMessages`.
+  - **Acceptance** — Extend `MsgDisplayMessages2ActionTest` and [mailbox navigation tests](../../../scripts/messenger-mailbox-navigation.test.js). GET opens each mailbox and retains filters, order and page. Non-POST mutations return 405 without changes. Authorized POST performs each operation once. A refused measurement write leaves the record unchanged.
 
-- **Task 8.2 (`M1`, `M2`, `M3`, `M4`) — Harden eReferral archival, schedule template settings, author attribution & note locks:**
-  - **Files:** `ConsultationWebService.java` (L643–664 — POST/GET split + fixed 500 error), `ScheduleTemplateCodeSetting2Action.java` (L81–88) + `scheduletemplatecodesetting.jsp` (L50–80, L204–207) + `picker.js` (L31–35 — non-localized keys, strict POST, color regex, DOM `textContent`), `TicklerWebService.java` (L407–416) + `TicklerManagerImpl.java` (L521–536 — authenticated author, no comment text in `LogAction`), `MsgDisplayDemographicMessages2Action.java` (L165–198 — DB-resolved sender name), `NotesService.java` (L1929–2046 — `_eChart`/`_casemgmt.notes` auth, session `providerNo`, bounded Caffeine cache).
+- **Task 8.2 (`M1`, `M2`, `M3`, `M4`) — Harden eReferral archival, schedule template settings, author attribution & note locks**
+  - **Files** — `ConsultationWebService.java` (L643–664 — POST/GET split + fixed 500 error), `ScheduleTemplateCodeSetting2Action.java` (L81–88) + `scheduletemplatecodesetting.jsp` (L50–80, L204–207) + `picker.js` (L31–35 — non-localized keys, strict POST, color regex, DOM `textContent`), `TicklerWebService.java` (L407–416) + `TicklerManagerImpl.java` (L521–536 — authenticated author, no comment text in `LogAction`), `MsgDisplayDemographicMessages2Action.java` (L165–198 — DB-resolved sender name), `NotesService.java` (L1929–2046 — `_eChart`/`_casemgmt.notes` auth, session `providerNo`, bounded Caffeine cache).
+  - **Acceptance** — Verify a read leaves referrals unarchived and a permitted archive succeeds once. Exercise template changes in two locales, confirm stored sender attribution, and check edit lock ownership and expiry across two clinicians.
 
 ---
 
 ### PR 9 · Transport, File/ZIP/Cache/HL7 Security & Backup Hygiene (`H28.1`, `H28.2`, `H28.6`, `H28.7`, `H28.8`, `M7`, `M9`, `M10`, `M11`, `L1`, `L2`)
 
-- **Task 9.1 (`H28.1`, `H28.2`) — SMTP TLS hostname check & `dhir/submit` Struts stack restoration:**
-  - **Files:** `SMTPEmailSender.java` (L246–264 — add `mail.smtp.ssl.checkserveridentity=true`, `TLSv1.2 TLSv1.3`, and 30s timeouts), `struts-integration.xml` (L130–136 — remove standalone `<interceptor-ref name="httpMethod">` so `carlosDefaultStack` applies), `SubmitImmunization2Action.java` (`@PostOnly`), `dhirSubmission.jsp` (L111–521 — move outbound HTTP to action/service with try-with-resources, HTTPS validation, null guards, real client keystore if mTLS required).
+- **Task 9.1 (`H28.1`, `H28.2`) — SMTP TLS hostname check & `dhir/submit` Struts stack restoration**
+  - **Files** — `SMTPEmailSender.java` (L246–264 — add `mail.smtp.ssl.checkserveridentity=true`, `TLSv1.2 TLSv1.3`, and 30s timeouts), `struts-integration.xml` (L130–136 — remove standalone `<interceptor-ref name="httpMethod">` so `carlosDefaultStack` applies), `SubmitImmunization2Action.java` (`@PostOnly`), `dhirSubmission.jsp` (L111–521 — move outbound HTTP to action/service with try-with-resources, HTTPS validation, null guards, real client keystore if mTLS required).
+  - **Acceptance** — Use local test doubles for email and DHIR. Verify valid configuration succeeds, transport failure and timeouts produce safe errors, connections close and a refused submission makes no outbound call.
 
-- **Task 9.2 (`H28.6`, `H28.7`, `H28.8`) — HL7 PHS/STAR fail-closed & PHI logs, zip bomb limits & `QueueCache` thread safety:**
-  - **Files:** `integration/hl7/handlers/upload/PhsStarHandler.java` (L64–88 — fail closed when `DOCUMENT_DIR` empty via `resolveConfiguredDirectory`), `BasePhsStarHandler.java` (L231–246 — remove PHI debug logs), `handlers/PhsStarHandler.java` (L121–123 — remove MRN from `HL7Exception`), `zip.java` (L139–174 — enforce entry-count/byte limits via `ImportZipInputStream` and skip `entry.isDirectory()`), `QueueCache.java` (L121–206) & `RuleBaseFactory.java` (L172 — replace hand-rolled rotating `HashMap[]` + `Timer` with Caffeine or properly synchronized buckets + `close()`).
+- **Task 9.2 (`H28.6`, `H28.7`, `H28.8`) — HL7 PHS/STAR fail-closed & PHI logs, zip bomb limits & `QueueCache` thread safety**
+  - **Files** — `integration/hl7/handlers/upload/PhsStarHandler.java` (L64–88 — fail closed when `DOCUMENT_DIR` empty via `resolveConfiguredDirectory`), `BasePhsStarHandler.java` (L231–246 — remove PHI debug logs), `handlers/PhsStarHandler.java` (L121–123 — remove MRN from `HL7Exception`), `zip.java` (L139–174 — enforce entry-count/byte limits via `ImportZipInputStream` and skip `entry.isDirectory()`), `QueueCache.java` (L121–206) & `RuleBaseFactory.java` (L172 — replace hand-rolled rotating `HashMap[]` + `Timer` with Caffeine or properly synchronized buckets + `close()`).
+  - **Acceptance** — Check an ordinary import, missing storage and archive limits with synthetic fixtures. A rejected file leaves no partial data or clinical log content. Extend `QueueCacheUnitTest` for concurrent refresh, eviction and shutdown.
 
-- **Task 9.3 (`M7`, `M9`, `M10`, `M11`, `L1`, `L2`) — Schedule privacy & document/eForm/fax/backup hygiene:**
-  - **Files:** `appointmentprovideradminmonth.jsp` (L602–713 — team/site/restriction check on single-provider `else` branch), `AddEForm2Action.java` (L548–555, L685–696 — delete temp PDFs in `finally`), `FrmPDFServlet.java` (L223–248), `FrmCustomedPDFServlet.java` (L487), `PrintLabs2Action.java` (L108), `FrmXmlUpload2Action.java` (L112 — `Cache-Control: no-store` + `createSecureTempFile`), `DelImage2Action.java` (L83–105 — `validatePathComponent` + `isRegularFile` + `EFormImagePublicationLock`), `AddEditDocument2Action.java` (L284–294 — `requireQueueAccess`), `DocumentUpload2Action.java` (L98–100 — dispatch upload-preference methods), `BackupDownload.java` (L51–88 — `backup_path` only + `LogAction` audit), `ManageFaxes2Action.java` (L330–346 — `23:59:59.999`).
+- **Task 9.3 (`M7`, `M9`, `M10`, `M11`, `L1`, `L2`) — Schedule privacy & document/eForm/fax/backup hygiene**
+  - **Files** — `appointmentprovideradminmonth.jsp` (L602–713 — team/site/restriction check on single-provider `else` branch), `AddEForm2Action.java` (L548–555, L685–696 — delete temp PDFs in `finally`), `FrmPDFServlet.java` (L223–248), `FrmCustomedPDFServlet.java` (L487), `PrintLabs2Action.java` (L108), `FrmXmlUpload2Action.java` (L112 — `Cache-Control: no-store` + `createSecureTempFile`), `DelImage2Action.java` (L83–105 — `validatePathComponent` + `isRegularFile` + `EFormImagePublicationLock`), `AddEditDocument2Action.java` (L284–294 — `requireQueueAccess`), `DocumentUpload2Action.java` (L98–100 — dispatch upload-preference methods), `BackupDownload.java` (L51–88 — `backup_path` only + `LogAction` audit), `ManageFaxes2Action.java` (L330–346 — `23:59:59.999`).
+  - **Acceptance** — Exercise a permitted and a restricted schedule, document queue changes, upload preferences, backup audit and fax day boundaries. Check temporary file cleanup on success and failure and verify PDF responses use the configured cache policy.
 
 ---
 
-## P2 · Correctness, Integrations, PMmodule Containment & Packaging/CI
+## P2 · Clinical workflows, billing and integrations
 
 ### PR 10 · Demographics, Phone Review & Quick-Booking Scheduling Correctness (`M16`, `M17`, `M18`, `M19`)
-- **`M16`** (`Contact2Action.java:1270–1358`): Move `specialty` & `providerFormattedName` inside loop + add DAO null guards.
-- **`M17`** (`DemographicService.java:560–578`): Allocate a separate `ArrayList` for `rosterStatusList` so `patientStatusList` is preserved.
-- **`M18`** (`edit-view.jsp:874–946`): Guard empty `timecode`, exclude `D`/`CS`/`CV`, fix contiguity bounds check, and carry end minutes into hours.
-- **`M19`** (`PhoneReviewDao.java:90–105`): Join `information_schema.TABLES` with `TABLE_TYPE = 'BASE TABLE'`.
+
+- **`M16`** (`Contact2Action.java:1270–1358`) — Move `specialty` & `providerFormattedName` inside loop + add DAO null guards.
+- **`M17`** (`DemographicService.java:560–578`) — Allocate a separate `ArrayList` for `rosterStatusList` so `patientStatusList` is preserved.
+- **`M18`** — Correct the Master Record quick-booking calculation in `edit-view.jsp:874–946`. Align with #7221 and `H14`/`H24`. Reject missing or invalid timecodes. Check the entire requested duration, including partial intervals and the final slot. Calculate the end time from the duration with hour rollover. Reuse the booking rules for uppercase `C`, `CS`, `CV`, `D` and `N` and preserve custom status behaviour.
+- **`M19`** (`PhoneReviewDao.java:90–105`) — Join `information_schema.TABLES` with `TABLE_TYPE = 'BASE TABLE'`.
+
+**Acceptance**
+
+- In `Contact2ActionUnitTest` and `DemographicServiceUnitTest` verify consecutive contacts do not inherit fields and different patient and roster statuses survive serialization.
+- Compare quick-booking with confirmation for a partial interval, a visit crossing the hour, a full final slot, insufficient remaining time and an empty schedule. Check a cancelled appointment and a lowercase custom status.
+- In `PhoneReviewDaoMariaDbIntegrationTest` verify a base table is included and a view with the same candidate columns is excluded.
 
 ### PR 11 · Billing, Reporting & Clinical Workflow Correctness (`M20`, `M21`, `M22`, `M23` clinical, `L6`, `L9`, `L10`, `L12`)
-- **`M20`** (`BillingReProcessBill2Action.java:353–386`): Preserve BC private fee schedule override + parse with `BigDecimal`.
-- **`M21`** (`BillingCorrectionService.java:405–493`, `UpdateBillingOnCorrection2Action.java`, `AddThirdPartyPayment2Action.java`): Null-safe `submit`, non-empty `paymentTypes`, post-commit `correctionModel` re-assembly.
-- **`M22` / `L10`** (`EFormReportToolManagerImpl.java`, `EFormReportToolDaoImpl.java`): Restore `@Transactional`, check `"w"` in `populateReportTable`, null-guard `remove()`, reset `eft_latest = 0` in `markLatest()`.
-- **`M23` (clinical) / `L6` / `L9` / `L12`**: `Flowsheet2Action:414` (`v.getMinValue() != null`), `MeasurementTemplateFlowSheetConfig:399` (`setEnabled(true)`), `PreventionManagerImpl` immutable `AtomicReference<List<String>>`, `RxSessionBean:507` (`containsKey`), `RxManagerImpl:107–113` narrow catch (`L9`), `lab/CA/BC/report.jsp:82–91` (`messageDao.merge(h)`), fix/remove dead `DashboardManagerImpl.toggleIndicatorActive` (`L6`), verify Flyway `V1.0.12` supersedes frozen `update-2026-05-03` SQL (`L12`).
+
+- **`M20`** (`BillingReProcessBill2Action.java:353–386`) — Preserve BC private fee schedule override + parse with `BigDecimal`.
+- **`M21`** (`BillingCorrectionService.java:405–493`, `UpdateBillingOnCorrection2Action.java`, `AddThirdPartyPayment2Action.java`) — Null-safe `submit`, non-empty `paymentTypes`, post-commit `correctionModel` re-assembly.
+- **`M22` / `L10`** (`EFormReportToolManagerImpl.java`, `EFormReportToolDaoImpl.java`) — Restore `@Transactional`, check `"w"` in `populateReportTable`, null-guard `remove()`, reset `eft_latest = 0` in `markLatest()`.
+- **`M23` (clinical)** — Check the minimum in `Flowsheet2Action:414` and enable the intended template in `MeasurementTemplateFlowSheetConfig:399`. In `PreventionManagerImpl` publish an immutable prevention type snapshot and respect the `getPreventionTypeList()` return contract. Keep this separate from the stop-sign cache in `H28.4`. Use `containsKey` in `RxSessionBean:507` and persist the update in `lab/CA/BC/report.jsp:82–91`.
+- **`L6` and `L9`** — Verify the callers of `DashboardManagerImpl.toggleIndicatorActive` before removal or correction. Narrow exception handling in `RxManagerImpl:107–113`.
+- **`L12`** — The [`V1.0.12__portable_billing_filename_unique_indexes.sql`](../../../database/mysql/migration/on/V1.0.12__portable_billing_filename_unique_indexes.sql) declares both unique filename indexes from the frozen `update-2026-05-03` script. Verify the resulting indexes on fresh and upgraded databases. Leave the historical scripts and published migration unchanged.
+
+**Acceptance**
+
+- Exercise BC private fee overrides and exact decimals in `BillingReProcessBill2ActionUnitTest`. For Ontario cover an empty payment list, a stale correction, commit and rollback. Confirm the view reflects committed data only.
+- In `EFormReportToolManagerUnitTest` and a database test, verify report refresh is atomic and only the current revision is marked latest. Exercise missing records, simultaneous type-list reads, flowsheet limits, Rx lookups, dashboard state and BC lab persistence.
+- For `L12` confirm both indexes have the expected single unique column, existing rows survive upgrade and the migration checksum matches the [release inventory](../../../scripts/flyway-released-migrations.txt).
 
 ### PR 12 · Integrations, Core Utilities, HL7 A04 & MCEDT (`M12`, `M13`, `M14`, `M15`, `M24`, `L7`, `L8`, `L11`)
-- **`M12`** (`OntarioMD.java:67–91`, `OntarioMDRedirect.jsp:67–68`): XML-safe SOAP construction, HTTP timeouts, null guard.
-- **`M13`** (`OscarJobUtils.java:60–85, 185–186`): `DbConnectionFilter.releaseAllThreadDbResources()` wrapper + `Class.forName(..., false, ...)` + `isAssignableFrom`.
-- **`M14`** (`HL7A04Data.java:196–247, 381–388`): Swap PV1-7 family/given names, `HH` format, unique filename/MSH-10 with `CREATE_NEW` UTF-8, `LogSafe.exceptionTrace`.
-- **`M15`** (`JDBCUtil.java:104–116`): Remove double `Encode.forXml` inside `doc.createTextNode(...)` + validate XML NCNames.
-- **`M24` / `L11`** (`User2Action.java`, `DelegateFactory.java`, `Info2Action.java`, `updateUpload.jsp`, `autoDownload.jsp`): Call `refreshDelegates()` on password change, `ConcurrentHashMap`, remove `System.gc()`, encrypt password at rest, fix `Info2Action` null/inverted pagination, populate `updateUpload.jsp:88`, use `"0".equals(resourceID)`.
-- **`L7` / `L8`**: Retire/harden unused `Doc2PDF` HTTP fetch helpers (`L7`); constant-time `MessageDigest.isEqual` + `UTF_8` in `Deprecated_SHA_PasswordEncoder` (`L8`).
 
-### PR 13 · PMmodule / CAISI Escalation & Containment (`H16`, `H17`, `M8`, `M23` PMmodule — Coordinate with #7211 / #7238)
-- **`H16`** (`StaffManager2Action.java:130–180, 330–405`): Require `_admin w` + `UserAdminTargetValidator` and facility/domain scoping on `add_to_facility` / `assign_role` / `remove_entry`.
-- **`H17`** (`ClientManager2Action.java:127–174, 379–488`): Reachable under default `program=off` — require `POST` on mutations, authorize `override_restriction()` on `referral.clientId`/`programId` (not `serviceRestriction.*`), overwrite `providerNo`/`facilityId` from `loggedInInfo`, enforce service-restriction rights and patient lockouts.
-- **`M8`** (`ProgramManager2Action`, `ProgramManagerView2Action`, `providercontrol.jsp`, `providerupdatepreference.jsp`) & **`M23` (PMmodule)** (`ClientRestrictionManagerImpl` `asOfDate <= endDate`, `WaitlistDaoImpl` positional SQL params): Fix if retained, or close as superseded upon `#7238` merge.
+- **`M12`** (`OntarioMD.java:67–91`, `OntarioMDRedirect.jsp:67–68`) — XML-safe SOAP construction, HTTP timeouts, null guard.
+- **`M13`** (`OscarJobUtils.java:60–85, 185–186`) — `DbConnectionFilter.releaseAllThreadDbResources()` wrapper + `Class.forName(..., false, ...)` + `isAssignableFrom`.
+- **`M14`** (`HL7A04Data.java:196–247, 381–388`) — Swap PV1-7 family/given names, `HH` format, unique filename/MSH-10 with `CREATE_NEW` UTF-8, `LogSafe.exceptionTrace`.
+- **`M15`** (`JDBCUtil.java:104–116`) — Remove double `Encode.forXml` inside `doc.createTextNode(...)` + validate XML NCNames.
+- **`M24` / `L11`** (`User2Action.java`, `DelegateFactory.java`, `integration/mcedt/mailbox/Info2Action.java`, `updateUpload.jsp`, `autoDownload.jsp`) — Call `refreshDelegates()` on password change, `ConcurrentHashMap`, remove `System.gc()`, encrypt password at rest, reset pagination when the mailbox status changes or has no prior value, populate `updateUpload.jsp:88`, use `"0".equals(resourceID)`.
+- **`L7` / `L8`** — Retire or harden unused `Doc2PDF` HTTP fetch helpers (`L7`). Use constant-time `MessageDigest.isEqual` + `UTF_8` in `Deprecated_SHA_PasswordEncoder` (`L8`).
+
+**Acceptance**
+
+- Use `JDBCUtilUnitTest` and an OntarioMD stub to round-trip XML text once and cover empty input and timeout. Confirm scheduled jobs release database resources after success and failure.
+- Extend `HL7A04DataSaveUnitTest` to check field order, a time after noon, UTF-8 characters and two records emitted in the same second with distinct identifiers and files.
+- Check MCEDT paging within one status and after changing status, including the first page. Confirm a configuration change refreshes delegates. Verify supported document conversion and legacy password comparison fixtures remain compatible.
+
+## Mixed priority · Retirement and packaging
+
+Schedule the High items below with P1. Track the remaining items with P2 and verify each independently.
+
+### PR 13 · PMmodule and CAISI retirement checks (`H16`, `H17`, `M8`, `M23` PMmodule)
+
+[#7211](https://github.com/carlos-emr/carlos/issues/7211) is limited to the effective `caisi` preference. Keep its reload, override, fresh install and upgrade checks separate. [#7238 at `72b849fd30`](https://github.com/carlos-emr/carlos/commit/72b849fd30a190f1221a652dc0ab041cc658a5d3) removes the legacy action classes and changes both login and chart code. Repeat the comparison on the actual target before closing anything. If retirement is deferred, address `H16` and `H17` promptly on the supported line.
+- **`H16`** — If `StaffManager2Action.java:130–180,330–405` remains, require administrative write permission, `UserAdminTargetValidator` and facility scoping for staff and role changes.
+- **`H17`** — If `ClientManager2Action.java:127–174,379–488` remains, require POST and verify the actual referral, patient and program against the signed-in clinician. Test the default `program=off` configuration as well as supported program-enabled configurations.
+- **`M8`** — Check `ProgramManager2Action`, `ProgramManagerView2Action` and both provider preferences separately. The reviewed PR removes the `CURRENT_PROGRAM_ID` update in `providercontrol.jsp` but retains [`case_program_id` in `providerupdatepreference.jsp`](https://github.com/carlos-emr/carlos/blob/72b849fd30a190f1221a652dc0ab041cc658a5d3/src/main/webapp/WEB-INF/jsp/provider/providerupdatepreference.jsp#L114-L116). Validate a retained choice against the provider’s active programs or document removal of the preference and its consumers.
+- **`M23` (PMmodule)** — Verify removal of `ClientRestrictionManagerImpl` and `WaitlistDaoImpl` independently. If retained, check `asOfDate <= endDate` and positional query parameters. The clinical portion stays in workstream 11.
+
+**Acceptance**
+
+- For each removed component show the integrated commit, absence of the old mapping or registration, and the result for any replacement. Test permitted and refused edits for retained components, date boundaries for restrictions and parameterized waitlist lookups.
+- Confirm login, provider role selection, saved preferences, chart visibility and printing still work after installation and upgrade. Re-run the applicable checks from workstreams 1 and 3. Keep each residual item open until tested.
 
 ### PR 14 · Debian Packaging, O19 Migration Manifest & Maintainer CI Supply-Chain Patch (`H28.9`, `H28.10`, `M25`, `M26`)
-- **`H28.9`** (`debian/carlos-emr.postinst:2816–2823`, `debian/carlos-emr.config:17–30`, `debian/assets/bin/carlos-emr-cert:209–258`): Remove unconditional `carlos-emr-cert acme` on upgrades, refuse overwriting `manual` mode in `cmd_acme()` unless `--force`, and sync `/etc/carlos-emr/tls/mode` in `carlos-emr.config`.
-- **`M25`** (`scripts/migration/o19/overrides_props.py:150–153, 384–396`, `debian/carlos-emr.postrm:95, 218–229`): Classify `PGP_BIN`/`PGP_CMD`/`PGP_ENV` as `deploy-owned`, mark 5 live CARLOS flags as `carry`, regenerate `o19map_props.json` & `o19_preflight.json`; extract `O19_DBNAME` before `rm -f carlos-emr.env` in `postrm`.
-- **`H28.10` & `M26` (Maintainer-Applied `.github/workflows/` Patch)**:
-  - `.github/workflows/pmd.yml` (L88–110): Verify pinned SHA-256 of `pmd-dist-7.13.0-bin.zip`, drop broad prefix `restore-keys`, restore read-only on PRs.
-  - `.github/workflows/deb-packages.yml` (L112–118): Verify pinned SHA-256 of `gh` `.deb` release asset (or keyring) instead of unverified external apt keyring.
-  - `.github/workflows/dependency-submission.yml` (L57–83): Add `persist-credentials: false` and job-scoped `contents: write`.
-  - `.github/workflows/semgrep.yml` (L171, L178): Add fork-PR guard to both `upload-sarif` steps.
-  - `.github/workflows/dco-check.yml` (L467, L523): Restrict both `jq` comment matches to `.user.login == "github-actions[bot]"`.
+
+- **`H28.9`** — In `debian/carlos-emr.postinst:2816–2823` distinguish an explicitly requested first installation from an upgrade. Use `debian/carlos-emr.config:17–30` and `debian/assets/bin/carlos-emr-cert:209–258` to respect the effective TLS mode. Preserve manually managed certificates through upgrade and renewal.
+- **`M25`** — In `scripts/migration/o19/overrides_props.py:150–153,384–396` classify `PGP_BIN`, `PGP_CMD` and `PGP_ENV` as `deploy-owned`. Carry `consultation_indivica_attachment_enabled`, `health_tracker`, `eform_generator_indivica_print_enabled`, `eform_generator_indivica_fax_enabled` and `eform_generator_indivica_signature_enabled`. Regenerate `o19map_props.json` and `o19_preflight.json`. In `debian/carlos-emr.postrm:95,218–229` read `O19_DBNAME` before removing `carlos-emr.env`.
+- **`H28.10` & `M26` (Maintainer-Applied `.github/workflows/` Patch)**
+  - `.github/workflows/pmd.yml` (L88–110) — Verify pinned SHA-256 of `pmd-dist-7.13.0-bin.zip`, drop broad prefix `restore-keys`, restore read-only on PRs.
+  - `.github/workflows/deb-packages.yml` (L112–118) — Verify pinned SHA-256 of `gh` `.deb` release asset (or keyring) instead of unverified external apt keyring.
+  - `.github/workflows/dependency-submission.yml` (L57–83) — Add `persist-credentials: false` and job-scoped `contents: write`.
+  - `.github/workflows/semgrep.yml` (L171, L178) — Add fork-PR guard to both `upload-sarif` steps.
+  - `.github/workflows/dco-check.yml` (L467, L523) — Restrict both `jq` comment matches to `.user.login == "github-actions[bot]"`.
+
+**Acceptance**
+
+- Test fresh install, upgrade and renewal with manual, self-signed and ACME configurations in disposable environments. Compare the effective mode and manual certificate contents before and after. Test purge reporting with default and custom database names.
+- Run the O19 generator and integrity tests with the [pinned CLI](../../../debian/carlos-ctl.pin). Verify all eight property decisions, regenerated JSON and a repeat generation with no drift.
+- Track the five workflow patches separately from Debian delivery. Record the maintainer commit and relevant CI outcomes for each change, including fork and same-repository PRs. Keep unapplied patches open.
