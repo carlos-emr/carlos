@@ -42,6 +42,19 @@ class InboxManagerImplUnitTest {
     @Mock private DocumentResultsDao documents;
     @Mock private LoggedInInfo user;
     @InjectMocks private InboxManagerImpl manager;
+    private org.mockito.MockedStatic<io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse> access;
+
+    @org.junit.jupiter.api.BeforeEach
+    void allowStoredDocumentReads() {
+        access = mockStatic(io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.class);
+        access.when(() -> io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                .positiveId(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void releaseDocumentChecks() {
+        access.close();
+    }
 
     @ParameterizedTest
     @CsvSource({"74, true", "HAR100, true", "74, false", "HAR100, false"})
@@ -134,6 +147,7 @@ class InboxManagerImplUnitTest {
         when(user.getLoggedInProviderNo()).thenReturn("74");
         var doctorRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
         doctorRole.setRoleName("doctor");
+        doctorRole.setActive(true);
         var nullNameRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
         when(roles.getUserRoles("74")).thenReturn(List.of(doctorRole, nullNameRole));
 

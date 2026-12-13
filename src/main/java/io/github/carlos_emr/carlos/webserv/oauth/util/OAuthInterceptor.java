@@ -539,6 +539,9 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             }
             throw new OAuth1Exception(403, "insufficient_scope");
         }
+        if ("consultation.write".equals(requiredScope)) {
+            req.setAttribute(OAuthScopes.DOCUMENT_WRITE_GRANTED, OAuthScopes.isSatisfiedBy("document.write", granted));
+        }
         if ("eform.write".equals(requiredScope)) {
             // Only the transaction can tell whether the saved instance has active consultation links.
             req.setAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED, OAuthScopes.isSatisfiedBy("consultation.write", granted));

@@ -80,6 +80,7 @@ class CombinePDF2ActionUnitTest extends CarlosUnitTestBase {
     private MockedStatic<LoggedInInfo> loggedInInfo;
     private MockedStatic<CarlosProperties> carlosProperties;
     private MockedStatic<ConcatPDF> concatPdf;
+    private MockedStatic<io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse> access;
     private MockedConstruction<EDocUtil> eDocUtil;
 
     private MockHttpServletRequest request;
@@ -100,6 +101,9 @@ class CombinePDF2ActionUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull())).thenReturn(true);
         registerMock(SecurityInfoManager.class, security);
+        access = mockStatic(io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.class);
+        access.when(() -> io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.positiveId(
+                org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
 
         Files.write(documentDir.resolve("a.pdf"), PDF);
         Files.write(documentDir.resolve("b.pdf"), PDF);
@@ -121,6 +125,7 @@ class CombinePDF2ActionUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDown() {
+        access.close();
         concatPdf.close();
         eDocUtil.close();
         carlosProperties.close();
@@ -158,5 +163,25 @@ class CombinePDF2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("Content-Disposition")).startsWith("attachment;");
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getContentAsByteArray()).isEqualTo(PDF);
+    }
+
+    @Test
+    void shouldNotStartMergingWhenAnyDocumentIsRestricted() {
+        request.setParameter("docNo", "1", "2");
+        access.when(() -> io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                .requireStoredDocumentReadAccess(any(), any(), eq(2))).thenThrow(new SecurityException());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new CombinePDF2Action().execute())
+                .isInstanceOf(SecurityException.class);
+        concatPdf.verifyNoInteractions();
+        assertThat(response.getContentType()).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    void shouldRejectInvalidDocumentNumbersBeforeLookingUpPaths() {
+        request.setParameter("docNo", "x");
+        assertThat(new CombinePDF2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        concatPdf.verifyNoInteractions();
     }
 }

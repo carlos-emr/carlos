@@ -131,4 +131,40 @@ class DocumentManagerImplDescriptionUnitTest extends CarlosUnitTestBase {
             TransactionSynchronizationManager.clearSynchronization();
         }
     }
+
+    @Test
+    void shouldKeepBothImportsAndRejectEmptyContentBeforeCreatingFiles() throws Exception {
+        try (MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class)) {
+            CarlosProperties properties = mock(CarlosProperties.class);
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.getProperty("DOCUMENT_DIR")).thenReturn(tempDir.toString());
+            DocumentManagerImpl manager = new DocumentManagerImpl();
+            injectDependency(manager, "securityInfoManager", securityInfoManager);
+            injectDependency(manager, "documentDao", documentDao);
+            injectDependency(manager, "ctlDocumentDao", mock(CtlDocumentDao.class));
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.documents", "w", "101")).thenReturn(true);
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
+            var paths = new java.util.ArrayList<Path>();
+            for (String body : java.util.List.of("First", "Second", "")) {
+                Document document = new Document();
+                document.setDocfilename("consult.txt");
+                document.setBase64Binary(body.getBytes(StandardCharsets.UTF_8));
+                var link = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
+                link.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", 101, null));
+                if (body.isBlank()) {
+                    org.assertj.core.api.Assertions.assertThatThrownBy(() -> manager.addDocument(loggedInInfo, document, link))
+                            .isInstanceOf(java.io.IOException.class);
+                } else {
+                    manager.addDocument(loggedInInfo, document, link);
+                    paths.add(tempDir.resolve(document.getDocfilename()));
+                }
+            }
+            assertThat(paths.get(0)).isNotEqualTo(paths.get(1));
+            assertThat(java.nio.file.Files.readString(paths.get(0))).isEqualTo("First");
+            assertThat(java.nio.file.Files.readString(paths.get(1))).isEqualTo("Second");
+            try (var files = java.nio.file.Files.list(tempDir)) {
+                assertThat(files.count()).isEqualTo(2);
+            }
+        }
+    }
 }

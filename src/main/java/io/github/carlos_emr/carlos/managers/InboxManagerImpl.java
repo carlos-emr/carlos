@@ -127,9 +127,9 @@ public class InboxManagerImpl implements InboxManager {
             searchProviderNo = providerNo;
         }
         List<String> activeRoleNames = new ArrayList<>();
-        List<SecUserRole> roles = secUserRoleDao.getUserRoles(searchProviderNo);
+        List<SecUserRole> roles = secUserRoleDao.getUserRoles(providerNo);
         for (SecUserRole r : roles) {
-            if (r.getRoleName() != null) {
+            if (r.getActive() && r.getRoleName() != null) {
                 activeRoleNames.add(r.getRoleName());
             }
         }
@@ -166,7 +166,7 @@ public class InboxManagerImpl implements InboxManager {
         ArrayList<LabResultData> validlabdocs = new ArrayList<LabResultData>();
 
         DocumentResultsDao documentResultsDao = (DocumentResultsDao) SpringUtils.getBean(DocumentResultsDao.class);
-        final String effectiveProviderNo = searchProviderNo;
+        final String effectiveProviderNo = providerNo;
         HashMap<String, Boolean> queueReadCache = new HashMap<>();
         // check privilege for documents only
         for (LabResultData data : labdocs) {
@@ -182,7 +182,13 @@ public class InboxManagerImpl implements InboxManager {
                                 effectiveProviderNo, activeRoleNames, false, SecurityInfoManager.READ);
                     });
                 }
-                if (!allowed) {
+                if (!allowed || !io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.positiveId(docId)) {
+                    continue;
+                }
+                try {
+                    io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireStoredDocumentListReadAccess(
+                            SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, Integer.parseInt(docId));
+                } catch (SecurityException denied) {
                     continue;
                 }
             }

@@ -123,6 +123,17 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_lab", "w", null)).thenReturn(true);
         when(security.hasPrivilege(user, "_hrm", "w", null)).thenReturn(true);
         when(reports.findForUpdate(REPORT)).thenReturn(new HRMDocument());
+        var documents = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class);
+        var document = new io.github.carlos_emr.carlos.commn.model.Document(42);
+        when(documents.findForPageMutation(42)).thenReturn(document);
+        when(documents.find(42)).thenReturn(document);
+        var links = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class);
+        var link = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
+        link.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", PATIENT, 42));
+        when(links.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(link));
+        when(security.hasPrivilege(user, "_edoc", "w", null)).thenReturn(true);
+        when(security.hasPrivilege(user, "_edoc", "w", String.valueOf(PATIENT))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(true);
     }
 
     @AfterEach

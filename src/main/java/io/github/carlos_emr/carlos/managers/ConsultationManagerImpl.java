@@ -416,6 +416,8 @@ public class ConsultationManagerImpl implements ConsultationManager {
     public void importEconsult(LoggedInInfo loggedInInfo, OtnEconsult otnEconsult) throws Exception {
         checkPrivilege(loggedInInfo, SecurityInfoManager.WRITE);
 
+        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
+                loggedInInfo, securityInfoManager, "_con", "w", otnEconsult.getDemographicNo());
         // convert to a CARLOS Document
         OtnEconsultConverter otnEconsultConverter = new OtnEconsultConverter();
         Document document = otnEconsultConverter.getAsDomainObject(loggedInInfo, otnEconsult);

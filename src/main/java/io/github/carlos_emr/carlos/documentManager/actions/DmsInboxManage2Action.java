@@ -57,7 +57,6 @@ import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
-import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -443,7 +442,7 @@ public class DmsInboxManage2Action extends ActionSupport {
             }
         }
         String roleName = "";
-        List<SecUserRole> roles = secUserRoleDao.getUserRoles(searchProviderNo);
+        List<SecUserRole> roles = secUserRoleDao.getUserRoles(providerNo);
         for (SecUserRole r : roles) {
             if (roleName.length() == 0) {
                 roleName = r.getRoleName();
@@ -452,7 +451,7 @@ public class DmsInboxManage2Action extends ActionSupport {
                 roleName += "," + r.getRoleName();
             }
         }
-        roleName += "," + searchProviderNo;
+        roleName += "," + providerNo;
 
         List<QueueDocumentLink> qd = queueDocumentLinkDAO.getQueueDocLinks();
         HashMap<String, String> docQueue = new HashMap<String, String>();
@@ -886,13 +885,8 @@ public class DmsInboxManage2Action extends ActionSupport {
                 MiscUtils.getLogger().error("Failed to audit cross-provider inbox access", e);
             }
         }
-        List<String> activeRoleNames = new ArrayList<>();
-        List<SecUserRole> roles = secUserRoleDao.getUserRoles(searchProviderNo);
-        for (SecUserRole r : roles) {
-            if (r.getRoleName() != null) {
-                activeRoleNames.add(r.getRoleName());
-            }
-        }
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (actor == null) throw new SecurityException("missing required sec object (_edoc)");
 
         String patientIdNamesStr = "";
         List<QueueDocumentLink> qs = queueDocumentLinkDAO.getActiveQueueDocLink();
@@ -913,19 +907,17 @@ public class DmsInboxManage2Action extends ActionSupport {
         for (QueueDocumentLink q : qs) {
             int qid = q.getQueueId();
             String queueObject = "_queue." + qid;
-            List<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(queueObject);
-            // if queue is not default and provider doesn't have priority-honored read access to it, continue
-            if (qid != Queue.DEFAULT_QUEUE_ID && !OscarRoleObjectPrivilege.evaluateRows(
-                    OscarRoleObjectPrivilege.extractRows(vec, queueObject), queueObject,
-                    searchProviderNo, activeRoleNames, false, SecurityInfoManager.READ)) {
+            if (qid != Queue.DEFAULT_QUEUE_ID && !securityInfoManager.hasPrivilege(actor, queueObject, "r", (String) null)) {
                 continue;
             }
             int docid = q.getDocId();
+            demo = documentDao.getDemoFromDocNo(Integer.toString(docid));
+            demoNo = demo == null ? -1 : demo.getDemographicNo();
+            if (demoNo > 0 && !securityInfoManager.isAllowedAccessToPatientRecord(actor, demoNo)) {
+                continue;
+            }
             ListDocIds.add(docid);
             docType.put(docid, "DOC");
-            demo = documentDao.getDemoFromDocNo(Integer.toString(docid));
-            if (demo == null) demoNo = -1;
-            else demoNo = demo.getDemographicNo();
             if (!patientIds.contains(demoNo)) patientIds.add(demoNo);
             if (!patientIdNames.containsKey(demoNo)) {
                 if (demoNo == -1) {

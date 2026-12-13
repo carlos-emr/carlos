@@ -193,7 +193,10 @@ public class ReportStatusUpdate2Action extends ActionSupport {
 
         try {
 
-            withDocumentWriteLock(labNo, lab_type, () -> CommonLabResultData.updateReportStatus(labNo, providerNo, status, comment, lab_type));
+            if (!CommonLabResultData.commentOnReviewedReport(labNo,
+                    LoggedInInfo.getLoggedInInfoFromSession(request), status, comment, lab_type)) {
+                throw new IllegalStateException("Comment was not saved");
+            }
 
         } catch (Exception e) {
             response.setStatus(e instanceof SecurityException ? 403 : 500);

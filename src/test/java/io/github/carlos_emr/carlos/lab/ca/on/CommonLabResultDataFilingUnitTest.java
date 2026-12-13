@@ -251,7 +251,7 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
                     if (fail && id == 42) throw new IllegalStateException("injected failure");
                     return null;
                 }).when(bean).routeMagic(anyInt(), anyString(), eq("CML")))) {
-            assertThat(CommonLabResultData.updateLabRouting(selected, new String[]{"991002"}, null)).isEqualTo(!fail);
+            assertThat(CommonLabResultData.updateLabRouting(selected, new String[]{"991002"}, info)).isEqualTo(!fail);
         }
         assertThat(attemptedVersions).containsExactly(41, 42);
         assertThat(jdbc.queryForList("SELECT id FROM forwarded ORDER BY id", Integer.class))
@@ -266,9 +266,22 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
                 when(bean.getMatchingLabsForMutation("99", "CML")).thenThrow(new IllegalStateException("ambiguous chain"));
              });
              var routing = mockConstruction(io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting.class)) {
-            assertThat(CommonLabResultData.updateLabRouting(selected, new String[]{"991002"}, null)).isFalse();
+            assertThat(CommonLabResultData.updateLabRouting(selected, new String[]{"991002"}, info)).isFalse();
             assertThat(routing.constructed()).isEmpty();
         }
     }
 
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"CML", "MDS", "BCP", "Spire", "HL7", "ALPHA", "TRUENORTH"})
+    void shouldRefuseACommentWhenAnyLockedPatientIsRestricted(String type) {
+        var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(42, type, 101);
+        when(patientRoutingDao.findByLabNoAndLabTypeForUpdate(42, type)).thenReturn(java.util.List.of(route));
+        when(security.hasPrivilege(info, "_lab", "w", "101")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(info, 101)).thenReturn(false);
+        assertThatThrownBy(() -> CommonLabResultData.commentOnReviewedReport(42, info, 'A', "synthetic", type))
+                .isInstanceOf(SecurityException.class);
+        verify(routingDao).lockRoutingReport(42);
+        verify(patientRoutingDao).findByLabNoAndLabTypeForUpdate(42, type);
+    }
 }

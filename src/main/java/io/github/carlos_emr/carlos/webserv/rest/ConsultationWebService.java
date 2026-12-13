@@ -628,16 +628,28 @@ public class ConsultationWebService extends AbstractServiceImpl {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public RestResponse<String> importEconsult(OtnEconsult data) {
-        if (data != null && data.getDemographicNo() > 0) {
-            try {
-                consultationManager.importEconsult(getLoggedInInfo(), data);
-                return RestResponse.successResponse("File " + data.getFileName() + " imported.");
-            } catch (Exception e) {
-                MiscUtils.getLogger().error("Exception", e);
-                return RestResponse.errorResponse("Unable to import econsult file.");
+        if (data == null || data.getDemographicNo() <= 0 || data.getContents() == null || data.getContents().length == 0) {
+            return RestResponse.errorResponse("Invalid or missing econsult data.");
+        }
+        LoggedInInfo actor = getLoggedInInfo();
+        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
+                actor, securityInfoManager, "_con", "w", data.getDemographicNo());
+        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
+                actor, securityInfoManager, "_newCasemgmt.documents", "w", data.getDemographicNo());
+        if (org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage() != null) {
+            var request = getHttpServletRequest();
+            if (request != null && Boolean.FALSE.equals(request.getAttribute(
+                    io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.DOCUMENT_WRITE_GRANTED))) {
+                throw new jakarta.ws.rs.ForbiddenException("insufficient_scope");
             }
         }
-        return RestResponse.errorResponse("Invalid or missing econsult data.");
+        try {
+            consultationManager.importEconsult(actor, data);
+            return RestResponse.successResponse("File " + data.getFileName() + " imported.");
+        } catch (Exception e) {
+            MiscUtils.getLogger().error("Unable to import econsult file");
+            return RestResponse.errorResponse("Unable to import econsult file.");
+        }
     }
 
     @GET

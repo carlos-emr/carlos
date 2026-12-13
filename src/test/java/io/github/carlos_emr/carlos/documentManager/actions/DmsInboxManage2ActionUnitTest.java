@@ -663,18 +663,13 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldFilterRestrictedQueuesByActiveRolesAndPriority_whenGettingDocumentsInQueues() throws Exception {
+    void shouldUseAuthenticatedQueuePrivileges_whenSearchingAnotherProvidersInbox() throws Exception {
         var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
         registerMock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class, mock(DocumentDao.class));
         registerMock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class, mock(CtlDocumentDao.class));
         registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class,
                 mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
-
-        var doctorRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
-        doctorRole.setRoleName("doctor");
-        var nullRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
-        when(secUserRoleDao.getUserRoles("999998")).thenReturn(List.of(doctorRole, nullRole));
 
         var defaultQueueLink = new QueueDocumentLink();
         defaultQueueLink.setDocId(10);
@@ -689,23 +684,6 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(defaultQueueLink, deniedQueueLink, allowedQueueLink));
         when(queueDao.getHashMapOfQueues()).thenReturn(new java.util.HashMap<>());
 
-        var roleGrant = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
-        roleGrant.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_queue.7"));
-        roleGrant.setPrivilege("x");
-        roleGrant.setPriority(0);
-        var providerDeny = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
-        providerDeny.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("999998", "_queue.7"));
-        providerDeny.setPrivilege("o");
-        providerDeny.setPriority(0);
-        var allowedGrant = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
-        allowedGrant.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_queue.8"));
-        allowedGrant.setPrivilege("r");
-        allowedGrant.setPriority(0);
-        when(privilegeDao.findByObjectNames(List.of("_queue.1"))).thenReturn(List.of());
-        when(privilegeDao.findByObjectNames(List.of("_queue.7"))).thenReturn(List.of(roleGrant, providerDeny));
-        when(privilegeDao.findByObjectNames(List.of("_queue.8"))).thenReturn(List.of(allowedGrant));
-
-        request.setParameter("searchProviderNo", "999998");
         request.getSession().setAttribute("userrole", "doctor");
         request.getSession().setAttribute("user", "999998");
         var provider = new Provider();
@@ -714,8 +692,13 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         login.setLoggedInProvider(provider);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
 
+        request.setParameter("searchProviderNo", "777777");
+        when(securityInfoManager.hasPrivilege(login, "_queue.8", "r", (String) null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(login, "_queue.7", "r", (String) null)).thenReturn(false);
         DmsInboxManage2Action action = new DmsInboxManage2Action();
         assertThat(action.getDocumentsInQueues()).isEqualTo("document_in_queues");
+        verify(securityInfoManager).hasPrivilege(login, "_queue.7", "r", (String) null);
+        verify(securityInfoManager).hasPrivilege(login, "_queue.8", "r", (String) null);
 
         @SuppressWarnings("unchecked")
         var typeDocLab = (java.util.Map<String, List<Integer>>) request.getAttribute("typeDocLab");

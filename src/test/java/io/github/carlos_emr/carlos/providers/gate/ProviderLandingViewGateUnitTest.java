@@ -264,4 +264,29 @@ class ProviderLandingViewGateUnitTest {
             throw new IOException("redirect failed after commit");
         }
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldAuthorizeOnlyTheStoredEncounterPatientBeforeRendering(boolean print) throws Exception {
+        var records = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.EncounterDao.class);
+        var record = new io.github.carlos_emr.carlos.commn.model.Encounter();
+        record.setDemographicNo(101);
+        when(records.find(41)).thenReturn(record);
+        request.setParameter("encounter_no", "41");
+        request.setParameter("demographic_no", "202");
+        try (var spring = mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.commn.dao.EncounterDao.class)).thenReturn(records);
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                    SecurityInfoManager.class)).thenReturn(securityInfoManager);
+            BaseProviderEncounterGate gate = print ? new ViewProviderEncounterPrint2Action()
+                    : new ViewProviderEncounterSingle2Action();
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", "101")).thenReturn(true);
+            assertThatThrownBy(gate::execute).isInstanceOf(SecurityException.class);
+            assertThat(request.getAttribute("authorizedEncounter")).isNull();
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
+            assertThat(gate.execute()).isEqualTo("success");
+            assertThat(request.getAttribute("authorizedEncounter")).isSameAs(record);
+        }
+    }
 }

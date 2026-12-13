@@ -41,6 +41,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -85,31 +86,41 @@ public class CombinePDF2Action extends ActionSupport {
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public String execute() {
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
-            throw new SecurityException("missing required sec object (_doc)");
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(actor, "_edoc", "w", null)) {
+            throw new SecurityException("missing required sec object (_edoc)");
         }
 
         String[] files = request.getParameterValues("docNo");
         String ContentDisposition = request.getParameter("ContentDisposition");
         ArrayList<Object> alist = new ArrayList<Object>();
         if (files != null) {
-            MiscUtils.getLogger().debug("size = " + files.length);
+            for (String id : files) {
+                if (!IncomingDocumentCapacityResponse.positiveId(id)) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                IncomingDocumentCapacityResponse.requireStoredDocumentReadAccess(securityInfoManager, actor, Integer.parseInt(id));
+            }
             EDocUtil docData = new EDocUtil();
             File documentDir = PathValidationUtils.resolveConfiguredDirectory(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"), "DOCUMENT_DIR");
             Path filePath;
             for (int i = 0; i < files.length; i++) {
                 String filename = docData.getDocumentName(files[i]);
+                if (filename == null || filename.isBlank() || !new File(documentDir, filename).isFile()) {
+                    response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                    return NONE;
+                }
                 filePath = PathValidationUtils.validateExistingPath(new File(documentDir, filename), documentDir).toPath();
                 alist.add(filePath.toAbsolutePath().toString());
             }
             if (alist.size() > 0) {
-                response.setContentType("application/pdf");  //octet-stream
+                response.setHeader("Cache-Control", "private, no-store");
+                response.setContentType("application/pdf");
                 if (ContentDisposition != null && ContentDisposition.equals("inline")) {
                     // No manual Transfer-Encoding: Tomcat frames the body itself, and a second
                     // "Transfer-Encoding: chunked" header made nginx reject the inline preview
                     // (502, "duplicate header line"). The length is set below from the merged file.
-                    response.setHeader("Cache-Control", "cache, must-revalidate"); // IE workaround
-                    response.setHeader("Pragma", "public"); // IE workaround
                     response.setHeader("Content-Disposition", "inline; filename=\"combinedPDF-" + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf\"");
                 } else {
 
