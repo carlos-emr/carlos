@@ -632,12 +632,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         claim.setBp("020");
         claim.setNoi("012");
         claim.setExtraFeeItem("12345");
-        var archived = new Wcb();
-        archived.setId(44);
-        archived.setBillingNo(40);
-        archived.setStatus("C");
-        archived.setReportType("P");
-        archived.setIcd9("999");
+        var archived = archivedClaim();
         when(mockWcbDao.find(43)).thenReturn(claim);
         when(mockWcbDao.findByBillingNo(40)).thenReturn(List.of(claim, archived));
 
@@ -645,10 +640,22 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getRedirectedUrl()).endsWith("?billing_no=41");
         verify(mockWcbDao).merge(claim);
         verify(mockWcbDao, never()).merge(archived);
-        assertThat(archived.getStatus()).isEqualTo("C");
-        assertThat(archived.getReportType()).isEqualTo("P");
-        assertThat(archived.getIcd9()).isEqualTo("999");
+        assertThat(archived).usingRecursiveComparison().isEqualTo(archivedClaim());
         return claim;
+    }
+
+    private static Wcb archivedClaim() {
+        var archived = new Wcb();
+        archived.setId(44);
+        archived.setBillingNo(40);
+        archived.setStatus("C");
+        archived.setFeeItem("19951");
+        archived.setReportType("P");
+        archived.setIcd9("999");
+        archived.setBp("021");
+        archived.setNoi("013");
+        archived.setEstimateDate(java.sql.Date.valueOf("2026-05-10"));
+        return archived;
     }
 
     @Test
