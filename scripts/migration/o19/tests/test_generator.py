@@ -1641,15 +1641,20 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
 
     def test_the_shipped_manifest_matches_a_fresh_scan(self):
         gen = load_generator()
-        carlos = carlos_schema(gen)
-        copy_tables = sorted(
-            t for t, e in o19map_schema.TABLES.items()
-            if e["class"] in ("copy", "merge"))
-        expected = gen.primitive_columns(
-            copy_tables, carlos,
-            {"primitive_columns": gen.scan_primitive_columns(
-                gen.JAVA_ROOT)})
-        self.assertEqual(o19map_schema.PRIMITIVE_COLUMNS, expected)
+        scan = {"primitive_columns": gen.scan_primitive_columns(gen.JAVA_ROOT)}
+        # A province-specific entity (for example BC's billingmaster) is
+        # invisible when checking only the default Ontario profile.
+        for province in gen.PROVINCES:
+            with self.subTest(province=province):
+                profile = o19map_schema.PROFILES.get(province, o19map_schema._DEFAULT_PROFILE)
+                self.assertEqual(profile["O19_PROFILE"], province)
+                carlos = (carlos_schema(gen) if province == "on" else
+                          gen.load_schema(gen.carlos_schema_files(province)))
+                copy_tables = sorted(
+                    t for t, e in profile["TABLES"].items()
+                    if e["class"] in ("copy", "merge"))
+                expected = gen.primitive_columns(copy_tables, carlos, scan)
+                self.assertEqual(profile["PRIMITIVE_COLUMNS"], expected)
 
     def test_a_missing_legacy_billing_appointment_stays_null_in_both_provinces(self):
         self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
