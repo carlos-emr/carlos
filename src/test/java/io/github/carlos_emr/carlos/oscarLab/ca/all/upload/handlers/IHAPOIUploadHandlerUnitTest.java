@@ -268,29 +268,46 @@ class IHAPOIUploadHandlerUnitTest {
 
     static Stream<Arguments> filesRepeatingAMessageId() {
         return Stream.of(
-                Arguments.of("<messageSpec><messages>"
-                        + "<message msgId=\"FAKE-A\">MSH|first</message>"
-                        + "<message msgId=\"FAKE-B\">MSH|second</message>"
-                        + "<message msgId=\"FAKE-A\">MSH|third</message>"
-                        + "</messages></messageSpec>", 3),
-                // Messages with no id share the empty one.
+                Arguments.of(FILE_WITH_THREE_MESSAGES.replace("FAKE-C", "FAKE-A"),
+                        "IHAPOI message 3 repeats the message id of an earlier message in the file."),
                 Arguments.of("<messageSpec><messages>"
                         + "<message>MSH|first</message>"
                         + "<message>MSH|second</message>"
-                        + "</messages></messageSpec>", 2));
+                        + "</messages></messageSpec>",
+                        "IHAPOI message 2 has no msgId, and an earlier message in the file also has none."),
+                Arguments.of("<messageSpec><messages>"
+                        + "<message msgId=''>MSH|first</message>"
+                        + "<message msgId='FAKE-B'>MSH|second</message>"
+                        + "<message>MSH|third</message>"
+                        + "</messages></messageSpec>",
+                        "IHAPOI message 3 has no msgId, and an earlier message in the file also has none."));
     }
 
     @ParameterizedTest
     @MethodSource("filesRepeatingAMessageId")
-    @DisplayName("should reject a file in which a message repeats an earlier message's id, storing nothing")
-    void shouldRejectTheFile_whenAMessageRepeatsAnEarlierMessageId(String content, int position) throws Exception {
+    @DisplayName("should distinguish repeated and missing IDs without storing a partial file")
+    void shouldRejectTheFile_whenAMessageRepeatsAnEarlierMessageId(String content, String reason) throws Exception {
         IHAPOIHandler handler = new IHAPOIHandler();
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
                 MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
             assertThat(upload(handler, content, route)).isNull();
-            assertThat(handler.getRejectionReason()).isEqualTo(
-                    "IHAPOI message " + position + " repeats the message id of an earlier message in the file.");
+            assertThat(handler.getRejectionReason()).isEqualTo(reason);
             route.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void shouldAcceptTheFile_whenOnlyOneMessageHasNoId() throws Exception {
+        IHAPOIHandler handler = new IHAPOIHandler();
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
+                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
+            route.when(() -> MessageUploader.routeReport(isNull(), eq("qa"), eq("IHAPOI"), anyString(), eq(7)))
+                    .thenReturn("success");
+            String single = "<messageSpec><messages><message>MSH|first</message></messages></messageSpec>";
+            assertThat(upload(handler, single, route)).isEqualTo("success:");
+            assertThat(upload(handler, FILE_WITH_THREE_MESSAGES.replace(" msgId=\"FAKE-B\"", ""), route))
+                    .isEqualTo("success:FAKE-A,success:,success:FAKE-C");
+            assertThat(handler.getRejectionReason()).isNull();
         }
     }
 
