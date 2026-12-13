@@ -107,20 +107,22 @@ does.
    oscarDB tags. Names must be unique, start with `pdf_` and fit within 30 characters including
    the prefix and any suffix.
    Verify each tag against the intended person and date format. Separate birth-date boxes can use
-   `dob_year`, `dob_month` and `dob_day` when available in the site's catalogue. Leave a relative's
-   details and health-card expiry dates untagged unless you have an appropriate tag. Signatures
-   require opt-in.
+   `dob_year`, `dob_month` and `dob_day` when available in the site's catalogue. Check whether a
+   field refers to a relative, dependent or policyholder. Leave those fields and health-card
+   expiry dates untagged unless you have an appropriate tag. Signatures require opt-in.
 4. Choose **Apply** to add editable widgets. **Undo last batch** reverses the last application before
    saving. For an existing background, select a page or all pages and use **Detect missing fields**.
    **Auto-tag untagged fields** proposes tags from existing text field names without replacing set tags.
+   Choose tags manually for `pdf_` names that reach the 30-character limit. A shortened name can
+   omit details such as “of spouse” or “expiry date”.
 5. Save the template, reopen it, and check the layout and print preview. Pages of different shapes fit
    proportionally inside the common editor page size. Check the margins on landscape pages.
 
 PDF parsing and English OCR run in the browser using local assets. The PDF stays on the workstation.
 Saving sends the template HTML and rendered PNG backgrounds to CARLOS EMR. Only use unencrypted PDFs
 up to 20 MiB. XFA-only forms are unsupported. Save at most 20 new pages and about 9 MiB of PNG data
-at a time. If recognition misses a label, place or tag the field manually. For a large scan,
-import smaller sections.
+at a time. OCR has 60 seconds per page, including the time to load its language data. If it
+times out or misses a label, place or tag the field manually. For a large scan, import smaller sections.
 
 Administrators can disable import with `eform.pdf_import.enabled=false`. Existing templates continue
 to use the ordinary eForm image directory. Saves with new pages use `POST /ws/rs/eform/pdf-pages`
@@ -131,8 +133,9 @@ reopen the current version before applying changes again. A retry of an identica
 
 ### Background recovery
 
-The Image Library refuses to replace generated page images or delete one referenced by a template,
-including a retired template. To change a reviewed background, import its replacement in the editor.
+The Image Library prevents replacement of generated page images. It also blocks deletion while
+any template or saved patient form still uses the image, including retired versions. To change a
+reviewed background, import its replacement in the editor.
 Normal save failures roll back newly published files. A process interruption can leave unreferenced
 pages behind. After recovery, a library administrator can compare the image list with the affected
 save and remove confirmed, unused `pdf-<32 hex digits>.png` pages through the Image Library. Check

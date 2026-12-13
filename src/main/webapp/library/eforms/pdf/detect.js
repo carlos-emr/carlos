@@ -183,6 +183,9 @@ const OWNER_CUES = [
         'consultant',
         /^(?!.*\b(referring|referred by|referral source)\b).*\b(referred to|refer to|facility|facilities)\b/,
     ],
+    // A dependent or an insurance plan member may be someone other than the patient.
+    // Match numbered names as well as qualified PDF paths such as Dependant2.PHN.
+    ['guardian', /\b(depend[ae]nts?|policy ?holders?|subscribers?|insureds?|beneficiar(?:y|ies))\d*\b/],
     [
         'family',
         /\b(family|primary care) (doctor|physician|md|dr|practitioner|provider)\b|\b(gp|mrp|pcp)\b|\bg\.?\s?p\b/,

@@ -5,43 +5,34 @@ const asset = (name) => new URL('vendor/' + name, import.meta.url).href;
 const limit = 12 * 1024 * 1024;
 
 async function readScan(canvas, signal) {
-    const { default: Tesseract } = await import('./vendor/tesseract.min.js');
     signal.throwIfAborted();
-    const worker = await Tesseract.createWorker('eng', 1, {
-        workerPath: asset('worker.min.js'),
-        corePath: asset('core.min.js'),
-        langPath: asset(''),
-        workerBlobURL: false,
-        cacheMethod: 'none',
-    });
-    // A stalled recognition must still release its worker and allow manual review.
+    const image = await new Promise((resolve) => canvas.toBlob(resolve));
+    signal.throwIfAborted();
+    if (!image) throw new Error('Cannot encode OCR image');
+
+    // createWorker() only returns a handle after initialization. Run it in a
+    // dedicated worker so the timeout and Cancel can stop startup as well.
+    const task = new Worker(new URL('./ocr.js', import.meta.url), { type: 'module' });
     let stop, timer;
-    const cancelled = new Promise((_, reject) => {
-        stop = () => reject(signal.reason);
-        timer = setTimeout(() => reject(new DOMException('OCR timed out', 'TimeoutError')), 60_000);
-    });
-    signal.addEventListener('abort', stop, { once: true });
     try {
-        signal.throwIfAborted();
-        await Promise.race([worker.setParameters({ tessedit_pageseg_mode: '11' }), cancelled]);
-        const result = await Promise.race([worker.recognize(canvas, {}, { blocks: true }), cancelled]);
-        const words = [];
-        for (const block of result.data.blocks || []) {
-            for (const para of block.paragraphs) {
-                for (const line of para.lines) {
-                    for (const word of line.words) {
-                        const { x0, y0, x1, y1 } = word.bbox;
-                        if (word.confidence >= 55)
-                            words.push({ text: word.text, x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
-                    }
-                }
-            }
-        }
-        return words;
+        return await new Promise((resolve, reject) => {
+            stop = () => reject(signal.reason);
+            signal.addEventListener('abort', stop, { once: true });
+            timer = setTimeout(() => reject(new DOMException('OCR timed out', 'TimeoutError')), 60_000);
+            task.onerror = (event) => {
+                event.preventDefault();
+                reject(new Error('Cannot start OCR'));
+            };
+            task.onmessage = ({ data }) => {
+                if (data === null) reject(new Error('OCR failed'));
+                else resolve(data);
+            };
+            task.postMessage(image);
+        });
     } finally {
         clearTimeout(timer);
         signal.removeEventListener('abort', stop);
-        await worker.terminate();
+        task.terminate();
     }
 }
 

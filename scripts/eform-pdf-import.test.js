@@ -43,11 +43,36 @@ test('tag suggestions use the installed catalogue and respect subject and date f
         'Office Use Only Name': '',
         'Patient Phone': 'phone',
         'Patient Email': '',
+        'Dependent PHN': '',
+        "Dependant's Date of Birth": '',
+        'Policyholder DOB': '',
+        'Subscriber Health Card': '',
+        'Personal Health Number of Spouse': '',
+        'Patient Health Card Expiration Date': '',
+        'Patient PHN': 'hin',
     })) {
         assert.equal(suggest(label, tags), want, label);
     }
     assert.equal(suggest('Patient Name', tags, 'checkbox'), '');
     assert.equal(suggest('Patient Name', new Set()), '');
+});
+
+test('a numbered dependent in a PDF field path takes precedence over the tooltip', async () => {
+    const { widgets, suggest } = await detector;
+    const [field] = widgets(
+        [
+            {
+                subtype: 'Widget',
+                fieldType: 'Tx',
+                rect: [1, 2, 40, 20],
+                fieldName: 'Dependent2.PHN',
+                alternativeText: 'Health Number',
+            },
+        ],
+        { width: 100, height: 100, convertToViewportPoint: (x, y) => [x, y] }
+    );
+    assert.equal(field.label, 'Dependent2 Health Number');
+    assert.equal(suggest(field.label, new Set(['hin'])), '');
 });
 
 test('PDF widgets preserve groups and choices, ignore hidden fields, values and buttons and rotate to the raster', async () => {

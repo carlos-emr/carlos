@@ -2,6 +2,7 @@
 // Run the real editor JS and local workers in Chromium with fixture REST responses.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
@@ -104,6 +105,12 @@ async function checkReviewCases(page) {
         'Child2 DOB',
         'Aunt PHN',
         'Patient health card expiry date',
+        'Dependent PHN',
+        'DOB of dependant',
+        'Policyholder DOB',
+        'Personal Health Number of Spouse',
+        'Personal Health Number of Child',
+        'Patient Health Card Expiration Date',
     ];
     const labels = [
         ...untaggedLabels,
@@ -134,9 +141,9 @@ async function checkReviewCases(page) {
                 ') /TU (' +
                 label +
                 ') /Rect [100 ' +
-                (700 - 40 * i) +
+                (700 - 28 * i) +
                 ' 350 ' +
-                (725 - 40 * i) +
+                (725 - 28 * i) +
                 '] /FT /Tx /F 4 >>'
         ),
     ]);
@@ -150,6 +157,8 @@ async function checkReviewCases(page) {
         .evaluateAll((els) => els.map((e) => e.value));
     assert.equal(new Set(names).size, labels.length + 2);
     assert.ok(names.every((name) => name.length <= 30));
+    assert.ok(names.includes('pdf_personal_health_number_of_'));
+    assert.ok(names.includes('pdf_personal_health_number_o_2'));
     assert.ok(names.at(-1).endsWith('_2'));
     const name = page.locator('#pdfResults input:not([type=checkbox])').first();
     assert.equal(await name.getAttribute('maxlength'), '30');
@@ -209,7 +218,15 @@ async function checkReviewCases(page) {
     await page.click('#pdfTag');
     const retry = await page.locator('#pdfResults select').evaluateAll((els) => els.map((e) => e.value));
     assert.deepEqual(retry, untagged);
-    await page.click('#pdfCancel');
+    // Full-length names still allow an explicit choice. Accepting the other defaults
+    // must not introduce a patient tag when the relationship no longer fits the name.
+    const manual = page.locator('#pdfResults select').nth(names.indexOf('pdf_personal_health_number_of_'));
+    await manual.focus();
+    await manual.selectOption('hin');
+    await manual.selectOption('');
+    await page.click('#pdfApply');
+    const spouse = page.locator('#inputForm [name=pdf_personal_health_number_of_]');
+    assert.equal(await spouse.getAttribute('oscarDB'), null);
     const answers = await radios.evaluateAll((els) => {
         myupdate(els[0]);
         myupdate(els[2]);
@@ -219,17 +236,6 @@ async function checkReviewCases(page) {
 }
 
 async function checkStalledOcr(page) {
-    await page.route('**/vendor/tesseract.min.js', (route) =>
-        route.fulfill({
-            contentType: 'text/javascript',
-            body: `window.started = window.stopped = 0;
-                export default { createWorker: async () => ({
-                    setParameters() {},
-                    recognize() { window.started++; return new Promise(() => {}); },
-                    terminate() { window.stopped++; }
-                }) };`,
-        })
-    );
     await page.clock.install();
     await page.reload();
     const drawing = '100 600 m 350 600 l S';
@@ -239,22 +245,56 @@ async function checkStalledOcr(page) {
         '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R >>',
         '<< /Length ' + drawing.length + ' >>\nstream\n' + drawing + '\nendstream',
     ]);
-    const upload = () => page.setInputFiles('#pdfFile', { name: 'scan.pdf', mimeType: 'application/pdf', buffer });
-    await upload();
-    await page.waitForFunction(() => window.started === 1);
-    await page.click('#pdfCancel');
-    await page.waitForFunction(() => window.stopped === 1);
-    await upload();
-    await page.waitForFunction(() => window.started === 2);
-    await page.clock.fastForward(60_001);
-    await page.waitForFunction(() => window.stopped === 2 && !document.querySelector('#pdfApply').disabled);
-    assert.ok((await page.innerText('#pdfStatus')).includes(labels['eform.visual.pdf.unread']));
-    await page.click('#pdfCancel');
+    async function interrupt(pending, timeout, expectedWorkers) {
+        await page.setInputFiles('#pdfFile', { name: 'scan.pdf', mimeType: 'application/pdf', buffer });
+        await pending;
+        const workers = page.workers().filter((w) => /\/(ocr|worker\.min)\.js$/.test(w.url()));
+        assert.equal(workers.length, expectedWorkers);
+        await Promise.all([
+            ...workers.map((worker) => worker.waitForEvent('close')),
+            timeout ? page.clock.fastForward(60_001) : page.click('#pdfCancel'),
+        ]);
+        if (timeout) {
+            await page.waitForSelector('#pdfApply:enabled');
+            assert.ok((await page.innerText('#pdfStatus')).includes(labels['eform.visual.pdf.unread']));
+            await page.click('#pdfCancel');
+        }
+        assert.equal(await page.isVisible('#pdfReview'), false);
+    }
+
+    // Stall the real language download before createWorker() returns a handle.
+    const language = '**/vendor/eng.traineddata.gz';
+    await page.route(language, () => {});
+    for (const timeout of [false, true]) await interrupt(page.waitForRequest(language), timeout, 2);
+    await page.unroute(language);
+
+    await page.route('**/vendor/tesseract.min.js', (route) =>
+        route.fulfill({
+            contentType: 'text/javascript',
+            body: `export default { createWorker: async () => ({
+                setParameters() {},
+                recognize() { console.log('Recognizing'); return new Promise(() => {}); },
+                terminate() {}
+            }) };`,
+        })
+    );
+    for (const timeout of [false, true]) {
+        const started = page.waitForEvent('console', (message) => message.text() === 'Recognizing');
+        await interrupt(started, timeout, 1);
+    }
 }
 
 async function run() {
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+    // Chromium can load a nested worker script outside Playwright's request interception.
+    const server = http.createServer((request, response) => {
+        if (request.url !== '/library/eforms/pdf/vendor/worker.min.js') return response.writeHead(404).end();
+        response.writeHead(200, { 'Content-Type': 'text/javascript' });
+        fs.createReadStream(path.join(web, request.url)).pipe(response);
+    });
     try {
+        await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+        const host = '127.0.0.1:' + server.address().port;
         const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
         const errors = [],
             external = [];
@@ -271,7 +311,7 @@ async function run() {
             const req = route.request(),
                 url = new URL(req.url()),
                 p = url.pathname;
-            if (url.hostname !== 'editor.test') {
+            if (url.host !== host) {
                 external.push(url.hostname);
                 return route.abort();
             }
@@ -308,7 +348,7 @@ async function run() {
                 return route.fulfill({ path: file });
             return route.fulfill({ body: '' });
         });
-        await page.goto('https://editor.test/eform/visualEformEditor');
+        await page.goto('http://' + host + '/eform/visualEformEditor');
         const data = await page.evaluate(() => {
             const c = document.createElement('canvas');
             c.width = 1200;
@@ -463,6 +503,7 @@ async function run() {
         console.log('Import, detection, OCR, undo, serialization and reopen passed.');
     } finally {
         await browser.close();
+        server.close();
     }
 }
 run().catch((error) => {

@@ -15,6 +15,7 @@ const messages = Object.fromEntries(
 );
 const pages = () => Array.from(document.querySelectorAll('#inputForm .page_container'));
 const pending = new WeakMap();
+const maxFieldName = 30; // eform_values.var_name, including the prefix and collision suffix.
 const hex = () =>
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 let lastUndo = [];
@@ -183,18 +184,13 @@ function availableTags() {
 }
 
 function uniqueName(label, names) {
-    const stem =
-        'pdf_' +
-        (label || 'field')
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '_')
-            .slice(0, 26);
+    const normalized = (label || 'field').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    const stem = ('pdf_' + normalized).slice(0, maxFieldName);
     let name = stem,
         index = 1;
-    // eform_values.var_name has 30 characters including the prefix and collision suffix.
     while (names.has(name)) {
         const suffix = '_' + ++index;
-        name = stem.slice(0, 30 - suffix.length) + suffix;
+        name = stem.slice(0, maxFieldName - suffix.length) + suffix;
     }
     names.add(name);
     return name;
@@ -208,7 +204,7 @@ function reviewRow(field, tags, names, overlay) {
     use.disabled = !!field.unsupported || (field.type === 'signature' && !byId('signaturePad'));
     const name = document.createElement('input');
     name.value = field.input?.name || uniqueName(field.label || field.type, names);
-    name.maxLength = 30;
+    name.maxLength = maxFieldName;
     name.disabled = !!field.input || field.type === 'signature';
     name.setAttribute('aria-label', messages.name);
     const label = document.createElement('label');
@@ -218,9 +214,13 @@ function reviewRow(field, tags, names, overlay) {
     tag.add(new Option(messages.untagged, ''));
     tag.disabled = !tags.size || !['date', 'text', 'textarea'].includes(field.type);
     if (!tag.disabled) {
-        // Only expand the full clinic catalogue for a dropdown the author opens.
-        const proposed = suggest(field.label, tags, field.type);
+        // After import a full-length name may have lost "of spouse" or "expiry date".
+        // Leave these fields open for manual selection, including on older templates.
+        const clipped =
+            field.input && /^pdf_/i.test(field.input.name) && field.input.name.length >= maxFieldName;
+        const proposed = clipped ? '' : suggest(field.label, tags, field.type);
         if (proposed) tag.add(new Option(proposed, proposed, true, true));
+        // Only expand the full clinic catalogue for a dropdown the author opens.
         const expand = () => {
             tag.onfocus = tag.onpointerdown = null;
             for (const value of tags) if (value !== proposed) tag.add(new Option(value, value));
@@ -297,7 +297,7 @@ function review(items, importing) {
         const used = new Set(seen);
         for (const f of selected.flat()) {
             if (f.input || f.type === 'signature') continue;
-            if (!/^pdf_[a-z0-9_]{1,26}$/i.test(f.name) || used.has(f.name)) {
+            if (f.name.length > maxFieldName || !/^pdf_[a-z0-9_]+$/i.test(f.name) || used.has(f.name)) {
                 status.textContent = messages.name + ' · pdf_… ' + f.name;
                 return;
             }
