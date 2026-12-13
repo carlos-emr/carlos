@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b7a51e131e840b5da3a6a284ff18d855617a8246",
+  "comparisonSha256": "96eb84f42d903647968027565815913b0b0c8af650ee6c03de0ea0948acd69bb",
+  "baselineSourceTree": "b7a51e131e840b5da3a6a284ff18d855617a8246",
+  "baselineCommit": "2dbed3fc8d90d14ef88eb9726bfd17b441c98227",
+  "baselineLane": "Focused Java 25 Maven Surefire run with H2, two forks and JaCoCo 0.8.16. This measures the release audit changes only. Full release coverage requires the native test lanes.",
+  "baselineTestSelection": "ReceivePayment2ActionUnitTest,FormSubmissionGuardUnitTest,StrutsBillingConfigTest,FaxJobDaoIntegrationTest,FaxJobLockUnitTest,FaxSenderTest,ManageFaxes2ActionUnitTest,BillingOnHeaderCreationServiceUnitTest,BillingOnHeaderCreationServiceIntegrationTest,BatchBillingSubmissionTransactionIntegrationTest,BatchBillingSubmissionServiceUnitTest,TeleplanCorrectionActionWCB2ActionUnitTest,WcbSbHtmlUnitTest,HtmlTeleplanHelperUnitTest,BillingServiceDaoIntegrationTest,BillingServiceDaoRuleProjectionUnitTest,CaseManagementEntryRequestIsolationUnitTest,CaseManagementAutosaveContextUnitTest,CaseManagementEntryPatientIsolationUnitTest,CaseManagementNoteRevisionConflictUnitTest,ChartNotesAjaxPatientIsolationUnitTest,SearchDemographicAutoComplete2ActionTest,SearchDemographicNextAppointmentUnitTest,AppointmentStaleEditFormUnitTest,GenericLabVersionFilingIntegrationTest,CommonLabResultDataAcknowledgeUnitTest,LabAcknowledgementAuditIntegrationTest,LabFilingServiceUnitTest,LabFilingServiceIntegrationTest,LabVersionChainUnitTest,Hl7textResultsDataUnitTest,CommonLabResultDataFilingUnitTest,CmlVersionFilingIntegrationTest,ExcellerisOntarioCorrectionFilingIntegrationTest,LabMeasurementFilingServiceUnitTest,LabMeasurementFilingServiceIntegrationTest,CmlCorrectedVersionUnitTest,DtapIpvPreventionRulesDroolsUnitTest,PreventionDaoIntegrationTest,MamPreventionRulesDroolsUnitTest,InfPreventionRulesDroolsUnitTest,TdPreventionRulesDroolsUnitTest,CdsClinicalNormalizationServiceUnitTest,RxUtil*UnitTest,RxWriteScript2Action*Test,RxRePrescribe2ActionUnitTest,RxPrescriptionDataRenewalDefaultsUnitTest,CdsClinicalPersisterUnitTest,CdsClinicalSyntheticDatesUnitTest,CdsCoreProjectionUnitTest,CdsMedicationResidualReaderUnitTest,CdsSourceContextRestorationUnitTest,CdsContractCorpusUnitTest,CdsImmunizationProjectionIntegrationTest,CdsHistoryProjectionIntegrationTest,DrugDaoIntegrationTest,BillingHistoryDAOUnitTest,MSPReconcileUpdateStatUnitTest,MiddlewareFaxProviderClientValidationTest,SRFaxProviderClient*Test,FaxManagerImplUnitTest,FaxManagerImplTransactionIntegrationTest,MSPReconcileHistoryUnitTest,FaxResponseAbortIntegrationTest,MiddlewareFaxProviderClientCancelUnitTest,FaxDocumentStreamingUnitTest,LabMutationMethodUnitTest,DocumentReportStatusAuthorizationUnitTest,ReportMacroAuditOutcomeUnitTest,FaxSendOutcomeIntegrationTest",
+  "baselineTestCounts": {
+    "tests": 3495,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineReportSha256": "fbd07a3cc0eb1bb0bad3d29da578ca867f5a29cf05386eef3ca3ab3ce9de8adf",
+  "baselineTestReportsSha256": "131bf6c4c12222a7cae0482b3731bbb29c8d85fdc81656d2ee360c38ac76a093",
+  "baselineTestReportsHashFormat": "SHA-256 of name-to-SHA-256 JSON for TEST-*.xml, sorted keys, compact separators and final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "lines": 96.38386648122392,
+      "instructions": 96.32304661851609,
+      "branches": 86.27906976744185,
+      "sourceBlob": "c3413a0a47018d82d7401c71ea39da831df2e485"
+    }
+  }
+}

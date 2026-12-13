@@ -5,6 +5,8 @@ Debian packages (plus one empty transitional package for upgrades) that install 
 ModSecurity web application firewall, HTTPS, scheduled encrypted backups, and
 an administration tool — a working, secured EMR from `apt install`.
 
+The `carlos-emr` package includes [offline Canadian address lookup](master-record.md#address-entry-and-the-limits-of-validation) in Master Record Add and Edit. The package supplies the read-only index at `/usr/share/carlos-emr/addresses.zip`. Upgrading CARLOS replaces that file. You can always type and save an address manually.
+
 > **Status: pre-production.** A site considering production use must complete
 > its own technical, security, privacy, backup, restore, and regulatory
 > review before this system holds patient information. The installed

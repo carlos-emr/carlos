@@ -249,4 +249,20 @@ public class ContactDaoImpl extends AbstractDaoImpl<Contact> implements ContactD
         return validatedOrderBy.length() > 0 ? validatedOrderBy.toString() : "c.lastName, c.firstName";
     }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void mergeActive(Contact edited) {
+        // Check the database at write time, even when the persistence context already
+        // holds a detached editor's earlier snapshot. Both types share this table.
+        var active = entityManager.createQuery(
+                "select c from Contact c where c.id = :id and c.deleted = false", Contact.class)
+                .setParameter("id", edited.getId())
+                .setFlushMode(jakarta.persistence.FlushModeType.COMMIT)
+                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+        if (active.isEmpty()) {
+            throw new org.springframework.dao.OptimisticLockingFailureException("Contact is no longer available");
+        }
+        merge(edited);
+    }
 }

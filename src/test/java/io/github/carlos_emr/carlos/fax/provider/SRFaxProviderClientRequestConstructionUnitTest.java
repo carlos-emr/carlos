@@ -204,7 +204,7 @@ class SRFaxProviderClientRequestConstructionUnitTest extends CarlosUnitTestBase 
 
         // Then
         assertThatThrownBy(() -> client.sendFax(config, faxJob, document))
-                .isInstanceOf(FaxProviderException.class)
+                .isInstanceOfSatisfying(FaxProviderException.class, e -> assertThat(e.isOutcomeUnknown()).isTrue())
                 .hasMessageContaining("non-numeric");
     }
 
@@ -222,7 +222,7 @@ class SRFaxProviderClientRequestConstructionUnitTest extends CarlosUnitTestBase 
 
         // Then
         assertThatThrownBy(() -> client.sendFax(config, faxJob, document))
-                .isInstanceOf(FaxProviderException.class)
+                .isInstanceOfSatisfying(FaxProviderException.class, e -> assertThat(e.isOutcomeUnknown()).isTrue())
                 .hasMessageContaining("no job id");
     }
 

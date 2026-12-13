@@ -320,6 +320,11 @@ async function runScenario(s) {
     `The invoice link opened ${opened.pathname}, not the claim's correction page`);
     h.assert(await correction.locator('form[action$="/billing/CA/BC/billingTeleplanCorrectionWCB"]').count() === 1,
       'The correction page shows no correction form');
+    for (const [name, code] of [['w_icd9', '780'], ['w_bp', '12345'], ['w_noi', '54321'], ['w_reporttype', 'F']]) {
+      const input = correction.locator('input[type="text"][name="' + name + '"]');
+      h.assert(await input.count() === 1 && await input.inputValue() === code,
+        'The correction page did not load the saved value for ' + name);
+    }
     await sim.close();
   });
 

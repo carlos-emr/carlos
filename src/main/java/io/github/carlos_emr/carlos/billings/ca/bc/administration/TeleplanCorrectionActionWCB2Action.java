@@ -263,7 +263,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
                 Integer.toString(claim.getDemographicNo()));
         w.setFormEdited(new Date());
         w.setStatus("O");
-        w.setReportType(this.getW_reportype());
+        if (getW_reporttype() != null) w.setReportType(getW_reporttype());
         w.setfName(chartValueForForm(d.getFirstName(), w.getfName(), 12));
         w.setlName(chartValueForForm(d.getLastName(), w.getlName(), 18));
         w.setmName(this.getW_mname());
@@ -288,9 +288,9 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         if (serviceDate != null) w.setServiceDate(java.sql.Date.valueOf(serviceDate));
         w.setDiagnosis(this.getW_diagnosis());
         if (!icd9.isEmpty()) w.setIcd9(icd9);
-        w.setBp(this.getW_bp());
+        if (getW_bp() != null) w.setBp(getW_bp());
         w.setSide(this.getW_side());
-        w.setNoi(this.getW_noi());
+        if (getW_noi() != null) w.setNoi(getW_noi());
         w.setWork(this.getW_work());
         w.setWorkDate(ConversionUtils.fromDateString(this.getW_workdate()));
         w.setClinicInfo(this.getW_clinicinfo());
@@ -301,7 +301,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         w.setRehabType(this.getW_rehabtype());
         w.setWcbAdbvisor(this.getW_wcbadvisor());
         w.setfTreatment(this.getW_ftreatment());
-        w.setEstimateDate(ConversionUtils.fromDateString(this.getW_estimatedate()));
+        if (getW_estimatedate() != null) w.setEstimateDate(ConversionUtils.fromDateString(getW_estimatedate()));
         w.setToFollow(this.getW_tofollow());
         w.setDoi(ConversionUtils.fromDateString(this.getW_doi()));
         w.setServiceLocation(this.getServiceLocation());
@@ -348,7 +348,11 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         }
     }
 
-    private String id = "", demographicNumber = "", lastName = "", firstName = "", yearOfBirth = "", monthOfBirth = "", dayOfBirth = "", address = "", city = "", province = "", postal = "", hin = "", practitioner = "", billingUnit = "", billingCode = "", billingAmount = "", serviceLocation = "", date = "", billingNo = "", dataSeqNo = "", w_reportype = "", w_mname = "", w_gender = "", w_doi = "", w_area = "", w_phone = "", w_empname = "", w_emparea = "", w_empphone = "", w_wcbno = "", w_opaddress = "", w_opcity = "", w_rphysician = "", w_duration = "", w_ftreatment = "", w_problem = "", w_servicedate = "", w_diagnosis = "", w_icd9 = "", w_bp = "", w_side = "", w_noi = "", w_work = "", w_workdate = "", w_clinicinfo = "", w_capability = "", w_capreason = "", w_estimate = "", w_rehab = "", w_rehabtype = "", w_estimatedate = "", w_tofollow = "", w_wcbadvisor = "", w_feeitem = "", w_extrafeeitem = "", status = "", formNeeded = "", providerNo = "", w_payeeno = "", w_pracno = "";
+    private String id = "", demographicNumber = "", lastName = "", firstName = "", yearOfBirth = "", monthOfBirth = "", dayOfBirth = "", address = "", city = "", province = "", postal = "", hin = "", practitioner = "", billingUnit = "", billingCode = "", billingAmount = "", serviceLocation = "", date = "", billingNo = "", dataSeqNo = "", w_mname = "", w_gender = "", w_doi = "", w_area = "", w_phone = "", w_empname = "", w_emparea = "", w_empphone = "", w_wcbno = "", w_opaddress = "", w_opcity = "", w_rphysician = "", w_duration = "", w_ftreatment = "", w_problem = "", w_servicedate = "", w_diagnosis = "", w_side = "", w_work = "", w_workdate = "", w_clinicinfo = "", w_capability = "", w_capreason = "", w_estimate = "", w_rehab = "", w_rehabtype = "", w_tofollow = "", w_wcbadvisor = "", w_feeitem = "", status = "", formNeeded = "", providerNo = "", w_payeeno = "", w_pracno = "";
+    // The earlier JSP omitted unchecked code fields. Keep omitted values, while accepting an
+    // explicit edit (including clearing a text field).
+    private String legacyReportType;
+    private String w_reporttype, w_icd9, w_bp, w_noi, w_extrafeeitem, w_estimatedate;
     private String xml_status;
     private String adjType;
     private String adjAmount;
@@ -533,19 +537,24 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         this.dataSeqNo = dataSeqNo;
     }
 
-    /** Bind the correction page's field and retain the older w_reportype setter for existing callers. */
-    @StrutsParameter
-    public void setW_reporttype(String reportType) {
-        setW_reportype(reportType);
-    }
-
+    // Older correction callers use the original one-t property. Always prefer the
+    // current form field, including an explicit clear, regardless of binding order.
     public String getW_reportype() {
-        return w_reportype;
+        return getW_reporttype();
     }
 
     @StrutsParameter
-    public void setW_reportype(String w_reportype) {
-        this.w_reportype = w_reportype;
+    public void setW_reportype(String value) {
+        legacyReportType = value;
+    }
+
+    public String getW_reporttype() {
+        return w_reporttype != null ? w_reporttype : legacyReportType;
+    }
+
+    @StrutsParameter
+    public void setW_reporttype(String w_reporttype) {
+        this.w_reporttype = w_reporttype;
     }
 
     public String getW_mname() {

@@ -904,6 +904,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
      Only the current request may consume its state and start an editor. --%>
 <div hidden data-note-batch data-size="<%=noteSize%>" data-offset="<%=offset%>" data-max-id="<%=maxId%>"
      data-found="<%=found%>" data-saved-id="<%=savedId%>" data-initial="<%=renderMoreNotesScript%>"
+     data-restored-draft-pending="<carlos:encode value='<%= Boolean.toString(cform.isRestoredDraftPending()) %>' context="htmlAttribute"/>"
      data-locked="<%=noteLocked%>" data-same-user="<%=noteLockedBySameUser%>"
      data-lock-address="<carlos:encode value='<%= noteLockIpAddress %>' context="htmlAttribute"/>" data-single-line="<%=singleLineFormat%>"
      data-reason="<carlos:encode value='<%= insertReason(request) %>' context="htmlAttribute"/>">
