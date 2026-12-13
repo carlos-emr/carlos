@@ -1017,5 +1017,20 @@ class OscarOAuthDataProviderUnitTest {
         assertThatThrownBy(() -> provider.createAccessToken(rt))
                 .isInstanceOf(OAuth1Exception.class)
                 .hasMessage("Invalid client");
+
+        when(requestTokenDao.findByTokenIdForUpdate("req-missing")).thenReturn(null);
+        RequestToken missingRt = new RequestToken(client, "req-missing", "req-sec");
+        assertThatThrownBy(() -> provider.createAccessToken(missingRt))
+                .isInstanceOf(OAuth1Exception.class)
+                .hasMessage("Invalid request token");
+
+        ServiceRequestToken blankProviderToken = new ServiceRequestToken();
+        blankProviderToken.setTokenId("req-blank");
+        when(requestTokenDao.findByTokenIdForUpdate("req-blank")).thenReturn(blankProviderToken);
+        when(requestTokenDao.setVerifierIfUnset(org.mockito.ArgumentMatchers.eq("req-blank"),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.isNull())).thenReturn(1);
+        RequestToken blankRt = new RequestToken(client, "req-blank", "req-sec");
+        assertThat(provider.finalizeAuthorization(blankRt, "   ")).isNotBlank();
+        assertThat(provider.finalizeAuthorization(blankRt, null)).isNotBlank();
     }
 }

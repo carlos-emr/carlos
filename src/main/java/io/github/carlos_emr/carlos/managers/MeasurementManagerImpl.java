@@ -311,7 +311,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
         measurementsDeletedDao.persist(archive);
         if (extensions != null && measurementsExtDao != null) {
             for (MeasurementsExt ext : extensions) {
-                if (ext != null && ext.getId() != null) {
+                if (ext.getId() != null) {
                     measurementsExtDao.remove(ext.getId());
                 }
             }

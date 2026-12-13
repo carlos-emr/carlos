@@ -268,6 +268,163 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             Measurement result = measurementManager.getMeasurement(mockLoggedInInfo, 88);
             assertThat(result.getDateObserved().getTime()).isEqualTo(edtOverlap);
         }
+
+        @Test
+        @DisplayName("should cover defensive branches across correction, archived retry, and overlap offset reads")
+        void shouldHandleDefensivePaths_whenOptionalExtensionOrArchiveFieldsVary() {
+            var deleted = mock(MeasurementsDeletedDao.class);
+            injectDependency(measurementManager, "measurementsDeletedDao", deleted);
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+            TimeZone toronto = TimeZone.getTimeZone("America/Toronto");
+            when(mockMeasurementDao.getDatabaseTimeZone()).thenReturn(toronto);
+            long edtOverlap = java.time.ZonedDateTime.of(
+                    2026, 11, 1, 1, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
+                    .withEarlierOffsetAtOverlap().toInstant().toEpochMilli();
+            long estOverlap = java.time.ZonedDateTime.of(
+                    2026, 11, 1, 1, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
+                    .withLaterOffsetAtOverlap().toInstant().toEpochMilli();
+
+            // 1. restoreOverlapOffsets with a null element alongside an overlap row, and null extension list for ENTERED_OFFSET
+            Measurement overlapRow = createTestMeasurementWithId(89);
+            overlapRow.setDemographicId(123);
+            overlapRow.setProviderNo("999998");
+            overlapRow.setType("BP");
+            overlapRow.setDataField("120/80");
+            overlapRow.setMeasuringInstruction("sitting position");
+            overlapRow.setComments("overlap");
+            overlapRow.setDateObserved(new Date(estOverlap));
+            overlapRow.setCreateDate(new Date(estOverlap));
+            when(mockDemographicDao.lockForMerge(123)).thenReturn(true);
+            when(mockMeasurementDao.findForDeduplication(any(Measurement.class)))
+                    .thenReturn(java.util.Arrays.asList(null, overlapRow));
+            MeasurementsExt obs = new MeasurementsExt(89);
+            obs.setKeyVal(MeasurementManagerImpl.OBSERVED_OFFSET);
+            obs.setVal("-04:00");
+            when(mockMeasurementsExtDao.findByMeasurementIdsAndKey(List.of(89), MeasurementManagerImpl.OBSERVED_OFFSET))
+                    .thenReturn(List.of(obs));
+            when(mockMeasurementsExtDao.findByMeasurementIdsAndKey(List.of(89), MeasurementManagerImpl.ENTERED_OFFSET))
+                    .thenReturn(null);
+            Measurement overlapCandidate = new Measurement();
+            overlapCandidate.setDemographicId(123);
+            overlapCandidate.setProviderNo("999998");
+            overlapCandidate.setType("BP");
+            overlapCandidate.setDataField("120/80");
+            overlapCandidate.setMeasuringInstruction("sitting position");
+            overlapCandidate.setComments("overlap");
+            overlapCandidate.setDateObserved(new Date(edtOverlap));
+            Measurement matched = measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, overlapCandidate);
+            assertThat(matched.getId()).isEqualTo(89);
+            assertThat(matched.getDateObserved().getTime()).isEqualTo(edtOverlap);
+
+            // 2. addMeasurementUnlessStored with null archivedRows and non-matching archived identity variants
+            when(mockMeasurementDao.findForDeduplication(any(Measurement.class))).thenReturn(List.of());
+            Measurement candidate = new Measurement();
+            candidate.setDemographicId(123);
+            candidate.setProviderNo("999998");
+            candidate.setType("BP");
+            candidate.setDataField("120/80");
+            candidate.setMeasuringInstruction("sitting position");
+            candidate.setComments("note");
+            candidate.setDateObserved(new Date(1770000000000L));
+            when(mockMeasurementDao.findArchivedForRetry(any(Measurement.class))).thenReturn(null);
+            assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, candidate)).isSameAs(candidate);
+
+            var diffDemo = archivedCopy(124, "999998", "BP", "120/80", "sitting position", "note");
+            var diffProv = archivedCopy(123, "888888", "BP", "120/80", "sitting position", "note");
+            var diffType = archivedCopy(123, "999998", "WT", "120/80", "sitting position", "note");
+            var diffData = archivedCopy(123, "999998", "BP", "130/85", "sitting position", "note");
+            var diffInst = archivedCopy(123, "999998", "BP", "120/80", "standing", "note");
+            var diffComm = archivedCopy(123, "999998", "BP", "120/80", "sitting position", "other");
+            when(mockMeasurementDao.findArchivedForRetry(any(Measurement.class))).thenReturn(
+                    java.util.Arrays.asList(null, diffDemo, diffProv, diffType, diffData, diffInst, diffComm));
+            Measurement candidate2 = new Measurement();
+            candidate2.setDemographicId(123);
+            candidate2.setProviderNo("999998");
+            candidate2.setType("BP");
+            candidate2.setDataField("120/80");
+            candidate2.setMeasuringInstruction("sitting position");
+            candidate2.setComments("note");
+            candidate2.setDateObserved(new Date(1770000000000L));
+            assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, candidate2)).isSameAs(candidate2);
+
+            // 3. correctMeasurement with ENTERED_OFFSET having null id, null extensions list, null replacement dates, null caller providerNo, and null measurementsExtDao
+            Measurement orig = new Measurement(70);
+            orig.setDemographicId(123);
+            orig.setType("BP");
+            orig.setProviderNo("999998");
+            orig.setDataField("120/80");
+            when(mockMeasurementDao.findForCorrection(123, 70)).thenReturn(orig);
+
+            MeasurementsExt entryExtWithoutId = new MeasurementsExt(70);
+            entryExtWithoutId.setKeyVal(MeasurementManagerImpl.ENTERED_OFFSET);
+            entryExtWithoutId.setVal("-04:00");
+            when(mockMeasurementsExtDao.getMeasurementsExtByMeasurementId(70)).thenReturn(List.of(entryExtWithoutId));
+            Measurement savedNoDates = measurementManager.correctMeasurement(mockLoggedInInfo, 123, 70, prior -> {
+                Measurement r = new Measurement();
+                r.setDemographicId(123);
+                r.setType("BP");
+                r.setProviderNo("999998");
+                r.setDataField("118/78");
+                r.setDateObserved(null);
+                r.setCreateDate(null);
+                return r;
+            });
+            assertThat(savedNoDates).isNotNull();
+
+            // Null extension element blocks correction as non-offset extension
+            when(mockMeasurementsExtDao.getMeasurementsExtByMeasurementId(70))
+                    .thenReturn(java.util.Collections.singletonList(null));
+            assertThatThrownBy(() -> measurementManager.correctMeasurement(mockLoggedInInfo, 123, 70, prior -> prior))
+                    .isInstanceOf(MeasurementManager.CorrectionConflict.class);
+
+            // Null extensions list from DAO succeeds cleanly and null caller providerNo triggers replacement validation refusal
+            when(mockMeasurementsExtDao.getMeasurementsExtByMeasurementId(70)).thenReturn(null);
+            Measurement savedWithNullExtensions = measurementManager.correctMeasurement(mockLoggedInInfo, 123, 70, prior -> {
+                Measurement r = new Measurement();
+                r.setDemographicId(123);
+                r.setType("BP");
+                r.setProviderNo("999998");
+                r.setDataField("117/77");
+                return r;
+            });
+            assertThat(savedWithNullExtensions).isNotNull();
+
+            var noProviderCaller = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+            when(noProviderCaller.getLoggedInProviderNo()).thenReturn(null);
+            assertThatThrownBy(() -> measurementManager.correctMeasurement(noProviderCaller, 123, 70, prior -> {
+                Measurement r = new Measurement();
+                r.setDemographicId(123);
+                r.setType("BP");
+                r.setProviderNo("999998");
+                r.setDataField("118/78");
+                return r;
+            })).isInstanceOf(IllegalArgumentException.class);
+
+            // Null measurementsExtDao on manager still allows correction
+            org.springframework.test.util.ReflectionTestUtils.setField(measurementManager, "measurementsExtDao", null);
+            Measurement savedWithoutExtDao = measurementManager.correctMeasurement(mockLoggedInInfo, 123, 70, prior -> {
+                Measurement r = new Measurement();
+                r.setDemographicId(123);
+                r.setType("BP");
+                r.setProviderNo("999998");
+                r.setDataField("116/76");
+                r.setCreateDate(new Date(1770000000000L));
+                return r;
+            });
+            assertThat(savedWithoutExtDao).isNotNull();
+        }
+
+        private io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted archivedCopy(
+                Integer demo, String prov, String type, String data, String inst, String comments) {
+            Measurement m = new Measurement(999);
+            m.setDemographicId(demo);
+            m.setProviderNo(prov);
+            m.setType(type);
+            m.setDataField(data);
+            m.setMeasuringInstruction(inst);
+            m.setComments(comments);
+            return new io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted(m);
+        }
     }
 
     /** The MeasurementManagerImpl instance under test. */

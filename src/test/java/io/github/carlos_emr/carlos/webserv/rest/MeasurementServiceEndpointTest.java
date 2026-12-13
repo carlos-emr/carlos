@@ -1966,5 +1966,74 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             assertThat(datedControl.getStatus()).isEqualTo(200);
             assertThat(responseJson(datedControl).at("/dateObserved").longValue()).isEqualTo(controlWholeSec + 240_000L);
         }
+
+        @Test
+        @DisplayName("should reject unsupported id on create, control characters, non-digit BP diastolic, overflowing decimals, and invalid PUT patient id")
+        void shouldRejectEdgeValidationCases_whenRequestContainsDisallowedInputs() {
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+
+            // id is only allowed on PUT correction, not POST /new
+            Response idOnCreate = postNew("{\"id\":1,\"type\":\"BP\",\"dataField\":\"120/80\"}");
+            assertThat(idOnCreate.getStatus()).isEqualTo(400);
+            assertThat(responseJson(idOnCreate).at("/code").textValue()).isEqualTo("UNSUPPORTED_FIELD");
+
+            // Invalid patient id on PUT hits parseStrictJsonBody demoId guard
+            Response badPutPatient = request().path("/measurements/0")
+                .put(Entity.json("{\"id\":1,\"dataField\":\"120/80\"}"));
+            assertThat(badPutPatient.getStatus()).isEqualTo(400);
+            assertThat(responseJson(badPutPatient).at("/code").textValue()).isEqualTo("INVALID_PATIENT");
+
+            // Disallowed control characters in dataField and comments
+            Response badDataCtrl = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\\u0000\"}");
+            assertThat(badDataCtrl.getStatus()).isEqualTo(400);
+            assertThat(responseJson(badDataCtrl).at("/code").textValue()).isEqualTo("INVALID_VALUE");
+
+            Response badCommentCtrl = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\",\"comments\":\"bad\\u0007note\"}");
+            assertThat(badCommentCtrl.getStatus()).isEqualTo(400);
+            assertThat(responseJson(badCommentCtrl).at("/code").textValue()).isEqualTo("INVALID_COMMENTS");
+
+            // Non-digit BP diastolic (after valid numeric systolic)
+            Response badBpDiastolic = postNew("{\"type\":\"BP\",\"dataField\":\"120/8a\",\"measuringInstruction\":\"sitting position\"}");
+            assertThat(badBpDiastolic.getStatus()).isEqualTo(400);
+            assertThat(responseJson(badBpDiastolic).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+
+            // Overflowing decimal string matching PLAIN_DECIMAL but failing Double.isFinite
+            configureUnboundedNumericRule();
+            String overflow = "9".repeat(400);
+            Response overflowResp = postNew("{\"type\":\"NUM\",\"dataField\":\"" + overflow + "\"}");
+            assertThat(overflowResp.getStatus()).isEqualTo(400);
+            assertThat(responseJson(overflowResp).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+
+            // Null / null-type rows from MeasurementTypeDao are safely ignored
+            MeasurementType nullTypeRow = new MeasurementType();
+            org.springframework.test.util.ReflectionTestUtils.setField(nullTypeRow, "type", null);
+            when(mockMeasurementTypeDao.findByType("ZZ")).thenReturn(java.util.Arrays.asList(null, nullTypeRow));
+            Response ignoredRows = postNew("{\"type\":\"ZZ\",\"dataField\":\"1\"}");
+            assertThat(ignoredRows.getStatus()).isEqualTo(400);
+            assertThat(responseJson(ignoredRows).at("/code").textValue()).isEqualTo("UNKNOWN_TYPE");
+
+            // Duplicate MeasurementType rows with equal (null) id and null/empty measuringInstruction & validation exercise REPRESENTATIVE_TYPE_ORDER tiebreakers
+            MeasurementType dupNullA = new MeasurementType();
+            org.springframework.test.util.ReflectionTestUtils.setField(dupNullA, "id", null);
+            org.springframework.test.util.ReflectionTestUtils.setField(dupNullA, "type", "NOTE");
+            org.springframework.test.util.ReflectionTestUtils.setField(dupNullA, "measuringInstruction", null);
+            org.springframework.test.util.ReflectionTestUtils.setField(dupNullA, "validation", null);
+            MeasurementType dupNullB = new MeasurementType();
+            org.springframework.test.util.ReflectionTestUtils.setField(dupNullB, "id", null);
+            org.springframework.test.util.ReflectionTestUtils.setField(dupNullB, "type", "NOTE");
+            org.springframework.test.util.ReflectionTestUtils.setField(dupNullB, "measuringInstruction", "");
+            org.springframework.test.util.ReflectionTestUtils.setField(dupNullB, "validation", "");
+            when(mockMeasurementTypeDao.findByType("NOTE")).thenReturn(List.of(dupNullA, dupNullB));
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+            Response dupNullResp = postNew("{\"type\":\"NOTE\",\"dataField\":\"ok\"}");
+            assertThat(dupNullResp.getStatus()).isEqualTo(200);
+
+            // Provider identity containing control characters is refused before patient lookup
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("12\u000734");
+            Response badProvider = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\"}");
+            assertThat(badProvider.getStatus()).isEqualTo(403);
+        }
     }
 }
