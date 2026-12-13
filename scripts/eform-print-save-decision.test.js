@@ -17,7 +17,8 @@ assert.ok(start > 0 && end > start, 'remoteSaveOnly..hailMary slice must exist')
 const previewStart = source.indexOf('function isAdminPreview() {');
 const previewEnd = source.indexOf('function hideAdminPreviewSaveButton() {');
 assert.ok(previewStart > 0 && previewEnd > previewStart, 'isAdminPreview slice must exist');
-const printCode = source.slice(previewStart, previewEnd) + source.slice(start, end);
+const phoneCheck = source.slice(source.indexOf('function checkEFormPhoneInputs()'), source.indexOf('function remoteSave()'));
+const printCode = phoneCheck + source.slice(previewStart, previewEnd) + source.slice(start, end);
 
 const FALLBACK = "You haven't manually edited this eForm. Would you like to save a copy to the patient's chart anyway?";
 
@@ -31,6 +32,7 @@ function setup({dirtyDeclaration = '', confirmAnswer = true, toolbarMessage, dem
     getAttribute: (name) => (name === 'data-print-save-unedited-confirm' ? toolbarMessage : null),
   };
   const context = vm.createContext({
+    window: {},
     console: {log() {}},
     document: {
       getElementById: (id) => {
