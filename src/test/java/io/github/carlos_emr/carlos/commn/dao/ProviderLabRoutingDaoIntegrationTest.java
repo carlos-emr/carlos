@@ -135,13 +135,21 @@ public class ProviderLabRoutingDaoIntegrationTest extends CarlosTestBase {
     @DisplayName("findByLabNo")
     class FindByLabNo {
 
+        private int unusedLabNo() {
+            // Committed lab fixtures from other integration tests can use the same numbers.
+            int maximum = entityManager.createQuery(
+                    "select coalesce(max(r.labNo), 0) from ProviderLabRoutingModel r", Integer.class)
+                    .getSingleResult();
+            return Math.incrementExact(maximum);
+        }
+
         @Test
         @Tag("query")
         @DisplayName("should return single result for matching lab number")
         void shouldReturnSingleResult_whenLabNoMatches() {
-            ProviderLabRoutingModel saved = createRouting("300001", 30, "HL7", "N");
+            ProviderLabRoutingModel saved = createRouting("300001", unusedLabNo(), "HL7", "N");
 
-            ProviderLabRoutingModel found = dao.findByLabNo(30);
+            ProviderLabRoutingModel found = dao.findByLabNo(saved.getLabNo());
 
             assertThat(found).isNotNull();
             assertThat(found.getId()).isEqualTo(saved.getId());
@@ -151,7 +159,7 @@ public class ProviderLabRoutingDaoIntegrationTest extends CarlosTestBase {
         @Tag("query")
         @DisplayName("should return null when lab number not found")
         void shouldReturnNull_whenLabNoNotFound() {
-            ProviderLabRoutingModel found = dao.findByLabNo(99999);
+            ProviderLabRoutingModel found = dao.findByLabNo(unusedLabNo());
 
             assertThat(found).isNull();
         }
