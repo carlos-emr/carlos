@@ -30,6 +30,7 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.owasp.encoder.Encode;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
@@ -148,7 +149,7 @@ public final class SaveSignatureUpload2Action extends ActionSupport {
             }
             String imageString = request.getParameter("signatureImage");
             byte[] data;
-            if ("IPAD".equalsIgnoreCase(uploadSource)) {
+            if (uploadSource != null && Ascii.equalsIgnoreCase("IPAD", uploadSource)) {
                 if (imageString == null || imageString.isEmpty()) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing signatureImage");
                     return NONE;

@@ -156,11 +156,13 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
     @DisplayName("Source-param validation")
     class SourceValidation {
 
-        @Test
+        @ParameterizedTest
+        @ValueSource(strings = {"BROWSER", "\u0131PAD"})
         @DisplayName("should return 400 when source is unknown")
-        void shouldReturn400_whenSourceUnknown() throws Exception {
+        void shouldReturn400_whenSourceUnknown(String source) throws Exception {
             mockRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, signatureKey);
-            mockRequest.setParameter("source", "BROWSER");
+            mockRequest.setParameter("source", source);
+            mockRequest.setParameter("signatureImage", "data:image/png;base64,AQID");
             action.execute();
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
@@ -321,13 +323,14 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
             assertNoStoredImage();
         }
 
-        @Test
+        @ParameterizedTest
+        @ValueSource(strings = {"IPAD", "iPad"})
         @DisplayName("should write file and return 200 with signatureId empty when saveToDB is false")
-        void shouldWriteFile_andReturn200_whenSaveToDbFalse() throws Exception {
+        void shouldWriteFile_andReturn200_whenSaveToDbFalse(String source) throws Exception {
             // 1x1 PNG pixel
             String dataUri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABAQAAAAA3bvkkAAAAC0lEQVR42mNgAAIAAAUAAeImBZsAAAAASUVORK5CYII=";
             mockRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, signatureKey);
-            mockRequest.setParameter("source", "IPAD");
+            mockRequest.setParameter("source", source);
             mockRequest.setParameter("signatureImage", dataUri);
 
             String result = action.execute();
