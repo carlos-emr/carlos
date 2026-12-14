@@ -27,7 +27,7 @@ async function run({ throwIfCancelled }) {
     await page.route(origin + '/invoice', route => route.fulfill({contentType: 'text/html',
       body: '<input name="CSRF-TOKEN" value=""><script>document.addEventListener("DOMContentLoaded", () => {' +
         'window.csrfTokenReady = new Promise(resolve => setTimeout(() => {' +
-        'document.querySelector("input").value = "FAKE-token"; resolve(); }, 20)); });</script>' + panel}));
+        'document.querySelector("input").value = "FAKE-token"; resolve(); }, 20)); });</script>' + panel})); // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- panel is the repository's own staff JSP read from disk by staffPanel(), served only to this test's headless browser
     await page.route(origin + '/payment', async route => {
       const request = route.request();
       const fields = Object.fromEntries(new URLSearchParams(request.postData()));
@@ -67,7 +67,7 @@ async function run({ throwIfCancelled }) {
     async function panelWith(path, answer) {
       const next = await browser.newPage();
       await next.route(origin + '/' + path, route => route.fulfill({contentType: 'text/html',
-        body: '<input name="CSRF-TOKEN" value="FAKE-token"><script>window.csrfTokenReady = Promise.resolve();</script>' + panel}));
+        body: '<input name="CSRF-TOKEN" value="FAKE-token"><script>window.csrfTokenReady = Promise.resolve();</script>' + panel})); // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- panel is the repository's own staff JSP read from disk by staffPanel(), served only to this test's headless browser
       await next.route(origin + '/payment', async route => {
         const fields = Object.fromEntries(new URLSearchParams(route.request().postData()));
         const [status, json] = answer(fields);

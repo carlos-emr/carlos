@@ -109,6 +109,15 @@ class PortalPaymentRequestScenarioUnitTest {
             return rows.values().stream().filter(row -> row.getBillingNo() == billingNo
                     && PortalPaymentRequest.PAID.equals(row.getStatus()) && !row.isPortalSynced()).toList();
         }
+        @Override public long lastPaidRequestId() {
+            return rows.values().stream().filter(row -> PortalPaymentRequest.PAID.equals(row.getStatus())
+                    && !row.isPortalSynced()).mapToLong(PortalPaymentRequest::getId).max().orElse(0);
+        }
+        @Override public List<PortalPaymentRequest> paidPageAfter(long afterId, long throughId, int limit) {
+            return rows.values().stream().filter(row -> row.getId() > afterId && row.getId() <= throughId
+                    && PortalPaymentRequest.PAID.equals(row.getStatus()) && !row.isPortalSynced())
+                    .limit(limit).toList();
+        }
     }
 
     private final MemoryDao dao = new MemoryDao();
@@ -376,6 +385,38 @@ class PortalPaymentRequestScenarioUnitTest {
         service.reconcileUnsettled(0, 100);
 
         assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+    }
+
+    @Test
+    void shouldSettleAndReportAPaidInvoicesOpenRequest_inOneHourlyPassAfterTheAfterSaveStepWasLost() {
+        // The payment committed and the step after it never ran. No staff screen settles it any more
+        // (listing is read-only), so the hourly job itself must close the request and tell the portal.
+        PortalPaymentRequest open = sendRequest();
+        payment("100.00", "0.00", "0.00", "0.00");
+        PortalJobAssertionSigner job = mock(PortalJobAssertionSigner.class);
+        when(portal.reportPaidOperation(PATIENT, open.getOperationId(), open.getInvoiceRef(), open.getPortalRequestId(), job))
+                .thenReturn(new PatientPortalService.PaymentSettlementReceipt(open.getPortalRequestId(), true));
+
+        new PortalPaymentRetryJob(service, () -> true, () -> false).runSafely(job);
+
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+        assertThat(open.isPortalSynced()).isTrue();
+    }
+
+    @Test
+    void shouldStillCloseThePaidInvoicesRequestLocally_whenThePortalIsDownForTheHourlyPass() {
+        PortalPaymentRequest open = sendRequest();
+        payment("100.00", "0.00", "0.00", "0.00");
+        PortalJobAssertionSigner job = mock(PortalJobAssertionSigner.class);
+        when(portal.reportPaidOperation(eq(PATIENT), any(), any(), any(), same(job)))
+                .thenThrow(PatientPortalException.ofTransportFailure("/payment-settlements", new java.io.IOException()));
+
+        new PortalPaymentRetryJob(service, () -> true, () -> false).runSafely(job);
+
+        // Recorded as paid here at once; the report waits for the next pass.
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+        assertThat(open.isPortalSynced()).isFalse();
+        assertThat(dao.findPaidNotSynced(INVOICE)).containsExactly(open);
     }
 
     @Test
