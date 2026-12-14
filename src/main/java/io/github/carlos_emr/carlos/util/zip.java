@@ -141,6 +141,7 @@ public class zip {
         Map<Path, Path> staged = new LinkedHashMap<>();
         var published = new ArrayList<Path>();
         try {
+            Path root = targetDir.toPath().toAbsolutePath().normalize();
             try (var zip = new ImportZipInputStream(Files.newInputStream(zipInputFile.toPath()),
                     maxEntry, maxTotal, limit)) {
                 ZipEntry entry;
@@ -150,14 +151,18 @@ public class zip {
                     if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) name += ".xml";
                     Path output;
                     try {
-                        output = PathValidationUtils.validateZipEntryPath(new ZipEntry(name), targetDir)
-                                .toPath().toAbsolutePath().normalize();
-                    } catch (SecurityException invalid) {
+                        output = root.resolve(name.replace('\\', '/')).normalize();
+                        if (!output.startsWith(root)) {
+                            throw new SecurityException("ZIP entry outside the import directory");
+                        }
+                        // Check the original spelling and the canonical destination as well.
+                        PathValidationUtils.validateZipEntryPath(new ZipEntry(name), targetDir);
+                    } catch (SecurityException | IllegalArgumentException invalid) {
                         logger.warn("Skipped an invalid ZIP entry");
                         continue;
                     }
                     if (staged.containsKey(output) || Files.exists(output, LinkOption.NOFOLLOW_LINKS)) return false;
-                    Path temporary = Files.createTempFile(targetDir.toPath(), ".moh-", ".part");
+                    Path temporary = Files.createTempFile(root, ".moh-", ".part");
                     staged.put(output, temporary);
                     try (var dest = new BufferedOutputStream(Files.newOutputStream(temporary))) {
                         zip.transferTo(dest);
@@ -168,8 +173,7 @@ public class zip {
             for (var entry : staged.entrySet()) {
                 Path output = entry.getKey();
                 Files.createDirectories(output.getParent());
-                PathValidationUtils.validateZipEntryPath(new ZipEntry(
-                        targetDir.toPath().toAbsolutePath().normalize().relativize(output).toString()), targetDir);
+                PathValidationUtils.validateZipEntryPath(new ZipEntry(root.relativize(output).toString()), targetDir);
                 Files.move(entry.getValue(), output);
                 published.add(output);
             }

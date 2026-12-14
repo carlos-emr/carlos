@@ -90,27 +90,31 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
         return providerNo == null ? "null" : providerNo;
     }
 
-    @SuppressWarnings("unchecked")
+    /** SQL identifiers cannot be bound. Derive all four statements from the same checked report name. */
+    private record LatestQueries(String reset, String patients, String latestId, String mark) {
+        static LatestQueries forReport(EFormReportTool report) {
+            String table = "`" + getValidatedTableName(report) + "`";
+            return new LatestQueries(
+                    "update " + table + " set eft_latest=0",
+                    "select distinct demographicNo from " + table,
+                    "select id from " + table + " where demographicNo = ?1 order by dateFormCreated desc,fdid desc,id desc",
+                    "update " + table + " set eft_latest=1 where id = ?1");
+        }
+    }
+
     public void markLatest(Integer eformReportToolId) {
         EFormReportTool eft = find(eformReportToolId);
         if (eft != null) {
-            String tableName = getValidatedTableName(eft);
-            //get all distinct demographicNos
-            entityManager.createNativeQuery("update " + tableName + " set eft_latest=0").executeUpdate();
-            Query q = entityManager.createNativeQuery("select distinct demographicNo from " + tableName);
-            List<Integer> demoNos = q.getResultList();
-            for (Integer demoNo : demoNos) {
-                Query q2 = entityManager.createNativeQuery(
-                                "select id from " + tableName + " where demographicNo = ?1 order by dateFormCreated desc,fdid desc,id desc")
-                        .setParameter(1, demoNo)
-                        .setMaxResults(1);
-                List<Integer> idList = q2.getResultList();
-
-                //update the first result
-                if (idList.isEmpty()) continue;
-                Query q3 = entityManager.createNativeQuery("update " + tableName + " set eft_latest=1 where id = ?1")
-                        .setParameter(1, idList.get(0));
-                q3.executeUpdate();
+            LatestQueries sql = LatestQueries.forReport(eft);
+            entityManager.createNativeQuery(sql.reset()).executeUpdate();
+            List<?> patients = entityManager.createNativeQuery(sql.patients()).getResultList();
+            Query latest = entityManager.createNativeQuery(sql.latestId()).setMaxResults(1);
+            Query mark = entityManager.createNativeQuery(sql.mark());
+            for (Object patient : patients) {
+                List<?> identifiers = latest.setParameter(1, patient).getResultList();
+                if (!identifiers.isEmpty()) {
+                    mark.setParameter(1, identifiers.getFirst()).executeUpdate();
+                }
             }
 
             eft.setLatestMarked(true);

@@ -61,6 +61,39 @@ class ZipUtilTest {
     }
 
     @Test
+    void shouldKeepNestedDestinationsAndPreserveEmbeddedZipNames() throws Exception {
+        try (var archive = new ZipOutputStream(Files.newOutputStream(tempDir.resolve("nested.zip")))) {
+            archive.putNextEntry(new ZipEntry("reports/billing"));
+            archive.write("invoice".getBytes(StandardCharsets.UTF_8));
+            archive.closeEntry();
+            archive.putNextEntry(new ZipEntry("reports/records.ZIP"));
+            archive.write(new byte[] {1, 2, 3});
+            archive.closeEntry();
+        }
+
+        assertThat(zip.unzipXML(tempDir.toString(), "nested.zip")).isTrue();
+        assertThat(Files.readString(tempDir.resolve("reports/billing.xml"))).isEqualTo("invoice");
+        assertThat(Files.readAllBytes(tempDir.resolve("reports/records.ZIP"))).containsExactly(1, 2, 3);
+        assertThat(tempDir.resolve("unzip_archive/nested.zip")).isRegularFile();
+    }
+
+    @Test
+    void shouldLeaveOriginalsUntouchedWhenAnImportWouldOverwriteAnExistingFile() throws Exception {
+        Files.writeString(tempDir.resolve("existing.xml"), "original");
+        try (var archive = new ZipOutputStream(Files.newOutputStream(tempDir.resolve("duplicate.zip")))) {
+            archive.putNextEntry(new ZipEntry("first"));
+            archive.closeEntry();
+            archive.putNextEntry(new ZipEntry("existing"));
+            archive.closeEntry();
+        }
+
+        assertThat(zip.unzipXML(tempDir.toString(), "duplicate.zip")).isFalse();
+        assertThat(Files.readString(tempDir.resolve("existing.xml"))).isEqualTo("original");
+        assertThat(tempDir.resolve("first.xml")).doesNotExist();
+        assertThat(tempDir.resolve("duplicate.zip")).isRegularFile();
+    }
+
+    @Test
     @DisplayName("unzipXML should block ZIP Slip entries that escape the target directory")
     void shouldBlockZipSlip_whenEntryNameEscapesTargetDirectory() throws Exception {
         // unzipXML appends ".xml" to non-.zip entries, so "../slip-evil" becomes "../slip-evil.xml",

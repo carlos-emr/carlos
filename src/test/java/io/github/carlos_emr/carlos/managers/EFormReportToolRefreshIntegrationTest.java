@@ -64,7 +64,8 @@ class EFormReportToolRefreshIntegrationTest extends CarlosTestBase {
             tx.executeWithoutResult(status -> {
                 reports.persist(report);
                 em.createNativeQuery("insert into " + table + " values (1, 1, 101, '2026-01-01', 1),"
-                        + " (2, 2, 101, '2026-01-01', 0), (3, 3, 102, '2026-01-01', 1)").executeUpdate();
+                        + " (2, 2, 101, '2026-01-01', 0), (3, 3, 102, '2026-01-01', 1),"
+                        + " (4, 3, 102, '2026-01-01', 0), (5, 4, 102, '2025-12-31', 1)").executeUpdate();
             });
             service.markLatest(actor, report.getId());
             service.markLatest(actor, report.getId());
@@ -72,7 +73,7 @@ class EFormReportToolRefreshIntegrationTest extends CarlosTestBase {
                     .isInstanceOf(IllegalStateException.class).hasMessage("unavailable");
             tx.executeWithoutResult(status -> {
                 List<?> rows = em.createNativeQuery("select eft_latest from " + table + " r order by r.id").getResultList();
-                assertThat(rows).isEqualTo(List.of(0, 1, 1));
+                assertThat(rows).isEqualTo(List.of(0, 1, 0, 1, 0));
                 assertThat(reports.find(report.getId()).isLatestMarked()).isTrue();
             });
         } finally {
