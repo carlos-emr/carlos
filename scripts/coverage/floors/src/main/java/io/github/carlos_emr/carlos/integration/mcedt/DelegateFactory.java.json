@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/DelegateFactory.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.73684210526316,
+    "instructions": 88.63636363636364,
+    "branches": 100.0,
+    "missedLines": [
+      143
+    ],
+    "missedBranchLines": [
+      61,
+      63,
+      73
+    ],
+    "executableLines": 19,
+    "sourceBlob": "0e53c4acae5d3d4f8634c594437241fe519b13a3"
+  },
+  "evidenceSha256": "d1436661eb8db45898900fb3382f8a691581887e7bd59fdadc439a09ec44ee2e"
+}

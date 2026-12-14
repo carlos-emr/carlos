@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/Doc2PDF.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      96,
+      196,
+      260,
+      299,
+      341,
+      360
+    ],
+    "missedBranchLines": [],
+    "executableLines": 9,
+    "sourceBlob": "35030f21cddc11d6f95af7a454c5cadbcc3524b6"
+  },
+  "evidenceSha256": "d1436661eb8db45898900fb3382f8a691581887e7bd59fdadc439a09ec44ee2e"
+}

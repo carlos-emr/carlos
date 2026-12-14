@@ -3,10 +3,25 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/jobs/OscarJobUtils.java",
   "kind": "floor",
   "floor": {
-    "lines": 82.75862068965517,
+    "lines": 84.61538461538461,
     "instructions": 87.5,
     "branches": 100.0,
-    "sourceBlob": "b46ac7cc60fe44fe5f80673eb884cfb6d32a871b"
+    "missedLines": [
+      113,
+      149,
+      159,
+      178,
+      179,
+      188
+    ],
+    "missedBranchLines": [
+      62,
+      75,
+      82,
+      148
+    ],
+    "executableLines": 39,
+    "sourceBlob": "3472d8cd6699fb329c79d17f464e96dc3c6ae1c4"
   },
-  "evidenceSha256": "97072aae64fe0fa02017a34ce7a809f097ee94be80f6bd1df2bded3b61732146"
+  "evidenceSha256": "d1436661eb8db45898900fb3382f8a691581887e7bd59fdadc439a09ec44ee2e"
 }

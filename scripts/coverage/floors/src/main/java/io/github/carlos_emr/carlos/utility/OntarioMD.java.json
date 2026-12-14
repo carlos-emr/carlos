@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/OntarioMD.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      73,
+      76,
+      77,
+      78,
+      115,
+      116,
+      130
+    ],
+    "missedBranchLines": [
+      72,
+      73,
+      102,
+      109,
+      113,
+      114
+    ],
+    "executableLines": 42,
+    "sourceBlob": "72f9e59d40fe7b6460e7d8b533c9a022a09eaf59"
+  },
+  "evidenceSha256": "d1436661eb8db45898900fb3382f8a691581887e7bd59fdadc439a09ec44ee2e"
+}
