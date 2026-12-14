@@ -237,6 +237,22 @@ public class FlowSheetCustom2Action extends ActionSupport {
         return true;
     }
 
+    /**
+     * Checks every row an undo would change before changing any. Reporting a refusal, rather
+     * than skipping the row and answering success, keeps the page from claiming a hide or an
+     * override was undone while it still applies.
+     */
+    private boolean refuseAnyNotArchivable(List<FlowSheetCustomization> targets, String action, ScopeContext ctx) {
+        for (FlowSheetCustomization cust : targets) {
+            CascadeCheckResult result = flowSheetCustomizationService.checkCanArchive(
+                    cust, ctx.scope, ctx.providerNo, ctx.demographicNo);
+            if (handleCascadeBlocked(result, action, ctx.measurement, ctx)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() throws Exception {
@@ -605,12 +621,15 @@ public class FlowSheetCustom2Action extends ActionSupport {
             customizations = flowSheetCustomizationDao.getProviderLevelCustomizations(ctx.flowsheet, ctx.providerNo);
         }
 
-        for (FlowSheetCustomization cust : customizations) {
-            if (FlowSheetCustomization.DELETE.equals(cust.getAction()) && ctx.measurement.equals(cust.getMeasurement())) {
-                if (flowSheetCustomizationService.checkCanArchive(
-                        cust, ctx.scope, ctx.providerNo, ctx.demographicNo).isBlocked()) continue;
-                flowSheetCustomizationDao.remove(cust.getId());
-            }
+        List<FlowSheetCustomization> hidden = customizations.stream()
+                .filter(cust -> FlowSheetCustomization.DELETE.equals(cust.getAction())
+                        && ctx.measurement.equals(cust.getMeasurement()))
+                .toList();
+        if (refuseAnyNotArchivable(hidden, "restore", ctx)) {
+            return ERROR;
+        }
+        for (FlowSheetCustomization cust : hidden) {
+            flowSheetCustomizationDao.remove(cust.getId());
         }
 
         setResponseAttributes(ctx);
@@ -642,17 +661,19 @@ public class FlowSheetCustom2Action extends ActionSupport {
         }
 
         // Archive UPDATE customization for this measurement
-        for (FlowSheetCustomization cust : customizations) {
-            if (FlowSheetCustomization.UPDATE.equals(cust.getAction()) &&
-                ctx.measurement.equals(cust.getMeasurement())) {
-                if (flowSheetCustomizationService.checkCanArchive(
-                        cust, ctx.scope, ctx.providerNo, ctx.demographicNo).isBlocked()) continue;
-                cust.setArchived(true);
-                cust.setArchivedDate(new Date());
-                flowSheetCustomizationDao.merge(cust);
-                logger.info("Reverted UPDATE customization {} for measurement {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    cust.getId(), LogSafe.sanitize(ctx.measurement));
-            }
+        List<FlowSheetCustomization> updates = customizations.stream()
+                .filter(cust -> FlowSheetCustomization.UPDATE.equals(cust.getAction())
+                        && ctx.measurement.equals(cust.getMeasurement()))
+                .toList();
+        if (refuseAnyNotArchivable(updates, "revert", ctx)) {
+            return ERROR;
+        }
+        for (FlowSheetCustomization cust : updates) {
+            cust.setArchived(true);
+            cust.setArchivedDate(new Date());
+            flowSheetCustomizationDao.merge(cust);
+            logger.info("Reverted UPDATE customization {} for measurement {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                cust.getId(), LogSafe.sanitize(ctx.measurement));
         }
 
         setResponseAttributes(ctx);

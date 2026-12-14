@@ -290,7 +290,10 @@ public class FlowSheetCustomizationService {
     /**
      * Checks if a customization can be archived at the current scope level.
      *
-     * <p>An archive must match the stored scope, patient and assigned provider.</p>
+     * <p>An archive must match the stored scope and patient. A provider-level row also belongs to
+     * the provider it stores. A patient-level row records who created it, not who owns it: it
+     * belongs to the patient's chart, so any provider the caller's patient-record check admits
+     * may undo it, as before scope ownership was checked here.</p>
      *
      * @param cust the customization to check
      * @param currentScope the current scope ("clinic", "provider", or patient demographic)
@@ -308,7 +311,7 @@ public class FlowSheetCustomizationService {
         // Cascade order governs applicability, but does not grant authority over another owner.
         if (custLevel != currentLevel
                 || (custLevel == ScopeLevel.PATIENT && !cust.getDemographicNo().equals(currentDemographicNo))
-                || (!isBlank(cust.getProviderNo()) && !cust.getProviderNo().equals(currentProviderNo))) {
+                || (custLevel == ScopeLevel.PROVIDER && !cust.getProviderNo().equals(currentProviderNo))) {
             return CascadeCheckResult.blocked(custLevel, cust);
         }
 

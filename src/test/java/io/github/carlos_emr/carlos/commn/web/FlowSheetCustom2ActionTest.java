@@ -453,6 +453,40 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         }
     }
 
+    /** An undo that cannot change every matching row reports it and changes none of them. */
+    @ParameterizedTest
+    @CsvSource({"restore", "revertUpdate"})
+    void shouldReportErrorAndChangeNothing_whenAnyMatchingRowIsNotArchivable(String method) throws Exception {
+        allowPrivilege("_flowsheet", "w");
+        allowPrivilege("_demographic", "w");
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        addRequestParameters(Map.of("method", method, "flowsheet", "tracker", "measurement", "WT"));
+        String action = "restore".equals(method) ? FlowSheetCustomization.DELETE : FlowSheetCustomization.UPDATE;
+        FlowSheetCustomization allowed = new FlowSheetCustomization();
+        allowed.setId(7);
+        allowed.setProviderNo("999998");
+        allowed.setMeasurement("WT");
+        allowed.setAction(action);
+        FlowSheetCustomization refused = new FlowSheetCustomization();
+        refused.setId(8);
+        refused.setProviderNo("999998");
+        refused.setMeasurement("WT");
+        refused.setAction(action);
+        when(mockFlowSheetCustomizationDao.getProviderLevelCustomizations("tracker", "999998"))
+                .thenReturn(java.util.List.of(allowed, refused));
+        when(mockFlowSheetCustomizationService.checkCanArchive(allowed, null, "999998", "0"))
+                .thenReturn(CascadeCheckResult.allowed());
+        when(mockFlowSheetCustomizationService.checkCanArchive(refused, null, "999998", "0"))
+                .thenReturn(CascadeCheckResult.blocked(FlowSheetCustomizationService.ScopeLevel.CLINIC, refused));
+
+        assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.ERROR);
+
+        assertThat(mockRequest.getAttribute("errorMessage")).isNotNull();
+        verify(mockFlowSheetCustomizationDao, never()).remove(any(Object.class));
+        verify(mockFlowSheetCustomizationDao, never()).merge(any());
+        assertThat(allowed.isArchived()).isFalse();
+    }
+
     @Test
     @DisplayName("should deny createNewFlowSheet when caller lacks _admin or _admin.flowsheet write privilege")
     void shouldThrowSecurityException_whenCreateNewFlowSheetLacksAdminPrivilege() {
