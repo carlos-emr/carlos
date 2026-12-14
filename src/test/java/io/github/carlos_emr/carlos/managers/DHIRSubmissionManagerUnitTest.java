@@ -13,6 +13,7 @@ import io.github.carlos_emr.carlos.commn.model.DHIRSubmissionLog;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -74,5 +75,32 @@ class DHIRSubmissionManagerUnitTest extends CarlosUnitTestBase {
         assertThat(retry.getStatus()).isEqualTo("Submitted");
         verify(manager.dhirSubmissionDao).merge(entry);
         verify(manager.dhirSubmissionDao).persist(entry);
+    }
+
+    @Test
+    void shouldLetTheSameImmunizationBeSentAgain_afterReleasingAnUndeliveredClaim() {
+        var manager = new DHIRSubmissionManager();
+        manager.dhirSubmissionDao = mock(DHIRSubmissionLogDao.class);
+        manager.consents = mock(ConsentDao.class);
+        manager.immunizations = mock(CVCImmunizationDao.class);
+        var record = new Prevention();
+        record.setDemographicId(91);
+        record.setSnomedId("code");
+        when(manager.dhirSubmissionDao.lockPrevention(37)).thenReturn(record);
+        when(manager.immunizations.findBySnomedConceptId("code")).thenReturn(mock(CVCImmunization.class));
+        when(manager.consents.findByDemographicAndConsentType(91, "dhir_non_ispa_consent")).thenReturn(new Consent());
+        var first = new DHIRSubmissionLog();
+        first.setPreventionId(37);
+        first.setDemographicNo(91);
+        assertThat(manager.claim(List.of(first))).isTrue();
+        when(manager.dhirSubmissionDao.findByPreventionId(37)).thenReturn(List.of(first));
+        manager.release(List.of(first));
+        assertThat(first.getStatus()).isEqualTo("not sent");
+        verify(manager.dhirSubmissionDao).merge(first);
+        var again = new DHIRSubmissionLog();
+        again.setPreventionId(37);
+        again.setDemographicNo(91);
+        assertThat(manager.claim(List.of(again))).isTrue();
+        assertThat(again.getStatus()).isEqualTo("pending");
     }
 }

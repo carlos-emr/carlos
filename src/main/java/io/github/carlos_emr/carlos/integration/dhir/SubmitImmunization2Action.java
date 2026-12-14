@@ -176,6 +176,25 @@ public class SubmitImmunization2Action extends ActionSupport {
         request.setAttribute("dhirPending", true);
         var result = transport.submit(endpoints, bundle, requestId, email, token);
         if (result == null) return false;
+        if (!result.delivered()) {
+            // Nothing reached the registry: free the claim and hand the review back so the user can
+            // send it again (with the same request id) once ONE ID or the network is available.
+            try {
+                manager.release(logs);
+            } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
+                     | jakarta.persistence.PersistenceException e) {
+                MiscUtils.getLogger().warn("DHIR release requires reconciliation ({})", e.getClass().getSimpleName());
+                return false;
+            }
+            @SuppressWarnings("unchecked")
+            var reviews = (Map<Object, Object>) bundles;
+            synchronized (session) {
+                reviews.putIfAbsent(uuid, bundle);
+            }
+            request.removeAttribute("dhirPending");
+            request.setAttribute("dhirNotSent", true);
+            return false;
+        }
         try {
             if (result.rejected()) {
                 manager.reject(logs);

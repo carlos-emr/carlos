@@ -49,6 +49,9 @@
         <c:when test="${requestScope.dhirRejected}">
             <p><fmt:message key="prevention.dhir.submission.rejected"/></p>
         </c:when>
+        <c:when test="${requestScope.dhirNotSent}">
+            <p><fmt:message key="prevention.dhir.submission.notSent"/></p>
+        </c:when>
         <c:when test="${requestScope.dhirPending and requestScope.dhirSubmitted}">
             <p><fmt:message key="prevention.dhir.submission.acceptedPending"/></p>
         </c:when>

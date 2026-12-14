@@ -25,9 +25,27 @@ class DhirSubmissionService {
     private static final int MAX_BYTES = 1024 * 1024;
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    record Receipt(String transaction, String responseId, boolean rejected) {
+    /**
+     * The definite outcome of one submission. An ambiguous outcome is no receipt at all ({@code null}
+     * or an {@link IOException}), and the caller keeps its pending claim for reconciliation.
+     *
+     * @param transaction the gateway transaction id of an accepted bundle
+     * @param responseId the registry's response id of an accepted bundle
+     * @param rejected the registry's own validation refused the bundle
+     * @param delivered false when the bundle certainly never reached the registry
+     */
+    record Receipt(String transaction, String responseId, boolean rejected, boolean delivered) {
         Receipt(String transaction, String responseId) {
-            this(transaction, responseId, false);
+            this(transaction, responseId, false, true);
+        }
+
+        Receipt(String transaction, String responseId, boolean rejected) {
+            this(transaction, responseId, rejected, true);
+        }
+
+        /** Nothing reached the registry, so the same review may be sent again. */
+        static Receipt notDelivered() {
+            return new Receipt(null, null, false, false);
         }
     }
 
@@ -79,10 +97,17 @@ class DhirSubmissionService {
                 pending.cancel(true);
                 Thread.currentThread().interrupt();
                 throw new IOException("DHIR interrupted");
-            } catch (TimeoutException | ExecutionException | java.util.concurrent.CancellationException e) {
+            } catch (ExecutionException e) {
+                pending.cancel(true);
+                if (neverConnected(e.getCause())) return Receipt.notDelivered();
+                throw new IOException("DHIR submission could not be confirmed");
+            } catch (TimeoutException | java.util.concurrent.CancellationException e) {
                 pending.cancel(true);
                 throw new IOException("DHIR submission could not be confirmed");
             }
+            // The gateway checks the caller's ONE ID token before it forwards anything, so a 401 or
+            // 403 from it means the registry never saw the bundle.
+            if (refusedCaller(response.statusCode())) return Receipt.notDelivered();
             if (response.statusCode() < 200 || response.statusCode() >= 300) return null;
             var result = JSON.readTree(response.body());
             if (result == null || !result.path("code").isIntegralNumber()
@@ -91,11 +116,36 @@ class DhirSubmissionService {
             // The registry's validation response is definitive. A gateway failure, timeout or
             // ambiguous response must retain the pending claim for reconciliation.
             if (code == 400 || code == 422) return new Receipt(null, null, true);
+            // The registry refused the caller before reading the bundle: nothing was recorded.
+            if (refusedCaller(code)) return Receipt.notDelivered();
             if (code < 200 || code >= 300) return null;
             var headers = result.path("headers");
             return new Receipt(headers.path("hialTxId").textValue(), headers.path("client-response-id").textValue());
         } finally {
             http.shutdownNow();
         }
+    }
+
+    private static boolean refusedCaller(int status) {
+        return status == 401 || status == 403;
+    }
+
+    /**
+     * Whether the request failed before any byte of it could leave this server: the connection was
+     * refused, the host was unreachable or unresolvable, the connection attempt timed out, or the TLS
+     * handshake failed. A failure after the connection was made may follow a delivered request, so
+     * it stays ambiguous.
+     */
+    static boolean neverConnected(Throwable failure) {
+        Throwable cause = failure;
+        for (int depth = 0; cause != null && depth < 8; depth++, cause = cause.getCause()) {
+            if (cause instanceof java.net.ConnectException
+                    || cause instanceof java.net.http.HttpConnectTimeoutException
+                    || cause instanceof java.nio.channels.UnresolvedAddressException
+                    || cause instanceof javax.net.ssl.SSLHandshakeException) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -101,6 +101,19 @@ public class DHIRSubmissionManager {
         }
     }
 
+    /**
+     * Release the whole bundle after the registry certainly never received it (the gateway was
+     * unreachable or refused the caller), so the same immunizations can be sent again. Never call
+     * this for an ambiguous outcome: a bundle that may have arrived stays pending for reconciliation.
+     */
+    @Transactional
+    public void release(List<DHIRSubmissionLog> submissions) {
+        for (var row : submissions) {
+            row.setStatus("not sent");
+            dhirSubmissionDao.merge(row);
+        }
+    }
+
     /** Commit acknowledgement of every immunization together, leaving pending rows on rollback. */
     @Transactional
     public void acknowledge(List<DHIRSubmissionLog> submissions, String transaction, String responseId) {

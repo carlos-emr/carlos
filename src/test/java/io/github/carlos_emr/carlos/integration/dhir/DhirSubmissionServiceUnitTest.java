@@ -81,6 +81,68 @@ class DhirSubmissionServiceUnitTest extends CarlosUnitTestBase {
                 .isEqualTo("fixture-id");
     }
 
+    @SuppressWarnings("unchecked")
+    private DhirSubmissionService replying(int status, String body) {
+        var service = spy(new DhirSubmissionService());
+        var client = mock(HttpClient.class);
+        doReturn(client).when(service).client(Duration.ofSeconds(12));
+        HttpResponse<byte[]> reply = mock(HttpResponse.class);
+        when(reply.statusCode()).thenReturn(status);
+        if (body != null) when(reply.body()).thenReturn(body.getBytes(StandardCharsets.UTF_8));
+        when(client.sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<byte[]>>any()))
+                .thenReturn(CompletableFuture.completedFuture(reply));
+        return service;
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403})
+    void shouldReportNotDelivered_whenGatewayOrRegistryRefusesTheCaller(int status) throws Exception {
+        var bundle = new Bundle().setType(Bundle.BundleType.MESSAGE);
+        var byGateway = replying(status, null).submit(endpoints, bundle, "id", "actor", "token");
+        var byRegistry = replying(200, "{\"code\":" + status + "}").submit(endpoints, bundle, "id", "actor", "token");
+        for (var receipt : java.util.List.of(byGateway, byRegistry)) {
+            assertThat(receipt.delivered()).isFalse();
+            assertThat(receipt.rejected()).isFalse();
+            assertThat(receipt.transaction()).isNull();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {500, 502, 504})
+    void shouldKeepTheOutcomeUnknown_whenGatewayFailsAfterAcceptingTheRequest(int status) throws Exception {
+        var bundle = new Bundle().setType(Bundle.BundleType.MESSAGE);
+        assertThat(replying(status, null).submit(endpoints, bundle, "id", "actor", "token")).isNull();
+        assertThat(replying(200, "{\"code\":" + status + "}").submit(endpoints, bundle, "id", "actor", "token")).isNull();
+    }
+
+    @Test
+    void shouldReportNotDelivered_whenConnectionCannotBeMade() throws Exception {
+        var service = spy(new DhirSubmissionService());
+        var client = mock(HttpClient.class);
+        doReturn(client).when(service).client(Duration.ofSeconds(12));
+        when(client.sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<byte[]>>any()))
+                .thenReturn(CompletableFuture.failedFuture(new java.net.ConnectException("synthetic")))
+                .thenReturn(CompletableFuture.failedFuture(new java.io.IOException("wrapped",
+                        new java.net.http.HttpConnectTimeoutException("synthetic"))))
+                .thenReturn(CompletableFuture.failedFuture(new javax.net.ssl.SSLHandshakeException("synthetic")))
+                .thenReturn(CompletableFuture.failedFuture(new java.io.IOException("connection reset")));
+        var bundle = new Bundle().setType(Bundle.BundleType.MESSAGE);
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertThat(service.submit(endpoints, bundle, "id", "actor", "token").delivered()).isFalse();
+        }
+        assertThatIOException().isThrownBy(() -> service.submit(endpoints, bundle, "id", "actor", "token"));
+        verify(client, times(4)).shutdownNow();
+    }
+
+    @Test
+    void shouldTreatOnlyPreConnectionFailures_asNeverSent() {
+        assertThat(DhirSubmissionService.neverConnected(null)).isFalse();
+        assertThat(DhirSubmissionService.neverConnected(new java.net.http.HttpTimeoutException("request"))).isFalse();
+        assertThat(DhirSubmissionService.neverConnected(new java.net.SocketException("reset"))).isFalse();
+        assertThat(DhirSubmissionService.neverConnected(new IllegalStateException("x",
+                new java.nio.channels.UnresolvedAddressException()))).isTrue();
+    }
+
     @Test
     void shouldCancelAStalledRequest_whenDeadlineExpires() {
         var service = spy(new DhirSubmissionService());
