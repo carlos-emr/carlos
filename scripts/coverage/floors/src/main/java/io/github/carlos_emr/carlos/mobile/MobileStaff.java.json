@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileStaff.java",
   "kind": "floor",
   "floor": {
-    "lines": 73.77049180327869,
-    "instructions": 64.14814814814815,
+    "lines": 73.98373983739837,
+    "instructions": 64.41176470588235,
     "branches": 100.0,
-    "sourceBlob": "86d098fd7accec68e0d488942006d070f13c5b66"
+    "sourceBlob": "af904cdb1b3f40c3d96faa1f1aad3b729b8dd790"
   },
-  "evidenceSha256": "4156540c1923e6d51b82afd2d951d5626feb25276c46fbb35f8aa4785696804e"
+  "evidenceSha256": "0c254804e201501b36f156da35814b8c9b567257d734e8c991552b570d2d1c0d"
 }
