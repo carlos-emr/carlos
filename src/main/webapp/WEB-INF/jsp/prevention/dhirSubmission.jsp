@@ -40,6 +40,15 @@
 <main>
     <h1>DHIR submission</h1>
     <c:choose>
+        <c:when test="${requestScope.dhirRetry}">
+            <p>The submission could not be recorded. Nothing was sent. Return to the review and try again.</p>
+        </c:when>
+        <c:when test="${requestScope.dhirPending and requestScope.dhirSubmitted}">
+            <p>The registry accepted this request. Ask the administrator to reconcile the local record. Do not resubmit.</p>
+        </c:when>
+        <c:when test="${requestScope.dhirPending}">
+            <p>The registry outcome is unknown. Ask the administrator to reconcile the pending request before resubmitting.</p>
+        </c:when>
         <c:when test="${requestScope.dhirSubmitted}">
             <p>Sent for review. You can find the reference number in the prevention summary.</p>
         </c:when>

@@ -475,7 +475,7 @@ public class DocumentUpload2Action extends ActionSupport implements UploadedFile
         var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!"POST".equals(request.getMethod()) || actor == null || actor.getLoggedInProviderNo() == null
                 || !securityInfoManager.hasPrivilege(actor, "_edoc", "w", null)) {
-            throw new SecurityException("Document upload permission required");
+            throw new SecurityException("missing required sec object (_edoc)");
         }
         return actor.getLoggedInProviderNo();
     }

@@ -51,13 +51,12 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Map;
-import java.util.UUID;
 
 /** Submit the consented, session-held bundle once. The result view has no transport or persistence code. */
 @HttpPost
 public class SubmitImmunization2Action extends ActionSupport {
 
-    private final transient DhirTransport transport;
+    private final transient DhirSubmissionService transport;
     private final transient SecurityInfoManager securityInfoManager;
 
     /**
@@ -73,10 +72,10 @@ public class SubmitImmunization2Action extends ActionSupport {
      * @param securityInfoManager SecurityInfoManager the injected collaborator
      */
     public SubmitImmunization2Action(SecurityInfoManager securityInfoManager) {
-        this(securityInfoManager, new DhirTransport());
+        this(securityInfoManager, new DhirSubmissionService());
     }
 
-    SubmitImmunization2Action(SecurityInfoManager securityInfoManager, DhirTransport transport) {
+    SubmitImmunization2Action(SecurityInfoManager securityInfoManager, DhirSubmissionService transport) {
         this.securityInfoManager = securityInfoManager;
         this.transport = transport;
     }
@@ -135,7 +134,7 @@ public class SubmitImmunization2Action extends ActionSupport {
         if (patient == null || patient <= 0 || ids.isEmpty() || provider == null || provider.isBlank()) return false;
         if (!securityInfoManager.hasPrivilege(actor, "_prevention", "w", patient.toString())
                 || !securityInfoManager.isAllowedAccessToPatientRecord(actor, patient)) {
-            throw new SecurityException("DHIR patient access denied");
+            throw new SecurityException("missing required sec object (_prevention)");
         }
 
         Object delegate = session.getAttribute("delegateOneIdEmail");
@@ -144,33 +143,46 @@ public class SubmitImmunization2Action extends ActionSupport {
         if (!(identity instanceof String email) || email.isBlank()
                 || !(session.getAttribute("oneid_token") instanceof String token) || token.isBlank()) return false;
         var config = CarlosProperties.getInstance();
-        var endpoints = DhirTransport.Endpoints.configured(config.getProperty("backendEconsultUrl"),
+        var endpoints = DhirSubmissionService.Endpoints.configured(config.getProperty("backendEconsultUrl"),
                 config.getProperty("dhir.url"), config.getProperty("dhir.timeout", "60"));
         var manager = SpringUtils.getBean(DHIRSubmissionManager.class);
-        String requestId = UUID.randomUUID().toString();
-        synchronized (session) {
-            if (!bundles.remove(uuid, bundle)) return false;
-        }
+        // Keep the server-generated bundle identifier stable across retries of this review.
+        String requestId = uuid;
         var logs = new ArrayList<DHIRSubmissionLog>();
         for (Integer id : ids) {
             var log = new DHIRSubmissionLog();
             log.setDateCreated(new Date());
             log.setDemographicNo(patient);
             log.setPreventionId(id);
-            log.setStatus("Error");
             log.setSubmitterProviderNo(provider);
             log.setBundleId(uuid);
             log.setClientRequestId(requestId);
-            manager.save(log);
             logs.add(log);
         }
+        // Validation and the durable claim happen before consuming the review.
+        // A failed claim has made no outbound request and leaves the review retryable.
+        synchronized (session) {
+            if (bundles.get(uuid) != bundle) return false;
+            try {
+                if (!manager.claim(logs)) return false;
+            } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
+                    | jakarta.persistence.PersistenceException e) {
+                MiscUtils.getLogger().warn("DHIR claim unavailable ({})", e.getClass().getSimpleName());
+                request.setAttribute("dhirRetry", true);
+                return false;
+            }
+            bundles.remove(uuid);
+        }
+        request.setAttribute("dhirPending", true);
         var result = transport.submit(endpoints, bundle, requestId, email, token);
         if (result == null) return false;
-        for (var log : logs) {
-            log.setStatus("Submitted");
-            log.setTransactionId(result.transaction());
-            log.setClientResponseId(result.responseId());
-            manager.update(log);
+        try {
+            manager.acknowledge(logs, result.transaction(), result.responseId());
+            request.removeAttribute("dhirPending");
+        } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
+                | jakarta.persistence.PersistenceException e) {
+            // The gateway already accepted the submission. Keep its durable pending claim for reconciliation.
+            MiscUtils.getLogger().warn("DHIR acknowledgement requires reconciliation ({})", e.getClass().getSimpleName());
         }
         return true;
     }

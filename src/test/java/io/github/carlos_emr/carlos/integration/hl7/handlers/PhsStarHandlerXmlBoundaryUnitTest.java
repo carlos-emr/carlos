@@ -217,7 +217,8 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
             throws Exception {
         var source = java.nio.file.Files.createFile(dir.resolve("in.hl7"));
         var cleaned = new java.util.concurrent.atomic.AtomicInteger();
-        try (var properties = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+        try (var readers = org.mockito.Mockito.mockConstruction(java.io.FileReader.class);
+                var properties = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
             var config = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
             properties.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(config);
             org.mockito.Mockito.when(config.getProperty("DOCUMENT_DIR")).thenReturn("  ");
@@ -229,6 +230,7 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
             };
             assertThatThrownBy(() -> uploader.parse(null, "unit", source.toString(), 17, "127.0.0.1"))
                     .isInstanceOf(SecurityException.class);
+            assertThat(readers.constructed()).isEmpty();
             assertThat(cleaned.get()).isEqualTo(17);
             assertNoRecordTouched();
         }

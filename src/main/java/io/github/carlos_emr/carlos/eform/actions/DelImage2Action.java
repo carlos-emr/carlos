@@ -142,11 +142,11 @@ public class DelImage2Action extends ActionSupport {
     }
 
     private static void deleteRegularImage(File image, File directory) throws IOException {
-        if (!Files.isRegularFile(image.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        var validated = PathValidationUtils.validateExistingPath(image, directory).toPath();
+        if (!Files.isRegularFile(validated, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             throw new SecurityException("Expected a regular image file");
         }
-        PathValidationUtils.validateExistingPath(image, directory);
-        Files.delete(image.toPath());
+        Files.delete(validated);
     }
 
     /**

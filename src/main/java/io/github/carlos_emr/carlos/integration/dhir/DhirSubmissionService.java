@@ -8,13 +8,19 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.integration.fhir.api.DHIR;
 import org.hl7.fhir.dstu3.model.Bundle;
 
-import javax.net.ssl.HttpsURLConnection;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 
 /** The default JSSE context uses the deployment's trust store and client key store, including for mTLS. */
-class DhirTransport {
+class DhirSubmissionService {
     private static final int MAX_BYTES = 1024 * 1024;
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -40,8 +46,8 @@ class DhirTransport {
         }
     }
 
-    HttpsURLConnection connect(URI endpoint) throws IOException {
-        return (HttpsURLConnection) endpoint.toURL().openConnection();
+    HttpClient client(Duration timeout) {
+        return HttpClient.newBuilder().connectTimeout(timeout).followRedirects(HttpClient.Redirect.NEVER).build();
     }
 
     Receipt submit(Endpoints endpoints, Bundle bundle, String requestId, String email, String token) throws IOException {
@@ -50,36 +56,38 @@ class DhirTransport {
         }
         byte[] body = DHIR.encodeSubmission(bundle, endpoints.registry().toASCIIString(), requestId)
                 .getBytes(StandardCharsets.UTF_8);
-        var connection = connect(endpoints.backend());
+        Duration timeout = Duration.ofMillis(endpoints.timeoutMillis());
+        var request = HttpRequest.newBuilder(endpoints.backend())
+                .timeout(timeout)
+                .header("Content-Type", "application/json")
+                .header("x-oneid-email", email)
+                .header("x-access-token", token)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build();
+        var http = client(timeout);
         try {
-            connection.setRequestMethod("POST");
-            connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(endpoints.timeoutMillis());
-            connection.setReadTimeout(endpoints.timeoutMillis());
-            connection.setDoOutput(true);
-            connection.setUseCaches(false);
-            connection.setFixedLengthStreamingMode(body.length);
-            connection.setRequestProperty("Content-Type", "application/json");
-            connection.setRequestProperty("x-oneid-email", email);
-            connection.setRequestProperty("x-access-token", token);
-            try (var out = connection.getOutputStream()) {
-                out.write(body);
+            var pending = http.sendAsync(request,
+                    HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), MAX_BYTES));
+            HttpResponse<byte[]> response;
+            try {
+                response = pending.get(endpoints.timeoutMillis(), TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                pending.cancel(true);
+                Thread.currentThread().interrupt();
+                throw new IOException("DHIR interrupted");
+            } catch (TimeoutException | ExecutionException | java.util.concurrent.CancellationException e) {
+                pending.cancel(true);
+                throw new IOException("DHIR submission could not be confirmed");
             }
-            int status = connection.getResponseCode();
-            if (status < 200 || status >= 300) return null;
-            try (var in = connection.getInputStream()) {
-                byte[] response = in.readNBytes(MAX_BYTES + 1);
-                if (response.length > MAX_BYTES) throw new IOException("DHIR response too large");
-                var result = JSON.readTree(response);
-                if (result == null || !result.path("code").isIntegralNumber()
-                        || !result.path("code").canConvertToInt()) return null;
-                int code = result.path("code").asInt();
-                if (code < 200 || code >= 300) return null;
-                var headers = result.path("headers");
-                return new Receipt(headers.path("hialTxId").textValue(), headers.path("client-response-id").textValue());
-            }
+            if (response.statusCode() < 200 || response.statusCode() >= 300) return null;
+            var result = JSON.readTree(response.body());
+            if (result == null || !result.path("code").isIntegralNumber()
+                    || !result.path("code").canConvertToInt()) return null;
+            int code = result.path("code").asInt();
+            if (code < 200 || code >= 300) return null;
+            var headers = result.path("headers");
+            return new Receipt(headers.path("hialTxId").textValue(), headers.path("client-response-id").textValue());
         } finally {
-            connection.disconnect();
+            http.shutdownNow();
         }
     }
 }

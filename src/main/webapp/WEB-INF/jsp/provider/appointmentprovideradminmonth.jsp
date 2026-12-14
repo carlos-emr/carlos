@@ -567,10 +567,12 @@
                 </security:oscarSec>
                 <%
                     List<Provider> monthProviders = providerDao.getActiveProviders();
-                    java.util.Set<String> restrictedProviders = new java.util.HashSet<>();
+                    java.util.Set<String> restrictedGroups = new java.util.HashSet<>();
                     for (MyGroupAccessRestriction restriction : viewerRestrictions) {
-                        restrictedProviders.add(restriction.getMyGroupNo());
+                        restrictedGroups.add(restriction.getMyGroupNo());
                     }
+                    java.util.Set<String> restrictedProviders = ScheduleWeekLink.restrictedProviders(
+                            restrictedGroups, myGroupDao::getGroupByGroupNo);
                     java.util.Set<String> teamMembers = new java.util.HashSet<>();
                     if (isTeamOnly) {
                         Provider viewer = providerDao.getProvider(curUser_no);
@@ -643,7 +645,7 @@
                         <%
                             for (MyGroup g : myGroupDao.searchmygroupno()) {
 
-                                if (!restrictedProviders.contains(g.getId().getMyGroupNo()) && (!scopeSite || (siteGroups != null && siteGroups.contains(g.getId().getMyGroupNo())))) {
+                                if (!restrictedGroups.contains(g.getId().getMyGroupNo()) && (!scopeSite || (siteGroups != null && siteGroups.contains(g.getId().getMyGroupNo())))) {
                         %>
                         <option value="<%="_grp_"+g.getId().getMyGroupNo()%>"
                                 <%=(providerview.indexOf("_grp_") != -1 && mygroupno.equals(g.getId().getMyGroupNo())) ? "selected" : ""%>>
@@ -704,7 +706,7 @@
                                     List<String> requested = new ArrayList<>(visibleProviders);
                                     if (providerview.startsWith("_grp_")) {
                                         String requestedGroup = providerview.substring(5);
-                                        if (restrictedProviders.contains(requestedGroup)
+                                        if (restrictedGroups.contains(requestedGroup)
                                                 || (scopeSite && (siteGroups == null || !siteGroups.contains(requestedGroup)))) {
                                             requested.clear();
                                         } else {

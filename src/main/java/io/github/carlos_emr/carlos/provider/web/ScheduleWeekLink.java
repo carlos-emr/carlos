@@ -163,6 +163,19 @@ public final class ScheduleWeekLink {
                 + "&weekView=true&provider_no=" + provider;
     }
 
+    /**
+     * GroupNoAcl stores both group and direct provider restrictions in the same column.
+     * A shared identifier must enforce both restrictions because the saved row has no type.
+     */
+    public static java.util.Set<String> restrictedProviders(java.util.Set<String> keys,
+            java.util.function.Function<String, java.util.List<io.github.carlos_emr.carlos.commn.model.MyGroup>> members) {
+        var restricted = new java.util.HashSet<>(keys);
+        for (String key : keys) {
+            for (var member : members.apply(key)) restricted.add(member.getId().getProviderNo());
+        }
+        return restricted;
+    }
+
     /** Restrict both the month selector and its data to the same active providers. */
     public static java.util.Set<String> monthProviders(java.util.Collection<String> active,
             java.util.Set<String> restricted, boolean teamOnly, java.util.Collection<String> team,

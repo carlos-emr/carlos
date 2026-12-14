@@ -246,4 +246,15 @@ class ScheduleWeekLinkUnitTest {
         assertThat(ScheduleWeekLink.monthProviders(active, denied, false, null, true, java.util.List.of())).isEmpty();
         assertThat(ScheduleWeekLink.monthProviders(active, denied, true, null, false, null)).isEmpty();
     }
+
+    @Test
+    void shouldApplyBothDirectAndGroupRestrictions_whenIdentifiersOverlap() {
+        var membership = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.model.MyGroup.class,
+                org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        org.mockito.Mockito.when(membership.getId().getProviderNo()).thenReturn("2");
+        var restricted = ScheduleWeekLink.restrictedProviders(java.util.Set.of("1", "3"),
+                key -> key.equals("1") ? java.util.List.of(membership) : java.util.List.of());
+        assertThat(ScheduleWeekLink.monthProviders(java.util.List.of("1", "2", "3", "4"), restricted,
+                false, null, false, null)).containsExactly("4");
+    }
 }
