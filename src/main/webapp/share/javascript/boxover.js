@@ -28,7 +28,6 @@ function init() {
 }
 
 function defHdrStyle() {
-    dvHdr.innerHTML = '&nbsp;&nbsp;' + dvHdr.innerHTML
     dvHdr.style.fontWeight = 'bold';
     dvHdr.style.width = '150px';
     dvHdr.style.fontFamily = 'arial';
@@ -50,44 +49,38 @@ function defBdyStyle() {
     dvBdy.style.background = '#FFFFFF';
 }
 
-function checkElemBO(txt) {
-    if (!txt || typeof (txt) != 'string') return false;
-    if ((txt.indexOf('header') > -1) && (txt.indexOf('body') > -1) && (txt.indexOf('[') > -1) && (txt.indexOf('[') > -1))
-        return true;
-    else
-        return false;
-}
-
 function scanBO(curNode) {
-    if (checkElemBO(curNode.title)) {
-        curNode.boHDR = getParam('header', curNode.title);
-        curNode.boBDY = getParam('body', curNode.title);
-        curNode.boCSSBDY = getParam('cssbody', curNode.title);
-        curNode.boCSSHDR = getParam('cssheader', curNode.title);
-        curNode.IEbugfix = (getParam('hideselects', curNode.title) == 'on') ? true : false;
-        curNode.fixX = parseInt(getParam('fixedrelx', curNode.title));
-        curNode.fixY = parseInt(getParam('fixedrely', curNode.title));
-        curNode.absX = parseInt(getParam('fixedabsx', curNode.title));
-        curNode.absY = parseInt(getParam('fixedabsy', curNode.title));
-        curNode.offY = (getParam('offsety', curNode.title) != '') ? parseInt(getParam('offsety', curNode.title)) : 10;
-        curNode.offX = (getParam('offsetx', curNode.title) != '') ? parseInt(getParam('offsetx', curNode.title)) : 10;
-        curNode.fade = (getParam('fade', curNode.title) == 'on') ? true : false;
-        curNode.fadespeed = (getParam('fadespeed', curNode.title) != '') ? getParam('fadespeed', curNode.title) : 0.04;
-        curNode.delay = (getParam('delay', curNode.title) != '') ? parseInt(getParam('delay', curNode.title)) : 0;
-        if (getParam('requireclick', curNode.title) == 'on') {
+    var spec = curNode.getAttribute && curNode.getAttribute('data-boxover');
+    if (spec && spec.includes('header=[') && spec.includes('body=[')) {
+        curNode.boHDR = getParam('header', spec);
+        curNode.boBDY = getParam('body', spec);
+        curNode.boCSSBDY = getParam('cssbody', spec);
+        curNode.boCSSHDR = getParam('cssheader', spec);
+        curNode.IEbugfix = (getParam('hideselects', spec) == 'on') ? true : false;
+        curNode.fixX = parseInt(getParam('fixedrelx', spec));
+        curNode.fixY = parseInt(getParam('fixedrely', spec));
+        curNode.absX = parseInt(getParam('fixedabsx', spec));
+        curNode.absY = parseInt(getParam('fixedabsy', spec));
+        curNode.offY = (getParam('offsety', spec) != '') ? parseInt(getParam('offsety', spec)) : 10;
+        curNode.offX = (getParam('offsetx', spec) != '') ? parseInt(getParam('offsetx', spec)) : 10;
+        curNode.fade = (getParam('fade', spec) == 'on') ? true : false;
+        var speed = Number(getParam('fadespeed', spec));
+        curNode.fadespeed = Number.isFinite(speed) && speed > 0 && speed <= 1 ? Math.max(0.01, speed) : 0.04;
+        var delay = Number(getParam('delay', spec));
+        curNode.delay = Number.isFinite(delay) ? Math.min(10000, Math.max(0, delay)) : 0;
+        if (getParam('requireclick', spec) == 'on') {
             curNode.requireclick = true;
             curNode.addEventListener('click', showHideBox, false);
             curNode.addEventListener('mouseover', hideBox, false);
         } else {// Note : if requireclick is on the stop clicks are ignored
-            if (getParam('doubleclickstop', curNode.title) != 'off') {
+            if (getParam('doubleclickstop', spec) != 'off') {
                 curNode.addEventListener('dblclick', pauseBox, false);
             }
-            if (getParam('singleclickstop', curNode.title) == 'on') {
+            if (getParam('singleclickstop', spec) == 'on') {
                 curNode.addEventListener('click', pauseBox, false);
             }
         }
-        curNode.windowLock = getParam('windowlock', curNode.title).toLowerCase() == 'off' ? false : true;
-        curNode.title = '';
+        curNode.windowLock = getParam('windowlock', spec).toLowerCase() == 'off' ? false : true;
         curNode.hasbox = 1;
     } else
         curNode.hasbox = 2;
@@ -99,7 +92,7 @@ function getParam(param, list) {
     var res = reg.exec(list);
     var returnvar;
     if (res)
-        return res[2].replace('[[', '[').replace(']]', ']');
+        return res[2].replaceAll('[[', '[').replaceAll(']]', ']');
     else
         return '';
 }
@@ -137,6 +130,28 @@ function Top(elem) {
 
 var ah, ab;
 
+// Decode only the entities emitted by SafeEncode.forTooltipText, in one pass.
+// Only fixed server-supplied line breaks and warning spans affect presentation.
+function renderBoxoverText(target, encoded) {
+    var entities = { '&lt;': '<', '&gt;': '>', '&amp;': '&', '&#91;': '[', '&#93;': ']' };
+    var current = target;
+    encoded.split(/(<br\/>|<span style='color:red'>|<\/span>)/).forEach(function (part) {
+        if (part === '<br/>') {
+            target.appendChild(document.createElement('br'));
+        } else if (part === "<span style='color:red'>") {
+            current = document.createElement('span');
+            current.style.color = 'red';
+            target.appendChild(current);
+        } else if (part === '</span>') {
+            current = target;
+        } else if (part) {
+            var text = document.createElement('span');
+            text.textContent = part.replace(/&(?:lt|gt|amp|#91|#93);/g, function (key) { return entities[key]; });
+            current.appendChild(text);
+        }
+    });
+}
+
 function applyStyles() {
     if (ab)
         oDv.removeChild(dvBdy);
@@ -146,8 +161,8 @@ function applyStyles() {
     dvBdy = document.createElement("div");
     CBE.boCSSBDY ? dvBdy.className = CBE.boCSSBDY : defBdyStyle();
     CBE.boCSSHDR ? dvHdr.className = CBE.boCSSHDR : defHdrStyle();
-    dvHdr.innerHTML = CBE.boHDR;
-    dvBdy.innerHTML = CBE.boBDY;
+    renderBoxoverText(dvHdr, CBE.boHDR);
+    renderBoxoverText(dvBdy, CBE.boBDY);
     ah = false;
     ab = false;
     if (CBE.boHDR != '') {
@@ -210,12 +225,12 @@ function moveMouse(e) {
                     if (CBE.fade) {
                         if (ID != null)
                             clearTimeout(ID);
-                        ID = setTimeout("fadeIn(" + CBE.fadespeed + ")", CBE.delay);
+                        ID = setTimeout(fadeIn, CBE.delay, CBE.fadespeed);
                     } else {
                         if (ID != null)
                             clearTimeout(ID);
                         COL = 1;
-                        ID = setTimeout("oDv.style.visibility='visible';ID=null;", CBE.delay);
+                        ID = setTimeout(function () { oDv.style.visibility = 'visible'; ID = null; }, CBE.delay);
                     }
                 if (CBE.IEbugfix) {
                     hideSelects();
@@ -319,7 +334,7 @@ function fadeIn2(fs) {
     oDv.style.filter = 'alpha(opacity=' + parseInt(100 * COL) + ')';
     oDv.style.opacity = COL;
     if (COL < 1)
-        setTimeout("fadeIn2(" + fs + ")", 20);
+        ID = setTimeout(fadeIn2, 20, fs);
 }
 
 

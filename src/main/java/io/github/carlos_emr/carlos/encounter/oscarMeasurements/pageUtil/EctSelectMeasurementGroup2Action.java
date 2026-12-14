@@ -72,8 +72,8 @@ public class EctSelectMeasurementGroup2Action extends ActionSupport {
         String groupName = this.getSelectedGroupName();
 
         // CWE-501: validate groupName at trust boundary — reject control chars and excessive length
-        if (groupName == null || groupName.isEmpty() || groupName.length() > 100
-                || !groupName.matches("[^\\p{Cntrl}]+")) {
+        if (groupName == null || groupName.isBlank() || groupName.length() > 100
+                || !groupName.matches("[^<>\\p{Cntrl}]+")) {
             throw new SecurityException("Invalid measurement group name");
         }
 
@@ -87,15 +87,13 @@ public class EctSelectMeasurementGroup2Action extends ActionSupport {
             return NONE;
         }
 
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (actor == null || (!securityInfoManager.hasPrivilege(actor, "_admin", "w", null)
+                && !securityInfoManager.hasPrivilege(actor, "_admin.measurements", "w", null))) {
+            throw new SecurityException("missing required sec object (_admin.measurements)");
+        }
         HttpSession session = request.getSession();
-
-        // Delete requires admin privilege check BEFORE any session mutation
         if (DELETE.equals(forward)) {
-            if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)
-                    && !securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
-                throw new SecurityException("missing required sec object (_admin.measurements)");
-            }
-            // nosemgrep: tainted-session-from-http-request -- groupName validated via regex [^\\p{Cntrl}]+, length-capped to 100; admin privilege verified above
             session.setAttribute("groupName", groupName);
             deleteGroup(groupName);
             return DELETE;

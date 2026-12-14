@@ -100,6 +100,9 @@
 			url = url.replace("${demographicHin}", demographic != null && demographic.getHin() != null ? URLEncoder.encode(demographic.getHin().trim(), "UTF-8") : "");
 			url = url.replace("${demographicVer}", demographic != null && demographic.getVer() != null ? URLEncoder.encode(demographic.getVer().trim(), "UTF-8") : "");
 
+			if (!io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean.allowedQuickLink(url)) {
+				continue;
+			}
 			if (hinExposed) {
 				String warningTitle = "WARNING-The health number is exposed in " + quickLink.getName();
 				%>

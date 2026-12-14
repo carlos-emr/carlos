@@ -1305,7 +1305,7 @@ Ontario, Canada
                                         <c:when test="${ not empty reasonCodes  }">
                                             <c:forEach items="${ reasonCodes.items }" var="reason">
                                                 <c:if test="${ reason.active }">
-                                                    <option value="${ reason.id }" id="${ reason.value }">
+                                                    <option value="${carlos:forHtmlAttribute(reason.id)}" id="${carlos:forHtmlAttribute(reason.value)}">
                                                         ${carlos:forHtml(reason.label)}
                                                     </option>
                                                 </c:if>

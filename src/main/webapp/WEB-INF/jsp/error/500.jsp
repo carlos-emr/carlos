@@ -27,17 +27,21 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-
-
-<%@page isErrorPage="true" %>
-<%@include file="/WEB-INF/jsp/layouts/caisi_html_top.jspf" %>
-
-An unexpected system error occurred.<br />
-Please contact support with the date and time of this error.<br />
-
-<input type="button" value="Back" onclick="history.go(-1);"/>
-
-<%@include file="/WEB-INF/jsp/layouts/caisi_html_bottom.jspf" %>
-
-<%@include file="/WEB-INF/jsp/error/log_error.jspf" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%
+    response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+    response.setHeader("Cache-Control", "no-store");
+%>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Unexpected system error</title>
+</head>
+<body>
+<main>
+    <h1>An unexpected system error occurred.</h1>
+    <p>Please contact support with the date and time of this error.</p>
+</main>
+</body>
+</html>
