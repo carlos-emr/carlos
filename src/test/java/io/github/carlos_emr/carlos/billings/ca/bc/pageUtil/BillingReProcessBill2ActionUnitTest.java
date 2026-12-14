@@ -337,7 +337,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseExponentNotationInSubmittedFees() {
+    void shouldRefuseExponentNotation_whenValidatingSubmittedFees() {
         assertThatThrownBy(() -> BillingReProcessBill2Action.feeAmount("P", null, "1e9", null))
                 .isInstanceOf(NumberFormatException.class);
     }

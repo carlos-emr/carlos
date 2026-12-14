@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "2bbad1e7effbd1465aebaf4498731c87cb5ded7a1001f90d7dbae56b51bd3051",
+ "migration_sha256": "3585ff62c2af38aec7d6a4fab67d657d3287d459c1cc8351d9c2e837a1f83ab9",
  "province": "on",
  "schema": {
   "checks": [
@@ -236,7 +236,7 @@
    [
     "AppointmentSearch",
     "id",
-    "int(11)",
+    "int(10)",
     "NO",
     null,
     "auto_increment",

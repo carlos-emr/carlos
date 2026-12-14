@@ -1,5 +1,11 @@
 # Deploying the booking service
 
+Run the common Flyway migration `V1.0.59.83` before enabling booking. On fresh
+Ontario and BC installations it creates an empty `AppointmentSearch` table.
+Configure active rules for each participating provider before testing. The
+migration leaves installations with the 2018 table and their stored rules intact.
+Keep the table during rollback. It stores configuration separately from visits.
+
 All nodes accepting SOAP bookings must run the same version and use the same
 installation value for `encryption.util.secret.key`. Check that the configured
 Base64 value decodes to 16, 24 or 32 bytes before enabling bookings. Keep the
