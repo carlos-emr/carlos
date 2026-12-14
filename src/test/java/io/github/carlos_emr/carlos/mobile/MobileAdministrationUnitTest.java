@@ -195,6 +195,35 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReportDrift_whenAnyStoredRegistrationValueDiffers() {
+        var config = new MobileSettings.Config("https://clinic.example", "https://app.example/return", true);
+        String scopes = String.join(" ", MobileSettings.SCOPES);
+        // config_sha256 is nullable. A row without a digest is judged on its stored values alone, so each
+        // one must be compared: a registration that differs in a single value is not the one configured.
+        assertThat(registration(config.clientId(), config.issuer(), config.redirect(), config.audience(), scopes,
+                null).matches(config)).isTrue();
+        assertThat(registration("other-client", config.issuer(), config.redirect(), config.audience(), scopes,
+                null).matches(config)).isFalse();
+        assertThat(registration(config.clientId(), "https://other.example", config.redirect(), config.audience(),
+                scopes, null).matches(config)).isFalse();
+        assertThat(registration(config.clientId(), config.issuer(), "https://app.example/elsewhere",
+                config.audience(), scopes, null).matches(config)).isFalse();
+        assertThat(registration(config.clientId(), config.issuer(), config.redirect(),
+                "https://other.example/mobile/v1", scopes, null).matches(config)).isFalse();
+        assertThat(registration(config.clientId(), config.issuer(), config.redirect(), config.audience(),
+                scopes + " chart.read", null).matches(config)).isFalse();
+        // With every value equal, a digest of some other contract still marks the row as drifted.
+        assertThat(registration(config.clientId(), config.issuer(), config.redirect(), config.audience(), scopes,
+                MobileProof.digest("another contract")).matches(config)).isFalse();
+    }
+
+    private static MobileDao.Client registration(String clientId, String issuer, String redirect, String audience,
+                                                 String scopes, String digest) {
+        return new MobileDao.Client(clientId, issuer, redirect, audience, scopes, true, 1L, MobileDao.STATE_ACTIVE,
+                digest);
+    }
+
+    @Test
     void shouldRejectInvalidOrBlankFacilityAssignmentAndPropagateStorageErrors_whenEnrolling() {
         var settings = mock(MobileSettings.class);
         var config = new MobileSettings.Config("https://clinic.example",
