@@ -33,7 +33,6 @@ public class AnnualReviewEditor2Action extends ActionSupport {
     }
 
     /** Authorizes the editor before rendering either shared document. */
-
     @Override
     public String execute() throws IOException {
         requireAdministrator(ServletActionContext.getRequest());
@@ -70,7 +69,7 @@ public class AnnualReviewEditor2Action extends ActionSupport {
                 request.setAttribute("annualReviewXml", xml == null ? "" : xml);
                 return INPUT;
             }
-        } catch (InvalidConfigurationException | IOException e) {
+        } catch (InvalidConfigurationException | IOException _) {
             request.setAttribute("annualReviewError", "Unable to save the configuration. Check the XML and storage settings.");
             request.setAttribute("annualReviewXml", xml == null ? "" : xml);
             return INPUT;

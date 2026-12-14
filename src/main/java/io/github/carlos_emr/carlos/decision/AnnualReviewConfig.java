@@ -37,6 +37,7 @@ public enum AnnualReviewConfig {
     CHECKLIST("desannualreviewplannerriskchecklist.xml", "checklist");
 
     private static final Pattern IDENTIFIER = Pattern.compile("[a-zA-Z0-9_-]{1,64}");
+    private static final String SECTION = "section";
     private static final Set<String> INLINE = Set.of("b", "i", "font", "a");
     private final Object saveLock = new Object();
     private final String filename;
@@ -129,15 +130,37 @@ public enum AnnualReviewConfig {
         }
         String tag = element.getTagName();
         Set<String> children = switch (tag) {
-            case "riskFactors", "checklist" -> Set.of("section");
-            case "section" -> Set.of("section_title", "risk");
+            case "riskFactors", "checklist" -> Set.of(SECTION);
+            case SECTION -> Set.of("section_title", "risk");
             case "risk" -> this == RISK ? Set.of() : Set.of("item");
             case "section_title" -> Set.of();
             case "item", "font", "b", "i", "a" -> INLINE;
             default -> throw invalid();
         };
+        validateAttributes(element, tag);
+        int fields = ("item".equals(tag) || (this == RISK && "risk".equals(tag))) ? 1 : 0;
+        for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child instanceof Element nested && children.contains(nested.getTagName())) {
+                fields += validate(nested, depth + 1);
+            } else if (!allowedContent(child, children)) {
+                throw invalid();
+            }
+        }
+        return fields;
+    }
+
+    private static boolean allowedContent(Node child, Set<String> children) {
+        return switch (child.getNodeType()) {
+            case Node.COMMENT_NODE -> true;
+            case Node.TEXT_NODE, Node.CDATA_SECTION_NODE ->
+                    children.isEmpty() || children.equals(INLINE) || child.getNodeValue().isBlank();
+            default -> false;
+        };
+    }
+
+    private void validateAttributes(Element element, String tag) throws InvalidConfigurationException {
         String required = switch (tag) {
-            case "section" -> this == CHECKLIST ? "number" : null;
+            case SECTION -> this == CHECKLIST ? "number" : null;
             case "risk" -> this == RISK ? "name" : "riskname";
             case "item" -> "clname";
             case "a" -> "href";
@@ -149,33 +172,20 @@ public enum AnnualReviewConfig {
         var attributes = element.getAttributes();
         for (int i = 0; i < attributes.getLength(); i++) {
             Node attr = attributes.item(i);
-            String name = attr.getNodeName();
-            String value = attr.getNodeValue();
-            if ("href".equals(name) && ("a".equals(tag) || (this == RISK && "risk".equals(tag)))) {
-                if (!AntenatalRiskLink.isSafe(value)) {
-                    throw invalid();
-                }
-            } else if ("font".equals(tag) && PlannerMarkup.isFontAttribute(name)) {
-                if (value.length() > 64) {
-                    throw invalid();
-                }
-            } else if (!name.equals(required) || !IDENTIFIER.matcher(value).matches()) {
+            if (!allowedAttribute(tag, required, attr.getNodeName(), attr.getNodeValue())) {
                 throw invalid();
             }
         }
-        int fields = ("item".equals(tag) || (this == RISK && "risk".equals(tag))) ? 1 : 0;
-        for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
-            if (child instanceof Element nested && children.contains(nested.getTagName())) {
-                fields += validate(nested, depth + 1);
-            } else if (child.getNodeType() == Node.TEXT_NODE || child.getNodeType() == Node.CDATA_SECTION_NODE) {
-                if (!children.isEmpty() && !children.equals(INLINE) && !child.getNodeValue().isBlank()) {
-                    throw invalid();
-                }
-            } else if (child.getNodeType() != Node.COMMENT_NODE) {
-                throw invalid();
-            }
+    }
+
+    private boolean allowedAttribute(String tag, String required, String name, String value) {
+        if ("href".equals(name) && ("a".equals(tag) || (this == RISK && "risk".equals(tag)))) {
+            return AntenatalRiskLink.isSafe(value);
         }
-        return fields;
+        if ("font".equals(tag) && PlannerMarkup.isFontAttribute(name)) {
+            return value.length() <= 64;
+        }
+        return name.equals(required) && IDENTIFIER.matcher(value).matches();
     }
 
     private static InvalidConfigurationException invalid() {

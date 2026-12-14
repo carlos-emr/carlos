@@ -44,6 +44,40 @@ class AntenatalPlannerUnitTest extends io.github.carlos_emr.carlos.test.unit.Car
     }
 
     @Test
+    void shouldRenderOnlySelectedRisksAndOneCalculatedBand_whenLoadingAStoredPlan() {
+        var folder = java.nio.file.Path.of("src/main/webapp/decision/antenatal");
+        var configured = new DesAntenatalPlannerRisks_99_12().getRiskName(
+                folder.resolve(AntenatalConfigLocation.RISK_FILE_NAME).toUri().toString());
+        Properties risks = PlannerSelections.savedRisks(configured, "<risk_risk102>checked</risk_risk102>");
+        assertThat(risks.stringPropertyNames()).containsExactly("risk102");
+        assertThat(PlannerSelections.savedRisks(configured, null)).isEmpty();
+        var row = new AntenatalReportDao.PlannerRow("2026-03-01", null, "80", "2", Set.of("pg1_cp3"));
+        AntenatalPlanner.apply(row, risks);
+        risks.setProperty("finalEDB", row.edb());
+        String html = new DesAntenatalPlannerChecklist_99_12().doStuff(
+                folder.resolve("desantenatalplannerchecklist_99_12.xml").toUri().toString(), risks);
+        assertThat(html).contains("checklist_cl12r8d", "checklist_cl12r2d", "checklist_cl12r98d")
+                .doesNotContain("checklist_cl12r9d", "checklist_cl12r97d", "checklist_cl12r99d");
+    }
+
+    @Test
+    void shouldOmitTheSchedule_whenDeliveryDateIsMissingOrInvalid() {
+        assertThat(AntenatalPlanner.deliveryDate(null)).isNull();
+        for (String date : new String[] {null, " ", "2026-02-29", "2026-03-01-extra", "not a date"}) {
+            var row = new AntenatalReportDao.PlannerRow(date, null, null, null, Set.of());
+            assertThat(AntenatalPlanner.deliveryDate(row)).isNull();
+        }
+        var leapDay = new AntenatalReportDao.PlannerRow("2028-02-29", null, null, null, Set.of());
+        assertThat(AntenatalPlanner.deliveryDate(leapDay)).isEqualTo("2028-02-29");
+        Properties previous = new Properties();
+        previous.setProperty("98", "checked");
+        AntenatalPlanner.apply(null, previous);
+        assertThat(previous).isEmpty();
+        AntenatalPlanner.apply(leapDay, previous);
+        assertThat(previous).isEmpty();
+    }
+
+    @Test
     void shouldScopePlannerLookupToPatientAndForm_whenBothArePresent() {
         AntenatalReportDao dao = mock(AntenatalReportDao.class);
         assertThat(AntenatalPlanner.find(dao, 0, 42)).isNull();

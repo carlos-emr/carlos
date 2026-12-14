@@ -78,7 +78,7 @@
             <th width="25%" nowrap>
                 <div align="right"><input type='submit' name='submit'
                                           value=' Save '> <input type="button" name="Button"
-                                                                 value="&nbsp;<%=request.getParameter("submit")!=null?" Exit ":"Cancel"%>&nbsp;"<%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+                                                                 value=" Cancel "
                                                                  onClick="onExit();">&nbsp;
                 </div>
             </th>

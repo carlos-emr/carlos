@@ -21,6 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import io.github.carlos_emr.carlos.commn.model.DesAnnualReviewPlan;
 import io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService.InvalidConfigurationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,9 +85,12 @@ class AnnualReviewConfigUnitTest extends io.github.carlos_emr.carlos.test.unit.C
                 new org.springframework.core.io.FileSystemResourceLoader());
         try (var mocked = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
             mocked.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(config.location(context)).endsWith(name);
+            assertThat(config.saveIfCurrent(context, " ", "ignored")).isFalse();
             String xml = config.read(context);
             String revision = AnnualReviewConfig.revision(xml);
             assertThat(config.saveIfCurrent(context, revision, xml.replaceFirst("<section_title>", "<section_title>First "))).isTrue();
+            assertThat(config.location(context)).isEqualTo(directory.resolve(name).toUri().toString());
             String saved = Files.readString(directory.resolve(name));
             assertThat(saved).contains("First ");
             assertThat(config.saveIfCurrent(context, revision, xml)).isFalse();
@@ -116,6 +120,53 @@ class AnnualReviewConfigUnitTest extends io.github.carlos_emr.carlos.test.unit.C
         fields.setProperty("finalEDB", "2026-03-01");
         String rendered = new DesAntenatalPlannerChecklist_99_12().doStuff(checklist.toUri().toString(), fields);
         assertThat(rendered).contains("A &lt; B", "color='red'", "<a href=");
+    }
+
+    @Test
+    void shouldKeepRecordedItemsWithoutActivatingUnselectedRisks_whenRestoringAnAnnualPlan() {
+        Path annual = Path.of("src/main/webapp/decision/annualreview");
+        String location = annual.resolve("desannualreviewplannerrisk.xml").toUri().toString();
+        var riskList = new DesAnnualReviewPlannerRisk();
+        Properties configured = riskList.getRiskName(location);
+        assertThat(riskList.doStuff(location)).contains("name=\"risk_Fall\"", "name=\"risk_OA\"");
+        var checklist = new DesAnnualReviewPlannerChecklist();
+        String checklistLocation = annual.resolve("desannualreviewplannerriskchecklist.xml").toUri().toString();
+        assertThat(checklist.doStuff(checklistLocation, PlannerSelections.annualReview(configured, null)))
+                .contains("checklist_0299901_done", "checklist_0200701_na", "checklist_0200801_done");
+
+        var plan = new DesAnnualReviewPlan();
+        plan.setRiskContent("<risk_Fall>checked</risk_Fall>");
+        plan.setChecklistContent("<checklist_0200701_na>checked</checklist_0200701_na>");
+        Properties selected = PlannerSelections.annualReview(configured, plan);
+        assertThat(selected).containsKey("Fall").doesNotContainKeys("OA", "CHF");
+        assertThat(checklist.doStuff(checklistLocation, selected))
+                .contains("checklist_0299901_done", "checklist_0200701_na")
+                .doesNotContain("checklist_0200801_done");
+
+        plan.setRiskContent("");
+        plan.setChecklistContent("<checklist_0299901_done>checked</checklist_0299901_done>");
+        assertThat(checklist.doStuff(checklistLocation, PlannerSelections.annualReview(configured, plan)))
+                .contains("checklist_0299901_done")
+                .doesNotContain("checklist_0299902_done", "checklist_0200701_na");
+    }
+
+    @Test
+    void shouldKeepTheOldFile_whenAnAnnualReviewStructureIsInvalid() throws Exception {
+        Path target = directory.resolve("checklist.xml");
+        String xml = "<checklist><section number='1'><risk riskname='Fall'><item clname='one'>"
+                + "<font color='red'>Note</font></item></risk></section></checklist>";
+        AnnualReviewConfig.CHECKLIST.save(xml, target);
+        String original = Files.readString(target);
+        for (String invalid : new String[] {
+                "<checklist/>", "<?test unwanted?>" + xml, xml.replace("number='1'", ""),
+                xml.replace("clname='one'", "clname='a b'"), xml.replace("red", "x".repeat(65)),
+                xml.replace("<risk ", "unexpected <risk "), xml.replace("<font", "<font xmlns='urn:test'"),
+                xml.replace("Note", "<b>".repeat(14) + "Note" + "</b>".repeat(14)),
+                xml.replace("Note", "<unexpected/>")}) {
+            assertThatThrownBy(() -> AnnualReviewConfig.CHECKLIST.save(invalid, target))
+                    .isInstanceOf(InvalidConfigurationException.class);
+            assertThat(Files.readString(target)).isEqualTo(original);
+        }
     }
 
     @Test

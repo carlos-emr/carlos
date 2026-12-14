@@ -217,16 +217,15 @@ public class DesAnnualReviewPlannerRiskHandler extends DefaultHandler {
             results += "<tr><td align='center'><font size=-2><b>\n";
         }
 
-        // Process element attributes for name and href properties
-        for (int i = 0; i < atts.getLength(); i++) {
-            if ("name".equals(atts.getQName(i))) {
-                riskName = atts.getValue(i);
-                riskNameObj.setProperty(riskName, "risk_" + riskName);
-            }
-            if ("href".equals(atts.getQName(i))) {
-                results += PlannerMarkup.link(atts.getValue(i));
-                href = 1;
-            }
+        String name = atts.getValue("name");
+        if (name != null) {
+            riskName = name;
+            riskNameObj.setProperty(name, "risk_" + name);
+        }
+        String link = atts.getValue("href");
+        if (link != null) {
+            results += PlannerMarkup.link(link);
+            href = 1;
         }
     }
 

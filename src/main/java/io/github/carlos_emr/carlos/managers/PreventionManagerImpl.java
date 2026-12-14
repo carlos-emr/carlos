@@ -355,11 +355,8 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
 
     /**
      * A value set in this set indicates the specified prevention is disabled.
-     * These values are cached until GC or until reset by the prevention settings.
-     * Use getDisabledPreventions() directly to get the values currently set in the
-     * database.
-     * <p>
-     * Tried my best to refactor this using the current - odd - structure.
+     * Local updates invalidate this snapshot after commit. Other servers refresh
+     * within 30 seconds. Use getDisabledPreventions() to read the current rows.
      */
     @Override
     public Set<String> getPreventionStopSigns() {
@@ -446,31 +443,9 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     }
 
     private boolean replaceDisabledPreventions(List<String> names, String revision) {
-        if (names == null || names.isEmpty()) {
+        List<String> values = stopSignRows(names);
+        if (values.isEmpty()) {
             return false;
-        }
-        List<String> values = new ArrayList<>();
-        StringBuilder row = new StringBuilder();
-        for (String name : names) {
-            if (name == null || name.isBlank() || name.length() > 253
-                    || name.indexOf('[') >= 0 || name.indexOf(']') >= 0) {
-                return false;
-            }
-            if (MODULE_DISABLED.equals(name) || "false".equals(name)) {
-                if (names.size() != 1) {
-                    return false;
-                }
-                values.add(name);
-                break;
-            }
-            if (row.length() + name.length() + 2 > 255) {
-                values.add(row.toString());
-                row.setLength(0);
-            }
-            row.append('[').append(name).append(']');
-        }
-        if (!row.isEmpty()) {
-            values.add(row.toString());
         }
         List<Property> current = propertyDao.findByNameForUpdate(STOP_SIGNS);
         if (revision != null && !revision.equals(PreventionManager.selectionRevision(disabledNames(current)))) {
@@ -494,6 +469,37 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
             invalidateStopSigns();
         }
         return true;
+    }
+
+    /** Validate the entire selection before replacing any 255-character property rows. */
+    private static List<String> stopSignRows(List<String> names) {
+        if (names == null || names.isEmpty()) {
+            return List.of();
+        }
+        List<String> values = new ArrayList<>();
+        StringBuilder row = new StringBuilder();
+        for (String name : names) {
+            if (name == null || name.isBlank() || name.length() > 253
+                    || name.indexOf('[') >= 0 || name.indexOf(']') >= 0) {
+                return List.of();
+            }
+            if (MODULE_DISABLED.equals(name) || "false".equals(name)) {
+                if (names.size() != 1) {
+                    return List.of();
+                }
+                values.add(name);
+                break;
+            }
+            if (row.length() + name.length() + 2 > 255) {
+                values.add(row.toString());
+                row.setLength(0);
+            }
+            row.append('[').append(name).append(']');
+        }
+        if (!row.isEmpty()) {
+            values.add(row.toString());
+        }
+        return values;
     }
 
     private void invalidateStopSigns() {

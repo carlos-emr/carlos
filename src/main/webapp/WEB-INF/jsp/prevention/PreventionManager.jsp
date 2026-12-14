@@ -36,7 +36,7 @@
 --%>
 
 <%@page import="io.github.carlos_emr.carlos.prevention.*" %>
-<%@page import="io.github.carlos_emr.carlos.provider.model.PreventionManager" %>
+<%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 
 <%@page import="java.util.ArrayList" %>
@@ -180,7 +180,7 @@
                 These settings will set the "stop sign" notifications you see displayed on the appointment screen.
 
                 <form name="masterForm" action="<%=request.getContextPath()%>/prevention/ViewPreventionManager?formAction=update" method="post">
-                    <input type="hidden" name="revision" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(revision) %>">
+                    <input type="hidden" name="revision" value="<%= SafeEncode.forHtmlAttribute(revision) %>">
                     <table bgcolor="#666666" cellspacing="0" cellpadding="0" border="0" width="530">
                         <td>
                             <table cellspacing="1" cellpadding="6" border="0" width="530">
@@ -222,7 +222,7 @@
                 To customize the notifications below, "Display on Appointment Screen" must be enabled.
 
                 <form name="prevForm" action="<%=request.getContextPath()%>/prevention/ViewPreventionManager?formAction=custom" method="post">
-                    <input type="hidden" name="revision" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(revision) %>">
+                    <input type="hidden" name="revision" value="<%= SafeEncode.forHtmlAttribute(revision) %>">
                     <table bgcolor="#666666" cellspacing="0" cellpadding="0" border="0" width="530">
                         <td>
 
@@ -246,7 +246,7 @@
                                     <td valign="middle" align="center" width="40"><img src="<%=stopSign%>"
                                                                                        border="0"></img></td>
                                     <td width="260">
-                                        <div title="<%=prevDesc%>"><%=prevName%>
+                                        <div title="<%= SafeEncode.forHtmlAttribute(prevDesc) %>"><%= SafeEncode.forHtmlContent(prevName) %>
                                         </div>
                                     </td>
                                     <td align="center">
@@ -256,7 +256,7 @@
                                                                        value="0" <%=isDisabled%> <%=masterOn%>> Enabled
                                                 </td>
                                                 <td width="50%"><input type="radio" name="onOff<%=e%>"
-                                                                       value="<%=prevName%>" <%=isDisabled%> <%=masterOff%>>
+                                                                       value="<%= SafeEncode.forHtmlAttribute(prevName) %>" <%=isDisabled%> <%=masterOff%>>
                                                     Disabled
                                                 </td>
                                             </tr>

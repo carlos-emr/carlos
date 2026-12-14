@@ -53,15 +53,12 @@
     String checklistLocation = AnnualReviewConfig.CHECKLIST.location(application);
 %>
 
-<jsp:useBean id="riskDataBean" class="java.util.Properties" scope="page"/>
-<!--jsp:useBean id="risks" class="io.github.carlos_emr.decision.DesAnnualReviewPlannerRisk" scope="page" /-->
+<%@ page import="io.github.carlos_emr.carlos.decision.PlannerSelections" %>
 <jsp:useBean id="risks"
-             class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerRisks_99_12" scope="page"/>
+             class="io.github.carlos_emr.carlos.decision.DesAnnualReviewPlannerRisk" scope="page"/>
 <jsp:useBean id="checklist"
              class="io.github.carlos_emr.carlos.decision.DesAnnualReviewPlannerChecklist" scope="page"/>
 <%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.AnnualReviewConfig" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.DesAnnualReviewPlan" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DesAnnualReviewPlanDao" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
@@ -140,41 +137,10 @@
             return;
         }
 
-        //initial prop bean with "0"
-        //  for(int i=0;i<riskdataname.length;i++) {
-        //	  riskDataBean.setProperty(riskdataname[i][0],"0");
-        //  }
-        //get the risk data from table desaprisk for other risk factors
-
         DesAnnualReviewPlan darp = desAnnualReviewPlanDao.search(Integer.parseInt(form_no), Integer.parseInt(demographic_no));
-
-        String risk_content = "";
-        String checklist_content = "";
-
-        // Load all possible risk names from XML file
-        Properties savedar1risk1 = risks.getRiskName(riskLocation);
-
-        if (darp != null) {
-            // If we have saved data, populate riskDataBean from saved risks only
-            risk_content = darp.getRiskContent();
-            checklist_content = darp.getChecklistContent();
-
-            StringBuffer tt;
-            for (Enumeration e = savedar1risk1.propertyNames(); e.hasMoreElements(); ) {
-                tt = new StringBuffer().append(e.nextElement());
-
-                if (SxmlMisc.getXmlContent(risk_content, "risk_" + tt.toString()) != null) {
-                    riskDataBean.setProperty(tt.toString(), savedar1risk1.getProperty(tt.toString()));
-                }
-            }
-        } else {
-            // On first load (no saved data), show all possible checklist items
-            // by adding all risks to riskDataBean
-            for (Enumeration e = savedar1risk1.propertyNames(); e.hasMoreElements(); ) {
-                String riskKey = (String) e.nextElement();
-                riskDataBean.setProperty(riskKey, savedar1risk1.getProperty(riskKey));
-            }
-        }
+        Properties riskDataBean = PlannerSelections.annualReview(risks.getRiskName(riskLocation), darp);
+        String risk_content = darp == null ? null : darp.getRiskContent();
+        String checklist_content = darp == null ? null : darp.getChecklistContent();
 
         //find the age and sex of the patient from demographic table
         Demographic d = demographicDao.getDemographic(demographic_no);
@@ -189,11 +155,11 @@
         if (age >= 65 && age <= 85) {
             riskDataBean.setProperty("999", "checked");
 
-            if (sex.equals("f") || sex.equals("F")) {
+            if ("f".equalsIgnoreCase(sex)) {
                 riskDataBean.setProperty("998", "checked");
             }
 
-            if (sex.equals("m") || sex.equals("M")) {
+            if ("m".equalsIgnoreCase(sex)) {
                 riskDataBean.setProperty("997", "checked");
             }
 

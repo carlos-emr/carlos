@@ -21,7 +21,7 @@ import io.github.carlos_emr.carlos.commn.dao.AntenatalReportDao;
 
 /** Shared lookup and BMI calculation for the screen and print checklist. */
 public final class AntenatalPlanner {
-    private static final Pattern DECIMAL = Pattern.compile("[0-9]{1,3}(?:[.][0-9]{1,12})?");
+    private static final Pattern DECIMAL = Pattern.compile("\\d{1,3}(?:[.]\\d{1,12})?");
 
     private AntenatalPlanner() {
     }
@@ -32,6 +32,18 @@ public final class AntenatalPlanner {
     /** Returns the requested patient's matching form, or null for an absent or invalid pair. */
     public static AntenatalReportDao.PlannerRow find(AntenatalReportDao dao, int formId, int patientId) {
         return formId > 0 && patientId > 0 ? dao.findPlanner(formId, patientId) : null;
+    }
+
+    /** Do not generate a schedule from today's date if the legacy date is invalid. */
+    public static String deliveryDate(AntenatalReportDao.PlannerRow row) {
+        if (row == null || row.edb() == null || row.edb().isBlank()) {
+            return null;
+        }
+        try {
+            return java.time.LocalDate.parse(row.edb()).toString();
+        } catch (java.time.format.DateTimeParseException _) {
+            return null;
+        }
     }
 
     /** A missing measurement must never activate a calculated risk from an earlier form. */

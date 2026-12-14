@@ -41,7 +41,7 @@
 
 %>
 <%@ page import="java.util.*, java.sql.*, io.github.carlos_emr.*, java.lang.*" %>
-<jsp:useBean id="riskDataBean" class="java.util.Properties" scope="page"/>
+<%@ page import="io.github.carlos_emr.carlos.decision.PlannerSelections" %>
 <jsp:useBean id="risks" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerRisks_99_12" scope="page"/>
 <jsp:useBean id="checklist" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerChecklist_99_12" scope="page"/>
 <%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
@@ -105,10 +105,9 @@
             return;
         }
 
-
-    AntenatalReportDao.PlannerRow plannerRow = AntenatalPlanner.find(SpringUtils.getBean(AntenatalReportDao.class),
-            Integer.parseInt(form_no), Integer.parseInt(demographic_no));
-    String finalEDB = plannerRow == null ? null : plannerRow.edb();
+        AntenatalReportDao.PlannerRow plannerRow = AntenatalPlanner.find(SpringUtils.getBean(AntenatalReportDao.class),
+                Integer.parseInt(form_no), Integer.parseInt(demographic_no));
+        String finalEDB = AntenatalPlanner.deliveryDate(plannerRow);
         String riskFileLocation = AntenatalConfigLocation.readableResourceLocation(
                 AntenatalConfigLocation.RISK_FILE_NAME,
                 application.getResource(
@@ -116,25 +115,15 @@
 
         //get the risk data from table desaprisk for other risk factors
         Desaprisk darp = desapriskDao.search(Integer.parseInt(form_no), Integer.parseInt(demographic_no));
+        Properties riskDataBean = new Properties();
         String checkedFieldsJson = "[]";
 
-        HashMap dataMap = new HashMap();
         if (darp != null) {
             String risk_content = darp.getRiskContent();
             String checklist_content = darp.getChecklistContent();
             checkedFieldsJson = AntenatalPlannerCheckedFields.toJsonArray(risk_content, checklist_content);
 
-            //set the riskdata bean from xml file
-            Properties savedar1risk1 = risks.getRiskName(riskFileLocation); //risk_55
-            StringBuffer tt;
-
-            for (Enumeration e = savedar1risk1.propertyNames(); e.hasMoreElements(); ) {
-                tt = new StringBuffer().append(e.nextElement());
-                if (SxmlMisc.getXmlContent(risk_content, "risk_" + tt.toString()) != null) {
-                    riskDataBean.setProperty(tt.toString(), "checked");
-                }
-            }
-
+            riskDataBean = PlannerSelections.savedRisks(risks.getRiskName(riskFileLocation), risk_content);
         }
     %>
     <div id="checked_fields" data-checked-fields="<carlos:encode value='<%= checkedFieldsJson %>' context="htmlAttribute"/>" hidden></div>
@@ -164,7 +153,7 @@
             <td>
                     <%
     AntenatalPlanner.apply(plannerRow, riskDataBean);
-    if (finalEDB == null || finalEDB.isBlank()) {
+    if (finalEDB == null) {
         out.println("************No EDB, no check list!**************");
     } else {
         riskDataBean.setProperty("finalEDB", finalEDB);

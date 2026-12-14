@@ -74,6 +74,7 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
 
     /** Flag indicating whether current XML content should be displayed */
     private boolean display = false;
+    private boolean displayRisk;
 
     /** Risk factors data (legacy string format) */
     private String risks;
@@ -82,7 +83,7 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
     private String sectionno;
 
     /** Properties containing saved risk assessment parameters */
-    private Properties savedar1params;
+    private Properties savedar1params = new Properties();
 
     /**
      * Constructs a checklist handler with legacy string-based risk parameters.
@@ -186,7 +187,7 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public void startElement(String namespaceURI, String localName, String rawName, Attributes atts)
             throws SAXException {
-        String starttag, endtag, riskName, clName;
+        String clName;
 
         // Process section elements - create section containers with numbering
         if ((rawName.toLowerCase()).equals("section")) {
@@ -204,18 +205,12 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
         }
         // Process risk elements - check if risk factor applies to this patient
         if (rawName.equals("risk")) {
-            for (int i = 0; i < atts.getLength(); i++) {
-                if ("riskname".equals(atts.getQName(i))) {
-                    riskName = atts.getValue(i);
-                    // Check if this risk factor applies to the current patient
-                    if (savedar1params.getProperty(riskName) != null) {
-                        display = true;
-                        break;
-                    }
-                }
-            }
+            String riskName = atts.getValue("riskname");
+            displayRisk = riskName != null && savedar1params.containsKey(riskName);
         }
-        // Process checklist items - generate interactive checkboxes for relevant items
+        if (rawName.equals("item")) {
+            display = displayRisk || PlannerSelections.hasSavedItem(savedar1params, atts.getValue("clname"));
+        }
         if (rawName.equals("item") && display) {
             results += "<tr>";
             for (int i = 0; i < atts.getLength(); i++) {
@@ -281,9 +276,10 @@ public class DesAnnualReviewPlannerChecklistHandler extends DefaultHandler {
             display = false;
         }
         if (rawName.equals("risk")) {
-            display = false;
+            displayRisk = false;
         }
         if (rawName.equals("item") && display) {
+            display = false;
             results += "</td></tr>\n";
         }
 
