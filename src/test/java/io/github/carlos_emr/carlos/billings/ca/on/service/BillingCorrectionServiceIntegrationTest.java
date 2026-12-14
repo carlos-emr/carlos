@@ -360,7 +360,8 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         persistedHeader.setPayProgram(payProgram);
         persistedHeader.setPaid(new BigDecimal("12.50"));
         prepareCorrection(payProgram);
-        Date before = new Date();
+        // The Flyway schema persists payment dates to whole seconds.
+        long before = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toEpochMilli();
 
         assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
         entityManager.flush();
@@ -375,7 +376,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(payment.getTotal_payment()).isEqualByComparingTo("37.50");
         assertThat(payment.getCreator()).isEqualTo("999998");
         assertThat(payment.getPaymentTypeId()).isZero();
-        assertThat(payment.getPaymentDate()).isAfterOrEqualTo(before).isBeforeOrEqualTo(new Date());
+        assertThat(payment.getPaymentDate().getTime()).isBetween(before, System.currentTimeMillis());
         assertThat(reloaded.getPaid()).isEqualByComparingTo("50.00");
         assertThat(reloaded.getStatus()).isEqualTo("S");
         assertThat(billExtDao.getAccountVal(reloaded.getId(), BillingONExtDao.KEY_PAYMENT))
@@ -1530,6 +1531,8 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         row.setRegion(region);
         row.setBillingserviceDate(effectiveDate == null ? null : java.sql.Date.valueOf(effectiveDate));
         row.setValue(value);
+        row.setGstFlag(false);
+        row.setSliFlag(false);
         return row;
     }
 
