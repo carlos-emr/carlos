@@ -77,9 +77,12 @@ class PhoneReviewDaoMariaDbIntegrationTest {
     @Test void shouldIgnoreViews_whenAnOtherwiseIdenticalBaseTableIsEligible() throws SQLException {
         execute("INSERT INTO demographic VALUES (1,'+2505551234',NULL)");
         assertThat(read(ListName.toReview, false, false).rows()).hasSize(1);
+        var reader = new PhoneReviewDao.Reader(db);
         execute("RENAME TABLE demographic TO patient_source");
         execute("CREATE VIEW demographic AS SELECT demographic_no,phone,phone2 FROM patient_source");
         assertThat(read(ListName.toReview, false, false).rows()).isEmpty();
+        assertThat(reader.page(new Query(ListName.toReview, 1, false, false, false, "demographic", null),
+                true, true, id -> true, "9").rows()).isEmpty();
     }
 
     @Test void shouldReadLiveValuesWithExactKeysDeletedRowsAndChartRestrictions() throws SQLException {

@@ -2261,7 +2261,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             assertThat(third.getDetails()).isSameAs(contact);
             assertThat(fourth.getContactName()).isEqualTo(specialist.getFormattedName());
             assertThat(fourth.getRole()).isEqualTo("First Role");
-            assertThat(fifth.getContactName()).contains("Client");
+            assertThat(fifth.getContactName()).isEqualTo("Test, Client");
             assertThat(invalid.getContactName()).isEqualTo("Error: Contact Support");
         } finally {
             Contact2Action.providerDao = previousProviders;

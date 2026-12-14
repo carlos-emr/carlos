@@ -28,6 +28,8 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Calendar;
@@ -426,7 +428,10 @@ public class DemographicService extends AbstractServiceImpl {
             List<DemographicContactFewTo1> demographicContactFewTo1s = new ArrayList<>();
             List<DemographicContactFewTo1> demographicContactFewTo1Pros = new ArrayList<>();
             for (DemographicContact demoContact : demoContacts) {
-                Integer contactId = Integer.valueOf(demoContact.getContactId());
+                String target = demoContact.getContactId();
+                Integer contactId = DemographicContactCreator.numericContactId(target);
+                if (target == null || target.isBlank()
+                        || (contactId == null && demoContact.getType() != DemographicContact.TYPE_PROVIDER)) continue;
                 DemographicContactFewTo1 demoContactTo1 = new DemographicContactFewTo1();
 
                 if (demoContact.getCategory().equals(DemographicContact.CATEGORY_PERSONAL)) {
@@ -439,7 +444,7 @@ public class DemographicService extends AbstractServiceImpl {
                     demographicContactFewTo1s.add(demoContactTo1);
                 } else if (demoContact.getCategory().equals(DemographicContact.CATEGORY_PROFESSIONAL)) {
                     if (demoContact.getType() == DemographicContact.TYPE_PROVIDER) {
-                        Provider contactP = providerDao.getProvider(contactId.toString());
+                        Provider contactP = providerDao.getProvider(target);
                         demoContactTo1 = demoContactFewConverter.getAsTransferObject(demoContact, contactP);
                     } else if (demoContact.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
                         ProfessionalSpecialist contactS = specialistDao.find(contactId);
@@ -589,7 +594,10 @@ public class DemographicService extends AbstractServiceImpl {
                         continue;
                     }
 
-                    Integer contactId = Integer.valueOf(demoContact.getContactId());
+                    String target = demoContact.getContactId();
+                    Integer contactId = DemographicContactCreator.numericContactId(target);
+                    if (target == null || target.isBlank()
+                            || (contactId == null && demoContact.getType() != DemographicContact.TYPE_PROVIDER)) continue;
                     DemographicContactFewTo1 demoContactTo1 = new DemographicContactFewTo1();
 
                     if (demoContact.getCategory().equals(DemographicContact.CATEGORY_PERSONAL)) {
@@ -602,7 +610,7 @@ public class DemographicService extends AbstractServiceImpl {
                         demographicContactFewTo1s.add(demoContactTo1);
                     } else if (demoContact.getCategory().equals(DemographicContact.CATEGORY_PROFESSIONAL)) {
                         if (demoContact.getType() == DemographicContact.TYPE_PROVIDER) {
-                            Provider contactP = providerDao.getProvider(contactId.toString());
+                            Provider contactP = providerDao.getProvider(target);
                             demoContactTo1 = demoContactFewConverter.getAsTransferObject(demoContact, contactP);
                         } else if (demoContact.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
                             ProfessionalSpecialist contactS = specialistDao.find(contactId);
