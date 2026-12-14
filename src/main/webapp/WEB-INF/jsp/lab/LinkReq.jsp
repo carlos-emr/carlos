@@ -182,6 +182,7 @@
 
         if (linkReqId.equals("-1")) {
             LabRequestReportLink.delete(table, Long.valueOf(rptId));
+            close = true;
         } else {
             String parts[] = linkReqId.split(":");
 
@@ -203,6 +204,7 @@
                     } else {
                         LabRequestReportLink.update(id, parts[1], Long.valueOf(parts[2]), req_date);
                     }
+                    close = true;
                 }
             } else if (parts.length >= 3 && parts[0].equals("eform")) {
                 EFormData eformData = eformDataDao.find(Integer.parseInt(parts[2]));
@@ -214,12 +216,10 @@
                     } else {
                         LabRequestReportLink.update(id, "eform_data", Long.valueOf(parts[2]), req_date);
                     }
+                    close = true;
                 }
             }
-
         }
-        close = true;
-        //response.sendRedirect(request.getContextPath() + "/close.html");
     }
 %>
 
@@ -238,6 +238,11 @@
 </head>
 <body <%=(close) ? "onLoad=\"closeItUp()\" " : "" %>>
 
+<% if (!close && linkReqId != null && !linkReqId.isEmpty()) { %>
+    <p role="alert">The selected requisition is no longer available. No changes were saved.
+        Close this window and reopen the picker to refresh the list.</p>
+    <button type="button" onclick="window.close();">Close</button>
+<% } else { %>
 <form action="<%=request.getContextPath()%>/lab/ViewLinkReq" method="post">
     <input type="hidden" name="table" value="<carlos:encode value='<%= table != null ? table : "" %>' context="htmlAttribute"/>"/>
     <input type="hidden" name="rptid" value="<carlos:encode value='<%= rptId != null ? rptId : "" %>' context="htmlAttribute"/>"/>
@@ -273,6 +278,7 @@
         <input type="submit" value="Link"/>
         <input type="button" value="Cancel" onclick="window.close();"/>
 </form>
+<% } %>
 
 
 </body>

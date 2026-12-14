@@ -78,6 +78,30 @@ class TestProviderIds(DatabaseTest):
         self.sql(script)
         self.check_conversion(table, column)
 
+    def test_preserves_ambiguous_numeric_prefix_and_zero(self):
+        self.sql("INSERT INTO provider VALUES ('47A'),('00000')")
+        for table, _, _, _ in self.columns:
+            self.sql(f"INSERT INTO {table} VALUES (5,0)")
+        self.sql(PROVIDER_IDS + WCB_PROVIDER_ID)
+        for table, column, _, _ in self.columns:
+            self.assertEqual(self.sql(f"SELECT {column} FROM {table} WHERE id IN (1,5) ORDER BY id")
+                             .stdout.splitlines(), ["47", "0"])
+
+    def test_oversized_ids_stop_before_narrowing_even_in_permissive_mode(self):
+        for table, column, _, script in self.columns:
+            self.sql(f"INSERT INTO {table} VALUES (5,1234567)")
+            result = self.sql("SET sql_mode='';" + script, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(f"{table}.{column} exceeds six characters: 1234567", result.stderr)
+            self.assertEqual(self.sql(f"SELECT {column} FROM {table} WHERE id=5").stdout, "1234567\n")
+            self.sql(f"DELETE FROM {table} WHERE id=5")
+
+    def test_new_search_has_database_managed_audit_values(self):
+        self.sql(PROVIDER_IDS)
+        self.sql("INSERT INTO AppointmentSearch (providerNo) VALUES ('DR01')")
+        self.assertEqual(self.sql("SELECT lastUpdateUser, lastUpdateDate IS NOT NULL FROM AppointmentSearch")
+                         .stdout, "system\t1\n")
+
     def test_repair_after_billing_alter_resumes_reconciliation(self):
         self.check_interrupted_conversion(*self.columns[0])
 

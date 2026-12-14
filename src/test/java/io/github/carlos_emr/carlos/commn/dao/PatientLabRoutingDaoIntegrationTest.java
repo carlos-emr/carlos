@@ -199,9 +199,9 @@ public class PatientLabRoutingDaoIntegrationTest extends CarlosTestBase {
 
             List<Object[]> results = patientLabRoutingDao.findMdsRoutings(DEMO_1, "GLUCOSE", "MDS");
             assertThat(results).hasSize(1);
-            assertThat(((io.github.carlos_emr.carlos.commn.model.MdsOBX) results.get(0)[0]).getId()).isEqualTo(matchSeg);
-            assertThat(((io.github.carlos_emr.carlos.commn.model.MdsMSH) results.get(0)[1]).getId()).isEqualTo(matchSeg);
-            assertThat(((PatientLabRouting) results.get(0)[2]).getDemographicNo()).isEqualTo(DEMO_1);
+            assertThat(((io.github.carlos_emr.carlos.commn.model.MdsMSH) results.get(0)[0]).getId()).isEqualTo(matchSeg);
+            assertThat(results.get(0)[1]).isEqualTo("123^GLUCOSE^LN");
+            assertThat(results.get(0)[3]).isEqualTo("5.4");
 
             assertThat(patientLabRoutingDao.findMdsRoutings(DEMO_1, "NONEXISTENT", "MDS")).isEmpty();
         }

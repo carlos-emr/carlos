@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.mds.data;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues;
 
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.support.IntegrationTestSeedService;
@@ -157,6 +159,22 @@ class MDSSegmentDataIntegrationTest extends CarlosTestBase {
 
     private void sql(String statement) {
         em.createNativeQuery(statement).executeUpdate();
+    }
+
+    @Test
+    @DisplayName("should retain repeated observations and use each mnemonic in a shared MDS report")
+    void shouldRetainDistinctObservations_whenHistorySharesOneReport() {
+        em.persist(new PatientLabRouting(SEGMENT, "MDS", 17));
+        result(4, "XFKGLU^Glucose", "FKGLU", "5.5", "", "F", 2);
+        em.flush();
+        em.clear();
+
+        var glucose = CommonLabTestValues.findValuesForTest("MDS", 17, "Glucose");
+        assertThat(glucose).extracting(row -> row.get("result")).containsExactlyInAnyOrder("7.7", "5.5");
+        assertThat(glucose).allSatisfy(row -> assertThat(row)
+                .containsEntry("units", "mmol/L").containsEntry("range", "3.5-5.0"));
+        assertThat(CommonLabTestValues.findValuesForTest("MDS", 17, "Sodium"))
+                .extracting(row -> row.get("result")).containsExactly("140");
     }
 
     private static MDSSegmentData populate() {

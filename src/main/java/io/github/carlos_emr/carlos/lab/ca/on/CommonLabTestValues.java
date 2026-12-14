@@ -30,6 +30,7 @@
 package io.github.carlos_emr.carlos.lab.ca.on;
 
 import java.io.Serializable;
+import io.github.carlos_emr.carlos.mds.data.MDSSegmentData;
 import java.math.BigInteger;
 import java.util.regex.Pattern;
 import java.util.*;
@@ -461,25 +462,26 @@ public class CommonLabTestValues {
         PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
         MdsZMNDao zmnDao = SpringUtils.getBean(MdsZMNDao.class);
         Map<String, MdsRevision> revisions = new HashMap<>();
-        Map<Integer, Map<String, Serializable>> results = new LinkedHashMap<>();
+        Map<Integer, List<Map<String, Serializable>>> results = new LinkedHashMap<>();
+        Map<Integer, Map<String, Object[]>> detailsBySegment = new HashMap<>();
 
         // The DAO orders by message date. Reused accessions outside the four-month
         // window start a new series without removing the earlier observation.
         for (Object[] row : dao.findMdsRoutings(demographicNo == null ? 0 : demographicNo, testName, "MDS")) {
-            MdsOBX observation = (MdsOBX) row[0];
-            MdsMSH message = (MdsMSH) row[1];
-            String status = observation.getObservationResultStatus();
+            MdsMSH message = (MdsMSH) row[0];
+            String identifier = (String) row[1];
+            String status = (String) row[2];
             if ("I".equals(status) || "W".equals(status) || "X".equals(status) || "D".equals(status)) {
                 continue;
             }
-            String name = mdsTestName(observation.getObservationIdentifier());
+            String name = mdsTestName(identifier);
             if (!name.equalsIgnoreCase(testName)) {
                 continue;
             }
-            Integer segment = observation.getId();
+            Integer segment = message.getId();
             Date date = message.getDateTime();
             var revision = MDS_REVISION.matcher(ensureNonNull(message.getControlId()));
-            if (date != null && revision.matches()) {
+            if (!results.containsKey(segment) && date != null && revision.matches()) {
                 String accession = revision.group(1);
                 BigInteger version = new BigInteger(revision.group(2));
                 MdsRevision previous = revisions.get(accession);
@@ -494,19 +496,26 @@ public class CommonLabTestValues {
                 revisions.put(accession, new MdsRevision(firstDate, version, segment));
             }
 
-            MdsZMN details = zmnDao.findBySegmentIdAndReportName(segment, name);
+            Map<String, Object[]> mnemonics = detailsBySegment.computeIfAbsent(segment, id -> {
+                Map<String, Object[]> indexed = new HashMap<>();
+                for (Object[] detail : zmnDao.findMnemonicsBySegmentId(id)) {
+                    indexed.put((String) detail[0], detail);
+                }
+                return indexed;
+            });
+            Object[] details = mnemonics.get(MDSSegmentData.mnemonicOf(identifier));
             Map<String, Serializable> value = new HashMap<>();
             value.put("testName", name);
-            value.put("abn", ensureNonNull(observation.getAbnormalFlags()));
-            value.put("result", ensureNonNull(observation.getObservationValue()));
-            value.put("range", details == null ? "" : ensureNonNull(details.getReferenceRange()));
-            value.put("units", details == null ? "" : ensureNonNull(details.getUnits()));
+            value.put("abn", ensureNonNull((String) row[4]));
+            value.put("result", ensureNonNull((String) row[3]));
+            value.put("range", details == null ? "" : ensureNonNull((String) details[3]));
+            value.put("units", details == null ? "" : ensureNonNull((String) details[2]));
             value.put("lab_no", String.valueOf(segment));
             value.put("collDate", ConversionUtils.toTimestampString(date));
             value.put("collDateDate", date);
-            results.put(segment, value);
+            results.computeIfAbsent(segment, ignored -> new ArrayList<>()).add(value);
         }
-        return results.values();
+        return results.values().stream().flatMap(List::stream).toList();
     }
 
     private static String parseObservationId(String id) {

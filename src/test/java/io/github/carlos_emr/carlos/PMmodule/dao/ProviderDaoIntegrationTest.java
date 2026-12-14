@@ -2004,14 +2004,14 @@ public class ProviderDaoIntegrationTest extends CarlosTestBase {
                     "INSERT INTO secUserRole (provider_no, role_name, orgcd, activeyn, lastUpdateDate) VALUES ('T001', 'doctor', 'P10001', 1, CURRENT_TIMESTAMP)")
                     .executeUpdate();
             entityManager.createNativeQuery(
-                    "INSERT INTO secUserRole (provider_no, role_name, orgcd, activeyn, lastUpdateDate) VALUES ('T002', 'doctor', 'P10002', 1, CURRENT_TIMESTAMP)")
+                    "INSERT INTO secUserRole (provider_no, role_name, orgcd, activeyn, lastUpdateDate) VALUES ('T002', 'doctor', 'P10002', 1, CURRENT_TIMESTAMP), "
+                    + "('T002', 'doctor', 'P10001', 0, CURRENT_TIMESTAMP), ('T003', 'nurse', 'P10001', NULL, CURRENT_TIMESTAMP)")
                     .executeUpdate();
             entityManager.flush();
 
             assertThat(providerDao.getActiveProviders(10001))
                     .extracting(io.github.carlos_emr.carlos.model.security.SecProvider::getProviderNo)
-                    .contains("T001")
-                    .doesNotContain("T002");
+                    .containsExactly("T001");
         }
     }
 }

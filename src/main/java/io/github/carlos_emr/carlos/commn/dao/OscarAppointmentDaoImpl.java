@@ -1065,7 +1065,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                 + getJoin4LatestDemographicExtValue("reminderPreference", 2)
                 + getJoin4LatestDemographicExtValue("hPhoneExt", 3)
                 + getJoin4LatestDemographicExtValue("wPhoneExt", 4)
-                + "WHERE a.provider_no IN (:providerNos)");
+                + "WHERE a.demographic_no IS NOT NULL AND a.provider_no IN (:providerNos)");
         if (sDate != null) {
             sql.append(" AND a.appointment_date >= :sDate");
         }

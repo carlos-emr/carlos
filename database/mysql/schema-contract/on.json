@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "45ce2917d395dcee5f5b0dbf16d69808fcc33f4c8a672ec50daca8f6ab5395c7",
+ "migration_sha256": "6a5467e89a7e46fcf3084d20a0ecd5e4f59ee3747319dccaae6ca316b7e1fde5",
  "province": "on",
  "schema": {
   "checks": [
@@ -244,6 +244,30 @@
     null,
     null,
     1
+   ],
+   [
+    "AppointmentSearch",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "on update current_timestamp()",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "AppointmentSearch",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    "'system'",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    10
    ],
    [
     "AppointmentSearch",

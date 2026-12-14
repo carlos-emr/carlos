@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "5ee139f0e62cead4be132e7b0190adb07056c8178e9e788065319cd5aa5afdae",
+ "migration_sha256": "306c948cff3d271dc5d429332e03a8dea8e7f60e5802c5ff3ea9af319dfb5552",
  "province": "bc",
  "schema": {
   "checks": [
@@ -244,6 +244,30 @@
     null,
     null,
     1
+   ],
+   [
+    "AppointmentSearch",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "on update current_timestamp()",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "AppointmentSearch",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    "'system'",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    10
    ],
    [
     "AppointmentSearch",

@@ -263,7 +263,7 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
         }
         String sSQL = "FROM SecProvider p where p.status='1' and p.providerNo in " +
                 "(select sr.providerNo from Secuserrole sr, LstOrgcd o " +
-                " where o.code = ?1 " +
+                " where o.code = ?1 and sr.activeyn = 1 " +
                 " and o.codecsv like concat('%', sr.orgcd, ',%') " +
                 " and not (sr.orgcd like 'R%' or sr.orgcd like 'O%'))" +
                 " ORDER BY p.lastName";

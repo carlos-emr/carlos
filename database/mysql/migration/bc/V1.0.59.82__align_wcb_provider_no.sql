@@ -16,6 +16,22 @@ SET @wcb_provider_no_ddl = (
            OR column_comment = 'carlos_6912_pending_provider_id')
 );
 
+-- Stop before ALTER even on permissive servers. A six-character ID cannot
+-- represent an oversized legacy number. Report one offending value for repair.
+SET @oversized_id = NULL;
+SET @width_check = IF(@wcb_provider_no_ddl IS NULL, 'SELECT 1',
+    'SELECT MAX(provider_no) INTO @oversized_id FROM wcb WHERE CHAR_LENGTH(provider_no) > 6');
+PREPARE width_stmt FROM @width_check;
+EXECUTE width_stmt;
+DEALLOCATE PREPARE width_stmt;
+SET @width_check = IF(@oversized_id IS NULL, 'SELECT 1',
+    CONCAT('SIGNAL SQLSTATE ''45000'' SET MESSAGE_TEXT = ',
+           QUOTE(CONCAT('wcb.provider_no exceeds six characters: ', @oversized_id))));
+PREPARE width_stmt FROM @width_check;
+EXECUTE width_stmt;
+DEALLOCATE PREPARE width_stmt;
+SET @oversized_id = NULL, @width_check = NULL;
+
 SET @wcb_provider_no_begin = COALESCE((
     SELECT CONCAT(@wcb_provider_no_ddl,
                   IF(data_type IN ('char', 'varchar'), '', ' COMMENT ''carlos_6912_pending_provider_id'''))
@@ -36,14 +52,16 @@ SET @wcb_pending = EXISTS (
       AND LOWER(column_name) = 'provider_no'
       AND column_comment = 'carlos_6912_pending_provider_id'
 );
--- Only a unique numeric match can recover a lost prefix. Exact and ambiguous IDs stay put.
+-- A legacy integer can also come from an alphanumeric ID such as 47A.
+-- Count numeric prefixes, but only restore a unique all-digit, nonzero ID.
 SET @wcb_provider_no_reconcile = IF(@wcb_pending,
     'UPDATE wcb AS target
      JOIN (
-         SELECT CAST(provider_no AS UNSIGNED) AS numeric_id,
+         SELECT CAST(REGEXP_SUBSTR(TRIM(provider_no), ''^[+]?[0-9]+'') AS UNSIGNED) AS numeric_id,
                 MIN(CONVERT(provider_no USING utf8mb4) COLLATE utf8mb4_general_ci) AS canonical_id
-         FROM provider WHERE provider_no REGEXP ''^[0-9]+$''
-         GROUP BY CAST(provider_no AS UNSIGNED) HAVING COUNT(*) = 1
+         FROM provider WHERE TRIM(provider_no) REGEXP ''^[+]?[0-9]''
+         GROUP BY numeric_id
+         HAVING COUNT(*) = 1 AND numeric_id > 0 AND canonical_id REGEXP ''^[0-9]+$''
      ) AS matches_provider
        ON target.provider_no REGEXP ''^[0-9]+$''
       AND CAST(target.provider_no AS UNSIGNED) = matches_provider.numeric_id

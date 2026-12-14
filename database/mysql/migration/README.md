@@ -184,6 +184,11 @@ and Clinical Programs & Waitlist tables and RBAC at `common/V1.0.59.80`. Issue #
 and aligns the provider IDs in `billing_preferences` and `program_functional_user` at
 `common/V1.0.59.81` and in `wcb` at `bc/V1.0.59.82`. The next available version is `V1.0.59.83`.
 
+For these provider ID conversions, review any values longer than six characters before upgrading.
+The migration stops and reports an example if a value will not fit. It restores leading zeros
+only for a unique, nonzero numeric match. Review zero and ambiguous references manually,
+including IDs that share a numeric prefix with an alphanumeric provider ID.
+
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed
 `1.0.59.72` needs repair. Then run `sudo carlos-ctl db-repair`, `sudo carlos-ctl db-migrate`

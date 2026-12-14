@@ -295,7 +295,13 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     @SuppressWarnings("unchecked")
     @Override
     public List<Object[]> findMdsRoutings(Integer demoNo, String testName, String labType) {
-        String sql = "SELECT x, m, p FROM MdsOBX x, MdsMSH m, PatientLabRouting p WHERE p.labType = ?1 AND p.demographicNo = ?2 AND (x.observationIdentifier like ?3 escape '!' OR x.observationIdentifier like ?4 escape '!') AND x.id = m.id AND m.id = p.labNo ORDER BY m.dateTime";
+        // segmentID identifies the report, so Hibernate cannot use it to distinguish OBX entities.
+        String sql = "SELECT m, x.observationIdentifier, x.observationResultStatus, x.observationValue, x.abnormalFlags "
+                + "FROM MdsOBX x, MdsMSH m WHERE x.id = m.id "
+                + "AND EXISTS (SELECT p.id FROM PatientLabRouting p WHERE p.labType = ?1 "
+                + "AND p.demographicNo = ?2 AND p.labNo = m.id) "
+                + "AND (x.observationIdentifier like ?3 escape '!' OR x.observationIdentifier like ?4 escape '!') "
+                + "ORDER BY m.dateTime, m.id, x.associatedOBR, x.obxId";
 
         String escapedTestName = escapeLike(testName);
         Query query = entityManager.createQuery(sql);

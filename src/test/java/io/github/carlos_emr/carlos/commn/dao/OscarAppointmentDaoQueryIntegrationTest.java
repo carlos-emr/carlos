@@ -1569,7 +1569,10 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
             Appointment apptPadded = createAndPersist(today, "00047", 101, "A");
             Appointment apptAlpha = createAndPersist(today, "DR02", 102, "A");
             Appointment apptControl = createAndPersist(today, "47", 103, "A");
+            Appointment legacy = createAndPersist(today, "DR02", 104, "A");
             entityManager.flush();
+            entityManager.createNativeQuery("UPDATE appointment SET demographic_no = NULL WHERE appointment_no = ?1")
+                    .setParameter(1, legacy.getId()).executeUpdate();
 
             // Execute with alphanumeric and zero-padded String provider IDs and null date bounds
             List<Object[]> results = oscarAppointmentDao.listAppointmentsByPeriodProvider(
