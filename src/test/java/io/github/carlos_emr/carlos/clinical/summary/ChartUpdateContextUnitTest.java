@@ -259,7 +259,7 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
 
     @Test void shouldRefuseProposals_beforeReadingAnything_whenThePatientOptedOut() {
         when(optOut.summariesRefused(3001)).thenReturn(true);
-        assertThatThrownBy(() -> context.load(user, 42))
+        assertThatThrownBy(() -> context.load(user, 42, request))
                 .isInstanceOf(SavedDocumentSummaryService.SummariesRefusedException.class)
                 .hasMessage(SavedDocumentSummaryService.OPTED_OUT_MESSAGE);
         reader.verifyNoInteractions();
