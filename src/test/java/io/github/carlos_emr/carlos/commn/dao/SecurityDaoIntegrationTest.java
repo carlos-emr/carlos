@@ -204,8 +204,10 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
             entityManager.flush();
             for (int site : new int[]{710001, 710002, 710003}) {
                 entityManager.createNativeQuery("INSERT INTO site (site_id, name, short_name, bg_color, status) "
-                                + "VALUES (?1, 'Owned security site', 'OSS', '#FFFFFF', 1)")
-                        .setParameter(1, site).executeUpdate();
+                                + "VALUES (?1, ?2, ?3, '#FFFFFF', 1)")
+                        .setParameter(1, site)
+                        .setParameter(2, "Owned security site " + site)
+                        .setParameter(3, "OSS" + site).executeUpdate();
             }
             for (String provider : List.of("710001", "710002")) {
                 for (int site : new int[]{710001, 710002}) {
