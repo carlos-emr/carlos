@@ -64,6 +64,7 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.utility.ContactIds;
 import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -178,7 +179,7 @@ public class Contact2Action extends ActionSupport {
     }
 
     private Contact linkedContact(DemographicContact link) {
-        Integer id = DemographicContactCreator.numericContactId(link.getContactId());
+        Integer id = ContactIds.numeric(link.getContactId());
         return id == null ? null : contactDao.find(id.intValue());
     }
 
@@ -221,7 +222,7 @@ public class Contact2Action extends ActionSupport {
                 contactName = (contact == null) ? "Unknown" : contact.getFormattedName();
             }
             if (dc.getType() == (DemographicContact.TYPE_PROFESSIONALSPECIALIST)) {
-                Integer id = DemographicContactCreator.numericContactId(dc.getContactId());
+                Integer id = ContactIds.numeric(dc.getContactId());
                 ProfessionalSpecialist profSpecialist = id == null ? null : professionalSpecialistDao.find(id.intValue());
                 contactName = (profSpecialist == null) ? "Unknown" : profSpecialist.getFormattedName();
             }
@@ -1249,10 +1250,10 @@ public class Contact2Action extends ActionSupport {
         if (contacts == null) return List.of();
         for (DemographicContact c : contacts) {
             if (c == null) continue;
-            Integer contactId = DemographicContactCreator.numericContactId(c.getContactId());
+            Integer contactId = ContactIds.numeric(c.getContactId());
             ProfessionalSpecialist specialist = c.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST
                     && contactId != null ? professionalSpecialistDao.find(contactId.intValue()) : null;
-            Integer role = DemographicContactCreator.numericContactId(c.getRole());
+            Integer role = ContactIds.numeric(c.getRole());
             if (role != null) {
                 ContactSpecialty specialty = null;
                 /*
@@ -1262,7 +1263,7 @@ public class Contact2Action extends ActionSupport {
                  * First look in the contact info for a specialty.
                  */
                 if (specialist != null) {
-                    Integer specialtyType = DemographicContactCreator.numericContactId(specialist.getSpecialtyType());
+                    Integer specialtyType = ContactIds.numeric(specialist.getSpecialtyType());
                     if (specialtyType != null) specialty = contactSpecialtyDao.find(specialtyType.intValue());
                 }
                 if (specialty == null) specialty = contactSpecialtyDao.find(role.intValue());

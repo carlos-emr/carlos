@@ -28,7 +28,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
-import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
+import io.github.carlos_emr.carlos.utility.ContactIds;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -429,7 +429,7 @@ public class DemographicService extends AbstractServiceImpl {
             List<DemographicContactFewTo1> demographicContactFewTo1Pros = new ArrayList<>();
             for (DemographicContact demoContact : demoContacts) {
                 String target = demoContact.getContactId();
-                Integer contactId = DemographicContactCreator.numericContactId(target);
+                Integer contactId = ContactIds.numeric(target);
                 if (target == null || target.isBlank()
                         || (contactId == null && demoContact.getType() != DemographicContact.TYPE_PROVIDER)) continue;
                 DemographicContactFewTo1 demoContactTo1 = new DemographicContactFewTo1();
@@ -595,7 +595,7 @@ public class DemographicService extends AbstractServiceImpl {
                     }
 
                     String target = demoContact.getContactId();
-                    Integer contactId = DemographicContactCreator.numericContactId(target);
+                    Integer contactId = ContactIds.numeric(target);
                     if (target == null || target.isBlank()
                             || (contactId == null && demoContact.getType() != DemographicContact.TYPE_PROVIDER)) continue;
                     DemographicContactFewTo1 demoContactTo1 = new DemographicContactFewTo1();

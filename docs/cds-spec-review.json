@@ -4339,7 +4339,8 @@
     "2026-12-13 medication review (#7210) covers dose calculations in RxUtil. The editor separates monitoring schedules from dosing, preserves testing supply instructions and checks written dispensing counts against the complete course. These checks affect suggestions when editing directions. CDS continues to store the recorded quantity, dispensing unit, course and dates independently and retains the source wording.",
     "2026-12-13 review (#7229) confirms that DemographicService rejects a supplied demographicNo on patient creation before conversion or storage. RxUtil distinguishes monitoring from medication schedules, including conditional doses, indications and use of testing supplies. The CDS patient identity and prescription mappings are unchanged. CDS still uses the recorded directions, quantities and course dates.",
     "#7239 M17 keeps patient and roster options in separate lists in both demographic responses. Clinical projections, source fields and their mappings are unchanged.",
-    "Reviewed demographic contact lookups for invalid numeric target IDs and string provider IDs. CDS export fields and mapping semantics remain unchanged."
+    "Reviewed demographic contact lookups for invalid numeric target IDs and string provider IDs. CDS export fields and mapping semantics remain unchanged.",
+    "Numeric contact links are parsed independently of directory initialization. Demographic field selection and the CDS export projection are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
@@ -4478,7 +4479,7 @@
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": "93da5d4db3b582f836ae3cf44e0ec137abd42700ec1a882c50d7dae72f379923",
     "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "6fb114d2ad0722e463d5fe37897988d4f982b1f615c5721cc19d7875047e524b",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "18b51f8d5979549d64bb99860bb7de63abb38026f94ee0ddd9a753332bbe92c5",
-    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "fb0b750ef0da91aadd904db258cb389f3cbd47b98014ff14c360bb824cc514ec",
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "c9b9985e8f7bfc345a233acf48a55327ba44d6b7b900f3c18ac4f6ddb6eeb41d",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "d2b14d19c3912947a52b06045cbb5a375ff9814f0ec9d5689dd716b764b38022",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": "051422e0bd275eab680eb3275b1cfab31ba2fd3f433db9785370fa4fb94a5a9b",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java": "12edfb82b90fad9f53ecee01c6c101744425c74d802b79caf49ecff6c7b58c0c",

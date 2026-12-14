@@ -150,7 +150,7 @@ public class DemographicContactCreator {
         // same instance again (MRP, member-by-role), and a row removed in between must not
         // leave the first lookup's values behind.
         if (demographicContact.getType() == DemographicContact.TYPE_CONTACT) {
-            Integer id = numericContactId(demographicContact.getContactId());
+            Integer id = ContactIds.numeric(demographicContact.getContactId());
             contact = id == null ? null : contactDao.find(id.intValue());
             if (contact == null) {
                 logger.warn("Health care team link {} names a contact that no longer exists",
@@ -164,7 +164,7 @@ public class DemographicContactCreator {
         }
 
         if (demographicContact.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
-            Integer id = numericContactId(demographicContact.getContactId());
+            Integer id = ContactIds.numeric(demographicContact.getContactId());
             professionalSpecialist = id == null ? null : professionalSpecialistDao.find(id.intValue());
             if (professionalSpecialist == null) {
                 logger.warn("Health care team link {} names a directory specialist that no longer exists",
@@ -384,16 +384,6 @@ public class DemographicContactCreator {
         }
     };
 
-
-    /** Legacy numeric directory links can be missing, non-numeric or outside the database integer range. */
-    public static Integer numericContactId(String value) {
-        if (!StringUtils.isNumeric(value)) return null;
-        try {
-            return Integer.valueOf(value);
-        } catch (NumberFormatException ex) {
-            return null;
-        }
-    }
 
     private static final Integer toInteger(final String numberstring, final String methodSignature) {
         Integer number = null;
