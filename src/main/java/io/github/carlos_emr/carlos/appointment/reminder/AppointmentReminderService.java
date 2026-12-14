@@ -304,8 +304,9 @@ public class AppointmentReminderService {
     }
 
     /**
-     * Sends the reminders due now, at most {@code batchSize} per channel. Safe to run on several servers at
-     * once: each reminder is claimed by one run only, and one visit is decided by one server at a time. Stops
+     * Sends the reminders due now, at most {@code batchSize} per channel. Each reminder is claimed by one run only,
+     * so one booking's reminder is never sent twice. Reminders are supported on one server: with several servers, two
+     * bookings for the same visit can both be sent in a narrow race (see {@link #checkAndStartLocked}, #7285). Stops
      * between reminders when its thread is interrupted (the scheduler stopping), releasing what it had not started.
      */
     public ReminderRun processDue(int batchSize) {
@@ -446,9 +447,12 @@ public class AppointmentReminderService {
      * Must run in a READ COMMITTED transaction: re-reads the claimed reminder and its appointment, locks the
      * patient's row, refreshes the appointment (releasing the claim if it changed while waiting), decides the
      * reminder against the patient's other bookings at that start ({@link #sameVisit}), and marks it as being sent,
-     * all before commit. Every server takes the same patient lock before it reads the other bookings, so two servers
-     * never both decide to send for one visit: the second waits, then reads the first's mark. The lock is held for
-     * this step only, never across the send. Not started when the claim is no longer this run's, the box was
+     * all before commit. The patient lock is taken before the other bookings are read and is held for this step only,
+     * never across the send. On one server, where the job runs on one thread, this sends one reminder per visit.
+     * With several servers it does not close every case: a lower-numbered booking for the visit that rejoins it
+     * (re-ticked, moved there or un-cancelled) between one server's check and its marking, and is claimed by another
+     * server at once, is sent too. Closing that needs a lock per visit (#7285); until then reminders are supported on
+     * one server only. Not started when the claim is no longer this run's, the box was
      * unticked or the appointment is no longer due (its claim released), or when it waits for another booking (its
      * claim released for the next run). With {@code check} false (the check failed), the reminder is marked
      * {@link SameVisit#UNCHECKED}: recorded as a failure, not sent.
