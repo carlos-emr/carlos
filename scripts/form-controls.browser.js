@@ -20,7 +20,7 @@ function fragment(source, start, end) {
 let browser;
 before(async () => { browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH}); });
 after(async () => { await browser?.close(); });
-async function fixture(t, html) {
+async function fixture(t, html, closeScript) {
   const page = await browser.newPage({serviceWorkers: 'block'});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -32,6 +32,9 @@ async function fixture(t, html) {
   const url = 'https://forms.example.test/fixture';
   await page.route('**/*', route => {
     const request = route.request();
+    if (closeScript && request.resourceType() === 'script' && request.url() === 'https://forms.example.test/close.js') {
+      return route.fulfill({contentType: 'application/javascript', body: closeScript});
+    }
     return request.url() === url && request.isNavigationRequest()
       ? route.fulfill({contentType: 'text/html', body: html})
       : route.abort();
@@ -105,7 +108,8 @@ test('Tickler Enter adds text locally and Save submits both complete lists', asy
 });
 
 test('saving a Tickler suggestion lets shared scripts load before the popup closes', async t => {
-  const script = fragment(jsp('common/closenreload'), '<script type="text/javascript"', '</script>');
+  const openingTag = '<script type="text/javascript" language="javascript">';
+  const script = fragment(jsp('common/closenreload'), openingTag, '</script>').slice(openingTag.length);
   for (const parent of ['', 'tickler']) {
     const response = script.replace(/<carlos:encode [^>]+\/>/, parent);
     const page = await fixture(t, `<script>
@@ -116,7 +120,9 @@ test('saving a Tickler suggestion lets shared scripts load before the popup clos
         focus() {events.push('focus');}
       };
       window.close = () => events.push('close');
-    </script>` + response + "</script><script>events.push('shared');</script>");
+    </script>
+    <script src="/close.js"></script>
+    <script>events.push('shared');</script>`, response);
     assert.deepEqual(await page.evaluate(() => window.events), ['shared', parent || 'reload', 'focus', 'close']);
   }
 });
