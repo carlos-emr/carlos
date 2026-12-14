@@ -258,9 +258,7 @@ paths:
         in: query
         required: true
         schema:
-          type: string
-          enum:
-          - carlos-mobileapp
+          $ref: '#/components/schemas/ClientId'
       - name: redirect_uri
         in: query
         required: true
@@ -350,10 +348,22 @@ paths:
               required:
               - client_id
               - grant_type
+              oneOf:
+              - type: object
+                properties:
+                  grant_type:
+                    type: string
+                    enum: [authorization_code]
+                required: [redirect_uri, code, code_verifier]
+              - type: object
+                properties:
+                  grant_type:
+                    type: string
+                    enum: [refresh_token]
+                required: [refresh_token]
               properties:
                 client_id:
-                  type: string
-                  example: carlos-mobileapp
+                  $ref: '#/components/schemas/ClientId'
                 redirect_uri:
                   type: string
                   format: uri
@@ -365,8 +375,10 @@ paths:
                   - refresh_token
                 code:
                   type: string
+                  pattern: '^[A-Za-z0-9_-]{43}$'
                 code_verifier:
                   type: string
+                  pattern: '^[A-Za-z0-9._~-]{43,128}$'
                   minLength: 43
                   maxLength: 128
                 refresh_token:
@@ -403,6 +415,10 @@ components:
       in: header
       description: Signed proof using the enrolled public key
   schemas:
+    ClientId:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+      example: carlos-mobileapp
     Capabilities:
       type: object
       additionalProperties: false

@@ -337,6 +337,10 @@ def run(args):
         assert p.locator("html").get_attribute("lang") == "fr"
         assert p.locator("[value=approve]").inner_text() == "Approuver"
         assert p.locator("[value=deny]").inner_text() == "Refuser"
+        assert (
+            "Les autorisations de lecture durent au maximum 12 heures et prennent fin après 2 heures d’inactivité."
+            in p.locator("main").inner_text()
+        )
         assert sorted(p.locator("main li").all_text_contents()) == sorted(
             auth["scope"].split()
         )
