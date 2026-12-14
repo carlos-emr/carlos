@@ -35,10 +35,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ClientReferralDAO;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramClientStatusDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramQueueDao;
 import io.github.carlos_emr.carlos.PMmodule.model.AdmissionSearchBean;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
@@ -54,10 +51,6 @@ public class AdmissionManagerImpl implements AdmissionManager {
 
     private AdmissionDao dao;
     private ProgramDao programDao;
-    private ProgramQueueDao programQueueDao;
-    private ClientReferralDAO clientReferralDAO;
-    private ProgramClientStatusDAO programClientStatusDAO;
-    private ClientRestrictionManager clientRestrictionManager;
 
     public List<Admission> getAdmissions_archiveView(String programId, Integer demographicNo) {
         return dao.getAdmissions_archiveView(Integer.valueOf(programId), demographicNo);
@@ -145,39 +138,6 @@ public class AdmissionManagerImpl implements AdmissionManager {
     @Autowired
     public void setProgramDao(ProgramDao programDao) {
         this.programDao = programDao;
-    }
-
-    @Autowired
-    public void setProgramQueueDao(ProgramQueueDao dao) {
-        this.programQueueDao = dao;
-    }
-
-    @Autowired
-    public void setClientReferralDAO(ClientReferralDAO dao) {
-        this.clientReferralDAO = dao;
-    }
-
-
-    @Autowired
-    public void setProgramClientStatusDAO(ProgramClientStatusDAO programClientStatusDAO) {
-        this.programClientStatusDAO = programClientStatusDAO;
-    }
-
-    @Autowired
-    public void setClientRestrictionManager(ClientRestrictionManager clientRestrictionManager) {
-        this.clientRestrictionManager = clientRestrictionManager;
-    }
-
-
-    public boolean isActiveInCurrentFacility(LoggedInInfo loggedInInfo, int demographicId) {
-        List<Admission> results = getCurrentAdmissionsByFacility(demographicId, loggedInInfo.getCurrentFacility().getId());
-        if (results != null && results.size() > 0) return (true);
-
-        return (false);
-    }
-
-    public List getActiveAnonymousAdmissions() {
-        return dao.getActiveAnonymousAdmissions();
     }
 
     public boolean wasInProgram(Integer programId, Integer clientId) {

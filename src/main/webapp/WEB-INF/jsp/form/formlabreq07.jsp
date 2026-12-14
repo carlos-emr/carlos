@@ -92,7 +92,7 @@
         }
         if (props == null) {
             props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-            props = ((FrmLabReq07Record) rec).getFormCustRecord(loggedInInfo, loggedInInfo.getCurrentFacility(), props, provNo);
+            props = ((FrmLabReq07Record) rec).getFormCustRecord(loggedInInfo, props, provNo);
         }
 
         MiscUtils.getLogger().debug("properties : " + props);

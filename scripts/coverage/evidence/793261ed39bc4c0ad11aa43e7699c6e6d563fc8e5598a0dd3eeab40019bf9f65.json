@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ac5c05d2a09f6c8d4ba405c001a2f365dfbc9beb",
+  "comparisonSha256": "8059b6a79520617d75c06d536a8d002b07bdf81c02393796fa324c914b5f8e78",
+  "baselineCommit": "561a7b268d9b8af5a4acbaec9aea91d6c6cbb73f",
+  "baselineSourceTree": "ac5c05d2a09f6c8d4ba405c001a2f365dfbc9beb",
+  "baselineReportSha256": "35548ff10ef74a1b0a3100c833beacc18fcf96d7c922a66d25ff55d8e60b1b99",
+  "baselineLane": "Focused regression run on OpenJDK 25 with Maven Surefire and JaCoCo 0.8.16: EFormPdfPagesUnitTest, EFormServiceUnitTest, DelImage2ActionUnitTest, EFormDaoIntegrationTest, and ClinicalProseWafExclusionRegressionTest.",
+  "baselineTestCounts": {
+    "tests": 166,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "3fe8b0d0ba37f3e622dbc398b72d9bf15e5fb536104306c3efbb6ebf068a44b0",
+  "baselineTestReportsDigestMethod": "SHA-256 over TEST-*.xml reports, one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "561a7b268d9b8af5a4acbaec9aea91d6c6cbb73f",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormPdfPages.java": {
+      "lines": 96.3855421686747,
+      "instructions": 96.82539682539682,
+      "branches": 87.03703703703704,
+      "sourceBlob": "ea01bbdb400dc3306cc4799fea3059150644baf0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DelImage2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4baf011a43692513de87407579699bb7e9fb4037"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

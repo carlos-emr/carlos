@@ -22,9 +22,7 @@
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderFacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
@@ -34,8 +32,6 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportJobDocumen
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportJobOwnerDto;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.util.Date;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
@@ -45,22 +41,11 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Reconstructs current account/provider/facility and permissions at each disclosure boundary. A
+ * Reconstructs current account/provider and permissions at each disclosure boundary. A
  * saved job actor is identity, not a saved grant; logout alone does not cancel accepted work. Each
  * call owns a fresh read-committed transaction, so an enclosing captured source snapshot cannot
  * keep a revoked permission alive. Never invoke while holding a maintenance capability that would
  * block these ordinary clinical security reads.
- *
- * <p>No read of a call is cut off by the connection's socket timeout. The note and program reads
- * of {@link io.github.carlos_emr.carlos.casemgmt.dao.CdsExportNoteAccessDao} wait for their
- * answer statement by statement. The other reads are made by code the rest of CARLOS shares (the
- * account, provider, facility and membership lookups, and the role and privilege rows {@link
- * SecurityInfoManager} evaluates), so a call is one unit of {@link
- * io.github.carlos_emr.carlos.commn.dao.CdsExportStatementWaitReadSupport#transaction}: its
- * transaction is armed before the first of them, and when the server ended any statement at its
- * deadline (which the privilege check would otherwise have answered as a refusal) the whole call
- * is made again in a new transaction with twice the wait. Every call is a read, and every answer
- * a fresh read-committed one, so making it again is only reading again.</p>
  */
 @Service
 public class CdsExportAccessService {
@@ -68,11 +53,7 @@ public class CdsExportAccessService {
     private final CdsExportConfigurationService configuration;
     private final ProviderDao providers;
     private final SecurityDao accounts;
-    private final ProviderFacilityDao memberships;
     private final io.github.carlos_emr.carlos.casemgmt.dao.CdsExportNoteAccessDao notes;
-
-    @PersistenceContext(unitName = "entityManagerFactory")
-    private EntityManager entityManager;
 
     /**
      * The transaction of one call: new, read-committed and read-only, as the class's calls have
@@ -209,9 +190,8 @@ public class CdsExportAccessService {
             CdsExportConfigurationService configuration,
             ProviderDao providers,
             SecurityDao accounts,
-            ProviderFacilityDao memberships,
             io.github.carlos_emr.carlos.casemgmt.dao.CdsExportNoteAccessDao notes) {
-        this(security, configuration, providers, accounts, memberships, notes, null);
+        this(security, configuration, providers, accounts, notes, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -220,14 +200,12 @@ public class CdsExportAccessService {
             CdsExportConfigurationService configuration,
             ProviderDao providers,
             SecurityDao accounts,
-            ProviderFacilityDao memberships,
             io.github.carlos_emr.carlos.casemgmt.dao.CdsExportNoteAccessDao notes,
             PlatformTransactionManager transactions) {
         this.security = Objects.requireNonNull(security);
         this.configuration = Objects.requireNonNull(configuration);
         this.providers = Objects.requireNonNull(providers);
         this.accounts = Objects.requireNonNull(accounts);
-        this.memberships = Objects.requireNonNull(memberships);
         this.notes = Objects.requireNonNull(notes);
         if (transactions == null) this.transactions = null;
         else {
@@ -1181,10 +1159,7 @@ public class CdsExportAccessService {
         return read(
                 () -> {
                     Security account = sessionAccount(supplied);
-                    Integer facility =
-                            supplied.getCurrentFacility() == null
-                                    ? null
-                                    : supplied.getCurrentFacility().getId();
+                    Integer facility = null;
                     LoggedInInfo current =
                             providerContext(account.getProviderNo(), facility, account);
                     requireAdministration(current);
@@ -1393,6 +1368,12 @@ public class CdsExportAccessService {
 
     private LoggedInInfo providerContext(String number, Integer facilityId, Security account) {
         shared();
+        if (facilityId != null
+                && (facilityId <= 0
+                        || !io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.isKnownLocalFacilityId(
+                                facilityId))) {
+            deny();
+        }
         Provider provider = providers.getProvider(number);
         if (provider == null
                 || !Objects.equals(number, provider.getProviderNo())
@@ -1400,12 +1381,6 @@ public class CdsExportAccessService {
         LoggedInInfo context = new LoggedInInfo();
         context.setLoggedInProvider(provider);
         context.setLoggedInSecurity(account);
-        if (facilityId != null) {
-            Facility facility = entityManager.find(Facility.class, facilityId);
-            if (facility == null || memberships.countByProviderAndFacility(number, facilityId) == 0)
-                deny();
-            context.setCurrentFacility(facility);
-        }
         return context;
     }
 

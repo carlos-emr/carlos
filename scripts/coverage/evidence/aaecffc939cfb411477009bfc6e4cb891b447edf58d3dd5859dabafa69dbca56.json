@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a00102825d24afb0e81b47491faf1290096e5cb7",
+  "comparisonSha256": "c9e5de240d635fabf8ca5ae16ee64fe5803ae813f8b59b1162ba964742b34c69",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/programs/dto/WaitlistRowDto.java": {
+      "lines": 70.83333333333333,
+      "instructions": 69.56521739130434,
+      "branches": 100.0,
+      "sourceBlob": "256fac6d96ae5aa22d6ba35f30e03db3b7b52f0b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/service/ProgramReferralManagerImpl.java": {
+      "lines": 78.25552825552826,
+      "instructions": 78.0448717948718,
+      "branches": 58.67507886435331,
+      "sourceBlob": "1dd48dc609d97725edf71fb6b95418efc054640f"
+    }
+  },
+  "baselineCommit": "133f42f3793dbe1f39af920fd575f98418827fab",
+  "baselineSourceTree": "a00102825d24afb0e81b47491faf1290096e5cb7",
+  "baselineReportSha256": "550a5fd3b8e149dd7d7b85b7671fb6e1a30e1d098005587bfaa161a8eb6de220",
+  "baselineLane": "Focused Maven run for PR #7238 on 133f42f3793dbe1f39af920fd575f98418827fab (OpenJDK 25, JaCoCo 0.8.16, H2) covering CarlosPropertiesRetiredLegacyKeysUnitTest, AdminAndProgramsJspCsrfTokenRegressionUnitTest, MutatorActionGetRejectionContractUnitTest, CaseManagementEntry2ActionSanitizationUnitTest, CaseManagementObservationDateUnitTest, StrutsClinicalConfigTest, CdsExportWebActionsUnitTest, CdsProgramAuthorizationUnitTest, ClinicMessageAndIssueAdminUnitTest, ClinicManage2ActionPhoneUnitTest, RxInteractionWarningLevelResolverUnitTest, ClinicalProgramsAndWaitlistUnitTest, ClinicFacilityFallbackAndPreferencesIntegrationTest, LoggedInUserFilterUnitTest. All 628 tests passed with none skipped. Measured with scripts/coverage/check-coverage-floors.py.",
+  "exclusions": {},
+  "exclusionSourceBlobs": {},
+  "zeroCoverageWaivers": {}
+}
