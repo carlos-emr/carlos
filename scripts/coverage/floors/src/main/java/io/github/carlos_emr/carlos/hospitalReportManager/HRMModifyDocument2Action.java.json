@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMModifyDocument2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.0295566502463,
+    "branches": 81.25,
+    "sourceBlob": "756541010b667da0b399d226d3118f7082df662e"
+  },
+  "evidenceSha256": "1fd4cd91797df4303bb4dd2429b65c8f69d0dd7a790a927d809e000fcf28341d"
+}

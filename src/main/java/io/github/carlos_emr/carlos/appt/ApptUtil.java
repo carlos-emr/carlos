@@ -37,8 +37,10 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.appt.location.AppointmentLocationList;
 import io.github.carlos_emr.carlos.appt.location.AppointmentLocationResolver;
+import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -66,8 +68,6 @@ public class ApptUtil {
     private static final List<String> NONEMPTY_CLIPBOARD_FIELDS = List.of(
             APPOINTMENT_DATE, START_TIME, END_TIME, DURATION, STATUS);
 
-    // CWE-501 trust boundary validation: appointment status is 1-2 alpha chars (e.g. t,T,H,P,E,N,C,B + optional S/V modifier)
-    private static final Pattern SAFE_STATUS = Pattern.compile("[a-zA-Z]{1,2}");
     // Date format: YYYY-MM-DD or similar date strings used by appointment UI
     private static final Pattern SAFE_DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
     // Time format: HH:MM or HH:MM:SS
@@ -152,11 +152,49 @@ public class ApptUtil {
     public static void copyAppointmentIntoSession(HttpServletRequest request) {
         Integer sourceId = AppointmentLocationList.parseCode(request.getParameter("appointment_no"));
         Appointment source = sourceId == null ? null : SpringUtils.getBean(OscarAppointmentDao.class).find(sourceId);
-        setAppointmentIntoSession(request, prepareAppointmentClipboard(request, source));
+        // A Copy leaves its source booked, so the form may name another patient for the paste.
+        setAppointmentIntoSession(request, prepareClipboard(request, source, false));
+    }
+
+    /**
+     * Validates and prepares a Cut's clipboard against its authorized, locked source without
+     * changing the session. A Cut moves that booking, so the form must still name its patient.
+     */
+    public static ApptData prepareAppointmentClipboard(HttpServletRequest request, Appointment source) {
+        return prepareClipboard(request, source, true);
+    }
+
+    /** Return the selectable clinic code, preserving an exact configured code before stripping a signature. */
+    public static String activeClipboardStatus(String status, List<AppointmentStatus> active) {
+        if (status == null || status.isEmpty()) return null;
+        String base = null;
+        if (status.endsWith("S") || status.endsWith("V")) {
+            base = status.substring(0, status.length() - 1);
+        }
+        String matchedBase = null;
+        for (AppointmentStatus option : active) {
+            if (status.equals(option.getStatus())) return status;
+            if (base != null && !base.isEmpty() && base.equals(option.getStatus())) matchedBase = base;
+        }
+        return matchedBase;
+    }
+
+    private static String clipboardStatus(HttpServletRequest request, Appointment source, int patient) {
+        String status = request.getParameter(STATUS);
+        if (status.codePointCount(0, status.length()) > 2 || status.codePoints().anyMatch(Character::isISOControl)) {
+            throw new AppointmentClipboardValidationException();
+        }
+        // Only the same patient's actual booking can supply an inactive or historical code
+        // missing from the clinic's selector; any other status must be configured and active.
+        if (source.getDemographicNo() == patient && status.equals(source.getStatus())) return status;
+        if (activeClipboardStatus(status, SpringUtils.getBean(AppointmentStatusDao.class).findActive()) != null) {
+            return status;
+        }
+        throw new AppointmentClipboardValidationException();
     }
 
     /** Validates and prepares a clipboard against the source without changing the session. */
-    public static ApptData prepareAppointmentClipboard(HttpServletRequest request, Appointment source) {
+    private static ApptData prepareClipboard(HttpServletRequest request, Appointment source, boolean requireSourcePatient) {
         if (source == null) {
             throw new IllegalArgumentException("The source appointment is no longer available. Nothing was copied or cut.");
         }
@@ -168,6 +206,10 @@ public class ApptUtil {
 
         String demoNoParam = request.getParameter("demographic_no");
         validateOptionalNonNegativeInteger(demoNoParam);
+        int patient = demoNoParam == null || demoNoParam.isEmpty() ? 0 : Integer.parseInt(demoNoParam);
+        if (requireSourcePatient && source.getDemographicNo() != patient) {
+            throw new AppointmentClipboardValidationException();
+        }
         // Chart numbers are clinic-defined text (Demographic.chartNo), not patient database ids.
         String chartNo = sanitizeText(request.getParameter("chart_no"), MAX_FIELD_LEN);
 
@@ -178,9 +220,7 @@ public class ApptUtil {
         obj.setEnd_time(validateTime(request.getParameter(END_TIME)));
         obj.setDemographic_no(demoNoParam);
         obj.setChart_no(chartNo);
-        String status = request.getParameter(STATUS);
-        validateOptional(status, SAFE_STATUS);
-        obj.setStatus(status);
+        obj.setStatus(clipboardStatus(request, source, patient));
         String duration = request.getParameter(DURATION);
         validateOptional(duration, SAFE_DURATION);
         obj.setDuration(duration);

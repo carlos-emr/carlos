@@ -31,8 +31,10 @@ import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import static org.assertj.core.api.Assertions.*;
@@ -46,6 +48,7 @@ class ReviewedChartUpdateServiceUnitTest {
     private final CaseManagementManager notes = mock(CaseManagementManager.class);
     private final ProviderDao providers = mock(ProviderDao.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
+    private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final ReviewedChartUpdateService service = new ReviewedChartUpdateService(context, receipts, ticklers, attachments, notes, providers);
     private MockedStatic<CarlosProperties> settings;
     private CarlosProperties properties;
@@ -69,7 +72,7 @@ class ReviewedChartUpdateServiceUnitTest {
         when(user.getLoggedInProvider()).thenReturn(provider);
         when(providers.getActiveProviders()).thenReturn(List.of(provider));
         snapshot = snapshot("fresh", "source", List.of());
-        when(context.load(user, 42)).thenReturn(snapshot);
+        when(context.loadForApproval(user, 42, request)).thenReturn(snapshot);
         prepare("tickler");
         when(ticklers.addTickler(eq(user), any())).thenAnswer(call -> {
             Tickler tickler = call.getArgument(1);
@@ -80,8 +83,12 @@ class ReviewedChartUpdateServiceUnitTest {
     @AfterEach void tearDown() { settings.close(); }
 
     private ChartUpdateContext.Snapshot snapshot(String fingerprint, String hash, List<ChartUpdateContext.Entry> entries) {
+        return snapshot(fingerprint, hash, "original-bytes", entries);
+    }
+    private ChartUpdateContext.Snapshot snapshot(String fingerprint, String hash, String originalSha256,
+            List<ChartUpdateContext.Entry> entries) {
         return new ChartUpdateContext.Snapshot(42, 3001, "Synthetic patient", "Synthetic", "2026-09-28", "Review in two weeks.",
-                hash, fingerprint, "10016", "1", entries);
+                hash, originalSha256, fingerprint, "10016", "1", entries);
     }
     private void prepare(String kind) {
         proposal = new ChartUpdateProposals.Proposal(kind, "Review in two weeks.");
@@ -91,9 +98,21 @@ class ReviewedChartUpdateServiceUnitTest {
         return new ReviewedChartUpdateService.Approval(text, date, assignee, destination, true, "fresh");
     }
     private ReviewedChartUpdateService.Result apply(ReviewedChartUpdateService.Approval approval) {
-        return service.apply(user, review, review.getToken(), proposal.key(), approval);
+        return service.apply(user, review, review.getToken(), proposal.key(), approval, request);
     }
     private ReviewedChartUpdateService.Approval valid() { return approval("Review symptoms", "2026-10-12", "101", ""); }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldResolveTheSameProgramAndRoleBeforeAccessingAReceipt(boolean changedRole) {
+        var changed = new ChartUpdateContext.Snapshot(42, 3001, "Synthetic patient", "Synthetic", "2026-09-28",
+                snapshot.source(), snapshot.sourceHash(), snapshot.originalSha256(), snapshot.fingerprint(),
+                changedRole ? "10016" : "10017", changedRole ? "2" : "1", List.of());
+        when(context.loadForApproval(user, 42, request)).thenReturn(changed);
+        assertThatThrownBy(() -> apply(valid())).hasMessageContaining("chart program or role changed");
+        verify(receipts, never()).find(anyString());
+        verifyNoInteractions(ticklers, attachments, notes);
+    }
 
     @Test void shouldSaveClinicianText_withSourceAndReceipt() {
         assertThat(apply(valid())).isEqualTo(new ReviewedChartUpdateService.Result("tickler", 123, false));
@@ -107,7 +126,8 @@ class ReviewedChartUpdateServiceUnitTest {
         order.verify(context).requireWrite(user, 3001, "tickler");
         order.verify(receipts).requireTransactionalTables(false, true);
         order.verify(receipts).lockPatient(3001);
-        order.verify(context).load(user, 42);
+        order.verify(context).loadForApproval(user, 42, request);
+        order.verify(context).requireWrite(user, 3001, "tickler");
         order.verify(ticklers).addTickler(eq(user), any());
         order.verify(attachments).syncAttachments(eq(user), any(), any());
         order.verify(receipts).save(any());
@@ -129,8 +149,8 @@ class ReviewedChartUpdateServiceUnitTest {
     }
 
     @Test void shouldRejectApproval_withWrongActorTokenOrProposal() {
-        assertThatThrownBy(() -> service.apply(user, review, "forged", proposal.key(), valid())).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> service.apply(user, review, review.getToken(), "forged", valid())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.apply(user, review, "forged", proposal.key(), valid(), request)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> service.apply(user, review, review.getToken(), "forged", valid(), request)).isInstanceOf(IllegalArgumentException.class);
         when(user.getLoggedInProviderNo()).thenReturn("102");
         assertThatThrownBy(() -> apply(valid())).isInstanceOf(SecurityException.class);
         verifyNoInteractions(receipts, ticklers, notes);
@@ -151,10 +171,19 @@ class ReviewedChartUpdateServiceUnitTest {
         verifyNoInteractions(receipts, ticklers, notes);
     }
 
+    @Test void shouldRejectApproval_whenWritePermissionChangesWhileAcquiringTheSource() {
+        doNothing().doThrow(new SecurityException()).when(context).requireWrite(user, 3001, "tickler");
+        assertThatThrownBy(() -> apply(valid())).isInstanceOf(SecurityException.class);
+        verify(context).loadForApproval(user, 42, request);
+        verify(receipts, never()).find(anyString());
+        verify(receipts, never()).save(any());
+        verifyNoInteractions(ticklers, attachments, notes);
+    }
+
     @Test void shouldRejectApproval_whenSourceChartOrTabStale() {
-        when(context.load(user, 42)).thenReturn(snapshot("fresh", "changed-source", List.of()));
+        when(context.loadForApproval(user, 42, request)).thenReturn(snapshot("fresh", "changed-source", List.of()));
         assertThatThrownBy(() -> apply(valid())).hasMessageContaining("source changed");
-        when(context.load(user, 42)).thenReturn(snapshot("changed-chart", "source", List.of()));
+        when(context.loadForApproval(user, 42, request)).thenReturn(snapshot("changed-chart", "source", List.of()));
         assertThatThrownBy(() -> apply(valid())).hasMessageContaining("chart changed");
         review.refresh("changed-chart");
         assertThatThrownBy(() -> apply(valid())).hasMessageContaining("chart changed");
@@ -172,7 +201,7 @@ class ReviewedChartUpdateServiceUnitTest {
     }
 
     @Test void shouldRejectApproval_whenTextAlreadyExists() {
-        when(context.load(user, 42)).thenReturn(snapshot("fresh", "source",
+        when(context.loadForApproval(user, 42, request)).thenReturn(snapshot("fresh", "source",
                 List.of(new ChartUpdateContext.Entry("tickler-1", "tickler", "REVIEW   SYMPTOMS\nDue: 2026-10-12", "REVIEW   SYMPTOMS", "2026-10-12", "101"))));
         assertThatThrownBy(() -> apply(valid())).hasMessageContaining("already recorded");
         verifyNoInteractions(ticklers, notes);
@@ -183,7 +212,7 @@ class ReviewedChartUpdateServiceUnitTest {
                 new String[]{"Family history: hypertension", "Hypertension"},
                 new String[]{"Right knee osteoarthritis", "Knee osteoarthritis"},
                 new String[]{"No action needed\n\nSource document #42 (2026-09-28)\nReviewed source passage:\nHypertension", "Hypertension"})) {
-            when(context.load(user, 42)).thenReturn(snapshot("fresh", "source", List.of(
+            when(context.loadForApproval(user, 42, request)).thenReturn(snapshot("fresh", "source", List.of(
                     new ChartUpdateContext.Entry("tickler-1", "tickler", pair[0], pair[0], "2026-10-12", "101"))));
             assertThat(apply(approval(pair[1], "2026-10-12", "101", "")).replay()).isFalse();
         }
@@ -191,7 +220,7 @@ class ReviewedChartUpdateServiceUnitTest {
 
     @Test void shouldAllowSameReminderText_withDifferentDueDateOrAssignee() {
         for (String[] metadata : List.of(new String[]{"2026-10-13", "101"}, new String[]{"2026-10-12", "102"})) {
-            when(context.load(user, 42)).thenReturn(snapshot("fresh", "source", List.of(
+            when(context.loadForApproval(user, 42, request)).thenReturn(snapshot("fresh", "source", List.of(
                     new ChartUpdateContext.Entry("tickler-1", "tickler", "Review symptoms", "Review symptoms", metadata[0], metadata[1]))));
             assertThat(apply(valid()).replay()).isFalse();
         }
@@ -199,14 +228,14 @@ class ReviewedChartUpdateServiceUnitTest {
 
     @Test void shouldBlockWorkflowDuplicates_onlyWithAuthenticatedSourceAnnotation() {
         String annotated = "Review symptoms\n\nSource document #41 (2026-09-27)\nReviewed source passage:\nOriginal evidence.";
-        when(context.load(user, 42)).thenReturn(snapshot("fresh", "source", List.of(
+        when(context.loadForApproval(user, 42, request)).thenReturn(snapshot("fresh", "source", List.of(
                 new ChartUpdateContext.Entry("tickler-8", "tickler", annotated, annotated, "2026-10-12", "101"))));
         // Identical-looking prose alone must not authenticate a source footer.
         assertThat(apply(valid()).replay()).isFalse();
         when(receipts.hasProvenance(3001, "tickler", 8L, 41, "Original evidence.")).thenReturn(true);
         assertThatThrownBy(() -> apply(valid())).hasMessageContaining("already recorded");
         prepare("history");
-        when(context.load(user, 42)).thenReturn(snapshot("fresh", "source", List.of(
+        when(context.loadForApproval(user, 42, request)).thenReturn(snapshot("fresh", "source", List.of(
                 new ChartUpdateContext.Entry("note-9", "history", annotated, annotated, "", "", java.util.Set.of("MedHistory")))));
         when(receipts.hasProvenance(3001, "history", 9L, 41, "Original evidence.")).thenReturn(true);
         assertThatThrownBy(() -> apply(approval("Review symptoms", "", "", "MedHistory")))
@@ -217,17 +246,31 @@ class ReviewedChartUpdateServiceUnitTest {
         String annotated = "Review symptoms\n\nSource document #41 ()\nReviewed source passage:\nOriginal evidence.";
         when(receipts.hasProvenance(3001, "tickler", 8L, 41, "Original evidence.")).thenReturn(true);
         for (String[] metadata : List.of(new String[]{"2026-10-13", "101"}, new String[]{"2026-10-12", "102"})) {
-            when(context.load(user, 42)).thenReturn(snapshot("fresh", "source", List.of(
+            when(context.loadForApproval(user, 42, request)).thenReturn(snapshot("fresh", "source", List.of(
                     new ChartUpdateContext.Entry("tickler-8", "tickler", annotated, annotated, metadata[0], metadata[1]))));
             assertThat(apply(valid()).replay()).isFalse();
         }
     }
 
-    @Test void shouldReplayReceipt_withoutAnotherWrite() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "changed-bytes")
+    void shouldRejectOriginalMismatchOrMissingProof_beforeReceiptLookupOrWrite(String currentOriginal) {
+        when(context.loadForApproval(user, 42, request)).thenReturn(snapshot("fresh", "source", currentOriginal, List.of()));
+        assertThatThrownBy(() -> apply(valid())).hasMessageContaining("source changed");
+        verify(receipts, never()).find(anyString());
+        verify(receipts, never()).save(any());
+        verifyNoInteractions(ticklers, attachments, notes);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReplayReceiptWithoutAnotherWrite_andReturnOnlyACurrentlyVisibleTarget(boolean visible) {
         when(receipts.find(review.receiptKey(proposal.key()))).thenReturn(new ChartUpdateReceipt(
                 review.receiptKey(proposal.key()), 3001, 42, "101", "tickler", 123, "source"));
-        when(context.load(user, 42)).thenReturn(snapshot("changed-chart", "source", List.of()));
-        assertThat(apply(valid()).replay()).isTrue();
+        var entries = visible ? List.of(new ChartUpdateContext.Entry("tickler-123", "tickler", "Synthetic")) : List.<ChartUpdateContext.Entry>of();
+        when(context.loadForApproval(user, 42, request)).thenReturn(snapshot("changed-chart", "source", entries));
+        assertThat(apply(valid())).isEqualTo(new ReviewedChartUpdateService.Result("tickler", visible ? 123 : 0, true));
         verifyNoInteractions(ticklers, notes);
         verify(receipts, never()).save(any());
     }
@@ -253,7 +296,7 @@ class ReviewedChartUpdateServiceUnitTest {
     @Test void shouldCompareIdenticalText_onlyWithinTheChosenSection() {
         prepare("history");
         var entry = new ChartUpdateContext.Entry("note-9", "history", "Hypertension", "Hypertension", "", "", java.util.Set.of("FamHistory"));
-        when(context.load(user, 42)).thenReturn(snapshot("fresh", "source", List.of(entry)));
+        when(context.loadForApproval(user, 42, request)).thenReturn(snapshot("fresh", "source", List.of(entry)));
         assertThatThrownBy(() -> apply(approval("Hypertension", "", "", "FamHistory"))).hasMessageContaining("already recorded");
         var issue = new Issue();
         issue.setId(7L); issue.setRole("doctor");

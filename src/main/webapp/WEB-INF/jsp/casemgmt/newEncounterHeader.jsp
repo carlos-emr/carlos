@@ -114,7 +114,7 @@
     pageContext.setAttribute("chartUpdatesEnabled", io.github.carlos_emr.carlos.clinical.summary.ChartUpdateContext.enabled());
     pageContext.setAttribute("summaryPrototypeEnabled", "true".equals(CarlosProperties.getInstance()
             .getProperty("clinical.ai_summary_prototype.enabled", "false")));
-    // The overview resolves its CAISI program from this chart window's signed context, like the other chart links.
+    // Both AI chart links use this window's signed CAISI program context.
     pageContext.setAttribute("summaryChartContext", io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request));
 
     // Same resolution the <fmt:message> tags below perform, so the Java-formatted age and the
@@ -263,26 +263,11 @@ function fallbackCopy(text) {
          href="${carlos:forHtmlAttribute(ctx)}/demographic/DemographicApptHistory?demographic_no=${carlos:forUriComponent(popupDemographicNo)}&amp;orderby=appointment_date&amp;dboperation=appt_history&amp;limit1=0&amp;limit2=25"
          title="${carlos:forHtmlAttribute(appointmentHistoryTitle)}" target="_blank"><span class="label"><fmt:message
          key="encounter.Header.nextAppt"/></span><carlos:encode value="${echartHeader.nextAppointment}"/></a>
-      <%-- The chart's single entry point to the clinical calculators (CARLOS keeps it in OSCAR 19's
-           bar). A second anchor to the same route used to sit lower in this bar, labelled identically
-           and differing only in passing sex/age in the query string; phc007 reported the pair as two
-           calculator links in the header. This one is the form to keep: calculators.jsp resolves sex
-           and age from the record when given demo=, which keeps patient attributes out of navigation
-           URLs (asserted by scripts/admin-fragment-navigation.test.js).
-           The href is the real route, not javascript:void(0): the click opens the popup and
-           returns false, so a plain click behaves like the other header popups, while a
-           middle-click or keyboard follow still reaches the page (and the anchor is a link, not a
-           button dressed as one -- Sonar S6844). --%>
-      <fmt:message key="encounter.Index.calculators" var="calculatorsTitle"/>
-      <span class="echart-header-item echart-header-link">
-        <a href="${carlos:forHtmlAttribute(ctx)}/encounter/ViewCalculators?demo=${carlos:forUriComponent(popupDemographicNo)}"
-           id="chartCalculatorsLink"
-           title="${carlos:forHtmlAttribute(calculatorsTitle)}"
-           onclick="window.open('${carlos:forJavaScriptAttribute(ctx)}/encounter/ViewCalculators?demo=${carlos:forUriComponent(popupDemographicNo)}', 'ClinicalCalculators', 'width=800,height=650,scrollbars=yes,resizable=yes'); return false;"><fmt:message key="encounter.Index.calculators"/></a>
-      </span>
+      <%-- The Calculators link that sat here moved to a drop-down beside the notes' Filter button
+           (ChartNotes.jsp), listing the calculators the clinic has switched on. --%>
       <c:if test="${chartUpdatesEnabled}">
       <span class="echart-header-item echart-header-link"><a class="chart-update-launch chart-update-workflow-link" aria-haspopup="dialog" target="_blank" rel="noopener noreferrer"
-         href="${carlos:forHtmlAttribute(ctx)}/documentManager/ViewDocumentReport?function=demographic&amp;functionid=${carlos:forUriComponent(popupDemographicNo)}&amp;chartUpdates=1"><fmt:message key="chartUpdates.title"/></a></span>
+         href="${carlos:forHtmlAttribute(ctx)}/documentManager/ViewDocumentReport?function=demographic&amp;functionid=${carlos:forUriComponent(popupDemographicNo)}&amp;chartUpdates=1<c:if test="${not empty summaryChartContext}">&amp;chartContext=${carlos:forUriComponent(summaryChartContext)}</c:if>"><fmt:message key="chartUpdates.title"/></a></span>
       </c:if>
       <c:if test="${summaryPrototypeEnabled}">
       <span class="echart-header-item echart-header-link"><a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(ctx)}/clinical/AiSummaryPrototype?demographicNo=${carlos:forHtmlAttribute(summaryDemographicNo)}<c:if test="${not empty summaryChartContext}">&amp;chartContext=${carlos:forUriComponent(summaryChartContext)}</c:if>"><fmt:message key="clinical.aiSummaryPrototype.labelPatientOverview"/></a></span>

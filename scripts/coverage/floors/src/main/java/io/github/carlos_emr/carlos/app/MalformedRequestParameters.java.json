@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/app/MalformedRequestParameters.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "947802b4bce67fb84c81973035b55459f6872d54"
+  },
+  "evidenceSha256": "1fd4cd91797df4303bb4dd2429b65c8f69d0dd7a790a927d809e000fcf28341d"
+}

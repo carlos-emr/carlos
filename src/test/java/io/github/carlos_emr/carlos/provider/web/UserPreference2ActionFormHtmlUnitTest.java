@@ -116,6 +116,17 @@ class UserPreference2ActionFormHtmlUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should skip providers with no team instead of failing the preferences page")
+    void shouldSkipNullAndBlankTeams_whenBuildingTeamList() {
+        ProviderDao dao = createAndRegisterMock(ProviderDao.class);
+        when(dao.getUniqueTeams()).thenReturn(java.util.Arrays.asList(null, "", "  ", "A"));
+
+        assertThat(UserPreference2Action.constructProviderTeamList())
+                .extracting(bean -> bean.getValue())
+                .containsExactly("A");
+    }
+
+    @Test
     void shouldRenderEmptyOption_whenOptionValueIsNull() {
         EFormGroupDao dao = createAndRegisterMock(EFormGroupDao.class);
         when(dao.getGroupNames()).thenReturn(Collections.singletonList(null));

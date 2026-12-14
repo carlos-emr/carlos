@@ -89,6 +89,10 @@ class AppointmentLocationClipboardUnitTest extends CarlosUnitTestBase {
 
         saved = new Appointment();
         saved.setId(42);
+        // The posted form names the booking's own patient and status: a Cut refuses a form that
+        // names another patient, and only the booking itself may supply an unconfigured status.
+        saved.setDemographicNo(123);
+        saved.setStatus("t");
         saved.setLocationCode(11);
         saved.setLocation("Booked room");
         appointmentDao = mock(OscarAppointmentDao.class);
@@ -110,6 +114,7 @@ class AppointmentLocationClipboardUnitTest extends CarlosUnitTestBase {
 
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         registerMock(SecurityInfoManager.class, security);
         when(appointmentDao.findForUpdate(42)).thenReturn(saved);
         var manager = new io.github.carlos_emr.carlos.managers.ScheduleManagerImpl();
@@ -292,6 +297,7 @@ class AppointmentLocationClipboardUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeepEmptyText_whenCuttingNonPatientBooking() throws Exception {
+        saved.setDemographicNo(0);
         for (String field : List.of("demographic_no", "keyword", "chart_no", "reason", "notes", "resources", "type", "remarks")) {
             request.setParameter(field, "");
         }

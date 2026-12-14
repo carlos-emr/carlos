@@ -74,7 +74,7 @@ class ChartUpdateReceiptStoreUnitTest {
 
     @Test void shouldFailClosed_forMissingOrNonTransactionalTables() {
         // Every table a write touches is checked; dropping one would let a partial write look atomic.
-        List<Object> history = List.of("clinical_chart_update_receipt", "demographic", "casemgmt_note", "casemgmt_issue",
+        List<Object> history = List.of("clinical_chart_update_receipt", "demographic", "document", "casemgmt_note", "casemgmt_issue",
                 "casemgmt_issue_notes", "casemgmt_note_link", "casemgmt_note_lock", "hash_audit");
         assertThat(checkedTables(true, false)).containsExactlyElementsOf(history);
         var legacy = new java.util.ArrayList<>(history);
@@ -82,7 +82,7 @@ class ChartUpdateReceiptStoreUnitTest {
         assertThat(checkedTables(true, true)).containsExactlyElementsOf(legacy);
         for (boolean legacyChart : new boolean[]{false, true}) {
             assertThat(checkedTables(false, legacyChart))
-                    .containsExactly("clinical_chart_update_receipt", "demographic", "tickler", "ticklerdocs");
+                    .containsExactly("clinical_chart_update_receipt", "demographic", "document", "tickler", "ticklerdocs");
         }
         stubEngines(List.of("MyISAM"));
         assertThatThrownBy(() -> store.requireTransactionalTables(false, false)).hasMessageContaining("transactional");
@@ -96,6 +96,7 @@ class ChartUpdateReceiptStoreUnitTest {
         Query query = stubTableEngines(Map.of(
                 "clinical_chart_update_receipt", List.of("InnoDB"),
                 "demographic", List.of("InnoDB"),
+                "document", List.of("InnoDB"),
                 "tickler", List.of("InnoDB"),
                 "ticklerdocs", List.of("InnoDB")));
 
@@ -113,6 +114,7 @@ class ChartUpdateReceiptStoreUnitTest {
         Query query = stubTableEngines(Map.of(
                 "clinical_chart_update_receipt", List.of("InnoDB"),
                 "demographic", List.of("InnoDB"),
+                "document", List.of("InnoDB"),
                 "tickler", List.of("InnoDB"),
                 "tickler_link", List.of("InnoDB"),
                 "ticklerdocs", "missing".equals(engine) ? List.of() : List.of(engine)));

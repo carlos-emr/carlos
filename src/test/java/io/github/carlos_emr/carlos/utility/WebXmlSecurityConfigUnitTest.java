@@ -75,16 +75,43 @@ class WebXmlSecurityConfigUnitTest {
     }
 
     @Test
-    @DisplayName("should disable JavaMelody system actions and serve its page to loopback only")
+    @DisplayName("should disable JavaMelody system actions, use hardened monitoring filter, and serve to loopback only")
     void shouldRestrictJavaMelody_toReadOnlyLoopback() {
         Element monitoring = filterNamed("monitoring");
 
+        assertThat(text(only(monitoring, "filter-class")))
+                .isEqualTo("io.github.carlos_emr.carlos.app.CarlosMonitoringFilter");
         assertThat(initParam(monitoring, "system-actions-enabled")).isEqualTo("false");
         Pattern allowed = Pattern.compile(initParam(monitoring, "allowed-addr-pattern"));
         assertThat(Stream.of("127.0.0.1", "0:0:0:0:0:0:0:1", "::1"))
                 .allMatch(address -> allowed.matcher(address).matches());
         assertThat(Stream.of("10.0.0.5", "192.168.1.20", "127.0.0.10", "8.8.8.8", "::2"))
                 .noneMatch(address -> allowed.matcher(address).matches());
+    }
+
+    @Test
+    @DisplayName("should map ResponseDefaultsFilter ahead of XforwardHeader, RateLimitFilter, CanonicalRequestPath, and monitoring")
+    void shouldMapEdgeGuards_beforeMonitoringFilter() {
+        List<WebXmlFilterMappings.Mapping> mappings = WebXmlFilterMappings.production();
+        int monitoringIndex = WebXmlFilterMappings.indexOf(mappings, "monitoring");
+        int responseDefaultsIndex = WebXmlFilterMappings.indexOf(mappings, "ResponseDefaultsFilter");
+
+        assertThat(monitoringIndex).isGreaterThan(-1);
+        assertThat(responseDefaultsIndex)
+                .isGreaterThan(-1)
+                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "XforwardHeader"))
+                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "RateLimitFilter"))
+                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "CanonicalRequestPath"))
+                .isLessThan(monitoringIndex);
+        assertThat(WebXmlFilterMappings.indexOf(mappings, "XforwardHeader"))
+                .isGreaterThan(-1)
+                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "RateLimitFilter"))
+                .isLessThan(monitoringIndex);
+        assertThat(WebXmlFilterMappings.indexOf(mappings, "RateLimitFilter"))
+                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "CanonicalRequestPath"))
+                .isLessThan(monitoringIndex);
+        assertThat(WebXmlFilterMappings.indexOf(mappings, "CanonicalRequestPath"))
+                .isLessThan(monitoringIndex);
     }
 
     @Test

@@ -29,10 +29,18 @@ import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.Logger;
 
 /** Preserves diagnostic types and call sites without recording exception payloads or filenames. */
-final class RestErrorDiagnostics {
+public final class RestErrorDiagnostics {
     private RestErrorDiagnostics() { }
 
-    static void log(Logger logger, Level level, Throwable original) {
+    /**
+     * Logs a redacted exception chain preserving only exception class names and call sites
+     * without exception messages, filenames, or request payloads.
+     *
+     * @param logger   Logger destination logger
+     * @param level    Level Log4j level
+     * @param original Throwable original failure to redact
+     */
+    public static void log(Logger logger, Level level, Throwable original) {
         Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
         Exception root = null;
         Exception tail = null;

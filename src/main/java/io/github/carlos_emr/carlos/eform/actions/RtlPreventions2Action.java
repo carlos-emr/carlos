@@ -144,8 +144,10 @@ public class RtlPreventions2Action extends ActionSupport {
                 html.append("<table border='1' cellpadding='2' cellspacing='0'>");
                 html.append("<tr><th>Prevention</th><th>Date</th></tr>");
                 for (Prevention p : preventions) {
-                    // Skip soft-deleted preventions
-                    if (p.isDeleted()) {
+                    // Skip soft-deleted preventions, and those recorded as refused or
+                    // ineligible: the letter lists them as given, with no marker.
+                    // Completed-externally entries were given, so they stay.
+                    if (p.isDeleted() || p.isRefused() || p.isIneligible()) {
                         continue;
                     }
                     String type = p.getPreventionType() != null ? p.getPreventionType() : "";

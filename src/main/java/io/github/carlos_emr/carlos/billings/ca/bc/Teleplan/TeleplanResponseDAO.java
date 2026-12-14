@@ -51,7 +51,7 @@ public class TeleplanResponseDAO {
         t.setFilename(tr.getFilename());
         t.setMsgs(tr.getMsgs());
         t.setRealFilename(tr.getRealFilename());
-        dao.persist(t);
+        dao.persistInOwnTransaction(t);
 
     }
 }

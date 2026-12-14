@@ -58,6 +58,7 @@ class ClinicalReportExportJspIntegrationTest {
         beans.registerSingleton("secObjPrivilegeDao", privileges);
         ReflectionTestUtils.setField(SpringUtils.class, "beanFactory", beans);
         var report = mock(ReportEvaluator.class);
+        when(report.getKey()).thenReturn("retained-report");
         when(report.getName()).thenReturn(NAME);
         when(report.getCSV()).thenReturn(CSV);
         var tomcat = new Tomcat();
@@ -92,7 +93,7 @@ class ClinicalReportExportJspIntegrationTest {
             URI base = URI.create("http://127.0.0.1:" + tomcat.getConnector().getLocalPort());
             try (HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()) {
                 for (boolean single : List.of(true, false)) {
-                    var response = client.send(HttpRequest.newBuilder(base.resolve(single ? "/export?id=0" : "/export"))
+                    var response = client.send(HttpRequest.newBuilder(base.resolve(single ? "/export?key=retained-report" : "/export"))
                             .timeout(Duration.ofSeconds(30)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
                     assertThat(response.statusCode()).isEqualTo(200);
                     String body = new String(response.body(), StandardCharsets.UTF_8);
@@ -112,6 +113,13 @@ class ClinicalReportExportJspIntegrationTest {
                     assertThat(ContentDisposition.parse(disposition).getFilename())
                             .isEqualTo(single ? FILENAME + ".csv" : "report.csv");
                     assertThat(ContentDisposition.parse(disposition).getType()).isEqualTo("attachment");
+                }
+                for (String query : List.of("key=evicted-report", "id=0")) {
+                    var response = client.send(HttpRequest.newBuilder(base.resolve("/export?" + query))
+                            .timeout(Duration.ofSeconds(30)).GET().build(), HttpResponse.BodyHandlers.ofString());
+                    assertThat(response.statusCode()).isEqualTo(404);
+                    assertThat(response.body()).isEqualTo("This report is no longer available.");
+                    assertThat(response.headers().firstValue("Content-Disposition")).isEmpty();
                 }
                 for (String name : List.of("=1/2", "+SUM(1,2)/all", "-cmd/all", "@SUM(1)/all", "\uFEFF=1/2", "\uFF1D1/2")) {
                     when(report.getName()).thenReturn(name);

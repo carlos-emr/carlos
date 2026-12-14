@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "27be38476935d1046325add2bca9fccfa0c12d27",
+  "comparisonSha256": "de1370ce0e30745fc33c6b24a7bd3ad3698a1aba6d4ee84299562fc9ffa5fece",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/UserAdminTargetValidator.java": {
+      "lines": 86.52173913043478,
+      "instructions": 89.8828541001065,
+      "branches": 70.4724409448819,
+      "sourceBlob": "c5db56939a6175ebe7ae1c5f5e70eea6478d4f52"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "lines": 50.0,
+      "instructions": 63.63636363636363,
+      "branches": 92.85714285714286,
+      "sourceBlob": "4951f83a6548997cd792fb9ce4a8317d99abbcd9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/TicklerDaoImpl.java": {
+      "lines": 65.38461538461539,
+      "instructions": 48.92915980230642,
+      "branches": 42.42424242424242,
+      "sourceBlob": "523a6a38ae1e9ac2e9d78edbef1f0837d87c7df4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.63325740318906,
+      "branches": 83.33333333333333,
+      "sourceBlob": "1f12337c4a841d3a2c5cb714408af91c852acc87"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMDownloadFile2Action.java": {
+      "lines": 58.333333333333336,
+      "instructions": 77.04918032786885,
+      "branches": 28.571428571428573,
+      "sourceBlob": "56062a83146b40b3bfe689c8398e00e0de258c42"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMPDFCreator.java": {
+      "lines": 85.5072463768116,
+      "instructions": 83.38762214983713,
+      "branches": 59.45945945945946,
+      "sourceBlob": "5d31715688dcd647d2f8d1cbc24ecd7400749846"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/MessageHandler.java": {
+      "lines": 100.0,
+      "instructions": 97.61904761904762,
+      "branches": 66.66666666666667,
+      "sourceBlob": "bae3399e4462046f416064c7117309ab31604005"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/tld/SecurityTag.java": {
+      "lines": 100.0,
+      "instructions": 98.51851851851852,
+      "branches": 72.22222222222223,
+      "sourceBlob": "37109de5bdd6171b175b0e98e114760fdc8a2535"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/OscarRoleObjectPrivilege.java": {
+      "lines": 100.0,
+      "instructions": 97.69452449567723,
+      "branches": 84.48275862068965,
+      "sourceBlob": "a38f972a8edd24b8dc3291fdf6a5f8fbf87018be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.23809523809524,
+      "sourceBlob": "ec29a79850ba9c57229ea56a95029e5cac23ad1b"
+    }
+  },
+  "baselineCommit": "056245b4d5a515ce3886cfcea5c201317ddcb678",
+  "baselineSourceTree": "27be38476935d1046325add2bca9fccfa0c12d27",
+  "baselineReportSha256": "4ca1603c14e47c860d3287dabdbc40757250dd2842918b1db2912399f2ed674a",
+  "baselineLane": "Focused Java 25 fax relay, admin/role security, HRM, lab, tickler, OAuth, and case management verification suite (#6951 review fixes)",
+  "baselineTestCounts": {
+    "tests": 855,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "ddbf7d824ae76cdf625ea8ca9c5cd954e850686b1a9f1a24341b71901def1658",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF"
+}

@@ -73,11 +73,15 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader("X-Content-Type-Options", "nosniff");
-        if (!DocumentSummaryReviewContext.enabled()) { response.sendError(404); return NONE; }
+        if (!DocumentSummaryReviewContext.enabled()) {
+            response.sendError(404);
+            return NONE;
+        }
         boolean read = List.of("view", "original").contains(operation);
         if (read ? !List.of("GET", "HEAD").contains(request.getMethod()) : !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", read ? "GET, HEAD" : "POST");
-            response.sendError(405); return NONE;
+            response.sendError(405);
+            return NONE;
         }
         int documentId;
         UUID draftId = null;
@@ -90,7 +94,10 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 draftId = UUID.fromString(token);
                 if (!draftId.toString().equals(token)) throw new IllegalArgumentException();
             }
-        } catch (IllegalArgumentException invalid) { response.sendError(400); return NONE; }
+        } catch (IllegalArgumentException invalid) {
+            response.sendError(400);
+            return NONE;
+        }
         var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         var session = request.getSession(false);
         if (actor == null || session == null) throw new SecurityException("Authenticated clinician session required.");
@@ -111,7 +118,8 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 var prior = session.getAttribute(DocumentSummaryReviewSession.SESSION_KEY);
                 if (prior instanceof DocumentSummaryReviewSession review && !review.samePrincipal(actor)) {
                     removeReview(session);
-                    response.sendError(409); return NONE;
+                    response.sendError(409);
+                    return NONE;
                 }
                 if (actor == null) throw new SecurityException("Authenticated clinician session required.");
             }
@@ -194,7 +202,8 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                     if ("original".equals(operation)) {
                         // A download has no page to explain itself on: a disposed or never-made
                         // review answers like a stale draft token does, never a view result.
-                        response.sendError(409); return NONE;
+                        response.sendError(409);
+                        return NONE;
                     }
                     if (!"view".equals(operation) && !"generate".equals(operation)) throw new IllegalStateException("No current document review is available.");
                     return SUCCESS;
@@ -202,23 +211,27 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 var currentActor = LoggedInInfo.getLoggedInInfoFromSession(request);
                 var fresh = context.load(currentActor, documentId);
                 if ("generate".equals(operation) && installedReview != review) {
-                    response.sendError(409); return NONE;
+                    response.sendError(409);
+                    return NONE;
                 }
                 if (!review.samePrincipal(currentActor)) {
                     // A genuine login change must dispose the previous login's patient state.
                     removeReview(session);
-                    response.sendError(409); return NONE;
+                    response.sendError(409);
+                    return NONE;
                 }
                 if (!review.belongsTo(currentActor, fresh.scope(), draftId)) {
                     // The same login's stale document/tab/token never owns the newer review.
-                    response.sendError(409); return NONE;
+                    response.sendError(409);
+                    return NONE;
                 }
                 // Only this exact actor/scope/displayed draft can become failure-cleanup ownership.
                 observedReview = review;
                 var source = context.currentSource(fresh);
                 var before = review.view(currentActor, fresh.scope(), source);
                 if (draftId != null && !before.draftId().equals(draftId)) {
-                    response.sendError(409); return NONE;
+                    response.sendError(409);
+                    return NONE;
                 }
                 if ("revise".equals(operation)) {
                     int count = before.summary().points().size();
@@ -313,7 +326,8 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
             if ("original".equals(operation)) {
                 // The download mapping has no view result; an uncommitted failure is a plain 409.
                 if (response.isCommitted()) throw unavailable;
-                response.sendError(409); return NONE;
+                response.sendError(409);
+                return NONE;
             }
             if (unavailable instanceof io.github.carlos_emr.carlos.clinical.summary.SavedDocumentSummaryService.SummariesRefusedException) {
                 // The clinician is told why: the patient's opt-out, in the page's own wording, not "unavailable".

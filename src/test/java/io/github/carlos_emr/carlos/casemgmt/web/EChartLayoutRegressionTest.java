@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The clinical notes panel ({@code ChartNotes.jsp}) is rendered exactly once per chart,
  * into the {@code #notCPP} container, by the {@code viewFullChart(false)} AJAX call the
- * layout issues on window load (and again by filter/save reloads). The layout once also
+ * layout issues at DOM ready (and again by filter/save reloads). The layout once also
  * included the panel server-side, outside {@code #notCPP}; every chart then opened with two
  * Template Search / note editor panels and a duplicate {@code #notesLoading} throbber that
  * could never be hidden. These tests pin the single-render composition.
@@ -43,7 +43,7 @@ class EChartLayoutRegressionTest {
         String view = Files.readString(NEW_CASE_MANAGEMENT_VIEW, StandardCharsets.UTF_8);
 
         assertThat(layout).contains("<jsp:include page=\"/WEB-INF/jsp/casemgmt/newCaseManagementView.jsp\"/>");
-        // The window-load AJAX render is the only render of the notes panel.
+        // The initial AJAX render is the only render of the notes panel.
         assertThat(layout).contains("viewFullChart(false);");
         assertThat(layout).doesNotContain("<jsp:include page=\"/WEB-INF/jsp/casemgmt/ChartNotes.jsp\"");
         assertThat(layout).doesNotContain("eChartLayoutIncludesDependencies");

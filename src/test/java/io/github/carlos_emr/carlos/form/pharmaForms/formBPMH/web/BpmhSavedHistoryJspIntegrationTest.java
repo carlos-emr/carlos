@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -32,7 +31,7 @@ class BpmhSavedHistoryJspIntegrationTest {
     @BeforeAll
     static void startServer(@TempDir Path directory) throws Exception {
         server = JspRenderServer.builder(directory).jsp(PAGE)
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "r"))
+                .grantRole("doctor", "r")
                 .start();
     }
 

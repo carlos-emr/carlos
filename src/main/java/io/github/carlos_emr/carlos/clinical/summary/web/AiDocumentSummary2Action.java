@@ -48,6 +48,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
@@ -59,18 +60,24 @@ public final class AiDocumentSummary2Action extends ActionSupport {
     private final DocumentManager documents = SpringUtils.getBean(DocumentManager.class);
     private static final Logger LOG = LogManager.getLogger(AiDocumentSummary2Action.class);
     private static final DateTimeFormatter SAVED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
-    private final DocumentSummaryService summarizer;
+    private final Supplier<DocumentSummaryService> summarizerFactory;
+    /** Built on first use, so the saved-summary key and the generated summary come from the same service. */
+    private DocumentSummaryService summarizer;
     /** Saved summaries (S2); {@code null} only in tests of the on-demand path, which then saves and reads nothing. */
     private final SavedDocumentSummaryService saved;
 
     public AiDocumentSummary2Action() {
-        this(new DocumentSummaryService(), SpringUtils.getBean(SavedDocumentSummaryService.class));
+        this(DocumentSummaryService::new, SpringUtils.getBean(SavedDocumentSummaryService.class));
     }
 
-    AiDocumentSummary2Action(DocumentSummaryService summarizer) { this(summarizer, null); }
+    AiDocumentSummary2Action(DocumentSummaryService summarizer) { this(() -> summarizer, null); }
 
     AiDocumentSummary2Action(DocumentSummaryService summarizer, SavedDocumentSummaryService saved) {
-        this.summarizer = summarizer;
+        this(() -> summarizer, saved);
+    }
+
+    private AiDocumentSummary2Action(Supplier<DocumentSummaryService> summarizerFactory, SavedDocumentSummaryService saved) {
+        this.summarizerFactory = summarizerFactory;
         this.saved = saved;
     }
 
@@ -147,7 +154,7 @@ public final class AiDocumentSummary2Action extends ActionSupport {
             LogAction.addLogSynchronous(user, "DocumentSummary.generate", AiReviewedDocumentSummary2Action.AUDIT_CONTENT,
                     Integer.toString(documentId), document.patientId(), "documentId=" + documentId);
             try {
-                var summary = summarizer.summarize(extract.text());
+                var summary = createSummarizer().summarize(extract.text());
                 if (!security.hasPrivilege(user, "_edoc", "r", null)) {
                     throw new SecurityException("missing required sec object (_edoc)");
                 }
@@ -178,7 +185,7 @@ public final class AiDocumentSummary2Action extends ActionSupport {
 
     private Optional<DocumentSummaryKey> savedKey(int documentId, int patientId) {
         try {
-            return saved.currentKey(documentId, patientId, summarizer);
+            return saved.currentKey(documentId, patientId, summarizer());
         } catch (IOException | RuntimeException unavailable) {
             LOG.warn("A saved-summary key could not be built ({})", unavailable.getClass().getSimpleName());
             return Optional.empty();
@@ -215,6 +222,21 @@ public final class AiDocumentSummary2Action extends ActionSupport {
         request.setAttribute("documentSummaryLeftOut", summary.leftOut());
         request.setAttribute("documentSummaryGenerated", true);
         request.setAttribute("documentSummarySavedAt", SAVED_AT.format(row.createdAt()));
+    }
+
+    private DocumentSummaryService summarizer() {
+        if (summarizer == null) summarizer = summarizerFactory.get();
+        return summarizer;
+    }
+
+    private DocumentSummaryService createSummarizer() throws ClinicalSummaryGenerationException {
+        try {
+            return summarizer();
+        } catch (IllegalArgumentException invalidConfiguration) {
+            // Configuration values may be present in the parser's exception message.
+            throw new ClinicalSummaryGenerationException(
+                    "The configured document summary agent is unavailable. The original document is unchanged.");
+        }
     }
 
     // Copy values before inference: a managed entity (including its Date) may be mutable.

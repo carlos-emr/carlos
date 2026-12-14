@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c827e254da35eeaf67ae3fc625d7d46a22516093",
+  "comparisonSha256": "7a41f29f949b9b6a27452fc730609645095d71af6f06ecf5670c2b49e8a81bb7",
+  "baselineCommit": "8b0282f70af6f2518eddb341f7e15b9b2095b7c3",
+  "baselineSourceTree": "c827e254da35eeaf67ae3fc625d7d46a22516093",
+  "baselineReportSha256": "d8bbcec3165ebfd17b602585896b4e98068e4309b894e8e8faa04b90c920eb02",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 314,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.ScratchPadHistoryAndBoundsIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ScratchPadSaveUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.display.DashboardTemplateProviderDefaultUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.DashboardQuerySecurityUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateXMLUnitTest",
+    "io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardUtilsUnitTest",
+    "io.github.carlos_emr.carlos.report.PrintFixedDaySheetActionUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolverUnitTest",
+    "io.github.carlos_emr.carlos.report.data.RptReportCreatorJoinPredicatesTest",
+    "io.github.carlos_emr.carlos.report.data.RptReportCreatorParameterizedTest",
+    "io.github.carlos_emr.carlos.report.data.RptReportCreatorUnitTest",
+    "io.github.carlos_emr.carlos.report.data.RptResultStructUnitTest",
+    "io.github.carlos_emr.carlos.report.gate.ReportFormMutatorActionsUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.ReportResourceBoundsUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ThirdApptAndInrReporterSecurityUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateReport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.scratch.Scratch2ActionUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScratchPadDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "78a6b2e542095dcfbb8cec8996a3a9bb5b032118"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScratchPadDaoImpl.java": {
+      "lines": 94.73684210526316,
+      "instructions": 95.72368421052632,
+      "branches": 78.37837837837837,
+      "sourceBlob": "b960b145752e2d76b0885ebe0598a970560a0447"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DisplayIndicator2Action.java": {
+      "lines": 66.66666666666667,
+      "instructions": 70.83333333333333,
+      "branches": 100.0,
+      "sourceBlob": "7f8a871d986eebcfe06566b9294667192d8838cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dashboard/OutcomesDashboardUtils.java": {
+      "lines": 93.4959349593496,
+      "instructions": 96.78068410462777,
+      "branches": 75.0,
+      "sourceBlob": "8ec6047685e5694e8a125d7e0c52e0c6aa3c9d4f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptReportCreator.java": {
+      "lines": 37.5,
+      "instructions": 28.020565552699228,
+      "branches": 35.714285714285715,
+      "sourceBlob": "603988f431ec1614d116895efee3388882ee79d8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptResultStruct.java": {
+      "lines": 69.91869918699187,
+      "instructions": 74.8076923076923,
+      "branches": 51.96078431372549,
+      "sourceBlob": "a31ec4eb37d0fb96d68c889748eb68aadbc73ff8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportFormConfig2Action.java": {
+      "lines": 91.78082191780823,
+      "instructions": 93.35347432024169,
+      "branches": 77.41935483870968,
+      "sourceBlob": "9869a0a1366e822ca828f7fe92fb6992a971fdc8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ThirdApptTimeReporter.java": {
+      "lines": 81.0,
+      "instructions": 85.25,
+      "branches": 61.627906976744185,
+      "sourceBlob": "ba42feac4f77e6c2e0407b454de94058e6573346"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateReport2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "sourceBlob": "a3f2c5476c7b9a570e51c1ecf1d7f08cfb100e97"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/scratch/Scratch2Action.java": {
+      "lines": 100.0,
+      "instructions": 97.82608695652173,
+      "branches": 84.21052631578948,
+      "sourceBlob": "a3a164a2769a1090f78ea82fcb99100ebbeecfe7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/IndicatorTemplateXML.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ee65efe1203e738bd1eac2ae9f8225e36d8988c3"
+    }
+  },
+  "exclusions": {}
+}

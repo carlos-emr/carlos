@@ -194,6 +194,24 @@ async function workflow(s) {
         await directory.waitForFunction(element => !element.isConnected, old);
         h.assert(await directory.locator('#referral tbody input[type="checkbox"]').first().isChecked(), 'Returning to the first page lost the checked state');
     });
+    await s.step('a saved consultation shows the patient address as written, with markup shown as text', async () => {
+        // #6946: "Queen's Quay" showed as "Queen&#39;s Quay". The address is plain text with one line per part; the
+        // form encodes all of it and only then breaks its lines, so markup typed into an address stays text.
+        const street = "O'Brien & Co, 5 Queen's Quay <b id=addressInjected>x</b>";
+        h.assert(sql.value(`UPDATE demographic SET address=${h.sqlString(street)}, city=${h.sqlString("St. John's")},
+            province='NL', postal='A1C 5M2' WHERE demographic_no=${Number(patient)} AND last_name=${h.sqlString(marker)};
+            SELECT ROW_COUNT()`) === '1',
+        'The owned patient address fixture did not update exactly one patient');
+        const form = await openForm(context, nullId);
+        const cell = form.locator('div.col-md-4', { has: form.locator('small.text-muted', { hasText: /^Address/ }) })
+            .first().locator(':scope > div');
+        const lines = (await cell.innerText()).split('\n').map(line => line.trim()).filter(Boolean);
+        h.assert(JSON.stringify(lines) === JSON.stringify([street, "St. John's, NL", 'A1C 5M2']),
+            `The saved consultation shows the address as ${JSON.stringify(lines)}`);
+        h.assert(await form.locator('#addressInjected').count() === 0, 'Markup in the patient address became markup on the page');
+        h.assert(await cell.locator('br').count() === 2, 'The address is not broken into its three lines');
+        await form.close();
+    });
 }
 
 if (require.main === module) runWorkflow('consultation-correctness', workflow, { openMaster: false });

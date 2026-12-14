@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "39acaeae99373e6a9e37f2a1fc1bd6247058ccb9",
+  "comparisonSha256": "a1fbab845bb96e6ed106807365ba50020ef0f59f46d1c65a087d68f6d0f05955",
+  "baselineCommit": "7e4825981239dc3381436c069d2ca8bd5dbd52f7",
+  "baselineSourceTree": "39acaeae99373e6a9e37f2a1fc1bd6247058ccb9",
+  "baselineReportSha256": "8f46baa9c271c300841793aafd5cf02d41120dcb5ec20ad6131c51596322f425",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven Surefire suites with fresh JaCoCo execution on the PR revision",
+  "baselineTestCounts": {
+    "tests": 803,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.app.security.UploadActionBindingSecurityUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2ActionTest",
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomTemplateUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentLinkUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2ActionTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.MessageResourcesMcedtBundleUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.Update2ActionUploadUnitTest",
+    "io.github.carlos_emr.carlos.measurements.web.MeasurementData2ActionMethodGuardUnitTest",
+    "io.github.carlos_emr.carlos.measurements.web.MeasurementDataPostGuardUnitTest",
+    "io.github.carlos_emr.carlos.utility.ActionMessageTextUnitTest",
+    "io.github.carlos_emr.carlos.utility.FormSubmissionGuardUnitTest",
+    "io.github.carlos_emr.carlos.utility.FormSubmissionGuardWiringRegressionTest",
+    "io.github.carlos_emr.carlos.web.JsonResponseHeaderRegressionTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "baselineTestReportsSha256": "92cc5eab5acab2ecb722f37a49f30b8d608dc4c844246c8693b6fc6341965202",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8667b9b8c263987b5b839ebe9f845966b92b5746"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java": {
+      "lines": 81.63265306122449,
+      "instructions": 79.8076923076923,
+      "branches": 100.0,
+      "sourceBlob": "2ef04d7a3ddfdb7c3dab8bf36d79e6e6bf52a1b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/McedtMessageCreator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "75c4540e8f19568181f0bfb52f5634614d731b99"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/Update2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.21428571428571,
+      "sourceBlob": "2b95c5f969b7753301313dcdbbdb8b0c0e8f33d3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/measurements/web/MeasurementData2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.29629629629629,
+      "sourceBlob": "6104f7c7fddd908d2a52e3f3cc7c3432a1de52cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c6aadb97cb88d58d8ce4f55b0a00c5af64adfea7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ActionMessageText.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d5162a32fa60d05b2cb88acb5a429d314184d040"
+    }
+  },
+  "exclusions": {}
+}

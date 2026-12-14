@@ -139,9 +139,14 @@ class OAuth1ThreeLeggedFlowUnitTest extends CarlosUnitTestBase {
         ProviderDao providerDao = mock(ProviderDao.class);
         when(providerDao.getProvider(PROVIDER_NO)).thenReturn(authorizingProvider);
 
+        io.github.carlos_emr.carlos.security.AccountLivenessResolver livenessResolver =
+                mock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class);
+        when(livenessResolver.isProviderLive(PROVIDER_NO)).thenReturn(true);
+
         interceptor = new OAuthInterceptor();
         ReflectionTestUtils.setField(interceptor, "oauthDataProvider", dataProvider);
         ReflectionTestUtils.setField(interceptor, "providerDao", providerDao);
+        ReflectionTestUtils.setField(interceptor, "accountLivenessResolver", livenessResolver);
         ReflectionTestUtils.setField(interceptor, "verifier", verifier);
     }
 
@@ -434,8 +439,24 @@ class OAuth1ThreeLeggedFlowUnitTest extends CarlosUnitTestBase {
     private ServiceRequestTokenDao requestTokenDao() {
         ServiceRequestTokenDao dao = mock(ServiceRequestTokenDao.class);
         when(dao.findByTokenId(anyString())).thenAnswer(call -> requestTokens.get(call.<String>getArgument(0)));
+        when(dao.findByTokenIdForUpdate(anyString())).thenAnswer(call -> requestTokens.get(call.<String>getArgument(0)));
         when(dao.deleteByTokenId(anyString()))
                 .thenAnswer(call -> requestTokens.remove(call.<String>getArgument(0)) == null ? 0 : 1);
+        when(dao.setVerifierIfUnset(anyString(), anyString(), any()))
+                .thenAnswer(call -> {
+                    String tokenId = call.getArgument(0);
+                    String verifier = call.getArgument(1);
+                    String providerNo = call.getArgument(2);
+                    ServiceRequestToken token = requestTokens.get(tokenId);
+                    if (token == null || (token.getVerifier() != null && !token.getVerifier().isBlank())) {
+                        return 0;
+                    }
+                    token.setVerifier(verifier);
+                    if (providerNo != null && !providerNo.isBlank()) {
+                        token.setProviderNo(providerNo);
+                    }
+                    return 1;
+                });
         doAnswer(call -> {
             ServiceRequestToken token = call.getArgument(0);
             requestTokens.put(token.getTokenId(), token);

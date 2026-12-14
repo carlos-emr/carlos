@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Objects;
@@ -70,7 +71,8 @@ public class ReviewedChartUpdateService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public Result apply(LoggedInInfo user, ChartUpdateReview review, String token, String key, Approval approval) {
+    public Result apply(LoggedInInfo user, ChartUpdateReview review, String token, String key, Approval approval,
+            HttpServletRequest request) {
         ChartUpdateContext.requireEnabled();
         review.authorize(user.getLoggedInProviderNo(), token);
         var proposal = review.proposal(key);
@@ -84,12 +86,21 @@ public class ReviewedChartUpdateService {
         boolean legacy = !Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("AbandonOldChart", "false"));
         receipts.requireTransactionalTables(history, legacy);
         receipts.lockPatient(review.getPatient());
-        var fresh = context.load(user, review.getDocument());
-        if (fresh.patientId() != review.getPatient() || !fresh.sourceHash().equals(review.getSourceHash())) {
+        var fresh = context.loadForApproval(user, review.getDocument(), request);
+        review.requireProgram(fresh);
+        if (!review.matchesSource(fresh)) {
             throw new IllegalStateException("The source changed. Reopen the document and generate proposals again.");
         }
+        // The document row can wait for another writer, so repeat the write checks after it is held.
+        context.requireWrite(user, review.getPatient(), proposal.kind());
+        if (history) context.requireSectionWrite(user, review.getPatient(), approval.destination());
         ChartUpdateReceipt existing = receipts.find(review.receiptKey(key));
-        if (existing != null) return new Result(existing.getKind(), existing.getTarget(), true);
+        if (existing != null) {
+            String kind = existing.getKind();
+            long target = existing.getTarget();
+            // The receipt deduplicates patient-wide. Its target is visible only in the authorized comparison.
+            return new Result(kind, fresh.containsTarget(kind, target) ? target : 0, true);
+        }
         if (history) receipts.requireNoteLock(user, fresh.patientId());
         if (!fresh.fingerprint().equals(review.getFingerprint()) || !fresh.fingerprint().equals(approval.fingerprint())) {
             throw new IllegalStateException("The chart changed during review. Reload the proposals and review the current entries before saving.");

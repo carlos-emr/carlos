@@ -47,7 +47,7 @@
         <title>
             <fmt:message key="encounter.Index.oldMeasurements"/>
         </title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
     </head>
 
@@ -74,7 +74,7 @@
     <div class="action-errors">
         <ul>
             <% for (String error : actionErrors) { %>
-                <li><%= error %></li>
+                <li><carlos:encode value="<%= io.github.carlos_emr.carlos.utility.ActionMessageText.withoutListItem(error) %>" context="html"/></li>
             <% } %>
         </ul>
     </div>
@@ -132,7 +132,7 @@
                                             }
 
                                         %>
-                                        <td title='${carlos:forHtmlAttribute(unit)} ${carlos:forHtml(comment)}' <%=ucStyle%>>
+                                        <td title='${carlos:forHtmlAttribute(unit)} ${carlos:forHtmlAttribute(comment)}' <%=ucStyle%>>
                                             ${carlos:forHtml(cell.dataField)}
                                         </td>
                                     </c:if>
@@ -142,7 +142,7 @@
                                 </c:forEach>
 
                                 <td><a href="#" name='<fmt:message key="encounter.Index.oldMeasurements"/>'
-                                       onClick="popupPage(300,800,'encounter/oscarMeasurements/SetupDisplayHistory?type=${carlos:forUriComponent(pair.key)}&amp;demographicNo=${carlos:forHtmlAttribute(demographicNo)}'); return false;">more...</a></td>
+                                       onClick="popupPage(300,800,'encounter/oscarMeasurements/SetupDisplayHistory?type=${carlos:forJavaScriptAttribute(carlos:forUriComponent(pair.key))}&amp;demographicNo=${carlos:forJavaScriptAttribute(carlos:forUriComponent(demographicNo))}'); return false;">more...</a></td>
                             </tr>
                         </c:forEach>
 
@@ -154,7 +154,7 @@
                             <td><input type="button" name="Button" value="<fmt:message key="global.btnClose"/>"
                                        onClick="window.close()"></td>
                             <c:if test="${not empty type}">
-                                <input type="hidden" name="type" value="${type}"/>
+                                <input type="hidden" name="type" value="${carlos:forHtmlAttribute(type)}"/>
                             </c:if>
                         </tr>
                     </table>

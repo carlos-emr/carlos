@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapTokenService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 85.71,
+    "sourceBlob": "4d942ffde4de77d60f631a19f6cba7a6bae0d80f",
+    "instructions": 88.27,
+    "branches": 78.2
+  },
+  "evidenceSha256": "fbcb8b7b7637d70aa24bb86ef094daa230babd2161df54a9f3496f3b4f36e0b3"
+}

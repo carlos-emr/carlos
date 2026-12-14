@@ -23,7 +23,10 @@ package io.github.carlos_emr.carlos.admin.web;
 
 import java.util.stream.Stream;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -70,6 +73,7 @@ class ProviderRole2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
+    private SecuserroleDao secuserroleDao;
 
     @BeforeEach
     void setUp() {
@@ -79,6 +83,15 @@ class ProviderRole2ActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        // These tests cover the method and privilege gate; the target checks are allowed here and
+        // covered in AdminPrivilegeBoundaryAndMultisiteUnitTest.
+        UserAdminTargetValidator targetValidator = mock(UserAdminTargetValidator.class);
+        when(targetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
+        when(targetValidator.mayAssignRole(any(), any())).thenReturn(true);
+        when(targetValidator.mayManageExistingRole(any(), any())).thenReturn(true);
+        registerMock(UserAdminTargetValidator.class, targetValidator);
+        secuserroleDao = mock(SecuserroleDao.class);
+        registerMock(SecuserroleDao.class, secuserroleDao);
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
@@ -135,6 +148,16 @@ class ProviderRole2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         request.setMethod("POST");
         request.setParameter(parameterName, parameterValue);
+        if ("buttonUpdate".equals(parameterName)) {
+            // An update names the provider's own assignment row.
+            request.setParameter("providerId", "200");
+            request.setParameter("roleId", "10");
+            Secuserrole owned = new Secuserrole();
+            owned.setId(10);
+            owned.setProviderNo("200");
+            owned.setRoleName("doctor");
+            when(secuserroleDao.findById(10)).thenReturn(owned);
+        }
 
         String result = new ProviderRole2Action().execute();
 
@@ -226,5 +249,40 @@ class ProviderRole2ActionUnitTest extends CarlosUnitTestBase {
         assertThatExceptionOfType(SecurityException.class)
                 .isThrownBy(action::execute)
                 .withMessageContaining("missing required sec object (_admin or _admin.userAdmin)");
+    }
+
+    @Test
+    @DisplayName("should leave the ONE ID notice for after the page, when a role update passes every check")
+    void shouldScheduleTheOneIdNotice_whenARoleUpdatePassesEveryCheck() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull()))
+                .thenReturn(true);
+        request.setMethod("POST");
+        request.setParameter("buttonUpdate", "Update");
+        request.setParameter("providerId", "200");
+        request.setParameter("roleId", "10");
+        Secuserrole owned = new Secuserrole();
+        owned.setId(10);
+        owned.setProviderNo("200");
+        owned.setRoleName("doctor");
+        when(secuserroleDao.findById(10)).thenReturn(owned);
+
+        assertThat(new ProviderRole2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // providerRole.jsp has not written the change yet, so ONE ID is only told once it has.
+        assertThat(request.getAttribute(OneIdProviderChangeInterceptor.PENDING_ATTRIBUTE))
+                .isInstanceOfSatisfying(OneIdProviderChangeInterceptor.PendingChange.class,
+                        change -> assertThat(change.providerNo()).isEqualTo("200"));
+    }
+
+    @Test
+    @DisplayName("should schedule no ONE ID notice when the role write is refused")
+    void shouldScheduleNoOneIdNotice_whenTheRoleWriteIsRefused() {
+        request.setMethod("POST");
+        request.setParameter("buttonSetPrimaryRole", "Update Primary EMR Role");
+        request.setParameter("primaryRoleProvider", "200");
+
+        assertThatExceptionOfType(SecurityException.class).isThrownBy(new ProviderRole2Action()::execute);
+
+        assertThat(request.getAttribute(OneIdProviderChangeInterceptor.PENDING_ATTRIBUTE)).isNull();
     }
 }

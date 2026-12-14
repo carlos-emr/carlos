@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mds/pageUtil/ReportReassign2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "c0aeba358d1027896630affbd286e06004d9a69f"
+  },
+  "evidenceSha256": "2e1c192ae7392017b091d135d4093f67ae4edf5844a727570084bc73414c34c0"
+}

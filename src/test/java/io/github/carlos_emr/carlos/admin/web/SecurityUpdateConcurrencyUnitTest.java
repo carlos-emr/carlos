@@ -6,8 +6,11 @@ import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,6 +35,8 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private CarlosMethodSecurity access;
+    private UserAdminTargetValidator scope;
+    private AccountAccessRevocationService revocations;
     private SecurityDao dao;
     private SecurityManager passwords;
     private CarlosProperties properties;
@@ -77,6 +82,12 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
         row.setLastUpdateDate(new Date(1000));
         when(dao.findForUpdate(17)).thenReturn(row);
         request.getSession().setAttribute("user", "999998");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), mock(LoggedInInfo.class));
+        // These tests are about concurrency; the actor may administer the target login and provider.
+        scope = mock(UserAdminTargetValidator.class);
+        when(scope.mayAdministerLogin(any(), anyInt())).thenReturn(true);
+        when(scope.mayAdministerProvider(any(), any())).thenReturn(true);
+        revocations = mock(AccountAccessRevocationService.class);
         request.setParameter("security_no", "17");
         request.setParameter("user_name", "ownedlogin");
         request.setParameter("provider_no", "999998");
@@ -89,6 +100,10 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
         request.setParameter("b_RemoteLockSet", "1");
         request.setParameter("forcePasswordReset", "0");
         request.setParameter(SecurityEditVersion.PARAMETER, SecurityEditVersion.of(row));
+    }
+
+    private SecurityUpdate2Action action() {
+        return new SecurityUpdate2Action(access, scope, revocations);
     }
 
     @AfterEach
@@ -118,7 +133,7 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
         String original = request.getParameter(SecurityEditVersion.PARAMETER);
         request.setParameter("user_name", "mydraft");
         request.setParameter("b_ExpireSet", "1");
-        assertThat(new SecurityUpdate2Action(access).execute()).isEqualTo("conflict");
+        assertThat(action().execute()).isEqualTo("conflict");
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         Security draft = (Security) request.getAttribute("securityEditDraft");
@@ -138,7 +153,7 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
     void shouldFailClosed_whenOriginalVersionMissingOrMalformed(String value) throws Exception {
         if (value == null) request.removeParameter(SecurityEditVersion.PARAMETER);
         else request.setParameter(SecurityEditVersion.PARAMETER, value);
-        assertThat(new SecurityUpdate2Action(access).execute()).isEqualTo("conflict");
+        assertThat(action().execute()).isEqualTo("conflict");
         assertThat(response.getStatus()).isEqualTo(409);
         verifyNoInteractions(passwords);
         logActionMock.verifyNoInteractions();
@@ -147,7 +162,7 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRetainDraftWithoutRecoveryLink_whenDeleted() throws Exception {
         when(dao.findForUpdate(17)).thenReturn(null);
-        assertThat(new SecurityUpdate2Action(access).execute()).isEqualTo("conflict");
+        assertThat(action().execute()).isEqualTo("conflict");
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(request.getAttribute("securityReviewAvailable")).isEqualTo(false);
         assertThat(request.getAttribute("securityEditDraft")).isInstanceOf(Security.class);
@@ -157,7 +172,7 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldConfirmCommitAndKeepCredentials_whenOnlyExpiryChanges() throws Exception {
         request.setParameter("b_ExpireSet", "1");
-        assertThat(new SecurityUpdate2Action(access).execute()).isEqualTo("success");
+        assertThat(action().execute()).isEqualTo("success");
         assertThat(committed).isTrue();
         assertThat(request.getAttribute("securityUpdateCommitted")).isEqualTo(true);
         assertThat(row.getBExpireset()).isEqualTo(1);
@@ -172,6 +187,7 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
         verify(passwords, never()).encodePassword(any());
         verify(passwords, never()).encodePin(any());
         verify(dao, never()).saveEntity(any());
+        verifyNoInteractions(revocations);
     }
 
     @Test
@@ -179,10 +195,11 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
         when(passwords.encodePin("2468")).thenReturn("hashed-2468");
         request.setParameter("pin", "2468");
         request.setParameter("conPin", "2468");
-        assertThat(new SecurityUpdate2Action(access).execute()).isEqualTo("success");
+        assertThat(action().execute()).isEqualTo("success");
         assertThat(row.getPin()).isEqualTo("hashed-2468");
         assertThat(row.getPinUpdateDate()).isNotNull();
         verify(passwords).updateSecurityRecord(any(), same(row));
+        verify(revocations).revokeAfterAdminEdit(any(), eq(17), eq("999998"), eq("999998"));
     }
 
     @Test
@@ -191,7 +208,7 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
         request.setParameter(SecurityEditVersion.PARAMETER, SecurityEditVersion.of(row));
         request.setParameter("pin", "");
         request.setParameter("conPin", "");
-        assertThat(new SecurityUpdate2Action(access).execute()).isEqualTo("success");
+        assertThat(action().execute()).isEqualTo("success");
         assertThat(row.getPin()).isNull();
         assertThat(row.getPinUpdateDate()).isNull();
         verify(passwords, never()).encodePin(any());
@@ -203,7 +220,7 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
         row.setPassword("");
         request.setParameter(SecurityEditVersion.PARAMETER, SecurityEditVersion.of(row));
         request.setParameter("user_name", "mydraft");
-        assertThat(new SecurityUpdate2Action(access).execute()).isEqualTo("conflict");
+        assertThat(action().execute()).isEqualTo("conflict");
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("securityEditErrorKey")).isEqualTo("admin.securityupdate.msgUpdateFailure");
         assertThat(((Security) request.getAttribute("securityEditDraft")).getUserName()).isEqualTo("mydraft");
@@ -219,7 +236,7 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
         doThrow(new IllegalArgumentException("Simulated persistence failure"))
                 .when(passwords).updateSecurityRecord(any(), any());
         request.setParameter("user_name", "mydraft");
-        assertThat(new SecurityUpdate2Action(access).execute()).isEqualTo("conflict");
+        assertThat(action().execute()).isEqualTo("conflict");
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute("securityEditErrorKey")).isEqualTo("admin.securityupdate.msgUnconfirmed");
         assertThat(((Security) request.getAttribute("securityEditDraft")).getUserName()).isEqualTo("mydraft");
@@ -238,7 +255,7 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
         request.removeParameter("conPin");
         request.removeParameter("b_LocalLockSet");
         request.removeParameter("b_RemoteLockSet");
-        assertThat(new SecurityUpdate2Action(access).execute()).isEqualTo("success");
+        assertThat(action().execute()).isEqualTo("success");
         assertThat(row.isForcePasswordReset()).isTrue();
         assertThat(row.isUsingMfa()).isTrue();
         assertThat(row.getBLocallockset()).isEqualTo(1);
@@ -251,7 +268,7 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
         String before = SecurityEditVersion.of(row);
         request.setParameter("user_name", "renamed");
         request.setParameter("password", "changed");
-        assertThat(new SecurityUpdate2Action(access).execute()).isEqualTo("conflict");
+        assertThat(action().execute()).isEqualTo("conflict");
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(SecurityEditVersion.of(row)).isEqualTo(before);
         verifyNoInteractions(passwords);
@@ -265,7 +282,7 @@ class SecurityUpdateConcurrencyUnitTest extends CarlosUnitTestBase {
         when(properties.getBooleanProperty("mandatory_password_reset", "false")).thenReturn(true);
         // A direct POST must not bypass the policy that hides this control in the form.
         request.setParameter("forcePasswordReset", "0");
-        assertThat(new SecurityUpdate2Action(access).execute()).isEqualTo("success");
+        assertThat(action().execute()).isEqualTo("success");
         assertThat(row.isForcePasswordReset()).isTrue();
     }
 }

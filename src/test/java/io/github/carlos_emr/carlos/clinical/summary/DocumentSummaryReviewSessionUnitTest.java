@@ -95,11 +95,13 @@ class DocumentSummaryReviewSessionUnitTest {
                 "Do not start, stop, change or delay treatment based only on this summary.");
     }
     @Test void approvalStillRequiresSeparateInclusionAndKeepsExactBytes() throws Exception {
-        var review = generate(); approve(review);
+        var review = generate();
+        approve(review);
         var id = view(review).draftId();
         assertThatThrownBy(() -> review.forDelivery(actor, SCOPE, id, source(), false)).isInstanceOf(IllegalStateException.class);
         try (var copy = review.forDelivery(actor, SCOPE, id, source(), true)) {
-            byte[] escaped = copy.copyOriginal(); escaped[0] = 'X';
+            byte[] escaped = copy.copyOriginal();
+            escaped[0] = 'X';
             assertThat(copy.copyOriginal()).isEqualTo(bytes());
             assertThat(copy.approval().sourceSha256()).isEqualTo(source().originalSha256());
             assertThat(copy.approval().patientNotice()).isEqualTo(view(review).notice());
@@ -108,7 +110,8 @@ class DocumentSummaryReviewSessionUnitTest {
         }
     }
     @Test void changedOriginalInvalidatesApprovalAndDestroysSessionCustody() throws Exception {
-        var review = generate(); approve(review);
+        var review = generate();
+        approve(review);
         var id = view(review).draftId();
         var changed = DocumentSummaryReviewBinding.capture(SCOPE, META, (TEXT + " Changed.").getBytes(StandardCharsets.UTF_8));
         assertThatThrownBy(() -> review.forDelivery(actor, SCOPE, id, changed, true)).isInstanceOf(IllegalStateException.class);
@@ -122,7 +125,8 @@ class DocumentSummaryReviewSessionUnitTest {
         assertThatThrownBy(() -> view(review)).isInstanceOf(IllegalStateException.class);
     }
     @Test void differentLoginProviderOrPatientCannotUseOwnersReview() throws Exception {
-        var review = generate(); approve(review);
+        var review = generate();
+        approve(review);
         var id = view(review).draftId();
         for (var other : List.of(actor("FAKE-provider", 72), actor("other-provider", 71))) {
             assertThatThrownBy(() -> review.forDelivery(other, SCOPE, id, source(), true)).isInstanceOf(SecurityException.class);
@@ -132,7 +136,8 @@ class DocumentSummaryReviewSessionUnitTest {
         assertThat(view(review).approved()).isTrue();
     }
     @Test void expiryDisposesCustodyRatherThanReturningOldApproval() throws Exception {
-        var review = generate(); approve(review);
+        var review = generate();
+        approve(review);
         clock.now = clock.now.plusSeconds(900);
         assertThatThrownBy(() -> view(review)).isInstanceOf(IllegalStateException.class).hasMessageContaining("expired");
         assertThatThrownBy(() -> view(review)).isInstanceOf(IllegalStateException.class);
@@ -144,10 +149,16 @@ class DocumentSummaryReviewSessionUnitTest {
         var loads = new AtomicInteger();
         var service = mock(DocumentSummaryService.class);
         when(service.summarize(TEXT)).thenReturn(summary());
-        assertThatThrownBy(() -> generate(() -> { loads.incrementAndGet(); return bytes(); }, service)).isInstanceOf(IllegalStateException.class).hasMessageContaining("capacity (" + capacity + ")");
+        assertThatThrownBy(() -> generate(() -> {
+            loads.incrementAndGet();
+            return bytes();
+        }, service)).isInstanceOf(IllegalStateException.class).hasMessageContaining("capacity (" + capacity + ")");
         assertThat(loads).hasValue(0);
         reviews.get(0).close();
-        assertThat(generate(() -> { loads.incrementAndGet(); return bytes(); }, service)).isNotNull();
+        assertThat(generate(() -> {
+            loads.incrementAndGet();
+            return bytes();
+        }, service)).isNotNull();
         assertThat(loads).hasValue(1);
     }
     @Test void failedGenerationClearsLoadedArrayAndReleasesReservation() throws Exception {
@@ -184,19 +195,24 @@ class DocumentSummaryReviewSessionUnitTest {
         for (int i = 0; i < 4; i++) generate();
     }
     @Test void duplicateApprovalRetainsFirstRecordedTime() throws Exception {
-        var review = generate(); approve(review);
+        var review = generate();
+        approve(review);
         String first = view(review).notice();
-        clock.now = clock.now.plusSeconds(90); approve(review);
+        clock.now = clock.now.plusSeconds(90);
+        approve(review);
         assertThat(view(review).notice()).isEqualTo(first);
     }
     @Test void logoutUnbindingClosesReviewIdempotently() throws Exception {
-        var review = generate(); approve(review);
-        review.valueUnbound(mock(HttpSessionBindingEvent.class)); review.close();
+        var review = generate();
+        approve(review);
+        review.valueUnbound(mock(HttpSessionBindingEvent.class));
+        review.close();
         assertThatThrownBy(() -> view(review)).isInstanceOf(IllegalStateException.class);
     }
     /** A container that persists or replicates sessions may serialize the attribute: it must carry no document, draft or approval. */
     @Test void serializingAReviewWritesNoDocumentTextAndReadsBackAsNoReview() throws Exception {
-        var review = generate(); approve(review);
+        var review = generate();
+        approve(review);
         var bytes = new java.io.ByteArrayOutputStream();
         try (var out = new java.io.ObjectOutputStream(bytes)) { out.writeObject(review); }
         String written = new String(bytes.toByteArray(), StandardCharsets.ISO_8859_1);
@@ -208,8 +224,10 @@ class DocumentSummaryReviewSessionUnitTest {
         assertThat(view(review).approved()).isTrue();
     }
     @Test void replacementCannotReuseAnIdenticalDraftsOldToken() throws Exception {
-        var old = generate(); approve(old);
-        UUID oldId = view(old).draftId(); old.close();
+        var old = generate();
+        approve(old);
+        UUID oldId = view(old).draftId();
+        old.close();
         var fresh = generate();
         assertThat(view(fresh).draftId()).isNotEqualTo(oldId);
         assertThat(view(fresh).approved()).isFalse();
@@ -219,12 +237,14 @@ class DocumentSummaryReviewSessionUnitTest {
         var service = mock(DocumentSummaryService.class);
         byte[] blank = "   ".getBytes(StandardCharsets.UTF_8);
         assertThatThrownBy(() -> generate(() -> blank, service)).isInstanceOf(IllegalStateException.class);
-        assertThat(blank).containsOnly((byte) 0); verifyNoInteractions(service);
+        assertThat(blank).containsOnly((byte) 0);
+        verifyNoInteractions(service);
     }
     @Test void partialHtmlDisclosureAndRawBytesRemainAttached() throws Exception {
         byte[] html = ("<p>" + TEXT + "</p>").getBytes(StandardCharsets.UTF_8);
         var metadata = new DocumentSummaryReviewBinding.Metadata("FAKE.html", "text/html", "FAKE document", 1234L);
-        var service = mock(DocumentSummaryService.class); when(service.summarize(TEXT)).thenReturn(summary());
+        var service = mock(DocumentSummaryService.class);
+        when(service.summarize(TEXT)).thenReturn(summary());
         var review = DocumentSummaryReviewSession.generate(SCOPE, metadata, () -> html.clone(), service, "FAKE-model", actor, clock);
         reviews.add(review);
         var source = DocumentSummaryReviewBinding.capture(SCOPE, metadata, html);
@@ -246,7 +266,8 @@ class DocumentSummaryReviewSessionUnitTest {
         assertThatThrownBy(() -> view(review)).isInstanceOf(SecurityException.class);
     }
     @Test void correctionClearsApprovalAndRequiresConfirmationOfNewExactVersion() throws Exception {
-        var review = generate(); approve(review);
+        var review = generate();
+        approve(review);
         var old = view(review);
         clock.now = clock.now.plusSeconds(90);
         review.revise(actor, SCOPE, old.draftId(), source(), "FAKE blood work document.", List.of("Blood work was planned."), Set.of());
@@ -272,7 +293,8 @@ class DocumentSummaryReviewSessionUnitTest {
         }
     }
     @Test void staleOrForeignCorrectionCannotChangeCurrentApprovedDraft() throws Exception {
-        var review = generate(); approve(review);
+        var review = generate();
+        approve(review);
         var before = view(review);
         assertThatThrownBy(() -> review.revise(actor, SCOPE, UUID.randomUUID(), source(),
                 "FAKE document.", List.of("Blood work planned."), Set.of())).isInstanceOf(IllegalStateException.class);
@@ -287,21 +309,26 @@ class DocumentSummaryReviewSessionUnitTest {
         assertThat(view(review).approved()).isTrue();
     }
     @Test void sourceChangeDuringCorrectionDisposesOldCustody() throws Exception {
-        var review = generate(); approve(review); var before = view(review);
+        var review = generate();
+        approve(review);
+        var before = view(review);
         var changed = DocumentSummaryReviewBinding.capture(SCOPE, META, (TEXT + " Changed.").getBytes(StandardCharsets.UTF_8));
         assertThatThrownBy(() -> review.revise(actor, SCOPE, before.draftId(), changed,
                 "FAKE document.", List.of("Blood work planned."), Set.of())).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> view(review)).isInstanceOf(IllegalStateException.class);
     }
     @Test void correctionDoesNotRenewOriginalFifteenMinuteExpiry() throws Exception {
-        var review = generate(); var before = view(review);
+        var review = generate();
+        var before = view(review);
         clock.now = clock.now.plusSeconds(899);
         review.revise(actor, SCOPE, before.draftId(), source(), "FAKE document.", List.of("Blood work planned."), Set.of());
         clock.now = clock.now.plusSeconds(1);
         assertThatThrownBy(() -> view(review)).isInstanceOf(IllegalStateException.class);
     }
     @Test void invalidCorrectionCannotPartlyReplaceSummaryOrCarryApprovalToNewText() throws Exception {
-        var review = generate(); approve(review); var before = view(review);
+        var review = generate();
+        approve(review);
+        var before = view(review);
         assertThatThrownBy(() -> review.revise(actor, SCOPE, before.draftId(), source(),
                 "FAKE document.", List.of("No lexical overlap."), Set.of())).isInstanceOf(IllegalArgumentException.class);
         assertThat(view(review).version()).isEqualTo(before.version());

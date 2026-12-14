@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mds/pageUtil/SendMostResponProv2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "a97afc95dfdc79ea221dd67d24c078ee89b660bb"
+  },
+  "evidenceSha256": "3cdece52624cd53b3c496e84a8c1b9e542cd8807b95736ad423a78dccc5cbd54"
+}

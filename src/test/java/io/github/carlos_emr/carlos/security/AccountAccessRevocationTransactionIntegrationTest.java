@@ -1,0 +1,221 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.security;
+
+import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
+import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
+import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
+import io.github.carlos_emr.carlos.managers.UserSessionManager;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.SoapTokenService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.Date;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * Commits and rolls back real transactions to show that an administrator's MFA reset and login
+ * deletion are atomic with the deletion of the login's persisted grants: when grant deletion
+ * fails, the login row, its MFA secret and its OAuth tokens all survive, and a retry finds them
+ * and completes. Without that, a retry after a half-applied delete finds no row and the
+ * provider's OAuth grants outlive the login.
+ *
+ * <p>The grant DAOs and {@link SecurityDao} are the real JPA DAOs; only the request-token
+ * deletion is wrapped so a test can make it fail once, and the in-memory collaborators (sessions,
+ * SOAP tokens, liveness cache) are mocks because they act only after commit.</p>
+ *
+ * @since 2026-12-07
+ */
+@Tag("integration")
+@Tag("security")
+@DisplayName("AccountAccessRevocationService transactions")
+class AccountAccessRevocationTransactionIntegrationTest extends CarlosTestBase {
+
+    private static final String PROVIDER = "720040";
+
+    @Autowired
+    private SecurityDao securityDao;
+
+    @Autowired
+    private ServiceAccessTokenDao accessTokenDao;
+
+    @Autowired
+    private ServiceRequestTokenDao requestTokenDao;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
+
+    private final AtomicBoolean failRequestTokenDeletion = new AtomicBoolean();
+    private AccountAccessRevocationService service;
+    private LoggedInInfo admin;
+
+    @BeforeEach
+    void setUpService() {
+        ServiceRequestTokenDao failingOnce = mock(ServiceRequestTokenDao.class);
+        when(failingOnce.deleteByProviderNo(anyString())).thenAnswer(invocation -> {
+            if (failRequestTokenDeletion.getAndSet(false)) {
+                throw new IllegalStateException("Synthetic grant deletion failure");
+            }
+            return requestTokenDao.deleteByProviderNo(invocation.getArgument(0));
+        });
+        service = new AccountAccessRevocationService(mock(UserSessionManager.class), mock(SoapTokenService.class),
+                accessTokenDao, failingOnce, securityDao, mock(AccountLivenessResolver.class),
+                mock(SecurityArchiveDao.class), mock(CasemgmtNoteLockDao.class));
+
+        admin = new LoggedInInfo();
+        Security adminLogin = new Security();
+        adminLogin.setId(-1);
+        adminLogin.setProviderNo("999998");
+        admin.setLoggedInSecurity(adminLogin);
+        Provider adminProvider = new Provider();
+        adminProvider.setProviderNo("999998");
+        admin.setLoggedInProvider(adminProvider);
+    }
+
+    @AfterEach
+    void removeFixtures() {
+        requiresNew().executeWithoutResult(status -> {
+            entityManager.createQuery("DELETE FROM ServiceAccessToken t WHERE t.providerNo = :p")
+                    .setParameter("p", PROVIDER).executeUpdate();
+            entityManager.createQuery("DELETE FROM ServiceRequestToken t WHERE t.providerNo = :p")
+                    .setParameter("p", PROVIDER).executeUpdate();
+            entityManager.createQuery("DELETE FROM Security s WHERE s.providerNo = :p")
+                    .setParameter("p", PROVIDER).executeUpdate();
+        });
+    }
+
+    @Test
+    @DisplayName("should keep the MFA secret and grants when grant deletion fails, then reset on retry")
+    void shouldRollBackMfaReset_whenGrantDeletionFails() {
+        Integer loginId = persistLogin("txmfauser", "FAKE-enc-secret");
+        persistGrants();
+        Security verified = requiresNew().execute(status -> securityDao.find(loginId));
+        failRequestTokenDeletion.set(true);
+
+        assertThatThrownBy(() -> requiresNew().execute(status -> service.resetMfaAndRevoke(admin, verified, null)))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(storedLogin(loginId).getMfaSecret()).isEqualTo("FAKE-enc-secret");
+        assertThat(grantsRemain()).isTrue();
+
+        Boolean reset = requiresNew().execute(status -> service.resetMfaAndRevoke(admin, verified, null));
+
+        assertThat(reset).isTrue();
+        assertThat(storedLogin(loginId).getMfaSecret()).isNull();
+        assertThat(grantsRemain()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should keep the login and grants when grant deletion fails, then delete only that login on retry")
+    void shouldRollBackLoginDeletion_whenGrantDeletionFails() {
+        Integer deletedLogin = persistLogin("txdeleteuser", "FAKE-enc-secret");
+        Integer otherLogin = persistLogin("txotheruser", "FAKE-enc-other");
+        persistGrants();
+        failRequestTokenDeletion.set(true);
+
+        assertThatThrownBy(() -> requiresNew().execute(status -> service.deleteLoginAndRevoke(admin, deletedLogin, null)))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(storedLogin(deletedLogin)).isNotNull();
+        assertThat(grantsRemain()).isTrue();
+
+        Security deleted = requiresNew().execute(status -> service.deleteLoginAndRevoke(admin, deletedLogin, null));
+
+        assertThat(deleted).isNotNull();
+        assertThat(deleted.getUserName()).isEqualTo("txdeleteuser");
+        assertThat(storedLogin(deletedLogin)).isNull();
+        assertThat(storedLogin(otherLogin)).isNotNull();
+        assertThat(grantsRemain()).isFalse();
+    }
+
+    private TransactionTemplate requiresNew() {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return tx;
+    }
+
+    private Integer persistLogin(String userName, String encryptedSecret) {
+        return requiresNew().execute(status -> {
+            Security login = new Security();
+            login.setUserName(userName);
+            login.setProviderNo(PROVIDER);
+            login.setPassword("{test-fixture-" + userName + "}");
+            login.setForcePasswordReset(Boolean.FALSE);
+            login.setUsingMfa(true);
+            login.setMfaSecret(encryptedSecret);
+            login.setBExpireset(0);
+            login.setLastUpdateDate(new Date(1_700_000_000_000L));
+            securityDao.persist(login);
+            entityManager.flush();
+            return login.getId();
+        });
+    }
+
+    private void persistGrants() {
+        requiresNew().executeWithoutResult(status -> {
+            ServiceAccessToken access = new ServiceAccessToken();
+            access.setTokenId("tx-at-" + PROVIDER);
+            access.setTokenSecret("FAKE-secret");
+            access.setClientId(10);
+            access.setProviderNo(PROVIDER);
+            access.setIssued(System.currentTimeMillis() / 1000);
+            access.setLifetime(3600);
+            access.setDateCreated(new Date());
+            access.setScopes("schedule.read");
+            accessTokenDao.persist(access);
+            ServiceRequestToken request = new ServiceRequestToken();
+            request.setTokenId("tx-rt-" + PROVIDER);
+            request.setTokenSecret("FAKE-secret");
+            request.setClientId(10);
+            request.setProviderNo(PROVIDER);
+            request.setCallback("oob");
+            request.setDateCreated(new Date());
+            request.setScopes("schedule.read");
+            requestTokenDao.persist(request);
+            entityManager.flush();
+        });
+    }
+
+    private Security storedLogin(Integer id) {
+        return requiresNew().execute(status -> {
+            entityManager.clear();
+            return securityDao.find(id);
+        });
+    }
+
+    private boolean grantsRemain() {
+        return Boolean.TRUE.equals(requiresNew().execute(status -> {
+            entityManager.clear();
+            return accessTokenDao.findByTokenId("tx-at-" + PROVIDER) != null
+                    && requestTokenDao.findByTokenId("tx-rt-" + PROVIDER) != null;
+        }));
+    }
+}

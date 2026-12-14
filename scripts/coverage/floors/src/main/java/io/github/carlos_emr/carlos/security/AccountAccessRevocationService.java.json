@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/security/AccountAccessRevocationService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.53465346534654,
+    "instructions": 96.35108481262327,
+    "branches": 69.6969696969697,
+    "sourceBlob": "aca347da330e656484bc6e839074f29e526ea824"
+  },
+  "evidenceSha256": "adee00149caabfd3348c440f927c659fb19272df51c83611d03d5e90a0bdafee"
+}

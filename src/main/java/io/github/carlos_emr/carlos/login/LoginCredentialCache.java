@@ -196,18 +196,27 @@ public final class LoginCredentialCache {
         private final String encodedPassword;
         private final String pin;
         private final String nextPage;
+        private final Integer securityNo;
+        private final String credentialVersion;
 
         /**
          * @param userName         validated alphanumeric username
          * @param encodedPassword  password hash (never plaintext)
-         * @param pin              validated 4-digit PIN (may be empty but not null)
+         * @param pin              validated PIN, four to six digits (may be empty but not null)
          * @param nextPage         post-auth redirect target, validated by caller (may be null)
          */
         public LoginCredentials(String userName, String encodedPassword, String pin, String nextPage) {
+            this(userName, encodedPassword, pin, nextPage, null, null);
+        }
+
+        public LoginCredentials(String userName, String encodedPassword, String pin, String nextPage,
+                                Integer securityNo, String credentialVersion) {
             this.userName = userName;
             this.encodedPassword = encodedPassword;
             this.pin = pin;
             this.nextPage = nextPage;
+            this.securityNo = securityNo;
+            this.credentialVersion = credentialVersion;
         }
 
         public String getUserName() {
@@ -224,6 +233,14 @@ public final class LoginCredentialCache {
 
         public String getNextPage() {
             return nextPage;
+        }
+
+        public Integer getSecurityNo() {
+            return securityNo;
+        }
+
+        public String getCredentialVersion() {
+            return credentialVersion;
         }
     }
 }

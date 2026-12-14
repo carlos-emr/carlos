@@ -1,0 +1,6 @@
+blocker facility-none-enabled | no enabled Facility row
+blocker clinic-missing | the clinic table is empty
+blocker no-properties | oscar.properties not provided
+advisory column-checks-deferred | column-level checks could not run without a CARLOS schema to compare against
+info source-fingerprint | source schema matches OSCAR's dated scripts through update-2016-03-30.sql; 11 script(s) only later lines (stable, Open-O) carry are present too
+info inventory | database inventory

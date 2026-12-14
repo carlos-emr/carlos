@@ -86,8 +86,10 @@ class EctDisplayEForm2ActionRoleFilterUnitTest extends CarlosUnitTestBase {
             forms.when(() -> EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, ROLE_NAME)).thenReturn(new ArrayList<>());
             forms.when(() -> EFormUtil.listPatientEformsCurrent(101, true, 0, 100)).thenReturn(List.of(open, restricted));
             privileges.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_eform.FAKE_ROLE")).thenReturn(rights);
-            privileges.when(() -> OscarRoleObjectPrivilege.checkPrivilege(eq(ROLE_NAME), any(Properties.class), anyList()))
-                    .thenReturn(granted);
+            // With no login provider number the panel falls back to the session: provider "999998"
+            // is passed as its own identity, the session role "doctor" as the role list.
+            privileges.when(() -> OscarRoleObjectPrivilege.checkPrivilege(eq("999998"), eq(List.of("doctor")), eq(rights),
+                    eq(SecurityInfoManager.READ))).thenReturn(granted);
             var panel = new NavBarDisplayDAO();
 
             assertThat(action.getInfo(bean, request, panel)).isTrue();
@@ -103,5 +105,106 @@ class EctDisplayEForm2ActionRoleFilterUnitTest extends CarlosUnitTestBase {
                 assertThat(listed).hasSize(1).noneMatch(url -> url.contains("fdid=202"));
             }
         }
+    }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("should enforce per-provider NORIGHTS override for alphanumeric providerNo via explicit identity filtering")
+    void shouldEnforceProviderNoRightsOverride_forAlphanumericProviderNo() {
+        var security = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class);
+        var privDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        var doctorGrant = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        doctorGrant.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_eform.SECRET"));
+        doctorGrant.setPrivilege("x");
+        doctorGrant.setPriority(0);
+        var alphaDeny = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        alphaDeny.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("HAR100", "_eform.SECRET"));
+        alphaDeny.setPrivilege("o");
+        alphaDeny.setPriority(0);
+        when(privDao.findByObjectNames(List.of("_eform.SECRET"))).thenReturn(List.of(doctorGrant, alphaDeny));
+
+        var user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("HAR100");
+        var doctorRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
+        doctorRole.setRoleName("doctor");
+        when(security.hasPrivilege(eq(user), eq("_eform"), eq("r"), isNull())).thenReturn(true);
+        when(security.getRoles(user)).thenReturn(List.of(doctorRole));
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+
+        var action = spy(new EctDisplayEForm2Action());
+        doReturn("eForms").when(action).getText(anyString());
+        var open = storedForm(201, "FAKE open form", null);
+        var secret = storedForm(202, "FAKE secret form", "SECRET");
+        try (var forms = mockStatic(EFormUtil.class)) {
+            forms.when(() -> EFormUtil.listEForms(eq(EFormUtil.DATE), eq(EFormUtil.CURRENT), anyString()))
+                    .thenReturn(new ArrayList<>());
+            forms.when(() -> EFormUtil.listPatientEformsCurrent(101, true, 0, 100)).thenReturn(List.of(open, secret));
+            var panel = new NavBarDisplayDAO();
+            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(panel.numItems()).isEqualTo(1);
+            assertThat(panel.getItem(0).getURL()).contains("fdid=201");
+
+            // Allowed alphanumeric provider dr001 retains both open and secret forms.
+            assertThat(EctDisplayEForm2Action.filterRoles(List.of(open, secret), "dr001", List.of("doctor")))
+                    .hasSize(2);
+
+            // The panel itself lists both forms for dr001: a provider number alone does not hide them.
+            var allowed = mock(LoggedInInfo.class);
+            when(allowed.getLoggedInProviderNo()).thenReturn("dr001");
+            when(security.hasPrivilege(eq(allowed), eq("_eform"), eq("r"), isNull())).thenReturn(true);
+            when(security.getRoles(allowed)).thenReturn(List.of(doctorRole));
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), allowed);
+            var allowedPanel = new NavBarDisplayDAO();
+            assertThat(action.getInfo(bean, request, allowedPanel)).isTrue();
+            List<String> allowedUrls = new ArrayList<>();
+            for (int i = 0; i < allowedPanel.numItems(); i++) {
+                allowedUrls.add(allowedPanel.getItem(i).getURL());
+            }
+            assertThat(allowedUrls).hasSize(2)
+                    .anyMatch(url -> url.contains("fdid=201"))
+                    .anyMatch(url -> url.contains("fdid=202"));
+
+            // Null LoggedInInfo falls back cleanly through getRoleNames when _eform privilege allows it.
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), null);
+            when(security.hasPrivilege(isNull(), eq("_eform"), eq("r"), isNull())).thenReturn(true);
+            var fallbackPanel = new NavBarDisplayDAO();
+            assertThat(action.getInfo(bean, request, fallbackPanel)).isTrue();
+            assertThat(fallbackPanel.numItems()).isEqualTo(2);
+
+            // Without a login, an alphanumeric session provider keeps its own deny: the CSV form
+            // could not tell "HAR100" from a role name and would let the doctor grant win.
+            request.getSession().setAttribute("user", "HAR100");
+            var deniedFallbackPanel = new NavBarDisplayDAO();
+            assertThat(action.getInfo(bean, request, deniedFallbackPanel)).isTrue();
+            assertThat(deniedFallbackPanel.numItems()).isEqualTo(1);
+            assertThat(deniedFallbackPanel.getItem(0).getURL()).contains("fdid=201");
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("should keep the CSV path only when the session holds no provider number")
+    void shouldFilterWithoutLogin_bySessionProviderIdentity() {
+        var privDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        var doctorGrant = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        doctorGrant.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_eform.SECRET"));
+        doctorGrant.setPrivilege("x");
+        doctorGrant.setPriority(0);
+        var alphaDeny = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        alphaDeny.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("dr001", "_eform.SECRET"));
+        alphaDeny.setPrivilege("o");
+        alphaDeny.setPriority(0);
+        when(privDao.findByObjectNames(List.of("_eform.SECRET"))).thenReturn(List.of(doctorGrant, alphaDeny));
+        var open = storedForm(201, "FAKE open form", null);
+        var secret = storedForm(202, "FAKE secret form", "SECRET");
+
+        assertThat(EctDisplayEForm2Action.filterRolesWithoutLogin(List.of(open, secret), "doctor,dr001", "dr001"))
+                .containsExactly(open);
+        assertThat(EctDisplayEForm2Action.filterRolesWithoutLogin(List.of(open, secret), "doctor, ,dr002", " dr002 "))
+                .containsExactly(open, secret);
+        assertThat(EctDisplayEForm2Action.filterRolesWithoutLogin(List.of(open, secret), "null,dr001", "dr001"))
+                .containsExactly(open);
+        assertThat(EctDisplayEForm2Action.filterRolesWithoutLogin(List.of(open, secret), "doctor", null))
+                .containsExactly(open, secret);
+        assertThat(EctDisplayEForm2Action.filterRolesWithoutLogin(List.of(open, secret), null, "dr002"))
+                .containsExactly(open);
     }
 }

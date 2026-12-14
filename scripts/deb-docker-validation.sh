@@ -57,6 +57,8 @@
 #                 refused, and SKIP/known-fail/unexpected-pass fail the run.
 #                 Uses the installed province unless ARGS name one; copies
 #                 JUnit to LOG_DIR. Checks NRestarts except for managed profiles.
+#                 Start ARGS with --expect-all to require one passing JUnit
+#                 case for every --only on the installed province.
 #                 For diagnostics, invoke run-playwright-suite.js directly.
 #   audit [ARGS]  run scripts/deb-server-log-audit.sh ARGS in the container
 #   upgrade TAG   install the published TAG package set in a fresh container,
@@ -87,6 +89,7 @@
 #   BASE_IMAGE          default ubuntu:26.04
 #   PLAYWRIGHT_VERSION  default 1.61.1 (runbook section 5; do not run
 #                       `playwright install`: the package ships Chromium)
+#   FAX_TRANSPORT_STUB  on enables the loopback fax test relay in this disposable installation
 #   AXE_CORE_VERSION    default 4.14.0 (accessibility-smoke prerequisite)
 #   BUILD_PROXY         optional http(s) proxy URL for apt and npm while
 #                       building the image and installing packages
@@ -380,6 +383,19 @@ stage_fixtures() {
   say "staging the runbook fixtures"
   local seed_patient_list=false
   if seeds_patient_list_fixture; then seed_patient_list=true; fi
+  if [ "${FAX_TRANSPORT_STUB:-off}" = on ]; then
+    in_container 'set -eu
+      config=/etc/carlos-emr/carlos-emr.env
+      . "$config"
+      for option in -Dcarlos.fax.middleware.allowedHosts=127.0.0.1 -Dcarlos.fax.middleware.allowLoopbackHttp=true; do
+      if [[ " ${CARLOS_JAVA_OPTS:-} " != *" $option "* ]]; then
+        sed -i "/^CARLOS_JAVA_OPTS=\".*\"$/s|\"$| $option\"|" "$config"
+        . "$config"
+      fi
+      [[ " ${CARLOS_JAVA_OPTS:-} " == *" $option "* ]]
+      done
+    ' || die "failed to configure the loopback fax relay in the disposable install"
+  fi
   in_container "
     set -e
     P=/etc/carlos-emr/carlos.properties
@@ -468,8 +484,9 @@ suite_province() {
 }
 
 write_suite_env() {
-  local suite_province patient_list_fixture
+  local suite_province patient_list_fixture fax_transport=off
   suite_province="$(suite_province)"
+  if [ "${FAX_TRANSPORT_STUB:-off}" = on ]; then fax_transport=on; fi
   # Without the profile the check seeds and removes its own three appointments (or SKIPs, naming what the
   # database lacks). The text goes into an unquoted heredoc, so it holds no quote, dollar or backtick.
   patient_list_fixture='# PATIENT_LIST_FIXTURE_PROFILE is left unset: this install was not given the LOCAL_SEED_OBEC_REPORT rows.'
@@ -526,6 +543,7 @@ export SCREENSHOT_DIR=/tmp/carlos-shots ARTIFACT_DIR=/tmp/carlos-artifacts
 export STORED_DOCUMENT_EXPECT_CONTENT_UPDATES=true
 # This container is disposable: checks that change clinic-wide settings may run.
 export CARLOS_DISPOSABLE_VM=true EXCLUSIVE=1 CARLOS_LOG_JOURNAL_UNIT=carlos-emr.service
+export FAX_TRANSPORT_STUB=$fax_transport
 # stage_fixtures enabled this in the disposable install and restarted CARLOS.
 export CONSULTATION_AUTO_INCLUDE_MEDICATIONS=true
 # The installed province: 'suite' passes it as --province unless one is given.
@@ -555,6 +573,9 @@ EOF
 cmd_suite() {
   require_disposable
   mkdir -p "$LOG_DIR"
+  local expect_all=false
+  local -a required_cases=()
+  if [ "${1:-}" = --expect-all ]; then expect_all=true; shift; fi
   [ "$#" -gt 0 ] || set -- --tier smoke
   # Packaged validation is qualification: missing prerequisites and known-fail
   # pins must remain failures. Local diagnostics can invoke the runner directly.
@@ -563,7 +584,18 @@ cmd_suite() {
   # profile may skip checks it cannot run; strict qualification rejects those skips.
   local active requested='' prev='' arg
   active=$(active_profile)
-  for arg in "$@"; do [ "$prev" = --profile ] && requested=$arg; prev=$arg; done
+  local requested_province=''
+  for arg in "$@"; do
+    case "$prev" in
+      --profile) requested=$arg ;;
+      --province) requested_province=$arg ;;
+      --only) required_cases+=("$arg") ;;
+    esac
+    prev=$arg
+  done
+  if [ "$expect_all" = true ] && [ "${#required_cases[@]}" -eq 0 ]; then
+    die "--expect-all requires an explicit --only selection"
+  fi
   local managed=false
   case "$requested" in
     address-lock|no-pin|multisite|caisi-admin|legacy-contacts|consult-health-care-team|private-consent|appointment-options|appointment-lock-expiry|native-pathnet|first-nations|first-nations-encoding|pdf-signing) managed=true ;;
@@ -578,6 +610,12 @@ cmd_suite() {
   # unless the caller chose a province.
   local province
   province=$(in_container '. /root/suite-env.sh; printf %s "${CARLOS_SUITE_PROVINCE:-}"' 2>/dev/null || true)
+  if [ "$expect_all" = true ]; then
+    case "${province^^}" in ON|BC) ;; *) die "could not verify the installed province" ;; esac
+    if [ -n "$requested_province" ] && [ "${requested_province^^}" != "${province^^}" ]; then
+      die "requested province differs from the installed province"
+    fi
+  fi
   case " $* " in
     *" --province "*) ;;
     *) [ -z "$province" ] || set -- "$@" --province "$province" ;;
@@ -585,6 +623,13 @@ cmd_suite() {
   local quoted before after rc=0 stamp
   quoted=$(printf '%q ' "$@")
   stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  if [ "$expect_all" = true ]; then
+    # A rapid retry must only be able to retain its own report.
+    local reserved_log
+    reserved_log=$(mktemp "$LOG_DIR/suite-$stamp-XXXXXX.log")
+    stamp=${reserved_log##*/suite-}
+    stamp=${stamp%.log}
+  fi
   before=$(in_container 'systemctl show carlos-emr -p NRestarts --value')
   in_container ". /root/suite-env.sh; CARLOS_DISPOSABLE_HOST=true node scripts/run-playwright-suite.js $quoted --junit /root/suite-$stamp.xml" \
     2>&1 | tee "$LOG_DIR/suite-$stamp.log" || rc=$?
@@ -592,6 +637,11 @@ cmd_suite() {
     echo "FAIL required suite JUnit report could not be retained" >&2
     rc=1
   }
+  if [ "$expect_all" = true ]; then
+    local verify_args
+    verify_args=$(printf '%q ' --junit "/root/suite-$stamp.xml" --province "$province" --profile "$requested" -- "${required_cases[@]}")
+    in_container ". /root/suite-env.sh; python3 scripts/ci/verify-release-evidence.py verify-browser-selection $verify_args" || rc=1
+  fi
   after=$(in_container 'systemctl show carlos-emr -p NRestarts --value')
   # A browser failure can be the first symptom of the JVM being killed and
   # restarted; a run that tested two processes must not finish green.

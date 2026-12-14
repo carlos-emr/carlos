@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ac36c1fb673f0402aab396bc60f0c6be88193fef",
+  "comparisonSha256": "b6306448a771b7dd85b8f37f7a4e7b64216fec27624cb037a3a1fc237e3d34d0",
+  "baselineCommit": "2d21d1c83a17193ecd9b4d723646bf986d654a1b",
+  "baselineSourceTree": "ac36c1fb673f0402aab396bc60f0c6be88193fef",
+  "baselineReportSha256": "a83f0c98b4566c29ae3ee12ac282c0ff13f63f176976e2278ca056c6af042dbb",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 139,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.ProviderRoleAssetRegressionTest",
+    "io.github.carlos_emr.carlos.admin.service.ProviderLoginCreationServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidatorUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminGroupActionsTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminJsonActionsUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminPrivilegeBoundaryAndMultisiteUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityAdminWriteActionsUnitTest",
+    "io.github.carlos_emr.carlos.facility.FacilityManager2ActionUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest",
+    "io.github.carlos_emr.carlos.www.AdminEntityBindingAndFacilityScopeUnitTest",
+    "io.github.carlos_emr.carlos.www.WwwAdminMethodGuardUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderRoleUpdateService.java": {
+      "lines": 65.78947368421052,
+      "instructions": 70.5521472392638,
+      "branches": 53.57142857142857,
+      "sourceBlob": "780812e1a948de42581d4532c50bd7e1288dc194"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/UserAdminTargetValidator.java": {
+      "lines": 93.28063241106719,
+      "instructions": 96.72591206735267,
+      "branches": 80.13698630136986,
+      "sourceBlob": "30c6d347a1ca44a8b1178ab56f959ee734e22a46"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/facility/FacilityManager2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d5856a69a567cedf9457dc60287e96159aa4fd74"
+    }
+  },
+  "exclusions": {}
+}

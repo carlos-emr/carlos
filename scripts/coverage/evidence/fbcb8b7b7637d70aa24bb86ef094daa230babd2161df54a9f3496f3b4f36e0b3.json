@@ -1,0 +1,253 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2cefc99fd81be2417a69061a964d3c9d34fa2323",
+  "comparisonSha256": "d87d663b7d3a7e2e95d5484e7e2e62e7075040664079bf0cc36a6ca8c78bd1f1",
+  "baselineCommit": "fe1b4c1cb070f479ca541f96c2fd24ae4f863069",
+  "baselineSourceTree": "2cefc99fd81be2417a69061a964d3c9d34fa2323",
+  "baselineReportSha256": "7c6522accf3fa606a02af7bf98d0d1d0c86f8031ab2fe2d7d15376068402faad",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 870,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 6
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.service.OAuthClientRevocationServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminJsonActionsUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityAdminWriteActionsUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityDelete2ActionTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.UnLock2ActionLockListIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.web.UnLock2ActionUnitTest",
+    "io.github.carlos_emr.carlos.app.CanonicalContextDestinationUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.SecurityAndOAuthTokenDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.SecurityDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.SoapTokenHousekeepingDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.login.Login2ActionForcedPasswordResetUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginCheckLoginBeanUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginCheckLoginLockExpiryUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginCheckLoginUnlockUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginInfoBeanUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginLockoutConcurrencyUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginPasswordWhitespaceUnitTest",
+    "io.github.carlos_emr.carlos.login.OAuthEncodedCallbackUnitTest",
+    "io.github.carlos_emr.carlos.login.OscarOAuthDataProviderUnitTest",
+    "io.github.carlos_emr.carlos.login.OscarRequestTokenServiceScopeValidationUnitTest",
+    "io.github.carlos_emr.carlos.login.OscarRequestTokenServiceUnitTest",
+    "io.github.carlos_emr.carlos.login.OscarSessionListenerMfaCleanupUnitTest",
+    "io.github.carlos_emr.carlos.managers.SecurityManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.UserSessionManagerImplUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ConsultationPreferenceValidationUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.UserPreference2ActionFormHtmlUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.UserPreference2ActionPasswordPolicyUnitTest",
+    "io.github.carlos_emr.carlos.sec.LoginFilterUnitTest",
+    "io.github.carlos_emr.carlos.security.AccountAccessRevocationServiceUnitTest",
+    "io.github.carlos_emr.carlos.security.AccountLivenessResolverUnitTest",
+    "io.github.carlos_emr.carlos.security.MfaActions2ActionUnitTest",
+    "io.github.carlos_emr.carlos.services.security.SecurityManagerHasReadAccessUnitTest",
+    "io.github.carlos_emr.carlos.web.OscarSessionListenerLoggingUnitTest",
+    "io.github.carlos_emr.carlos.webserv.LoginWsTokenUnitTest",
+    "io.github.carlos_emr.carlos.webserv.OscarUsernameTokenValidatorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SoapTokenServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SoapTokenTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.WsUtilsAuthenticationUnitTest",
+    "io.github.carlos_emr.carlos.webserv.WsUtilsLockoutUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResourceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuth1ThreeLeggedFlowUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuthAuthorizationSessionStateUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthImportedTokenUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorAuditLoggingUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFailureAuditBudgetUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFaultResponseUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorScopeEnforcementUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.SoapTokenResourceEndpointTest"
+  ],
+  "baselineTestReportsSha256": "979183b21b4791149e58aff7bcb5af011b89ef94d5bfbab3a5e5a024ef27c357",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/OAuthClientRevocationService.java": {
+      "lines": 100.0,
+      "sourceBlob": "21d7c3c4afcb8ac75a131bb80741eb1451724258",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/SecurityRecordUpdateService.java": {
+      "lines": 100.0,
+      "sourceBlob": "c47f1cbb757189fdb8e84b5a6b3fd467618a6b90",
+      "instructions": 99.48,
+      "branches": 87.14
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ClientManage2Action.java": {
+      "lines": 82.92,
+      "sourceBlob": "b063f419e7366fc449e8c7b13c08b37b982e8f37",
+      "instructions": 85.49,
+      "branches": 61.11
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityDelete2Action.java": {
+      "lines": 95.0,
+      "sourceBlob": "88f94a3f379f662b47cdcc26c441ad9cd6534dca",
+      "instructions": 91.52,
+      "branches": 87.5
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecurityDao.java": {
+      "lines": 100.0,
+      "sourceBlob": "6eadbf359cb5bb011903577ee202132de2e3a3ec",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecurityDaoImpl.java": {
+      "lines": 100.0,
+      "sourceBlob": "c562c758ea7ce1d7490a07a562e4a37e72555047",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ServiceAccessTokenDao.java": {
+      "lines": 100.0,
+      "sourceBlob": "88883b460d43bf03815eb437ba8c9aab7bd9dcee",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ServiceAccessTokenDaoImpl.java": {
+      "lines": 100.0,
+      "sourceBlob": "153e4f82875a914643a118db906a9974774a079c",
+      "instructions": 100.0,
+      "branches": 83.33
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ServiceRequestTokenDao.java": {
+      "lines": 100.0,
+      "sourceBlob": "b65a13e2bda89cc68cf563f03b727c6ea5f59636",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ServiceRequestTokenDaoImpl.java": {
+      "lines": 100.0,
+      "sourceBlob": "a6bd46fa2b203356bd00ce876121bb871f8f47cc",
+      "instructions": 100.0,
+      "branches": 83.33
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "60371a229b190b6d35951cc26c4d0aed313b2ded",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/LoginCheckLogin.java": {
+      "lines": 100.0,
+      "sourceBlob": "967373c08bc055e3af651aee8299eba456178350",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/LoginCheckLoginBean.java": {
+      "lines": 100.0,
+      "sourceBlob": "99f4f15d5858dea19316117e5595b8aa1426fc8d",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/LoginInfoBean.java": {
+      "lines": 91.17,
+      "sourceBlob": "e0499861de5c9f549720273a15eeb3e5bd69efa5",
+      "instructions": 92.19,
+      "branches": 83.33
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/OscarOAuthDataProvider.java": {
+      "lines": 100.0,
+      "sourceBlob": "b66647ec780c45b33f8159508b38204d79a9464f",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/PendingMfaChallengeCache.java": {
+      "lines": 100.0,
+      "sourceBlob": "93d72b75acd9d2900e4bc10d17bcc576c51e656e",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityManager.java": {
+      "lines": 100.0,
+      "sourceBlob": "1de3cfb31308ec9a5aa102dd1fdd66898b03bb08",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/UserSessionManager.java": {
+      "lines": 100.0,
+      "sourceBlob": "8c4cd9b90a668e21a108ba3a03a9ef664e58b310",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/UserSessionManagerImpl.java": {
+      "lines": 100.0,
+      "sourceBlob": "8f7f2b102c38e2b3a35490e40b7b80f657312de0",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreference2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "5688f7d4ae459db14662c01b15282f78d3d3bcde",
+      "instructions": 100.0,
+      "branches": 94.44
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "lines": 100.0,
+      "sourceBlob": "9d0a4dbea9635c453133306a95b2b43620e6ca1d",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/AccountAccessRevocationService.java": {
+      "lines": 93.16,
+      "sourceBlob": "54bfea2ba43b9ef03ecfb725381f7946fc2df1e7",
+      "instructions": 92.33,
+      "branches": 60.86
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/AccountLivenessResolver.java": {
+      "lines": 100.0,
+      "sourceBlob": "d6fafab9bfe228baebb4eb8d8178ba817c8f886c",
+      "instructions": 100.0,
+      "branches": 88.63
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/MfaActions2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "3ceb539dcc675e4f58bd49f03f5faf84762e49b2",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/web/OscarSessionListener.java": {
+      "lines": 71.05,
+      "sourceBlob": "b376ed2d7aafae469e3ca96587a120e70d7dc391",
+      "instructions": 71.3,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapTokenService.java": {
+      "lines": 85.71,
+      "sourceBlob": "4d942ffde4de77d60f631a19f6cba7a6bae0d80f",
+      "instructions": 88.27,
+      "branches": 78.2
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/WsUtils.java": {
+      "lines": 100.0,
+      "sourceBlob": "6c8f1181f6f056b708dae59ca989e4d452e18bbb",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "lines": 100.0,
+      "sourceBlob": "b062a6a3cd5519b1e2486a52b6dfafbbcd4ce77c",
+      "instructions": 100.0,
+      "branches": 96.42
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthAuthorizationSessionState.java": {
+      "lines": 97.4,
+      "sourceBlob": "e6ae494641894959a488fe5c19ef3bb546878e73",
+      "instructions": 98.46,
+      "branches": 75.8
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java": {
+      "lines": 100.0,
+      "sourceBlob": "fb9d7233b87a981a3809166e0c0c82415e0e7d40",
+      "instructions": 100.0,
+      "branches": 100.0
+    }
+  }
+}

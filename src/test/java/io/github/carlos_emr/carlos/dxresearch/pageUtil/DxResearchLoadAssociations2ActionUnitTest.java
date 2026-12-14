@@ -122,6 +122,38 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(mockDxDao);
     }
 
+    /**
+     * The rebuild runs in DxAssociationRebuildService's one transaction (CodeRabbit on #7019): the action no longer
+     * deletes the generated entries itself and then adds them back through separate DAO transactions.
+     */
+    @Test
+    void shouldRebuildThroughTheTransactionalService_whenAutoPopulateIsPosted() throws Exception {
+        mockRequest.setMethod("POST");
+        mockRequest.setParameter("method", "autoPopulateAssociations");
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_dxresearch"), eq("w"), isNull()))
+                .thenReturn(true);
+        var rebuild = mock(io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService.class);
+        registerMock(io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService.class, rebuild);
+        when(rebuild.rebuildAssociatedDiagnoses(mockLoggedInInfo)).thenReturn(3);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(rebuild).rebuildAssociatedDiagnoses(mockLoggedInInfo);
+        assertThat(mockResponse.getContentAsString()).isEqualTo("{\"recordsAdded\":3}");
+    }
+
+    @Test
+    void shouldRebuildNothing_whenTheCallerCannotWriteTheRegistry() {
+        mockRequest.setMethod("POST");
+        mockRequest.setParameter("method", "autoPopulateAssociations");
+        var rebuild = mock(io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService.class);
+        registerMock(io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService.class, rebuild);
+
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
+                .hasMessageContaining("_dxresearch w");
+        verifyNoInteractions(rebuild);
+    }
+
     @Test
     void shouldReturnOnlyJson_whenListingAssociations() throws Exception {
         mockRequest.setParameter("method", "getAllAssociations");

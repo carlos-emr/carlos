@@ -93,7 +93,10 @@ public final class DocumentSummaryReviewSession implements HttpSessionBindingLis
         }
         public DocumentSummaryReviewBinding.Approval approval() { return approval; }
         @Override public synchronized void close() {
-            if (original != null) { Arrays.fill(original, (byte) 0); original = null; }
+            if (original != null) {
+                Arrays.fill(original, (byte) 0);
+                original = null;
+            }
         }
         @Override public String toString() { return "ApprovedSummaryPackage[REDACTED]"; }
     }
@@ -165,8 +168,11 @@ public final class DocumentSummaryReviewSession implements HttpSessionBindingLis
         requireActor(actor);
         String provider = actor.getLoggedInProvider().getProviderNo();
         int securityId = actor.getLoggedInSecurity().getSecurityNo();
-        Objects.requireNonNull(scope); Objects.requireNonNull(metadata);
-        Objects.requireNonNull(loader); Objects.requireNonNull(generator); Objects.requireNonNull(clock);
+        Objects.requireNonNull(scope);
+        Objects.requireNonNull(metadata);
+        Objects.requireNonNull(loader);
+        Objects.requireNonNull(generator);
+        Objects.requireNonNull(clock);
         synchronized (LOCK) {
             // No background thread: a new generation also disposes expired reviews in other sessions.
             for (var previous : Set.copyOf(ACTIVE)) if (previous.expired()) previous.close();
@@ -179,7 +185,8 @@ public final class DocumentSummaryReviewSession implements HttpSessionBindingLis
         try {
             loaded = loader.load();
             capture = DocumentSummaryReviewBinding.captureOwned(scope, metadata, loaded);
-            Arrays.fill(loaded, (byte) 0); loaded = null;
+            Arrays.fill(loaded, (byte) 0);
+            loaded = null;
             var binding = new DocumentSummaryReviewBinding(clock);
             String text = capture.source().extraction().text();
             if (text.isBlank()) throw new IllegalStateException("Readable source text is required for review.");
@@ -329,9 +336,15 @@ public final class DocumentSummaryReviewSession implements HttpSessionBindingLis
                 || securityId != actor.getLoggedInSecurity().getSecurityNo() || !scope.equals(currentScope)) {
             throw new SecurityException("Summary review belongs to a different authenticated scope.");
         }
-        if (expired()) { close(); throw stale(); }
+        if (expired()) {
+            close();
+            throw stale();
+        }
         try { draft.requireCurrent(currentSource); }
-        catch (IllegalStateException changed) { close(); throw changed; }
+        catch (IllegalStateException changed) {
+            close();
+            throw changed;
+        }
     }
 
     private static void requireActor(LoggedInInfo actor) {
@@ -350,8 +363,12 @@ public final class DocumentSummaryReviewSession implements HttpSessionBindingLis
         synchronized (LOCK) {
             if (!closed) {
                 closed = true;
-                captured.close(); captured = null; draft = null; approval = null;
-                ACTIVE.remove(this); reserved--;
+                captured.close();
+                captured = null;
+                draft = null;
+                approval = null;
+                ACTIVE.remove(this);
+                reserved--;
             }
         }
     }

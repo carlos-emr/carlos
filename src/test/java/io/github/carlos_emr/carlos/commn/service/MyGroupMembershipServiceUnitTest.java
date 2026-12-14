@@ -149,12 +149,14 @@ class MyGroupMembershipServiceUnitTest {
     class DeleteSelectedMembers {
 
         private MyGroupDao myGroupDao;
+        private io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator targetValidator;
         private MyGroupMembershipService service;
 
         @BeforeEach
         void setUp() {
             myGroupDao = mock(MyGroupDao.class);
-            service = new MyGroupMembershipService(myGroupDao);
+            targetValidator = mock(io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator.class);
+            service = new MyGroupMembershipService(myGroupDao, targetValidator);
         }
 
         @Test
@@ -197,6 +199,35 @@ class MyGroupMembershipServiceUnitTest {
 
             assertThat(deleted).isZero();
             verifyNoInteractions(myGroupDao);
+        }
+
+        @Test
+        @DisplayName("should refuse entire batch without deleting when a site-scoped actor selects an out-of-site provider")
+        void shouldRefuseBatchWithoutDeleting_whenSiteScopedActorSelectsOutOfSiteProvider() {
+            io.github.carlos_emr.carlos.utility.LoggedInInfo actor =
+                    mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+            when(targetValidator.isSiteScoped(actor)).thenReturn(true);
+            when(targetValidator.sharesActiveSiteWith(actor, "101")).thenReturn(true);
+            when(targetValidator.sharesActiveSiteWith(actor, "202")).thenReturn(false);
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                            () -> service.deleteSelectedMembers(actor, form("GRP101", "GRP", "GRP202", "GRP")))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator.OUT_OF_SCOPE);
+
+            verifyNoInteractions(myGroupDao);
+        }
+
+        @Test
+        void shouldRemoveAllowedMemberships_afterCheckingActorScope() {
+            var actor = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+            when(targetValidator.isSiteScoped(actor)).thenReturn(true);
+            when(targetValidator.sharesActiveSiteWith(actor, "101")).thenReturn(true);
+            when(myGroupDao.remove(any(Object.class))).thenReturn(true);
+
+            assertThat(service.deleteSelectedMembers(actor, form("GRP101", "GRP"))).isEqualTo(1);
+            verify(targetValidator).sharesActiveSiteWith(actor, "101");
+            verify(myGroupDao).remove(any(Object.class));
         }
     }
 }
