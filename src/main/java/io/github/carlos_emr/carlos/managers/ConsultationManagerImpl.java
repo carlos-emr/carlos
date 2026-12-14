@@ -453,6 +453,18 @@ public class ConsultationManagerImpl implements ConsultationManager {
      */
     @Override
     public List<ConsultationAttachment> getEReferAttachments(LoggedInInfo loggedInInfo, HttpServletRequest request, HttpServletResponse response, Integer demographicNo) throws PDFGenerationException {
+        return renderEReferAttachments(loggedInInfo, demographicNo, false);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = PDFGenerationException.class)
+    public List<ConsultationAttachment> consumeEReferAttachments(LoggedInInfo actor, Integer demographicNo)
+            throws PDFGenerationException {
+        return renderEReferAttachments(actor, demographicNo, true);
+    }
+
+    private List<ConsultationAttachment> renderEReferAttachments(LoggedInInfo loggedInInfo, Integer demographicNo, boolean consume)
+            throws PDFGenerationException {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
         // The patient number comes from the REST caller, so the role-level check above is not
         // enough: the caller must also be allowed to read this patient's consultations and chart
@@ -465,7 +477,12 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
         Calendar calendar = Calendar.getInstance();
         calendar.add(Calendar.HOUR_OF_DAY, -1);
-        EReferAttachment eReferAttachment = eReferAttachmentDao.getRecentByDemographic(demographicNo, calendar.getTime());
+        if (consume && !securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, demographicNo)) {
+            throw new SecurityException("Missing consultation write access");
+        }
+        EReferAttachment eReferAttachment = consume
+                ? eReferAttachmentDao.lockRecentByDemographic(demographicNo, calendar.getTime())
+                : eReferAttachmentDao.getRecentByDemographic(demographicNo, calendar.getTime());
         if (eReferAttachment == null) {
             return Collections.emptyList();
         }
@@ -525,10 +542,13 @@ public class ConsultationManagerImpl implements ConsultationManager {
             logger.warn("Dropped {} Ocean eReferral attachment(s) not owned by the requested patient", droppedAttachments);
         }
 
-        // Archives the retrieved attachments so they can't be retrieved again
-        eReferAttachment.setArchived(true);
-        eReferAttachmentDao.merge(eReferAttachment);
-
+        if (consume && !consultationAttachments.isEmpty() && droppedAttachments == 0
+                && consultationAttachments.size() == eReferAttachment.getAttachments().size()) {
+            eReferAttachment.setArchived(true);
+            eReferAttachmentDao.merge(eReferAttachment);
+        } else if (consume && !eReferAttachment.getAttachments().isEmpty()) {
+            throw new SecurityException("Incomplete referral batch");
+        }
         return consultationAttachments;
     }
 

@@ -50,6 +50,11 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(true);
         var request = new MockHttpServletRequest(method, "/schedule/templateCode");
+        var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao.class);
+        request.addPreferredLocale(java.util.Locale.CANADA_FRENCH);
+        request.setParameter("code", "A");
+        request.setParameter("color", "#00ddCC");
+        request.setParameter("bookinglimit", "2");
         request.setParameter("dboperation", operation);
         var response = new MockHttpServletResponse();
         try (var servlet = mockStatic(ServletActionContext.class)) {
@@ -57,6 +62,35 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
+            if ("Save".equals(operation)) {
+                org.mockito.Mockito.verify(dao).persist(any());
+            } else if ("Delete".equals(operation)) {
+                org.mockito.Mockito.verify(dao).getByCode('A');
+            } else {
+                org.mockito.Mockito.verifyNoInteractions(dao);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"red", "#12345", "#abc;", "blue ", "white\""})
+    void shouldRejectNonHexColours_beforeChangingStoredTemplate(String colour) throws Exception {
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(true);
+        var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao.class);
+        var request = new MockHttpServletRequest("POST", "/schedule/templateCode");
+        request.addPreferredLocale(java.util.Locale.CANADA);
+        request.setParameter("code", "A");
+        request.setParameter("color", colour);
+        request.setParameter("bookinglimit", "2");
+        request.setParameter("dboperation", "Save");
+        var response = new MockHttpServletResponse();
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            org.mockito.Mockito.verifyNoInteractions(dao);
         }
     }
 }

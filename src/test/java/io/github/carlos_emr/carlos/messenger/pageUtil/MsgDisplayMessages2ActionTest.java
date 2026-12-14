@@ -89,6 +89,18 @@ class MsgDisplayMessages2ActionTest extends CarlosWebTestBase {
         injectField("securityInfoManager", mockSecurityInfoManager);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"btnDelete", "btnRead", "btnUnread"})
+    void shouldRefuseGetBeforeUpdatingMessages_whenMutationButtonIsPresent(String button) throws Exception {
+        mockRequest.setMethod("GET");
+        addRequestParameter(button, "");
+        action.setMessageNo(new String[]{"100"});
+        executeAction(action);
+        assertThat(mockResponse.getStatus()).isEqualTo(405);
+        assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
+        org.mockito.Mockito.verifyNoInteractions(mockMessageListDao);
+    }
+
     private void injectField(String fieldName, Object value) {
         try {
             java.lang.reflect.Field f = MsgDisplayMessages2Action.class.getDeclaredField(fieldName);
@@ -130,6 +142,7 @@ class MsgDisplayMessages2ActionTest extends CarlosWebTestBase {
         // Given - read allowed but write denied
         allowPrivilege("_msg", "r");
         denyPrivilege("_msg", "w");
+        mockRequest.setMethod("POST");
         addRequestParameter("btnDelete", "true");
         action.setMessageNo(new String[]{"100"});
 
@@ -145,6 +158,7 @@ class MsgDisplayMessages2ActionTest extends CarlosWebTestBase {
         // Given
         allowPrivilege("_msg", "r");
         denyPrivilege("_msg", "w");
+        mockRequest.setMethod("POST");
         addRequestParameter("btnRead", "true");
         action.setMessageNo(new String[]{"100"});
 
@@ -160,6 +174,7 @@ class MsgDisplayMessages2ActionTest extends CarlosWebTestBase {
         // Given
         allowPrivilege("_msg", "r");
         denyPrivilege("_msg", "w");
+        mockRequest.setMethod("POST");
         addRequestParameter("btnUnread", "true");
         action.setMessageNo(new String[]{"100"});
 
@@ -192,6 +207,7 @@ class MsgDisplayMessages2ActionTest extends CarlosWebTestBase {
         // Given
         allowPrivilege("_msg", "r");
         allowPrivilege("_msg", "w");
+        mockRequest.setMethod("POST");
         addRequestParameter("btnDelete", "true");
         action.setMessageNo(new String[]{"100"});
 
@@ -214,6 +230,7 @@ class MsgDisplayMessages2ActionTest extends CarlosWebTestBase {
         // Given
         allowPrivilege("_msg", "r");
         allowPrivilege("_msg", "w");
+        mockRequest.setMethod("POST");
         addRequestParameter("btnRead", "true");
         action.setMessageNo(new String[]{"100"});
 
@@ -236,6 +253,7 @@ class MsgDisplayMessages2ActionTest extends CarlosWebTestBase {
         // Given
         allowPrivilege("_msg", "r");
         allowPrivilege("_msg", "w");
+        mockRequest.setMethod("POST");
         addRequestParameter("btnUnread", "true");
         action.setMessageNo(new String[]{"100"});
 

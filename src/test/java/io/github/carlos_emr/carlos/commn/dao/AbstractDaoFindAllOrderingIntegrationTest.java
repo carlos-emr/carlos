@@ -210,6 +210,20 @@ class AbstractDaoFindAllOrderingIntegrationTest extends CarlosTestBase {
             assertThat(visited).doesNotHaveDuplicates();
         }
 
+        @Test
+        void shouldStopReturningTheLockedBatch_afterArchive() {
+            var row = persistAttachment(971398);
+            var dao = new EReferAttachmentDaoImpl();
+            org.springframework.test.util.ReflectionTestUtils.setField(dao, "entityManager", entityManager);
+            var start = new java.util.Date(0L);
+            assertThat(dao.getRecentByDemographic(971398, start).getId()).isEqualTo(row.getId());
+            var locked = dao.lockRecentByDemographic(971398, start);
+            assertThat(locked.getId()).isEqualTo(row.getId());
+            locked.setArchived(true);
+            entityManager.flush();
+            assertThat(dao.lockRecentByDemographic(971398, start)).isNull();
+        }
+
         private EReferAttachment persistAttachment(int demographicNo) {
             EReferAttachment attachment = new EReferAttachment(demographicNo);
             entityManager.persist(attachment);

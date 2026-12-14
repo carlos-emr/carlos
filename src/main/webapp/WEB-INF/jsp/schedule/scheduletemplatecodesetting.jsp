@@ -47,37 +47,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     ScheduleTemplateCodeDao scheduleTemplateCodeDao = SpringUtils.getBean(ScheduleTemplateCodeDao.class);
-    ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
-    String opEdit = bundle.getString("schedule.scheduletemplatecodesetting.btnEdit");
-    String opSave = bundle.getString("schedule.scheduletemplatecodesetting.btnSave");
-    String opDelete = bundle.getString("schedule.scheduletemplatecodesetting.btnDelete");
-%>
-<%
-    int rowsAffected = 0;
-    if (request.getParameter("dboperation") != null) {
-        if (request.getParameter("dboperation").equals(opSave)) {
-            ScheduleTemplateCode code = scheduleTemplateCodeDao.getByCode(request.getParameter("code").toCharArray()[0]);
-            if (code != null) {
-                scheduleTemplateCodeDao.remove(code.getId());
-            }
-
-            code = new ScheduleTemplateCode();
-            code.setCode(request.getParameter("code").toCharArray()[0]);
-            code.setDescription(request.getParameter("description"));
-            code.setDuration(request.getParameter("duration"));
-            code.setColor(request.getParameter("color"));
-            code.setConfirm(request.getParameter("confirm"));
-            code.setBookinglimit(Integer.parseInt(request.getParameter("bookinglimit")));
-            scheduleTemplateCodeDao.persist(code);
-
-        }
-        if (request.getParameter("dboperation").equals(opDelete)) {
-            ScheduleTemplateCode code = scheduleTemplateCodeDao.getByCode(request.getParameter("code").toCharArray()[0]);
-            if (code != null) {
-                scheduleTemplateCodeDao.remove(code.getId());
-            }
-        }
-    }
+    String opEdit = "Edit";
 %>
 <html>
     <head>
@@ -147,7 +117,7 @@
 
                     for (ScheduleTemplateCode stc : stcs) {
                 %>
-                <option value="<%=stc.getCode()%>"><%=stc.getCode() + " |" + SafeEncode.forHtmlContent(stc.getDescription())%>
+                <option value="<%=SafeEncode.forHtmlAttribute(String.valueOf(stc.getCode()))%>"><%=SafeEncode.forHtmlContent(String.valueOf(stc.getCode())) + " |" + SafeEncode.forHtmlContent(stc.getDescription())%>
                 </option>
                 <%
                     }
@@ -164,12 +134,14 @@
                 boolean bEdit = request.getParameter("dboperation") != null && request.getParameter("dboperation").equals(opEdit);
                 if (bEdit) {
                     ScheduleTemplateCode stc = scheduleTemplateCodeDao.findByCode(request.getParameter("code"));
-                    if (stc != null) {
+                    bEdit = stc != null;
+                    if (bEdit) {
 
                         dataBean.setProperty("code", String.valueOf(stc.getCode()));
-                        dataBean.setProperty("description", stc.getDescription());
+                        dataBean.setProperty("description", Objects.toString(stc.getDescription(), ""));
                         dataBean.setProperty("duration", stc.getDuration() == null ? "" : stc.getDuration());
-                        dataBean.setProperty("color", stc.getColor() == null ? "" : stc.getColor());
+                        dataBean.setProperty("color", io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSetting2Action
+                                .validColour(stc.getColor()) ? stc.getColor() : "");
                         dataBean.setProperty("confirm", stc.getConfirm() == null ? "No" : stc.getConfirm());
                         dataBean.setProperty("bookinglimit", String.valueOf(stc.getBookinglimit()));
                     }
@@ -179,7 +151,7 @@
                 <label class="form-label" for="code"><fmt:message key="schedule.scheduletemplatecodesetting.formCode"/>:</label>
                 <div>
                     <input type="text" name="code" id="code" maxlength="1"
-                            <%=bEdit?("value='"+dataBean.getProperty("code")+"'"):"value=''"%>>
+                            value="<%= SafeEncode.forHtmlAttribute(bEdit ? dataBean.getProperty("code") : "") %>">
                 </div>
             </div>
             <div class="mb-3">
@@ -194,7 +166,7 @@
                 <div>
                     <input type="text" name="duration" id="duration" maxlength="3"
                            placeholder="<fmt:message key="schedule.scheduletemplatecodesetting.msgDuration"/>"
-                            <%=bEdit?("value='"+dataBean.getProperty("duration")+"'"):"value=''"%>>
+                            value="<%= SafeEncode.forHtmlAttribute(bEdit ? dataBean.getProperty("duration") : "") %>">
                 </div>
             </div>
             <div class="mb-3">
@@ -202,9 +174,9 @@
                 <div>
                     <div class="input-group">
                         <input type="text" name="color" id="color" maxlength="10"
-                               style="width: 178px; background-color:<%=bEdit?(dataBean.getProperty("color")):"white"%>;"
+                               style="width: 178px; background-color:<%=SafeEncode.forHtmlAttribute(bEdit ? dataBean.getProperty("color") : "white")%>;"
                                placeholder="<fmt:message key="schedule.scheduletemplatecodesetting.msgColorExample"/>"
-                                <%=bEdit?("value='"+dataBean.getProperty("color")+"'"):"value=''"%>>
+                                value="<%= SafeEncode.forHtmlAttribute(bEdit ? dataBean.getProperty("color") : "") %>">
                         <span class="input-group-text"><a
                                 href="javascript:TCP.popup(document.forms['addtemplatecode'].elements['color']);"><img
                                 width="15" height="13" border="0"
@@ -217,7 +189,7 @@
                 <label class="form-label" for="bookingLimit"><fmt:message key="schedule.scheduletemplatecodesetting.formBookingLimit"/>:</label>
                 <div>
                     <input type="text" id="bookinglimit" name="bookinglimit"
-                            <%=bEdit?("value='"+dataBean.getProperty("bookinglimit")+"'"):"value='1'"%>>
+                            value="<%= SafeEncode.forHtmlAttribute(bEdit ? dataBean.getProperty("bookinglimit") : "1") %>">
                 </div>
             </div>
             <div class="mb-3">
@@ -241,10 +213,10 @@
                 <div style="text-align:right">
                     <br>
                     <input type="button" class="btn btn-secondary"
-                           onclick="document.forms['addtemplatecode'].dboperation.value='<%= SafeEncode.forJavaScript(opDelete) %>'; document.forms['addtemplatecode'].submit();"
+                           onclick="document.forms['addtemplatecode'].dboperation.value='Delete'; document.forms['addtemplatecode'].submit();"
                            value='<fmt:message key="schedule.scheduletemplatecodesetting.btnDelete"/>'>
                     <input type="button" class="btn btn-primary"
-                           onclick="if( validateNum() ) { document.forms['addtemplatecode'].dboperation.value='<%= SafeEncode.forJavaScript(opSave) %>'; document.forms['addtemplatecode'].submit();}"
+                           onclick="if( validateNum() ) { document.forms['addtemplatecode'].dboperation.value='Save'; document.forms['addtemplatecode'].submit();}"
                            value='<fmt:message key="schedule.scheduletemplatecodesetting.btnSave"/>'>
                     <input type="button" name="Button" class="btn btn-link"
                            value='<fmt:message key="global.btnExit"/>'

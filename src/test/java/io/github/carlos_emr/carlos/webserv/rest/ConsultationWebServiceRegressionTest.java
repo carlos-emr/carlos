@@ -1106,4 +1106,17 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         document.setContentType("application/pdf");
         return document;
     }
+
+    @Test
+    void shouldKeepPreviewReadOnly_andReturnGenericFailureOnArchiveError() throws Exception {
+        var preview = service.getEReferAttachments(123, null, null);
+        assertThat(preview.getStatus()).isEqualTo(200);
+        verify(consultationManager).getEReferAttachments(loggedInInfo, null, null, 123);
+        verify(consultationManager, never()).consumeEReferAttachments(any(), any());
+        when(consultationManager.consumeEReferAttachments(loggedInInfo, 123))
+                .thenThrow(new IllegalStateException("Synthetic internal detail"));
+        var failure = service.consumeEReferAttachments(123);
+        assertThat(failure.getStatus()).isEqualTo(500);
+        assertThat(failure.getEntity()).isEqualTo("Unable to generate referral attachments");
+    }
 }

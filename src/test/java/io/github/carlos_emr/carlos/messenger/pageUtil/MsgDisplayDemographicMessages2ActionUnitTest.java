@@ -71,18 +71,23 @@ class MsgDisplayDemographicMessages2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should sanitize provider value when creating session bean debug log")
+    @DisplayName("should use the stored provider name and session provider number")
     void shouldSanitizeProviderValue_whenCreatingSessionBeanDebugLog() throws Exception {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/demographic/messages");
         MockHttpServletResponse response = new MockHttpServletResponse();
         request.getSession(true).setAttribute("user", "999998\r\nforged-provider");
-        request.addParameter("userName", "Unit Test");
+        request.addParameter("userName", "Untrusted");
+        var providers = createAndRegisterMock(io.github.carlos_emr.carlos.managers.ProviderManager2.class);
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setFirstName("Unit");
+        provider.setLastName("Test");
         request.addParameter("demographic_no", "123");
         LoggedInInfo login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        when(providers.getProvider(login, "999998")).thenReturn(provider);
         when(securityInfoManager.hasPrivilege(login, "_msg", "r", "123")).thenReturn(true);
         when(securityInfoManager.hasPrivilege(login, "_demographic", "r", "123")).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(login, 123)).thenReturn(true);
@@ -97,12 +102,10 @@ class MsgDisplayDemographicMessages2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(action.execute()).isEqualTo("demoMsg");
 
-            String logged = capture.messages().stream()
-                    .filter(message -> message.startsWith("Created new MsgSessionBean"))
-                    .findFirst()
-                    .orElseThrow();
-            assertThat(logged).doesNotContain("\r").doesNotContain("\n");
-            assertThat(logged).contains("999998\\r\\nforged-provider");
+            MsgSessionBean stored = (MsgSessionBean) request.getSession().getAttribute("msgSessionBean");
+            assertThat(stored.getProviderNo()).isEqualTo("999998");
+            assertThat(stored.getUserName()).isEqualTo("Unit Test");
+            assertThat(capture.messages()).noneMatch(line -> line.contains("forged-provider"));
         }
     }
 

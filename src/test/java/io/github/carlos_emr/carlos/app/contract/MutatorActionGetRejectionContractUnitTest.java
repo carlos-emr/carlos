@@ -216,6 +216,9 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action",
                         "_demographic", "w"),
                 Arguments.of(
+                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddShortMeasurement2Action",
+                        "_measurement", "w"),
+                Arguments.of(
                         "io.github.carlos_emr.carlos.messenger.pageUtil.MsgReDisplayMessages2Action",
                         "_msg", "w"),
                 // --- login ---
@@ -1210,6 +1213,8 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Message actions: reply, replyAll and forward open the compose page by GET;
                     // delete deletes the
                     // message and must be a POST. Covered by
+                    // MsgDisplayMessages2ActionTest covers the three bulk buttons.
+                    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessages2Action",
                     // MsgHandleMessages2ActionDeleteGuardUnitTest.
                     "io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessages2Action",
                     // Key Manager Create Key: a GET without `name` opens the form; a request that
@@ -1793,6 +1798,8 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_admin", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderRole2Action",
                             new String[] {"_admin", "r"}),
+                    Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessages2Action",
+                            new String[] {"_msg", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessages2Action",
                             new String[] {"_msg", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.form.pageUtil.FrmSelect2Action",

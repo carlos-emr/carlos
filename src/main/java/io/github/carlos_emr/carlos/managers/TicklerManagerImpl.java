@@ -187,6 +187,7 @@ public class TicklerManagerImpl implements TicklerManager {
         }
         for (TicklerComment tc : tickler.getComments()) {
             if (tc.getId() == null || tc.getId().intValue() == 0) {
+                tc.setProviderNo(loggedInInfo.getLoggedInProviderNo());
                 ticklerCommentDao.persist(tc);
             }
         }
@@ -521,17 +522,22 @@ public class TicklerManagerImpl implements TicklerManager {
     public void addComment(LoggedInInfo loggedInInfo, Integer tickler_id, String provider, String message) {
         checkPrivilege(loggedInInfo, PRIVILEGE_UPDATE);
 
+        String author = loggedInInfo.getLoggedInProviderNo();
+        if (author == null || author.isBlank()) throw new SecurityException("Missing comment author");
         Tickler tickler = ticklerDao.find(tickler_id);
         if (tickler != null && message != null && !"".equals(message)) {
+            if (tickler.getDemographicNo() != null && tickler.getDemographicNo() > 0) {
+                requirePatientWrite(loggedInInfo, tickler.getDemographicNo(), PRIVILEGE_UPDATE);
+            }
             TicklerComment comment = new TicklerComment();
             comment.setTicklerNo(tickler_id.intValue());
-            comment.setProviderNo(provider);
+            comment.setProviderNo(author);
             comment.setMessage(message);
             ticklerCommentDao.persist(comment);
 
             // --- log action ---
             LogAction.addLogSynchronous(loggedInInfo, "TicklerManager.addComment", "ticklerId=" + tickler_id
-                    + ",providers=" + provider + ",message=" + message + ",id=" + comment.getId());
+                    + ",id=" + comment.getId());
         }
     }
 

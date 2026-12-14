@@ -49,4 +49,7 @@ public interface EReferAttachmentDao extends AbstractDao<EReferAttachment> {
      *         or {@code null} if no valid attachment exists
      */
     public EReferAttachment getRecentByDemographic(Integer demographicNo, Date expiry);
+
+    /** Lock the next unarchived batch in the current transaction. */
+    EReferAttachment lockRecentByDemographic(Integer demographicNo, Date expiry);
 }

@@ -53,3 +53,14 @@ test('moving through Sent, Deleted and Inbox keeps the selected descending Subje
         assert.equal(url.searchParams.get('searchString'), '');
     }
 });
+
+test('bulk operations submit CSRF-protected POSTs while navigation stays free of mutation buttons', () => {
+    const messages = source.match(/<form[^\n]*id="msgList">([\s\S]*?)<\/form>/);
+    assert.ok(messages);
+    assert.match(messages[0], /method="post"/);
+    assert.match(messages[1], /<csrf:tokenname\/>.*<csrf:tokenvalue\/>/);
+    for (const button of ['btnDelete', 'btnRead', 'btnUnread']) {
+        assert.ok(messages[1].includes('name="' + button + '"'));
+        assert.doesNotMatch(source, new RegExp('href="[^"\\n]*[?&]' + button + '='));
+    }
+});

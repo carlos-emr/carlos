@@ -29,9 +29,15 @@ function TCSelect(c) {
 }
 
 function TCPaint(c, b_noPref) {
+    if (typeof c !== 'string' || !/^(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) return;
     c = (b_noPref ? '' : '#') + c.toUpperCase();
-    if (this.o_samp)
-        this.o_samp.innerHTML = '<font face=Tahoma size=2>' + c + ' <font color=white>' + c + '</font></font>'
+    if (this.o_samp) {
+        this.o_samp.textContent = c + ' ';
+        var contrast = this.o_samp.ownerDocument.createElement('span');
+        contrast.style.color = 'white';
+        contrast.textContent = c;
+        this.o_samp.appendChild(contrast);
+    }
     if (this.doc.layers)
         this.sample.bgColor = c;
     else {

@@ -169,6 +169,13 @@ public class MsgDisplayMessages2Action extends ActionSupport {
     public String execute() throws IOException, ServletException {
 
         // Retrieve and validate logged-in provider session
+        boolean mutation = request.getParameter("btnDelete") != null || request.getParameter("btnRead") != null
+                || request.getParameter("btnUnread") != null;
+        if (mutation && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         MsgSessionBean bean = null;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {

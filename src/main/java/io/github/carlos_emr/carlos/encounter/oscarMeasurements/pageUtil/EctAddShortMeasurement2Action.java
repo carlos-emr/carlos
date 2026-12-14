@@ -45,7 +45,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.prevention.reports.FollowupManagement;
@@ -65,34 +64,58 @@ public class EctAddShortMeasurement2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     public String execute() throws IOException {
-        String method = request.getParameter("method");
-
-        if ("addMeasurements".equals(method)) {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+        if ("addMeasurements".equals(request.getParameter("method"))) {
             return addMeasurements();
         }
-
-        // Default to the unspecified method if not found
         return unspecified();
+    }
+
+    private LoggedInInfo authorizedActor() {
+        var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (actor == null || actor.getLoggedInProviderNo() == null ||
+                !securityInfoManager.hasPrivilege(actor, "_measurement", "w", (String) null)) {
+            throw new SecurityException("Missing measurement privilege");
+        }
+        return actor;
+    }
+
+    private void requirePatient(LoggedInInfo actor, String value) {
+        int patient;
+        try {
+            patient = Integer.parseInt(value);
+        } catch (NumberFormatException invalid) {
+            throw new SecurityException("Invalid measurement patient");
+        }
+        if (patient <= 0 || !Integer.toString(patient).equals(value)
+                || !securityInfoManager.hasPrivilege(actor, "_measurement", "w", value)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(actor, patient)) {
+            throw new SecurityException("Measurement access denied");
+        }
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String unspecified() throws IOException {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_measurement", "w", null)) {
-            throw new SecurityException("missing required sec object (_measurement)");
-        }
+    private String unspecified() throws IOException {
+        LoggedInInfo actor = authorizedActor();
 
         //MARK IN MEASUREMENTS????
         String followUpType = request.getParameter("followupType"); //"FLUF";
         String followUpValue = request.getParameter("followupValue"); //"L1";
         String[] demos = request.getParameterValues("demos");
         String id = request.getParameter("id");
-        String providerNo = (String) request.getSession().getAttribute("user");
+        String providerNo = actor.getLoggedInProviderNo();
 
         String comment = request.getParameter("message");
         if (followUpType != null && followUpValue != null) {
+            if (demos == null || demos.length == 0) throw new SecurityException("Missing measurement patients");
+            for (String patient : demos) requirePatient(actor, patient);
             FollowupManagement fup = new FollowupManagement();
-            MiscUtils.getLogger().debug("followUpType:" + followUpType + " followUpValue: " + followUpValue + " demos:" + demos + " providerNo:" + providerNo + " comment:" + comment);
+
             fup.markFollowupProcedure(followUpType, followUpValue, demos, providerNo, new Date(), comment);
             
             response.setContentType("text/plain; charset=UTF-8");
@@ -112,25 +135,24 @@ public class EctAddShortMeasurement2Action extends ActionSupport {
     /*
      * Add Measurements from prevention report.  Allow multiple values with multiple demos
      */
-    public String addMeasurements() {
+    private String addMeasurements() {
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_measurement", "w", null)) {
-            throw new SecurityException("missing required sec object (_measurement)");
-        }
+        LoggedInInfo actor = authorizedActor();
 
         String followUpType = request.getParameter("followUpType");
         String[] arrDemoContactMethods = request.getParameterValues("nsp");
-        String providerNo = (String) request.getSession().getAttribute("user");
+        String providerNo = actor.getLoggedInProviderNo();
         Map<String, List<String>> nextContactMethods = new HashMap<String, List<String>>();
         String[] arrDemoMethod = null;
         List<String> demos;
 
         if (arrDemoContactMethods != null) {
             for (int idx = 0; idx < arrDemoContactMethods.length; ++idx) {
-                arrDemoMethod = arrDemoContactMethods[idx].split(",");
-                if (arrDemoMethod.length != 2) {
-                    continue;
+                arrDemoMethod = arrDemoContactMethods[idx].split(",", -1);
+                if (arrDemoMethod.length != 2 || arrDemoMethod[1].isBlank()) {
+                    throw new SecurityException("Invalid measurement request");
                 }
+                requirePatient(actor, arrDemoMethod[0]);
 
                 demos = nextContactMethods.get(arrDemoMethod[1]);
                 if (demos == null) {

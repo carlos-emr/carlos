@@ -106,7 +106,6 @@ import io.github.carlos_emr.carlos.webserv.rest.conversion.ProfessionalSpecialis
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.ReferralResponse;
-import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationAttachment;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationAttachmentTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationRequestExtTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationRequestSearchResult;
@@ -644,23 +643,30 @@ public class ConsultationWebService extends AbstractServiceImpl {
     @Path("/getEReferAttachments")
     @Produces(MediaType.APPLICATION_JSON)
     public Response getEReferAttachments(@QueryParam("demographicNo") Integer demographicNo, @Context HttpServletRequest httpServletRequest, @Context HttpServletResponse httpServletResponse) {
-        Response response;
-        try {
-            /*
-             * Currently, Forms (EncounterForms) cannot be attached as PDFs to Ocean referrals.
-             * The issue lies in how we retrieve the HTML content of the form to generate the PDF using the endpoint's servlet response.
-             * As a solution is not yet determined, the PDF generation code for Forms in ConsultationManager:getEReferAttachments() is being commented out until a solution is found by the developer.
-             */
-            List<ConsultationAttachment> attachments = consultationManager.getEReferAttachments(getLoggedInInfo(), httpServletRequest, httpServletResponse, demographicNo);
-            httpServletResponse.setContentType("application/json");
-            response = Response.ok().entity(attachments).build();
-        } catch (SecurityException e) {
-            response = Response.status(Response.Status.FORBIDDEN).build();
-        } catch (Exception e) {
-            response = Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity("An error occurred while generating the attachment data: " + e.getMessage()).build();
-        }
+        return referralAttachments(demographicNo, httpServletRequest, httpServletResponse, false);
+    }
 
-        return response;
+    /** Explicitly consume the same batch that a read-only GET previews. */
+    @POST
+    @Path("/getEReferAttachments")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response consumeEReferAttachments(@QueryParam("demographicNo") Integer demographicNo) {
+        return referralAttachments(demographicNo, null, null, true);
+    }
+
+    private Response referralAttachments(Integer demographicNo, HttpServletRequest request,
+                                         HttpServletResponse response, boolean consume) {
+        if (demographicNo == null || demographicNo <= 0) return Response.status(Response.Status.BAD_REQUEST).build();
+        try {
+            var attachments = consume ? consultationManager.consumeEReferAttachments(getLoggedInInfo(), demographicNo)
+                    : consultationManager.getEReferAttachments(getLoggedInInfo(), request, response, demographicNo);
+            return Response.ok(attachments).header("Cache-Control", "private, no-store").build();
+        } catch (SecurityException denied) {
+            return Response.status(Response.Status.FORBIDDEN).build();
+        } catch (Exception failure) {
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                    .entity("Unable to generate referral attachments").build();
+        }
     }
 
     /*******************

@@ -1934,6 +1934,22 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldArchiveOnce_afterRenderingTheLockedBatch(@TempDir Path tempDir) throws Exception {
+            var actor = Mockito.mock(LoggedInInfo.class);
+            var batch = queued(TEST_DEMOGRAPHIC_NO, new Object[]{"D", 10});
+            when(mockSecurityInfoManager.hasPrivilege(actor, "_con", "w", TEST_DEMOGRAPHIC_NO)).thenReturn(true);
+            when(eReferAttachmentDao.lockRecentByDemographic(eq(TEST_DEMOGRAPHIC_NO), any(Date.class)))
+                    .thenReturn(batch).thenReturn(null);
+            when(ownershipService.findOwnedIds(eq(DocumentType.DOC), eq(TEST_DEMOGRAPHIC_NO), any())).thenReturn(Set.of(10));
+            when(documentAttachmentManager.renderDocument(actor, DocumentType.DOC, 10))
+                    .thenReturn(Files.write(tempDir.resolve("doc.pdf"), new byte[]{1, 2}));
+            assertThat(consultationManager.consumeEReferAttachments(actor, TEST_DEMOGRAPHIC_NO)).hasSize(1);
+            assertThat(batch.isArchived()).isTrue();
+            assertThat(consultationManager.consumeEReferAttachments(actor, TEST_DEMOGRAPHIC_NO)).isEmpty();
+            verify(eReferAttachmentDao).merge(batch);
+        }
+
+        @Test
         @DisplayName("should render only attachments owned by the requested patient")
         void shouldRenderOnlyOwnedAttachments_whenQueueContainsForeignIds(@TempDir Path tempDir) throws Exception {
             Path pdf = Files.write(tempDir.resolve("doc.pdf"), "%PDF-1.4".getBytes());
@@ -1947,6 +1963,8 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
             List<ConsultationAttachment> result = consultationManager.getEReferAttachments(
                     Mockito.mock(LoggedInInfo.class), null, null, TEST_DEMOGRAPHIC_NO);
 
+            assertThat(attachment.isArchived()).isFalse();
+            verify(eReferAttachmentDao, never()).merge(any());
             assertThat(result).extracting(ConsultationAttachment::getId).containsExactly(10);
             verify(documentAttachmentManager, never()).renderDocument(any(LoggedInInfo.class), eq(DocumentType.DOC), eq(999));
             verify(documentAttachmentManager, never()).renderDocument(any(LoggedInInfo.class), eq(DocumentType.LAB), eq(20));

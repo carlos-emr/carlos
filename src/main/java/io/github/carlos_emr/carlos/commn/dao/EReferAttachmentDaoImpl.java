@@ -71,12 +71,23 @@ public class EReferAttachmentDaoImpl extends AbstractDaoImpl<EReferAttachment> i
      */
     @Override
     public EReferAttachment getRecentByDemographic(Integer demographicNo, Date expiry) {
+        return recent(demographicNo, expiry, false);
+    }
+
+    @Override
+    public EReferAttachment lockRecentByDemographic(Integer demographicNo, Date expiry) {
+        return recent(demographicNo, expiry, true);
+    }
+
+    private EReferAttachment recent(Integer demographicNo, Date expiry, boolean lock) {
         EReferAttachment eReferAttachment = null;
 
-        String sql = "SELECT e FROM " + modelClass.getSimpleName() + " e WHERE e.archived = FALSE AND e.demographicNo = ?1 AND e.created > ?2";
+        String sql = "SELECT e FROM " + modelClass.getSimpleName() + " e WHERE e.archived = FALSE AND e.demographicNo = ?1 AND e.created > ?2 ORDER BY e.created, e.id";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, demographicNo);
         query.setParameter(2, expiry);
+        query.setMaxResults(1);
+        if (lock) query.setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
 
         List<EReferAttachment> eReferAttachments = query.getResultList();
 
