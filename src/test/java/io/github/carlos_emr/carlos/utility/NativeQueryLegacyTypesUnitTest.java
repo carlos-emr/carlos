@@ -79,7 +79,8 @@ class NativeQueryLegacyTypesUnitTest extends CarlosUnitTestBase {
         when(manager.createNativeQuery(anyString())).thenReturn(query);
         when(query.getResultList()).thenReturn(List.of(count));
         var tool = new EFormReportTool();
-        tool.setTableName("ERT_owned_native_test");
+        tool.setName("owned_native_test");
+        tool.setTableName("ERT_owned_native_test12345670");
         assertThat(dao.getNumRecords(tool)).isEqualTo(3);
     }
 
