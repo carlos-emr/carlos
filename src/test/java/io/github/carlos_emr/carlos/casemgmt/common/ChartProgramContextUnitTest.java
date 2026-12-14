@@ -100,6 +100,32 @@ class ChartProgramContextUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReadTheTwoFieldContextOfAnAlreadyOpenClinicChart() throws Exception {
+        var reopened = chartFixture("101:0");
+        assertThat(ChartProgramContext.resolve(reopened)).isEqualTo("0");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"101", "101:0:", "101:0:short", "101:0:nonce:extra", "invalid:0", "101:invalid"})
+    void shouldRefuseMalformedWindowDataEvenFromAnOlderIssuer(String payload) throws Exception {
+        var reopened = chartFixture(payload);
+        assertThatThrownBy(() -> ChartProgramContext.resolve(reopened)).isInstanceOf(SecurityException.class);
+    }
+
+    // Use an independent test-only issuer so changing the current writer cannot
+    // silently change the fixture for a chart opened by the previous release.
+    private MockHttpServletRequest chartFixture(String payload) throws Exception {
+        var session = new MockHttpSession();
+        var key = javax.crypto.KeyGenerator.getInstance("HmacSHA256").generateKey();
+        session.setAttribute(ChartProgramContext.class.getName() + ".signingKey", key.getEncoded());
+        var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(key);
+        var encoder = Base64.getUrlEncoder().withoutPadding();
+        byte[] data = payload.getBytes(StandardCharsets.US_ASCII);
+        return reload(session, "101", encoder.encodeToString(data) + "." + encoder.encodeToString(mac.doFinal(data)));
+    }
+
+    @Test
     void shouldKeepEveryIssuedWindowContext_whenTheFirstChartsOpenConcurrently() throws Exception {
         MockHttpSession session = new MockHttpSession();
         int windows = 8;
