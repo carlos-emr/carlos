@@ -764,7 +764,6 @@ async function main() {
     // stay blank there.
     assert(approvedViewLookupFailures.length === 0,
       `after Approve and download, the eForm view's APCache lookups answered errors: ${describe(approvedViewLookupFailures)}`);
-    console.log('PASS eForm renderer APCache bridge check');
   } catch (error) {
     console.error('FAIL eForm renderer APCache bridge check');
     console.error(redactSensitiveFailureText(error.stack || error.message));
