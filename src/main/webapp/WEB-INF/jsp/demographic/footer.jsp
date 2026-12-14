@@ -45,7 +45,7 @@
             <a href='${pageContext.request.contextPath}/PMmodule/ProviderInfo'>
                 </caisi:isModuleLoad>
                 <caisi:isModuleLoad moduleName="caisi" reverse="true">
-                <a href="#" onClick="self.close();">
+                <a href="#" data-record-click="close">
                     </caisi:isModuleLoad>
                     <fmt:message key="demographic.footer.btnClose"/><img
                         src="<%= request.getContextPath() %>/images/rightarrow.gif" border="0" width="25" height="20"
