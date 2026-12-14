@@ -111,6 +111,17 @@ class TestProviderIds(DatabaseTest):
             self.assertEqual(self.sql(f"SELECT {column} FROM {table} WHERE id=5").stdout, "1234567\n")
             self.sql(f"DELETE FROM {table} WHERE id=5")
 
+    def test_oversized_program_id_leaves_billing_schema_and_values_unchanged(self):
+        self.sql("INSERT INTO program_functional_user VALUES (5,1234567)")
+        billing_schema = self.sql("SHOW CREATE TABLE billing_preferences").stdout
+
+        result = self.sql("SET sql_mode='';" + PROVIDER_IDS, check=False)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("program_functional_user.provider_no exceeds six characters: 1234567", result.stderr)
+        self.assertEqual(self.sql("SHOW CREATE TABLE billing_preferences").stdout, billing_schema)
+        self.assertEqual(self.sql("SELECT providerNo FROM billing_preferences WHERE id = 1").stdout, "47\n")
+
     def test_new_search_has_database_managed_audit_values(self):
         self.sql(PROVIDER_IDS)
         self.sql("INSERT INTO AppointmentSearch (providerNo) VALUES ('DR01')")

@@ -4,34 +4,8 @@
 -- 2. Align billing_preferences.providerNo from int(10) unsigned to varchar(6) matching provider.provider_no (W2B-D02-02).
 -- 3. Align program_functional_user.provider_no from bigint(20) to varchar(6) matching provider.provider_no (BUG-D02-08).
 
-CREATE TABLE IF NOT EXISTS AppointmentSearch (
-  id int(10) NOT NULL AUTO_INCREMENT,
-  providerNo varchar(6) DEFAULT NULL,
-  searchType varchar(100) DEFAULT NULL,
-  searchName varchar(100) DEFAULT NULL,
-  fileContents mediumblob DEFAULT NULL,
-  updateDate datetime DEFAULT NULL,
-  createDate datetime DEFAULT NULL,
-  active tinyint(1) NOT NULL DEFAULT 1,
-  uuid char(40) DEFAULT NULL,
-  lastUpdateUser varchar(100) NOT NULL DEFAULT 'system',
-  lastUpdateDate timestamp NOT NULL DEFAULT current_timestamp ON UPDATE current_timestamp,
-  PRIMARY KEY (id),
-  KEY providerNo (providerNo),
-  KEY uuid (uuid)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- Reproduce legacy integer assignment, including exponents (4E2 -> 400),
--- rounding and numeric prefixes (47A -> 47). CAST AS UNSIGNED differs.
--- IGNORE allows the same coercions under strict mode in this temporary table.
-DROP TEMPORARY TABLE IF EXISTS carlos_6912_provider_ids;
-CREATE TEMPORARY TABLE carlos_6912_provider_ids (numeric_id BIGINT)
-IGNORE AS SELECT provider_no AS numeric_id,
-                 CONVERT(provider_no USING utf8mb4) COLLATE utf8mb4_general_ci AS provider_no
-          FROM provider;
-
--- MariaDB commits ALTER TABLE before the data update. Mark numeric conversions in
--- the same DDL so a retry can finish them without rewriting adopted string IDs.
+-- MariaDB implicitly commits DDL. Check both provider ID widths before
+-- creating AppointmentSearch or changing either provider column.
 SET @bp_provider_no_ddl = (
     SELECT CONCAT('ALTER TABLE `', table_name, '` MODIFY COLUMN `', column_name,
                   '` varchar(6) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT ''''')
@@ -60,6 +34,62 @@ EXECUTE width_stmt;
 DEALLOCATE PREPARE width_stmt;
 SET @oversized_id = NULL, @width_check = NULL;
 
+SET @pfu_provider_no_ddl = (
+    SELECT CONCAT('ALTER TABLE `', table_name, '` MODIFY COLUMN `', column_name,
+                  '` varchar(6) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL')
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE()
+      AND LOWER(table_name) = 'program_functional_user'
+      AND LOWER(column_name) = 'provider_no'
+      AND (data_type IN ('tinyint', 'smallint', 'mediumint', 'int', 'bigint')
+           OR (data_type IN ('char', 'varchar') AND character_maximum_length < 6)
+           OR column_comment = 'carlos_6912_pending_provider_id')
+);
+
+-- Stop before ALTER even on permissive servers. A six-character ID cannot
+-- represent an oversized legacy number. Report one offending value for repair.
+SET @oversized_id = NULL;
+SET @width_check = IF(@pfu_provider_no_ddl IS NULL, 'SELECT 1',
+    'SELECT MAX(provider_no) INTO @oversized_id FROM program_functional_user WHERE CHAR_LENGTH(provider_no) > 6');
+PREPARE width_stmt FROM @width_check;
+EXECUTE width_stmt;
+DEALLOCATE PREPARE width_stmt;
+SET @width_check = IF(@oversized_id IS NULL, 'SELECT 1',
+    CONCAT('SIGNAL SQLSTATE ''45000'' SET MESSAGE_TEXT = ',
+           QUOTE(CONCAT('program_functional_user.provider_no exceeds six characters: ', @oversized_id))));
+PREPARE width_stmt FROM @width_check;
+EXECUTE width_stmt;
+DEALLOCATE PREPARE width_stmt;
+SET @oversized_id = NULL, @width_check = NULL;
+
+CREATE TABLE IF NOT EXISTS AppointmentSearch (
+  id int(10) NOT NULL AUTO_INCREMENT,
+  providerNo varchar(6) DEFAULT NULL,
+  searchType varchar(100) DEFAULT NULL,
+  searchName varchar(100) DEFAULT NULL,
+  fileContents mediumblob DEFAULT NULL,
+  updateDate datetime DEFAULT NULL,
+  createDate datetime DEFAULT NULL,
+  active tinyint(1) NOT NULL DEFAULT 1,
+  uuid char(40) DEFAULT NULL,
+  lastUpdateUser varchar(100) NOT NULL DEFAULT 'system',
+  lastUpdateDate timestamp NOT NULL DEFAULT current_timestamp ON UPDATE current_timestamp,
+  PRIMARY KEY (id),
+  KEY providerNo (providerNo),
+  KEY uuid (uuid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Reproduce legacy integer assignment, including exponents (4E2 -> 400),
+-- rounding and numeric prefixes (47A -> 47). CAST AS UNSIGNED differs.
+-- IGNORE allows the same coercions under strict mode in this temporary table.
+DROP TEMPORARY TABLE IF EXISTS carlos_6912_provider_ids;
+CREATE TEMPORARY TABLE carlos_6912_provider_ids (numeric_id BIGINT)
+IGNORE AS SELECT provider_no AS numeric_id,
+                 CONVERT(provider_no USING utf8mb4) COLLATE utf8mb4_general_ci AS provider_no
+          FROM provider;
+
+-- MariaDB commits ALTER TABLE before the data update. Mark numeric conversions in
+-- the same DDL so a retry can finish them without rewriting adopted string IDs.
 SET @bp_provider_no_begin = COALESCE((
     SELECT CONCAT(@bp_provider_no_ddl,
                   IF(data_type IN ('char', 'varchar'), '', ' COMMENT ''carlos_6912_pending_provider_id'''))
@@ -106,36 +136,6 @@ EXECUTE bp_finish_stmt;
 DEALLOCATE PREPARE bp_finish_stmt;
 SET @bp_provider_no_ddl = NULL, @bp_provider_no_begin = NULL, @bp_pending = NULL,
     @bp_provider_no_reconcile = NULL, @bp_provider_no_finish = NULL;
-
--- MariaDB commits ALTER TABLE before the data update. Mark numeric conversions in
--- the same DDL so a retry can finish them without rewriting adopted string IDs.
-SET @pfu_provider_no_ddl = (
-    SELECT CONCAT('ALTER TABLE `', table_name, '` MODIFY COLUMN `', column_name,
-                  '` varchar(6) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL')
-    FROM information_schema.columns
-    WHERE table_schema = DATABASE()
-      AND LOWER(table_name) = 'program_functional_user'
-      AND LOWER(column_name) = 'provider_no'
-      AND (data_type IN ('tinyint', 'smallint', 'mediumint', 'int', 'bigint')
-           OR (data_type IN ('char', 'varchar') AND character_maximum_length < 6)
-           OR column_comment = 'carlos_6912_pending_provider_id')
-);
-
--- Stop before ALTER even on permissive servers. A six-character ID cannot
--- represent an oversized legacy number. Report one offending value for repair.
-SET @oversized_id = NULL;
-SET @width_check = IF(@pfu_provider_no_ddl IS NULL, 'SELECT 1',
-    'SELECT MAX(provider_no) INTO @oversized_id FROM program_functional_user WHERE CHAR_LENGTH(provider_no) > 6');
-PREPARE width_stmt FROM @width_check;
-EXECUTE width_stmt;
-DEALLOCATE PREPARE width_stmt;
-SET @width_check = IF(@oversized_id IS NULL, 'SELECT 1',
-    CONCAT('SIGNAL SQLSTATE ''45000'' SET MESSAGE_TEXT = ',
-           QUOTE(CONCAT('program_functional_user.provider_no exceeds six characters: ', @oversized_id))));
-PREPARE width_stmt FROM @width_check;
-EXECUTE width_stmt;
-DEALLOCATE PREPARE width_stmt;
-SET @oversized_id = NULL, @width_check = NULL;
 
 SET @pfu_provider_no_begin = COALESCE((
     SELECT CONCAT(@pfu_provider_no_ddl,
