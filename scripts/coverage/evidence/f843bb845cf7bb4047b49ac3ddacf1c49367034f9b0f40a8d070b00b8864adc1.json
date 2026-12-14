@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0f0b975cc5a092fe24bdadd74b13b627f4288f99",
+  "comparisonSha256": "5144cf10e995481a2f2f12e8e8de183a22582c5478f78681280898c2beb2c773",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "ff3d36be39fe24e9d6f2a77256301111561db3be",
+  "baselineSourceTree": "0f0b975cc5a092fe24bdadd74b13b627f4288f99",
+  "baselineReportSha256": "c06d472dfa826cc645d549263e362e24ea1061fa87128e54a84713b43ef41db3",
+  "baselineLane": "PR #7219 focused OpenJDK 25 H2 run with JaCoCo 0.8.16. All 29 Java test classes modified relative to release/2026.08 at e795043c7f4. Full release coverage remains separate.",
+  "baselineTestCounts": {
+    "tests": 1063,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "990129f31808cf3c78c74ba111c5c52feb94ec7a8d61e37e88ef89e2b2186959",
+  "baselineTestReportsHashFormat": "SHA-256 of lexically sorted Surefire XML report sha256sum lines, basename only, LF terminated.",
+  "baselineTestRunCommit": "ff3d36be39fe24e9d6f2a77256301111561db3be",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 69.54022988505747,
+      "instructions": 70.12320328542094,
+      "branches": 60.625,
+      "sourceBlob": "3c9db211825d5c2f548e930c7fdfe5e39f980327"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileOAuthEndpoint.java": {
+      "lines": 71.05263157894737,
+      "instructions": 72.31503579952268,
+      "branches": 61.53846153846154,
+      "sourceBlob": "e28f6b95947feb7d480e0278d687e4c2e421591e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileRedirect.java": {
+      "lines": 96.29629629629629,
+      "instructions": 94.53125,
+      "branches": 68.18181818181819,
+      "sourceBlob": "7b404fd4403d1d68dbf8437b025f829dfd841cb3"
+    }
+  }
+}
