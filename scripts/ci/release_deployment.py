@@ -29,6 +29,33 @@ def local_target(base_url):
         return False
 
 
+def billing_regions(properties):
+    """Read all billregion assignments, including Java Properties key escapes and continuations."""
+    # CarlosProperties calls Properties.load(InputStream), whose byte encoding is Latin-1.
+    # Skip comments before joining lines. A continuation can either split a key or
+    # consume an apparent declaration as part of the previous property's value.
+    def decode_escape(match):
+        if match[1]:
+            return chr(int(match[1], 16))
+        return {"t": "\t", "n": "\n", "r": "\r", "f": "\f"}.get(match[2], match[2])
+
+    pending = ""
+    for physical in properties.read_text(encoding="latin-1").split("\n"):
+        line = physical.lstrip(" \t\f")
+        if not pending and line.startswith(("#", "!")):
+            continue
+        line = pending + line
+        if (len(line) - len(line.rstrip("\\"))) % 2:
+            pending = line[:-1]
+            continue
+        pending = ""
+        # Only the key needs decoding. Require the literal province for release evidence.
+        key, value = re.fullmatch(r"((?:\\.|[^\\ \t\f=:])*)[ \t\f]*[=:]?[ \t\f]*(.*)", line).groups()
+        key = re.sub(r"\\(?:u([0-9a-fA-F]{4})|(.))", decode_escape, key)
+        if key == "billregion":
+            yield value
+
+
 def mobile_deployment(profile, environment):
     """Bind the selected clinic to its own installed webapp for both byte comparisons."""
     clinics = {}
@@ -41,7 +68,7 @@ def mobile_deployment(profile, environment):
         properties = Path(environment[prefix + "PROPERTIES"])
         if not properties.is_absolute() or properties.is_symlink() or not properties.is_file():
             raise EvidenceError("Missing installed mobile clinic properties")
-        regions = re.findall(r"^[ \t\f]*billregion(?:[ \t\f]*[=:][ \t\f]*|[ \t\f]+|$)([^\r\n]*)$", properties.read_text(encoding="utf-8"), re.MULTILINE)
+        regions = list(billing_regions(properties))
         if regions != [province]:
             raise EvidenceError("Installed billing region does not uniquely match the mobile clinic")
         try:

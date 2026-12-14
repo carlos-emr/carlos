@@ -234,8 +234,12 @@ if '--nonzero' in sys.argv: sys.exit(7)
             properties = self.base / "BC" / "carlos.properties"
             for body in (
                 "billregion=ON\n",
+                "bill\\region=BC\n",
                 "billregion=BC\nbillregion=ON\n",
                 "billregion=BC\nbillregion ON\n",
+                "billregion=BC\nbill\\u0072egion=ON\n",
+                "billregion=BC\nbill\\\n  region:ON\n",
+                "description=continued\\\n billregion=BC\n",
                 "billregion=BC\nbillregion\n",
                 "# billregion=BC\n",
             ):
