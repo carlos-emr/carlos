@@ -242,8 +242,9 @@ public class MobileGrantsService {
 
     /**
      * Rotates a DPoP-bound single-use refresh token after rechecking device lock, live identity,
-     * scopes, and shift ceiling. Presenting an already-rotated refresh token triggers replay
-     * detection, revoking the entire token family immediately.
+     * scopes, and shift ceiling. Only the token replaced by the latest rotation is remembered:
+     * presenting it again with the enrolled key is treated as replay and revokes the whole token
+     * family, while an older or unknown token is refused without revoking anything.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = MobileError.class)
     public Map<String, Object> refresh(MobileSettings.Config config, Map<String, String> params,
