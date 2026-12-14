@@ -19,7 +19,8 @@ class LifecycleBaselineTest(unittest.TestCase):
         self.assertEqual(select_baseline(document, '2026.08.0-beta8')['cliVersion'], '1.3.5')
         self.assertEqual(select_baseline(document, '2026.08.0-beta10')['cliVersion'], '1.3.7')
         for invalid in (document['additionalSupportedBaselines'][:-1], None, [], [document], document['additionalSupportedBaselines'][:1]):
-            broken = copy.deepcopy(document); broken['additionalSupportedBaselines'] = invalid
+            broken = copy.deepcopy(document)
+            broken['additionalSupportedBaselines'] = invalid
             with self.assertRaises(EvidenceError): required_baselines(broken)
         with self.assertRaises(EvidenceError): select_baseline(document, 'unreviewed')
 
@@ -36,13 +37,15 @@ class LifecycleBaselineTest(unittest.TestCase):
     def test_missing_stale_or_malformed_candidate_cli_cannot_qualify(self):
         document = self.document()
         for value in (None, {}, []):
-            broken = copy.deepcopy(document); broken['candidateCli'] = value
+            broken = copy.deepcopy(document)
+            broken['candidateCli'] = value
             with self.assertRaises(EvidenceError): required_baselines(broken)
         for field, value in [('tag', '1.3.1'), ('version', '1.3.1'), ('name', 'carlos-ctl_1.3.1_all.deb'),
                 ('sha256', 'unverified'), ('bytes', True), ('bytes', 0),
                 ('url', 'https://example.invalid/unreviewed.deb')]:
             with self.subTest(field=field, value=value):
-                broken = copy.deepcopy(document); broken['candidateCli'][field] = value
+                broken = copy.deepcopy(document)
+                broken['candidateCli'][field] = value
                 with self.assertRaises(EvidenceError): candidate_cli(broken)
 
     def test_unpublished_candidate_needs_its_exact_source_and_actual_package_identity(self):
@@ -54,7 +57,8 @@ class LifecycleBaselineTest(unittest.TestCase):
                 ('sourceRepository', 'https://example.invalid/companion'),
                 ('mode', 'published'), ('sha256', None), ('bytes', None)]:
             with self.subTest(field=field):
-                broken = copy.deepcopy(document); broken['candidateCli'][field] = value
+                broken = copy.deepcopy(document)
+                broken['candidateCli'][field] = value
                 with self.assertRaises(EvidenceError): candidate_cli(broken)
 
     def test_published_candidate_remains_bound_to_its_exact_release_url(self):
@@ -75,10 +79,13 @@ class LifecycleBaselineTest(unittest.TestCase):
     def test_incomplete_package_province_or_published_identity_cannot_qualify(self):
         document = self.document()
         for field, value in [('provinces', ['ON']), ('cliVersion', ''), ('sourceCommit', 'unknown')]:
-            broken = copy.deepcopy(document); broken['additionalSupportedBaselines'][0][field] = value
+            broken = copy.deepcopy(document)
+            broken['additionalSupportedBaselines'][0][field] = value
             with self.assertRaises(EvidenceError): required_baselines(broken)
-        broken = copy.deepcopy(document); broken['additionalSupportedBaselines'][0]['assets'].pop()
+        broken = copy.deepcopy(document)
+        broken['additionalSupportedBaselines'][0]['assets'].pop()
         with self.assertRaises(EvidenceError): required_baselines(broken)
         for field, value in [('sha256', 'unverified'), ('bytes', True), ('url', 'https://example.invalid/not-a-release')]:
-            broken = copy.deepcopy(document); broken['additionalSupportedBaselines'][0]['assets'][0][field] = value
+            broken = copy.deepcopy(document)
+            broken['additionalSupportedBaselines'][0]['assets'][0][field] = value
             with self.assertRaises(EvidenceError): required_baselines(broken)

@@ -235,9 +235,11 @@ class PackageLifecycleTest(unittest.TestCase):
         import importlib.util
         from lifecycle_baselines import candidate_cli, required_baselines
         spec = importlib.util.spec_from_file_location('lifecycle_cli_inputs', Path(__file__).with_name('run-package-lifecycle.py'))
-        host = importlib.util.module_from_spec(spec); spec.loader.exec_module(host)
+        host = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(host)
         pins = gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json')
-        baselines = required_baselines(pins); target = candidate_cli(pins)
+        baselines = required_baselines(pins)
+        target = candidate_cli(pins)
         packages = {'target': {'ctl': {'path': 'candidate-ctl.deb', 'sha256': target['sha256']}}}
         for row in baselines:
             packages[row['tag']] = {name: {'path': name + '.deb', 'sha256': next(
@@ -256,7 +258,8 @@ class PackageLifecycleTest(unittest.TestCase):
     def test_fault_adapter_budget_includes_both_restarts_and_the_browser_suite(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location('lifecycle_budget', Path(__file__).with_name('run-package-lifecycle-cell.py'))
-        cell = importlib.util.module_from_spec(spec); spec.loader.exec_module(cell)
+        cell = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cell)
         budgets = []
         with tempfile.TemporaryDirectory() as temporary, patch.object(cell, 'OUTPUT', Path(temporary)), \
                 patch.object(cell, 'run', side_effect=lambda command, *args, **kwargs: budgets.append((command, kwargs['timeout']))), \
@@ -273,7 +276,8 @@ class PackageLifecycleTest(unittest.TestCase):
     def test_installer_wrapper_preserves_existing_files_and_rejects_symlinked_ancestors(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location('lifecycle_wrapper', Path(__file__).with_name('run-package-lifecycle-cell.py'))
-        cell = importlib.util.module_from_spec(spec); spec.loader.exec_module(cell)
+        cell = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cell)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             for name, existing in [('created', False), ('existing', True)]:
@@ -285,15 +289,19 @@ class PackageLifecycleTest(unittest.TestCase):
                 with self.assertRaisesRegex(EvidenceError, 'occupied'):
                     cell.write_installer_wrapper(wrapper, ['false'])
                 self.assertEqual(wrapper.read_bytes(), original)
-            foreign = root / 'foreign'; foreign.mkdir()
-            sentinel = foreign / 'install.sh'; sentinel.write_text('FAKE unrelated wrapper')
-            linked = root / 'linked'; linked.symlink_to(foreign, target_is_directory=True)
+            foreign = root / 'foreign'
+            foreign.mkdir()
+            sentinel = foreign / 'install.sh'
+            sentinel.write_text('FAKE unrelated wrapper')
+            linked = root / 'linked'
+            linked.symlink_to(foreign, target_is_directory=True)
             for wrapper in (linked / 'install.sh', linked / 'new/lib/install.sh'):
                 with self.assertRaisesRegex(EvidenceError, 'parent'):
                     cell.write_installer_wrapper(wrapper, ['false'])
                 self.assertEqual(sentinel.read_text(), 'FAKE unrelated wrapper')
                 self.assertEqual(list(foreign.iterdir()), [sentinel])
-            wrapper_link = root / 'install-link.sh'; wrapper_link.symlink_to(sentinel)
+            wrapper_link = root / 'install-link.sh'
+            wrapper_link.symlink_to(sentinel)
             with self.assertRaisesRegex(EvidenceError, 'occupied'):
                 cell.write_installer_wrapper(wrapper_link, ['false'])
             self.assertTrue(wrapper_link.is_symlink())
@@ -302,7 +310,8 @@ class PackageLifecycleTest(unittest.TestCase):
     def test_read_only_selection_reaches_each_real_browser_check_in_both_provinces(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location('lifecycle_selection', Path(__file__).with_name('run-package-lifecycle-cell.py'))
-        cell = importlib.util.module_from_spec(spec); spec.loader.exec_module(cell)
+        cell = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cell)
         self.assertEqual(set(cell.BASELINE_READ_ONLY), {'application-health-routes', 'drug-search', 'schedule-links'})
         manifest = {row['name']: row for row in gate.read_json(gate.ROOT / 'scripts/playwright-suite.json')['checks']}
         self.assertEqual(manifest['application-health-routes']['tiers'], ['core'])
@@ -324,7 +333,8 @@ class PackageLifecycleTest(unittest.TestCase):
 
     def test_local_playwright_is_required_and_loadable_before_installation(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary) / 'checkout'; root.mkdir()
+            root = Path(temporary) / 'checkout'
+            root.mkdir()
             packages = {'node_modules/' + name: {'version': '1.0.0'} for name in ('playwright', 'playwright-core')}
             gate.write_json(root / 'package-lock.json', {'packages': packages})
             global_modules = root.parent / 'node_modules'
@@ -335,7 +345,8 @@ class PackageLifecycleTest(unittest.TestCase):
                 with self.assertRaises(EvidenceError): require_checkout_playwright(root, gate.read_json)
                 run.assert_not_called()
             for name in ('playwright', 'playwright-core'):
-                directory = root / 'node_modules' / name; directory.mkdir(parents=True)
+                directory = root / 'node_modules' / name
+                directory.mkdir(parents=True)
                 gate.write_json(directory / 'package.json', {'version': '1.0.0'})
                 (directory / 'index.js').write_text('module.exports = {};')
             gate.write_json(root / 'node_modules/playwright-core/browsers.json',
@@ -352,11 +363,14 @@ class PackageLifecycleTest(unittest.TestCase):
 
     def test_clean_cell_must_match_configured_package_even_with_identical_war_binding(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary); source, document = self.fixture(root)
+            root = Path(temporary)
+            source, document = self.fixture(root)
             row = next(row for row in document['cells'] if row['role'] == 'clean')
-            path = root / row['path']; cell = gate.read_json(path)
+            path = root / row['path']
+            cell = gate.read_json(path)
             cell['initialDeployment']['packageSha256'] = '0' * 64
-            path.write_text(json.dumps(cell)); row['sha256'] = gate.digest(path)
+            path.write_text(json.dumps(cell))
+            row['sha256'] = gate.digest(path)
             with self.assertRaisesRegex(EvidenceError, 'installed candidate'):
                 self.validate(root, source, document)
             document['targetPackageSha256'] = '0' * 64
@@ -364,7 +378,8 @@ class PackageLifecycleTest(unittest.TestCase):
                 self.validate(root, source, document)
     def test_independent_role_receipts_cannot_omit_another_required_global_baseline(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary); source, document = self.fixture(root)
+            root = Path(temporary)
+            source, document = self.fixture(root)
             document['cells'] = [row for row in document['cells'] if row['role'] == 'main']
             document['requestedRoles'] = ['main']
             gate.write_json(root / 'selected-lifecycle.json', document)
@@ -389,7 +404,8 @@ class PackageLifecycleTest(unittest.TestCase):
     def test_passing_read_only_clients_cannot_hide_a_clinical_value_change(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location('lifecycle_cell', Path(__file__).with_name('run-package-lifecycle-cell.py'))
-        cell = importlib.util.module_from_spec(spec); spec.loader.exec_module(cell)
+        cell = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cell)
         with tempfile.TemporaryDirectory() as temporary, patch.object(cell, 'OUTPUT', Path(temporary)), \
                 patch.object(cell, 'smoke'), patch.object(cell.state, 'stored_files', return_value={}), \
                 patch.object(cell.state, 'encryption_key', return_value='a' * 64), \
@@ -403,10 +419,12 @@ class PackageLifecycleTest(unittest.TestCase):
     def test_failed_result_retains_diagnosis_without_reading_unreconciled_private_files(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location('lifecycle_inputs', Path(__file__).with_name('run-package-lifecycle.py'))
-        controller = importlib.util.module_from_spec(spec); spec.loader.exec_module(controller)
+        controller = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(controller)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            private = root / 'private'; private.mkdir()
+            private = root / 'private'
+            private.mkdir()
             (private / 'unfinished.log').symlink_to('/unreadable-root-owned-log')
             diagnosis = root / 'lifecycle-failure.json'
             diagnosis.write_text('{"failureType":"ProcessGroupFailure","hostRequiresReconciliation":true}')
@@ -419,7 +437,8 @@ class PackageLifecycleTest(unittest.TestCase):
     def test_failed_container_is_stopped_and_retained_and_uncertain_shutdown_cannot_pass(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location('lifecycle_stop', Path(__file__).with_name('run-package-lifecycle.py'))
-        controller = importlib.util.module_from_spec(spec); spec.loader.exec_module(controller)
+        controller = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(controller)
         for code, state, expected in [(0, 'false', True), (0, 'true', False), (1, 'false', False)]:
             with self.subTest(code=code, state=state), patch.object(controller.subprocess, 'run',
                     side_effect=[SimpleNamespace(returncode=code), SimpleNamespace(returncode=0, stdout=state)]) as run:
@@ -438,7 +457,8 @@ class PackageLifecycleTest(unittest.TestCase):
     def test_local_daemon_selection_preserves_registry_config_and_runtime_proxy_defaults(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location('lifecycle_host', Path(__file__).with_name('run-package-lifecycle.py'))
-        controller = importlib.util.module_from_spec(spec); spec.loader.exec_module(controller)
+        controller = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(controller)
         with patch.dict('os.environ', {'DOCKER_HOST': 'tcp://FAKE:2375', 'DOCKER_CONTEXT': 'FAKE',
                 'DOCKER_TLS_VERIFY': '1', 'DOCKER_CERT_PATH': '/FAKE', 'DOCKER_CONFIG': '/FAKE/registry-config',
                 'HTTPS_PROXY': 'http://FAKE-outer-proxy:8080'}, clear=True):
@@ -469,7 +489,8 @@ class PackageLifecycleTest(unittest.TestCase):
                 cell['o19Recovery'] = {'previousContract': baseline['o19ContractSha256']['ON'],
                     'currentContract': contract_digest(gate.ROOT / 'database/mysql/schema-contract/on.json'),
                     'sourceRevision': OSCAR_COMMIT}
-            path = root / (role + '.json'); gate.write_json(path, cell)
+            path = root / (role + '.json')
+            gate.write_json(path, cell)
             document['cells'].append({'role': role, 'path': path.name, 'sha256': gate.digest(path)})
         (root / 'lifecycle.json').write_text(json.dumps(document))
         return source, document
@@ -480,10 +501,12 @@ class PackageLifecycleTest(unittest.TestCase):
 
     def test_main_cannot_replace_the_distinct_historical_or_clean_cell(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary); source, document = self.fixture(root)
+            root = Path(temporary)
+            source, document = self.fixture(root)
             self.assertEqual(self.validate(root, source, document)['scope'], 'orchestrated-package-lifecycle')
             for roles in (document['cells'][:2], [document['cells'][0], document['cells'][1], document['cells'][1]]):
-                broken = copy.deepcopy(document); broken['cells'] = roles
+                broken = copy.deepcopy(document)
+                broken['cells'] = roles
                 with self.assertRaises(EvidenceError): self.validate(root, source, broken)
 
     def test_resume_refuses_a_partial_copy_or_unrelated_preflight_failure(self):
@@ -588,7 +611,8 @@ class PackageLifecycleTest(unittest.TestCase):
     def test_dependency_probe_uses_the_shipped_floor_and_each_installed_cli(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location('lifecycle_dependency', Path(__file__).with_name('run-package-lifecycle-cell.py'))
-        cell = importlib.util.module_from_spec(spec); spec.loader.exec_module(cell)
+        cell = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cell)
         dependency = f'carlos-ctl (>= {CANDIDATE_CLI_FLOOR})'
         self.assertIn('\n ' + dependency + ',\n', (gate.ROOT / 'debian/control').read_text())
         packages = {name: {'path': '/' + name + '.deb'} for name in ('emr', 'ctl', 'drugref')}
@@ -618,26 +642,37 @@ class PackageLifecycleTest(unittest.TestCase):
 
     def test_green_cell_without_same_source_province_war_or_cleanup_cannot_qualify(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary); source, document = self.fixture(root)
-            row = document['cells'][1]; path = root / row['path']; original = gate.read_json(path)
+            root = Path(temporary)
+            source, document = self.fixture(root)
+            row = document['cells'][1]
+            path = root / row['path']
+            original = gate.read_json(path)
             for name, value in [('source', {}), ('profile', 'BC'), ('warSha256', '0' * 64),
                     ('failureType', 'TimeoutExpired'), ('candidateDeployment', {}), ('initialDeployment', {}),
                     ('dependencyContract', {})]:
-                broken = dict(original); broken[name] = value; path.write_text(json.dumps(broken))
+                broken = dict(original)
+                broken[name] = value
+                path.write_text(json.dumps(broken))
                 row['sha256'] = gate.digest(path)
                 with self.assertRaises(EvidenceError): self.validate(root, source, document)
             for value in (False, 1, None):
-                broken = copy.deepcopy(original); broken['assertions']['clinical-cleanup-preserved'] = value
-                path.write_text(json.dumps(broken)); row['sha256'] = gate.digest(path)
+                broken = copy.deepcopy(original)
+                broken['assertions']['clinical-cleanup-preserved'] = value
+                path.write_text(json.dumps(broken))
+                row['sha256'] = gate.digest(path)
                 with self.assertRaises(EvidenceError): self.validate(root, source, document)
 
     def test_modified_or_linked_cell_is_rejected_even_when_summary_stays_green(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary); source, document = self.fixture(root)
-            row = document['cells'][0]; path = root / row['path']
+            root = Path(temporary)
+            source, document = self.fixture(root)
+            row = document['cells'][0]
+            path = root / row['path']
             path.write_text(path.read_text() + '\n')
             with self.assertRaises(EvidenceError): self.validate(root, source, document)
-            path.unlink(); path.symlink_to(root / 'main.json'); row['sha256'] = gate.digest(root / 'main.json')
+            path.unlink()
+            path.symlink_to(root / 'main.json')
+            row['sha256'] = gate.digest(root / 'main.json')
             with self.assertRaises(EvidenceError): self.validate(root, source, document)
 
     def test_mutable_runtime_or_missing_drugref_cli_and_baselines_are_refused(self):
@@ -648,16 +683,19 @@ class PackageLifecycleTest(unittest.TestCase):
                     ('target', *BASELINE_TAGS.values())}}
         validate_config(config)
         for name, value in [('runtimeImage', 'ubuntu:26.04'), ('caFile', 'relative'), ('packages', {'target': packages})]:
-            broken = copy.deepcopy(config); broken[name] = value
+            broken = copy.deepcopy(config)
+            broken[name] = value
             with self.assertRaises(EvidenceError): validate_config(broken)
         for name in ('drugref', 'ctl'):
-            broken = copy.deepcopy(config); broken['packages']['2026.08.0-beta5'].pop(name)
+            broken = copy.deepcopy(config)
+            broken['packages']['2026.08.0-beta5'].pop(name)
             with self.assertRaises(EvidenceError): validate_config(broken)
 
     def test_host_collection_and_final_verification_require_lifecycle_byte_binding(self):
         from test_verify_release_evidence import ReleaseEvidenceTest
         helper = ReleaseEvidenceTest('test_clean_source_bound_control_is_ready')
-        helper.setUp(); self.addCleanup(helper.doCleanups)
+        helper.setUp()
+        self.addCleanup(helper.doCleanups)
         producer = helper.root / 'lifecycle.py'
         producer.write_text('''import sys,json,pathlib
 sys.path.insert(0,sys.argv[1])
@@ -696,13 +734,16 @@ gate.write_json(directory/'lifecycle-result.json',{'schemaVersion':1,'assertions
             'resultContract': {'file': 'lifecycle-result.json', 'assertions': ['complete-lifecycle-core']}}
         helper.plan['checks'].append(check)
         helper.plan['workstreams'][0]['requiredChecks'].append(check['id'])
-        helper.save_plan(); helper.commit(); helper.seed()
+        helper.save_plan()
+        helper.commit()
+        helper.seed()
         packages = {name: {'path': '/FAKE/' + name + '.deb', 'sha256': 'd' * 64}
                     for name in ('emr', 'drugref', 'ctl')}
         config = {'runtimeImage': 'sha256:' + 'a' * 64, 'caFile': '/FAKE/ca.pem',
             'browserDirectory': '/FAKE/browser', 'packages': {key: packages for key in
                 ('target', *BASELINE_TAGS.values())}}
-        config_path = helper.base / 'config.json'; gate.write_json(config_path, config)
+        config_path = helper.base / 'config.json'
+        gate.write_json(config_path, config)
         def collect():
             with patch.dict(os.environ, {'CARLOS_PACKAGE_LIFECYCLE_CONFIG': str(config_path)}):
                 return gate.run_check(helper.plan_path, check['id'], helper.evidence, 'ON', 1,
@@ -712,10 +753,12 @@ gate.write_json(directory/'lifecycle-result.json',{'schemaVersion':1,'assertions
         self.assertTrue(helper.verify()['releaseReady'])
         receipt_path = helper.evidence / receipt['runId'] / 'receipt.json'
         self.assertEqual(receipt['targetPackageSha256'], 'd' * 64)
-        receipt['targetPackageSha256'] = '0' * 64; receipt_path.write_text(json.dumps(receipt))
+        receipt['targetPackageSha256'] = '0' * 64
+        receipt_path.write_text(json.dumps(receipt))
         with self.assertRaisesRegex(EvidenceError, 'target package'): helper.verify()
         receipt['targetPackageSha256'] = 'd' * 64
-        receipt['deployment']['warSha256'] = '0' * 64; receipt_path.write_text(json.dumps(receipt))
+        receipt['deployment']['warSha256'] = '0' * 64
+        receipt_path.write_text(json.dumps(receipt))
         with self.assertRaisesRegex(EvidenceError, 'installed-byte binding'): helper.verify()
 
         config['packages']['target']['emr']['sha256'] = '0' * 64

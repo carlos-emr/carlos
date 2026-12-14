@@ -185,22 +185,31 @@ async function workflow(s) {
   await s.step('Flip View shows the provider column with the booking in its slot', async () => {
     await clickAndAwaitReload(schedule, availability, {label: availabilityLabel});
     assertAvailabilityUrl(new URL(schedule.url()));
-    // scheduleflipview.jsp fills its provider dropdown from the CURRENT GROUP's members
-    // only, so with the ".default" (no group) preference it renders empty although the
-    // column shown is this provider's. Asserted when it has options, reported otherwise.
-    if (await schedule.locator('select[name="provider_no"] option').count() > 0) {
-      h.assert(await schedule.locator('select[name="provider_no"]').inputValue() === provider, 'Flip View does not select the provider column');
-    } else {
-      console.log('  observed: Flip View provider dropdown is empty (no group selected in the schedule preference)');
+    const providerSelect = schedule.locator('#availabilityProvider');
+    h.assert(await providerSelect.inputValue() === provider, 'Availability must select the seeded provider');
+    const providerName = (await providerSelect.locator('option:checked').innerText()).trim();
+    h.assert(providerName.length > 0, 'The selected provider must have a label');
+    const dateLabel = new RegExp(today.replaceAll('-', '/') + '$');
+    const rowHeader = schedule.getByRole('rowheader').getByRole('link', {name: dateLabel});
+    const row = schedule.locator('#availabilityGrid tbody tr').filter({has: rowHeader});
+    const dateLink = row.getByRole('rowheader').getByRole('link', {name: dateLabel});
+    h.assert(await dateLink.count() === 1 && await dateLink.isVisible(), "Availability must show one date link for today's booking");
+    function assertProviderDayUrl(url) {
+      const query = url.searchParams;
+      h.assert(url.origin === flipView.origin && url.pathname === returnPath
+        && Number(query.get('year')) === year && Number(query.get('month')) === month && Number(query.get('day')) === day
+        && query.get('view') === '1' && query.get('curProvider') === provider && query.get('curProviderName') === providerName
+        && query.get('displaymode') === 'day' && query.get('dboperation') === 'searchappointmentday',
+      'The Availability date must return to the seeded provider and date on the day sheet');
     }
-    const dateLink = schedule.locator(`a[href*="year=${year}&month=${month}&day=${day}&view=0&displaymode=day&dboperation=searchappointmentday"]`).first();
-    await dateLink.waitFor({timeout: 20000});
-    const row = schedule.locator('tr').filter({has: dateLink}).last();
-    const slot = row.locator(`td[title="${hour}:00"]`);
-    h.assert(await slot.count() === 1, "Today's Flip View row has no cell for the appointment slot");
-    const bookings = slot.locator(`td[title="${bundleMessage('schedule.scheduleflipview.msgbookings', 'current # of bookings')}"]`);
-    h.assert(Number((await bookings.innerText()).trim()) >= 1, 'The Flip View slot does not count the booking');
-    await clickAndAwaitReload(schedule, dateLink, {label: 'Flip View date'});
+    assertProviderDayUrl(new URL(await dateLink.getAttribute('href'), schedule.url()));
+    const slotTime = start.slice(0, 5);
+    const counts = row.locator(`td[title="${slotTime}"] button.availability-slot .availability-slot-counts`);
+    const bookings = counts.getByTitle(bundleMessage('schedule.scheduleflipview.msgbookings', 'current # of bookings'), {exact: true});
+    h.assert(await bookings.count() === 1 && await bookings.isVisible() && (await bookings.innerText()).trim() === '1',
+      'The previously free Availability slot must display one booking');
+    await clickAndAwaitReload(schedule, dateLink, {label: 'Availability date'});
+    assertProviderDayUrl(new URL(schedule.url()));
     await assertDayView('Flip View date');
   });
   await s.step('the provider name zooms to a single-provider view with the appointment', async () => {

@@ -81,7 +81,10 @@ public final class AiChartUpdates2Action extends ActionSupport {
         response.setHeader("Referrer-Policy", "no-referrer");
         // A switched-off feature answers 404 to every method, before anything else is read.
         try { ChartUpdateContext.requireEnabled(); }
-        catch (IllegalStateException disabled) { response.sendError(404); return NONE; }
+        catch (IllegalStateException disabled) {
+            response.sendError(404);
+            return NONE;
+        }
         boolean view = "view".equals(operation);
         if (view ? !List.of("GET", "HEAD").contains(request.getMethod()) : !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", view ? "GET, HEAD" : "POST");
@@ -95,7 +98,10 @@ public final class AiChartUpdates2Action extends ActionSupport {
             String id = single(request, "documentId");
             if (!id.matches("[1-9][0-9]{0,8}")) throw new IllegalArgumentException();
             document = Integer.parseInt(id);
-        } catch (IllegalArgumentException invalid) { response.sendError(400); return NONE; }
+        } catch (IllegalArgumentException invalid) {
+            response.sendError(400);
+            return NONE;
+        }
         var session = request.getSession(false);
         if (session == null) throw new SecurityException("missing required sec object (_edoc)");
         String chartContext = ChartProgramContext.token(request);

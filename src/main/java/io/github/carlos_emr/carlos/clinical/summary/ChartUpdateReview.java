@@ -169,7 +169,10 @@ public final class ChartUpdateReview implements Serializable {
         String message = outcome.message();
         return snapshot.containsTarget(outcome.kind(), outcome.target()) ? message + " #" + outcome.target() : message;
     }
-    public ChartUpdateSuggestions.Suggestion suggestion(String key) { proposal(key); return suggestions.get(key); }
+    public ChartUpdateSuggestions.Suggestion suggestion(String key) {
+        proposal(key);
+        return suggestions.get(key);
+    }
     public Draft draft(String key) { return drafts.getOrDefault(key, suggestion(key).draft()); }
     public void remember(String key, Draft draft) {
         proposal(key);
