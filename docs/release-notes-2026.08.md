@@ -1322,6 +1322,25 @@ preseeded true, so a port conflict leaves the installation **NOT ready**.
 Interactive configuration asks again whenever it finds a conflict. Free the
 ports and run `sudo carlos-ctl finish-install`; see [installation](install-deb.md).
 
+A `/etc/carlos-emr/carlos.properties` that is a link to a managed file (configuration
+management, a shared volume) stays a link through the configure and the boot-time
+provisioner. `carlos-ctl` (through 1.5.1) writes each setting by replacing the file with a
+new one that keeps only its owner, group and mode, which turned the link into a regular file
+that later edits of the managed file never reached. The package now runs the `carlos-ctl`
+commands it calls that write settings through `carlos-emr-properties-keeper`: `init-config`
+and `db-users` in the configure, and `finish-install --boot` in `carlos-emr-provision.service`.
+The keeper records what `carlos.properties` was, writes the new settings into that original
+file in place, and puts it back, so a link stays a link and a regular file keeps its inode,
+other hard links, ACLs and extended attributes. If the command or the keeper is stopped
+part-way, the next configure or boot finishes the job. If the managed file (or another hard
+link) is changed while `carlos-ctl` runs, nothing is overwritten: `carlos.properties` stays a
+regular file with the settings `carlos-ctl` wrote, a warning names both files and the command
+that restores the link, and for a regular file the original is kept as
+`carlos.properties.keeper-conflict`. A `carlos-ctl init-config` or `carlos-ctl db-users` you
+run yourself, or another `carlos-ctl` command that runs them, still replaces the file: run it
+as `sudo /usr/lib/carlos-emr/carlos-emr-properties-keeper -- carlos-ctl <command>` to keep the
+link.
+
 ### XML, SOAP and PDF consumers
 
 The JAXB/provider migration changes XML serialization and generated WSDL/XSD
