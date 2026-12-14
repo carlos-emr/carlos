@@ -28,6 +28,9 @@ import java.time.LocalTime;
 import java.util.Properties;
 import java.util.Set;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
@@ -629,66 +632,91 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
+    @Nested
     @ResourceLock("EncryptionUtils.SECRET_KEY_SPEC")
-    void shouldPaginateScheduleAndHistoryWithSqlKeysetCursors_whenResultsSpanPages() throws Exception {
-        var props = new Properties();
-        props.setProperty("mobile.facilityMapping", "program");
-        props.setProperty("mobile.statuses", "H:arrived");
-        var schedule = Mockito.mock(ScheduleManager.class);
-        var appointments = Mockito.mock(AppointmentManager.class);
-        var patients = Mockito.mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
-        var merged = Mockito.mock(DemographicMergedDao.class);
-        var policy = Mockito.mock(SecurityInfoManager.class);
-        var clinical = new MobileClinicalService(new MobileSettings(props), schedule, appointments, patients, merged,
-                policy, Mockito.mock(PlatformTransactionManager.class), new MobileMetrics());
-        var config = new MobileSettings.Config("https://example.test", "https://app.example.test", ZONE, true, true);
-        var actor = new LoggedInInfo();
-        var provider = new Provider();
-        provider.setProviderNo("720001");
-        actor.setLoggedInProvider(provider);
-        var facility = new Facility();
-        facility.setId(7);
-        actor.setCurrentFacility(facility);
-        var login = new Security();
-        login.setId(1);
-        actor.setLoggedInSecurity(login);
-        var access = new MobileGrantsService.Access(actor, syntheticGrant(),
-                Set.of("schedule.read", "patient.basic.read", "appointment.history.read"));
-        var code = new AppointmentStatus();
-        code.setStatus("H");
-        code.setActive(1);
-        Mockito.when(schedule.getStatusCatalogue(actor, true)).thenReturn(List.of(code));
-        Mockito.when(merged.findCurrentMergedIds(Mockito.anySet())).thenReturn(Set.of());
-        Mockito.when(merged.findCurrentByDemographicNo(100)).thenReturn(List.of());
-        Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_demographic", "r", null)).thenReturn(true);
-        Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_demographic", "r", "100")).thenReturn(true);
-        Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)).thenReturn(true);
-        Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", "100")).thenReturn(true);
-        Mockito.when(policy.isAllowedAccessToPatientRecord(actor, 100)).thenReturn(true);
-        Mockito.when(patients.getReadablePatientLabels(actor, Set.of(100))).thenReturn(Map.of(100, "Example, Pat"));
+    class ClinicalPaging {
+        private final ScheduleManager schedule = Mockito.mock(ScheduleManager.class);
+        private final AppointmentManager appointments = Mockito.mock(AppointmentManager.class);
+        private final LoggedInInfo actor = new LoggedInInfo();
+        private final LocalDate today = LocalDate.now(ZONE);
+        private final MobileSettings.Config config = new MobileSettings.Config(
+                "https://example.test", "https://app.example.test", ZONE, true, true);
+        private MobileClinicalService clinical;
+        private MobileGrantsService.Access access;
+        private String patientRef;
+        private java.lang.reflect.Field key;
+        private Object previous;
 
-        var today = LocalDate.now(ZONE);
-        var rows = new ArrayList<VisitRow>();
-        for (int i = 1; i <= 26; i++) {
-            rows.add(new VisitRow(i, "720001", 100, today.toString(), "09:00:00", "09:14:00", "H", 1, 7, false));
-        }
-        var firstBatch = new ArrayList<>(rows.subList(0, 25));
-        var lastBatch = new ArrayList<>(rows.subList(25, rows.size()));
-        // A fully restricted batch and a short filtered batch both have more raw rows.
-        Mockito.when(schedule.getOwnDayPage(actor, Date.valueOf(today), null, null, 100))
-                .thenReturn(new ScheduleManager.DayPage(List.of(), new ScheduleManager.DayPosition("08:00:00", 100)));
-        Mockito.when(schedule.getOwnDayPage(actor, Date.valueOf(today), Time.valueOf("08:00:00"), 100, 100))
-                .thenReturn(new ScheduleManager.DayPage(firstBatch,
-                        new ScheduleManager.DayPosition("09:00:00", 25)));
-        Mockito.when(schedule.getOwnDayPage(actor, Date.valueOf(today), Time.valueOf("09:00:00"), 25, 100))
-                .thenReturn(new ScheduleManager.DayPage(lastBatch, null));
-
-        var key = EncryptionUtils.class.getDeclaredField("SECRET_KEY_SPEC");
-        key.setAccessible(true);
-        Object previous = key.get(null);
-        try {
+        @BeforeEach
+        void setUpClinicalReads() throws Exception {
+            key = EncryptionUtils.class.getDeclaredField("SECRET_KEY_SPEC");
+            key.setAccessible(true);
+            previous = key.get(null);
             key.set(null, KeyGenerator.getInstance("AES").generateKey());
+            patientRef = MobileReferences.reference("patient", "synthetic", 1, 100);
+            var props = new Properties();
+            props.setProperty("mobile.facilityMapping", "program");
+            props.setProperty("mobile.statuses", "H:arrived");
+            var patients = Mockito.mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
+            var merged = Mockito.mock(DemographicMergedDao.class);
+            var policy = Mockito.mock(SecurityInfoManager.class);
+            clinical = new MobileClinicalService(new MobileSettings(props), schedule, appointments, patients, merged,
+                    policy, Mockito.mock(PlatformTransactionManager.class), new MobileMetrics());
+            var provider = new Provider();
+            provider.setProviderNo("720001");
+            actor.setLoggedInProvider(provider);
+            var facility = new Facility();
+            facility.setId(7);
+            actor.setCurrentFacility(facility);
+            var login = new Security();
+            login.setId(1);
+            actor.setLoggedInSecurity(login);
+            access = new MobileGrantsService.Access(actor, syntheticGrant(),
+                    Set.of("schedule.read", "patient.basic.read", "appointment.history.read"));
+            var code = new AppointmentStatus();
+            code.setStatus("H");
+            code.setActive(1);
+            Mockito.when(schedule.getStatusCatalogue(actor, true)).thenReturn(List.of(code));
+            Mockito.when(merged.findCurrentMergedIds(Mockito.anySet())).thenReturn(Set.of());
+            Mockito.when(merged.findCurrentByDemographicNo(100)).thenReturn(List.of());
+            Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_demographic", "r", null)).thenReturn(true);
+            Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_demographic", "r", "100")).thenReturn(true);
+            Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)).thenReturn(true);
+            Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", "100")).thenReturn(true);
+            Mockito.when(policy.isAllowedAccessToPatientRecord(actor, 100)).thenReturn(true);
+            Mockito.when(patients.getReadablePatientLabels(actor, Set.of(100))).thenReturn(Map.of(100, "Example, Pat"));
+            var visit = new VisitRow(1, "720001", 100, today.toString(), "09:00:00", "09:14:00", "H", 1, 7, false);
+            Mockito.when(appointments.getOwnVisit(actor, 100, 1)).thenReturn(visit);
+            var header = new DemographicHeaderDTO();
+            header.setDemographicNo(100);
+            header.setLastName("Example");
+            header.setFirstName("Pat");
+            header.setPatientStatus("AC");
+            Mockito.when(patients.getHeaderForAuditedRead(actor, 100)).thenReturn(header);
+        }
+
+        @AfterEach
+        void restoreKey() throws Exception {
+            key.set(null, previous);
+        }
+
+        @Test
+        void shouldContinueThroughRestrictedBatchesAndRejectStaleCursor_whenVisitMovesAcrossBoundary() {
+            var rows = new ArrayList<VisitRow>();
+            for (int i = 1; i <= 26; i++) {
+                rows.add(new VisitRow(i, "720001", 100, today.toString(), "09:00:00", "09:14:00", "H", 1, 7, false));
+            }
+            var firstBatch = new ArrayList<>(rows.subList(0, 25));
+            var lastBatch = new ArrayList<>(rows.subList(25, rows.size()));
+            // A fully restricted batch and a short filtered batch both have more raw rows.
+            Mockito.when(schedule.getOwnDayPage(actor, Date.valueOf(today), null, null, 100))
+                    .thenReturn(new ScheduleManager.DayPage(List.of(), new ScheduleManager.DayPosition("08:00:00", 100)));
+            Mockito.when(schedule.getOwnDayPage(actor, Date.valueOf(today), Time.valueOf("08:00:00"), 100, 100))
+                    .thenReturn(new ScheduleManager.DayPage(firstBatch,
+                            new ScheduleManager.DayPosition("09:00:00", 25)));
+            Mockito.when(schedule.getOwnDayPage(actor, Date.valueOf(today), Time.valueOf("09:00:00"), 25, 100))
+                    .thenReturn(new ScheduleManager.DayPage(lastBatch, null));
+
             @SuppressWarnings("unchecked")
             var page1 = (MobileClinicalService.Page<MobileClinicalService.Scheduled>) clinical.read(
                     access, config, "schedule", null, Map.of("date", today.toString()), Locale.ENGLISH);
@@ -711,7 +739,10 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
                     Map.of("date", today.toString(), "cursor", page1.nextCursor()), Locale.ENGLISH));
             assertThat(stale.status).isEqualTo(409);
             assertThat(stale.code).isEqualTo("snapshot_changed");
+        }
 
+        @Test
+        void shouldPageTiedHistoryAcrossCancelledVisitsAndRejectStaleCursor_whenTailChanges() {
             var yesterday = today.minusDays(1);
             var historyRows = new ArrayList<VisitRow>();
             for (int i = 101; i >= 2; i--) {
@@ -719,22 +750,15 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
                 historyRows.add(new VisitRow(i, "720001", 100, yesterday.toString(), "08:00:00", "08:14:00",
                         status, 1, 7, false));
             }
-            var historyTail = new VisitRow(1, "720001", 100, yesterday.toString(), "08:00:00", "08:14:00",
+            var tail = new VisitRow(1, "720001", 100, yesterday.toString(), "08:00:00", "08:14:00",
                     "H", 1, 7, false);
-            Mockito.when(appointments.getOwnVisit(actor, 100, 1)).thenReturn(rows.getFirst());
-            var header = new DemographicHeaderDTO();
-            header.setDemographicNo(100);
-            header.setLastName("Example");
-            header.setFirstName("Pat");
-            header.setPatientStatus("AC");
-            Mockito.when(patients.getHeaderForAuditedRead(actor, 100)).thenReturn(header);
             Mockito.when(appointments.getOwnHistoryPage(actor, 100, Date.valueOf(today.minusMonths(12)),
                     Date.valueOf(today), null, null, null, 100)).thenReturn(historyRows);
+            var remaining = new ArrayList<>(List.of(tail));
             Mockito.when(appointments.getOwnHistoryPage(actor, 100, Date.valueOf(today.minusMonths(12)),
                     Date.valueOf(today), Date.valueOf(yesterday), Time.valueOf("08:00:00"), 2, 100))
-                    .thenReturn(List.of(historyTail)).thenReturn(List.of(historyTail)).thenReturn(List.of());
+                    .thenReturn(remaining);
 
-            String patientRef = MobileReferences.reference("patient", "synthetic", 1, 100);
             @SuppressWarnings("unchecked")
             var hPage1 = (MobileClinicalService.Page<MobileClinicalService.History>) clinical.read(
                     access, config, "history", patientRef, Map.of(), Locale.ENGLISH);
@@ -748,13 +772,50 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
             assertThat(hPage2.nextCursor()).isNull();
 
             // Changes beyond the boundary also invalidate the approved snapshot.
+            remaining.clear();
             var staleHistory = assertThrows(MobileError.class, () -> clinical.read(access, config, "history",
                     patientRef, Map.of("cursor", hPage1.nextCursor()), Locale.ENGLISH));
             assertThat(staleHistory.status).isEqualTo(409);
             assertThat(staleHistory.code).isEqualTo("snapshot_changed");
-        } finally {
-            key.set(null, previous);
+        }
+
+        @Test
+        void shouldWithholdPartialSchedule_whenScanBudgetIsExhausted() {
+            // Return a readable first visit, then keep encountering fully restricted batches.
+            var row = new VisitRow(1, "720001", 100, today.toString(), "09:00:00", "09:14:00", "H", 1, 7, false);
+            Mockito.when(schedule.getOwnDayPage(Mockito.eq(actor), Mockito.eq(Date.valueOf(today)),
+                    Mockito.any(), Mockito.any(), Mockito.eq(100))).thenAnswer(call -> {
+                Integer after = call.getArgument(3);
+                return new ScheduleManager.DayPage(after == null ? List.of(row) : List.of(),
+                        new ScheduleManager.DayPosition("09:00:00", after == null ? 100 : after + 100));
+            });
+            var error = assertThrows(MobileError.class, () -> clinical.read(access, config, "schedule", null,
+                    Map.of("date", today.toString()), Locale.ENGLISH));
+            assertThat(error.status).isEqualTo(503);
+            assertThat(error.code).isEqualTo("schedule_unavailable");
+            Mockito.verify(schedule, Mockito.times(50)).getOwnDayPage(Mockito.eq(actor), Mockito.any(),
+                    Mockito.any(), Mockito.any(), Mockito.eq(100));
+        }
+
+        @Test
+        void shouldWithholdPartialHistory_whenScanBudgetIsExhausted() {
+            Mockito.when(appointments.getOwnHistoryPage(Mockito.eq(actor), Mockito.eq(100), Mockito.any(),
+                    Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.eq(100))).thenAnswer(call -> {
+                Integer before = call.getArgument(6);
+                int first = before == null ? 5001 : before - 1;
+                var batch = new ArrayList<VisitRow>();
+                for (int id = first; id > first - 100; id--) {
+                    batch.add(new VisitRow(id, "720001", 100, today.toString(), "08:00:00", "08:14:00",
+                            id == 5001 ? "H" : "C", 1, 7, false));
+                }
+                return batch;
+            });
+            var error = assertThrows(MobileError.class, () -> clinical.read(access, config, "history",
+                    patientRef, Map.of(), Locale.ENGLISH));
+            assertThat(error.status).isEqualTo(503);
+            assertThat(error.code).isEqualTo("history_unavailable");
+            Mockito.verify(appointments, Mockito.times(50)).getOwnHistoryPage(Mockito.eq(actor), Mockito.eq(100),
+                    Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.eq(100));
         }
     }
-
 }
