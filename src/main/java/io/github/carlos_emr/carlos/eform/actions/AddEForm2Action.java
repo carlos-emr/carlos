@@ -228,6 +228,30 @@ public class AddEForm2Action extends ActionSupport {
         return answerPlainText(HttpServletResponse.SC_CONFLICT, message);
     }
 
+    /**
+     * An imported OSCAR 19 eForm keeps the pad reference it was signed with, written under OSCAR's own
+     * context path ({@code /oscar/imageRenderingServlet?...digitalSignatureId=N}). Re-saving such a form
+     * must not be refused: the reference is local, and every reader (the pad script, the PDF composer and
+     * the signature ownership lookup) checks it again before using it.
+     */
+    private static final Pattern OTHER_CONTEXT_SIGNATURE_REFERENCE =
+            Pattern.compile("/[A-Za-z0-9._~-]+(/imageRenderingServlet\\?.*)");
+
+    /**
+     * Whether a submitted {@code signatureValue} is a local reference to a stored signature: this
+     * deployment's own pad URL, or the same URL written under another deployment's context path. Any
+     * scheme, host, fragment, HTML metacharacter or non-numeric id is refused.
+     */
+    static boolean isLocalSignatureReference(String value, String contextPath) {
+        if (io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer
+                .normalizePdfSignatureUrl(value, contextPath) != null) {
+            return true;
+        }
+        var otherContext = OTHER_CONTEXT_SIGNATURE_REFERENCE.matcher(value.trim());
+        return otherContext.matches() && io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer
+                .normalizePdfSignatureUrl(otherContext.group(1), "") != null;
+    }
+
     // FindSecBugs XSS_SERVLET: only fixed resource-bundle messages, served as non-sniffable plain text.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Only constant-key localized messages; UTF-8 text/plain and nosniff; no request values are written")
     private String answerPlainText(int status, String message) {
@@ -386,9 +410,7 @@ public class AddEForm2Action extends ActionSupport {
         if (signatureIndex >= 0) {
             String value = paramValues.get(signatureIndex);
             if (submittedValues.containsKey("signatureValue")
-                    || (value != null && !value.isBlank()
-                    && io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer
-                            .normalizePdfSignatureUrl(value, request.getContextPath()) == null)) {
+                    || (value != null && !value.isBlank() && !isLocalSignatureReference(value, request.getContextPath()))) {
                 return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitDataUriRefused"));
             }
         }

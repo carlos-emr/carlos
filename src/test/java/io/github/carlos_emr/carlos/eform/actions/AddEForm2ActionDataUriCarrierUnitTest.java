@@ -245,6 +245,39 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepImportedPadUrl_whenSignedUnderAnotherContextPath() {
+        String url = "/oscar/imageRenderingServlet?source=signature_stored&digitalSignatureId=7";
+        mockRequest.setParameter("signatureValue", url);
+        new AddEForm2Action().execute();
+        assertThat(mockResponse.getStatus()).isNotEqualTo(400);
+        assertThat(storedValue("signatureValue")).isEqualTo(url);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "/carlos/imageRenderingServlet?source=signature_stored&digitalSignatureId=7&r=1",
+            "/imageRenderingServlet?digitalSignatureId=7",
+            "/oscar/imageRenderingServlet?source=signature_stored&digitalSignatureId=12",
+            " /oscar_19/imageRenderingServlet?digitalSignatureId=12 "})
+    void shouldAcceptLocalPadReference_forThisOrAnotherContextPath(String value) {
+        assertThat(AddEForm2Action.isLocalSignatureReference(value, "/carlos")).isTrue();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "https://example.invalid/oscar/imageRenderingServlet?digitalSignatureId=7",
+            "//example.invalid/imageRenderingServlet?digitalSignatureId=7",
+            "/a/b/imageRenderingServlet?digitalSignatureId=7",
+            "/oscar/imageRenderingServlet?digitalSignatureId=seven",
+            "/oscar/imageRenderingServlet?digitalSignatureId=7#top",
+            "/oscar/imageRenderingServlet?digitalSignatureId=7\"onerror=\"x",
+            "/oscar/otherServlet?digitalSignatureId=7",
+            "data:image/png;base64,iVBORw0KGgo="})
+    void shouldRefuseSignatureValue_whenNotALocalPadReference(String value) {
+        assertThat(AddEForm2Action.isLocalSignatureReference(value, "/carlos")).isFalse();
+    }
+
+    @Test
     void shouldStoreSignatureItself_whenFieldCarriesReference() {
         mockRequest.setParameter("SignatureBox", ref(0));
         mockRequest.setParameter("StoreSignature1", ref(1));
