@@ -62,8 +62,11 @@ class FhirJsonEncodingPolicyUnitTest {
         }
         assertThat(bypasses).as("Outbound FHIR JSON must use the compatibility encoder").isEmpty();
         assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/prevention/dhirSubmission.jsp")))
-                .contains("DHIR.encodeSubmission(bundle,")
-                .contains("catch (IOException | IllegalStateException e)");
+                .doesNotContain("HttpClient", "oneid_token", "DHIR.encodeSubmission");
+        Path dhir = Path.of("src/main/java/io/github/carlos_emr/carlos/integration/dhir");
+        assertThat(Files.readString(dhir.resolve("DhirTransport.java"))).contains("DHIR.encodeSubmission(bundle,");
+        assertThat(Files.readString(dhir.resolve("SubmitImmunization2Action.java")))
+                .contains("catch (IOException | IllegalArgumentException | IllegalStateException e)");
     }
 
     @ParameterizedTest
