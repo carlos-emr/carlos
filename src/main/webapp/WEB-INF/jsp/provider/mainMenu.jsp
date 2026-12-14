@@ -102,7 +102,7 @@
     boolean documentTabActive = NavPath.requestPathMatches(request, "/documentManager/") && !inboxTabActive;
     boolean reportTabActive = NavPath.requestPathMatches(request, "/report/", "/oscarReport/");
     boolean adminTabActive = NavPath.requestPathMatches(request, "/administration", "/admin/");
-    boolean econsultTabActive = NavPath.requestPathMatches(request, "/encounter/econsult");
+    boolean econsultTabActive = NavPath.requestPathMatches(request, "/econsult");
 
     // Build menu destinations once so same-tab navigation and popup fallbacks cannot drift apart.
     String messengerUrl = request.getContextPath() + "/messenger/DisplayMessages?providerNo=" + curUser_no + "&userName=" + encodedUserName;
@@ -112,7 +112,7 @@
     String ticklerUrl = request.getContextPath() + "/tickler/ViewTicklerMain";
     String administrationUrl = request.getContextPath() + "/administration";
     String searchUrl = request.getContextPath() + "/demographic/ViewSearch";
-    String econsultUrl = request.getContextPath() + "/encounter/econsult";
+    String econsultUrl = request.getContextPath() + "/econsult";
 %>
 
 <input type="hidden" value="${pageContext.servletContext.contextPath}" id="contextPath" />

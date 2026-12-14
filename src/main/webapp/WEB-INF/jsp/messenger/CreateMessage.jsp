@@ -323,7 +323,7 @@ function showAlert(message, type) {
     msgSpan.textContent = message;
     alertDiv.appendChild(msgSpan);
     alertDiv.appendChild(closeBtn);
-    container.appendChild(alertDiv);
+    container.replaceChildren(alertDiv);
     container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 

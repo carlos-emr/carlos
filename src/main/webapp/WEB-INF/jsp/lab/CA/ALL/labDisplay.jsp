@@ -2452,11 +2452,6 @@ input[id^='acklabel_']{
                             <% } else { %>
                             <td style="width:20%;  vertical-align:bottom" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formDateTimeCompleted"/></td>
                             <% } %>
-
-                            <td style="width:31%;  vertical-align:bottom" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formTestName"/></td>
-                            <td style="width:31%;  vertical-align:bottom" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formResult"/></td>
-                            <td style="width:31%;  vertical-align:bottom" class="Cell"><fmt:message key="oscarMDS.segmentDisplay.formDateTimeCompleted"/></td>
-
                         </tr>
                             <%
 						} else {%>

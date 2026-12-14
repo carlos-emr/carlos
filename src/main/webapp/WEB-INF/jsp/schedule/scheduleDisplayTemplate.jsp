@@ -57,7 +57,6 @@
     ProviderPreference providerPreference = (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
     int startHour = providerPreference.getStartHour();
     int endHour = providerPreference.getEndHour();
-    int depth = providerPreference.getEveryMin();
 
     String provider = request.getParameter("providerid");
 
@@ -66,18 +65,20 @@
 
     String bgcolordef = "#486ebd";
 
-    //First search for template where provider_no == providers and name is set
-    if (sts.size() > 0) {
-        dateTimeCodeBean.put(sts.get(0).getId().getProviderNo(), sts.get(0).getTimecode());
-    } else {
-        //no luck there, so we try for public template with same name
+    if (sts.isEmpty()) {
         sts = scheduleTemplateDao.findByProviderNoAndName("Public", request.getParameter("name"));
-
-        if (sts.size() > 0) {
-            provider = sts.get(0).getId().getProviderNo();
-            dateTimeCodeBean.put(provider, sts.get(0).getTimecode());
-        }
     }
+    if (sts.isEmpty()) {
+        response.sendError(404);
+        return;
+    }
+    String hourCode = sts.get(0).getTimecode();
+    if (hourCode == null || hourCode.isEmpty() || 1440 % hourCode.length() != 0) {
+        response.sendError(422);
+        return;
+    }
+    // Each character encodes one slot, starting at midnight.
+    int depth = 1440 / hourCode.length();
 
     List<ScheduleTemplateCode> stcs = scheduleTemplateCodeDao.findAll();
     Collections.sort(stcs, ScheduleTemplateCode.CodeComparator);
@@ -97,15 +98,13 @@
         <%
             int hourCursor, minuteCursor;
             boolean bColorHour;
-            StringBuffer hourmin, hourCode = new StringBuffer((String)dateTimeCodeBean.get(provider));
-            for(int ih=startHour*60; ih<=(endHour*60+(60/depth-1)*depth); ih+=depth) { 
-                hourCursor = ih/60;
-                minuteCursor = ih%60;
-                int nLen = 24*60 / ((String) dateTimeCodeBean.get(provider)).length();
-                int ratio = (hourCursor*60+minuteCursor)/nLen;
-                //hourmin = new StringBuffer((String)dateTimeCodeBean.get(((String) dateTimeCodeBean.get(providers)).substring(ratio,ratio+1)));
-                hourmin = new StringBuffer(hourCode.substring(ratio,ratio+1));
-                bColorHour=minuteCursor==0?true:false;
+            int firstMinute = Math.max(0, startHour) * 60;
+            int lastMinute = (Math.min(23, endHour) + 1) * 60;
+            for (int slot = (firstMinute + depth - 1) / depth; slot * depth < lastMinute; slot++) {
+                hourCursor = slot * depth / 60;
+                minuteCursor = slot * depth % 60;
+                String hourmin = hourCode.substring(slot, slot + 1);
+                bColorHour = minuteCursor == 0;
          %>
     <tr>
         <td style="color: white; font-size: xx-small" align="RIGHT"
@@ -114,9 +113,9 @@
         </td>
         </td>
         <td style="font-size: xx-small" width='1%'
-            <%=dateTimeCodeBean.get("color"+hourmin.toString())!=null?("bgcolor=\""+SafeEncode.forHtmlAttribute((String)dateTimeCodeBean.get("color"+hourmin.toString()))+"\"" ):""%>
-            title='<carlos:encode value='<%= dateTimeCodeBean.get("description"+hourmin.toString()) != null ? (String)dateTimeCodeBean.get("description"+hourmin.toString()) : "" %>' context="htmlAttribute"/>'><font
-                color='<%=(dateTimeCodeBean.get("color"+hourmin.toString())!=null && !dateTimeCodeBean.get("color"+hourmin.toString()).equals(bgcolordef) )?"black":"white" %>'><carlos:encode value='<%= hourmin.toString() %>' context="html"/>
+            <%=dateTimeCodeBean.get("color"+hourmin)!=null?("bgcolor=\""+SafeEncode.forHtmlAttribute((String)dateTimeCodeBean.get("color"+hourmin))+"\"" ):""%>
+            title='<carlos:encode value='<%= dateTimeCodeBean.get("description"+hourmin) != null ? (String)dateTimeCodeBean.get("description"+hourmin) : "" %>' context="htmlAttribute"/>'><font
+                color='<%=(dateTimeCodeBean.get("color"+hourmin)!=null && !dateTimeCodeBean.get("color"+hourmin).equals(bgcolordef) )?"black":"white" %>'><carlos:encode value='<%= hourmin %>' context="html"/>
         </font>
     </tr>
         <%  }%>

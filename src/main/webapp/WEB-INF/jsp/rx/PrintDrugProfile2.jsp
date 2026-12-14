@@ -135,6 +135,7 @@
         // or the reload falls back to whichever patient's Rx was opened last (#3875).
         String profileDemographicNo = patient != null ? String.valueOf(patient.getDemographicNo()) : "";
         if (patient != null) {
+            pageContext.setAttribute("profilePatient", patient);
             surname = patient.getSurname();
             firstName = patient.getFirstName();
             address = patient.getAddress();
@@ -171,9 +172,9 @@
                     <tr>
                         <td>
                             <b><fmt:message key="SearchDrug.ageText"/></b>
-                            ${carlos:forHtmlContent(patient.age)}
-                            <b>Gender:</b> ${carlos:forHtmlContent(patient.sex)}
-                            <b>HC:</b> ${carlos:forHtmlContent(patient.hin)}<br/>
+                            ${carlos:forHtmlContent(pageScope.profilePatient.age)}
+                            <b>Gender:</b> ${carlos:forHtmlContent(pageScope.profilePatient.sex)}
+                            <b>HC:</b> ${carlos:forHtmlContent(pageScope.profilePatient.hin)}<br/>
                             <b>User:</b> ${carlos:forHtmlContent(userlastname)}, ${carlos:forHtmlContent(userfirstname)}<br/>
                         </td>
                     </tr>

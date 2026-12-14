@@ -374,20 +374,18 @@
 
             } else {
 
-                if (typeof providerData["prov_" + value] != "undefined")
-                    value = "prov_" + value;
-
                 $("select[name='letterhead']").val(value);
+                var key = providerData["prov_" + value] ? "prov_" + value : value;
 
                 $("input[name='clinicName']").val("");
-                $("input[name='clinicAddress']").val(providerData[value]['address']);
-                $("input[name='clinicCity']").val(providerData[value]['city'] + providerData[value]['province']);
-                $("input[name='clinicPC']").val(providerData[value]['postal']);
+                $("input[name='clinicAddress']").val(providerData[key]['address']);
+                $("input[name='clinicCity']").val(providerData[key]['city'] + providerData[key]['province']);
+                $("input[name='clinicPC']").val(providerData[key]['postal']);
 
                 $("#clinicName").text("");
-                $("#clinicAddress").text(providerData[value]['address']);
-                $("#clinicCity").text(providerData[value]['city'] + " " + providerData[value]['province']);
-                $("#clinicPC").text(providerData[value]['postal']);
+                $("#clinicAddress").text(providerData[key]['address']);
+                $("#clinicCity").text(providerData[key]['city'] + " " + providerData[key]['province']);
+                $("#clinicPC").text(providerData[key]['postal']);
             }
         }
 
