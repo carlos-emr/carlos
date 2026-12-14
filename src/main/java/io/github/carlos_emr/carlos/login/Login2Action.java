@@ -164,7 +164,6 @@ public final class Login2Action extends ActionSupport {
      * arrive with five and six digit PINs. Login used to pass on a PIN of exactly four digits
      * and blank every other one, so those accounts could never match their stored PIN (#6993).</p>
      */
-    private static final Pattern LOGIN_PIN_PATTERN = Pattern.compile("[0-9]{4,6}");
 
     /**
      * Session attribute name holding an opaque random token that references credential
@@ -716,6 +715,10 @@ public final class Login2Action extends ActionSupport {
 
             // Upgrade legacy/lower-cost hashes only AFTER active provider, forced reset,
             // and MFA eligibility checks succeed (#6779), using the exact hash verified by cl.auth().
+            if (cl.isPinHashUpgradeNeeded() && !securityManager.upgradeVerifiedPin(security, pin)) {
+                return loginFailureResult(message("login.errorUnableToProcess"));
+            }
+
             if (cl.isPasswordHashUpgradeNeeded()
                     && !securityManager.upgradeSavePasswordHash(password, security, verifiedHash)) {
                 logger.warn("Skipped or failed password hash upgrade for securityId={}", security.getId());
@@ -2027,7 +2030,7 @@ public final class Login2Action extends ActionSupport {
      * Returns the PIN login passes on to the credential check, or an empty string for anything
      * that cannot be a PIN.
      *
-     * <p>A PIN is four to six digits ({@link #LOGIN_PIN_PATTERN}). Anything else is replaced by
+     * <p>A PIN is four to six digits (ASCII). Anything else is replaced by
      * an empty string, which the credential check never accepts where a PIN is required, so a
      * malformed PIN fails the login the same way a wrong one does.</p>
      *
@@ -2035,7 +2038,7 @@ public final class Login2Action extends ActionSupport {
      * @return String the PIN unchanged when it is four to six digits, otherwise an empty string
      */
     static String loginPinOrBlank(String pin) {
-        return pin != null && LOGIN_PIN_PATTERN.matcher(pin).matches() ? pin : "";
+        return io.github.carlos_emr.carlos.security.PinCredentials.validForLogin(pin) ? pin : "";
     }
 
     /**
