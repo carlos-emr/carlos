@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderFacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -94,8 +93,7 @@ class CdsImportPermissionUnitTest {
                         mock(CdsCourseService.class),
                         mock(CdsProgramContextService.class),
                         providers,
-                        accounts,
-                        mock(ProviderFacilityDao.class));
+                        accounts);
         Security account = new Security();
         account.setSecurityNo(9);
         account.setProviderNo("77");

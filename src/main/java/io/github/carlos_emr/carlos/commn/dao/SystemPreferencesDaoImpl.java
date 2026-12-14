@@ -83,7 +83,8 @@ public class SystemPreferencesDaoImpl extends AbstractDaoImpl<SystemPreferences>
      * DEPRECATED: use enumerator
      */
     private SystemPreferences findPreferenceByName(String name) {
-        Query query = entityManager.createQuery("FROM SystemPreferences sp WHERE sp.name = ?1");
+        Query query = entityManager.createQuery(
+                "FROM SystemPreferences sp WHERE sp.name = ?1 ORDER BY sp.updateDate DESC, sp.id DESC");
         query.setParameter(1, name);
 
         List<SystemPreferences> results = query.getResultList();
@@ -165,6 +166,26 @@ public class SystemPreferencesDaoImpl extends AbstractDaoImpl<SystemPreferences>
     private boolean isReadBooleanPreference(String name) {
         SystemPreferences preference = findPreferenceByName(name);
         return (preference != null && Boolean.parseBoolean(preference.getValue()));
+    }
+
+    @Override
+    public <T extends Enum<T>> int getReadIntPreference(Enum<T> name, int defaultValue, int min, int max) {
+        if (name == null) {
+            return defaultValue;
+        }
+        SystemPreferences preference = findPreferenceByName(name.name());
+        if (preference == null || preference.getValue() == null || preference.getValue().trim().isEmpty()) {
+            return defaultValue;
+        }
+        try {
+            int parsed = Integer.parseInt(preference.getValue().trim());
+            if (parsed < min || parsed > max) {
+                return defaultValue;
+            }
+            return parsed;
+        } catch (NumberFormatException e) {
+            return defaultValue;
+        }
     }
 
     @Override

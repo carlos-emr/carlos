@@ -1363,27 +1363,6 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @ParameterizedTest
-        @CsvSource({
-                "/PMmodule/StaffManager, add_to_facility",
-                "/PMmodule/ProgramManager, disable_restriction",
-                "/PMmodule/ProgramManager, enable_restriction",
-                "/PMmodule/ProgramManager, activeTmplStatus",
-                "/PMmodule/ProgramManager, inactiveTmplStatus"
-        })
-        void shouldBlockGetAndHead_forPmmWriteDispatch(String route, String dispatch) throws Exception {
-            assertThat(doFilter("GET", route, "method", dispatch).getStatus()).isEqualTo(405);
-            assertThat(doFilter("HEAD", route, "method", dispatch).getStatus()).isEqualTo(405);
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"add", "edit", "edit_access", "list", "search"})
-        void shouldPassGet_forPmmViewDispatch(String dispatch) throws Exception {
-            assertThat(doFilter("GET", "/PMmodule/ProgramManager", "method", dispatch).getStatus()).isEqualTo(200);
-            verify(chain).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
         @ValueSource(strings = {"GET", "HEAD"})
         @DisplayName("should block the privilege-row Update when it is not posted")
         void shouldBlock_forProviderPrivilegeButtonUpdate(String httpMethod) throws Exception {

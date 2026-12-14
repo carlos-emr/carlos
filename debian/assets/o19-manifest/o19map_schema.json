@@ -2,7 +2,7 @@
  "format": 5,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-9+0131dee7",
+ "SCHEMA_MAP_VERSION": "o19map-9+1b59f082",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "TABLES": {
@@ -13472,7 +13472,8 @@
    "id",
    "message",
    "creationDate",
-   "expiryDate"
+   "expiryDate",
+   "site_id"
   ],
   "access_type": [
    "access_id",
@@ -23685,9 +23686,6 @@
   "client_image": [
    "demographic_no"
   ],
-  "client_referral": [
-   "temporary_admission_flag"
-  ],
   "clinic_location": [
    "clinic_no"
   ],
@@ -24997,17 +24995,6 @@
   "program_access": [
    "all_roles"
   ],
-  "program_client_restriction": [
-   "demographic_no",
-   "is_enabled",
-   "program_id"
-  ],
-  "program_functional_user": [
-   "user_type_id"
-  ],
-  "program_queue": [
-   "temporary_admission_flag"
-  ],
   "providerLabRouting": [
    "lab_no"
   ],
@@ -25071,16 +25058,6 @@
   ],
   "tickler_category": [
    "active"
-  ],
-  "vacancy_client_match": [
-   "client_id",
-   "contact_attempts",
-   "form_id",
-   "match_percent",
-   "vacancy_id"
-  ],
-  "vacancy_template": [
-   "ACTIVE"
   ],
   "waitingList": [
    "demographic_no",
@@ -25420,13 +25397,6 @@
    "Institution": [
     "phone",
     "fax"
-   ],
-   "Facility": [
-    "contactPhone"
-   ],
-   "program": [
-    "phone",
-    "fax"
    ]
   },
   "contact_keys": {
@@ -25482,7 +25452,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-9+2ef3b4d0",
+   "SCHEMA_MAP_VERSION": "o19map-9+a5399fc5",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -44241,7 +44211,8 @@
      "id",
      "message",
      "creationDate",
-     "expiryDate"
+     "expiryDate",
+     "site_id"
     ],
     "access_type": [
      "access_id",
@@ -58618,7 +58589,6 @@
      "demographic_no"
     ],
     "billingmaster": [
-     "appointment_no",
      "billing_no",
      "billingmaster_no",
      "demographic_no",
@@ -58648,9 +58618,6 @@
     ],
     "client_image": [
      "demographic_no"
-    ],
-    "client_referral": [
-     "temporary_admission_flag"
     ],
     "clinic_location": [
      "clinic_no"
@@ -59985,17 +59952,6 @@
     "program_access": [
      "all_roles"
     ],
-    "program_client_restriction": [
-     "demographic_no",
-     "is_enabled",
-     "program_id"
-    ],
-    "program_functional_user": [
-     "user_type_id"
-    ],
-    "program_queue": [
-     "temporary_admission_flag"
-    ],
     "providerLabRouting": [
      "lab_no"
     ],
@@ -60063,16 +60019,6 @@
     ],
     "tickler_category": [
      "active"
-    ],
-    "vacancy_client_match": [
-     "client_id",
-     "contact_attempts",
-     "form_id",
-     "match_percent",
-     "vacancy_id"
-    ],
-    "vacancy_template": [
-     "ACTIVE"
     ],
     "waitingList": [
      "demographic_no",

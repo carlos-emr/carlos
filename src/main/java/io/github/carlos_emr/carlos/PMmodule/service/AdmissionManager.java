@@ -91,10 +91,6 @@ public interface AdmissionManager {
 
 
 
-    boolean isActiveInCurrentFacility(LoggedInInfo loggedInInfo, int demographicId);
-
-    List getActiveAnonymousAdmissions();
-
     boolean wasInProgram(Integer programId, Integer clientId);
 
     List<Admission> findAdmissionsByProgramAndDate(LoggedInInfo loggedInInfo, Integer programNo, Date day, int startIndex, int numToReturn);

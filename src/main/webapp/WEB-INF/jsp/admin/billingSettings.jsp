@@ -107,8 +107,12 @@
             }
         }
 
-        // save system settings
-        for (SystemPreferences.GENERAL_SETTINGS_KEYS key : SystemPreferences.GENERAL_SETTINGS_KEYS.values()) {
+        // save invoice-only system settings (explicit allowlist)
+        SystemPreferences.GENERAL_SETTINGS_KEYS[] invoiceSettingsKeys = {
+                SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_custom_clinic_info,
+                SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_use_custom_clinic_info
+        };
+        for (SystemPreferences.GENERAL_SETTINGS_KEYS key : invoiceSettingsKeys) {
             // do not override the enumerator!
             String newValue = request.getParameter(key.name());
             SystemPreferences currentValue = systemPreferencesDao.findPreferenceByName(key);

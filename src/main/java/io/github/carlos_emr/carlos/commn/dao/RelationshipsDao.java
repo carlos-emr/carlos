@@ -42,5 +42,7 @@ public interface RelationshipsDao extends AbstractDao<Relationships> {
 
     List<Relationships> findActiveSubDecisionMaker(Integer demographicNumber);
 
+    List<Relationships> findActiveByDemographicNumber(Integer demographicNumber);
+
     List<Relationships> findActiveByDemographicNumberAndFacility(Integer demographicNumber, Integer facilityId);
 }

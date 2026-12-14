@@ -28,10 +28,8 @@
 
 package io.github.carlos_emr.carlos.utility;
 
-import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.ProviderSitePK;
 import io.github.carlos_emr.carlos.commn.model.Site;
@@ -140,8 +138,7 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
 
     void initializeDefaultData(PlatformTransactionManager transactionManager) {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            FacilityDao facilities = SpringUtils.getBean(FacilityDao.class);
-            Integer facilityId = ensureDefaultFacilityExists(facilities);
+            Integer facilityId = ClinicFacilityFallback.ensureAndGetDefaultFacilityId();
             if (io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled()) {
                 createDefaultProgramIfNecessary(facilityId);
             }
@@ -190,22 +187,6 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
         pp.setRoleId(secRoleDao.getRoleByName("doctor").getId());
         programProviderDao.saveProgramProvider(pp);
 
-    }
-
-    private Integer ensureDefaultFacilityExists(FacilityDao facilityDao) {
-        java.util.List<Facility> facilities = facilityDao.findAll(null);
-        if (facilities != null && !facilities.isEmpty()) {
-            return facilities.get(0).getId();
-        }
-
-        Facility facility = new Facility();
-        facility.setName("Default Facility");
-        facility.setDisabled(false);
-        facility.setOrgId(0);
-        facility.setSectorId(0);
-        facilityDao.persist(facility);
-        logger.info("Created default Facility (ID: " + facility.getId() + ")");
-        return facility.getId();
     }
 
     private void createDefaultSiteIfNecessary() {

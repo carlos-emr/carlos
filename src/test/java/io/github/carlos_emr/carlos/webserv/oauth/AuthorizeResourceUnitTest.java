@@ -209,33 +209,6 @@ class AuthorizeResourceUnitTest {
     }
 
     @Test
-    @DisplayName("should refuse approval without spending the nonce while a facility is still to be chosen")
-    void shouldRefuseApprovalAndKeepNonce_whenFacilitySelectionIsPending() {
-        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
-        RequestToken token = requestToken("request-token");
-        MockHttpServletRequest request = approveRequest();
-        request.getSession().setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
-        when(provider.getRequestToken("request-token")).thenReturn(token);
-        AuthorizeResource resource = resource(request, new MockHttpServletResponse(), provider);
-
-        Response refused = resource.approve("request-token", "nonce-123", "allow");
-
-        assertThat(refused.getStatus()).isEqualTo(409);
-        assertThat(refused.getEntity()).isEqualTo("facility_selection_required");
-        assertThat(request.getSession().getAttribute("oauth.authorize.nonce.request-token")).isEqualTo("nonce-123");
-        verify(provider, never()).finalizeAuthorization(token, "999");
-
-        // Once the facility is chosen, the same consent submission completes.
-        request.getSession().removeAttribute(SessionConstants.PENDING_FACILITY_SELECTION);
-        when(provider.finalizeAuthorization(token, "999")).thenReturn("verifier-123");
-
-        Response approved = resource.approve("request-token", "nonce-123", "allow");
-
-        assertThat(approved.getStatus()).isEqualTo(200);
-        verify(provider).finalizeAuthorization(token, "999");
-    }
-
-    @Test
     @DisplayName("should bind provider and verifier when nonce is valid")
     void shouldBindProviderAndVerifier_whenNonceValid() {
         OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);

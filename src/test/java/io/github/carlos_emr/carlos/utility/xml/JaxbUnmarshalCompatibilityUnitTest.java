@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import io.github.carlos_emr.carlos.PMmodule.web.reports.custom.UCRConfiguration;
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.eform.data.EFormApConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.prop.EctFormProp;
@@ -52,7 +51,6 @@ class JaxbUnmarshalCompatibilityUnitTest {
                 new Sample(EFormApConfig.class, Path.of("src/main/resources/oscar/eform/apconfig.xml")),
                 new Sample(EctFormProp.class, Path.of("src/main/webapp/form/VTForm.xml")),
                 new Sample(OmdCds.class, Path.of(".devcontainer/db/db_data/hrm/demo-hrm-diagnostic-imaging.xml")),
-                new Sample(UCRConfiguration.class, Path.of("src/test/resources/xml/jaxb-ucr-report-config.xml")),
                 new Sample(FaxJob.class, Path.of("src/test/resources/xml/jaxb-fax-response.xml")));
         return samples.stream().map(sample -> DynamicTest.dynamicTest(sample.path().toString(), () -> {
             JAXBContext moxy = context("org.eclipse.persistence.jaxb.JAXBContextFactory", sample.type());

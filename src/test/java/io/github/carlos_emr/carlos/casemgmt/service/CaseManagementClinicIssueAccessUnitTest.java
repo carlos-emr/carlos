@@ -9,7 +9,6 @@ import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -63,20 +62,6 @@ class CaseManagementClinicIssueAccessUnitTest {
         }
     }
 
-    @Test
-    void shouldRespectTheIssuesFacility_whenFacilityFilteringIsEnabled() {
-        when(settings.isFacilityFilteringEnabled()).thenReturn(true);
-        var issue = issue("doctor");
-        issue.setProgram_id(9);
-        try (var properties = mockStatic(CarlosProperties.class)) {
-            properties.when(CarlosProperties::getInstance).thenReturn(settings);
-            assertThat(manager.canWriteIssue(actor, issue, 0)).isFalse();
-            when(actor.getCurrentFacility()).thenReturn(new Facility());
-            assertThat(manager.canWriteIssue(actor, issue, 0)).isFalse();
-            when(programs.hasAccessBasedOnCurrentFacility(actor, 9)).thenReturn(true);
-            assertThat(manager.canWriteIssue(actor, issue, 0)).isTrue();
-        }
-    }
 
     private static CaseManagementIssue issue(String role) {
         var catalogue = new Issue();

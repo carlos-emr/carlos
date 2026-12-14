@@ -114,7 +114,6 @@ import io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteConflict;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 
 
@@ -899,12 +898,7 @@ public class DemographicService extends AbstractServiceImpl {
 
         DemographicSearchRequest req = new DemographicSearchRequest();
         req.setActive(true);
-        //caisi
-        boolean outOfDomain = true;
-        if (CarlosProperties.getInstance().getProperty("ModuleNames", "").indexOf("Caisi") != -1) {
-            outOfDomain = false;
-        }
-        req.setOutOfDomain(outOfDomain);
+        req.setOutOfDomain(true);
 
 
         if (query.startsWith("addr:")) {
@@ -957,12 +951,7 @@ public class DemographicService extends AbstractServiceImpl {
             throw new BadRequestException("Invalid patient search pagination");
         }
         DemographicSearchRequest req = convertFromJSON(json);
-        //caisi
-        boolean outOfDomain = true;
-        if (CarlosProperties.getInstance().getProperty("ModuleNames", "").indexOf("Caisi") != -1) {
-            outOfDomain = false;
-        }
-        req.setOutOfDomain(outOfDomain);
+        req.setOutOfDomain(true);
 
 
         List<DemographicSearchResult> results = new ArrayList<DemographicSearchResult>();

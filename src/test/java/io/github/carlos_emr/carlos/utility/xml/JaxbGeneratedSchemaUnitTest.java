@@ -42,7 +42,7 @@ class JaxbGeneratedSchemaUnitTest extends CarlosUnitTestBase {
     @TestFactory
     Stream<DynamicTest> shouldCompileGeneratedSchema_forEveryDiscoveredContext() throws Exception {
         List<Class<?>> types = JaxbImplementationCompatibilityUnitTest.boundClasses();
-        assertThat(types).hasSizeGreaterThan(330);
+        assertThat(types).hasSizeGreaterThan(280);
         return types.stream().map(type -> DynamicTest.dynamicTest(type.getName(), () -> compile(type)));
     }
 

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/EFormEditorResolver.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "e8231dad3ead6fc456bd4181e54f638bb622cc11"
+  },
+  "evidenceSha256": "26975fc9177f8598e7e50ee2c8b18de8972d76857f74c2324a4c57440f83e77e"
+}

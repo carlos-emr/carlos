@@ -47,6 +47,10 @@ public class IssueAdminManager {
         return dao.getIssues();
     }
 
+    public List<Issue> findCandidatesByCode(String code) {
+        return dao.findCandidatesByCode(code);
+    }
+
     public Issue getIssueAdmin(String issueAdminId) {
         Issue issueAdmin = dao.getIssue(Long.valueOf(issueAdminId));
         if (issueAdmin == null) {

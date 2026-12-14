@@ -31,26 +31,36 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 
 @Entity
+@Table(name = "SystemMessage")
 public class SystemMessage extends AbstractModel<Integer> {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Integer id = 0;
+    private Integer id = null;
+
+    @Column(name = "message", nullable = false, columnDefinition = "TEXT")
     private String message = null;
 
+    @Column(name = "creationDate", nullable = false)
     @Temporal(TemporalType.TIMESTAMP)
     private Date creationDate = new Date();
 
+    @Column(name = "expiryDate", nullable = false)
     @Temporal(TemporalType.TIMESTAMP)
     private Date expiryDate = new Date();
+
+    @Column(name = "site_id")
+    private Integer siteId = null;
 
     public String getMessage() {
         return message;
@@ -74,6 +84,14 @@ public class SystemMessage extends AbstractModel<Integer> {
 
     public void setExpiryDate(Date expiryDate) {
         this.expiryDate = expiryDate;
+    }
+
+    public Integer getSiteId() {
+        return siteId;
+    }
+
+    public void setSiteId(Integer siteId) {
+        this.siteId = siteId;
     }
 
     @Override
@@ -172,36 +190,38 @@ public class SystemMessage extends AbstractModel<Integer> {
     }
 
     /**
-     * @deprecated
+     * Formats creation date in 24-hour yyyy-MM-dd HH:mm format.
+     *
+     * @return String formatted creation date, or empty string if null
      */
-    @Deprecated
     public String getFormattedCreationDate() {
-        SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd kk:mm");
+        if (getCreationDate() == null) {
+            return "";
+        }
+        SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd HH:mm");
         return formatter.format(getCreationDate());
     }
 
     /**
-     * @deprecated
+     * Formats expiry date in 24-hour yyyy-MM-dd HH:mm format.
+     *
+     * @return String formatted expiry date, or empty string if null
      */
-    @Deprecated
     public String getFormattedExpiryDate() {
-        SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd kk:mm");
+        if (getExpiryDate() == null) {
+            return "";
+        }
+        SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd HH:mm");
         return formatter.format(getExpiryDate());
     }
 
     public boolean getActive() {
         Date now = new Date();
-        if (now.before(getExpiryDate())) {
-            return true;
-        }
-        return false;
+        return getExpiryDate() != null && now.before(getExpiryDate());
     }
 
     public boolean getExpired() {
         Date now = new Date();
-        if (now.after(getExpiryDate())) {
-            return true;
-        }
-        return false;
+        return getExpiryDate() == null || !now.before(getExpiryDate());
     }
 }

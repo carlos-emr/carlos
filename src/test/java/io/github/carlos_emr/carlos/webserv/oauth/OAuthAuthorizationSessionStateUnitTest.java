@@ -121,44 +121,6 @@ class OAuthAuthorizationSessionStateUnitTest {
     }
 
     @Test
-    @DisplayName("should hand the held facility-selection token over exactly once")
-    void shouldReturnHeldTokenOnce_whenFacilitySelectionCompletes() {
-        MockHttpSession session = new MockHttpSession();
-
-        OAuthAuthorizationSessionState.holdTokenForFacilitySelection(session, "request-token");
-
-        assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(session)).isEqualTo("request-token");
-        assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(session)).isNull();
-    }
-
-    @Test
-    @DisplayName("should hold nothing for a missing session or token, and return nothing without a session")
-    void shouldIgnoreMissingSessionOrToken_whenHoldingForFacilitySelection() {
-        MockHttpSession session = new MockHttpSession();
-
-        OAuthAuthorizationSessionState.holdTokenForFacilitySelection(null, "request-token");
-        OAuthAuthorizationSessionState.holdTokenForFacilitySelection(session, null);
-        OAuthAuthorizationSessionState.holdTokenForFacilitySelection(session, "  ");
-
-        assertThat(session.getAttributeNames().hasMoreElements()).isFalse();
-        assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(session)).isNull();
-        assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(null)).isNull();
-    }
-
-    @Test
-    @DisplayName("should refuse a held facility-selection value that is not a token id, and remove it")
-    void shouldDiscardMalformedHeldValue_whenTakingFacilitySelectionToken() {
-        MockHttpSession session = new MockHttpSession();
-        session.setAttribute("oauth.login.facilitySelectionToken", 42);
-        assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(session)).isNull();
-        assertThat(session.getAttribute("oauth.login.facilitySelectionToken")).isNull();
-
-        session.setAttribute("oauth.login.facilitySelectionToken", " ");
-        assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(session)).isNull();
-        assertThat(session.getAttribute("oauth.login.facilitySelectionToken")).isNull();
-    }
-
-    @Test
     @DisplayName("should restore only well-formed nonce entries and leave no order list when none survive")
     void shouldSkipMalformedEntries_whenRestoringNonces() {
         String prefix = OAuthAuthorizationSessionState.nonceAttribute("");

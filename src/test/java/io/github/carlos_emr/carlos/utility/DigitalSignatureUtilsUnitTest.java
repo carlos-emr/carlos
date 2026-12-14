@@ -23,7 +23,8 @@ package io.github.carlos_emr.carlos.utility;
 
 import io.github.carlos_emr.carlos.commn.dao.DigitalSignatureDao;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManagerImpl;
@@ -75,9 +76,9 @@ class DigitalSignatureUtilsUnitTest extends CarlosUnitTestBase {
         var actor = mock(LoggedInInfo.class);
         when(actor.getSession()).thenReturn(session);
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
-        var facility = mock(Facility.class);
-        when(actor.getCurrentFacility()).thenReturn(facility);
-        when(facility.isEnableDigitalSignatures()).thenReturn(true);
+        var settings = createAndRegisterMock(SystemPreferencesDao.class);
+        when(settings.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures))
+                .thenReturn(true);
         when(permissions.hasPrivilege(actor, "_eform", "w", (String) null)).thenReturn(true);
         when(permissions.hasPrivilege(actor, "_eform", "w", "42")).thenReturn(true);
         when(permissions.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);

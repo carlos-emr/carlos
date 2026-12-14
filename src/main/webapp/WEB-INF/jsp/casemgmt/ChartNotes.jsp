@@ -59,7 +59,6 @@
 <%@include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
 <fmt:setBundle basename="oscarResources"/>
-<%@taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
@@ -164,7 +163,15 @@
     }
 
     try {
-        Facility facility = loggedInInfo.getCurrentFacility();
+        boolean clinicGroupNotesEnabled = false;
+        try {
+            io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao clinicPrefsDao =
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+            clinicGroupNotesEnabled = clinicPrefsDao != null && clinicPrefsDao.isReadBooleanPreference(
+                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
+        } catch (RuntimeException ignored) {
+            clinicGroupNotesEnabled = false;
+        }
 
         String pId = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request);
         if (pId == null) {
@@ -217,7 +224,6 @@
      data-require-issue="<%= !"false".equals(props.getProperty("caisi.require_issue", "true")) %>"
      data-require-date="<%= !"false".equals(props.getProperty("caisi.require_observation_date", "true")) %>"
      data-lock-error="${carlos:forHtmlAttribute(requestScope.NoteLockError)}">
-    <caisi:isModuleLoad moduleName="caisi"><span hidden data-caisi></span></caisi:isModuleLoad>
     <form name="caseManagementViewForm" action="${pageContext.request.contextPath}/CaseManagementView" method="post">
         <% if (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) != null) { %>
         <input type="hidden" name="chartContext" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"/>
@@ -650,25 +656,13 @@
                     </button>
                     <% } %>
                     <%
-                        try {
-                        if (facility != null && facility.isEnableGroupNotes()) {
+                        if (clinicGroupNotesEnabled) {
                     %>
                     <input type='image'
                            src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/group-gnote.png" id="groupNoteImg"
                            data-note-action="group"
                            title='<fmt:message key="encounter.Index.btnGroupNote"/>'>
-                    <% }
-                        if (facility != null && facility.isEnablePhoneEncounter()) {
-                    %>
-                    <input type='image' src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/attach.png"
-                           id="attachNoteImg"
-                           data-note-action="assign"
-                           title='<fmt:message key="encounter.Index.btnAttachNote"/>'>
-                    <% }
-                        } catch (Exception facilityEx) {
-                            io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().error("Facility check error in ChartNotes.jsp", facilityEx);
-                        }
-                    %>
+                    <% } %>
                     <input type='image'
                            src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/media-floppy.png" id="saveImg"
                            data-note-action="save"
@@ -724,7 +718,7 @@
 
 </form>
 
-<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-j++iXn/AgV5KO5gm7TwNAi2qtxVziX6/YgP86UZ0ylR5+YM3LQEv/DXP9fZAimb4"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-RxpE21KnCky/sO14XprsDPn3csAEMEHfoGKt7yMbiSPzY8PWQunPlJGd6T+FoEmD"></script>
 
 <%
     } catch (Exception e) {
