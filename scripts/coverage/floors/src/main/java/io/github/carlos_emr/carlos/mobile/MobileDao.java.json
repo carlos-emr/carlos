@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileDao.java",
   "kind": "floor",
   "floor": {
-    "lines": 99.1304347826087,
-    "instructions": 98.41605068637804,
-    "branches": 80.55555555555556,
-    "sourceBlob": "6c7f50b8cdf1882b3a5593aeae67204d7acd5203"
+    "lines": 99.16317991631799,
+    "instructions": 98.4787018255578,
+    "branches": 85.57692307692308,
+    "sourceBlob": "f6b9dc73d305eea2780616d473fe7b75dd1e6586"
   },
-  "evidenceSha256": "21642aa2f05bf4b523c35a9118ae5df56cbb734aa1a368e951b3d634f1050efa"
+  "evidenceSha256": "28b5fbb1b8e33bf53b6c0fdd0bc94fe0423dff06182bedfee3fa5de9e5d16956"
 }

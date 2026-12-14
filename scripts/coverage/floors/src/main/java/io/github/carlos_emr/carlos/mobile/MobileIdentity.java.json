@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileIdentity.java",
   "kind": "floor",
   "floor": {
-    "lines": 79.41176470588235,
-    "instructions": 78.21782178217822,
-    "branches": 52.17391304347826,
-    "sourceBlob": "1c3124719314e4a85496971ae963fb837e85da87"
+    "lines": 97.29729729729729,
+    "instructions": 96.74418604651163,
+    "branches": 74.0,
+    "sourceBlob": "6c8ddc0097b629ca7f4d022a8e07fd618fce1ffa"
   },
-  "evidenceSha256": "21642aa2f05bf4b523c35a9118ae5df56cbb734aa1a368e951b3d634f1050efa"
+  "evidenceSha256": "28b5fbb1b8e33bf53b6c0fdd0bc94fe0423dff06182bedfee3fa5de9e5d16956"
 }
