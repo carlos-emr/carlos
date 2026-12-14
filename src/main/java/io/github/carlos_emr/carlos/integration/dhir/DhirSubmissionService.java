@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.integration.dhir;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.integration.fhir.api.DHIR;
 import org.hl7.fhir.dstu3.model.Bundle;
 
@@ -42,7 +43,7 @@ class DhirSubmissionService {
         private static URI https(String value) {
             if (value == null) throw new IllegalArgumentException("Missing DHIR URL");
             URI uri = URI.create(value);
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+            if (uri.getScheme() == null || !Ascii.equalsIgnoreCase("https", uri.getScheme()) || uri.getHost() == null
                     || uri.getUserInfo() != null || uri.getFragment() != null) {
                 throw new IllegalArgumentException("Invalid DHIR URL");
             }

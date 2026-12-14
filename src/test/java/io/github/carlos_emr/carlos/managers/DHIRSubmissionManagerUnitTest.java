@@ -54,6 +54,10 @@ class DHIRSubmissionManagerUnitTest extends CarlosUnitTestBase {
         assertThat(entry.getStatus()).isEqualTo("pending");
         when(manager.dhirSubmissionDao.findByPreventionId(37)).thenReturn(rows);
         assertThat(manager.claim(rows)).isFalse();
+        entry.setStatus("PENDING");
+        assertThat(manager.claim(rows)).isFalse();
+        entry.setStatus("submitted");
+        assertThat(manager.claim(rows)).isFalse();
         var other = new DHIRSubmissionLog();
         other.setStatus("pending");
         manager.reject(List.of(entry, other));

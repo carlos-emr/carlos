@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import com.google.common.base.Ascii;
 import java.util.List;
 import java.util.Comparator;
 
@@ -77,7 +78,9 @@ public class DHIRSubmissionManager {
             var consent = consents.findByDemographicAndConsentType(row.getDemographicNo(), type);
             if (consent == null || !consent.getPatientConsented()) return false;
             for (var prior : dhirSubmissionDao.findByPreventionId(row.getPreventionId())) {
-                if ("pending".equalsIgnoreCase(prior.getStatus()) || "Submitted".equalsIgnoreCase(prior.getStatus())) {
+                String status = prior.getStatus();
+                if (status != null && (Ascii.equalsIgnoreCase("pending", status)
+                        || Ascii.equalsIgnoreCase("Submitted", status))) {
                     return false;
                 }
             }

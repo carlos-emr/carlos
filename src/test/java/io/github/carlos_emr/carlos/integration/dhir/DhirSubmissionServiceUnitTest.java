@@ -29,10 +29,16 @@ class DhirSubmissionServiceUnitTest extends CarlosUnitTestBase {
     private final DhirSubmissionService.Endpoints endpoints = DhirSubmissionService.Endpoints.configured(HOST, HOST, "12");
 
     @ParameterizedTest
-    @ValueSource(strings = {"http://example.invalid", "https://example.invalid/#ref", "", "https://x@example.invalid"})
+    @ValueSource(strings = {"//example.invalid", "http://example.invalid", "https://example.invalid/#ref", "", "https://x@example.invalid"})
     void shouldRejectInvalidUrls_beforePreparingTheMessage(String invalid) {
         assertThatIllegalArgumentException().isThrownBy(() -> DhirSubmissionService.Endpoints.configured(invalid, HOST, "60"));
         assertThatIllegalArgumentException().isThrownBy(() -> DhirSubmissionService.Endpoints.configured(HOST, invalid, "60"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldAcceptMixedCaseHttps_whenConfiguringTheGateway() {
+        var configured = DhirSubmissionService.Endpoints.configured("HtTpS://example.invalid", HOST, "12");
+        assertThat(configured.backend().getPath()).isEqualTo("/api/test");
     }
 
     @ParameterizedTest
