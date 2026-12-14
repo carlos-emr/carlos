@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ca86df4d69a3899ce237f6fb22b26aa8380423fc",
+  "comparisonSha256": "7864e0f21a0c06362982d817dad167a1e14e4fcd689576702b113085ddfa7bec",
+  "baselineCommit": "e18c946ffbe5c4cfde6147f8ff23b2b6ac1e33a8",
+  "baselineSourceTree": "ca86df4d69a3899ce237f6fb22b26aa8380423fc",
+  "baselineReportSha256": "a6cba0d855074f56b7f48cb5f8255617bb4006ddcf9456466e8514291d7fb0c7",
+  "baselineLane": "Focused Visual eForm Editor regression run on JDK 25 with Maven Surefire and JaCoCo 0.8.16. Maven compiled the sources. The updated EFormServiceUnitTest was recompiled with javac using the Maven test classpath. Counts use individual Surefire testcase records. EFormPdfPagesUnitTest, EFormService*Test, EFormEditorResolverUnitTest, VisualEFormEditorDefaultEditRegressionTest and EFormExportZipImageImportTest. The changed-line comparison uses the reviewed release base. Existing higher floors are retained.",
+  "baselineTestCounts": {
+    "tests": 95,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "23e2ca1657db3f5304e0ba8717037c94bff9c5b72b2e15bc3e5dd03897440f71",
+  "baselineTestReportsDigestMethod": "SHA-256 over TEST-*.xml reports, one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "e18c946ffbe5c4cfde6147f8ff23b2b6ac1e33a8",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormEditorResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e8231dad3ead6fc456bd4181e54f638bb622cc11"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormPdfPages.java": {
+      "lines": 94.28571428571429,
+      "instructions": 94.37086092715232,
+      "branches": 75.0,
+      "sourceBlob": "2aeb1cab4d9c004809fd6328be6ded96e476230a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "lines": 92.0,
+      "instructions": 92.88990825688073,
+      "branches": 89.79591836734694,
+      "sourceBlob": "ead172f7a93ad48ba16cdb8eefd57b5c6db437d6"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

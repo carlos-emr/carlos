@@ -26,11 +26,13 @@ import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.EmailComposeManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import com.github.benmanes.caffeine.cache.Cache;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -51,7 +53,7 @@ import java.util.regex.Pattern;
 
 /**
  * Searches a patient's encounter notes for ChartSpace (#4349). The notes are listed exactly as the
- * legacy eChart lists them ({@link NoteService#findNotes}, which applies the CAISI program and role
+ * legacy eChart lists them ({@link NoteService#findNotes}, which applies the program and role
  * filter), all of them rather than one page. A note matches when every word of the query appears
  * in it, in any order, ignoring case and punctuation ("tel progress" finds "Tel-Progress"); a word
  * may be the start or part of a longer one. Its text, author, editors, encounter type and issues are
@@ -60,7 +62,7 @@ import java.util.regex.Pattern;
  *
  * <p>Typing runs one search per pause, so the searchable form of the notes is kept for
  * {@link #CACHE_SECONDS} seconds, per provider, patient, role names, program, email access, note
- * formatting and facility (which decides whether group notes are listed), so the same filters always
+ * formatting and group-notes setting, so the same filters always
  * decide what is kept; at most {@link #CACHE_CHARACTERS}
  * characters of it in all. A note saved meanwhile is found once that passes, or at once after
  * {@link #forget}.</p>
@@ -101,9 +103,7 @@ public class ChartSpaceNoteSearchLoader {
 
     // Compare the actual dimensions, including nulls. No delimiter parsing or substring eviction.
     private record ChartKey(String provider, int patient, String roles, String userName, String program,
-                            boolean mayReadEmail, boolean formatted, FacilityScope facility) { }
-
-    private record FacilityScope(Integer id, boolean groupNotes) { }
+                            boolean mayReadEmail, boolean formatted, boolean groupNotesEnabled) { }
 
     @Autowired
     public ChartSpaceNoteSearchLoader(NoteService noteService, EmailComposeManager emailComposeManager,
@@ -202,11 +202,17 @@ public class ChartSpaceNoteSearchLoader {
         // NoteMarkdown); elsewhere its snippet is the text as typed, marks included, as the chart shows it.
         boolean formatted = displayPreferences.isNoteFormattingShown(loggedIn.getLoggedInProviderNo());
         // Everything that decides which notes are offered, and how their text reads, is in the key,
-        // including the facility: whether it lists group notes is decided per facility
-        // (DefaultNoteService.getGroupNoteIds).
-        Facility facility = loggedIn.getCurrentFacility();
+        // including the clinic's group-notes toggle (DefaultNoteService.getGroupNoteIds).
+        SystemPreferencesDao prefs = null;
+        try {
+            prefs = SpringUtils.getBean(SystemPreferencesDao.class);
+        } catch (RuntimeException ignored) {
+            // Test contexts without SpringUtils default group notes off.
+        }
+        boolean groupNotesEnabled = prefs != null
+                && prefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
         ChartKey key = new ChartKey(loggedIn.getLoggedInProviderNo(), patient, userRole, userName, program,
-                mayReadEmail, formatted, facility == null ? null : new FacilityScope(facility.getId(), facility.isEnableGroupNotes()));
+                mayReadEmail, formatted, groupNotesEnabled);
         List<Searchable> notes = charts.get(key,
                 k -> load(loggedIn, patient, userRole, userName, program, mayReadEmail, formatted));
 

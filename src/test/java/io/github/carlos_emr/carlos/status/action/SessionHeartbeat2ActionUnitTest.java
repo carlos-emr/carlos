@@ -36,13 +36,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
-import io.github.carlos_emr.carlos.utility.SessionConstants;
-
 /**
- * The session heartbeat the encounter's Sign &amp; Save preflight polls before it submits. A
- * signed-in session that still has to choose a facility is reported separately
- * ({@code facilitySelectionPending}), because LoginFilter redirects every other route to
- * {@code /select_facility} and the submitted note would be lost there.
+ * The session heartbeat the encounter's Sign &amp; Save preflight polls before it submits.
  *
  * @since 2026-11-26
  */
@@ -75,43 +70,22 @@ class SessionHeartbeat2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should report a pending facility selection for a signed-in session that has not chosen one")
-    void shouldReportFacilitySelectionPending_whenSignedInSessionAwaitsFacility() throws Exception {
-        signedInSession().setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
+    @DisplayName("should report validity for a signed-in session")
+    void shouldReportValidOnly_whenSignedInSession() throws Exception {
+        signedInSession();
 
         String result = new SessionHeartbeat2Action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
-        assertThat(response.getContentAsString()).isEqualTo("{\"valid\":true,\"facilitySelectionPending\":true}");
-    }
-
-    @Test
-    @DisplayName("should report only validity for a signed-in session with its facility chosen")
-    void shouldReportValidOnly_whenSignedInSessionHasNoPendingFacility() throws Exception {
-        signedInSession();
-
-        new SessionHeartbeat2Action().execute();
-
         assertThat(response.getContentAsString()).isEqualTo("{\"valid\":true}");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store, no-cache, must-revalidate");
         assertThat(response.getContentType()).startsWith("application/json");
     }
 
     @Test
-    @DisplayName("should not report a pending facility when the flag is set but is not Boolean.TRUE")
-    void shouldReportValidOnly_whenPendingFlagIsNotTrue() throws Exception {
-        signedInSession().setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.FALSE);
-
-        new SessionHeartbeat2Action().execute();
-
-        assertThat(response.getContentAsString()).isEqualTo("{\"valid\":true}");
-    }
-
-    @Test
-    @DisplayName("should report invalid without the facility flag when the session has no signed-in user")
+    @DisplayName("should report invalid when the session has no signed-in user")
     void shouldReportInvalid_whenSessionHasNoUser() throws Exception {
         MockHttpSession session = new MockHttpSession();
-        session.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
         request.setSession(session);
 
         new SessionHeartbeat2Action().execute();

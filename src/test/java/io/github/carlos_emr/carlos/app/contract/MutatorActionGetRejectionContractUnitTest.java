@@ -916,8 +916,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
-                    "io.github.carlos_emr.carlos.PMmodule.web.admin.StaffManager2Action",
-                    "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
                     // Provider fax number and colour editors (#7110): a bare GET renders the editor;
                     // faxNumber / colour saves and requires POST. Covered by ProEditFaxNum2ActionUnitTest
@@ -943,8 +941,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.form.Frm2Action",
                     // Administration > Manage Facilities: method=save/delete must be POST; the list
                     // and the forms permit GET. Focused FacilityManager2ActionUnitTest.
-                    "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
-                    "io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action",
                     // Administration > Clinic / Group Preference (#6612, #6649): write dispatches require POST + _admin w.
                     "io.github.carlos_emr.carlos.commn.web.ClinicManage2Action",
                     "io.github.carlos_emr.carlos.commn.web.GroupPreference2Action",
@@ -1039,7 +1035,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.encounter.pageUtil.EctIncomingEncounter2Action",
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
-                    "io.github.carlos_emr.carlos.login.gate.SelectFacility2Action",
                     // Ontario billing: dual-purpose pages reject GET only when mutation-intent
                     // params exist.
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2Action",
@@ -1225,9 +1220,10 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.eform.actions.ManageEForm2Action",
                     // Issue/Message/DefaultEncounterIssue admin editors (#4531): save/delete/remove require POST.
                     "io.github.carlos_emr.carlos.www.IssueAdmin2Action",
-                    "io.github.carlos_emr.carlos.www.SystemMessage2Action",
-                    "io.github.carlos_emr.carlos.www.OrganizationMessage2Action",
-                    "io.github.carlos_emr.carlos.www.DefaultEncounterIssue2Action",
+                    "io.github.carlos_emr.carlos.www.ClinicMessage2Action",
+                    "io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action",
+                    "io.github.carlos_emr.carlos.programs.web.ProgramReferral2Action",
+                    "io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action",
                     // Consultation editors (#4620): bare GET opens edit form; delete param requires POST.
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditSpecialists2Action",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutions2Action",
@@ -1276,7 +1272,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateOutFiles2Action",
                     // CDS 4 report results: the shared report gate plus a functional centre in use.
                     // Read-only.
-                    "io.github.carlos_emr.carlos.report.gate.ViewCds4ReportResults2Action",
                     // ECHART HISTORY: the shared report gate plus the patient's record
                     // restrictions. Read-only.
                     "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistory2Action",
@@ -1319,6 +1314,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.schedule.",
                     "io.github.carlos_emr.carlos.signature.",
                     "io.github.carlos_emr.carlos.tickler.",
+                    "io.github.carlos_emr.carlos.programs.",
                     "io.github.carlos_emr.carlos.waitinglist.");
 
     /**
@@ -1337,8 +1333,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
-                    "io.github.carlos_emr.carlos.PMmodule.web.admin.StaffManager2Action",
-                    "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
@@ -1356,8 +1350,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // dispatcher registers here.
                     "io.github.carlos_emr.carlos.form.Frm2Action",
                     // The facility / PMmodule / commn admin dispatchers register explicitly (conditional mutators).
-                    "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
-                    "io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action",
                     "io.github.carlos_emr.carlos.commn.web.ClinicManage2Action",
                     "io.github.carlos_emr.carlos.commn.web.GroupPreference2Action",
                     // measurements.web is not in IN_SCOPE_PACKAGE_PREFIXES; its data dispatcher
@@ -1431,7 +1423,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // the encounter.oscarMeasurements. entry in IN_SCOPE_PACKAGE_PREFIXES.)
                     "io.github.carlos_emr.carlos.form.pageUtil.FrmSelect2Action",
                     "io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUpload2Action",
-                    "io.github.carlos_emr.carlos.login.gate.SelectFacility2Action",
                     "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplate2Action",
                     // eform slice: only these are registered; broader slice audit tracked in issue
                     // #2828.
@@ -1553,9 +1544,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.eform.upload.HtmlUpload2Action",
                     "io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action",
                     "io.github.carlos_emr.carlos.www.IssueAdmin2Action",
-                    "io.github.carlos_emr.carlos.www.SystemMessage2Action",
-                    "io.github.carlos_emr.carlos.www.OrganizationMessage2Action",
-                    "io.github.carlos_emr.carlos.www.DefaultEncounterIssue2Action");
+                    "io.github.carlos_emr.carlos.www.ClinicMessage2Action");
 
     @ParameterizedTest(name = "{0} rejects GET and HEAD without side-effects")
     @MethodSource("unconditionalMutators")
@@ -1582,26 +1571,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 "w",
                 "GET",
                 Map.of("method", method));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"save", "delete"})
-    @DisplayName("FacilityManager2Action should reject GET and HEAD for either facility write")
-    void shouldRejectUnsafeMethod_forFacilityManagerWriteDispatch(String method) throws Exception {
-        for (String httpMethod : List.of("GET", "HEAD")) {
-            assertRejectsUnsafeMethod(
-                    "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
-                    "_admin",
-                    "w",
-                    httpMethod,
-                    Map.of("method", method, "id", "3"));
-            assertRejectsUnsafeMethod(
-                    "io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action",
-                    "_admin",
-                    "w",
-                    httpMethod,
-                    Map.of("method", method, "id", "3"));
-        }
     }
 
     @ParameterizedTest
@@ -1704,29 +1673,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "FAKE description"));
     }
 
-    static Stream<Arguments> pmmWriteDispatches() {
-        return Stream.concat(
-                Stream.of("add_to_facility", "remove_from_facility", "assign_team", "remove_team",
-                                "assign_role", "remove_entry")
-                        .map(method -> Arguments.of("StaffManager2Action", method)),
-                Stream.of("assign_role", "assign_team", "assign_team_client", "assign_status_client",
-                                "delete", "delete_access", "delete_function", "delete_provider", "delete_team",
-                                "delete_status", "remove_queue", "remove_team", "save", "save_restriction_settings",
-                                "save_vacancy", "save_vacancy_template", "save_access", "save_function",
-                                "save_provider", "save_team", "save_status", "saveVacancyStatus",
-                                "disable_restriction", "enable_restriction", "activeTmplStatus", "inactiveTmplStatus")
-                        .map(method -> Arguments.of("ProgramManager2Action", method)));
-    }
-
-    @ParameterizedTest(name = "{0} method={1} rejects GET and HEAD")
-    @MethodSource("pmmWriteDispatches")
-    void shouldRejectGetAndHead_forPmmWriteDispatch(String actionName, String method) throws Exception {
-        for (String verb : List.of("GET", "HEAD")) {
-            assertRejectsUnsafeMethod("io.github.carlos_emr.carlos.PMmodule.web.admin." + actionName,
-                    "_pmm_management", "w", verb, Map.of("method", method));
-        }
-    }
-
     static Stream<Arguments> conditionalMethodMutators() {
         return Stream.of(
                 // Ontario payments window (#7154 C1): the two write dispatches.
@@ -1738,10 +1684,21 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_admin", "w", "updateDB"),
                 Arguments.of("io.github.carlos_emr.carlos.www.IssueAdmin2Action", "_admin", "w", "save"),
                 Arguments.of("io.github.carlos_emr.carlos.www.IssueAdmin2Action", "_admin", "w", "delete"),
-                Arguments.of("io.github.carlos_emr.carlos.www.SystemMessage2Action", "_admin", "w", "save"),
-                Arguments.of("io.github.carlos_emr.carlos.www.OrganizationMessage2Action", "_admin", "w", "save"),
-                Arguments.of("io.github.carlos_emr.carlos.www.DefaultEncounterIssue2Action", "_admin", "w", "save"),
-                Arguments.of("io.github.carlos_emr.carlos.www.DefaultEncounterIssue2Action", "_admin", "w", "remove"));
+                Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessage2Action", "_admin", "w", "save"),
+                Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessage2Action", "_admin", "w", "expire"),
+                Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessage2Action", "_admin", "w", "delete"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action", "_admin", "w", "save"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action", "_admin", "w", "activate"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action", "_admin", "w", "deactivate"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action", "_admin", "w", "addStaff"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action", "_admin", "w", "removeStaff"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramReferral2Action", "_program", "w", "refer"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action", "_program", "w", "enroll"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action", "_program", "w", "hold"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action", "_program", "w", "resume"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action", "_program", "w", "complete"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action", "_program", "w", "decline"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action", "_program", "w", "withdraw"));
     }
 
     @ParameterizedTest(name = "{0} method={3} rejects GET and HEAD")

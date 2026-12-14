@@ -170,6 +170,8 @@ $SQL carlos < /scripts/demo-hrm-report.sql
 # install does.
 echo 'Enabling digital signatures on the demo facility...'
 $SQL carlos -e "UPDATE Facility SET enableDigitalSignatures = 1 WHERE id = 1;"
+echo 'Restoring clinic feature flags in SystemPreferences after demo reload...'
+$SQL carlos < /database/mysql/migration/common/V1.0.59.79__migrate_facility_flags_to_system_preferences.sql
 # Same shape of problem: development.sql truncate-reloads `clinic` with the snapshot's
 # placeholder ('MHI Org '), undoing V1.0.24 applied above. clinic_name is what the eForm AP of
 # that name returns, so it is the letterhead the Rich Text Letter's ##letterhead## button prints

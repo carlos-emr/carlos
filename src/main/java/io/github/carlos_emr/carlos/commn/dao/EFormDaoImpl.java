@@ -31,10 +31,17 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import jakarta.persistence.TemporalType;
+import io.github.carlos_emr.carlos.eform.EFormEditorResolver;
+import io.github.carlos_emr.carlos.eform.EFormPdfPages;
 
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import org.springframework.stereotype.Repository;
@@ -87,6 +94,113 @@ public class EFormDaoImpl extends AbstractDaoImpl<EForm> implements EFormDao {
         @SuppressWarnings("unchecked")
         List<EForm> results = query.getResultList();
         return results;
+    }
+
+    @Override
+    public EForm createActiveTemplate(EForm candidate, boolean allowIdempotentRetry) {
+        List<EForm> matches = entityManager.createQuery(
+                        "SELECT e FROM EForm e WHERE e.formName = :name AND e.current = true", EForm.class)
+                .setParameter("name", candidate.getFormName())
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .setMaxResults(1)
+                .getResultList();
+        if (matches.isEmpty()) {
+            entityManager.persist(candidate);
+            return candidate;
+        }
+        EForm existing = matches.get(0);
+        if (allowIdempotentRetry && matchesTemplate(existing, candidate)) {
+            return existing;
+        }
+        return null;
+    }
+
+    private static boolean matchesTemplate(EForm existing, EForm candidate) {
+        return Objects.equals(existing.getCreator(), candidate.getCreator())
+                && Objects.equals(existing.getFormHtml(), candidate.getFormHtml())
+                && Objects.equals(existing.getSubject(), candidate.getSubject())
+                && Objects.equals(existing.getRoleType(), candidate.getRoleType())
+                && existing.isShowLatestFormOnly() == candidate.isShowLatestFormOnly()
+                && existing.isPatientIndependent() == candidate.isPatientIndependent();
+    }
+
+    @Override
+    public boolean updateActiveTemplate(Integer id, String baseName, String baseFingerprint, String name, String html) {
+        // The DAO transaction holds the lock through dirty checking and commit. A retirement
+        // changes the status without changing the fingerprint. Never merge a detached copy.
+        EForm current = entityManager.find(EForm.class, id, LockModeType.PESSIMISTIC_WRITE);
+        if (current == null || !current.isCurrent()) {
+            return false;
+        }
+        String stored = current.getFormHtml();
+        if (html.equals(stored) && name.equals(current.getFormName())) {
+            return true; // Retry after a lost response.
+        }
+        // A library rename leaves the HTML (including its title) unchanged.
+        if (!Objects.equals(current.getFormName(), baseName) || stored == null
+                || !EFormEditorResolver.fingerprint(stored).equals(baseFingerprint)) {
+            return false;
+        }
+        current.setFormName(name);
+        current.setFormHtml(html);
+        return true;
+    }
+
+    @Override
+    public boolean referencesTemplateImage(String filename) {
+        return !entityManager.createQuery("select e.id from EForm e where locate(:filename, e.formHtml) > 0",
+                Integer.class).setParameter("filename", filename).setMaxResults(1).getResultList().isEmpty();
+    }
+
+    @Override
+    public boolean referencesImage(String filename) {
+        return checkImageReferences(filename, EFormPdfPages.pageDate(filename), -1) != ImageReferenceStatus.UNUSED;
+    }
+
+    @Override
+    public ImageReferenceStatus checkImageReferences(String filename, LocalDate createdDate, int maxSyncScanRows) {
+        // A filed form keeps its own HTML even after a template is edited. Only search
+        // the larger history table if no template already blocks deletion.
+        if (referencesTemplateImage(filename)) {
+            return ImageReferenceStatus.REFERENCED;
+        }
+        // Check legacy or OSCAR-imported rows with a null form_date separately so the
+        // date-bounded query below stays an index range scan on idx_eform_data_from_date.
+        if (!entityManager.createQuery(
+                        "select d.id from EFormData d where d.formDate is null and locate(:filename, d.formData) > 0",
+                        Integer.class)
+                .setParameter("filename", filename)
+                .setMaxResults(1)
+                .getResultList().isEmpty()) {
+            return ImageReferenceStatus.REFERENCED;
+        }
+        Date since = createdDate == null ? null : java.sql.Date.valueOf(createdDate.minusDays(2));
+        if (maxSyncScanRows >= 0 && exceedsSyncScanLimit(since, maxSyncScanRows)) {
+            return ImageReferenceStatus.SCAN_LIMIT_EXCEEDED;
+        }
+        String jpql = since == null
+                ? "select d.id from EFormData d where d.formDate is not null and locate(:filename, d.formData) > 0"
+                : "select d.id from EFormData d where d.formDate >= :since and locate(:filename, d.formData) > 0";
+        var query = entityManager.createQuery(jpql, Integer.class)
+                .setParameter("filename", filename)
+                .setMaxResults(1);
+        if (since != null) {
+            query.setParameter("since", since, TemporalType.DATE);
+        }
+        return query.getResultList().isEmpty() ? ImageReferenceStatus.UNUSED : ImageReferenceStatus.REFERENCED;
+    }
+
+    private boolean exceedsSyncScanLimit(Date since, int maxSyncScanRows) {
+        String jpql = since == null
+                ? "select d.id from EFormData d where d.formDate is not null"
+                : "select d.id from EFormData d where d.formDate >= :since";
+        var query = entityManager.createQuery(jpql, Integer.class)
+                .setFirstResult(maxSyncScanRows)
+                .setMaxResults(1);
+        if (since != null) {
+            query.setParameter("since", since, TemporalType.DATE);
+        }
+        return !query.getResultList().isEmpty();
     }
 
     @Override

@@ -59,8 +59,6 @@ public final class CdsImportMaintenanceFilter implements Filter {
                     "/loginfailed",
                     "/forcepasswordreset",
                     "/forcepasswordresetSubmit",
-                    "/location",
-                    "/select_facility",
                     "/csrfguard",
                     "/mfa/loginMfa",
                     "/securityRecord/mfa",

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5898422e2e6dd7cae329214c5c84d242ae5f4317",
+  "comparisonSha256": "edf770cc1ac274fb75f9d9a600a54fd0fff7b70e266e93f769d1441098bc3bac",
+  "baselineCommit": "a7d4c750da2a4a87eff8ae2aba966ee4aae0ead3",
+  "baselineSourceTree": "5898422e2e6dd7cae329214c5c84d242ae5f4317",
+  "baselineReportSha256": "7034c8529dfde589797d5290a909e46baeb9c612d8db60aff8519d22987f5d7e",
+  "baselineLane": "Focused regression runs on JDK 25 with Maven Surefire and JaCoCo 0.8.16. Maven compiled the merged release. The changed production and test sources from the release merge were recompiled with javac on the Maven test classpath. EFormDaoIntegrationTest, EFormPdfPagesUnitTest, EFormService*Test, EFormInstance*Test, EFormEditorResolverUnitTest, VisualEFormEditorDefaultEditRegressionTest, EFormExportZipImageImportTest, FrmCustomedPDFServletUnitTest, and OscarAppointmentDao query and find integration tests. Also included DelImage2ActionUnitTest, EFormImagePublicationOwnershipUnitTest, EFormLibraryMutatorAuthorizationUnitTest, EFormImageReplacementMetadataUnitTest and RestPrivilegeGuardContractUnitTest on the same compiled sources. Counts use Surefire testcase records. The changed-line comparison uses the reviewed release base. Existing higher floors are retained.",
+  "baselineTestCounts": {
+    "tests": 723,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "a2cbff40701140bf246c2f86f8502d801d6a13dd3185861b5d6ccd090c74cead",
+  "baselineTestReportsDigestMethod": "SHA-256 over TEST-*.xml reports, one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "a7d4c750da2a4a87eff8ae2aba966ee4aae0ead3",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "lines": 100.0,
+      "instructions": 99.79959919839679,
+      "branches": 98.11320754716981,
+      "sourceBlob": "375ca4170fe1de0c54ac687c12a99d7221a2e0e1"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

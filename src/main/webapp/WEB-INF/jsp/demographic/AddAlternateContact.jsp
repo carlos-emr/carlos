@@ -55,7 +55,6 @@
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicRelationship" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -112,12 +111,6 @@
         </tr>
         <tr>
             <td class="MainTableLeftColumn" valign="top">&nbsp;
-                <%if (creatorDemo != null && IsPropertiesOn.isCaisiEnable()) { %>
-
-                <a href="<%=request.getContextPath()%>/PMmodule/ClientManager?id=<carlos:encode value='<%= creatorDemo %>' context="uriComponent"/>"><fmt:message key="demographic.addAlternateContact.backToPmm"/></a>
-
-                <%} %>
-
             </td>
             <td valign="top" class="MainTableRightColumn">
 
@@ -253,17 +246,7 @@
                         <%}%>
                     </table>
                 </div>
-
-
-                <% if (creatorDemo != null) { %>
-                <oscar:oscarPropertiesCheck property="TORONTO_RFQ" value="yes">
-                    <br/>
-                    <form action="<%=request.getContextPath() %>/demographic/AddRelation">
-                        <input type="hidden" name="origDemo" value="<carlos:encode value='<%= creatorDemo %>' context="htmlAttribute"/>"/>
-                        <input type="submit" name="pmmClient" value="<fmt:message key='demographic.addAlternateContact.finished'/>"/>
-                    </form>
-                </oscar:oscarPropertiesCheck>
-                <% } %></td>
+            </td>
         </tr>
         <tr>
             <td class="MainTableBottomRowLeftColumn">&nbsp;</td>

@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 function chartActionUrlSource(source, { includeInitialization = false } = {}) {
     const helperMarker = '    function chartActionUrl(';
     const startMarker = includeInitialization ? '    var ctx;' : helperMarker;
-    const endMarker = '    var caisiEnabled';
+    const endMarker = '    var requireIssue';
     const helperStart = source.indexOf(helperMarker);
     assert.ok(helperStart >= 0, `newCaseManagementView.js.jsp contains ${helperMarker.trim()}`);
     const start = includeInitialization ? source.indexOf(startMarker) : helperStart;

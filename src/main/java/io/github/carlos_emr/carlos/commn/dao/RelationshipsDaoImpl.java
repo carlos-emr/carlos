@@ -68,6 +68,13 @@ public class RelationshipsDaoImpl extends AbstractDaoImpl<Relationships> impleme
     }
 
     @Override
+    public List<Relationships> findActiveByDemographicNumber(Integer demographicNumber) {
+        Query query = entityManager.createQuery("FROM " + modelClass.getSimpleName() + " r WHERE r.demographicNo = ?1 AND (r.deleted IS NULL OR r.deleted = false)");
+        query.setParameter(1, demographicNumber);
+        return query.getResultList();
+    }
+
+    @Override
     public List<Relationships> findActiveByDemographicNumberAndFacility(Integer demographicNumber, Integer facilityId) {
         Query query = entityManager.createQuery("FROM " + modelClass.getSimpleName() + " r WHERE r.demographicNo = ?1 AND r.facilityId = ?2 AND (r.deleted IS NULL OR r.deleted = false)");
         query.setParameter(1, demographicNumber);

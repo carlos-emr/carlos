@@ -46,7 +46,6 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -523,7 +522,7 @@
                 <td class="fieldValue"><input type="checkbox" name="includeIssue" onchange="setChangeFlag(true);"/></td>
             </tr>
 
-            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+            
                 <c:if test="${param.from=='casemgmt' || requestScope.from=='casemgmt'}">
                     <c:url value="${requestScope.billing_url}" var="url"/>
                     <caisirole:SecurityAccess accessName="billing" accessType="access"
@@ -540,7 +539,7 @@
                         </tr>
                     </caisirole:SecurityAccess>
                 </c:if>
-            </caisi:isModuleLoad>
+            
 
             <tr>
                 <td class="fieldValue" colspan="2">

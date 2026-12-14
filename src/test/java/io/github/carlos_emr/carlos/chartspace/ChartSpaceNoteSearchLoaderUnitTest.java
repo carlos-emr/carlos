@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.EmailComposeManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -148,28 +147,35 @@ class ChartSpaceNoteSearchLoaderUnitTest {
     }
 
     @Test
-    @DisplayName("should keep cached dates immutable and separate facility, group notes, program and provider")
+    @DisplayName("should keep cached dates immutable and separate group notes, program and provider")
     void shouldKeepDatesImmutable_perClinicalView() {
         Date observed = day(2025, 1, 1);
         result.getNotes().add(note(8, "FAKE pulse", observed));
-        Facility facility = mock(Facility.class);
-        when(info.getCurrentFacility()).thenReturn(facility);
-        when(facility.getId()).thenReturn(1);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
-        loader.search(info, 2, "doctor", "999998", "7", "pulse");
-        observed.setTime(0);
-        result.getNotes().clear();
-        assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").hits().getFirst().date())
-                .isEqualTo("2025-01-01");
-        assertThat(loader.search(info, 2, "doctor", "999998", "8", "pulse").total()).isZero();
-        when(facility.getId()).thenReturn(2);
-        assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").total()).isZero();
-        when(facility.getId()).thenReturn(1);
-        when(facility.isEnableGroupNotes()).thenReturn(true);
-        assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").total()).isZero();
-        when(facility.isEnableGroupNotes()).thenReturn(false);
-        when(info.getLoggedInProviderNo()).thenReturn("999997");
-        assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").total()).isZero();
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
+                mock(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        when(prefs.isReadBooleanPreference(
+                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes))
+                .thenReturn(false);
+        try (var spring = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class)).thenReturn(prefs);
+            loader.search(info, 2, "doctor", "999998", "7", "pulse");
+            observed.setTime(0);
+            result.getNotes().clear();
+            assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").hits().getFirst().date())
+                    .isEqualTo("2025-01-01");
+            assertThat(loader.search(info, 2, "doctor", "999998", "8", "pulse").total()).isZero();
+            when(prefs.isReadBooleanPreference(
+                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes))
+                    .thenReturn(true);
+            assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").total()).isZero();
+            when(prefs.isReadBooleanPreference(
+                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes))
+                    .thenReturn(false);
+            when(info.getLoggedInProviderNo()).thenReturn("999997");
+            assertThat(loader.search(info, 2, "doctor", "999998", "7", "pulse").total()).isZero();
+        }
     }
 
     @Test
