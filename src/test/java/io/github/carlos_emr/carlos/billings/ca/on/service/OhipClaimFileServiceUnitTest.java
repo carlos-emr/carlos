@@ -1788,14 +1788,14 @@ class OhipClaimFileServiceUnitTest {
     }
 
     @Test
-    void shouldReportOmission_whenAClaimHasNoPatientRecord() {
+    void shouldReportOmission_whenAClaimHasNoPatientRecord() throws Exception {
         runClaimWithChart(hcpHeader(), null);
         assertThat(service.getValue()).doesNotContain("12345678");
         assertThat(service.getErrorMsg()).contains("12345678 has no matching patient record");
     }
 
     @Test
-    void shouldReportOmission_whenReciprocalBillingWouldSendAnUnknownSex() {
+    void shouldReportOmission_whenReciprocalBillingWouldSendAnUnknownSex() throws Exception {
         List<String> chart = chartWithProvince("BC");
         chart.set(6, " ");
         runClaimWithChart(hcpHeader(), chart);
@@ -1804,7 +1804,7 @@ class OhipClaimFileServiceUnitTest {
     }
 
     @Test
-    void shouldKeepOntarioClaim_whenSexIsMissingAndNoReciprocalHeaderIsRequired() {
+    void shouldKeepOntarioClaim_whenSexIsMissingAndNoReciprocalHeaderIsRequired() throws Exception {
         List<String> chart = chartWithProvince("ON");
         chart.set(6, " ");
         runClaimWithChart(hcpHeader(), chart);

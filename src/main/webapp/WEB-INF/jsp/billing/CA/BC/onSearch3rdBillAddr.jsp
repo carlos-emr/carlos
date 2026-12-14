@@ -265,7 +265,7 @@
             <input type="hidden" name="keyword" value="<carlos:encode value='<%= keyword %>' context="htmlAttribute"/>">
             <input type="hidden" name="search_mode" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("search_mode")) %>' context="htmlAttribute"/>">
             <input type="hidden" name="orderby" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("orderby")) %>' context="htmlAttribute"/>">
-            <input type="hidden" name="limit2" value="<%=pageSize%>">
+            <input type="hidden" name="limit2" value="<carlos:encode value='<%= String.valueOf(pageSize) %>' context="htmlAttribute"/>">
             <% if (offset > 0) { %>
                 <button type="submit" class="mbttn" name="limit1" value="<%= Math.max(0, offset - pageSize) %>">
                     <fmt:message key="demographic.demographicsearch2apptresults.btnPrevPage"/>
