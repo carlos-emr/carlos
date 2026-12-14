@@ -237,6 +237,7 @@ if '--nonzero' in sys.argv: sys.exit(7)
                 "bill\\region=BC\n",
                 "billregion=BC\nbillregion=ON\n",
                 "billregion=BC\nbillregion ON\n",
+                "billregion=BC\nbillregion=ON\\",
                 "billregion=BC\nbill\\u0072egion=ON\n",
                 "billregion=BC\nbill\\\n  region:ON\n",
                 "description=continued\\\n billregion=BC\n",

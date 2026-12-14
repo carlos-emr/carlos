@@ -40,7 +40,9 @@ def billing_regions(properties):
         return {"t": "\t", "n": "\n", "r": "\r", "f": "\f"}.get(match[2], match[2])
 
     pending = ""
-    for physical in properties.read_text(encoding="latin-1").split("\n"):
+    # Properties.load consumes an unmatched final backslash even at EOF.
+    contents = properties.read_text(encoding="latin-1")
+    for physical in (contents + "\n").split("\n"):
         line = physical.lstrip(" \t\f")
         if not pending and line.startswith(("#", "!")):
             continue
