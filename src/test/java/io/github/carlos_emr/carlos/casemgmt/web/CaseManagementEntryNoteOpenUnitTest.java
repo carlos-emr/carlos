@@ -293,6 +293,8 @@ class CaseManagementEntryNoteOpenUnitTest extends CarlosUnitTestBase {
         taken.setId(10L);
         session.setAttribute(CACHE_KEY, taken);
         when(locks.find(10L)).thenReturn(taken);
+        // The save runs inside the manager's owned-lock transaction, as on develop since #6992.
+        OwnedNoteLockSaves.runWhileHeld(manager, locks);
         when(security.hasPrivilege(login, "_eChart", "w", PATIENT)).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "w", PATIENT)).thenReturn(true);
         CaseManagementNote stored = opened.getCaseNote().copyForRevision();
