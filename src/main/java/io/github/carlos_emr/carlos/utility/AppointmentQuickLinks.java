@@ -6,9 +6,13 @@ package io.github.carlos_emr.carlos.utility;
 
 import io.github.carlos_emr.carlos.managers.model.QuickLink;
 import java.util.Collection;
+import java.util.regex.Pattern;
 
 /** Shared validation for stored appointment links and expanded destinations. */
 public final class AppointmentQuickLinks {
+    // URI schemes are ASCII. Pattern.CASE_INSENSITIVE preserves that alphabet.
+    private static final Pattern WEB_SCHEME = Pattern.compile("https?", Pattern.CASE_INSENSITIVE);
+
     private AppointmentQuickLinks() { }
 
     public static boolean valid(Collection<QuickLink> links) {
@@ -26,7 +30,7 @@ public final class AppointmentQuickLinks {
             java.net.URI link = new java.net.URI(template);
             if (link.isOpaque() || link.getRawUserInfo() != null) return false;
             if (!link.isAbsolute()) return link.getRawAuthority() == null && !template.startsWith("//");
-            return ("https".equalsIgnoreCase(link.getScheme()) || "http".equalsIgnoreCase(link.getScheme()))
+            return WEB_SCHEME.matcher(link.getScheme()).matches()
                     && link.getHost() != null && link.getPort() <= 65535;
         } catch (java.net.URISyntaxException invalid) {
             return false;

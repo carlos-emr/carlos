@@ -564,7 +564,7 @@ public class InboxCategoryDao {
             for (List<Tuple> batch : com.google.common.collect.Lists.partition(rows, 500)) {
                 var allowed = visible.prepare(batch.stream().map(row -> number(row.get("report_no")))
                         .filter(id -> id > 0).distinct().toList());
-                for (Tuple row : rows) {
+                for (Tuple row : batch) {
                     int patient = number(row.get("demographic_no"));
                     int report = number(row.get("report_no"));
                     if (patient <= 0 || report <= 0 || !allowed.test(patient, report)) continue;
