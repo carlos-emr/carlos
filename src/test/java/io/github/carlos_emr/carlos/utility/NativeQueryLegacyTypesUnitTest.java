@@ -21,10 +21,6 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.WaitlistDaoImpl;
-import io.github.carlos_emr.carlos.PMmodule.wlmatch.CriteriaBO;
-import io.github.carlos_emr.carlos.PMmodule.wlmatch.CriteriasBO;
-import io.github.carlos_emr.carlos.PMmodule.wlmatch.VacancyDisplayBO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.PrivateBillTransactionsDAO;
 import io.github.carlos_emr.carlos.commn.dao.EFormReportToolDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.EFormReportTool;
@@ -53,60 +49,6 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class NativeQueryLegacyTypesUnitTest extends CarlosUnitTestBase {
     private static final LocalDateTime CREATED = LocalDateTime.of(2026, java.time.Month.MARCH, 4, 12, 34, 56);
-
-    private record VacancyCase(String name, Function<WaitlistDaoImpl, List<VacancyDisplayBO>> query,
-            Function<Object, Object[]> row) { }
-
-    static Stream<Arguments> vacancies() {
-        var cases = List.of(
-                new VacancyCase("program", dao -> dao.listDisplayVacanciesForWaitListProgram(42),
-                        date -> new Object[] {7, "Template", date}),
-                new VacancyCase("all programs", WaitlistDaoImpl::listDisplayVacanciesForAllWaitListPrograms,
-                        date -> new Object[] {7, "Template", date, "Program", "Vacancy", 42}),
-                new VacancyCase("agency", dao -> dao.getDisplayVacanciesForAgencyProgram(42),
-                        date -> new Object[] {7, "Template", date, "Program", "Vacancy", 42}),
-                new VacancyCase("single", dao -> List.of(dao.getDisplayVacancy(7)),
-                        date -> new Object[] {"Vacancy", "Template", date, "Program", "Vacancy"}),
-                new VacancyCase("counts", WaitlistDaoImpl::listNoOfVacanciesForWaitListProgram,
-                        date -> new Object[] {42, 1L, "Vacancy", date, 7}),
-                new VacancyCase("list", WaitlistDaoImpl::listVacanciesForWaitListProgram,
-                        date -> new Object[] {42, "Vacancy", date, 7, "Template"}));
-        return cases.stream().flatMap(scenario -> Stream.of(CREATED, Timestamp.valueOf(CREATED))
-                .map(date -> Arguments.of(scenario.name(), scenario, date)));
-    }
-
-    @ParameterizedTest(name = "{0}: {2}")
-    @MethodSource("vacancies")
-    void shouldPreserveVacancyCreationTime_whenNativeOrJdbcDateReturned(String name, VacancyCase scenario, Object date) {
-        var dao = new WaitlistDaoImpl();
-        var query = stubRows(dao, scenario.row().apply(date));
-        if ("single".equals(name)) {
-            when(query.getResultList()).thenReturn(Collections.singletonList(scenario.row().apply(date)),
-                    Collections.singletonList(new Object[] {0L, 0L, 0L}));
-        }
-        var rows = scenario.query().apply(dao);
-        assertThat(rows).hasSize(1);
-        assertThat(rows.getFirst().getCreated()).isEqualTo(Timestamp.valueOf(CREATED));
-    }
-
-    static Stream<Object> formDates() {
-        return Stream.of(CREATED.toLocalDate(), java.sql.Date.valueOf(CREATED.toLocalDate()));
-    }
-
-    @ParameterizedTest
-    @MethodSource("formDates")
-    void shouldPreserveMatchingFormDate_whenNativeOrJdbcDateReturned(Object date) {
-        var dao = new WaitlistDaoImpl();
-        stubRows(dao, new Object[] {17, 42, date});
-        var criteria = new CriteriasBO();
-        criteria.crits = new CriteriaBO[0];
-        var forms = dao.searchForMatchingEforms(criteria);
-        assertThat(forms).hasSize(1);
-        var form = forms.iterator().next();
-        assertThat(form.getId()).isEqualTo(17);
-        assertThat(form.getDemographicId()).isEqualTo(42);
-        assertThat(form.getFormDate()).isEqualTo(java.sql.Date.valueOf(CREATED.toLocalDate()));
-    }
 
     static Stream<Object> creationDates() {
         return Stream.of(CREATED, Timestamp.valueOf(CREATED));

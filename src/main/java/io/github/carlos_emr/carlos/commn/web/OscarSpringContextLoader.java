@@ -132,9 +132,14 @@ public final class OscarSpringContextLoader extends ContextLoaderListener {
         if (moduleNames != null) {
             for (String module : moduleNames.split(",")) {
                 String name = module.trim();
-                if (!name.isEmpty()) {
-                    locations.add(CONTEXTNAME + name + ".xml");
+                if (name.isEmpty()) {
+                    continue;
                 }
+                if ("caisi".equalsIgnoreCase(name)) {
+                    log.warn("ModuleNames includes retired 'Caisi' module; ignoring it (CAISI has been retired).");
+                    continue;
+                }
+                locations.add(CONTEXTNAME + name + ".xml");
             }
         }
         return List.copyOf(locations);

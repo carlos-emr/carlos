@@ -52,7 +52,6 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.mockito.Mock;
 import org.mockito.ArgumentCaptor;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -1549,9 +1548,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     }
 
     private void prepareFacility() {
-        Facility facility = new Facility();
-        facility.setId(1);
-        when(mockLoggedInInfo.getCurrentFacility()).thenReturn(facility);
+        // Facility was retired; ClinicFacilityFallback supplies the default facility id.
     }
 
     private void addSaveRow(String prefix, String id, String contactId, String type) {

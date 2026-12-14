@@ -75,7 +75,9 @@ MANIFEST_FORMAT = 1
 #: `clinic_wins`) and the DX_CODE_TABLES / APPOINTMENT_STATUS_RULES keys. A
 #: format 3 CLI would ignore the two table attributes and let CARLOS's seed
 #: win on every clinic-customised status: it must refuse, not misread.
-SCHEMA_MANIFEST_FORMAT = 5
+#: Format 6 requires the importer to derive clinic preferences after
+#: replacing the Facility seed. Format 5 silently keeps install defaults.
+SCHEMA_MANIFEST_FORMAT = 6
 #: Preflight format 2 adds APPOINTMENT_STATUS_RULES to the inlined block.
 PREFLIGHT_MANIFEST_FORMAT = 2
 

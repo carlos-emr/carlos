@@ -36,8 +36,10 @@ import org.apache.struts2.ServletActionContext;
  *   <li>{@code _admin.eform}</li>
  *   <li>{@code _admin.encounter}</li>
  *   <li>{@code _admin.misc}</li>
- *   <li>{@code _admin.torontoRfq}</li>
  *   <li>{@code _admin.flowsheet}</li>
+ *   <li>{@code _admin.systemMessage}</li>
+ *   <li>{@code _admin.issueEditor}</li>
+ *   <li>{@code _admin.programs}</li>
  * </ul>
  * (matches the source JSP's {@code <security:oscarSec>} OR-list) before forwarding
  * to the JSP at its {@code /WEB-INF/jsp/admin/} location. Part of the admin module
@@ -67,11 +69,13 @@ public final class ViewAdmin2Action extends ActionSupport {
                 || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.eform", "r", null)
                 || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.encounter", "r", null)
                 || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.torontoRfq", "r", null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.flowsheet", "r", null);
+                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.flowsheet", "r", null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.systemMessage", "r", null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.issueEditor", "r", null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.programs", "r", null);
 
         if (!authorized) {
-            throw new SecurityException("missing required sec object (_admin or _admin.userAdmin or _admin.schedule or _admin.billing or _admin.invoices or _admin.resource or _admin.reporting or _admin.backup or _admin.messenger or _admin.eform or _admin.encounter or _admin.misc or _admin.torontoRfq or _admin.flowsheet)");
+            throw new SecurityException("missing required sec object (_admin or _admin.userAdmin or _admin.schedule or _admin.billing or _admin.invoices or _admin.resource or _admin.reporting or _admin.backup or _admin.messenger or _admin.eform or _admin.encounter or _admin.misc or _admin.flowsheet or _admin.systemMessage or _admin.issueEditor or _admin.programs)");
         }
 
         return SUCCESS;

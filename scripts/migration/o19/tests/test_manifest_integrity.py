@@ -149,6 +149,18 @@ class TestSchemaManifest(unittest.TestCase):
         for name in ("SecurityToken", "ServiceRequestToken"):
             self.assertEqual(self.tables[name]["class"], "archive")
 
+    def test_import_reconciles_clinic_settings_after_replacing_seed_facilities(self):
+        # Flyway has already populated SystemPreferences from the installation seed.
+        # The pinned importer needs every source field to recompute the four values.
+        self.assertTrue(o19map_schema.clinic_settings_supported())
+        facility = self.tables["Facility"]
+        self.assertEqual(facility["class"], "copy")
+        self.assertTrue(facility["replace_seed"])
+        for name in ("disabled", "enableDigitalSignatures", "enableGroupNotes",
+                     "enableEncounterTime", "rxInteractionWarningLevel"):
+            self.assertIn(name, facility["cols"])
+        self.assertNotIn("SystemPreferences", self.tables)
+
     def test_every_table_classified_once_with_valid_class(self):
         for table, entry in self.tables.items():
             self.assertIn(entry["class"], VALID_CLASSES,
@@ -566,10 +578,10 @@ class TestPreflightDriftLock(unittest.TestCase):
         for profile in [schema] + list(schema["PROFILES"].values()):
             current = profile["SCHEMA_MAP_VERSION"]
             with self.subTest(province=profile["O19_PROFILE"]):
-                self.assertEqual(current.split("+", 1)[0], "o19map-9")
+                self.assertEqual(current.split("+", 1)[0], "o19map-10")
                 prior_versions = [base + "+" + current.split("+", 1)[1] for base in
                                   ("o19map-3", "o19map-4", "o19map-5", "o19map-6", "o19map-7",
-                                   "o19map-8")]
+                                   "o19map-8", "o19map-9")]
                 # Released beta 8 used the same base and coerced billing.appointment_no to zero.
                 prior_versions.append({"on": "o19map-8+37a29865", "bc": "o19map-8+bfb0898a"}[
                     profile["O19_PROFILE"]])

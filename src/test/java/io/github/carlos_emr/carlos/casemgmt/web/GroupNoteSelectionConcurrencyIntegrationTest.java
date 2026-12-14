@@ -30,7 +30,8 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -116,7 +117,7 @@ class GroupNoteSelectionConcurrencyIntegrationTest extends CaseManagementNoteDao
             return result;
         }).when(observed).findLinksByNoteId(source.getId().intValue());
         var login=mock(LoggedInInfo.class);when(login.getLoggedInProviderNo()).thenReturn("999998");
-        var facility=new Facility();facility.setEnableGroupNotes(true);when(login.getCurrentFacility()).thenReturn(facility);
+        var sysPrefs=mock(SystemPreferencesDao.class);when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         var security=mock(SecurityInfoManager.class);when(security.hasPrivilege(eq(login),anyString(),anyString(),anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(eq(login),anyInt())).thenReturn(true);
         var manager=mock(CaseManagementManager.class);when(manager.isClientInProgramDomain(eq("999998"),anyString())).thenReturn(true);
@@ -134,7 +135,8 @@ class GroupNoteSelectionConcurrencyIntegrationTest extends CaseManagementNoteDao
         List<Future<Result>> futures=new ArrayList<>();
         Object oldGroups,oldDemographics;
         try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class)){
-            beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(observed);
+            beans.when(()->SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
+                beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(observed);
             beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);
             oldGroups=ReflectionTestUtils.getField(GroupNoteAction.class,"groupNoteDao");oldDemographics=ReflectionTestUtils.getField(GroupNoteAction.class,"demographicDao");
         }
@@ -145,7 +147,7 @@ class GroupNoteSelectionConcurrencyIntegrationTest extends CaseManagementNoteDao
             List<?> bystanderBefore=entityManager.createNativeQuery("SELECT * FROM GroupNoteLink WHERE noteId=:id ORDER BY id").setParameter("id",bystander.getId().intValue()).getResultList();
             java.util.function.BiFunction<String,String,Callable<Result>> operation=(who,recipient)->()->{
                 label.set(who);
-                var request=new MockHttpServletRequest();request.setMethod("POST");request.setParameter("demographicNo","1");request.setParameter("noteId",source.getId().toString());request.setParameter("num_anonymous","0");
+                var request=new MockHttpServletRequest();request.setMethod("POST");request.setParameter("demographicNo","1");request.setParameter("noteId",source.getId().toString());
                 if(recipient!=null)request.setParameter("group_client_id",recipient);
                 ChartProgramContext.remember(request,"7");request.setParameter("chartContext",ChartProgramContext.token(request));
                 LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
@@ -154,7 +156,8 @@ class GroupNoteSelectionConcurrencyIntegrationTest extends CaseManagementNoteDao
                 try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class);MockedStatic<ServletActionContext> servlet=mockStatic(ServletActionContext.class)){
                     beans.when(()->SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);beans.when(()->SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
                     beans.when(()->SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
-                    beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(observed);
+                    beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);beans.when(()->SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
+                beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(observed);
                     servlet.when(ServletActionContext::getRequest).thenReturn(request);servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
                     assertThat(new GroupNoteSelect2Action().save()).isEqualTo("success");return new Result(request,key,form);
                 } finally {label.remove();}

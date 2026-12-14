@@ -945,63 +945,6 @@ for (const outcome of ['refused', 'deferred', 'failed', 'no replacement', 'activ
   });
 }
 
-for (const outcome of ['clean', 'blocked', 'failed', 'saved', 'switched']) {
-  test(`Attach Note keeps a dirty draft until its save succeeds (${outcome})`, () => {
-    const h = modern();
-    const form = h.context.document.forms.caseManagementEntryForm;
-    form.noteId.value = '515';
-    h.editor.parentNode = {id: 'n515'};
-    const opened = [];
-    const removed = [];
-    let deleted = 0;
-    let finishSave;
-    const jquery = {off() { return this; }};
-    Object.assign(h.context, {
-      ctx: '/carlos', chartContext: 'FAKE-context',
-      origCaseNote: outcome === 'clean' ? h.editor.value : 'Previous note',
-      ajaxSaveNote(sig, noteId, text, callback, preserveEditor) {
-        assert.equal(sig, 'sig515');
-        assert.equal(noteId, '515');
-        assert.equal(text, h.editor.value);
-        assert.equal(preserveEditor, true);
-        if (outcome === 'blocked') return false;
-        finishSave = callback;
-        return true;
-      },
-      deleteAutoSave() { deleted++; },
-      jQuery: () => jquery,
-      Element: {stopObserving() {}, remove(id) { removed.push(id); delete h.elements[id]; }},
-      monitorCaseNote() {}, getActiveText() {}, destroyNoteIssueAutocomplete() {},
-      popupPage(_height, _width, _name, url) { opened.push(url); },
-    });
-    const from = modernSource.indexOf('    function assign(');
-    vm.runInContext(modernSource.slice(from, modernSource.indexOf('    function setIssueCheckbox(', from)), h.context);
-
-    h.context.assign('11', '101');
-    if (outcome === 'clean') {
-      assert.equal(opened.length, 1);
-      assert.match(opened[0], /noteId=515/);
-    } else {
-      assert.equal(opened.length, 0);
-      assert.equal(deleted, 0);
-      assert.equal(h.elements.editor, h.editor);
-      if (outcome === 'failed') finishSave(false);
-      if (outcome === 'saved' || outcome === 'switched') {
-        form.noteId.value = '600';
-        if (outcome === 'switched') h.context.caseNote = 'anotherEditor';
-        finishSave(true);
-      }
-      if (outcome === 'saved') {
-        assert.equal(opened.length, 1);
-        assert.match(opened[0], /noteId=600/);
-      } else assert.equal(opened.length, 0);
-    }
-    assert.equal(deleted, 0, 'a successful save has already consumed its own draft');
-    assert.equal(removed.includes('editor'), outcome === 'saved');
-    assert.equal(h.editor.value, 'Unsaved H&P + clinical text');
-  });
-}
-
 // The open editor's keep-alive for its note lock (NoteLockLease, issue #3423).
 const renewals = h => h.requests.filter(request => String(request.options.postBody).startsWith('method=renewNoteLock'));
 /** Let the editor believe its last report was sent long enough ago for the next to be due. */

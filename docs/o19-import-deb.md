@@ -9,9 +9,19 @@ Design and rationale: `docs/oscar19-to-carlos-migration-plan.md`.
 Development tooling (manifest generator, rehearsal fixtures):
 `scripts/migration/o19/README.md`.
 
+## Clinic settings
+
+Use `carlos-ctl` 1.5.2 or later with this package. After copying the OSCAR 19
+facilities, the importer replaces four installation defaults in
+`SystemPreferences`. Digital signatures, group notes and encounter time are
+each enabled if any enabled facility used that feature. The drug interaction
+warning level is the lowest level across enabled facilities, with invalid
+levels treated as zero. Verification checks all four settings before cutover.
+Review the imported values in the report with the clinic.
+
 ## Phone and fax numbers
 
-Use the matching `carlos-ctl` 1.5.0 or later and verify the backup before copying data.
+Verify the backup before copying data.
 During the dry run, review the counts by field, fix and outcome. The report also
 shows how many numbers have seven digits and the clinic's configured prefix.
 Only add `--local-area-code NNN` to the import command if the clinic confirms that
@@ -1303,6 +1313,14 @@ the additive billing audit migration does not permit a partial-copy bypass.
 - *the dump carries live credentials* — `ServiceClient` / `oscarKeys` /
   `publicKeys` rows; acknowledge with `--accept carry-credentials` (the
   preflight lists it as B9) and verify the integrations before go-live.
+- *N locked casemgmt note(s)* — OSCAR 19 hid these notes behind a plain-text
+  note password, and CARLOS has no note lock, so after cutover anyone who can
+  read the chart can read them (each note, its locked flag and its old password
+  are copied unchanged, and nothing is encrypted or lost). Agree this with the
+  clinic before passing `--accept locked-notes` (preflight blocker B4); changing
+  the backup set or properties with `--restage` clears previous sign-offs, so
+  review any locked notes in the replacement before passing
+  `--accept locked-notes` again.
 - *non-numeric value(s) in a column CARLOS stores as a number* — the copy
   would store 0 for them under the import's `sql_mode=''`; curate a
   `value_exprs` entry or fix the values in the source.

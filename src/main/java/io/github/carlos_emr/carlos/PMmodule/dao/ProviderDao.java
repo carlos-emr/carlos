@@ -124,16 +124,6 @@ public interface ProviderDao {
 
     public List<Provider> getProvidersByTypePattern(String typePattern);
 
-
-    public void addProviderToFacility(String provider_no, int facilityId);
-
-    public void removeProviderFromFacility(String provider_no,
-                                           int facilityId);
-
-    public List<Integer> getFacilityIds(String provider_no);
-
-    public List<String> getProviderIds(int facilityId);
-
     public void updateProvider(Provider provider);
 
     public void saveProvider(Provider provider);

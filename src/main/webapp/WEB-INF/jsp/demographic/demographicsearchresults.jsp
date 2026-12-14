@@ -74,7 +74,6 @@
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 
@@ -339,14 +338,6 @@
                 <%
                     String providerNo = loggedInInfo.getLoggedInProviderNo();
                     boolean outOfDomain = true;
-                    if (CarlosProperties.getInstance().getProperty("ModuleNames", "").indexOf("Caisi") != -1) {
-                        if (!"true".equals(CarlosProperties.getInstance().getProperty("pmm.client.search.outside.of.domain.enabled", "true"))) {
-                            outOfDomain = false;
-                        }
-                        if (request.getParameter("outofdomain") != null && request.getParameter("outofdomain").equals("true")) {
-                            outOfDomain = true;
-                        }
-                    }
 
 
                     if (searchMode == null) {
@@ -468,17 +459,11 @@
                     <%
                         }
                     %>
-                    <caisi:isModuleLoad moduleName="caisi">
-                        <c:set var="__enc_8"><carlos:encode value='<%= dem_no %>' context="uriComponent"/></c:set>
-                        <td class="name"><a href="javascript:void(0)"
-                                            onclick="location.href='<%= request.getContextPath() %>/PMmodule/ClientManager?id=<carlos:encode value='${__enc_8}' context="javaScriptAttribute"/>'"><carlos:encode value='<%= Misc.toUpperLowerCase(demo.getLastName()) %>' context="html"/>
-                            , <carlos:encode value='<%= Misc.toUpperLowerCase(demo.getFirstName()) %>' context="html"/>
-                        </a></td>
-                    </caisi:isModuleLoad>
-                    <caisi:isModuleLoad moduleName="caisi" reverse="true">
+
+
                         <td class="name"><carlos:encode value='<%= Misc.toUpperLowerCase(demo.getLastName() + ", " + Misc.toUpperLowerCase(demo.getFirstName()) + (demo.getMiddleNames() != null && !demo.getMiddleNames().isEmpty() ? " " + Misc.toUpperLowerCase(demo.getMiddleNames()) : "")) %>' context="html"/>
                         </td>
-                    </caisi:isModuleLoad>
+
                     <td class="chartNo"><carlos:encode value='<%= demo.getChartNo() == null || demo.getChartNo().equals("") ? " " : demo.getChartNo() %>' context="html"/>
                     </td>
                     <td class="sex"><carlos:encode value='<%= demo.getSex() == null ? "" : demo.getSex() %>' context="html"/>
@@ -535,14 +520,7 @@
 </form>
             </div>
 
-            <caisi:isModuleLoad moduleName="caisi">
-                <div class="goBackToSchedule">
-                    <a href="<%= request.getContextPath() %>/provider/providercontrol"
-                       title="<fmt:message key="demographic.search.btnReturnToSchedule"/>">
-                        <fmt:message key="demographic.search.btnReturnToSchedule"/>
-                    </a>
-                </div>
-            </caisi:isModuleLoad>
+
 
 
         </div>

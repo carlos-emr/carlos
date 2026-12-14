@@ -43,10 +43,13 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneFix;
 import io.github.carlos_emr.carlos.phone.PhoneNumberParser;
-import io.github.carlos_emr.carlos.utils.Utility;
+import io.github.carlos_emr.carlos.phone.PhoneReadContext;
+import io.github.carlos_emr.carlos.phone.PhoneReading;
+import io.github.carlos_emr.carlos.phone.PhoneRoute;
 import org.apache.commons.lang3.StringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -55,9 +58,6 @@ import jakarta.persistence.Tuple;
 
 import org.apache.logging.log4j.Logger;
 import org.hibernate.query.NativeQuery;
-import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.PMmodule.web.formbean.ClientListsReportFormBean;
-import io.github.carlos_emr.carlos.PMmodule.web.formbean.ClientSearchFormBean;
 import io.github.carlos_emr.carlos.commn.DemographicSearchResultTransformer;
 import io.github.carlos_emr.carlos.commn.Gender;
 import io.github.carlos_emr.carlos.commn.NativeSql;
@@ -86,7 +86,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.JpqlQueryHelper;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -289,10 +288,22 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     }
 
     static String phoneSearchDigits(String keyword) {
-        if (!PhoneNumberParser.isPhoneSearch(keyword)) {
-            return "";
+        // A copied patient phone can carry one preference mark at either end.
+        String term = PhoneNumberParser.fold(keyword);
+        if (term.startsWith("*")) {
+            term = term.substring(1);
+        } else if (term.endsWith("*")) {
+            term = term.substring(0, term.length() - 1);
         }
-        return PhoneNumberParser.searchTerm(keyword).digits();
+        // Validate the remaining fragment before extracting digits from text such as "room 416".
+        if (PhoneNumberParser.isPhoneSearch(term)) {
+            return PhoneNumberParser.searchTerm(term).digits();
+        }
+        // Accept a recognized phone label ("Phone:", "Tel:", "Ph:", "T:") when the remainder is a complete number.
+        var labeled = PhoneNumberParser.read(term, PhoneReadContext.of(PhoneFieldKind.PHONE, PhoneRoute.FORM));
+        return labeled.outcome() == PhoneReading.Outcome.NUMBER && labeled.fix() == PhoneFix.G
+                ? PhoneNumberParser.searchTerm(labeled.number().stored()).digits()
+                : "";
     }
 
     private static final int MAX_SELECT_SIZE = DemographicDao.MAX_SEARCH_RESULT_SIZE;
@@ -2242,422 +2253,6 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         return rs;
     }
 
-    // Quatro Merge
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<Demographic> search(ClientSearchFormBean bean, boolean returnOptinsOnly, boolean excludeMerged) {
-        EntityManager session = entityManager();
-
-        String firstName = "";
-        String lastName = "";
-        String firstNameL = "";
-        String lastNameL = "";
-
-        if (bean.getFirstName() != null && bean.getFirstName().length() > 0) {
-            firstName = bean.getFirstName();
-            firstNameL = firstName + "%";
-        }
-
-        if (bean.getLastName() != null && bean.getLastName().length() > 0) {
-            lastName = bean.getLastName();
-            lastNameL = lastName + "%";
-        }
-
-        String clientNo = bean.getDemographicNo();
-
-        // Short-circuit: search by demographic number only
-        if (clientNo != null && !"".equals(clientNo)) {
-            if (Utility.IsInt(clientNo)) {
-                String hql = "FROM Demographic d WHERE d.demographicNo = :demoNo";
-                if (excludeMerged) {
-                    hql += " AND d.merged = false";
-                }
-                return session.createQuery(hql, Demographic.class)
-                    .setParameter("demoNo", Integer.valueOf(clientNo))
-                    .getResultList();
-            } else {
-                return new ArrayList<Demographic>();
-            }
-        }
-
-        String hql = "FROM Demographic d WHERE 1=1";
-        Map<String, Object> params = new HashMap<>();
-
-        if (excludeMerged) {
-            hql += " AND d.merged = false";
-        }
-
-        if (firstName.length() > 0) {
-            hql += " AND (lower(d.lastName) like lower(:fnLike) OR lower(d.alias) like lower(:fnLike) OR lower(d.firstName) like lower(:fnLike))";
-            params.put(PARAM_FIRST_NAME_LIKE, firstNameL);
-        }
-        if (lastName.length() > 0) {
-            hql += " AND (lower(d.firstName) like lower(:lnLike) OR lower(d.alias) like lower(:lnLike) OR lower(d.lastName) like lower(:lnLike))";
-            params.put(PARAM_LAST_NAME_LIKE, lastNameL);
-        }
-
-        if (bean.getDob() != null && bean.getDob().length() > 0) {
-            Calendar cal = MyDateFormat.getCalendar(bean.getDob());
-            if (cal != null) {
-                hql += " AND d.dateOfBirth = :dob";
-                params.put("dob", cal);
-            }
-        }
-
-        if (bean.getHealthCardNumber() != null && bean.getHealthCardNumber().length() > 0) {
-            hql += " AND d.hin = :hin";
-            params.put("hin", bean.getHealthCardNumber());
-        }
-
-        if (bean.getHealthCardVersion() != null && bean.getHealthCardVersion().length() > 0) {
-            hql += " AND d.ver = :ver";
-            params.put("ver", bean.getHealthCardVersion());
-        }
-
-        if (bean.getAssignedToProviderNo() != null && bean.getAssignedToProviderNo().length() > 0) {
-            hql += " AND d.demographicNo IN (SELECT a.clientId FROM Admission a WHERE a.primaryWorker = :assignedProvider)";
-            params.put("assignedProvider", bean.getAssignedToProviderNo());
-        }
-
-        String active = bean.getActive();
-        if ("1".equals(active)) {
-            hql += " AND d.activeCount >= 1";
-        } else if ("0".equals(active)) {
-            hql += " AND d.activeCount = 0";
-        }
-
-        String gender = bean.getGender();
-        if (gender != null && !"".equals(gender)) {
-            hql += " AND d.sex = :gender";
-            params.put("gender", gender);
-        }
-
-        hql += " ORDER BY d.lastName ASC, d.firstName ASC";
-
-        var query = session.createQuery(hql, Demographic.class);
-        for (Map.Entry<String, Object> entry : params.entrySet()) {
-            query.setParameter(entry.getKey(), entry.getValue());
-        }
-
-        List<Demographic> results = query.getResultList();
-
-        if (log.isDebugEnabled()) {
-            log.debug("search: # of results=" + results.size());
-        }
-        return results;
-    }
-
-    /*
-     * use program_client table to do domain based search
-     */
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<Demographic> search(ClientSearchFormBean bean) {
-        return searchClients(bean, null);
-    }
-
-    @Override
-    public QueryPage<Demographic> searchClientPage(ClientSearchFormBean bean, int page, int sort, boolean descending) {
-        ClientSearchWindow window = new ClientSearchWindow(page, sort, descending);
-        List<Demographic> rows = searchClients(bean, window);
-        return new QueryPage<>(rows, window.total, window.page, 10);
-    }
-
-    private static final class ClientSearchWindow {
-        final int requested;
-        final int sort;
-        final boolean descending;
-        long total;
-        int page;
-        ClientSearchWindow(int requested, int sort, boolean descending) {
-            this.requested = requested;
-            this.sort = sort;
-            this.descending = descending;
-        }
-    }
-
-    private List<Demographic> clientSearchResults(EntityManager session, Query query,
-            ClientSearchWindow window, boolean nativeSql, String queryText) {
-        if (window == null) return query.getResultList();
-        String id = nativeSql ? "d.demographic_no" : "d.demographicNo";
-        String last = nativeSql ? "d.last_name" : "d.lastName";
-        String first = nativeSql ? "d.first_name" : "d.firstName";
-        String year = nativeSql ? "d.year_of_birth" : "d.yearOfBirth";
-        String month = nativeSql ? "d.month_of_birth" : "d.monthOfBirth";
-        String day = nativeSql ? "d.date_of_birth" : "d.dateOfBirth";
-        String active = nativeSql ? "(select count(*) from admission a2 where a2.client_id=d.demographic_no and a2.admission_status='current' and a2.program_id in (select p.id from program p where p.type='Service'))" : "d.activeCount";
-        String alert = nativeSql ? "(select count(*) from health_safety hs where hs.demographic_no=d.demographic_no)" : "d.hsAlertCount";
-        String direction = window.descending ? " DESC" : " ASC";
-        String primary = switch (window.sort) {
-            case 2 -> "lower(coalesce(" + last + ", ''))" + direction + ", lower(coalesce(" + first + ", ''))";
-            case 3 -> "concat(coalesce(" + year + ", ''), '/', coalesce(" + month + ", ''), '/', coalesce(" + day + ", ''))";
-            case 4 -> nativeSql ? "(select lst.description from lst_gender lst where lst.code=d.sex)" : "d.sexDesc";
-            case 5 -> nativeSql ? "d.chart_no" : "d.chartNo";
-            case 6 -> "case when " + active + " = 0 then 0 else 1 end";
-            case 7 -> "case when " + alert + " = 0 then 0 else 1 end";
-            default -> id;
-        };
-        String order = primary + direction + ", " + id + " ASC";
-        if (nativeSql) {
-            // Native d.* does not supply Hibernate's four derived/formula columns. Page IDs
-            // in SQL, then hydrate only that window through HQL so every mapped field is valid.
-            QueryPage<Integer> ids = QueryPage.load(session, query, queryText, window.requested, 10,
-                    order, true, Integer.class);
-            window.total = ids.total();
-            window.page = ids.page();
-            if (ids.rows().isEmpty()) return List.of();
-            Map<Integer, Demographic> patients = session.createQuery(
-                    "FROM Demographic d WHERE d.demographicNo IN :ids", Demographic.class)
-                    .setParameter("ids", ids.rows()).getResultList().stream()
-                    .collect(java.util.stream.Collectors.toMap(Demographic::getDemographicNo, patient -> patient));
-            return ids.rows().stream().map(key -> java.util.Objects.requireNonNull(patients.get(key),
-                    "Client search row disappeared")).toList();
-        }
-        QueryPage<Demographic> page = QueryPage.load(session, query, queryText, window.requested, 10,
-                order, false, Demographic.class);
-        window.total = page.total();
-        window.page = page.page();
-        return page.rows();
-    }
-
-    private List<Demographic> searchClients(ClientSearchFormBean bean, ClientSearchWindow window) {
-
-        EntityManager session = entityManager();
-
-        String firstName = "";
-        String lastName = "";
-        String firstNameL = "";
-        String lastNameL = "";
-
-        if (bean.getFirstName() != null && bean.getFirstName().length() > 0) {
-            firstName = bean.getFirstName();
-            firstNameL = "%" + firstName + "%";
-        }
-
-        if (bean.getLastName() != null && bean.getLastName().length() > 0) {
-            lastName = bean.getLastName();
-            lastNameL = "%" + lastName + "%";
-        }
-
-        // Short-circuit: search by demographic number
-        String clientNo = bean.getDemographicNo();
-        if (clientNo != null && !"".equals(clientNo)) {
-            if (Utility.IsInt(clientNo)) {
-                String hql = "FROM Demographic d WHERE d.demographicNo = :demoNo";
-                return clientSearchResults(session, session.createQuery(hql, Demographic.class)
-                    .setParameter("demoNo", Integer.valueOf(clientNo)), window, false, hql);
-            } else {
-                return new ArrayList<Demographic>();
-            }
-        }
-
-        // For soundex mode, we must use a native SQL query because SOUNDEX() is MySQL-specific
-        if (bean.isSearchUsingSoundex() && (firstName.length() > 0 || lastName.length() > 0)) {
-            return searchWithSoundex(session, bean, firstName, lastName, firstNameL, lastNameL, window);
-        }
-
-        String hql = "FROM Demographic d WHERE (d.anonymous != 'one-time-anonymous' OR d.anonymous IS NULL)";
-        Map<String, Object> params = new HashMap<>();
-
-        if (bean.getChartNo() != null && bean.getChartNo().length() > 0) {
-            hql += " AND d.chartNo like :chartNo";
-            params.put(PARAM_CHART_NO, "%" + bean.getChartNo() + "%");
-        }
-
-        if (firstName.length() > 0) {
-            hql += " AND (lower(d.firstName) like lower(:fnLike) OR lower(d.alias) like lower(:fnLike))";
-            params.put(PARAM_FIRST_NAME_LIKE, firstNameL);
-        }
-        if (lastName.length() > 0) {
-            hql += " AND (lower(d.lastName) like lower(:lnLike) OR lower(d.alias) like lower(:lnLike))";
-            params.put(PARAM_LAST_NAME_LIKE, lastNameL);
-        }
-
-        if (bean.getDob() != null && bean.getDob().length() > 0) {
-            hql += " AND d.yearOfBirth = :yob AND d.monthOfBirth = :mob AND d.dateOfBirth = :dayob";
-            params.put("yob", bean.getYearOfBirth());
-            params.put("mob", bean.getMonthOfBirth());
-            params.put(PARAM_DAY_OF_BIRTH, bean.getDayOfBirth());
-        }
-
-        if (bean.getHealthCardNumber() != null && bean.getHealthCardNumber().length() > 0) {
-            hql += " AND d.hin = :hin";
-            params.put("hin", bean.getHealthCardNumber());
-        }
-
-        if (bean.getHealthCardVersion() != null && bean.getHealthCardVersion().length() > 0) {
-            hql += " AND d.ver = :ver";
-            params.put("ver", bean.getHealthCardVersion());
-        }
-
-        if (!bean.isSearchOutsideDomain()) {
-            List<Integer> programIdList = buildProgramIdList(bean);
-            if (programIdList.isEmpty()) {
-                log.info("providers not staff in any program, ie. can't see ANYONE.");
-                return new ArrayList<Demographic>();
-            }
-            hql += " AND d.demographicNo IN (SELECT a.clientId FROM Admission a WHERE a.programId IN (:programIds)";
-            params.put("programIds", programIdList);
-
-            if (bean.getDateFrom() != null && bean.getDateFrom().length() > 0) {
-                Date dt = MyDateFormat.getSysDate(bean.getDateFrom().trim());
-                hql += " AND a.admissionDate >= :dateFrom";
-                params.put("dateFrom", dt);
-            }
-            if (bean.getDateTo() != null && bean.getDateTo().length() > 0) {
-                Date dt1 = MyDateFormat.getSysDate(bean.getDateTo().trim());
-                hql += " AND a.admissionDate <= :dateTo";
-                params.put("dateTo", dt1);
-            }
-            hql += ")";
-        }
-
-        String active = bean.getActive();
-        if ("1".equals(active)) {
-            hql += " AND d.activeCount >= 1";
-        } else if ("0".equals(active)) {
-            hql += " AND d.activeCount = 0";
-        }
-
-        String gender = bean.getGender();
-        if (gender != null && !"".equals(gender)) {
-            hql += " AND d.sex = :gender";
-            params.put("gender", gender);
-        }
-
-        var query = session.createQuery(hql, Demographic.class);
-        for (Map.Entry<String, Object> entry : params.entrySet()) {
-            if (entry.getValue() instanceof List) {
-                query.setParameter(entry.getKey(), (List<?>) entry.getValue());
-            } else {
-                query.setParameter(entry.getKey(), entry.getValue());
-            }
-        }
-
-        List<Demographic> results = clientSearchResults(session, query, window, false, hql);
-
-        if (log.isDebugEnabled()) {
-            log.debug("search: # of results=" + results.size());
-        }
-
-        return results;
-    }
-
-    /**
-     * Extracts program IDs from the bean's program domain list.
-     */
-    private List<Integer> buildProgramIdList(ClientSearchFormBean bean) {
-        if (bean.getProgramDomain() == null) {
-            bean.setProgramDomain(new ArrayList<ProgramProvider>());
-        }
-        List<Integer> programIdList = new ArrayList<>();
-        for (int x = 0; x < bean.getProgramDomain().size(); x++) {
-            ProgramProvider p = (ProgramProvider) bean.getProgramDomain().get(x);
-            programIdList.add(p.getProgramId().intValue());
-        }
-        return programIdList;
-    }
-
-    /**
-     * Soundex-based client search using native SQL (SOUNDEX is MySQL-specific).
-     */
-    @SuppressWarnings("unchecked")
-    @NativeSql("demographic")
-    private List<Demographic> searchWithSoundex(EntityManager session, ClientSearchFormBean bean,
-                                                 String firstName, String lastName, String firstNameL, String lastNameL, ClientSearchWindow window) {
-        String sql = "SELECT " + (window == null ? "d.*" : "d.demographic_no")
-                + " FROM demographic d WHERE (d.anonymous != 'one-time-anonymous' OR d.anonymous IS NULL)";
-        Map<String, Object> params = new HashMap<>();
-
-        if (bean.getChartNo() != null && bean.getChartNo().length() > 0) {
-            sql += " AND d.chart_no like :chartNo";
-            params.put(PARAM_CHART_NO, "%" + bean.getChartNo() + "%");
-        }
-
-        if (firstName.length() > 0) {
-            sql += " AND ((lower(d.first_name) like lower(:fnLike) OR lower(d.alias) like lower(:fnLike))"
-                + " OR (LEFT(SOUNDEX(d.first_name),2) = LEFT(SOUNDEX(:fnSoundex),2))"
-                + " OR (LEFT(SOUNDEX(d.alias),2) = LEFT(SOUNDEX(:fnSoundex),2)))";
-            params.put(PARAM_FIRST_NAME_LIKE, firstNameL);
-            params.put("fnSoundex", firstName);
-        }
-        if (lastName.length() > 0) {
-            sql += " AND ((lower(d.last_name) like lower(:lnLike) OR lower(d.alias) like lower(:lnLike))"
-                + " OR (LEFT(SOUNDEX(d.last_name),2) = LEFT(SOUNDEX(:lnSoundex),2))"
-                + " OR (LEFT(SOUNDEX(d.alias),2) = LEFT(SOUNDEX(:lnSoundex),2)))";
-            params.put(PARAM_LAST_NAME_LIKE, lastNameL);
-            params.put("lnSoundex", lastName);
-        }
-
-        if (bean.getDob() != null && bean.getDob().length() > 0) {
-            sql += " AND d.year_of_birth = :yob AND d.month_of_birth = :mob AND d.date_of_birth = :dayob";
-            params.put("yob", bean.getYearOfBirth());
-            params.put("mob", bean.getMonthOfBirth());
-            params.put(PARAM_DAY_OF_BIRTH, bean.getDayOfBirth());
-        }
-
-        if (bean.getHealthCardNumber() != null && bean.getHealthCardNumber().length() > 0) {
-            sql += " AND d.hin = :hin";
-            params.put("hin", bean.getHealthCardNumber());
-        }
-
-        if (bean.getHealthCardVersion() != null && bean.getHealthCardVersion().length() > 0) {
-            sql += " AND d.ver = :ver";
-            params.put("ver", bean.getHealthCardVersion());
-        }
-
-        if (!bean.isSearchOutsideDomain()) {
-            List<Integer> programIdList = buildProgramIdList(bean);
-            if (programIdList.isEmpty()) {
-                log.info("providers not staff in any program, ie. can't see ANYONE.");
-                return new ArrayList<Demographic>();
-            }
-            sql += " AND d.demographic_no IN (SELECT a.client_id FROM admission a WHERE a.program_id IN (:programIds)";
-            params.put("programIds", programIdList);
-
-            if (bean.getDateFrom() != null && bean.getDateFrom().length() > 0) {
-                Date dt = MyDateFormat.getSysDate(bean.getDateFrom().trim());
-                sql += " AND a.admission_date >= :dateFrom";
-                params.put("dateFrom", dt);
-            }
-            if (bean.getDateTo() != null && bean.getDateTo().length() > 0) {
-                Date dt1 = MyDateFormat.getSysDate(bean.getDateTo().trim());
-                sql += " AND a.admission_date <= :dateTo";
-                params.put("dateTo", dt1);
-            }
-            sql += ")";
-        }
-
-        String active = bean.getActive();
-        if ("1".equals(active)) {
-            sql += " AND (SELECT count(*) FROM admission a2 WHERE a2.client_id=d.demographic_no AND a2.admission_status='current' AND a2.program_id IN (SELECT p.id FROM program p WHERE p.type='Service')) >= 1";
-        } else if ("0".equals(active)) {
-            sql += " AND (SELECT count(*) FROM admission a2 WHERE a2.client_id=d.demographic_no AND a2.admission_status='current' AND a2.program_id IN (SELECT p.id FROM program p WHERE p.type='Service')) = 0";
-        }
-
-        String gender = bean.getGender();
-        if (gender != null && !"".equals(gender)) {
-            sql += " AND d.sex = :gender";
-            params.put("gender", gender);
-        }
-
-        Query nativeQuery = window == null ? session.createNativeQuery(sql, Demographic.class)
-                : session.createNativeQuery(sql, Integer.class);
-        for (Map.Entry<String, Object> entry : params.entrySet()) {
-            // Hibernate's JPA mode accepts Collection values via setParameter for IN clauses,
-            // so we no longer need the Hibernate-specific setParameterList.
-            nativeQuery.setParameter(entry.getKey(), entry.getValue());
-        }
-
-        List<Demographic> results = clientSearchResults(session, nativeQuery, window, true, sql);
-
-        if (log.isDebugEnabled()) {
-            log.debug("search (soundex): # of results=" + results.size());
-        }
-
-        return results;
-    }
-
     @Override
     public void saveClient(Demographic client) {
 
@@ -2704,84 +2299,6 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         public int admissionId;
         public int programId;
         public String programName;
-    }
-
-    public Map<String, ClientListsReportResults> findByReportCriteria(ClientListsReportFormBean x) {
-
-        boolean joinCaseMgmtNote = StringUtils.trimToNull(x.getProviderId()) != null
-            || StringUtils.trimToNull(x.getSeenStartDate()) != null
-            || StringUtils.trimToNull(x.getSeenEndDate()) != null;
-
-        String admissionStatus = StringUtils.trimToNull(x.getAdmissionStatus());
-        String providerId = StringUtils.trimToNull(x.getProviderId());
-        String seenStartDate = StringUtils.trimToNull(x.getSeenStartDate());
-        String seenEndDate = StringUtils.trimToNull(x.getSeenEndDate());
-        String programId = StringUtils.trimToNull(x.getProgramId());
-        String enrolledStartDate = StringUtils.trimToNull(x.getEnrolledStartDate());
-        String enrolledEndDate = StringUtils.trimToNull(x.getEnrolledEndDate());
-
-        // Explicit projection so downstream code can read by fixed positional index
-        // (the old JDBC path read by "table.column" aliases on the ResultSet).
-        String sql = String.join(" ",
-                "select admission.am_id, demographic.year_of_birth, demographic.month_of_birth,",
-                "demographic.date_of_birth, demographic.demographic_no, demographic.first_name,",
-                "demographic.last_name, program.id as program_id, program.name as program_name",
-                "from demographic,",
-                (joinCaseMgmtNote ? "casemgmt_note," : ""),
-                "admission, program",
-                "where demographic.demographic_no = admission.client_id",
-                (joinCaseMgmtNote ? "and demographic.demographic_no = casemgmt_note.demographic_no" : ""),
-                "and admission.program_id = program.id",
-                (admissionStatus != null ? "and demographic.patient_status = :admissionStatus" : ""),
-                (providerId != null ? "and casemgmt_note.provider_no = :providerId" : ""),
-                (seenStartDate != null ? "and casemgmt_note.update_date >= :seenStartDate" : ""),
-                (seenEndDate != null ? "and casemgmt_note.update_date <= :seenEndDate" : ""),
-                (programId != null ? "and admission.program_id = :programId" : ""),
-                (enrolledStartDate != null ? "and admission.admission_date >= :enrolledStartDate" : ""),
-                (enrolledEndDate != null ? "and admission.admission_date <= :enrolledEndDate" : ""),
-                "order by last_name, first_name");
-
-        Query query = entityManager().createNativeQuery(sql);
-        if (admissionStatus != null) query.setParameter("admissionStatus", admissionStatus);
-        if (providerId != null) query.setParameter("providerId", providerId);
-        if (seenStartDate != null) query.setParameter("seenStartDate", seenStartDate);
-        if (seenEndDate != null) query.setParameter("seenEndDate", seenEndDate);
-        if (programId != null) query.setParameter("programId", programId);
-        if (enrolledStartDate != null) query.setParameter("enrolledStartDate", enrolledStartDate);
-        if (enrolledEndDate != null) query.setParameter("enrolledEndDate", enrolledEndDate);
-
-        // yeah I know using a treeMap isn't an efficient way of making this unique but
-        // given the current constraints this was quick and dirty and should work for
-        // the size of our data set
-        TreeMap<String, ClientListsReportResults> results = new TreeMap<String, ClientListsReportResults>();
-
-        @SuppressWarnings("unchecked")
-        List<Object[]> rows = query.getResultList();
-        for (Object[] row : rows) {
-            ClientListsReportResults r = new ClientListsReportResults();
-            r.admissionId = ((Number) row[0]).intValue();
-
-            Calendar calendar = Calendar.getInstance();
-            calendar.setTimeInMillis(0);
-            // year_of_birth / month_of_birth / date_of_birth are all VARCHAR columns,
-            // so the JDBC driver returns String here (not a
-            // Number as admission.am_id / demographic_no / program.id on the surrounding
-            // rows do). Parse the numeric text explicitly — casting to Number would CCE.
-            calendar.set(Calendar.YEAR, Integer.parseInt((String) row[1]));
-            calendar.set(Calendar.MONTH, Integer.parseInt((String) row[2]) - 1);
-            calendar.set(Calendar.DAY_OF_MONTH, Integer.parseInt((String) row[3]));
-            r.dateOfBirth = calendar;
-
-            r.demographicId = ((Number) row[4]).intValue();
-            r.firstName = row[5] == null ? null : row[5].toString();
-            r.lastName = row[6] == null ? null : row[6].toString();
-            r.programId = ((Number) row[7]).intValue();
-            r.programName = row[8] == null ? null : row[8].toString();
-
-            results.put(r.lastName + r.firstName, r);
-        }
-
-        return results;
     }
 
     @Override

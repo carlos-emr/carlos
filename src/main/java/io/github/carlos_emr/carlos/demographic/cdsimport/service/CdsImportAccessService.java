@@ -22,18 +22,15 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderFacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportCommand;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportActorDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportJobDto;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.ClinicFacilityFallback;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.util.Date;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
@@ -48,19 +45,16 @@ public class CdsImportAccessService {
     private final CdsProgramContextService programs;
     private final ProviderDao providers;
     private final SecurityDao accounts;
-    private final ProviderFacilityDao memberships;
-    @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
 
     public CdsImportAccessService(SecurityInfoManager security, CdsImportConfigurationService configuration,
             CdsCourseService courses, CdsProgramContextService programs, ProviderDao providers,
-            SecurityDao accounts, ProviderFacilityDao memberships) {
+            SecurityDao accounts) {
         this.security = security;
         this.configuration = configuration;
         this.courses = courses;
         this.programs = programs;
         this.providers = Objects.requireNonNull(providers);
         this.accounts = Objects.requireNonNull(accounts);
-        this.memberships = Objects.requireNonNull(memberships);
     }
 
     @Transactional(readOnly = true)
@@ -106,19 +100,22 @@ public class CdsImportAccessService {
 
         // A historical clinical migration is an explicit administrative capability. Ordinary
         // demographic editing alone cannot authorize writes to prescriptions, labs and notes.
-        if (account != null) requireImportPrivilege(providerContext(actor.operatorProviderNo(), actor.facilityId(), account));
+        if (actor.facilityId() != null
+                && (actor.facilityId() <= 0 || !ClinicFacilityFallback.isKnownLocalFacilityId(actor.facilityId()))) {
+            deny();
+        }
+        if (account != null) requireImportPrivilege(providerContext(actor.operatorProviderNo(), account));
 
-        LoggedInInfo effective = providerContext(actor.providerNo(), actor.facilityId(), account);
+        LoggedInInfo effective = providerContext(actor.providerNo(), account);
         requirePrivileges(effective, command.mergeExisting(), target);
         if (account != null && !Objects.equals(actor.operatorProviderNo(), actor.providerNo())) {
-            requirePrivileges(providerContext(actor.operatorProviderNo(), actor.facilityId(), account), command.mergeExisting(), target);
+            requirePrivileges(providerContext(actor.operatorProviderNo(), account), command.mergeExisting(), target);
         }
         if (command.synthetic()) courses.requireCopy(actor, command);
         if (actor.programId() != null && !command.synthetic()) {
             var program = programs.metadata(actor.programId());
             if (program == null
-                    || !io.github.carlos_emr.carlos.utility.CdsImportKeys.asciiKeyword("active", program.status())
-                    || (actor.facilityId() != null && !Objects.equals(program.facilityId(), actor.facilityId()))) deny();
+                    || !io.github.carlos_emr.carlos.utility.CdsImportKeys.asciiKeyword("active", program.status())) deny();
             if (!programs.member(actor.providerNo(), actor.programId())) deny();
         }
         effective.setInitiatingCode("CdsImport/" + actor.operator());
@@ -131,8 +128,7 @@ public class CdsImportAccessService {
         if (supplied == null || supplied.getLoggedInSecurity() == null) deny();
         Security account = activeAccount(supplied.getLoggedInSecurity().getSecurityNo());
         if (!Objects.equals(account.getProviderNo(), supplied.getLoggedInProviderNo())) deny();
-        LoggedInInfo current = providerContext(account.getProviderNo(),
-                supplied.getCurrentFacility() == null ? null : supplied.getCurrentFacility().getId(), account);
+        LoggedInInfo current = providerContext(account.getProviderNo(), account);
         requireImportPrivilege(current);
         if (!Objects.equals(job.operator(), "web-" + account.getSecurityNo())
                 && !security.hasPrivilegeReadOnly(current, "_admin", "w", null)) deny();
@@ -145,8 +141,7 @@ public class CdsImportAccessService {
         if (supplied == null || supplied.getLoggedInSecurity() == null) deny();
         Security account = activeAccount(supplied.getLoggedInSecurity().getSecurityNo());
         if (!Objects.equals(account.getProviderNo(), supplied.getLoggedInProviderNo())) deny();
-        LoggedInInfo current = providerContext(account.getProviderNo(),
-                supplied.getCurrentFacility() == null ? null : supplied.getCurrentFacility().getId(), account);
+        LoggedInInfo current = providerContext(account.getProviderNo(), account);
         requirePrivileges(current, false, null);
         requireImportPrivilege(current);
     }
@@ -162,28 +157,19 @@ public class CdsImportAccessService {
         } catch (IllegalArgumentException invalid) { throw new IllegalArgumentException("IMPORT_CATEGORY_INVALID"); }
         Security account = activeAccount(supplied.getLoggedInSecurity().getSecurityNo());
         if (!Objects.equals(account.getProviderNo(), supplied.getLoggedInProviderNo())) deny();
-        LoggedInInfo current = providerContext(account.getProviderNo(),
-                supplied.getCurrentFacility() == null ? null : supplied.getCurrentFacility().getId(), account);
+        LoggedInInfo current = providerContext(account.getProviderNo(), account);
         String patient = Integer.toString(demographicNo);
         if (!security.hasPrivilegeReadOnly(current, "_demographic", "r", patient)
                 || !security.hasPrivilegeReadOnly(current, object, "r", patient)
                 || !security.isAllowedAccessToPatientRecord(current, demographicNo)) deny();
     }
 
-    private LoggedInInfo providerContext(String providerNo, Integer facilityId, Security account) {
+    private LoggedInInfo providerContext(String providerNo, Security account) {
         Provider provider = providers.getProvider(providerNo);
         if (provider == null || !"1".equals(provider.getStatus())) deny();
         LoggedInInfo context = new LoggedInInfo();
         context.setLoggedInProvider(provider);
         context.setLoggedInSecurity(account);
-        if (facilityId != null) {
-            // FacilityDao's cache infrastructure is outside this minimal CLI context.
-            // Keep this fresh, single-key read without loading cached facility lists.
-            Facility facility = entityManager.find(Facility.class, facilityId);
-            if (facility == null) deny();
-            if (memberships.countByProviderAndFacility(providerNo, facilityId) == 0) deny();
-            context.setCurrentFacility(facility);
-        }
         return context;
     }
 

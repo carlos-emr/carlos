@@ -87,8 +87,8 @@
         "scripts/eform-toolbar-browser-check.js"
       ],
       "source": "scripts/eform-toolbar-browser-check.js",
-      "sourceSha256": "32e5bb39ec561ac666e6d6c21190b200b126195ec7cfef9914fc4a1db8a9ff1c",
-      "minimumAssertions": 1402
+      "sourceSha256": "c9cc69d5965623e388d777c83476047f402019a279839a0095d4f576a0480eeb",
+      "minimumAssertions": 1464
     },
     {
       "id": "eform-select-prefill-fixture-check",
@@ -99,6 +99,16 @@
       "source": "scripts/eform-select-prefill-fixture-check.js",
       "sourceSha256": "4df6caf619aae62aa43c28360207228479edd3d69d1e8c73acb61f031faecbf1",
       "minimumAssertions": 87
+    },
+    {
+      "id": "eform-pdf-import-browser-check",
+      "command": [
+        "node",
+        "scripts/eform-pdf-import-browser-check.js"
+      ],
+      "source": "scripts/eform-pdf-import-browser-check.js",
+      "sourceSha256": "374d334538293a1fd9fb58dd288d773dda0fe0050a95c1557c64b2b715a711dc",
+      "minimumAssertions": 101
     },
     {
       "id": "dashboard-tickler-picker-browser-check",
@@ -198,13 +208,13 @@
         "scripts/facility-disable-browser-checks.js"
       ],
       "source": "scripts/facility-disable-browser-checks.js",
-      "sourceSha256": "3cd54d75ab5cfab984ed36e255b989d51118125edeb5b3d8efc606e5a57730a9",
-      "minimumAssertions": 12,
+      "sourceSha256": "55d386b49c22251b287918903ae6486a454a72979ac18d0934f44223c319134c",
+      "minimumAssertions": 10,
       "requiredCases": [
-        "every parsed row retains its own POST form, including the first facility",
-        "Disable submits only the selected facility: 20959291",
-        "Disable submits only the selected facility: 20959292",
-        "Cancel leaves every facility unsubmitted"
+        "retired ListFacilities.jsp is removed",
+        "every parsed program row retains its own POST form",
+        "Deactivate submits only the selected active program",
+        "Activate submits only the selected inactive program"
       ]
     },
     {
@@ -257,5 +267,5 @@
       "minimumAssertions": 160
     }
   ],
-  "workflowSha256": "16030542603468ca795453bbec7e9821a3408e34d7da085ff3cf8bd257466455"
+  "workflowSha256": "3c29d7bc542855b8bce3b635c5d2487c5de99a5e0989bdf57c7c1ae10ea01886"
 }

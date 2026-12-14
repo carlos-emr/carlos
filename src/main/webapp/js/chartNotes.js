@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 // Shared state of the classic chart scripts. Declare it without resetting an open editor.
-var ctx, providerNo, demographicNo, case_program_id, caisiEnabled, requireIssue, requireObsDate, strToday;
+var ctx, providerNo, demographicNo, case_program_id, requireIssue, requireObsDate, strToday;
 var notesIncrement, maxNcId, notesLastBatchSize, savedNoteId, caseNote, origCaseNote, noteIssuesChanged;
 var tmpSaveNeeded, pendingEncounterMessage, reason, updatedNoteId, origObservationDate;
 
@@ -16,7 +16,6 @@ function initializeChartNotes(container) {
     providerNo = data.provider;
     demographicNo = data.patient;
     case_program_id = data.program;
-    caisiEnabled = !!panel.querySelector('[data-caisi]');
     requireIssue = data.requireIssue === 'true';
     requireObsDate = data.requireDate === 'true';
     strToday = data.today;
@@ -83,10 +82,7 @@ document.addEventListener('click', function (event) {
         case 'pasteTimer': return pasteTimer();
         case 'timer': return toggleATimer(control);
         case 'group':
-        case 'assign': {
-            const action = data.noteAction === 'group' ? selectGroup : assign;
-            return action(form.elements['caseNote.program_no'].value, form.elements.demographicNo.value);
-        }
+            return selectGroup(form.elements['caseNote.program_no'].value, form.elements.demographicNo.value);
         case 'save': return saveNoteAjax('save', 'list');
         case 'new': return newNote(event);
         case 'sign':

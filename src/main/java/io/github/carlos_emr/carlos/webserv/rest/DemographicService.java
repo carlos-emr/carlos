@@ -114,7 +114,6 @@ import io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteConflict;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 
 
@@ -642,7 +641,7 @@ public class DemographicService extends AbstractServiceImpl {
     }
 
     /**
-     * Saves demographic information.
+     * Creates a patient with a server-assigned number. Use PUT to update an existing patient.
      *
      * @param data Detailed demographic data to be saved
      * @return Returns the saved demographic data
@@ -658,6 +657,14 @@ public class DemographicService extends AbstractServiceImpl {
         }
         if (data.getAdmissionProgramId() != null && data.getAdmissionProgramId() != 0) {
             throw new WebApplicationException("Legacy CAISI admissions have been retired", Response.Status.GONE);
+        }
+        // The shared converter also serves PUT. Passing a patient number through it here
+        // would let the DAO merge an existing record during a create.
+        if (data.getDemographicNo() != null) {
+            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST)
+                    .type(MediaType.TEXT_PLAIN)
+                    .entity("Omit demographicNo when creating a patient. Use PUT to update an existing patient.")
+                    .build());
         }
         Demographic demographic = demoConverter.getAsDomainObject(loggedInInfo, data);
         refuseFieldLengthErrors(demographic.validateFieldLengths(false));
@@ -893,12 +900,7 @@ public class DemographicService extends AbstractServiceImpl {
 
         DemographicSearchRequest req = new DemographicSearchRequest();
         req.setActive(true);
-        //caisi
-        boolean outOfDomain = true;
-        if (CarlosProperties.getInstance().getProperty("ModuleNames", "").indexOf("Caisi") != -1) {
-            outOfDomain = false;
-        }
-        req.setOutOfDomain(outOfDomain);
+        req.setOutOfDomain(true);
 
 
         if (query.startsWith("addr:")) {
@@ -951,12 +953,7 @@ public class DemographicService extends AbstractServiceImpl {
             throw new BadRequestException("Invalid patient search pagination");
         }
         DemographicSearchRequest req = convertFromJSON(json);
-        //caisi
-        boolean outOfDomain = true;
-        if (CarlosProperties.getInstance().getProperty("ModuleNames", "").indexOf("Caisi") != -1) {
-            outOfDomain = false;
-        }
-        req.setOutOfDomain(outOfDomain);
+        req.setOutOfDomain(true);
 
 
         List<DemographicSearchResult> results = new ArrayList<DemographicSearchResult>();

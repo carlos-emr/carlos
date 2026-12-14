@@ -31,10 +31,30 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 
 public interface SystemMessageDao extends AbstractDao<SystemMessage> {
     List<SystemMessage> findAll();
+
+    /**
+     * Returns active (non-expired) clinic messages visible for the given site IDs.
+     * When {@code siteIds} is null or empty, returns only clinic-wide messages ({@code siteId IS NULL}).
+     *
+     * @param now     Date current timestamp for expiry comparison
+     * @param siteIds Collection of site IDs visible to the user, or null/empty for clinic-wide only
+     * @return List of active SystemMessage ordered by creationDate descending
+     */
+    List<SystemMessage> findActiveForSites(Date now, Collection<Integer> siteIds);
+
+    /**
+     * Returns all clinic messages scoped to the given site IDs (for site-restricted administration).
+     *
+     * @param siteIds Collection of allowed site IDs (empty collection returns empty list)
+     * @return List of SystemMessage ordered by expiryDate descending
+     */
+    List<SystemMessage> findBySiteIds(Collection<Integer> siteIds);
 }
