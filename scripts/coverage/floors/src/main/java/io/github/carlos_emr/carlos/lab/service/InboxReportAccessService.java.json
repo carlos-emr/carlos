@@ -3,14 +3,14 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/service/InboxReportAccessService.java",
   "kind": "floor",
   "floor": {
-    "lines": 92.15686274509804,
-    "instructions": 94.57142857142857,
-    "branches": 76.25,
+    "lines": 92.5925925925926,
+    "instructions": 94.8509485094851,
+    "branches": 77.27272727272727,
     "missedLines": [
-      82,
-      83,
       84,
-      85
+      85,
+      86,
+      87
     ],
     "missedBranchLines": [
       34,
@@ -22,12 +22,13 @@
       69,
       73,
       74,
-      80,
-      88,
-      94
+      82,
+      90,
+      97,
+      105
     ],
-    "executableLines": 51,
-    "sourceBlob": "989dfdbfed38f70a0379275a237c03709694cd73"
+    "executableLines": 54,
+    "sourceBlob": "e48ca070f54ee3bdb929535f23a8fa3175ba4e43"
   },
-  "evidenceSha256": "023715b905e646d0d8515701ab5ab2c1484a67f04f6efd796e8493ba4cc2a14a"
+  "evidenceSha256": "a12fafbf72da481dae21d71aca77a43c2fdf79daa47948a46444d89eaae3ddb1"
 }
