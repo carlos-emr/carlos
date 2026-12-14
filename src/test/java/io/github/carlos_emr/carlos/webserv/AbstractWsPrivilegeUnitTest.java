@@ -481,7 +481,8 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
             when(demographics.getDemographic(caller, 7)).thenReturn(patient);
             slot.setAppointmentType(1L);
             slot.setDemographicNo(7);
-            when(search.getProviderSearchConfig("101")).thenReturn(config);
+            when(search.withBookingConfig(eq("101"), any()))
+                    .thenAnswer(call -> call.<Function<SearchConfig, Object>>getArgument(1).apply(config));
             when(config.decryptTimeSlot("slot")).thenReturn(slot);
         }
 

@@ -122,6 +122,23 @@ public class CaseManagementManagerImplAmendmentAuditTrailUnitTest extends Carlos
 
     private CaseManagementManagerImpl manager;
 
+    @Test
+    void shouldPropagateLinkFailure_whenSavingTicklerNote() {
+        manager.setCaseManagementNoteLinkDAO(mockNoteLinkDao);
+        var note = new CaseManagementNote();
+        org.mockito.Mockito.doAnswer(invocation -> {
+            note.setId(78L);
+            return null;
+        }).when(mockNoteDao).saveNote(note);
+        var failed = new IllegalStateException("link persistence failed");
+        org.mockito.Mockito.doThrow(failed).when(mockNoteLinkDao).save(any());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> manager.saveTicklerNote(note, 17L))
+                .isSameAs(failed);
+        verify(mockNoteLinkDao).save(org.mockito.ArgumentMatchers.argThat(link ->
+                link.getNoteId() == 78L && link.getTableId() == 17L
+                        && link.getTableName() == io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink.TICKLER));
+    }
+
     @BeforeEach
     void setUp() {
         // Register mocks required by CaseManagementNote's field initializers
