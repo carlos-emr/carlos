@@ -426,8 +426,14 @@ public class MeasurementService extends AbstractServiceImpl {
         measurement.setMeasuringInstruction(Objects.toString(configured.getMeasuringInstruction(), ""));
         // measurements.dateObserved is DATETIME, which keeps whole seconds in the persistence wall clock.
         // The manager stores the offset of ambiguous local times alongside the wall clock.
-        MeasurementManagerImpl.populateWriteTimestamps(
-                measurement, canonicalObservedMillis, nowMillis, measurementManager);
+        if (canonicalObservedMillis == null) {
+            MeasurementManagerImpl.populateWriteTimestamps(
+                    measurement, null, currentTimeMillis.getAsLong(), measurementManager);
+        } else {
+            measurement.setDateObserved(new Date(canonicalObservedMillis));
+            // Assign entry time only when the manager has acquired the lock and excluded a retry.
+            measurement.setCreateDate(null);
+        }
         // A retry of a request whose response was lost repeats its dateObserved, so only a dated
         // request can be a repeat. The manager checks and inserts under the patient's row lock, so two
         // overlapping identical requests still store one reading.
@@ -508,11 +514,9 @@ public class MeasurementService extends AbstractServiceImpl {
                         instruction == null ? original.getMeasuringInstruction() : instruction,
                         comments == null ? original.getComments() : comments,
                         canonicalObserved == null ? original.getDateObserved() : new Date(canonicalObserved));
-                MeasurementManagerImpl.populateWriteTimestamps(
-                        replacement,
-                        replacement.getDateObserved() == null ? null : replacement.getDateObserved().getTime(),
-                        nowMillis,
-                        measurementManager);
+                // An unknown observation time stays unknown. Only the correction is new.
+                replacement.setCreateDate(new Date(MeasurementManagerImpl.canonicalDatabaseEpochMillis(
+                        currentTimeMillis.getAsLong(), measurementManager)));
                 return replacement;
             });
         } catch (MeasurementManager.CorrectionConflict conflict) {
@@ -844,8 +848,8 @@ public class MeasurementService extends AbstractServiceImpl {
         Boolean numeric = rule.isNumeric();
         boolean requiresNumeric = Boolean.TRUE.equals(numeric) || hasBoundedRange;
         boolean dateOnly = Boolean.TRUE.equals(rule.isDate());
-        boolean hasRegex = regex != null && !regex.isEmpty();
-        boolean bloodPressureRule = isBloodPressureValidation(configured, rule) && hasRegex;
+        boolean hasRegex = regex != null && !regex.isBlank();
+        boolean bloodPressureRule = isBloodPressureValidation(configured, rule);
 
         // Evaluate Pattern.compile(regex) directly rather than ectValidation.matchRegExp, whose
         // GenericValidator.isBlankOrNull(value) calls String.trim() and would skip control-padded text.

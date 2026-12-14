@@ -342,6 +342,9 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 var json = responseJson(response);
                 assertThat(json.at("/archivedMeasurementId").intValue()).isEqualTo(61);
                 assertThat(json.at("/measurement/dataField").textValue()).isEqualTo("123/81");
+                assertThat(json.at("/measurement/dateObserved").isNull()
+                        || json.at("/measurement/dateObserved").isMissingNode()).isTrue();
+                assertThat(json.at("/measurement/createDate").longValue()).isPositive();
             }
         }
 
@@ -1576,6 +1579,16 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             Response allowed = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\",\"comments\":\"\"}");
             assertThat(allowed.getStatus()).isEqualTo(200);
             assertThat(responseJson(allowed).at("/measuringInstruction").textValue()).isEmpty();
+            try (Response invalid = postNew("{\"type\":\"BP\",\"dataField\":\"120/\"}")) {
+                assertThat(invalid.getStatus()).isEqualTo(400);
+            }
+            configureType("ARM", "", "33");
+            Validations blank = new Validations();
+            blank.setRegularExp("   ");
+            when(mockValidationsDao.find(33)).thenReturn(blank);
+            try (Response text = postNew("{\"type\":\"ARM\",\"dataField\":\"Left/Arm\"}")) {
+                assertThat(text.getStatus()).isEqualTo(200);
+            }
         }
 
         @Test

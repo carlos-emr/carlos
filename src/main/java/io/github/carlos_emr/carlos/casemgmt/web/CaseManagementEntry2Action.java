@@ -4504,15 +4504,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             cmn.setReporter_caisi_role(existingNote.getReporter_caisi_role());
         }
 
-        caseManagementMgr.saveNoteSimple(cmn);
-
-        //save link, so we know what tickler this note is linked to
-        CaseManagementNoteLink link = new CaseManagementNoteLink();
-        link.setNoteId(cmn.getId());
-        link.setTableId(Long.valueOf(tickler.id()));
-        link.setTableName(CaseManagementNoteLink.TICKLER);
-
-        links.save(link);
+        caseManagementMgr.saveTicklerNote(cmn, tickler.id());
 
         CaseManagementIssue cmi = caseManagementMgr.getIssueById(demographicNo.toString(), issue.getId().toString());
 

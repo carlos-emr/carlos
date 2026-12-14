@@ -702,6 +702,9 @@ function jaxrsRoutes(busesByFqcn = registeredCxfTopology().busesByFqcn) {
   return routes;
 }
 
+// Constrain both route catalogues to the verb served by each method-specific rule.
+const ruleMethods = { 1069: 'POST', 1070: 'PUT', 1076: 'PUT' };
+
 /** Where a candidate route (e.g. /eform/addEForm) is served, or null. */
 function resolveRoute(candidate, { actions = [], servlets = [], jaxrs = [], jaxws = new Set() }, method) {
   if (candidate === '/ws' || candidate.startsWith('/ws/')) {
@@ -747,7 +750,7 @@ function unresolvedRoutes(rules, routes) {
       continue;
     }
     for (const candidate of expandRoutePattern(rule.route).filter((route) => !route.optional)) {
-      const method = ({ 1069: 'POST', 1070: 'PUT' })[rule.id];
+      const method = ruleMethods[rule.id];
       if (!resolveRoute(`/${candidate.text}`, routes, method)) {
         problems.push(`${where}: route /carlos/${candidate.text} (from "${rule.route}") is neither a Struts action, `
           + 'a JAX-RS/JAX-WS endpoint, nor a servlet mapping; the exclusion no longer protects anything');
@@ -815,10 +818,17 @@ test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
   assert.ok(problems.length === 0, `${problems.length} WAF exclusion route(s) resolve to nothing:\n${problems.join('\n')}\n`);
   for (const wsRule of allRules().filter((rule) => rule.route.startsWith('ws/'))) {
     for (const candidate of expandRoutePattern(wsRule.route)) {
-      assert.ok(resolveRoute(`/${candidate.text}`, routes),
+      assert.ok(resolveRoute(`/${candidate.text}`, routes, ruleMethods[wsRule.id]),
         `WAF rule ${wsRule.id}: JAX-RS route /carlos/${candidate.text} did not resolve`);
     }
   }
+  const instance = allRules().find(rule => rule.id === '1076');
+  const getOnly = { jaxrs: routes.jaxrs.filter(route => route.method === 'GET') };
+  for (const mount of ['rs', 'services']) {
+    assert.ok(resolveRoute(`/ws/${mount}/eform/instance/1`, getOnly));
+    assert.equal(resolveRoute(`/ws/${mount}/eform/instance/1`, getOnly, ruleMethods[instance.id]), null);
+  }
+  assert.ok(unresolvedRoutes([instance], getOnly).length >= 2);
   assert.equal(resolveRoute('/ws/services/efrom/json', routes), null,
     'a misspelled /ws/services/* route must not resolve via CXFServlet /ws/*');
   assert.ok(resolveRoute('/ws/services/schedule/2026-01-01/999998/09:00/09:30/checkProvAvali', routes),

@@ -171,11 +171,46 @@ public class MeasurementManagerImpl implements MeasurementManager {
     public List<Measurement> getLatestMeasurementsByDemographicIdObservedAfter(LoggedInInfo loggedInInfo, Integer demographicId, Date observedDate) {
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_measurement", "r");
 
-        List<Measurement> results = measurementDao.findLatestByDemographicObservedAfterDate(demographicId, observedDate);
+        ZoneId zone = getDatabaseTimeZone().toZoneId();
+        Date cutoff = observedDate;
+        if (isOverlap(observedDate, zone)) {
+            // The second occurrence may have an earlier wall time than the caller's cutoff.
+            var transition = zone.getRules().getTransition(observedDate.toInstant().atZone(zone).toLocalDateTime());
+            cutoff = Date.from(transition.getInstant().plus(transition.getDuration()).minusSeconds(1));
+        }
+        List<Measurement> results = measurementDao.findLatestByDemographicObservedAfterDate(demographicId, cutoff);
+        if (results.stream().anyMatch(row -> isOverlap(row.getDateObserved(), zone))) {
+            results = latestByInstant(demographicId, observedDate, zone, results);
+        } else {
+            results = restoreOverlapOffsets(results, zone);
+        }
         if (results.size() > 0) {
             LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.getMeasurementByDemographicIdAfter", "demographicId=" + demographicId + " updateAfter=" + observedDate);
         }
         return results;
+    }
+
+    private List<Measurement> latestByInstant(Integer patient, Date after, ZoneId zone, List<Measurement> latest) {
+        // The DAO has already selected one maximum wall time per type. Only a maximum
+        // in a repeated interval can hide a later instant within that same interval.
+        List<Measurement> candidates = new java.util.ArrayList<>();
+        for (Measurement row : latest) {
+            var time = row.getDateObserved().toInstant().atZone(zone).toLocalDateTime();
+            var transition = zone.getRules().getTransition(time);
+            if (transition == null || !transition.isOverlap()) {
+                candidates.add(row);
+                continue;
+            }
+            Date start = Date.from(transition.getInstant());
+            Date end = Date.from(transition.getInstant().minus(transition.getDuration()).minusSeconds(1));
+            candidates.addAll(measurementDao.findMeasurementByTypeAndDate(patient, row.getType(), start, end));
+        }
+        var newest = java.util.Comparator.comparing(Measurement::getDateObserved)
+                .thenComparing(Measurement::getId).reversed();
+        var seen = new java.util.HashSet<String>();
+        return restoreOverlapOffsets(candidates, zone).stream()
+                .filter(row -> row.getDateObserved().after(after))
+                .sorted(newest).filter(row -> seen.add(row.getType())).toList();
     }
 
     @Override
@@ -244,8 +279,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
         Date normalizedObserved = measurement.getDateObserved() == null
                 ? null : truncateToDatabaseSecond(measurement.getDateObserved().getTime(), zone);
         Date normalizedCreated = measurement.getCreateDate() == null
-                ? truncateToDatabaseSecond(System.currentTimeMillis(), zone)
-                : truncateToDatabaseSecond(measurement.getCreateDate().getTime(), zone);
+                ? null : truncateToDatabaseSecond(measurement.getCreateDate().getTime(), zone);
 
         // Lock only the scalar demographic primary key so eager provider and demographic_merged
         // joins are not X-locked across unrelated patients sharing an MRP.
@@ -274,6 +308,10 @@ public class MeasurementManagerImpl implements MeasurementManager {
                     throw new ArchivedReadingConflict();
                 }
             }
+        }
+        // Do not backdate the incremental feed to before a potentially long patient lock wait.
+        if (normalizedCreated == null) {
+            measurement.setCreateDate(truncateToDatabaseSecond(System.currentTimeMillis(), zone));
         }
         return persistAndAudit(loggedInInfo, measurement, zoneId);
     }
@@ -487,17 +525,9 @@ public class MeasurementManagerImpl implements MeasurementManager {
                 result.add(row);
                 continue;
             }
-            Measurement copy = new Measurement(id);
-            copy.setDemographicId(row.getDemographicId());
-            copy.setType(row.getType());
-            copy.setProviderNo(row.getProviderNo());
-            copy.setMeasuringInstruction(row.getMeasuringInstruction());
-            copy.setDataField(row.getDataField());
-            copy.setComments(row.getComments());
-            copy.setAppointmentNo(row.getAppointmentNo());
-            copy.setDateObserved(restoreOffset(row.getDateObserved(), observed.get(id), zone));
-            copy.setCreateDate(restoreOffset(row.getCreateDate(), entered.get(id), zone));
-            result.add(copy);
+            result.add(row.withRestoredDates(
+                    restoreOffset(row.getDateObserved(), observed.get(id), zone),
+                    restoreOffset(row.getCreateDate(), entered.get(id), zone)));
         }
         return result;
     }

@@ -250,7 +250,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThat(action.ticklerSaveNote()).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
         var saved = org.mockito.ArgumentCaptor.forClass(CaseManagementNote.class);
-        verify(action.caseManagementMgr).saveNoteSimple(saved.capture());
+        verify(action.caseManagementMgr).saveTicklerNote(saved.capture(), eq(17L));
         assertThat(saved.getValue().getProgram_no()).isEqualTo("0");
         assertThat(saved.getValue().getReporter_caisi_role()).isEqualTo("0");
         assertThat(saved.getValue().getRevision()).isEqualTo("1");
@@ -278,7 +278,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.ticklerSaveNote()).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
-        verify(links).save(argThat(link -> link.getTableId() == 17L && link.getNoteId() == 78L));
+        verify(action.caseManagementMgr).saveTicklerNote(any(CaseManagementNote.class), eq(17L));
         var saved = org.mockito.ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(notes).updateNote(saved.capture());
         assertThat(saved.getValue().getRevision()).isEqualTo("4");
@@ -459,7 +459,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         doAnswer(call -> {
             call.<CaseManagementNote>getArgument(0).setId(78L);
             return null;
-        }).when(action.caseManagementMgr).saveNoteSimple(any());
+        }).when(action.caseManagementMgr).saveTicklerNote(any(), eq(17L));
     }
 
     private void tickler(int patient) {

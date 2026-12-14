@@ -278,6 +278,7 @@ public class AccountAccessRevocationService {
             return false;
         }
         securityArchives.archiveRecord(current);
+        securityDao.clearTotpStepForReset(current.getId());
         current.setMfaSecret(null);
         current.setLastUpdateUser(actor.getLoggedInProviderNo());
         current.setLastUpdateDate(new Date());

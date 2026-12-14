@@ -189,6 +189,21 @@ public class Measurement extends AbstractModel<Integer> implements Serializable 
     /** Builds an identified detached compatibility view; does not persist or attach it. */
     public Measurement(Integer id) { this.id = id; }
 
+    /** Copy a persisted reading without normalizing the stored provider, type or text. */
+    public Measurement withRestoredDates(Date observed, Date entered) {
+        Measurement copy = new Measurement(getId());
+        copy.demographicId = getDemographicId();
+        copy.type = getType();
+        copy.providerNo = getProviderNo();
+        copy.measuringInstruction = getMeasuringInstruction();
+        copy.dataField = getDataField();
+        copy.comments = getComments();
+        copy.appointmentNo = getAppointmentNo();
+        copy.dateObserved = observed == null ? null : new Date(observed.getTime());
+        copy.createDate = entered == null ? null : new Date(entered.getTime());
+        return copy;
+    }
+
     @Override
     public Integer getId() {
         return id;

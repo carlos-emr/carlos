@@ -174,7 +174,6 @@ class MeasurementDeduplicationDaoIntegrationTest extends CarlosTestBase {
         transactionTemplate.executeWithoutResult(status -> measurementDao.persist(chartA));
         CountDownLatch matched = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        CountDownLatch updating = new CountDownLatch(1);
         try (var executor = Executors.newFixedThreadPool(2)) {
             Future<?> reading = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
                 assertThat(measurementDao.findForDeduplication(chartA)).extracting(Measurement::getId)
@@ -188,20 +187,31 @@ class MeasurementDeduplicationDaoIntegrationTest extends CarlosTestBase {
                 }
             }));
             assertThat(matched.await(10, TimeUnit.SECONDS)).isTrue();
-            Future<Integer> moving = executor.submit(() -> transactionTemplate.execute(status -> {
-                updating.countDown();
-                return new JdbcTemplate(dataSource).update(
-                        "UPDATE measurements SET demographicNo = ? WHERE id = ?", patientBNo, chartA.getId());
-            }));
-            try {
-                assertThat(updating.await(5, TimeUnit.SECONDS)).isTrue();
-                assertThatThrownBy(() -> moving.get(250, TimeUnit.MILLISECONDS))
-                        .isInstanceOf(java.util.concurrent.TimeoutException.class);
+            // A Future timeout alone does not establish that the database saw the UPDATE.
+            // Bound the wait on the second connection and require a database lock timeout.
+            try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+                String timeout = isH2Database ? "SET LOCK_TIMEOUT " : "SET SESSION innodb_lock_wait_timeout = ";
+                int previous;
+                try (var result = statement.executeQuery(isH2Database
+                        ? "CALL LOCK_TIMEOUT()" : "SELECT @@session.innodb_lock_wait_timeout")) {
+                    assertThat(result.next()).isTrue();
+                    previous = result.getInt(1);
+                }
+                try (var move = connection.prepareStatement("UPDATE measurements SET demographicNo = ? WHERE id = ?")) {
+                    statement.execute(timeout + (isH2Database ? 500 : 1));
+                    move.setInt(1, patientBNo);
+                    move.setInt(2, chartA.getId());
+                    assertThatThrownBy(move::executeUpdate).isInstanceOfSatisfying(java.sql.SQLException.class,
+                            error -> assertThat(error.getErrorCode()).isEqualTo(isH2Database ? 50200 : 1205));
+                } finally {
+                    statement.execute(timeout + previous);
+                }
             } finally {
                 release.countDown();
             }
             reading.get(10, TimeUnit.SECONDS);
-            assertThat(moving.get(10, TimeUnit.SECONDS)).isEqualTo(1);
+            assertThat(new JdbcTemplate(dataSource).update(
+                    "UPDATE measurements SET demographicNo = ? WHERE id = ?", patientBNo, chartA.getId())).isEqualTo(1);
         }
     }
 

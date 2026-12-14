@@ -50,6 +50,9 @@ public interface SecurityDao extends AbstractDao<Security> {
      * @return account-wide result committed before login can continue
      */
     MfaAttempt recordMfaAttempt(Security expected, Long matchedStep);
+
+    /** Clear the retired authenticator's step inside a locked administrative reset. */
+    void clearTotpStepForReset(Integer securityNo);
     List<Security> findAllOrderBy(String columnName);
 
     List<Security> findByProviderNo(String providerNo);

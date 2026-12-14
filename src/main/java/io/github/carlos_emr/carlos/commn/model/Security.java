@@ -115,7 +115,7 @@ public class Security extends AbstractModel<Integer> {
 
 	private String mfaSecret;
 
-    // Only SecurityDao.recordMfaAttempt may change these columns. Ordinary account
+    // Only SecurityDao may change these columns. Ordinary account
     // edits can merge a detached Security and must never restore an earlier step.
     @Column(name = "last_used_totp_step", insertable = false, updatable = false)
     private Long lastUsedTotpStep;

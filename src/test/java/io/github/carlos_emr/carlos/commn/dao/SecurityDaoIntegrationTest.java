@@ -124,6 +124,12 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
             transaction.executeWithoutResult(status ->
                     entityManager.find(Security.class, other.getId()).setForcePasswordReset(true));
             assertThat(securityDao.recordMfaAttempt(other, 43L)).isEqualTo(MfaAttempt.BLOCKED);
+            transaction.executeWithoutResult(status -> {
+                Security locked = securityDao.findForUpdate(first.getId());
+                securityDao.clearTotpStepForReset(locked.getId());
+            });
+            assertThat(securityDao.recordMfaAttempt(first, 43L)).isEqualTo(MfaAttempt.ACCEPTED);
+            assertThat(securityDao.recordMfaAttempt(first, 43L)).isEqualTo(MfaAttempt.INVALID);
             first.setPassword("stale");
             assertThat(securityDao.recordMfaAttempt(first, 44L)).isEqualTo(MfaAttempt.BLOCKED);
         } finally {

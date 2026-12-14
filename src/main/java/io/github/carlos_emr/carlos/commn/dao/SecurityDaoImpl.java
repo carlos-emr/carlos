@@ -186,6 +186,16 @@ public class SecurityDaoImpl extends AbstractDaoImpl<Security> implements Securi
         return failures + 1 >= Security.MFA_ATTEMPT_LIMIT ? MfaAttempt.BLOCKED : MfaAttempt.INVALID;
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void clearTotpStepForReset(Integer securityNo) {
+        // Do not clear the failure budget. First enrolment records its own step
+        // before persisting the secret, so only a reset may clear this marker.
+        entityManager.createNativeQuery("UPDATE security SET lastUpdateDate = lastUpdateDate, "
+                        + "last_used_totp_step = NULL WHERE security_no = ?1")
+                .setParameter(1, securityNo).executeUpdate();
+    }
+
     private Security lockSecurity(Integer securityNo) {
         if (securityNo == null) {
             return null;

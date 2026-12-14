@@ -779,6 +779,32 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
         }
 
         @Test
+        void shouldCompareActualInstants_whenLatestWallTimeFallsInRepeatedHour() {
+            when(mockMeasurementDao.getDatabaseTimeZone()).thenReturn(TimeZone.getTimeZone("America/Toronto"));
+            Measurement earlier = createTestMeasurementWithId(81);
+            Measurement later = createTestMeasurementWithId(82);
+            later.setType(earlier.getType());
+            earlier.setImportedSourceProviderNo("");
+            earlier.setDateObserved(Date.from(java.time.Instant.parse("2026-11-01T06:50:00Z")));
+            later.setDateObserved(Date.from(java.time.Instant.parse("2026-11-01T06:10:00Z")));
+            MeasurementsExt offset = new MeasurementsExt(81);
+            offset.setKeyVal(MeasurementManagerImpl.OBSERVED_OFFSET);
+            offset.setVal("-04:00");
+            when(mockMeasurementDao.findLatestByDemographicObservedAfterDate(eq(TEST_DEMO_NO), any()))
+                    .thenReturn(List.of(earlier));
+            when(mockMeasurementDao.findMeasurementByTypeAndDate(eq(TEST_DEMO_NO), eq(earlier.getType()), any(), any()))
+                    .thenReturn(List.of(earlier, later));
+            when(mockMeasurementsExtDao.findByMeasurementIdsAndKey(List.of(81, 82), MeasurementManagerImpl.OBSERVED_OFFSET))
+                    .thenReturn(List.of(offset));
+            Date cutoff = Date.from(java.time.Instant.parse("2026-11-01T05:40:00Z"));
+            assertThat(measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
+                    mockLoggedInInfo, TEST_DEMO_NO, cutoff)).containsExactly(later);
+            assertThat(earlier.withRestoredDates(null, null).getProviderNo()).isEmpty();
+            earlier.setProviderNo(null);
+            assertThat(earlier.withRestoredDates(null, null).getProviderNo()).isNull();
+        }
+
+        @Test
         void shouldWithholdLatestAndHistoricalVitals_whenChartIsRestricted() {
             when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, TEST_DEMO_NO)).thenReturn(false);
             assertThatThrownBy(() -> measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
