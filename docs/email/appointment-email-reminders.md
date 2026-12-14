@@ -18,6 +18,10 @@ address is read at every send.
 The clinic email footer must be configured, as for every patient email. The `appointment_reminder` table and the
 `_edoc` write right for the system account come from the release's database migration.
 
+**Reminders are supported on a single CARLOS server.** Do not turn `emailApptReminder` on where several CARLOS servers
+share one database: in one narrow case a patient booked twice at the same time can get two reminders (see
+[Several servers](#several-servers)).
+
 ## Who gets a reminder, and when
 - **The appointment:** it has a patient, the box was ticked, and it is not cancelled (`C`) or a no-show (`N`).
 - **Consent:** the patient has given **explicit** consent to email under the clinic's electronic-communication
@@ -130,14 +134,21 @@ These need several bookings for the same patient at the same time, and a change 
   - no address or message text is logged.
 
 ## Several servers
-Each reminder is claimed with `SELECT … FOR UPDATE SKIP LOCKED` before it is sent, as the SMS queue does, so every
-server may run the job. An attempt is recorded before the email is sent: a server stopping mid-send can leave a
-reminder "not confirmed", but never sends it twice.
+Reminders are supported on **one CARLOS server**. `emailApptReminder` both shows the box and starts the job, so a
+clinic with several CARLOS servers sharing one database should leave reminders off.
 
-Two bookings for one visit (the same patient at the same start) are two reminders, claimed separately, possibly by
-different servers. Each server decides a reminder against the patient's other bookings and marks it as being sent in
-one transaction that first locks the patient's row, so a second server waits, then sees the first one's reminder
-and does not send another. The lock is held only for that check, never while the email is sent.
+What holds on several servers: each reminder is claimed with `SELECT … FOR UPDATE SKIP LOCKED` before it is sent, as
+the SMS queue does, so one booking's reminder is never sent twice. An attempt is recorded before the email is sent:
+a server stopping mid-send can leave a reminder "not confirmed", but never sends it twice.
+
+What does not: two bookings for one visit (the same patient at the same start) are two reminders, claimed
+separately. Each server decides a reminder against the patient's other bookings, and marks it as being sent, in one
+transaction that first locks the patient's row; the lock is held only for that check, never while the email is
+sent. That is enough on one server, where the job runs on one thread. With two servers it leaves one gap: if a
+lower-numbered booking for the visit rejoins it (its box ticked again, moved to that time, or un-cancelled) between
+one server's same-visit check and its marking, and the other server claims that booking at once, both send, and the
+patient gets two reminders. Closing it needs a lock per visit (patient and start) held from the check through the
+marking, proposed in #7285.
 
 ## Later: SMS
 Each reminder row names its channel. SMS reminders (#3843) can be added as a second channel without a schema
