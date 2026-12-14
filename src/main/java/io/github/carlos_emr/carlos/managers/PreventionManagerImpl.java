@@ -81,7 +81,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     /** The stop-sign setting's value when the whole prevention module is turned off. */
     private static final String MODULE_DISABLED = "master";
 
-    private final ArrayList<String> preventionTypeList = new ArrayList<String>();
+    private volatile List<String> preventionTypeList;
 
     /**
      * The stop-sign set last read from the database, whole and unmodifiable. This bean is shared by every
@@ -160,17 +160,27 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
         return (results);
     }
 
+    List<HashMap<String, String>> configuredPreventionTypes() {
+        return PreventionDisplayConfig.getInstance().getPreventions();
+    }
+
     @Override
     public ArrayList<String> getPreventionTypeList() {
-        if (preventionTypeList.isEmpty()) {
-            PreventionDisplayConfig pdc = PreventionDisplayConfig.getInstance();
-            for (HashMap<String, String> prevTypeHash : pdc.getPreventions()) {
-                if (prevTypeHash != null && StringUtils.filled(prevTypeHash.get("name"))) {
-                    preventionTypeList.add(prevTypeHash.get("name").trim());
+        List<String> snapshot = preventionTypeList;
+        if (snapshot == null) {
+            synchronized (this) {
+                snapshot = preventionTypeList;
+                if (snapshot == null) {
+                    var names = new ArrayList<String>();
+                    for (var type : configuredPreventionTypes()) {
+                        if (type != null && StringUtils.filled(type.get("name"))) names.add(type.get("name").trim());
+                    }
+                    snapshot = List.copyOf(names);
+                    preventionTypeList = snapshot;
                 }
             }
         }
-        return preventionTypeList;
+        return new ArrayList<>(snapshot);
     }
 
     @Override

@@ -227,7 +227,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
             String billingUnit = frm.getBillingUnit(); ///f
 
             String billingServiceCode = frm.getService_code(); //f
-            String billingServicePrice = frm.getBillingAmount(); //f
+            String privateFee = null;
             String payment_mode = frm.getPaymentMode(); //f
             String serviceDate = frm.getServiceDate(); //f
             String serviceToDate = frm.getServiceToDay(); //f
@@ -353,7 +353,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
                         String[] privateCodeRecord = getServiceCodePrice(billingServiceCode, true);
                         if (privateCodeRecord != null && privateCodeRecord.length == 1) {
                             billingServiceCode = "A" + billingServiceCode;
-                            billingServicePrice = privateCodeRecord[0];
+                            privateFee = privateCodeRecord[0];
 
                         }
                     }
@@ -362,28 +362,8 @@ public class BillingReProcessBill2Action extends ActionSupport {
                 throw new RuntimeException("BILLING BC - " + new java.util.Date().toString() + " - billingmaster_no " + billingmasterNo + " doesnt't seem to have a type");
             }
 
-            //Multiply the bill amount by the units - Fixes bug where wrong amount being sent to MSP
-
-            try {
-
-                //BillingCodeData bcd = new BillingCodeData();
-                //BillingService billingService = bcd.getBillingCodeByCode(billingServiceCode, new Date());
-                String codePrice = StringUtils.isNullOrEmpty(request.getParameter("billingAmount")) ? (StringUtils.isNullOrEmpty(frm.getBillingAmount()) ? "0.00" : frm.getBillingAmount()) : request.getParameter("billingAmount"); //billingService.getValue();
-                logger.debug("codePrice={} amount on form {}", LogSafe.sanitize(codePrice), LogSafe.sanitize(request.getParameter("billingAmount")));
-
-                if ("E".equals(payment_mode)) {
-                    codePrice = "0.00";
-                }
-
-                double dblBillAmount = Double.parseDouble(codePrice);
-                BigDecimal bdFee = new BigDecimal("" + dblBillAmount).setScale(2, RoundingMode.HALF_UP);
-
-
-                billingServicePrice = bdFee.toString();
-            } catch (NumberFormatException e) {
-                MiscUtils.getLogger().error("Error", e);
-                throw new RuntimeException("BC BILLING - Exception when attempting to multiply Bill Amount by Unit ", e);
-            }
+            String billingServicePrice = feeAmount(payment_mode, privateFee,
+                    request.getParameter("billingAmount"), frm.getBillingAmount());
             if (!preservePhysician) bill.setProviderOhipNo(practitionerNo);
             bill.setBillingDate(MyDateFormat.getSysDate(serviceDate));
             billingmaster.setDatacenter(dataCenterId);
@@ -591,6 +571,18 @@ public class BillingReProcessBill2Action extends ActionSupport {
         return submitted;
     }
 
+
+    static String feeAmount(String paymentMode, String privateFee, String submitted, String formAmount) {
+        if ("E".equals(paymentMode)) return "0.00";
+        String amount = privateFee;
+        if (amount == null) amount = StringUtils.isNullOrEmpty(submitted) ? formAmount : submitted;
+        if (StringUtils.isNullOrEmpty(amount)) return "0.00";
+        // The fee fields are ordinary decimal amounts. Avoid expanding exponent notation.
+        if (amount.indexOf('E') >= 0 || amount.indexOf('e') >= 0) {
+            throw new NumberFormatException("Expected a decimal billing amount");
+        }
+        return new BigDecimal(amount.trim()).setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
 
     private String[] getServiceCodePrice(String billingServiceCode, boolean usePrefix) {
         String prepend = usePrefix ? "A" : "";

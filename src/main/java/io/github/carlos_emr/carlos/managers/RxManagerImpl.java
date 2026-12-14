@@ -101,18 +101,14 @@ public class RxManagerImpl implements RxManager {
     public List<Drug> getDrugs(LoggedInInfo info, int demographicNo, String status)
             throws UnsupportedOperationException {
 
+        if (status == null) throw new UnsupportedOperationException("Missing drug status");
         RxStatus rxStatus;
-        List<Drug> drugs = Collections.emptyList();
-
         try {
-            String drugstatus = status.trim().toUpperCase();
-            rxStatus = Enum.valueOf(RxStatus.class, drugstatus);
-            drugs = getDrugs(info, demographicNo, rxStatus);
-        } catch (Exception e) {
-            throw new UnsupportedOperationException("Unknown drug status: " + status);
+            rxStatus = RxStatus.valueOf(status.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException invalid) {
+            throw new UnsupportedOperationException("Unknown drug status: " + status, invalid);
         }
-
-        return drugs;
+        return getDrugs(info, demographicNo, rxStatus);
     }
 
     @Override

@@ -1233,4 +1233,36 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
                 PreventionManager.selectionRevision(List.of("Flu")))).isTrue();
         verify(mockPropertyDao).removeByName(key);
     }
+
+    @Test
+    void shouldPublishOneSnapshotAndReturnIndependentLists_whenTypesAreReadConcurrently() throws Exception {
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var manager = new PreventionManagerImpl() {
+            @Override
+            List<java.util.HashMap<String, String>> configuredPreventionTypes() {
+                calls.incrementAndGet();
+                return List.of(new java.util.HashMap<>(java.util.Map.of("name", " Td ")),
+                        new java.util.HashMap<>(java.util.Map.of("name", "Flu")));
+            }
+        };
+        var ready = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var results = new java.util.ArrayList<java.util.concurrent.Future<List<String>>>();
+            for (int i = 0; i < 12; i++) {
+                results.add(pool.submit(() -> {
+                    ready.await();
+                    return manager.getPreventionTypeList();
+                }));
+            }
+            ready.countDown();
+            for (var result : results) {
+                var copy = result.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                assertThat(copy).containsExactly("Td", "Flu");
+                copy.clear();
+            }
+        }
+        assertThat(manager.getPreventionTypeList()).containsExactly("Td", "Flu");
+        assertThat(calls.get()).isEqualTo(1);
+    }
+
 }

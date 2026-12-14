@@ -402,7 +402,7 @@ public class BillingCorrectionService {
             billExtDao.persist(billExt);
         }
 
-        if (request.getParameter("submit").equals("Save&Correct Another")) {
+        if ("Save&Correct Another".equals(request.getParameter("submit"))) {
             return "closeReload";
         } else if (request.getParameter("adminSubmit") != null) {
             return "adminReload";
@@ -419,6 +419,13 @@ public class BillingCorrectionService {
      * {@code "failure"} result; throws {@link BillingValidationException}
      * for input-validation failures.
      */
+    static String defaultPaymentType(List<BillingPaymentType> types) {
+        if (types == null || types.isEmpty() || types.getFirst() == null || types.getFirst().getId() == null) {
+            throw new BillingValidationException("No payment type is configured for third-party billing");
+        }
+        return String.valueOf(types.getFirst().getId());
+    }
+
     private boolean updateBillingONCHeader1(BillingONCHeader1 bCh1, LoggedInInfo loggedInInfo, HttpServletRequest request) {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         Locale locale = request.getLocale();
@@ -488,9 +495,7 @@ public class BillingCorrectionService {
             if (!(was3rdPartyPayProgram || nowMohPayProgram)) {
                 // From Ministry-of-Health → 3rd-party: default payee to first.
                 List<BillingPaymentType> paymentTypes = billingPaymentTypeDao.findAll();
-                if (paymentTypes != null) {
-                    bCh1.setPayee(String.valueOf(paymentTypes.get(0).getId()));
-                }
+                bCh1.setPayee(defaultPaymentType(paymentTypes));
             } else if (was3rdPartyPayProgram && nowMohPayProgram) {
                 // From 3rd-party → MOH: default payee to "P".
                 bCh1.setPayee(BillingOnConstants.CLAIMHEADER1_PAYEE);

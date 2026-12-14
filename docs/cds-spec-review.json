@@ -4346,7 +4346,8 @@
     "Reviewed the parameter binding for patient and prescriber instruction lookups in DrugDaoImpl. The CDS export reference query and field mappings are unchanged.",
     "#7239 M17 keeps patient and roster options in separate lists in both demographic responses. Clinical projections, source fields and their mappings are unchanged.",
     "Reviewed demographic contact lookups for invalid numeric target IDs and string provider IDs. CDS export fields and mapping semantics remain unchanged.",
-    "Numeric contact links are parsed independently of directory initialization. Demographic field selection and the CDS export projection are unchanged."
+    "Numeric contact links are parsed independently of directory initialization. Demographic field selection and the CDS export projection are unchanged.",
+    "Drug status parsing in RxManagerImpl uses locale-independent enum values and preserves downstream errors. Status filters, clinical data and CDS mappings are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
@@ -4479,7 +4480,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java": "387827d927a2daa2d34531984fe4e785e8b7c85bf106144f799148c3e6ec49c7",
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "ec4aa900130416002a6839363aa853bf5ed4cecaf80582acfc2b19131918a788",
     "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": "60e2b84a3799109c10dba2c14dd4b1fed4a3ce859b3a0184eba19e39b8288a46",
-    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": "2afa752b991e60be522a55cdcde2562dcf9f458478e924e678fa788f83ccef44",
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": "7ffce897e3e352c0fc19dc4ef445f6dd4274cddde5862e0cb5cefac56d884110",
     "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": "d0d06bc25fa27e7cdf62dee72a38fe2acfefaab558924458ca25ac9fd30a34ea",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "cb0d0a0d50e46c5fdf8f6c1211d6c431b44c47885c3603a2a1654f511d4b8df7",
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": "18dbe99e0f2c58dc921511572aff8ec8a149b421e73e1a590b945265213fdd83",
