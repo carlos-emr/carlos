@@ -29,6 +29,7 @@
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%
+    io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().error("Prescription search failed with HTTP 500");
     response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
     response.setHeader("Cache-Control", "no-store");
 %>

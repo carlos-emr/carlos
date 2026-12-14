@@ -440,6 +440,9 @@ public class ProviderService extends AbstractServiceImpl {
                 .isValid(json.getConsultationTimePeriodWarning())) {
             throw new WebApplicationException("Invalid consultation warning period in months", Response.Status.BAD_REQUEST);
         }
+        if (!io.github.carlos_emr.carlos.utility.AppointmentQuickLinks.valid(json.getAppointmentScreenQuickLinks())) {
+            throw new WebApplicationException("Invalid appointment quick link", Response.Status.BAD_REQUEST);
+        }
         providerManager.updateProviderSettings(getLoggedInInfo(), providerNo, json);
         return RestResponse.successResponse(null);
     }

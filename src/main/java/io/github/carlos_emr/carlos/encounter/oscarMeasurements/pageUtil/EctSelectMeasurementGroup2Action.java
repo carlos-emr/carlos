@@ -69,6 +69,11 @@ public class EctSelectMeasurementGroup2Action extends ActionSupport {
     private MeasurementManager measurementManager = SpringUtils.getBean(MeasurementManager.class);
 
     public String execute() throws ServletException, IOException {
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (actor == null || (!securityInfoManager.hasPrivilege(actor, "_admin", "w", null)
+                && !securityInfoManager.hasPrivilege(actor, "_admin.measurements", "w", null))) {
+            throw new SecurityException("missing required sec object (_admin.measurements)");
+        }
         String groupName = this.getSelectedGroupName();
 
         // CWE-501: validate groupName at trust boundary — reject control chars and excessive length
@@ -87,11 +92,6 @@ public class EctSelectMeasurementGroup2Action extends ActionSupport {
             return NONE;
         }
 
-        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (actor == null || (!securityInfoManager.hasPrivilege(actor, "_admin", "w", null)
-                && !securityInfoManager.hasPrivilege(actor, "_admin.measurements", "w", null))) {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
-        }
         HttpSession session = request.getSession();
         if (DELETE.equals(forward)) {
             session.setAttribute("groupName", groupName);

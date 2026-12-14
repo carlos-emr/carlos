@@ -39,6 +39,9 @@ test('the injected lab row initializes result and test-name tooltips with the sh
   context.renderBoxoverText({appendChild: node => result.push(node.textContent)},
     'One &#91;two&#93; &amp; &lt;tag&gt; &amp;lt;');
   assert.deepEqual(result, ['One [two] & <tag> &lt;']);
+  context.renderBoxoverText({appendChild: node => result.push(node.textContent)},
+    'O&#39;Brien says &#34;hi&#34; &amp;#39;');
+  assert.equal(result[1], `O'Brien says "hi" &#39;`);
   assert.equal(nodes.preventionProcedure00_5.boHDR, '137');
   assert.equal(nodes.preventionProcedure00_5.boBDY, 'g/L 120 - 160');
   assert.equal(nodes.ahead0_5.boHDR, 'HEMOGLOBIN');

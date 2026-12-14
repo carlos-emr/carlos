@@ -133,7 +133,7 @@ var ah, ab;
 // Decode only the entities emitted by SafeEncode.forTooltipText, in one pass.
 // Only fixed server-supplied line breaks and warning spans affect presentation.
 function renderBoxoverText(target, encoded) {
-    var entities = { '&lt;': '<', '&gt;': '>', '&amp;': '&', '&#91;': '[', '&#93;': ']' };
+    var entities = { '&lt;': '<', '&gt;': '>', '&amp;': '&', '&#91;': '[', '&#93;': ']', '&#39;': "'", '&#34;': '"', '&quot;': '"', '&apos;': "'" };
     var current = target;
     encoded.split(/(<br\/>|<span style='color:red'>|<\/span>)/).forEach(function (part) {
         if (part === '<br/>') {
@@ -146,7 +146,7 @@ function renderBoxoverText(target, encoded) {
             current = target;
         } else if (part) {
             var text = document.createElement('span');
-            text.textContent = part.replace(/&(?:lt|gt|amp|#91|#93);/g, function (key) { return entities[key]; });
+            text.textContent = part.replace(/&(?:lt|gt|amp|#91|#93|#39|#34|quot|apos);/g, function (key) { return entities[key]; });
             current.appendChild(text);
         }
     });

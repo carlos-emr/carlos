@@ -111,6 +111,8 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         assertThat(action.getInfo(bean, request, panel)).isFalse();
         org.mockito.Mockito.verifyNoInteractions(consultations);
         when(security.hasPrivilege(user, "_con", "r", "101")).thenReturn(true);
+        assertThat(action.getInfo(bean, request, panel)).isFalse();
+        org.mockito.Mockito.verifyNoInteractions(consultations);
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         var document = new io.github.carlos_emr.carlos.commn.model.Document();
