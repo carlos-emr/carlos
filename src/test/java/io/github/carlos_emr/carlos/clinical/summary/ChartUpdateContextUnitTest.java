@@ -169,6 +169,7 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         beans.registerSingleton("records", records);
         beans.registerSingleton("documentDaoImpl", mock(DocumentDao.class));
         beans.registerSingleton("documentDao", documentRows);
+        beans.registerSingleton("savedSummaries", optOut);
         var definition = new RootBeanDefinition(ChartUpdateContext.class);
         definition.setAutowireMode(AutowireCapableBeanFactory.AUTOWIRE_CONSTRUCTOR);
         beans.registerBeanDefinition("chartUpdateContext", definition);
