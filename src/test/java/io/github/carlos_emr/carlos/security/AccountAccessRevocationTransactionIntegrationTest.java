@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.security;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.web.ProviderRecordPhoneForm;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
@@ -41,6 +42,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -53,6 +56,10 @@ import static org.mockito.Mockito.when;
  * <p>The grant DAOs and {@link SecurityDao} are the real JPA DAOs; only the request-token
  * deletion is wrapped so a test can make it fail once, and the in-memory collaborators (sessions,
  * SOAP tokens, liveness cache) are mocks because they act only after commit.</p>
+ *
+ * <p>The provider status tests use a real {@link AccountLivenessResolver} instead: they read the
+ * provider from a second connection while the edit is still uncommitted, as a concurrent request
+ * would, and show that the answer cached then does not outlive the commit.</p>
  *
  * @since 2026-12-07
  */
@@ -74,6 +81,9 @@ class AccountAccessRevocationTransactionIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private ProviderDao providerDao;
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
@@ -222,6 +232,98 @@ class AccountAccessRevocationTransactionIntegrationTest extends CarlosTestBase {
                 entityManager.remove(entityManager.find(Provider.class, PROVIDER));
             });
         }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should expire access cached or started while the deactivation was uncommitted, once it commits")
+    void shouldExpireAccessFromTheEditWindow_afterDeactivationCommits() {
+        persistProvider("1");
+        try {
+            Integer loginId = persistLogin("txwindowuser", "FAKE-window-secret");
+            UserSessionManager sessions = mock(UserSessionManager.class);
+            AccountLivenessResolver liveness = new AccountLivenessResolver(securityDao, providerDao);
+            AccountAccessRevocationService windowed = serviceWith(sessions, liveness);
+            long[] signInStartedInWindow = new long[1];
+
+            editProviderStatus("0", previous -> {
+                windowed.revokeIfDeactivated(admin, PROVIDER, previous, "0", null);
+                // Another request, on its own connection, still reads the committed active provider
+                // and caches that answer. A sign-in can also start after the in-transaction epoch bump.
+                assertThat(requiresNew().<Boolean>execute(status -> liveness.isProviderLive(PROVIDER))).isTrue();
+                signInStartedInWindow[0] = windowed.currentRevocationEpoch();
+            });
+
+            assertThat(liveness.isProviderLive(PROVIDER)).isFalse();
+            assertThat(windowed.wasRevokedSince(loginId, PROVIDER, signInStartedInWindow[0])).isTrue();
+            verify(sessions, times(2)).invalidateUserSessions(loginId, null);
+        } finally {
+            removeProvider();
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should drop a stale inactive answer after a reactivation commits without ending new sessions")
+    void shouldDropStaleInactiveAnswer_afterReactivationCommits() {
+        persistProvider("0");
+        try {
+            Integer loginId = persistLogin("txreactivateuser", "FAKE-reactivate-secret");
+            UserSessionManager sessions = mock(UserSessionManager.class);
+            AccountLivenessResolver liveness = new AccountLivenessResolver(securityDao, providerDao);
+            AccountAccessRevocationService reactivating = serviceWith(sessions, liveness);
+            long[] signInStartedInWindow = new long[1];
+
+            editProviderStatus("1", previous -> {
+                reactivating.revokeIfDeactivated(admin, PROVIDER, previous, "1", null);
+                assertThat(requiresNew().<Boolean>execute(status -> liveness.isProviderLive(PROVIDER))).isFalse();
+                signInStartedInWindow[0] = reactivating.currentRevocationEpoch();
+            });
+
+            assertThat(liveness.isProviderLive(PROVIDER)).isTrue();
+            assertThat(reactivating.wasRevokedSince(loginId, PROVIDER, signInStartedInWindow[0])).isFalse();
+            verify(sessions, times(1)).invalidateUserSessions(loginId, null);
+        } finally {
+            removeProvider();
+        }
+    }
+
+    private AccountAccessRevocationService serviceWith(UserSessionManager sessions, AccountLivenessResolver liveness) {
+        return new AccountAccessRevocationService(sessions, mock(SoapTokenService.class), accessTokenDao,
+                requestTokenDao, securityDao, liveness, mock(SecurityArchiveDao.class),
+                mock(CasemgmtNoteLockDao.class));
+    }
+
+    private void persistProvider(String status) {
+        requiresNew().executeWithoutResult(tx -> {
+            Provider provider = new Provider();
+            provider.setProviderNo(PROVIDER);
+            provider.setFirstName("Synthetic");
+            provider.setLastName("Clinician");
+            provider.setProviderType("doctor");
+            provider.setSex("M");
+            provider.setSpecialty("");
+            provider.setStatus(status);
+            entityManager.persist(provider);
+        });
+    }
+
+    private void removeProvider() {
+        requiresNew().executeWithoutResult(tx -> {
+            entityManager.createQuery("DELETE FROM ProviderArchive a WHERE a.providerNo = :p")
+                    .setParameter("p", PROVIDER).executeUpdate();
+            entityManager.remove(entityManager.find(Provider.class, PROVIDER));
+        });
+    }
+
+    /** Saves a status edit through the provider editor, running {@code inTransaction} before it commits. */
+    private void editProviderStatus(String status, java.util.function.Consumer<String> inTransaction) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("provider_no", PROVIDER);
+        ProviderRecordPhoneForm form = ProviderRecordPhoneForm.check(request, false);
+        String previous = form.provider().getStatus();
+        form.provider().setStatus(status);
+        form.save(() -> inTransaction.accept(previous));
     }
 
     private void deactivateProvider() {

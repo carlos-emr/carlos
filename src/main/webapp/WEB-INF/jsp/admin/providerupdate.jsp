@@ -250,7 +250,7 @@
                                 currentSession));
                     } catch (RuntimeException updateFailure) {
                         providerUpdated = false;
-                        MiscUtils.getLogger().error("Provider update rolled back because access revocation failed", updateFailure);
+                        MiscUtils.getLogger().error("Provider update rolled back: the save or its access revocation failed", updateFailure);
                     }
 
                     if (providerUpdated) {

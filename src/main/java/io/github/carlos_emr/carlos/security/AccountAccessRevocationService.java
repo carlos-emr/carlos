@@ -448,6 +448,7 @@ public class AccountAccessRevocationService {
             }
             liveness.evict(null, providerNo);
         }
+        repeatInMemoryExpiryAfterCommit(providerNo, logins, reason, keep);
 
         String actorProviderNo = resolveAuditProviderNo(actor, providerNo);
         String detail = "providerNo=" + LogSafe.sanitize(providerNo)
@@ -456,6 +457,51 @@ public class AccountAccessRevocationService {
                 + " oauth=" + revokedOAuth;
         auditRevocationSafely(actorProviderNo, reason, detail);
         return new Revoked(totalSessions, totalSoap, revokedOAuth);
+    }
+
+    /**
+     * Repeats the in-memory part of a provider revocation once the status change has committed.
+     *
+     * <p>The grant and mobile withdrawals above stay in the caller's transaction so a failure
+     * rolls the provider edit back with them. The in-memory steps cannot wait for that: they run
+     * first, while other connections still read the provider as it was. Until the commit, another
+     * request can cache that old answer for 30 seconds or finish a sign-in that began after the
+     * epoch bump. Running the steps again after commit closes that window. A reactivation only
+     * drops cached answers here: ending sessions again would sign out someone who has just signed
+     * in.</p>
+     */
+    private void repeatInMemoryExpiryAfterCommit(String providerNo, List<Security> logins, Reason reason,
+                                                 HttpSession keep) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        List<Integer> loginIds = logins == null ? List.of() : logins.stream()
+                .filter(login -> login != null && login.getId() != null)
+                .map(Security::getId)
+                .toList();
+        boolean expireAccess = reason != Reason.PROVIDER_REACTIVATED;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    if (expireAccess) {
+                        markRevoked(null, providerNo);
+                        for (Integer securityNo : loginIds) {
+                            markRevoked(securityNo, null);
+                            PendingMfaChallengeCache.getInstance().evictBySecurityNo(securityNo);
+                            sessions.invalidateUserSessions(securityNo, keep);
+                        }
+                    }
+                } catch (RuntimeException failure) {
+                    logger.error("Unable to repeat in-memory access expiry after a provider status change", failure);
+                } finally {
+                    for (Integer securityNo : loginIds) {
+                        liveness.evict(securityNo, providerNo);
+                    }
+                    liveness.evict(null, providerNo);
+                }
+            }
+        });
     }
 
     /**
