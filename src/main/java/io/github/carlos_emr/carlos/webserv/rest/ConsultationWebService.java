@@ -650,33 +650,47 @@ public class ConsultationWebService extends AbstractServiceImpl {
         }
     }
 
+    /**
+     * Hands the patient's oldest queued Ocean eReferral batch to the Ocean toolbar and archives it.
+     *
+     * <p>Ocean's hosted {@code OscarToolbar.js} (loaded by {@code js/custom/ocean/conreq.js}) fetches
+     * this URL with GET and is not ours to change. The batch must therefore be consumed on that GET:
+     * if it stayed queued, the oldest-first lookup would keep handing the same batch to every later
+     * referral for this patient within the hour, so a second referral would carry the first one's
+     * attachments. The GET runs the same write-checked, row-locked consumption as the POST form.</p>
+     *
+     * @param demographicNo Integer the patient whose queued batch is wanted
+     * @param httpServletRequest HttpServletRequest unused; kept for the published resource signature
+     * @param httpServletResponse HttpServletResponse unused; kept for the published resource signature
+     * @return Response 200 with the rendered attachments, 400, 403 or a generic 500
+     */
     @GET
     @Path("/getEReferAttachments")
     @Produces(MediaType.APPLICATION_JSON)
     public Response getEReferAttachments(@QueryParam("demographicNo") Integer demographicNo, @Context HttpServletRequest httpServletRequest, @Context HttpServletResponse httpServletResponse) {
-        return referralAttachments(demographicNo, httpServletRequest, httpServletResponse, false);
+        return consumeEReferAttachments(demographicNo);
     }
 
-    /** Explicitly consume the same batch that a read-only GET previews. */
+    /**
+     * Consumes the patient's oldest queued Ocean eReferral batch: renders it and archives it in one
+     * transaction, so the same batch is never handed out twice.
+     *
+     * @param demographicNo Integer the patient whose queued batch is wanted
+     * @return Response 200 with the rendered attachments, 400, 403 or a generic 500
+     */
     @POST
     @Path("/getEReferAttachments")
     @Produces(MediaType.APPLICATION_JSON)
     public Response consumeEReferAttachments(@QueryParam("demographicNo") Integer demographicNo) {
-        return referralAttachments(demographicNo, null, null, true);
-    }
-
-    private Response referralAttachments(Integer demographicNo, HttpServletRequest request,
-                                         HttpServletResponse response, boolean consume) {
         if (demographicNo == null || demographicNo <= 0) return Response.status(Response.Status.BAD_REQUEST).build();
         try {
-            var attachments = consume ? consultationManager.consumeEReferAttachments(getLoggedInInfo(), demographicNo)
-                    : consultationManager.getEReferAttachments(getLoggedInInfo(), request, response, demographicNo);
+            var attachments = consultationManager.consumeEReferAttachments(getLoggedInInfo(), demographicNo);
             return Response.ok(attachments).header("Cache-Control", "private, no-store").build();
         } catch (SecurityException denied) {
             return Response.status(Response.Status.FORBIDDEN).build();
         } catch (Exception failure) {
-            MiscUtils.getLogger().error("Referral attachment {} failed ({})",
-                    consume ? "consumption" : "preview", failure.getClass().getSimpleName());
+            MiscUtils.getLogger().error("Referral attachment consumption failed ({})",
+                    failure.getClass().getSimpleName());
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
                     .entity("Unable to generate referral attachments").build();
         }

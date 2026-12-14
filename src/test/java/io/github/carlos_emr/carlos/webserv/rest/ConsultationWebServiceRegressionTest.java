@@ -1108,15 +1108,31 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
     }
 
     @Test
-    void shouldKeepPreviewReadOnly_andReturnGenericFailureOnArchiveError() throws Exception {
-        var preview = service.getEReferAttachments(123, null, null);
-        assertThat(preview.getStatus()).isEqualTo(200);
-        verify(consultationManager).getEReferAttachments(loggedInInfo, null, null, 123);
-        verify(consultationManager, never()).consumeEReferAttachments(any(), any());
+    void shouldConsumeTheBatch_whenOceanToolbarFetchesWithGet() throws Exception {
+        var fetched = service.getEReferAttachments(123, null, null);
+        assertThat(fetched.getStatus()).isEqualTo(200);
+        assertThat(fetched.getHeaderString("Cache-Control")).isEqualTo("private, no-store");
+        verify(consultationManager).consumeEReferAttachments(loggedInInfo, 123);
+        verify(consultationManager, never()).getEReferAttachments(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldReturnGenericFailure_whenConsumingTheBatchFails() throws Exception {
         when(consultationManager.consumeEReferAttachments(loggedInInfo, 123))
                 .thenThrow(new IllegalStateException("Synthetic internal detail"));
         var failure = service.consumeEReferAttachments(123);
         assertThat(failure.getStatus()).isEqualTo(500);
         assertThat(failure.getEntity()).isEqualTo("Unable to generate referral attachments");
+        assertThat(service.getEReferAttachments(123, null, null).getStatus()).isEqualTo(500);
+    }
+
+    @Test
+    void shouldRefuseWithoutConsuming_whenPatientNumberIsMissingOrDenied() throws Exception {
+        assertThat(service.getEReferAttachments(null, null, null).getStatus()).isEqualTo(400);
+        assertThat(service.consumeEReferAttachments(0).getStatus()).isEqualTo(400);
+        verify(consultationManager, never()).consumeEReferAttachments(any(), any());
+        when(consultationManager.consumeEReferAttachments(loggedInInfo, 123))
+                .thenThrow(new SecurityException("missing required sec object (_con)"));
+        assertThat(service.getEReferAttachments(123, null, null).getStatus()).isEqualTo(403);
     }
 }
