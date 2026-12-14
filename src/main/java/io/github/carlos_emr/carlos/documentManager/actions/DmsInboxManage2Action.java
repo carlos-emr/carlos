@@ -442,6 +442,7 @@ public class DmsInboxManage2Action extends ActionSupport {
         String patientHealthNumber = request.getParameter("hnum");
 
         ArrayList<LabResultData> labdocs = new ArrayList<LabResultData>();
+        boolean documentPageOccupied = false;
 
         if (!"labs".equals(view)) {
             var documents = inboxResultsDao.readDocumentResults(searchProviderNo, demographicNo, patientFirstName,
@@ -454,6 +455,7 @@ public class DmsInboxManage2Action extends ActionSupport {
                 }
             }
             request.setAttribute("inboxDocumentsIncomplete", documents.omittedRows() != 0);
+            documentPageOccupied = !documents.items().isEmpty() || documents.omittedRows() != 0;
         }
         if (!"documents".equals(view)) {
             labdocs.addAll(comLab.populateLabResultsData(loggedInInfo, searchProviderNo, demographicNo, patientFirstName,
@@ -499,6 +501,12 @@ public class DmsInboxManage2Action extends ActionSupport {
         Collections.sort(labdocs);
 
         labdocs = preserveSelectedReports(labdocs);
+        // Rows this user may not see still took places on this database page, so an empty result
+        // is not the end of the inbox: the next offset can hold rows they may see. Page.jsp keeps
+        // the infinite scroll going instead of reporting no more reports (Inbox Hub does the same).
+        if (documentPageOccupied && labdocs.isEmpty()) {
+            request.setAttribute("inboxPageFiltered", true);
+        }
         // An int count cannot carry CR/LF; the taint rule cannot model that.
         logger.debug("labdocs.size()={}", labdocs.size()); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
 

@@ -517,6 +517,36 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(new DmsInboxManage2Action().prepareForContentPage()).isEqualTo("dms_page");
             assertThat(request.getAttribute("inboxDocumentsIncomplete")).isEqualTo(omitted != 0);
             assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
+            // An omitted row held a place on this page; a truly empty page ends the inbox.
+            assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(omitted != 0 ? Boolean.TRUE : null);
+        }
+    }
+
+    /** Page.jsp must not report the end of the inbox when this page's rows were only hidden. */
+    @Test
+    void shouldKeepPaging_whenEveryDocumentOnThePageIsHidden() throws Exception {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "991820");
+        request.setParameter("view", "documents");
+        var inbox = mock(InboxResultsDao.class);
+        registerMock(InboxResultsDao.class, inbox);
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        var hidden = new io.github.carlos_emr.carlos.lab.ca.on.LabResultData(
+                io.github.carlos_emr.carlos.lab.ca.on.LabResultData.DOCUMENT);
+        hidden.setSegmentID("77");
+        when(inbox.readDocumentResults(anyString(), nullable(String.class), nullable(String.class),
+                nullable(String.class), nullable(String.class), anyString(), eq(true), eq(0), eq(20),
+                eq(false), isNull(), nullable(Date.class), isNull(), isNull()))
+                .thenReturn(new io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults(List.of(hidden), 0));
+        try (var hrm = mockConstruction(io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData.class);
+             var access = mockStatic(io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.class,
+                     CALLS_REAL_METHODS)) {
+            access.when(() -> io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                            .requireStoredDocumentListReadAccess(any(), any(), eq(77)))
+                    .thenThrow(new SecurityException("synthetic"));
+            assertThat(new DmsInboxManage2Action().prepareForContentPage()).isEqualTo("dms_page");
+            assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
+            assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(Boolean.TRUE);
         }
     }
 
