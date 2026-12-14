@@ -29,6 +29,14 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class DefaultGenericHandlerUnitTest {
     @Test
+    void shouldKeepPayloadSpaces_whenSegmentsAndContinuationsAreIndented() {
+        String input = "  MSH|AB\r\n  OBX|one\r\n  two\r\n\tend  \r\n  NTE|last";
+        assertThat(DefaultGenericHandler.normalizeSegments(input)).isEqualTo("MSH|AB\rOBX|one  two\tend  \rNTE|last");
+        assertThat(DefaultGenericHandler.normalizeSegments("MSH*AB\nOBX*one\n abc*two\nZ12*three"))
+                .isEqualTo("MSH*AB\rOBX*one abc*two\rZ12*three");
+    }
+
+    @Test
     void shouldPreserveTheLastCharacters_whenJoiningWrappedLines() {
         String expected = "MSH|AB\rOBX|oneTwoXY\rNTE|last99";
         for (String separator : new String[]{"\n", "\r\n"}) {

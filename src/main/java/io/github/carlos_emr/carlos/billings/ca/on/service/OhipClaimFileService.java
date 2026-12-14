@@ -415,8 +415,8 @@ public class OhipClaimFileService {
         if (isRMB() && (province == null || !province.matches("[A-Za-z]{2}"))) {
             return LEFT_OUT_PROVINCE_NOT_TWO_LETTERS;
         }
-        if (isRMB() && isBlank(currentClaimHeader.getSex())) {
-            return " has no recorded sex for reciprocal billing. It was left out of this file. Check the patient chart.";
+        if (isRMB() && !"1".equals(currentClaimHeader.getSex()) && !"2".equals(currentClaimHeader.getSex())) {
+            return " has no supported sex code for reciprocal billing. It was left out of this file. Check the patient chart.";
         }
         return null;
     }

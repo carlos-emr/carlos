@@ -91,17 +91,23 @@ public class DefaultGenericHandler implements MessageHandler {
         StringBuilder normalized = new StringBuilder(body.length());
         char separator = '|';
         while (lines.hasMoreTokens()) {
-            String line = PipeParser.stripLeadingWhitespace(lines.nextToken());
+            String raw = lines.nextToken();
+            String line = raw.stripLeading();
             if (line.isEmpty()) {
                 continue;
             }
-            if (line.startsWith("MSH") && line.length() >= 4) {
+            if (normalized.isEmpty() && line.startsWith("MSH") && line.length() >= 4) {
                 separator = line.charAt(3);
             }
-            if (!normalized.isEmpty() && line.length() >= 4 && line.charAt(3) == separator) {
-                normalized.append('\r');
+            // Transport indentation precedes a segment ID. Spaces on a wrapped field are data.
+            if (line.length() >= 4 && line.charAt(3) == separator && line.substring(0, 3).matches("[A-Z][A-Z0-9]{2}")) {
+                if (!normalized.isEmpty()) {
+                    normalized.append('\r');
+                }
+                normalized.append(line);
+            } else {
+                normalized.append(raw);
             }
-            normalized.append(line);
         }
         return normalized.toString();
     }

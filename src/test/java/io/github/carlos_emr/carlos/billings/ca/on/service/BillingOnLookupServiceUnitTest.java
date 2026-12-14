@@ -336,7 +336,9 @@ class BillingOnLookupServiceUnitTest {
     @Test
     void shouldLeaveOneSpace_whenTheSexFieldIsMissing() {
         assertThat(BillingOnLookupService.billingSex(null)).isEqualTo(" ");
-        assertThat(BillingOnLookupService.billingSex("")).isEqualTo(" ");
+        for (String unknown : new String[]{"", " ", "X", "O", "U", "F?", "M?"}) {
+            assertThat(BillingOnLookupService.billingSex(unknown)).as(unknown).isEqualTo(" ");
+        }
         assertThat(BillingOnLookupService.billingSex("F")).isEqualTo("2");
         assertThat(BillingOnLookupService.billingSex("M")).isEqualTo("1");
     }
