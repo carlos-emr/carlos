@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.atomic.AtomicReference;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -77,7 +78,7 @@ public class SearchConfig {
 
     private int daysToSearchAheadLimit = 10; //Number of days it searches before giving up. ie search for the next 60 days before giving up
     private int numberOfAppointmentOptionsToReturn = 10; //Number of appts that seems like it gives a reasonable choice.
-    private volatile SecretKey secretKey;
+    private final AtomicReference<SecretKey> secretKey = new AtomicReference<>();
 
 
     private List<AppointmentType> appointmentTypes = null;
@@ -648,7 +649,7 @@ public class SearchConfig {
         byte[] derived = derivation.doFinal(MessageDigest.getInstance("SHA-256").digest(xml));
         SearchConfig result = fromDocument(XmlUtils.toDocument(xml));
         result.validateBooking();
-        result.secretKey = new SecretKeySpec(derived, "AES");
+        result.secretKey.set(new SecretKeySpec(derived, "AES"));
         return result;
     }
 
@@ -689,7 +690,7 @@ public class SearchConfig {
         KeyGenerator keyGenerator = KeyGenerator.getInstance("AES");
         keyGenerator.init(256);
 
-        secretKey = keyGenerator.generateKey();
+        secretKey.set(keyGenerator.generateKey());
     }
 
     /**
@@ -701,12 +702,13 @@ public class SearchConfig {
      * @throws Exception if the input or cryptographic operation is invalid
      */
     public String encrypt(String toEncrypt) throws Exception {
-        if (secretKey == null) throw new IllegalStateException("Booking key unavailable");
+        SecretKey key = secretKey.get();
+        if (key == null) throw new IllegalStateException("Booking key unavailable");
         byte[] iv = new byte[GCM_IV_LENGTH_BYTES];
         SECURE_RANDOM.nextBytes(iv);
 
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
+        cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
         byte[] ciphertext = cipher.doFinal(toEncrypt.getBytes(StandardCharsets.UTF_8));
 
         ByteBuffer out = ByteBuffer.allocate(iv.length + ciphertext.length).put(iv).put(ciphertext);
@@ -722,7 +724,8 @@ public class SearchConfig {
      * @throws Exception if the input or cryptographic operation is invalid
      */
     public String decrypt(String toDecrypt) throws Exception {
-        if (secretKey == null) throw new IllegalStateException("Booking key unavailable");
+        SecretKey key = secretKey.get();
+        if (key == null) throw new IllegalStateException("Booking key unavailable");
         byte[] raw = Base64.getDecoder().decode(toDecrypt);
         if (raw.length < GCM_IV_LENGTH_BYTES + GCM_TAG_LENGTH_BYTES) {
             throw new IllegalArgumentException("Ciphertext too short: expected at least "
@@ -735,7 +738,7 @@ public class SearchConfig {
         in.get(ciphertext);
 
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, secretKey, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
+        cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
         return new String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);
     }
 

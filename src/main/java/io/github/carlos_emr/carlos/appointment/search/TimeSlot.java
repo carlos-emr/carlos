@@ -106,8 +106,11 @@ public class TimeSlot {
             throw new AppointmentSearchException("Invalid appointment duration");
         }
         var start = availableApptTime.toInstant().atZone(availableApptTime.getTimeZone().toZoneId());
-        var last = start.plusMinutes(elapsedMinutes - 1L).toLocalDateTime();
-        return Math.toIntExact(ChronoUnit.MINUTES.between(start.toLocalDateTime(), last) + 1);
+        var last = start.plusMinutes(elapsedMinutes - 1L).toOffsetDateTime();
+        // Apply the provider zone's transition first. The schedule stores clock labels, so count
+        // both labels on the same offset without moving the last minute a second time.
+        var lastOnGrid = last.withOffsetSameLocal(start.getOffset());
+        return Math.toIntExact(ChronoUnit.MINUTES.between(start.toOffsetDateTime(), lastOnGrid) + 1);
     }
 
     public Character getCode() {
