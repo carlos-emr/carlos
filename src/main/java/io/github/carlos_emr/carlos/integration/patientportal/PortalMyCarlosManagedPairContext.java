@@ -53,7 +53,8 @@ record PortalMyCarlosManagedPairContext(String pairId, String clinicId, String r
         byte[] encode() { return itemBytes(role, core, compactManifest); }
 
         static Item decode(byte[] exact) {
-            JsonNode root = object(exact, MAX_ITEM_BYTES); fields(root, ITEM_FIELDS);
+            JsonNode root = object(exact, MAX_ITEM_BYTES);
+            fields(root, ITEM_FIELDS);
             if (epoch(root, "v") != 1 || !"carlos-managed-pair-item".equals(text(root, "typ"))) throw invalid();
             MemberRole role = switch (text(root, "role")) {
                 case "original" -> MemberRole.ORIGINAL;

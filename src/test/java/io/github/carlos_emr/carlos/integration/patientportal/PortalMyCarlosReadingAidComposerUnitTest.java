@@ -176,6 +176,10 @@ class PortalMyCarlosReadingAidComposerUnitTest {
         }
         return parts;
     }
-    private static byte[] marker() { byte[] bytes = new byte[32]; bytes[0] = 2; return bytes; }
+    private static byte[] marker() {
+        byte[] bytes = new byte[32];
+        bytes[0] = 2;
+        return bytes;
+    }
     private static String base64(byte[] bytes) { return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes); }
 }

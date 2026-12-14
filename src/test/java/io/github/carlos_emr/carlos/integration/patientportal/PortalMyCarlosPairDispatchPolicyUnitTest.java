@@ -125,7 +125,9 @@ class PortalMyCarlosPairDispatchPolicyUnitTest {
     }
 
     @Test void shouldPreserveImmutableData_throughSerializationOwnershipAndRedactedDescriptions() {
-        var value = context(); byte[] before = value.encode(); byte[] callerCopy = value.encode();
+        var value = context();
+        byte[] before = value.encode();
+        byte[] callerCopy = value.encode();
         callerCopy[0] = 0;
         assertArrayEquals(before, value.encode());
         assertEquals("ManagedPairContext[REDACTED]", value.toString());
@@ -166,7 +168,8 @@ class PortalMyCarlosPairDispatchPolicyUnitTest {
     }
 
     @Test void shouldRejectRetryAsSameIntent_whenScopePayloadPdfIdentityOrCaptureChanges() {
-        var value = context(); value.requireSameIntent(PortalMyCarlosManagedPairContext.decode(value.encode()));
+        var value = context();
+        value.requireSameIntent(PortalMyCarlosManagedPairContext.decode(value.encode()));
         var changedPdf = new PortalMyCarlosManagedPairContext.Member(B, value.original().documentId(), HC, value.original().size());
         var changedCapture = new PortalMyCarlosManagedPairContext.Capture(RAW, OTHER_SOURCE, "selected-signer", "registry-1");
         for (var attempted : new PortalMyCarlosManagedPairContext[] {
@@ -209,7 +212,8 @@ class PortalMyCarlosPairDispatchPolicyUnitTest {
         var value = context();
         for (Report refusal : new Report[] {Report.UNAVAILABLE, Report.CONFLICT}) {
             for (int index = 0; index < 5; index++) {
-                Report[] rows = {Report.MATCH, Report.MATCH, Report.MATCH, Report.MATCH, Report.MATCH}; rows[index] = refusal;
+                Report[] rows = {Report.MATCH, Report.MATCH, Report.MATCH, Report.MATCH, Report.MATCH};
+                rows[index] = refusal;
                 var observations = new Observations(Classification.MANAGED_READING_AID, value,
                         rows[0], rows[1], rows[2], rows[3], rows[4], SOURCE, "selected-signer");
                 assertEquals(Disposition.HOLD, managed(Operation.STAGE, value, observations).disposition());
@@ -225,14 +229,16 @@ class PortalMyCarlosPairDispatchPolicyUnitTest {
     }
 
     @Test void shouldHoldWithoutChangingIntent_whenSignerChangesOrIsUnobserved() {
-        var value = context(); byte[] before = value.encode();
+        var value = context();
+        byte[] before = value.encode();
         assertEquals(Reason.SIGNER_EVIDENCE_UNAVAILABLE, managed(Operation.STAGE, value, reported(value, SOURCE, null)).reason());
         assertEquals(Reason.SIGNER_CHANGED, managed(Operation.STAGE, value, reported(value, SOURCE, "different-signer")).reason());
         assertArrayEquals(before, value.encode());
     }
 
     @Test void shouldRetryRetainedBytes_regardlessOfSourceAndHoldWithoutPolicy() {
-        var value = context(); byte[] before = value.encode();
+        var value = context();
+        byte[] before = value.encode();
         for (Operation operation : new Operation[] {Operation.CLAIM, Operation.TRANSMIT, Operation.RESUME, Operation.REFRESH_RETRY}) {
             for (String laterSource : new String[] {SOURCE, OTHER_SOURCE, null}) {
                 // No raw-source comparison on a retry (answer 1): the source never changes the result.
@@ -269,7 +275,8 @@ class PortalMyCarlosPairDispatchPolicyUnitTest {
     }
 
     @Test void shouldKeepHistoricalReconciliationSeparate_fromNewUploadAndPreserveIntent() {
-        var value = context(); byte[] before = value.encode();
+        var value = context();
+        byte[] before = value.encode();
         assertEquals(new Assessment(Disposition.RECONCILIATION_ONLY, Reason.HISTORICAL_ONLY),
                 managed(Operation.HISTORICAL_RECONCILIATION, value, null));
         assertEquals(Disposition.HOLD, managed(Operation.REFRESH_RETRY, value, null).disposition());

@@ -57,7 +57,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     @AfterEach void noProviderSendUnlessAsked() { }
 
     @Test void shouldStageAnAidAsItsOwnRow_andLeaveTheOriginalRowUntouched() {
-        var b = f.original(B_ID, 11); long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        var b = f.original(B_ID, 11);
+        long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         var before = f.rows.get(originalRow);
         var c = f.aid(C_ID, 12, b);
         long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
@@ -71,26 +72,31 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldAcceptAnAid_whenItsOriginalIsAlreadyPickedUp() {
-        var b = f.original(B_ID, 11); long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        var b = f.original(B_ID, 11);
+        long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         f.rows.put(originalRow, withState(f.rows.get(originalRow), "picked_up"));
         var c = f.aid(C_ID, 12, b);
         assertTrue(f.service.stageAid(f.staff, c.copy(), c.snapshot()) > 0);
     }
 
     @Test void shouldRefuseAnAid_whenItsOriginalIsAbsentOrNotLive() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         assertThrows(IllegalStateException.class, () -> f.service.stageAid(f.staff, c.copy(), c.snapshot()));
-        assertTrue(f.rows.isEmpty()); assertEquals(0, f.rowInserts);
+        assertTrue(f.rows.isEmpty());
+        assertEquals(0, f.rowInserts);
         long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         for (String dead : List.of("fenced", "error", "removed", "expired")) {
             f.rows.put(originalRow, withState(f.rows.get(originalRow), dead));
             assertThrows(IllegalStateException.class, () -> f.service.stageAid(f.staff, c.copy(), c.snapshot()), dead);
         }
-        assertEquals(1, f.rowInserts); assertEquals(1, f.originalInserts);
+        assertEquals(1, f.rowInserts);
+        assertEquals(1, f.originalInserts);
     }
 
     @Test void shouldRefuseAnAid_whoseClaimsOrScopeDoNotMatchTheOriginal() {
-        var b = f.original(B_ID, 11); f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        var b = f.original(B_ID, 11);
+        f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         var other = f.original(D_ID, 13);
         for (var c : List.of(
                 f.aid(C_ID, 12, b, RECIPIENT, SIGNER, RAW_MAPPING, f.deviceKeys, CREATED + 3600, other.snapshot().documentSha256()),
@@ -100,11 +106,13 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
                 f.aid(C_ID, 12, b, RECIPIENT, SIGNER, RAW_MAPPING, keys(21, 22), CREATED + 3600, b.snapshot().documentSha256()))) {
             assertThrows(RuntimeException.class, () -> f.service.stageAid(f.staff, c.copy(), c.snapshot()));
         }
-        assertEquals(1, f.rowInserts); assertEquals(1, f.originalInserts);
+        assertEquals(1, f.rowInserts);
+        assertEquals(1, f.originalInserts);
     }
 
     @Test void shouldReturnTheSameAidRowButRefuseChangedBytes_onRetry() {
-        var b = f.original(B_ID, 11); f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        var b = f.original(B_ID, 11);
+        f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         var c = f.aid(C_ID, 12, b);
         long first = f.service.stageAid(f.staff, c.copy(), c.snapshot());
         assertEquals(first, f.service.stageAid(f.staff, c.copy(), c.snapshot()));
@@ -116,7 +124,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldNeverTouchTheAid_whenTheOriginalRetriesOrIsStagedAgain() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
         var aidBefore = f.rows.get(aidRow);
@@ -126,7 +135,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldRefuseToStageAnAidAsAnOriginal_andAnOriginalAsAnAid() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         assertThrows(IllegalArgumentException.class, () -> f.service.stage(f.staff, c.copy(), c.snapshot()));
         assertThrows(IllegalArgumentException.class, () -> f.service.stageOriginal(f.staff, c.copy(), c.snapshot()));
         assertThrows(IllegalArgumentException.class, () -> f.service.stageAid(f.staff, b.copy(), b.snapshot()));
@@ -157,7 +167,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldFenceTheAidButNotTheOriginal_whenTheOriginalIsFenced() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
         f.rows.put(originalRow, withState(f.rows.get(originalRow), "fenced"));
@@ -166,7 +177,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldLeaveTheOriginalClaimable_whenOnlyTheAidIsFenced() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
         f.rows.put(aidRow, withState(f.rows.get(aidRow), "fenced"));
@@ -175,7 +187,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldRetryTheAidOnItsOwn_withoutTouchingTheOriginalRow() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
         var originalBefore = f.rows.get(originalRow);
@@ -191,7 +204,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldRefuseAnAid_whoseSignedOriginalIdIsNotTheSnapshotsPairedOriginal() {
-        var b = f.original(B_ID, 11); f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        var b = f.original(B_ID, 11);
+        f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         // The manifest names another original than the snapshot does: the device would file under one
         // relation and CARLOS fence by the other.
         var c = f.aid(C_ID, 12, b, RECIPIENT, SIGNER, RAW_MAPPING, f.deviceKeys, CREATED + 3600,
@@ -201,7 +215,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldKeepTheOriginalAndReportWhy_whenTheAidHalfFailsUnexpectedly() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         f.failSecondInsert = true;
         var result = f.service.stageWithAid(f.staff, b.copy(), b.snapshot(), c.copy(), c.snapshot());
         assertEquals(PortalMyCarlosDeliveryOutboxService.AidResult.FAILED, result.aid());
@@ -212,7 +227,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldRefuseASecondAidWithTheSameContent_butAllowAChangedOneOrOneAfterTheFirstDied() {
-        var b = f.original(B_ID, 11); f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        var b = f.original(B_ID, 11);
+        f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         var first = f.aid(C_ID, 12, b);
         long firstRow = f.service.stageAid(f.staff, first.copy(), first.snapshot());
         // A double submit: the same aid under a fresh delivery ID.
@@ -230,7 +246,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldFenceTheAidAtClaim_whenItsOriginalIsErroredExpiredOrRemoved() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
         for (String dead : List.of("error", "expired", "removed")) {
@@ -244,7 +261,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     // The clinician approval is asked at staging, at claim and right before the upload; never for an original.
 
     @Test void shouldRefuseEveryAidAndKeepTheOriginal_whenNoReadingAidApprovalsAreWired() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         var closed = f.serviceWithNoApprovals();
         var result = closed.stageWithAid(f.staff, b.copy(), b.snapshot(), c.copy(), c.snapshot());
         assertEquals(PortalMyCarlosDeliveryOutboxService.AidResult.REFUSED, result.aid());
@@ -260,7 +278,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldFenceTheAidAtClaimButNotTheOriginal_whenTheApprovalWasWithdrawnAfterStaging() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
         assertEquals(1, f.approvalAsks);
@@ -273,7 +292,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldNotUploadTheAid_whenTheApprovalIsWithdrawnBetweenClaimAndUpload() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
         // Staging asked once; the claim's ask (the second) stands and the one before the upload (the third) does not.
@@ -288,7 +308,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     // names only the exception class.
 
     @Test void shouldFenceTheAidAtClaimAndLogOnlyTheClass_whenTheApprovalCheckThrows() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
         var throwing = f.serviceWithApprovals((aid, original) -> { throw new IllegalStateException("FAKE-PATIENT-secret detail"); });
@@ -305,7 +326,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldFenceTheAidAndUploadNothing_whenTheApprovalCheckThrowsBeforeTheUpload() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
         int[] asks = {0};
@@ -321,7 +343,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldRefuseTheAidAtStagingAndKeepTheOriginal_whenTheApprovalCheckThrows() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         var throwing = f.serviceWithApprovals((aid, original) -> { throw new IllegalStateException("FAKE-store-down"); });
         var result = throwing.stageWithAid(f.staff, b.copy(), b.snapshot(), c.copy(), c.snapshot());
         assertEquals(PortalMyCarlosDeliveryOutboxService.AidResult.REFUSED, result.aid());
@@ -331,7 +354,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldAskTheApprovalOnceAtEachStep_whenTheAidIsSent() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
         when(f.client.upload(anyInt(), anyString(), anyString(), any(byte[].class))).thenReturn("waiting");
@@ -341,7 +365,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldRefuseAnAid_whoseManifestTheActiveClinicKeyDidNotSign() {
-        var b = f.original(B_ID, 11); f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        var b = f.original(B_ID, 11);
+        f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         var c = f.aid(C_ID, 12, b);
         String claims = new String(java.util.Base64.getUrlDecoder().decode(c.copy().manifest().split("\\.")[0]), StandardCharsets.US_ASCII);
         var foreign = withManifest(c.copy(), signed(claims, generateKeys()));
@@ -368,7 +393,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldRefuseSnapshots_whenKindAndPairingDisagree() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         var s = c.snapshot();
         // A kind in the outer record without a named original, and a named original without the kind.
         assertThrows(IllegalArgumentException.class, () -> rebuilt(s, null, s.body()));
@@ -390,12 +416,14 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     }
 
     @Test void shouldRefuseAmbientTransactionAndUnauthorizedStaff_beforeOwningOrWriting() {
-        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
         assertThrows(SecurityException.class, () -> f.service.stageAid(null, c.copy(), c.snapshot()));
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try { assertThrows(IllegalStateException.class, () -> f.service.stageAid(f.staff, c.copy(), c.snapshot())); }
         finally { TransactionSynchronizationManager.setActualTransactionActive(false); }
-        assertEquals(0, f.owners); verifyNoInteractions(f.outbox);
+        assertEquals(0, f.owners);
+        verifyNoInteractions(f.outbox);
     }
 
     private record Identity(String clinic, String delivery) { }
@@ -433,60 +461,82 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
 
         Fixture() {
             var settings = mock(PatientPortalSettings.class);
-            when(settings.clinicId()).thenReturn(CLINIC); when(settings.baseUrl()).thenReturn(PUBLIC_BASE);
+            when(settings.clinicId()).thenReturn(CLINIC);
+            when(settings.baseUrl()).thenReturn(PUBLIC_BASE);
             cfg = Current.fromValidated(settings, PUBLIC_BASE, true, true);
             when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
             when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
             when(portal.myCarlosClinicId()).thenReturn(CLINIC);
             when(portal.myCarlosDeliveryTarget(123)).thenReturn(URI.create(TARGET));
-            when(binding.id()).thenReturn(11L); when(binding.recipientId()).thenReturn(RECIPIENT);
-            when(binding.publicBase()).thenReturn(PUBLIC_BASE); when(binding.configHash()).thenReturn(cfg.hash());
+            when(binding.id()).thenReturn(11L);
+            when(binding.recipientId()).thenReturn(RECIPIENT);
+            when(binding.publicBase()).thenReturn(PUBLIC_BASE);
+            when(binding.configHash()).thenReturn(cfg.hash());
             when(binding.internalOrigin()).thenReturn(cfg.internalOrigin);
-            when(accepted.bindingId()).thenReturn(11L); when(accepted.id()).thenReturn(7L);
-            when(accepted.version()).thenReturn(4L); when(accepted.current()).thenReturn(true);
-            when(accepted.x25519()).thenReturn(deviceKeys.x25519()); when(accepted.ed25519()).thenReturn(deviceKeys.ed25519());
+            when(accepted.bindingId()).thenReturn(11L);
+            when(accepted.id()).thenReturn(7L);
+            when(accepted.version()).thenReturn(4L);
+            when(accepted.current()).thenReturn(true);
+            when(accepted.x25519()).thenReturn(deviceKeys.x25519());
+            when(accepted.ed25519()).thenReturn(deviceKeys.ed25519());
             when(accepted.acceptanceHash()).thenReturn(ACCEPTANCE_HASH);
             when(bindings.findByClinicPatientForUpdate(CLINIC, 123)).thenAnswer(call -> { requireOwner(); return Optional.of(binding); });
             when(devices.findByKidForUpdate(deviceKeys.kid())).thenAnswer(call -> { requireOwner(); return Optional.of(accepted); });
             var inventory = mock(PortalMyCarlosKeyInventory.class);
             var publication = mock(PatientPortalClinicKeysPublishRequest.class);
-            when(inventory.clinicId()).thenReturn(CLINIC); when(inventory.publication()).thenReturn(publication);
-            when(signingKey.kid()).thenReturn(SIGNER); when(signingKey.status()).thenReturn("active");
+            when(inventory.clinicId()).thenReturn(CLINIC);
+            when(inventory.publication()).thenReturn(publication);
+            when(signingKey.kid()).thenReturn(SIGNER);
+            when(signingKey.status()).thenReturn("active");
             when(signingKey.spki()).thenReturn(base64(clinicKeys.getPublic().getEncoded()));
             when(publication.keys()).thenReturn(List.of(signingKey));
             doAnswer(call -> {
-                assertFalse(owned, "nested transaction owner"); owners++; owned = true;
-                var priorOriginals = new LinkedHashMap<>(originals); var priorRows = new LinkedHashMap<>(rows);
+                assertFalse(owned, "nested transaction owner");
+                owners++;
+                owned = true;
+                var priorOriginals = new LinkedHashMap<>(originals);
+                var priorRows = new LinkedHashMap<>(rows);
                 try {
                     Function<Optional<PortalMyCarlosKeyInventory>, Object> operation = call.getArgument(0);
                     return operation.apply(Optional.of(inventory));
                 } catch (RuntimeException | Error failure) {
-                    originals.clear(); originals.putAll(priorOriginals); rows.clear(); rows.putAll(priorRows);
+                    originals.clear();
+                    originals.putAll(priorOriginals);
+                    rows.clear();
+                    rows.putAll(priorRows);
                     throw failure;
                 } finally { owned = false; }
             }).when(transactions).withSigningInventory(any());
             when(outbox.deviceFenced(anyString(), anyString())).thenAnswer(call -> { requireOwner(); return false; });
             when(outbox.original(anyString(), anyString())).thenAnswer(call -> {
-                requireOwner(); return Optional.ofNullable(originals.get(new Identity(call.getArgument(0), call.getArgument(1))));
+                requireOwner();
+                return Optional.ofNullable(originals.get(new Identity(call.getArgument(0), call.getArgument(1))));
             });
             when(outbox.find(anyString(), anyString(), anyString())).thenAnswer(call -> {
-                requireOwner(); return rows.values().stream().filter(row -> row.clinicId().equals(call.getArgument(0))
+                requireOwner();
+                return rows.values().stream().filter(row -> row.clinicId().equals(call.getArgument(0))
                         && row.deliveryId().equals(call.getArgument(1)) && row.deviceKid().equals(call.getArgument(2))).findFirst();
             });
             when(outbox.findForDelivery(anyString(), anyString())).thenAnswer(call -> {
-                requireOwner(); return rows.values().stream().filter(row -> row.clinicId().equals(call.getArgument(0))
+                requireOwner();
+                return rows.values().stream().filter(row -> row.clinicId().equals(call.getArgument(0))
                         && row.deliveryId().equals(call.getArgument(1))).limit(2).toList();
             });
             when(outbox.insertOriginal(anyString(), anyString(), anyString(), any(byte[].class), anyLong())).thenAnswer(call -> {
-                requireOwner(); var key = new Identity(call.getArgument(0), call.getArgument(1));
+                requireOwner();
+                var key = new Identity(call.getArgument(0), call.getArgument(1));
                 assertFalse(originals.containsKey(key), "duplicate original identity");
-                long id = nextOriginalId++; originalInserts++;
-                originals.put(key, new Original(id, call.getArgument(2), new Bytes(call.getArgument(3)))); return id;
+                long id = nextOriginalId++;
+                originalInserts++;
+                originals.put(key, new Original(id, call.getArgument(2), new Bytes(call.getArgument(3))));
+                return id;
             });
             when(outbox.insert(anyLong(), any(PortalMyCarlosDeliverySnapshot.class), any(byte[].class), anyString())).thenAnswer(call -> {
-                requireOwner(); rowInserts++;
+                requireOwner();
+                rowInserts++;
                 if (failSecondInsert && rowInserts == 2) {
-                    stateAtFailure = List.of(originals.size(), rows.size()); throw injectedFailure;
+                    stateAtFailure = List.of(originals.size(), rows.size());
+                    throw injectedFailure;
                 }
                 PortalMyCarlosDeliverySnapshot s = call.getArgument(1);
                 assertTrue(rows.values().stream().noneMatch(row -> row.clinicId().equals(s.clinicId())
@@ -515,19 +565,25 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
                 return true;
             });
             when(outbox.historyReferences(anyString(), anyInt(), anyLong(), anyInt())).thenAnswer(call -> {
-                requireOwner(); long requested = call.getArgument(2); long before = requested == 0L ? Long.MAX_VALUE : requested;
+                requireOwner();
+                long requested = call.getArgument(2);
+                long before = requested == 0L ? Long.MAX_VALUE : requested;
                 return rows.values().stream().filter(row -> row.id() < before).sorted((x, y) -> Long.compare(y.id(), x.id()))
                         .limit((int) call.getArgument(3))
                         .map(row -> new PortalMyCarlosDeliveryOutboxDao.Reference(row.id(), row.deliveryId(), row.deviceKid())).toList();
             });
             when(transactions.withApprovalState(any())).thenAnswer(call -> {
-                boolean outer = owned; owned = true;
+                boolean outer = owned;
+                owned = true;
                 try { return ((java.util.function.Supplier<?>) call.getArgument(0)).get(); }
                 finally { owned = outer; }
             });
             service = new PortalMyCarlosDeliveryOutboxService(transactions, bindings, devices, outbox, cipher,
                     () -> cfg, portal, client, security, Clock.fixed(Instant.ofEpochSecond(CREATED), ZoneOffset.UTC),
-                    (aid, original) -> { approvalAsks++; return aidApproved && approvalAsks <= approveFirst; });
+                    (aid, original) -> {
+                        approvalAsks++;
+                        return aidApproved && approvalAsks <= approveFirst;
+                    });
         }
 
         /** The same service with no reading-aid approvals wired, as production builds it today. */
@@ -566,13 +622,19 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         }
         private Intent build(String id, int marker, String recipient, String signer, String source, DeviceKeys keys,
                 long expires, String kind, String paired, String manifest, byte[] pdf) {
-            byte[] sealed = new byte[49]; sealed[0] = (byte) marker;
+            byte[] sealed = new byte[49];
+            sealed[0] = (byte) marker;
             String ciphertextHash = PortalMyCarlosDeviceApprovalCrypto.sha256(sealed);
             var outer = new LinkedHashMap<String, Object>();
-            outer.put("v", 1L); outer.put("suite", Map.of("kem_id", 32L, "kdf_id", 1L, "aead_id", 3L));
-            outer.put("delivery_id", id); outer.put("recipient_id", recipient); outer.put("device_key_id", keys.kid());
-            outer.put("size", (long) sealed.length); outer.put("ciphertext_sha256", ciphertextHash);
-            outer.put("created_at", CREATED); outer.put("expires_at", expires);
+            outer.put("v", 1L);
+            outer.put("suite", Map.of("kem_id", 32L, "kdf_id", 1L, "aead_id", 3L));
+            outer.put("delivery_id", id);
+            outer.put("recipient_id", recipient);
+            outer.put("device_key_id", keys.kid());
+            outer.put("size", (long) sealed.length);
+            outer.put("ciphertext_sha256", ciphertextHash);
+            outer.put("created_at", CREATED);
+            outer.put("expires_at", expires);
             if (kind != null) outer.put("kind", kind);
             byte[] body = PortalMyCarlosDeviceApprovalCrypto.frame(PortalMyCarlosDeliveryCodec.canonical(outer), sealed);
             String documentHash = PortalMyCarlosDeviceApprovalCrypto.sha256(pdf);
@@ -613,14 +675,23 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
             return base64(payload) + "." + base64(signature.sign());
         } catch (java.security.GeneralSecurityException failure) { throw new AssertionError(failure); }
     }
-    private static byte[] marker(int value) { byte[] bytes = new byte[32]; bytes[0] = (byte) value; return bytes; }
+    private static byte[] marker(int value) {
+        byte[] bytes = new byte[32];
+        bytes[0] = (byte) value;
+        return bytes;
+    }
     private static String base64(byte[] bytes) { return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes); }
     private static DeviceKeys keys(int x, int e) {
         return new DeviceKeys(PortalMyCarlosDeviceApprovalCrypto.deviceKeyId(marker(x), marker(e)), new Bytes(marker(x)), new Bytes(marker(e)));
     }
     private static LoggedInInfo staff() {
-        var staff = new LoggedInInfo(); var provider = new Provider(); provider.setProviderNo("FAKE");
-        var security = new Security(); security.setSecurityNo(1);
-        staff.setLoggedInProvider(provider); staff.setLoggedInSecurity(security); return staff;
+        var staff = new LoggedInInfo();
+        var provider = new Provider();
+        provider.setProviderNo("FAKE");
+        var security = new Security();
+        security.setSecurityNo(1);
+        staff.setLoggedInProvider(provider);
+        staff.setLoggedInSecurity(security);
+        return staff;
     }
 }
