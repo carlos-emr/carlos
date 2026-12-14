@@ -53,8 +53,9 @@ class DigitalSignatureUtilsUnitTest extends CarlosUnitTestBase {
         owner.sessionWillPassivate(new jakarta.servlet.http.HttpSessionEvent(session));
         assertThat(draft.read()).isNull();
         assertThat(DigitalSignatureUtils.find(session, "999998", key)).isNull();
-        var restored = org.apache.commons.lang3.SerializationUtils.roundtrip((java.io.Serializable) owner);
-        assertThat(restored).isNotSameAs(owner);
+        var persisted = (java.io.Serializable) owner;
+        var restored = org.apache.commons.lang3.SerializationUtils.roundtrip(persisted);
+        assertThat(restored).isNotSameAs(persisted).isInstanceOf(jakarta.servlet.http.HttpSessionActivationListener.class);
         session.setAttribute(DigitalSignatureUtils.class.getName(), restored);
         var next = DigitalSignatureUtils.issue(session, "999998", ModuleType.PRESCRIPTION, 42);
         assertThat(DigitalSignatureUtils.find(session, "999998", next)).isNotNull();
