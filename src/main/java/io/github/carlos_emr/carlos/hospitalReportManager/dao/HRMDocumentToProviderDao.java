@@ -25,10 +25,22 @@ import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvider> {
+
+    /** Optional patient attributes supplied by the inbox search form. */
+    public record PatientSearch(String firstName, String lastName, String hin) {
+        public static PatientSearch from(String firstName, String lastName, String hin) {
+            String given = StringUtils.stripToNull(firstName);
+            String surname = StringUtils.stripToNull(lastName);
+            String healthNumber = StringUtils.stripToNull(hin);
+            return given == null && surname == null && healthNumber == null
+                    ? null : new PatientSearch(given, surname, healthNumber);
+        }
+    }
 
     public HRMDocumentToProviderDao() {
         super(HRMDocumentToProvider.class);
@@ -69,6 +81,14 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
             return Collections.emptyList();
         }
 
+        return findForInbox(providerNo, demographicNumbers, null, newestDate, oldestDate,
+                viewed, signedOff, isPaged, page, pageSize, signedOffSince);
+    }
+
+    /** Filters linked patient attributes before paging the report routes. */
+    public List<HRMDocumentToProvider> findForInbox(String providerNo, List<Integer> demographicNumbers, PatientSearch patient,
+            Date newestDate, Date oldestDate, Integer viewed, Integer signedOff, boolean isPaged,
+            Integer page, Integer pageSize, Date signedOffSince) {
         // Building the query dynamically with JOINs and conditional parameters
         StringBuilder sql = new StringBuilder();
         sql.append("SELECT x FROM ").append(this.modelClass.getName()).append(" x JOIN HRMDocument h ON x.hrmDocumentId = h.id ");
@@ -87,6 +107,17 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
             } else {
                 sql.append("AND d.demographicNo IN (:demographicNumbers) ");
             }
+        }
+
+        if (patient != null) {
+            sql.append("AND EXISTS (SELECT 1 FROM HRMDocumentToDemographic link JOIN Demographic pt ")
+                    .append("ON pt.demographicNo = link.demographicNo WHERE link.hrmDocumentId = h.id ");
+            if (patient.firstName() != null) {
+                sql.append("AND (upper(pt.firstName) LIKE upper(:givenName) OR upper(pt.alias) LIKE upper(:givenName)) ");
+            }
+            if (patient.lastName() != null) sql.append("AND upper(pt.lastName) LIKE upper(:surname) ");
+            if (patient.hin() != null) sql.append("AND pt.hin LIKE :healthNumber ");
+            sql.append(") ");
         }
 
         // Retrieve date search type from system preferences
@@ -122,6 +153,11 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
 
         if (hasDemographics && !(demographicNumbers.size() == 1 && demographicNumbers.get(0) == 0)) {
             query.setParameter("demographicNumbers", demographicNumbers);
+        }
+        if (patient != null) {
+            if (patient.firstName() != null) query.setParameter("givenName", "%" + patient.firstName() + "%");
+            if (patient.lastName() != null) query.setParameter("surname", "%" + patient.lastName() + "%");
+            if (patient.hin() != null) query.setParameter("healthNumber", "%" + patient.hin() + "%");
         }
         if (newestDate != null) {
             query.setParameter("newest", newestDate);

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/TeleplanUnconfirmedSendDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "58d8f56c354316053d6de361830a4e110640c6d2"
+  },
+  "evidenceSha256": "717f48df104110e3427492d139338284bab60155dd8ba4903f4bb637a7610bb4"
+}

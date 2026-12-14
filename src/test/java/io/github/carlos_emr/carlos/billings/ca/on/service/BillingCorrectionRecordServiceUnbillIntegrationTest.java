@@ -60,13 +60,14 @@ import static org.mockito.Mockito.mock;
  * <p>The service is built over the real header, item and audit DAOs; the collaborators that the
  * unbill path never touches are mocks.</p>
  */
-@DisplayName("BillingCorrectionRecordService.unbillClaim (real persistence)")
+@DisplayName("BillingCorrectionRecordService.unbillClaim and unbillAppointmentClaims (real persistence)")
 @Tag("integration")
 @Tag("billing")
 @Transactional
 class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase {
 
     private static final String PROVIDER_NO = "999998";
+    private static final int APPOINTMENT_NO = 880_041;
 
     @Autowired private BillingONCHeader1Dao headerDao;
     @Autowired private BillingONItemDao itemDao;
@@ -118,6 +119,18 @@ class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase
     }
 
     @Test
+    void shouldReportAlreadyDeletedAndWriteNoAuditRow_whenTheClaimIsAlreadyDeleted() {
+        int id = persistClaim("D", 2);
+
+        UnbillOutcome outcome = service.unbillClaim(id, PROVIDER_NO);
+
+        assertThat(outcome).isEqualTo(UnbillOutcome.ALREADY_DELETED);
+        assertThat(storedHeaderStatus(id)).isEqualTo("D");
+        assertThat(storedItemStatuses(id)).containsExactly("D", "D");
+        assertThat(auditActions(id)).isEmpty();
+    }
+
+    @Test
     void shouldReportNotFoundAndWriteNothing_whenNoClaimHasTheId() {
         UnbillOutcome outcome = service.unbillClaim(Integer.MAX_VALUE, PROVIDER_NO);
 
@@ -125,8 +138,62 @@ class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase
         assertThat(auditActions(Integer.MAX_VALUE)).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"B", "S"})
+    void shouldRefuseAndChangeNoClaim_whenAnyClaimOnTheAppointmentIsBilledOrSettled(String lockedStatus) {
+        // The billed or settled claim is the first one, so a check of only the last claim misses it.
+        int locked = persistClaim(lockedStatus, 1, APPOINTMENT_NO);
+        int open = persistClaim("O", 1, APPOINTMENT_NO);
+
+        UnbillOutcome outcome = service.unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO);
+
+        assertThat(outcome).isEqualTo(UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
+        assertThat(storedHeaderStatus(locked)).isEqualTo(lockedStatus);
+        assertThat(storedHeaderStatus(open)).isEqualTo("O");
+        assertThat(storedItemStatuses(open)).containsExactly("O");
+        assertThat(auditActions(open)).isEmpty();
+    }
+
+    @Test
+    void shouldDeleteEveryLiveClaimAndSkipDeletedOnes_whenNoClaimOnTheAppointmentIsBilledOrSettled() {
+        int first = persistClaim("O", 2, APPOINTMENT_NO);
+        int alreadyDeleted = persistClaim("D", 1, APPOINTMENT_NO);
+        int second = persistClaim("P", 1, APPOINTMENT_NO);
+        int otherAppointment = persistClaim("O", 1, APPOINTMENT_NO + 1);
+
+        UnbillOutcome outcome = service.unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO);
+
+        assertThat(outcome).isEqualTo(UnbillOutcome.DELETED);
+        assertThat(storedHeaderStatus(first)).isEqualTo("D");
+        assertThat(storedItemStatuses(first)).containsExactly("D", "D");
+        assertThat(storedHeaderStatus(second)).isEqualTo("D");
+        assertThat(auditActions(alreadyDeleted)).isEmpty();
+        assertThat(storedHeaderStatus(otherAppointment)).isEqualTo("O");
+    }
+
+    @Test
+    void shouldReportNotFound_whenEveryClaimOnTheAppointmentIsAlreadyDeleted() {
+        int deleted = persistClaim("D", 1, APPOINTMENT_NO);
+
+        UnbillOutcome outcome = service.unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO);
+
+        assertThat(outcome).isEqualTo(UnbillOutcome.NOT_FOUND);
+        assertThat(auditActions(deleted)).isEmpty();
+    }
+
+    @Test
+    void shouldReportNotFound_whenTheAppointmentHasNoClaim() {
+        assertThat(service.unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO))
+                .isEqualTo(UnbillOutcome.NOT_FOUND);
+    }
+
     /** Persists a claim header with {@code itemCount} items, all carrying {@code status}. */
     private int persistClaim(String status, int itemCount) {
+        return persistClaim(status, itemCount, 0);
+    }
+
+    /** Persists a claim header for {@code appointmentNo} with {@code itemCount} items carrying {@code status}. */
+    private int persistClaim(String status, int itemCount, int appointmentNo) {
         BillingONCHeader1 header = new BillingONCHeader1();
         header.setHeaderId(0);
         header.setDemographicNo(700052);
@@ -140,7 +207,7 @@ class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase
         header.setPaid(new BigDecimal("0.00"));
         header.setApptProviderNo(PROVIDER_NO);
         header.setCreator(PROVIDER_NO);
-        header.setAppointmentNo(0);
+        header.setAppointmentNo(appointmentNo);
         header.setFaciltyNum("0001");
         for (int i = 0; i < itemCount; i++) {
             BillingONItem item = new BillingONItem();

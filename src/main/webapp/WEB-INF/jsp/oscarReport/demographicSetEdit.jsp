@@ -74,7 +74,7 @@
 
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title>Demographic Set Edit I18n</title>
         <script src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
@@ -158,7 +158,7 @@
                         <option value="-1"><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgOptionSet"/></option>
                         <% for (int i = 0; i < sets.size(); i++) {
                             String s = sets.get(i);%>
-                        <option value="<%=s%>"><%=s%>
+                        <option value="<carlos:encode value='<%= s %>' context="htmlAttribute"/>"><carlos:encode value='<%= s %>' context="html"/>
                         </option>
                         <%}%>
                     </select> <input type="submit" class="btn btn-secondary"
@@ -176,7 +176,7 @@
                         <input type="submit" class="btn btn-secondary" name="delete"
                                title="<fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDelete"/>"
                                value="<fmt:message key="oscarReport.oscarReportDemoSetEdit.btnDelete"/>"/>
-                        <input type="hidden" name="setName" value="<%=setName%>">
+                        <input type="hidden" name="setName" value="<carlos:encode value='<%= setName %>' context="htmlAttribute"/>">
                         <input type="hidden" name="deleteSet" id="deleteSet">
 
                         <table id="demoTable" class="ele table table-striped table-sm">
@@ -201,20 +201,20 @@
                             %>
                             <tr>
                                 <td><input type="checkbox" name="demoNo"
-                                           value="<%=h.get("demographic_no")%>" class="form-check-input"></td>
-                                <td><%=h.get("demographic_no")%>
+                                           value="<carlos:encode value='<%= h.get("demographic_no") %>' context="htmlAttribute"/>" class="form-check-input"></td>
+                                <td><carlos:encode value='<%= h.get("demographic_no") %>' context="html"/>
                                 </td>
-                                <td><%=demo.getLastName()%>, <%=demo.getFirstName()%>
+                                <td><carlos:encode value='<%= demo != null ? demo.getLastName() : "" %>' context="html"/>, <carlos:encode value='<%= demo != null ? demo.getFirstName() : "" %>' context="html"/>
                                 </td>
-                                <td><%=DemographicData.getDob(demo, "-")%>
+                                <td><carlos:encode value='<%= demo != null ? DemographicData.getDob(demo, "-") : "" %>' context="html"/>
                                 </td>
-                                <td><%=demo.getAge()%>
+                                <td><carlos:encode value='<%= demo != null ? demo.getAge() : "" %>' context="html"/>
                                 </td>
-                                <td><%=demo.getRosterStatus()%>
+                                <td><carlos:encode value='<%= demo != null ? demo.getRosterStatus() : "" %>' context="html"/>
                                 </td>
-                                <td><%=providerBean.getProperty(demo.getProviderNo(), "")%>
+                                <td><carlos:encode value='<%= demo != null && demo.getProviderNo() != null ? providerBean.getProperty(demo.getProviderNo(), "") : "" %>' context="html"/>
                                 </td>
-                                <td><%=elle(h.get("eligibility"))%>
+                                <td><carlos:encode value='<%= elle(h.get("eligibility")) %>' context="html"/>
                                 </td>
                             </tr>
                             <%}%>

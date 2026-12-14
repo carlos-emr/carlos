@@ -22,10 +22,11 @@ class UpgradeManifestContractTest(unittest.TestCase):
 
     def test_current_shipped_manifests_match_the_installed_cli_contract(self):
         paths = {path.stem: path for path in (ROOT / 'debian/assets/o19-manifest').glob('*.json')}
-        self.assertEqual(set(paths), {'o19map_schema', 'o19map_props', 'o19_preflight', 'stock-eform-assets'})
+        self.assertEqual(set(paths), {'o19map_schema', 'o19map_schema.beta10', 'o19map_props',
+                                      'o19_preflight', 'stock-eform-assets'})
         for path in paths.values():
             with self.subTest(manifest=path.name):
-                self.check(json.loads(path.read_text()), path.stem, 0)
+                self.assertIsNone(verify_manifest(path, path.name))
 
     def test_schema_format_one_cannot_qualify_the_billing_helper_manifest(self):
         self.check({'kind': 'o19map-schema', 'format': 1}, 'o19map_schema', 1)

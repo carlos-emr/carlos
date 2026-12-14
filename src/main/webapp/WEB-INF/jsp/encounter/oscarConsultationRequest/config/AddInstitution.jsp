@@ -50,6 +50,7 @@
 %>
 
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%
     ResourceBundle oscarR = ResourceBundle.getBundle("oscarResources", request.getLocale());
@@ -105,13 +106,14 @@
                 %>
                 <div class="alert alert-success">
                     <fmt:message key="encounter.oscarConsultationRequest.config.AddInstitution.msgInstitutionAdded">
-                        <fmt:param value="<%=added%>" />
+                        <%-- fmt:message does not escape its parameters; the name is user-entered. --%>
+                        <fmt:param value="<%= SafeEncode.forHtmlContent(added) %>" />
                     </fmt:message>
                 </div>
                 <% } %>
 
                 <form action="${pageContext.request.contextPath}/encounter/AddInstitution" method="post">
-                    <input type="hidden" name="id" id="id" value="<%= id != null ? id : "" %>"/>
+                    <input type="hidden" name="id" id="id" value="<carlos:encode value='<%= id != null ? id : "" %>' context="htmlAttribute"/>"/>
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="inst-name" class="form-label">Name</label>

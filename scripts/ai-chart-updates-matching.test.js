@@ -134,17 +134,15 @@ test('returns the original matching passage, not a rewritten diagnosis', () => {
   assert.equal(match('OA of the knee', chart).passage, 'Knee osteoarthritis.');
   assert.equal(match('Left hip osteoarthritis', chart).passage, 'Left hip osteoarthritis.');
 });
-// CodeQL flagged `0-9` as a range that overlaps `!-~` in the "stray mark" class. It was redundant, so it was removed; this
-// pins that the shorter class accepts and refuses exactly the same characters as the one it replaced, for every code point.
-test('the stray-mark class without its redundant digit range matches every code point as before', () => {
-  const before = /[^\p{L}0-9\s!-~≤≥±‘’“”]/u;
-  const after = /[^\p{L}\s!-~≤≥±‘’“”]/u;
-  let different = 0;
+test('the stray-mark class preserves the allowed characters for every code point', () => {
+  const strayMark = /[^\p{L}\s!-~≤≥±‘’“”]/u;
+  const letterOrWhitespace = /[\p{L}\s]/u;
   for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {
     const character = String.fromCodePoint(codePoint);
-    if (before.test(character) !== after.test(character)) different++;
+    const printableAscii = codePoint >= 0x21 && codePoint <= 0x7e;
+    const allowed = printableAscii || letterOrWhitespace.test(character) || '≤≥±‘’“”'.includes(character);
+    assert.equal(strayMark.test(character), !allowed, `U+${codePoint.toString(16)}`);
   }
-  assert.equal(different, 0);
 });
 test('empty input never matches', () => {
   assert.equal(match('', ''), null);

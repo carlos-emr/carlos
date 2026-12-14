@@ -30,7 +30,7 @@ class ChartUpdateReviewUnitTest {
     private final ChartUpdateProposals.Proposal proposal = new ChartUpdateProposals.Proposal("history", "Suspected asthma.");
     private ChartUpdateReview review(int patient, int document) {
         return new ChartUpdateReview("101", new ChartUpdateContext.Snapshot(document, patient, "Synthetic patient", "", "", proposal.evidence(),
-                "source-hash", "fingerprint", "10016", "1", List.of()), List.of(proposal));
+                "source-hash", "original-bytes", "fingerprint", "10016", "1", List.of()), List.of(proposal));
     }
 
     @Test void shouldScopeReceiptToPatient_acrossSessionsAndIdenticalImports() {
@@ -55,7 +55,8 @@ class ChartUpdateReviewUnitTest {
         assertThatThrownBy(() -> review.record("forged", "saved")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> review.getProposals().clear()).isInstanceOf(UnsupportedOperationException.class);
         review.record(proposal.key(), "Dismissed");
-        assertThat(review.getOutcomes()).containsEntry(proposal.key(), "Dismissed");
+        assertThat(review.hasOutcome(proposal.key())).isTrue();
+        assertThat(review.remaining()).isZero();
     }
 
     @Test void shouldKeepSavedDraft_afterRecordingOutcome() {

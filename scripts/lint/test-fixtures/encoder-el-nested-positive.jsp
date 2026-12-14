@@ -39,7 +39,7 @@
 --%>
 <%@ page contentType="text/html;charset=UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<a href="#" onclick="popup('/demographic/DemographicEdit?demographic_no=${carlos:forJavaScript(e:forUriComponent(row.demographicNo))}')">x</a>
+<a href="#" onclick="popup('/demographic/DemographicEdit?demographic_no=${carlos:forJavaScriptAttribute(e:forUriComponent(row.demographicNo))}')">x</a>
 <span>${empty row.note ? '' : e:forHtml(row.note)}</span>
 <span>#{e:forHtmlContent(row.name)}</span>
 <input value="${carlos:forHtmlAttribute(fn:trim('}'))}${carlos:forHtmlAttribute(e:forUri(row.url))}"/>

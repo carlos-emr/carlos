@@ -81,7 +81,8 @@ stage_and_run() {
 
   local out
   local rc
-  out=$(python3 "$stage_root/scripts/lint/check-encoder-null-safety.py" 2>&1)
+  # A bounded run: a catastrophic-backtracking regression shows up as exit 124, not a stuck job.
+  out=$(timeout 60 python3 "$stage_root/scripts/lint/check-encoder-null-safety.py" 2>&1)
   rc=$?
 
   local pass_label="PASS"
@@ -304,6 +305,41 @@ PY
 then
   fails=$((fails+1))
 fi
+
+stage_and_run \
+  "encoder-class-e-positive.jsp" \
+  "1" \
+  "Class E — forJavaScript in HTML event attribute]: src/main/webapp/WEB-INF/jsp/PMmodule/fixture.jsp (3 site(s))" \
+  "Class E positive fixture (double-quoted EL/tag and single-quoted event attr) flags all 3 sites" \
+  "WEB-INF/jsp/PMmodule/fixture.jsp"
+
+stage_and_run \
+  "encoder-class-e-negative.jsp" \
+  "0" \
+  "Result: PASS" \
+  "Class E negative fixture (forJavaScriptAttribute in event attr) passes" \
+  "WEB-INF/jsp/PMmodule/fixture.jsp"
+
+stage_and_run \
+  "encoder-class-e-unterminated.jsp" \
+  "0" \
+  "Result: PASS" \
+  "Class E rejects unterminated event attributes in linear time" \
+  "WEB-INF/jsp/PMmodule/fixture.jsp"
+
+stage_and_run \
+  "encoder-class-f-positive.jsp" \
+  "1" \
+  "Class F" \
+  "Class F positive fixture (raw props.getProperty in clinical form) is flagged" \
+  "WEB-INF/jsp/form/formFixture.jsp"
+
+stage_and_run \
+  "encoder-class-f-negative.jsp" \
+  "0" \
+  "Result: PASS" \
+  "Class F negative fixture (FormPropertyEncoder in clinical form) passes" \
+  "WEB-INF/jsp/form/formFixture.jsp"
 
 if [[ $fails -eq 0 ]]; then
   echo "All encoder-null-safety lint fixtures pass."

@@ -139,6 +139,23 @@ public class SoapTokenService {
         return removed;
     }
 
+    /**
+     * Revokes every SOAP token owned by {@code securityId} as part of an already-authorized
+     * account or credential lifecycle change. No actor privilege check is performed here because
+     * the caller has already authorized the underlying change and records the revocation audit.
+     *
+     * @param securityId Integer the positive security record identifier
+     * @return int number of revoked SOAP token rows
+     * @throws IllegalArgumentException if {@code securityId} is {@code null} or not positive
+     */
+    @Transactional
+    public int revokeAllForAccountChange(Integer securityId) {
+        if (securityId == null || securityId <= 0) {
+            throw new IllegalArgumentException("securityId must be positive");
+        }
+        return tokens.revokeSoapTokens(owner(securityId));
+    }
+
     private boolean validAccount(Security account) {
         return account != null && account.getId() != null && account.getId() > 0 && account.getPassword() != null
                 && (account.getDateExpiredate() == null || account.getDateExpiredate().getTime() > clock.millis());

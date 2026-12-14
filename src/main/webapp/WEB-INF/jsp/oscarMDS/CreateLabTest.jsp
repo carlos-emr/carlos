@@ -44,7 +44,8 @@
     if (!authed) {
         return;
     }
-    String id = request.getParameter("id");
+    String rawId = request.getParameter("id");
+    String id = (rawId != null && rawId.matches("[0-9]{1,9}")) ? rawId : "0";
 %>
 <div id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>">
     <input type="hidden"
@@ -54,10 +55,10 @@
     <div class="card mb-3">
         <div class="card-header d-flex justify-content-between align-items-center">
             <span class="fw-bold"><fmt:message key="oscarMDS.createLab.testInformation"/></span>
-            <a href="#" onclick="deleteTest(<carlos:encode value='<%= id %>' context="javaScriptAttribute"/>); return false;"
-               class="btn btn-danger btn-sm">
+            <button type="button" onclick="deleteTest('<carlos:encode value='<%= id %>' context="javaScriptAttribute"/>');"
+                    class="btn btn-danger btn-sm">
                 <fmt:message key="oscarMDS.createLab.delete"/>
-            </a>
+            </button>
         </div>
         <div class="card-body">
             <%-- Row 1: Date, Flag, Status --%>

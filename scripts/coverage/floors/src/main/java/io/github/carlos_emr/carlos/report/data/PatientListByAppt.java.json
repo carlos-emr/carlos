@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/PatientListByAppt.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "92cdaa746fb352793e8efa35c2359dc6b8a491c5"
+  },
+  "evidenceSha256": "dda481cbd506d3960dad1cd59ccf965d6bb0e916f904d5edc207afb74bc0793a"
+}

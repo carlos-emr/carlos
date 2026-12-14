@@ -64,7 +64,7 @@ function removeFromRemoteQueue(remoteReferralId) {
 
 
     <td>
-		<a href="javascript:void(0);" onclick="removeFromQueue('${carlos:forJavaScript(queue_entry.id)}');return false;"> Remove </a>
+		<a href="javascript:void(0);" onclick="removeFromQueue('${carlos:forJavaScriptAttribute(queue_entry.id)}');return false;"> Remove </a>
     </td>
     <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(queue_entry.clientFormattedName))}" data-sort-type="${carlos:tableSortType(queue_entry.clientFormattedName)}">${carlos:forHtml(queue_entry.clientFormattedName)}</td>
     <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(queue_entry.referralDate))}" data-sort-type="${carlos:tableSortType(queue_entry.referralDate)}">${carlos:forHtml(queue_entry.referralDate)}</td>
@@ -106,7 +106,7 @@ function removeFromRemoteQueue(remoteReferralId) {
 
 
         <td>
-			<a href="javascript:void(0);" onclick="removeFromRemoteQueue('${carlos:forJavaScript(queue_entry.remoteReferral.remoteReferralId)}');return false;"> Remove </a>
+			<a href="javascript:void(0);" onclick="removeFromRemoteQueue('${carlos:forJavaScriptAttribute(queue_entry.remoteReferral.remoteReferralId)}');return false;"> Remove </a>
         </td>
         <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(queue_entry.clientName))}" data-sort-type="${carlos:tableSortType(queue_entry.clientName)}">${carlos:forHtml(queue_entry.clientName)}</td>
         <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(queue_entry.remoteReferral.referralDate))}" data-sort-type="${carlos:tableSortType(queue_entry.remoteReferral.referralDate)}">${carlos:forHtml(queue_entry.remoteReferral.referralDate)}</td>

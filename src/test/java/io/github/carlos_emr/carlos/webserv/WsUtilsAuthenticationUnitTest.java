@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.login.LoginCheckLogin;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -54,6 +55,7 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
     private SoapTokenService tokens;
     private SecurityManager passwords;
     private ProviderDao providers;
+    private AccountLivenessResolver liveness;
     private CarlosProperties properties;
     private MockedStatic<CarlosProperties> settings;
     private MockedConstruction<LoginCheckLogin> lockouts;
@@ -66,17 +68,23 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
         registerMock(ProviderDao.class, providers);
         tokens = mock(SoapTokenService.class);
         passwords = mock(SecurityManager.class);
+        liveness = mock(AccountLivenessResolver.class);
+        when(liveness.isLoginLive(41)).thenReturn(true);
         registerMock(SoapTokenService.class, tokens);
         registerMock(SecurityManager.class, passwords);
+        registerMock(AccountLivenessResolver.class, liveness);
 
         properties = mock(CarlosProperties.class);
         when(properties.getProperty("mfa.enabled")).thenReturn("true");
+        when(properties.getProperty("mfa.legacy.pin.enable", "true")).thenReturn("true");
         when(properties.getProperty("mfa.legacy.pin.enable", "false")).thenReturn("true");
         when(properties.getProperty("login_local_ip")).thenReturn("10.255");
         settings = mockStatic(CarlosProperties.class);
         settings.when(CarlosProperties::getInstance).thenReturn(properties);
-        lockouts = mockConstruction(LoginCheckLogin.class, (lockout, context) ->
-                when(lockout.isBlock(anyString(), anyString())).thenAnswer(invocation -> locked));
+        lockouts = mockConstruction(LoginCheckLogin.class, (lockout, context) -> {
+            when(lockout.isBlock(anyString(), anyString())).thenAnswer(invocation -> locked);
+            when(lockout.isBlockAndReserve(anyString(), anyString())).thenAnswer(invocation -> locked);
+        });
 
         account = new Security();
         account.setId(41);
@@ -142,8 +150,9 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
         when(passwords.validatePassword(PASSWORD, account)).thenReturn(true);
         assertThat(authenticate(PASSWORD)).isTrue();
         verifyNoInteractions(tokens);
-        verify(lockout()).isBlock(WAN_IP, USER);
+        verify(lockout()).isBlockAndReserve(WAN_IP, USER);
         verify(lockout(), never()).updateLoginList(anyString(), anyString());
+        verify(lockout()).releaseReservedAttempt();
     }
 
     @Test
@@ -200,7 +209,7 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
     void shouldCountUnderTheClaimedName_whenTheMatchedRecordHasNoUserName() {
         account.setUserName(null);
         assertThat(authenticate(PASSWORD)).isFalse();
-        verify(lockout()).isBlock(WAN_IP, USER);
+        verify(lockout()).isBlockAndReserve(WAN_IP, USER);
         verify(lockout()).updateLoginList(WAN_IP, USER);
     }
 
@@ -266,13 +275,16 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
             Consumer<WsUtilsAuthenticationUnitTest> arrange) {
         // An integration that keeps retrying the right password must not lock every account at
         // its address under the default address-keyed lockout; the web login does not count it.
+        // Verification must also be read-only (matchesPassword, never validatePassword) so a
+        // refused SOAP login never mutates the security table (#6779).
         arrange.accept(this);
-        when(passwords.validatePassword(PASSWORD, account)).thenReturn(true);
+        when(passwords.matchesPassword(PASSWORD, account.getPassword())).thenReturn(true);
 
         assertThat(authenticate(PASSWORD)).as(state).isFalse();
 
         assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
-        verify(passwords).validatePassword(PASSWORD, account);
+        verify(passwords).matchesPassword(PASSWORD, account.getPassword());
+        verify(passwords, never()).validatePassword(any(), any());
         verify(lockout(), never()).updateLoginList(anyString(), anyString());
     }
 
@@ -284,18 +296,30 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
 
         assertThat(authenticate(PASSWORD)).as(state).isFalse();
 
-        verify(passwords).validatePassword(PASSWORD, account);
+        verify(passwords).matchesPassword(PASSWORD, account.getPassword());
+        verify(passwords, never()).validatePassword(any(), same(account));
         verify(lockout()).updateLoginList(WAN_IP, USER);
     }
 
     @Test
     void shouldRefuseALiveTokenWithoutCountingIt_whenThePolicyRefusesAfterThePassword() {
-        // A token issued before the account was enrolled in MFA still proves the earlier sign-in.
+        // A token issued before the account was enrolled in MFA still proves the earlier sign-in
+        // and must not trigger password lockout.
         account.setUsingMfa(true);
         when(tokens.validate(account, TOKEN)).thenReturn(true);
 
         assertThat(authenticate(TOKEN)).isFalse();
 
+        assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
+        assertThat(lockouts.constructed()).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseWithoutCountingLockout_whenLoginIsNoLongerLiveInLivenessResolver() {
+        when(liveness.isLoginLive(41)).thenReturn(false);
+        when(passwords.matchesPassword(PASSWORD, account.getPassword())).thenReturn(true);
+
+        assertThat(authenticate(PASSWORD)).isFalse();
         assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
         verify(lockout(), never()).updateLoginList(anyString(), anyString());
     }
@@ -327,12 +351,23 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldNotConsultTokenStorage_whenThePolicyRefusesBeforeThePassword() {
+    void shouldNotConsultTokenStorageOrLockout_whenThePolicyRefusesBeforeThePassword() {
         account.setBRemotelockset(1);
         assertThat(authenticate(TOKEN)).isFalse();
-        verifyNoInteractions(tokens);
-        verifyOnlyTheDecoyWasChecked(TOKEN);
-        verify(lockout()).updateLoginList(WAN_IP, USER);
+        verifyNoInteractions(tokens, passwords);
+        assertThat(lockouts.constructed()).isEmpty();
+    }
+
+    @Test
+    void shouldNotCountExpiredOrInvalidTokens_towardPasswordLockout() {
+        when(tokens.validate(account, TOKEN)).thenReturn(false);
+        when(passwords.validatePassword(PASSWORD, account)).thenReturn(true);
+
+        for (int i = 0; i < 50; i++) {
+            assertThat(authenticate(TOKEN)).isFalse();
+        }
+        assertThat(lockouts.constructed()).isEmpty();
+        assertThat(authenticate(PASSWORD)).isTrue();
     }
 
     @Test
@@ -450,17 +485,32 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
         void shouldSpendTheDecoyCheck_whenARefusedAccountsLegacyHashRefusesThePassword() {
             provider.setStatus("0");
             assertThat(authenticate(PASSWORD)).isFalse();
-            verify(passwords).validatePassword(PASSWORD, account);
+            verify(passwords).matchesPassword(PASSWORD, LEGACY_SHA);
             verifyTheDecoyWasChecked(PASSWORD);
             verify(lockout()).updateLoginList(WAN_IP, USER);
+            verifyNoInteractions(store);
         }
 
         @Test
-        void shouldUpgradeTheHashWithoutTheDecoy_whenALegacyHashAcceptsThePassword() {
+        void shouldNotMutateDatabase_whenARefusedAccountsLegacyHashMatchesThePassword() {
+            // #6779: an inactive/refused SOAP login with the right legacy password must NOT
+            // trigger a hash migration or any DB write.
+            provider.setStatus("0");
+            assertThat(authenticate(LEGACY_PASSWORD)).isFalse();
+            assertThat(account.getPassword()).isEqualTo(LEGACY_SHA);
+            verifyNoInteractions(store);
+            verify(lockout(), never()).updateLoginList(anyString(), anyString());
+        }
+
+        @Test
+        void shouldUpgradeTheHashConditionallyWithoutTheDecoy_whenALegacyHashAcceptsThePassword() {
+            when(store.upgradePasswordHashIfUnchanged(eq(41), eq(LEGACY_SHA), anyString(), any(Date.class)))
+                    .thenReturn(1);
             assertThat(authenticate(LEGACY_PASSWORD)).isTrue();
             assertThat(account.getPassword()).startsWith("{bcrypt}");
             assertThat(PasswordHashHelper.matches(LEGACY_PASSWORD, account.getPassword())).isTrue();
-            verify(store).merge(account);
+            verify(store).upgradePasswordHashIfUnchanged(eq(41), eq(LEGACY_SHA), eq(account.getPassword()), any(Date.class));
+            verify(store, never()).merge(any());
             verify(passwords, times(1)).validatePassword(any(), any());
         }
 
@@ -471,6 +521,18 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
             assertThat(authenticate(PASSWORD)).isFalse();
             verify(passwords, times(1)).validatePassword(any(), any());
             verify(passwords).validatePassword(PASSWORD, account);
+        }
+
+        @Test
+        void shouldSpendNoDecoy_whenARefusedAccountsBcryptHashRefusesThePassword() {
+            provider.setStatus("0");
+            String bcryptHash = PasswordHashHelper.encodePassword("FAKE-other-password");
+            account.setPassword(bcryptHash);
+            assertThat(authenticate(PASSWORD)).isFalse();
+            verify(passwords).matchesPassword(PASSWORD, bcryptHash);
+            verify(passwords, never()).validatePassword(any(), any());
+            verify(lockout()).updateLoginList(WAN_IP, USER);
+            verifyNoInteractions(store);
         }
     }
 }

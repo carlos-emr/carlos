@@ -1,0 +1,10 @@
+<%--
+  Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
+  NEGATIVE fixture for Class F (FormPropertyEncoder / SafeEncode / carlos:encode in clinical form JSP).
+--%>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<input type="text" name="patientName" value="<%= FormPropertyEncoder.propAttr(props, "patientName") %>"/>
+<textarea name="comments"><%= FormPropertyEncoder.propHtml(props, "comments") %></textarea>
+<script>var dob = "<%= FormPropertyEncoder.propJs(props, "dateOfBirth") %>";</script>
+<input type="hidden" name="legacy" value="<carlos:encode value='<%= props.getProperty("legacy", "") %>' context="htmlAttribute"/>"/>
+<input type="hidden" name="reordered" value="<carlos:encode context="htmlAttribute" value='<%= props.getProperty("reordered", "") %>'/>"/>

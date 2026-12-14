@@ -117,4 +117,20 @@ public class BillingONItemDaoImpl extends AbstractDaoImpl<BillingONItem> impleme
         q.setParameter(1, lastUpdateDate);
         return q.getResultList();
     }
+
+    @Override
+    public boolean hasActiveBillForServiceDate(Integer demographicNo, String serviceCode,
+                                               java.time.LocalDate serviceDate) {
+        if (demographicNo == null || serviceCode == null || serviceDate == null) {
+            return false;
+        }
+        // service_date is a DATE column: bind the calendar day itself, so a time of day never decides.
+        Query query = entityManager.createQuery("SELECT COUNT(i) FROM BillingONItem i, BillingONCHeader1 h"
+                + " WHERE i.ch1Id = h.id AND h.demographicNo = ?1 AND i.serviceCode = ?2 AND i.serviceDate = ?3"
+                + " AND (i.status IS NULL OR i.status <> 'D') AND (h.status IS NULL OR h.status <> 'D')");
+        query.setParameter(1, demographicNo);
+        query.setParameter(2, serviceCode);
+        query.setParameter(3, java.sql.Date.valueOf(serviceDate));
+        return ((Number) query.getSingleResult()).longValue() > 0;
+    }
 }

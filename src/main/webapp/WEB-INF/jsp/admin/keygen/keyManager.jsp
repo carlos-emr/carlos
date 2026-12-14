@@ -63,16 +63,16 @@
 <hr/>
 <br/>
 <div class="oscarBlueForeground">Example eData / Lab Upload url</div>
-<%
-    String requestUrl = request.getRequestURL().toString();
-    String servletPath = request.getServletPath();
-    String uploadUrl = requestUrl.substring(0, requestUrl.length() - servletPath.length());
-    uploadUrl = uploadUrl + "/lab/newLabUpload";
-%>
-<div style="border:solid grey 1px;word-wrap:break-word;font-size:12px; width:95%"><carlos:encode value='<%= uploadUrl %>' context="html"/>
-</div>
+<%-- Shown on the origin the browser used: Tomcat's own view of the scheme, host and port is the front
+     door's, which behind a port-forward is not the address anyone outside uses. --%>
+<div id="labUploadUrl" style="border:solid grey 1px;word-wrap:break-word;font-size:12px; width:95%"><carlos:encode value='${pageContext.request.contextPath}/lab/newLabUpload'/></div>
+<script>
+    (function (cell) {
+        cell.textContent = window.location.origin + cell.textContent.trim();
+    })(document.getElementById('labUploadUrl'));
+</script>
 <div style="font-size:12px">
-    (You may need to change the server name / port to the externally accessible name / port of your server.)
+    (This is the address your browser is using. If the uploading system reaches this server by another name or port, use that instead.)
 </div>
 <br/>
 <hr/>

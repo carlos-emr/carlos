@@ -75,6 +75,36 @@ class ViewClinical2ActionIntegrationTest extends CarlosWebTestBase {
         verifySecurityCheck("_eChart", "r");
     }
 
+    @Test
+    void shouldOpenCreationForm_forFlowsheetAdministratorWithoutChartAccess() throws Exception {
+        allowPrivilege("_admin.flowsheet", "w");
+
+        assertThat(new ViewClinical2Action().newFlowsheet()).isEqualTo(ActionSupport.SUCCESS);
+        assertThatThrownBy(() -> executeAction(new ViewClinical2Action()))
+                .isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
+    }
+
+    @Test
+    void shouldOpenCreationForm_forGeneralAdministrator() throws Exception {
+        allowPrivilege("_admin", "w");
+        assertThat(new ViewClinical2Action().newFlowsheet()).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
+    void shouldRefuseCreationForm_whenNoAdministratorIsAuthenticated() {
+        setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", null);
+        assertThatThrownBy(() -> new ViewClinical2Action().newFlowsheet())
+                .isInstanceOf(SecurityException.class).hasMessageContaining("_admin.flowsheet");
+    }
+
+    @Test
+    void shouldRefuseCreationForm_forChartReaderWithoutFlowsheetAdministration() {
+        allowPrivilege("_eChart", "r");
+
+        assertThatThrownBy(() -> new ViewClinical2Action().newFlowsheet())
+                .isInstanceOf(SecurityException.class).hasMessageContaining("_admin.flowsheet");
+    }
+
     /**
      * A future refactor that drops the explicit {@code loggedInInfo == null}
      * guard could NPE inside {@code SecurityInfoManager#hasPrivilege} and

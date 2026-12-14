@@ -93,7 +93,7 @@ class ChartUpdateSuggestionsUnitTest extends CarlosUnitTestBase {
     @Test void shouldPreserveClinicianEdits_andOriginalSuggestionAcrossRefresh() {
         var proposal = new ChartUpdateProposals.Proposal("tickler", "Review in four weeks");
         var snapshot = new ChartUpdateContext.Snapshot(42, 3001, "Synthetic", "", "2026-09-28", proposal.evidence(),
-                "hash", "fingerprint", "10016", "1", List.of());
+                "hash", "original-bytes", "fingerprint", "10016", "1", List.of());
         var review = new ChartUpdateReview("101", snapshot, List.of(proposal), "Fixture", "101");
         assertThat(review.draft(proposal.key()).dueDate()).isEqualTo("2026-10-26");
         review.remember(proposal.key(), new ChartUpdateReview.Draft("Edited", "", "", ""));

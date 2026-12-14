@@ -67,16 +67,18 @@ import static org.mockito.Mockito.when;
 /**
  * Pins the action that replaces the list of providers a report action is run for
  * ({@code oscarReport/DbManageProvider}): the POST-only answer that comes first, the
- * {@code _admin.reporting} write right that comes second, the required {@code action} parameter, and
+ * {@code _admin.reporting} or {@code _admin} write right that comes second, the required
+ * {@code action} parameter, and
  * the replace itself, which deletes every stored entry for the action and then stores one entry per
  * request parameter whose name contains {@code provider} and whose value reads {@code providerNo|group}.
  *
- * <p>This class pins the action as it is, FAKE data only. Three behaviours are pinned that a
- * maintainer may want to change: the refusal text uses the colon form
- * ({@code missing required security object: _admin.reporting}) where the project rule asks for the
- * parenthesis form; the old entries are deleted before the new ones are stored with no transaction
- * around the two steps, so a failure part way leaves the entries removed so far removed; and a
- * lower-case {@code post} is accepted as a POST. The route's GET/HEAD refusal is also driven by
+ * <p>This class pins the action as it is, FAKE data only. Two behaviours are pinned that a
+ * maintainer may want to change: the old entries are deleted before the new ones are stored with no
+ * transaction around the two steps, so a failure part way leaves the entries removed so far removed;
+ * and a lower-case {@code post} is accepted as a POST. Full {@code _admin} write is accepted beside
+ * {@code _admin.reporting} write, as every other reporting gate does, because a role-level
+ * {@code o} on {@code _admin.reporting} (the doctor role's default) otherwise refuses an
+ * administrator who is also a doctor. The route's GET/HEAD refusal is also driven by
  * {@code MutatorActionGetRejectionContractUnitTest}.</p>
  */
 @Tag("unit")
@@ -109,12 +111,6 @@ class DbManageProvider2ActionUnitTest {
         void grantOnly(String object, String right) {
             when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), isNull()))
                     .thenAnswer(call -> object.equals(call.getArgument(1)) && right.equals(call.getArgument(2)));
-        }
-
-        /** Every object and right is granted except the one named. */
-        void grantEverythingBut(String object, String right) {
-            when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), isNull()))
-                    .thenAnswer(call -> !(object.equals(call.getArgument(1)) && right.equals(call.getArgument(2))));
         }
 
         ReportProvider stored(int id, String action) {
@@ -177,8 +173,8 @@ class DbManageProvider2ActionUnitTest {
     // ---- privilege ----
 
     @Test
-    @DisplayName("should refuse with the colon-form message and touch nothing when nothing is granted")
-    void shouldRefuseWithTheColonForm_whenNothingIsGranted() {
+    @DisplayName("should refuse with the parenthesis-form message and touch nothing when nothing is granted")
+    void shouldRefuseWithTheParenthesisForm_whenNothingIsGranted() {
         try (Scenario scenario = new Scenario("POST")) {
             scenario.grantOnly("_none", "w");
             scenario.request.setParameter("action", "report1");
@@ -186,7 +182,7 @@ class DbManageProvider2ActionUnitTest {
 
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required security object: _admin.reporting");
+                    .hasMessage("missing required sec object (_admin.reporting)");
             verifyNoInteractions(scenario.reportProviderDao);
         }
     }
@@ -205,23 +201,25 @@ class DbManageProvider2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should refuse when only _admin write is granted, because the action asks _admin.reporting")
-    void shouldRefuse_whenOnlyTheAdminWriteRightIsGranted() {
+    @DisplayName("should admit a caller granted only _admin write, as every other reporting gate does")
+    void shouldAdmit_whenOnlyTheAdminWriteRightIsGranted() throws Exception {
         try (Scenario scenario = new Scenario("POST")) {
             scenario.grantOnly("_admin", "w");
             scenario.request.setParameter("action", "report1");
-            DbManageProvider2Action action = new DbManageProvider2Action();
 
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
-            verifyNoInteractions(scenario.reportProviderDao);
+            assertThat(new DbManageProvider2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, "_admin", "w", null);
         }
     }
 
     @Test
-    @DisplayName("should refuse when every right but _admin.reporting write is granted")
-    void shouldRefuse_whenEveryRightButReportingWriteIsGranted() {
+    @DisplayName("should refuse when every right but _admin write and _admin.reporting write is granted")
+    void shouldRefuse_whenEveryRightButAdminAndReportingWriteIsGranted() {
         try (Scenario scenario = new Scenario("POST")) {
-            scenario.grantEverythingBut("_admin.reporting", "w");
+            when(scenario.securityInfoManager.hasPrivilege(any(), anyString(), anyString(), isNull()))
+                    .thenAnswer(call -> !"w".equals(call.getArgument(2))
+                            || !("_admin".equals(call.getArgument(1))
+                                    || "_admin.reporting".equals(call.getArgument(1))));
             scenario.request.setParameter("action", "report1");
             DbManageProvider2Action action = new DbManageProvider2Action();
 

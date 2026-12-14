@@ -27,6 +27,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.ConnectException;
@@ -280,6 +281,62 @@ class FaxSenderUnitTest extends CarlosUnitTestBase {
             assertThat(waitingJob.getStatus()).isEqualTo(FaxJob.STATUS.WAITING);
             verify(faxJobDao).merge(waitingJob);
             verify(faxClientLogDao).merge(clientLog);
+            assertThat(clientLog.getResult()).isEqualTo("WAITING");
+        }
+
+        @Test
+        @DisplayName("should leave a fax in ERROR for a manual resend when the fax service does not answer in time")
+        void shouldLeaveFaxForManualResend_whenTheServiceDoesNotAnswerInTime() throws Exception {
+            // Given - the request went out and the answer timed out, wrapped as the SRFax client
+            // wraps every I/O failure (flagged transient by isTransientNetworkCause)
+            FaxConfig config = createActiveFaxConfig("5551112222");
+            FaxJob waitingJob = createWaitingFaxJob(5, "fax_document.pdf");
+            FaxClientLog clientLog = createFaxClientLog(5);
+            SocketTimeoutException readTimeout = new SocketTimeoutException("Read timed out");
+            FaxProviderException noAnswer = new FaxProviderException(
+                    "SRFax API communication failure", readTimeout, FaxProviderException.isTransientNetworkCause(readTimeout));
+
+            when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(config));
+            when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
+            when(faxClientLogDao.findClientLogbyFaxId(5)).thenReturn(clientLog);
+            when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(noAnswer);
+
+            // When
+            faxSender.send();
+
+            // Then - not WAITING, which the next run would send again: the fax may already be queued
+            assertThat(waitingJob.getStatus()).isEqualTo(FaxJob.STATUS.ERROR);
+            assertThat(waitingJob.getStatusString())
+                    .isEqualTo("No answer from fax service - check whether it was received before resending");
+            verify(faxJobDao).merge(waitingJob);
+            assertThat(clientLog.getResult()).isEqualTo("ERROR");
+        }
+
+        @Test
+        @DisplayName("should revert fax to WAITING when the connection to the fax service times out")
+        void shouldRevertFaxToWaiting_whenTheConnectionTimesOut() throws Exception {
+            // Given - HttpClient's connect timeout extends SocketTimeoutException, but nothing was sent
+            FaxConfig config = createActiveFaxConfig("5551112222");
+            FaxJob waitingJob = createWaitingFaxJob(6, "fax_document.pdf");
+            FaxClientLog clientLog = createFaxClientLog(6);
+            IOException connectTimeout = new IOException("connect failed",
+                    new org.apache.hc.client5.http.ConnectTimeoutException("Connect timed out"));
+            FaxProviderException notConnected = new FaxProviderException(
+                    "SRFax API communication failure", connectTimeout, FaxProviderException.isTransientNetworkCause(connectTimeout));
+
+            when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(config));
+            when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
+            when(faxClientLogDao.findClientLogbyFaxId(6)).thenReturn(clientLog);
+            when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(notConnected);
+
+            // When
+            faxSender.send();
+
+            // Then - a failure before sending is still retried on the next run
+            assertThat(waitingJob.getStatus()).isEqualTo(FaxJob.STATUS.WAITING);
+            assertThat(waitingJob.getStatusString()).isEqualTo("Problem communicating with fax service");
             assertThat(clientLog.getResult()).isEqualTo("WAITING");
         }
 

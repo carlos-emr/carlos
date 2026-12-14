@@ -42,6 +42,7 @@ import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.*;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
@@ -66,6 +67,7 @@ class ChartUpdateTransactionIntegrationTest extends CarlosTestBase {
     private ChartUpdateReceiptStore receipts;
     private ReviewedChartUpdateService service;
     private LoggedInInfo user;
+    private final MockHttpServletRequest request = new MockHttpServletRequest();
     private ChartUpdateReview review;
     private ChartUpdateProposals.Proposal proposal;
     private CarlosProperties properties;
@@ -112,10 +114,10 @@ class ChartUpdateTransactionIntegrationTest extends CarlosTestBase {
         doNothing().when(receipts).requireTransactionalTables(anyBoolean(), anyBoolean());
         context = mock(ChartUpdateContext.class);
         snapshot = new ChartUpdateContext.Snapshot(42, PATIENT, "Synthetic patient", "Synthetic", "2026-09-28", "Review symptoms.",
-                "source", "fresh", "10016", "1", List.of());
+                "source", "original-bytes", "fresh", "10016", "1", List.of());
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
-        when(context.load(user, 42)).thenReturn(snapshot);
+        when(context.loadForApproval(user, 42, request)).thenReturn(snapshot);
         var providers = mock(ProviderDao.class);
         var provider = new Provider();
         provider.setProviderNo("999998");
@@ -198,14 +200,14 @@ class ChartUpdateTransactionIntegrationTest extends CarlosTestBase {
         try (var settings = mockStatic(CarlosProperties.class); var logs = mockStatic(LogAction.class)) {
             settings.when(CarlosProperties::getInstance).thenReturn(properties);
             return service.apply(user, review, review.getToken(), proposal.key(),
-                    new ReviewedChartUpdateService.Approval("Review symptoms.", "2026-10-12", "999998", destination, true, "fresh"));
+                    new ReviewedChartUpdateService.Approval("Review symptoms.", "2026-10-12", "999998", destination, true, "fresh"), request);
         }
     }
 
     @Test void shouldCommitTicklerLinkAndReceipt_withoutReplayDuplicates() {
         var result = apply();
         assertThat(result.replay()).isFalse();
-        assertThat(apply()).isEqualTo(new ReviewedChartUpdateService.Result("tickler", result.target(), true));
+        assertThat(apply()).isEqualTo(new ReviewedChartUpdateService.Result("tickler", 0, true));
         transactions.executeWithoutResult(status -> {
             assertThat(ticklerDao.findActiveByDemographicNo(PATIENT)).hasSize(1);
             assertThat(receipts.find(review.receiptKey(proposal.key())).getTarget()).isEqualTo(result.target());
@@ -231,9 +233,9 @@ class ChartUpdateTransactionIntegrationTest extends CarlosTestBase {
             return em.find(Tickler.class, (int) first.target()).getMessage();
         });
         var later = new ChartUpdateContext.Snapshot(43, PATIENT, "Synthetic patient", "Later document", "2026-09-29",
-                "Later source: review symptoms.", "different-source", "fresh", "10016", "1", List.of(
+                "Later source: review symptoms.", "different-source", "later-original-bytes", "fresh", "10016", "1", List.of(
                         new ChartUpdateContext.Entry("tickler-" + first.target(), "tickler", recorded, recorded, "2026-10-12", "999998")));
-        when(context.load(user, 43)).thenReturn(later);
+        when(context.loadForApproval(user, 43, request)).thenReturn(later);
         proposal = new ChartUpdateProposals.Proposal("tickler", later.source());
         review = new ChartUpdateReview("999998", later, List.of(proposal));
         assertThatThrownBy(this::apply).hasMessageContaining("already recorded");

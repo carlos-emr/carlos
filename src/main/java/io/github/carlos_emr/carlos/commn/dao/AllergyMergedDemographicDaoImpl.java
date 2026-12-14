@@ -86,7 +86,7 @@ public class AllergyMergedDemographicDaoImpl extends AllergyDaoImpl implements A
         MergedDemographicTemplate<Allergy> template = new MergedDemographicTemplate<Allergy>() {
             @Override
             public List<Allergy> findById(Integer demographic_no) {
-                return AllergyMergedDemographicDaoImpl.super.findByDemographicIdUpdatedAfterDate(demographicId,
+                return AllergyMergedDemographicDaoImpl.super.findByDemographicIdUpdatedAfterDate(demographic_no,
                         updatedAfterThisDate);
             }
         };

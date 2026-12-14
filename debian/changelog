@@ -1,3 +1,18 @@
+carlos-emr (2026.09.0~snapshot33) resolute; urgency=medium
+
+  * Prepare 2026.08.0-beta11 from the 2026.08 maintenance branch.
+  * Require complete clinical fax attachments, verify installed test results,
+    and qualify concurrent corrected lab uploads on Ontario and BC schemas.
+  * Protect existing Tomcat mounts on upgrade and verify release assets before
+    publishing the Debian packages.
+
+  * Preserve encounter notes, appointment and prescription details, patient
+    privacy choices, lab routing and the clinic follow-up workflows.
+  * Preserve longer OSCAR billing identifiers, lab disciplines and measurement
+    mapping types on import. Include the companion preflight and recovery changes.
+
+ -- CARLOS EMR Maintainers <michael@maplecreekmedical.ca>  Sun, 06 Dec 2026 11:56:35 -0500
+
 carlos-emr (2026.09.0~snapshot32) resolute; urgency=medium
 
   * Prepare 2026.08.0-beta10 with carlos-ctl 1.3.7 and DrugRef 1.0.1. The

@@ -115,6 +115,7 @@ public class ReportManager {
         curReport.setTemplateId(templateid);
         curReport.setTitle(templatetitle);
         curReport.setDescription(templatedescription);
+        curReport.setType(rt.getType());
         curReport.setSequence(rt.isSequence());
         curReport.setUuid(rt.getUuid());
         return curReport;

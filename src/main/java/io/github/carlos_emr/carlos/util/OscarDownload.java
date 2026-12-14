@@ -41,7 +41,9 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import io.github.carlos_emr.CarlosProperties;
 
 import jakarta.servlet.ServletOutputStream;
@@ -51,11 +53,20 @@ import jakarta.servlet.http.HttpSession;
 
 import org.apache.logging.log4j.Logger;
 import org.apache.commons.lang3.StringUtils;
+import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
+import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingFilenameImportDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingFilenameImportDao.FileReview;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingImportedFiles;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnFileAccessService;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ObecData;
 import io.github.carlos_emr.carlos.report.pageUtil.Obec2Action;
+import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.BoundedSessionAttributes;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
@@ -70,6 +81,7 @@ public class OscarDownload extends GenericDownload {
 
     private static final long serialVersionUID = 1L;
     private static final Logger log = MiscUtils.getLogger();
+    private static final String DOWNLOAD_DENIED = "You have no right to download the file(s).";
 
     private static final Set<String> BC_BILLING_REGIONS = Set.of("BC", "Bc", "bC", "bc");
 
@@ -77,11 +89,15 @@ public class OscarDownload extends GenericDownload {
             "homepath", "ohipdownload", "obecdownload"
     );
 
+    private static final Pattern OBEC_FILENAME_PATTERN = Pattern.compile("^OBECE\\d+\\.TXT$");
+
     /**
-     * Serves a validated basename from an authenticated user's session-approved directory.
-     * Billing paths, including aliases to HOME_DIR, require reconciled import evidence
-     * before the response stream opens. Audited downloads serve a verified private
-     * snapshot so replacement of the billing pathname cannot change response bytes.
+     * Serves a validated basename from an authenticated user's authorized storage root.
+     * OBEC downloads require {@code _report r}, a matching session-generated OBEC token, and
+     * containment in the dedicated {@code DOCUMENT_DIR/obec} subdirectory regardless of province.
+     * Billing downloads require containment in {@code HOME_DIR} and province-appropriate billing
+     * authorization (Ontario ownership/reconciliation or BC {@code BillActivity} and provider/site
+     * scoping). Every authorized download emits a {@link LogAction} audit record.
      *
      * @throws IOException if response or file IO fails
      */
@@ -105,7 +121,7 @@ public class OscarDownload extends GenericDownload {
             HttpSession session = req.getSession(false);
             if (session == null) {
                 res.sendError(HttpServletResponse.SC_FORBIDDEN,
-                        "You have no right to download the file(s).");
+                        DOWNLOAD_DENIED);
                 return;
             }
 
@@ -116,7 +132,7 @@ public class OscarDownload extends GenericDownload {
 
                 File downloadDir;
                 try {
-                    downloadDir = new File(backupfilepath).getCanonicalFile(); // nosemgrep: semgrep.carlos.httpservlet-path-traversal -- Directory comes from an authenticated server-side session under one of three allowlisted keys; client filenames are strictly validated and contained separately below.
+                    downloadDir = new File(backupfilepath).getCanonicalFile(); // nosemgrep: semgrep.carlos.httpservlet-path-traversal -- Directory comes from an authenticated server-side session under one of three allowlisted keys; constrained to expected storage roots below and client filenames are strictly validated.
                 } catch (IOException unavailable) {
                     res.sendError(HttpServletResponse.SC_NOT_FOUND, "Download file not found.");
                     return;
@@ -131,7 +147,8 @@ public class OscarDownload extends GenericDownload {
                     res.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid download directory.");
                     return;
                 }
-                String billingHome = CarlosProperties.getInstance().getProperty("HOME_DIR");
+                CarlosProperties properties = CarlosProperties.getInstance();
+                String billingHome = properties.getProperty("HOME_DIR");
                 boolean billingDirectory;
                 try {
                     billingDirectory = billingHome != null && !billingHome.isBlank()
@@ -140,25 +157,34 @@ public class OscarDownload extends GenericDownload {
                     res.sendError(HttpServletResponse.SC_NOT_FOUND, "Download file not found.");
                     return;
                 }
+                LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(session);
+
+                // Unconditional OBEC authorization: always runs outside billingDirectory and BC checks
+                // so a _report r user can never exfiltrate arbitrary files from DOCUMENT_DIR in ON or BC.
+                if ("obecdownload".equals(homepath)) {
+                    serveObecDownload(req, res, session, properties, login, downloadDir, billingDirectory, filename, rawFilename);
+                    return;
+                }
+
                 if ("ohipdownload".equals(homepath) || billingDirectory) {
-                    // Only the BC Teleplan route shares these download keys. An absent or malformed
-                    // province must not disable the Ontario ownership check on its generated files.
-                    String region = CarlosProperties.getInstance().getProperty("billregion", "");
-                    if (!BC_BILLING_REGIONS.contains(StringUtils.trimToEmpty(region))) {
-                        boolean generatedObec = "obecdownload".equals(homepath) && filename.equals(rawFilename)
-                                && BoundedSessionAttributes.containsKey(session, Obec2Action.DOWNLOAD_CATEGORY,
-                                        Obec2Action.DOWNLOAD_PREFIX + filename);
-                        BillingOnFileAccessService access = SpringUtils.getBean(BillingOnFileAccessService.class);
-                        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(session);
-                        var permission = access.downloadAccess(login, filename, generatedObec);
-                        if (permission == BillingOnFileAccessService.DownloadAccess.VERIFY_OWNERS) {
-                            serveScopedDownload(res, access, login, downloadDir, filename, rawFilename);
-                            return;
-                        }
-                        if (permission != BillingOnFileAccessService.DownloadAccess.GRANTED) {
-                            res.sendError(HttpServletResponse.SC_FORBIDDEN);
-                            return;
-                        }
+                    if (!billingDirectory) {
+                        res.sendError(HttpServletResponse.SC_FORBIDDEN, DOWNLOAD_DENIED);
+                        return;
+                    }
+                    String region = StringUtils.trimToEmpty(properties.getProperty("billregion", ""));
+                    if (BC_BILLING_REGIONS.contains(region)) {
+                        serveBcTeleplanDownload(req, res, login, downloadDir, filename, rawFilename);
+                        return;
+                    }
+                    BillingOnFileAccessService access = SpringUtils.getBean(BillingOnFileAccessService.class);
+                    var permission = access.downloadAccess(login, filename, false);
+                    if (permission == BillingOnFileAccessService.DownloadAccess.VERIFY_OWNERS) {
+                        serveScopedDownload(req, res, access, login, downloadDir, filename, rawFilename);
+                        return;
+                    }
+                    if (permission != BillingOnFileAccessService.DownloadAccess.GRANTED) {
+                        res.sendError(HttpServletResponse.SC_FORBIDDEN);
+                        return;
                     }
                     if (!filename.equals(rawFilename)) {
                         requireBillingFile(rawFilename, PathValidationUtils.validatePath(rawFilename, downloadDir).toPath());
@@ -166,16 +192,21 @@ public class OscarDownload extends GenericDownload {
                     try (var reviewed = reviewedBillingFile(filename,
                             PathValidationUtils.validatePath(filename, downloadDir).toPath())) {
                         if (reviewed != null) {
+                            auditDownload(req, login, LogConst.CON_OHIP, filename);
                             sendOpenedFile(res, filename, reviewed.input(), reviewed.size());
                             return;
                         }
                     }
+                    ServletOutputStream stream = res.getOutputStream();
+                    transferFile(res, stream, downloadDir.getPath(), filename);
+                    if (res.getStatus() == HttpServletResponse.SC_OK) {
+                        auditDownload(req, login, LogConst.CON_OHIP, filename);
+                    }
+                    return;
                 }
-                ServletOutputStream stream = res.getOutputStream();
-                transferFile(res, stream, backupfilepath, filename);
-            } else {
-                res.sendError(HttpServletResponse.SC_FORBIDDEN, "You have no right to download the file(s).");
             }
+            // All authorized paths serve the file and return above.
+            res.sendError(HttpServletResponse.SC_FORBIDDEN, DOWNLOAD_DENIED);
         } catch (BillingFileWriteException e) {
             sendErrorForCaughtException(res, HttpServletResponse.SC_CONFLICT, e.reason().publicMessage());
         } catch (FileValidationException e) {
@@ -192,6 +223,104 @@ public class OscarDownload extends GenericDownload {
         }
     }
 
+    private void serveObecDownload(HttpServletRequest req, HttpServletResponse res, HttpSession session,
+                                   CarlosProperties properties, LoggedInInfo login, File downloadDir,
+                                   boolean billingDirectory, String filename, String rawFilename) throws IOException {
+        File expectedObecDir;
+        try {
+            expectedObecDir = ObecData.resolveObecDirectory(properties).getCanonicalFile();
+        } catch (IOException | IllegalArgumentException | SecurityException unavailable) {
+            res.sendError(HttpServletResponse.SC_FORBIDDEN, DOWNLOAD_DENIED);
+            return;
+        }
+        if (!downloadDir.equals(expectedObecDir)) {
+            res.sendError(HttpServletResponse.SC_FORBIDDEN, DOWNLOAD_DENIED);
+            return;
+        }
+        boolean generatedObec = filename.equals(rawFilename)
+                && OBEC_FILENAME_PATTERN.matcher(filename).matches()
+                && BoundedSessionAttributes.containsKey(session, Obec2Action.DOWNLOAD_CATEGORY,
+                        Obec2Action.DOWNLOAD_PREFIX + filename);
+        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+        if (!generatedObec || login == null || security == null
+                || !security.hasPrivilege(login, "_report", SecurityInfoManager.READ, null)) {
+            res.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        if (billingDirectory) {
+            BillingOnFileAccessService access = SpringUtils.getBean(BillingOnFileAccessService.class);
+            if (access != null && access.filePermissions(List.of(filename), Set.of()).containsKey(filename)) {
+                res.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
+        }
+        serveRegularFile(req, res, login, LogConst.CON_DOCUMENT, downloadDir, filename);
+    }
+
+    private void serveBcTeleplanDownload(HttpServletRequest req, HttpServletResponse res, LoggedInInfo login,
+                                         File downloadDir, String filename, String rawFilename) throws IOException {
+        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+        if (login == null || !filename.equals(rawFilename)
+                || !BcTeleplanAccessValidator.hasBillingReadPrivilege(security, login)) {
+            res.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        Optional<BcTeleplanAccessValidator.ReportType> reportType = BcTeleplanAccessValidator
+                .parseReportType(req.getParameter("type"));
+        if (reportType.isEmpty()) {
+            res.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+        BillActivityDao billActivityDao = SpringUtils.getBean(BillActivityDao.class);
+        ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
+        if (billActivityDao == null) {
+            res.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        List<BillActivity> batches = billActivityDao.findCurrentByFilename(filename);
+        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(security, login, providerDataDao);
+        if (!BcTeleplanAccessValidator.permitsDownload(filename, batches, reportType.get(), scope)) {
+            res.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        serveRegularFile(req, res, login, LogConst.CON_BILLING, downloadDir, filename);
+    }
+
+    private void serveRegularFile(HttpServletRequest req, HttpServletResponse res, LoggedInInfo login,
+                                  String auditContent, File directory, String filename) throws IOException {
+        Path path;
+        try {
+            path = PathValidationUtils.validatePath(filename, directory).toPath();
+        } catch (SecurityException rejected) {
+            res.sendError(HttpServletResponse.SC_NOT_FOUND, "Download file not found.");
+            return;
+        }
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            DownloadStorageWarnings.reportIfUnavailable(directory);
+            res.sendError(HttpServletResponse.SC_NOT_FOUND, "Download file not found.");
+            return;
+        }
+        try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS);
+             InputStream input = Channels.newInputStream(channel)) {
+            auditDownload(req, login, auditContent, filename);
+            sendOpenedFile(res, filename, input, channel.size());
+        } catch (FileNotFoundException | java.nio.file.NoSuchFileException unavailable) {
+            DownloadStorageWarnings.reportIfUnavailable(directory);
+            res.sendError(HttpServletResponse.SC_NOT_FOUND, "Download file not found.");
+        }
+    }
+
+    private void auditDownload(HttpServletRequest req, LoggedInInfo login, String content, String filename) {
+        String providerNo = login != null ? login.getLoggedInProviderNo() : null;
+        if (providerNo == null || providerNo.isBlank()) {
+            HttpSession session = req.getSession(false);
+            if (session != null && session.getAttribute("user") instanceof String user) {
+                providerNo = user;
+            }
+        }
+        LogAction.addLog(providerNo, LogConst.READ, content, filename, req.getRemoteAddr());
+    }
+
     private record ScopedBillingFile(FileChannel input, List<FileReview> reviews) implements Closeable {
         private static final ScopedBillingFile DENIED = new ScopedBillingFile(null, List.of());
 
@@ -201,8 +330,8 @@ public class OscarDownload extends GenericDownload {
         }
     }
 
-    private void serveScopedDownload(HttpServletResponse res, BillingOnFileAccessService access, LoggedInInfo login,
-                                     File directory, String filename, String rawFilename) throws IOException {
+    private void serveScopedDownload(HttpServletRequest req, HttpServletResponse res, BillingOnFileAccessService access,
+                                     LoggedInInfo login, File directory, String filename, String rawFilename) throws IOException {
         Path path = PathValidationUtils.validatePath(filename, directory).toPath();
         try (var file = access.openScopedDownload(() -> {
             if (!access.canDownload(login, filename, false)
@@ -226,6 +355,7 @@ public class OscarDownload extends GenericDownload {
             if (!filename.equals(rawFilename)) {
                 requireBillingFile(rawFilename, PathValidationUtils.validatePath(rawFilename, directory).toPath());
             }
+            auditDownload(req, login, LogConst.CON_OHIP, filename);
             if (file.input() != null) {
                 try (InputStream input = Channels.newInputStream(file.input())) {
                     sendOpenedFile(res, filename, input, file.input().size());
@@ -242,10 +372,9 @@ public class OscarDownload extends GenericDownload {
     }
 
     private static void sendOpenedFile(HttpServletResponse res, String filename, InputStream input, long size) throws IOException {
-        String headerFilename = filename.replaceAll("[\\r\\n\\p{Cntrl}]", "");
         res.setContentType("application/octet-stream");
         res.setHeader("X-Content-Type-Options", "nosniff");
-        res.setHeader("Content-Disposition", "attachment;filename=\"" + headerFilename + "\"");
+        res.setHeader("Content-Disposition", ContentDispositionHeader.attachment(filename, "download"));
         res.setContentLengthLong(size);
         input.transferTo(res.getOutputStream()); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- validated binary response
     }

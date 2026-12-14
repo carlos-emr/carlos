@@ -101,8 +101,11 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
         addRequestParameter("appointmentNo", "17"); addRequestParameter("WT", "5.5");
         withAction(action -> {
             assertThat(action.execute()).isNull();
-            ArgumentCaptor<Measurement> saved = ArgumentCaptor.forClass(Measurement.class); verify(measurements).persist(saved.capture());
-            assertThat(saved.getValue().getType()).isEqualTo("WT"); assertThat(saved.getValue().getDataField()).isEqualTo("5.5");
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<java.util.List<Measurement>> saved = ArgumentCaptor.forClass(java.util.List.class);
+            verify(measurements).batchPersistAtomically(saved.capture());
+            assertThat(saved.getValue()).hasSize(1);
+            assertThat(saved.getValue().get(0).getType()).isEqualTo("WT"); assertThat(saved.getValue().get(0).getDataField()).isEqualTo("5.5");
             verifyNoMoreInteractions(measurements);
         });
     }

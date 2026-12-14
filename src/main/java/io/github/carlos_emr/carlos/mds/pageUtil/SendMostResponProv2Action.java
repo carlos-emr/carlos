@@ -42,18 +42,24 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 
 /**
  * @author jackson
  */
 import org.apache.struts2.ActionSupport;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.struts2.ServletActionContext;
 
 public class SendMostResponProv2Action extends ActionSupport {
@@ -61,8 +67,24 @@ public class SendMostResponProv2Action extends ActionSupport {
     HttpServletResponse response = ServletActionContext.getResponse();
 
 
-    private DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final DemographicManager demographicManager;
+    private final SecurityInfoManager securityInfoManager;
+    private final HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+    private final ProviderDao providerDao;
+
+    /** Struts builds this action with its no-arg constructor; the beans are resolved here once. */
+    public SendMostResponProv2Action() {
+        this(SpringUtils.getBean(DemographicManager.class), SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(HRMDocumentToDemographicDao.class), SpringUtils.getBean(ProviderDao.class));
+    }
+
+    SendMostResponProv2Action(DemographicManager demographicManager, SecurityInfoManager securityInfoManager,
+                              HRMDocumentToDemographicDao hrmDocumentToDemographicDao, ProviderDao providerDao) {
+        this.demographicManager = demographicManager;
+        this.securityInfoManager = securityInfoManager;
+        this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
+        this.providerDao = providerDao;
+    }
 
     public String execute()
             throws ServletException, IOException {
@@ -97,9 +119,54 @@ public class SendMostResponProv2Action extends ActionSupport {
             }
             String mrp = demog.getProviderNo();
             //MiscUtils.getLogger().info(mrp);
+            // A hospital report is routed under the HRM viewer's rules, as in ReportReassign2Action.
+            if (LabResultData.HRM.equals(docLabType)) {
+                Integer report = HRMReportAccess.number(docLabId);
+                if (report == null) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                HRMReportAccess.requireWrite(securityInfoManager, hrmDocumentToDemographicDao,
+                        LoggedInInfo.getLoggedInInfoFromSession(request), report);
+                // The request names the report and the patient separately, and the provider it
+                // goes to is that patient's. A report is only sent to the MRP of a patient it is
+                // filed to; a document's patient may still be the one typed on its page.
+                if (!HRMReportAccess.isFiledTo(hrmDocumentToDemographicDao, report, demog.getDemographicNo())) {
+                    response.sendError(HttpServletResponse.SC_CONFLICT);
+                    return NONE;
+                }
+            }
+            if (StringUtils.isBlank(mrp) || !providerDao.providerExists(mrp)) {
+                // No MRP to send to, or a number on the patient record that names no provider
+                // (imported or typed data). Routing anyway writes a row for no provider and takes
+                // the item out of the unclaimed inbox, so it is then in nobody's. Forward refuses
+                // such a recipient the same way (ReportReassign2Action). The page shows its
+                // "could not send" marker for any answer that is not a success.
+                response.sendError(HttpServletResponse.SC_CONFLICT);
+                return NONE;
+            }
             String[] la = new String[]{docLabId, docLabType};
             listFlaggedLabs.add(la);
-            CommonLabResultData.updateLabRouting(listFlaggedLabs, mrp);
+            // The signed-in user and the patient go with the selection: once a hospital report's
+            // row is held, its access is decided again (a refusal there is this action's 403 as
+            // above) and it must still be filed to this patient.
+            try {
+                if (!CommonLabResultData.sendToPatientMrp(listFlaggedLabs, mrp, demog.getDemographicNo(),
+                        LoggedInInfo.getLoggedInInfoFromSession(request))) {
+                    // Nothing was routed (the change is one transaction). Say so instead of success.
+                    response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                }
+            } catch (HRMReportAccess.NotFiledToPatientException relinked) {
+                // The report was linked to another patient while this request waited for it, so
+                // this patient's MRP is no longer its provider. Nothing was routed.
+                response.sendError(HttpServletResponse.SC_CONFLICT);
+            } catch (CommonLabResultData.RoutingNotConfirmedException unconfirmed) {
+                // The commit failed after the writes: the item may have been sent. The page has
+                // only its "could not send" marker; sending again is safe, as routing to a
+                // provider who already has the item changes nothing.
+                MiscUtils.getLogger().error("Send to MRP outcome is unconfirmed", unconfirmed);
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            }
         } else {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
         }

@@ -44,9 +44,9 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
+import io.github.carlos_emr.carlos.commn.model.Immunizations;
 import io.github.carlos_emr.carlos.encounter.immunization.data.EctImmImmunizationData;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
-import io.github.carlos_emr.carlos.util.UtilMisc;
 import io.github.carlos_emr.carlos.util.UtilXML;
 
 import org.apache.struts2.ActionSupport;
@@ -106,49 +106,79 @@ public final class EctImmSaveSchedule2Action extends ActionSupport {
         }
 
         try {
-            String sDoc = UtilMisc.decode64(request.getParameter("xmlDoc"));
-            Document doc = UtilXML.parseXML(sDoc);
+            // Load the authoritative server-side schedule XML for this patient and version instead
+            // of trusting client-supplied xmlDoc structure (prevents forging column/row markup).
+            EctImmImmunizationData imm = new EctImmImmunizationData();
+            Immunizations currentSchedule = imm.getCurrentSchedule(demographicNo);
+            if (currentSchedule == null
+                    || currentSchedule.getId() == null
+                    || currentSchedule.getId().intValue() != expectedVersion
+                    || currentSchedule.getImmunizations() == null) {
+                response.sendError(HttpServletResponse.SC_CONFLICT, "The immunization schedule changed. Reload it before saving, deleting, or restoring.");
+                return NONE;
+            }
+
+            Document doc = UtilXML.parseXML(currentSchedule.getImmunizations());
+            if (doc == null) {
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to parse immunization schedule.");
+                return NONE;
+            }
             NodeList sets = doc.getElementsByTagName("immunizationSet");
             for (int i = 0; i < sets.getLength(); i++) {
                 Element set = (Element) sets.item(i);
                 NodeList rows = set.getElementsByTagName("row");
                 for (int j = 0; j < rows.getLength(); j++) {
                     Element row = (Element) rows.item(j);
-                    String sRow = String.valueOf(String.valueOf((new StringBuilder("tdSet")).append(i).append("_Row").append(j)));
-                    if (row.getAttribute("name").length() == 0 || row.getAttribute("name") == null)
-                        row.setAttribute("name", request.getParameter(String.valueOf(String.valueOf(sRow)).concat("_name_text")));
+                    String sRow = "tdSet" + i + "_Row" + j;
+                    if (row.getAttribute("name") == null || row.getAttribute("name").isEmpty()) {
+                        String rowName = request.getParameter(sRow + "_name_text");
+                        if (rowName != null) {
+                            row.setAttribute("name", rowName);
+                        }
+                    }
                     NodeList cells = row.getElementsByTagName("cell");
                     for (int k = 0; k < cells.getLength(); k++) {
                         Element cell = (Element) cells.item(k);
                         String index = cell.getAttribute("index");
-                        String sCell = String.valueOf(String.valueOf((new StringBuilder(String.valueOf(String.valueOf(sRow)))).append("_Col").append(index)));
-                        String givenDate = request.getParameter(String.valueOf(String.valueOf(sCell)).concat("_givenDate"));
-                        String refusedDate = request.getParameter(String.valueOf(String.valueOf(sCell)).concat("_refusedDate"));
-                        String lot = request.getParameter(String.valueOf(String.valueOf(sCell)).concat("_lot"));
-                        String provider = request.getParameter(String.valueOf(String.valueOf(sCell)).concat("_provider"));
-                        String comments = request.getParameter(String.valueOf(String.valueOf(sCell)).concat("_comments"));
-                        cell.setAttribute("givenDate", givenDate);
-                        cell.setAttribute("refusedDate", refusedDate);
-                        cell.setAttribute("lot", lot);
-                        // "provider" is the attribute schedules were saved with; a namespace rename wrote
-                        // "providers" for a while, which the readers still accept. Keep one attribute.
-                        cell.setAttribute("provider", provider);
-                        cell.removeAttribute("providers");
-                        cell.setAttribute("comments", comments);
+                        String sCell = sRow + "_Col" + index;
+                        String givenDate = request.getParameter(sCell + "_givenDate");
+                        String refusedDate = request.getParameter(sCell + "_refusedDate");
+                        String lot = request.getParameter(sCell + "_lot");
+                        String provider = request.getParameter(sCell + "_provider");
+                        String comments = request.getParameter(sCell + "_comments");
+                        if (givenDate != null) {
+                            cell.setAttribute("givenDate", givenDate);
+                        }
+                        if (refusedDate != null) {
+                            cell.setAttribute("refusedDate", refusedDate);
+                        }
+                        if (lot != null) {
+                            cell.setAttribute("lot", lot);
+                        }
+                        if (provider != null) {
+                            // "provider" is the attribute schedules were saved with; a namespace rename wrote
+                            // "providers" for a while, which the readers still accept. Keep one attribute.
+                            cell.setAttribute("provider", provider);
+                            cell.removeAttribute("providers");
+                        }
+                        if (comments != null) {
+                            cell.setAttribute("comments", comments);
+                        }
                     }
 
-                    String comments = request.getParameter(String.valueOf(String.valueOf(sRow)).concat("_comments_text"));
-                    NodeList cmnts = row.getElementsByTagName("comments");
-                    if (cmnts.getLength() > 0)
-                        cmnts.item(0).setTextContent(comments);
-                    else
-                        UtilXML.addNode(row, "comments", comments);
+                    String comments = request.getParameter(sRow + "_comments_text");
+                    if (comments != null) {
+                        NodeList cmnts = row.getElementsByTagName("comments");
+                        if (cmnts.getLength() > 0)
+                            cmnts.item(0).setTextContent(comments);
+                        else
+                            UtilXML.addNode(row, "comments", comments);
+                    }
                 }
 
             }
 
             String sXML = UtilXML.toXML(doc);
-            EctImmImmunizationData imm = new EctImmImmunizationData();
             if (!imm.saveImmunizations(demographicNo, loggedInInfo.getLoggedInProviderNo(), sXML, expectedVersion)) {
                 response.sendError(HttpServletResponse.SC_CONFLICT, "The immunization schedule changed. Reload it before saving, deleting, or restoring.");
                 return NONE;

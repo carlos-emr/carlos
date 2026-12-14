@@ -1,0 +1,598 @@
+OSCAR -> CARLOS import: adaptation ledger (experimental)
+manifest o19map-9+be2bc4fd, province on
+source: OSCAR dated scripts through update-2016-03-30.sql; 11 script(s) only later lines (stable, Open-O) carry
+tables: 89 archive, 338 copy, 27 drop, 40 merge, 17 reference, 13 unknown
+columns: 11 adaptive, 7 needs-ruling, 0 archived, 13 dropped, 4 absent
+
+Decisions only: names, declared types and dated OSCAR scripts; no row is read.
+adaptive      copied into CARLOS's column of the same name
+needs-ruling  CARLOS has the name but the import does not fill it from this column
+archived      neither the manifest nor CARLOS knows it
+dropped       the manifest gives it no CARLOS column
+absent        mapped, but this dump does not carry it
+========================================================================
+access_type                              copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+admission                                copy       copied id for id
+agency                                   copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+allergies                                copy       copied id for id
+app_lookuptable                          merge      matched against CARLOS's seed rows on tableid; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.app_lookuptable
+app_lookuptable_fields                   merge      matched against CARLOS's seed rows on tableid, fieldname; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.app_lookuptable_fields
+app_module                               archive    no CARLOS home: preserved whole at o19_archive.app_module and as the live table import_archived_app_module
+AppDefinition                            copy       copied id for id
+appointment                              copy       copied id for id
+appointment_status                       merge      matched against CARLOS's seed rows on status; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.appointment_status
+appointmentArchive                       copy       copied id for id
+appointmentType                          copy       copied id for id
+AppUser                                  copy       copied id for id
+batch_billing                            copy       copied id for id
+batchEligibility                         reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.batchEligibility
+bed                                      copy       copied id for id
+bed_check_time                           archive    no CARLOS home: preserved whole at o19_archive.bed_check_time and as the live table import_archived_bed_check_time
+bed_demographic                          archive    no CARLOS home: preserved whole at o19_archive.bed_demographic and as the live table import_archived_bed_demographic
+bed_demographic_historical               archive    no CARLOS home: preserved whole at o19_archive.bed_demographic_historical and as the live table import_archived_bed_demographic_historical
+bed_demographic_status                   archive    no CARLOS home: preserved whole at o19_archive.bed_demographic_status and as the live table import_archived_bed_demographic_status
+bed_type                                 copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+billactivity                             copy       copied id for id
+billcenter                               merge      matched against CARLOS's seed rows on billcenter_code; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.billcenter
+billing                                  copy       copied id for id
+billing_on_3rdPartyAddress               copy       copied id for id
+billing_on_cheader1                      copy       copied id for id
+billing_on_cheader2                      copy       copied id for id
+billing_on_diskname                      copy       copied id for id
+billing_on_eareport                      copy       copied id for id
+billing_on_errorCode                     reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.billing_on_errorCode
+billing_on_ext                           copy       copied id for id
+billing_on_favourite                     copy       copied id for id
+billing_on_filename                      copy       copied id for id
+billing_on_header                        copy       copied id for id
+billing_on_item                          copy       copied id for id
+billing_on_item_payment                  copy       copied id for id
+billing_on_payment                       copy       copied id for id
+billing_on_premium                       copy       copied id for id
+billing_on_proc                          copy       copied id for id
+billing_on_repo                          copy       copied id for id
+billing_on_transaction                   copy       copied id for id
+billing_payment_type                     merge      matched against CARLOS's seed rows on payment_type; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.billing_payment_type
+billingdetail                            copy       copied id for id
+billinginr                               copy       copied id for id
+billingperclimit                         copy       copied id for id
+billingreferral                          copy       copied id for id
+billingservice                           merge      matched against CARLOS's seed rows on service_code, billingservice_date; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.billingservice
+BORNPathwayMapping                       drop       removed-module infrastructure, not migrated: preserved at o19_archive.BORNPathwayMapping and as the live table import_archived_BORNPathwayMapping
+BornTransmissionLog                      archive    no CARLOS home: preserved whole at o19_archive.BornTransmissionLog and as the live table import_archived_BornTransmissionLog
+caisi_form                               copy       copied id for id
+caisi_form_data                          copy       copied id for id
+caisi_form_data_tmpsave                  copy       copied id for id
+caisi_form_instance                      copy       copied id for id
+caisi_form_instance_tmpsave              drop       removed-module infrastructure, not migrated: preserved at o19_archive.caisi_form_instance_tmpsave and as the live table import_archived_caisi_form_instance_tmpsave
+caisi_form_question                      archive    no CARLOS home: preserved whole at o19_archive.caisi_form_question and as the live table import_archived_caisi_form_question
+caisi_role                               copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+casemgmt_cpp                             copy       copied id for id
+casemgmt_issue                           copy       copied id for id
+casemgmt_issue_notes                     copy       copied id for id
+casemgmt_note                            copy       copied id for id
+casemgmt_note_ext                        copy       copied id for id
+casemgmt_note_link                       copy       copied id for id
+casemgmt_note_lock                       copy       copied id for id
+casemgmt_tmpsave                         copy       copied id for id
+CdsClientForm                            copy       copied id for id
+CdsClientFormData                        copy       copied id for id
+CdsFormOption                            reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.CdsFormOption
+CdsHospitalisationDays                   copy       copied id for id
+client_image                             copy       copied id for id
+client_referral                          copy       copied id for id
+ClientLink                               copy       copied id for id
+clinic                                   copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+clinic_location                          copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+clinic_nbr                               copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+config_Immunization                      reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.config_Immunization
+Consent                                  copy       copied id for id
+consentType                              merge      matched against CARLOS's seed rows on type; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.consentType
+consultationRequestExt                   copy       copied id for id
+consultationRequests                     copy       copied id for id
+consultationResponse                     copy       copied id for id
+consultationServices                     merge      matched against CARLOS's seed rows on serviceDesc; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.consultationServices
+consultdocs                              copy       copied id for id
+consultResponseDoc                       copy       copied id for id
+Contact                                  copy       copied id for id
+ContactSpecialty                         reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.ContactSpecialty
+country_codes                            reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.country_codes
+cr_cert                                  drop       removed-module infrastructure, not migrated: preserved at o19_archive.cr_cert and as the live table import_archived_cr_cert
+cr_machine                               drop       removed-module infrastructure, not migrated: preserved at o19_archive.cr_machine and as the live table import_archived_cr_machine
+cr_policy                                drop       removed-module infrastructure, not migrated: preserved at o19_archive.cr_policy and as the live table import_archived_cr_policy
+cr_securityquestion                      drop       removed-module infrastructure, not migrated: preserved at o19_archive.cr_securityquestion and as the live table import_archived_cr_securityquestion
+cr_user                                  drop       removed-module infrastructure, not migrated: preserved at o19_archive.cr_user and as the live table import_archived_cr_user
+cr_userrole                              drop       removed-module infrastructure, not migrated: preserved at o19_archive.cr_userrole and as the live table import_archived_cr_userrole
+criteria                                 copy       copied id for id
+criteria_selection_option                copy       copied id for id
+criteria_type                            merge      matched against CARLOS's seed rows on FIELD_NAME; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.criteria_type
+criteria_type_option                     merge      matched against CARLOS's seed rows on CRITERIA_TYPE_ID, OPTION_VALUE; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.criteria_type_option
+cssStyles                                copy       copied id for id
+ctl_billingservice                       merge      matched against CARLOS's seed rows on service_code, servicetype; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.ctl_billingservice
+ctl_billingservice_premium               merge      matched against CARLOS's seed rows on service_code, servicetype_name; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.ctl_billingservice_premium
+ctl_billingtype                          copy       copied id for id
+ctl_diagcode                             merge      matched against CARLOS's seed rows on servicetype, diagnostic_code; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.ctl_diagcode
+ctl_doc_class                            merge      matched against CARLOS's seed rows on reportclass, subclass; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.ctl_doc_class
+ctl_doctype                              merge      matched against CARLOS's seed rows on module, doctype; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.ctl_doctype
+ctl_document                             copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+ctl_frequency                            merge      matched against CARLOS's seed rows on freqcode; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.ctl_frequency
+ctl_specialinstructions                  merge      matched against CARLOS's seed rows on description; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.ctl_specialinstructions
+CtlRelationships                         reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.CtlRelationships
+custom_filter                            copy       copied id for id
+custom_filter_assignees                  copy       copied id for id
+custom_filter_providers                  copy       copied id for id
+CVCImmunization                          unknown    not in the manifest: preserved whole at o19_archive.CVCImmunization and as the live table import_archived_CVCImmunization, once --accept unknown-as-archive is given
+CVCMapping                               unknown    not in the manifest: preserved whole at o19_archive.CVCMapping and as the live table import_archived_CVCMapping, once --accept unknown-as-archive is given
+CVCMedication                            unknown    not in the manifest: preserved whole at o19_archive.CVCMedication and as the live table import_archived_CVCMedication, once --accept unknown-as-archive is given
+CVCMedicationGTIN                        unknown    not in the manifest: preserved whole at o19_archive.CVCMedicationGTIN and as the live table import_archived_CVCMedicationGTIN, once --accept unknown-as-archive is given
+CVCMedicationLotNumber                   unknown    not in the manifest: preserved whole at o19_archive.CVCMedicationLotNumber and as the live table import_archived_CVCMedicationLotNumber, once --accept unknown-as-archive is given
+dashboard                                copy       copied id for id
+dataExport                               copy       copied id for id
+default_issue                            copy       copied id for id
+default_role_access                      copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+demographic                              copy       copied id for id
+demographic_merged                       copy       copied id for id
+demographicaccessory                     copy       copied id for id
+demographicArchive                       copy       copied id for id
+DemographicContact                       copy       copied id for id
+  DemographicContact.programNo           absent       mapped, but not in this dump: the CARLOS column takes its default
+  note: DemographicContact.programNo absent from this dump — target default used
+demographiccust                          copy       copied id for id
+demographiccustArchive                   copy       copied id for id
+demographicExt                           copy       copied id for id
+demographicExtArchive                    copy       copied id for id
+demographicPharmacy                      copy       copied id for id
+demographicQueryFavourites               copy       copied id for id
+demographicSets                          copy       copied id for id
+demographicstudy                         copy       copied id for id
+Department                               copy       copied id for id
+desannualreviewplan                      copy       copied id for id
+desaprisk                                copy       copied id for id
+DHIRSubmissionLog                        unknown    not in the manifest: preserved whole at o19_archive.DHIRSubmissionLog and as the live table import_archived_DHIRSubmissionLog, once --accept unknown-as-archive is given
+diagnosticcode                           reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.diagnosticcode
+DigitalSignature                         copy       copied id for id
+  DigitalSignature.ModuleType            absent       mapped, but not in this dump: the CARLOS column takes its default
+  note: DigitalSignature.ModuleType absent from this dump — target default used
+diseases                                 copy       copied id for id
+document                                 copy       copied id for id
+document_storage                         copy       copied id for id
+documentDescriptionTemplate              reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.documentDescriptionTemplate
+DrugDispensing                           archive    no CARLOS home: preserved whole at o19_archive.DrugDispensing and as the live table import_archived_DrugDispensing
+DrugDispensingMapping                    archive    no CARLOS home: preserved whole at o19_archive.DrugDispensingMapping and as the live table import_archived_DrugDispensingMapping
+DrugProduct                              copy       copied id for id
+DrugProductTemplate                      archive    no CARLOS home: preserved whole at o19_archive.DrugProductTemplate and as the live table import_archived_DrugProductTemplate
+drugReason                               copy       copied id for id
+drugs                                    copy       copied id for id
+dsGuidelineProviderMap                   copy       copied id for id
+dsGuidelines                             copy       copied id for id
+dx_associations                          copy       copied id for id
+dxCodeTranslations                       unknown    not in the manifest: preserved whole at o19_archive.dxCodeTranslations and as the live table import_archived_dxCodeTranslations, once --accept unknown-as-archive is given
+dxresearch                               copy       copied id for id
+eChart                                   copy       copied id for id
+eform                                    copy       copied id for id
+eform_data                               copy       copied id for id
+eform_groups                             copy       copied id for id
+eform_values                             copy       copied id for id
+EFormReportTool                          copy       copied id for id
+encounter                                copy       copied id for id
+encounterForm                            merge      matched against CARLOS's seed rows on form_value; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.encounterForm
+encountertemplate                        merge      matched against CARLOS's seed rows on encountertemplate_name; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.encountertemplate
+encounterWindow                          copy       copied id for id
+Episode                                  copy       copied id for id
+Eyeform                                  archive    no CARLOS home: preserved whole at o19_archive.Eyeform and as the live table import_archived_Eyeform
+eyeform_macro_billing                    archive    no CARLOS home: preserved whole at o19_archive.eyeform_macro_billing and as the live table import_archived_eyeform_macro_billing
+eyeform_macro_def                        archive    no CARLOS home: preserved whole at o19_archive.eyeform_macro_def and as the live table import_archived_eyeform_macro_def
+EyeformConsultationReport                archive    no CARLOS home: preserved whole at o19_archive.EyeformConsultationReport and as the live table import_archived_EyeformConsultationReport
+EyeformFollowUp                          archive    no CARLOS home: preserved whole at o19_archive.EyeformFollowUp and as the live table import_archived_EyeformFollowUp
+EyeformMacro                             archive    no CARLOS home: preserved whole at o19_archive.EyeformMacro and as the live table import_archived_EyeformMacro
+EyeformOcularProcedure                   archive    no CARLOS home: preserved whole at o19_archive.EyeformOcularProcedure and as the live table import_archived_EyeformOcularProcedure
+EyeformProcedureBook                     archive    no CARLOS home: preserved whole at o19_archive.EyeformProcedureBook and as the live table import_archived_EyeformProcedureBook
+EyeformSpecsHistory                      archive    no CARLOS home: preserved whole at o19_archive.EyeformSpecsHistory and as the live table import_archived_EyeformSpecsHistory
+EyeformTestBook                          archive    no CARLOS home: preserved whole at o19_archive.EyeformTestBook and as the live table import_archived_EyeformTestBook
+Facility                                 copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+  Facility.allowSims                     dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_allowSims
+  Facility.enableIntegratedReferrals     dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_enableIntegratedReferrals
+  Facility.integratorEnabled             dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_integratorEnabled
+  Facility.integratorPassword            dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_integratorPassword
+  Facility.integratorUrl                 dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_integratorUrl
+  Facility.integratorUser                dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_integratorUser
+facility_message                         copy       copied id for id
+favorites                                copy       copied id for id
+favoritesprivilege                       copy       copied id for id
+fax_config                               reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.fax_config
+FaxClientLog                             copy       copied id for id
+faxes                                    copy       copied id for id
+fileUploadCheck                          copy       copied id for id
+Flowsheet                                copy       copied id for id
+flowsheet_customization                  copy       copied id for id
+flowsheet_drug                           copy       copied id for id
+flowsheet_dx                             copy       copied id for id
+FlowSheetUserCreated                     copy       copied id for id
+form                                     copy       copied id for id
+form2MinWalk                             copy       copied id for id
+form_hsfo2_visit                         copy       copied id for id
+formAdf                                  archive    no CARLOS home: preserved whole at o19_archive.formAdf and as the live table import_archived_formAdf
+formAdfV2                                copy       copied id for id
+formAlpha                                copy       copied id for id
+formAnnual                               copy       copied id for id
+formAnnualV2                             copy       copied id for id
+formAR                                   archive    no CARLOS home: preserved whole at o19_archive.formAR and as the live table import_archived_formAR
+formBCHP                                 copy       copied id for id
+formBPMH                                 copy       copied id for id
+formCaregiver                            copy       copied id for id
+formCESD                                 copy       copied id for id
+formchf                                  copy       copied id for id
+formConsult                              copy       copied id for id
+formCostQuestionnaire                    copy       copied id for id
+formCounseling                           copy       copied id for id
+formDischargeSummary                     copy       copied id for id
+formFalls                                copy       copied id for id
+formfollowup                             archive    no CARLOS home: preserved whole at o19_archive.formfollowup and as the live table import_archived_formfollowup
+formGripStrength                         copy       copied id for id
+formGrowth0_36                           copy       copied id for id
+formGrowthChart                          copy       copied id for id
+formHomeFalls                            copy       copied id for id
+formImmunAllergy                         copy       copied id for id
+formintakea                              unknown    not in the manifest: preserved whole at o19_archive.formintakea and as the live table import_archived_formintakea, once --accept unknown-as-archive is given
+formintakeb                              unknown    not in the manifest: preserved whole at o19_archive.formintakeb and as the live table import_archived_formintakeb, once --accept unknown-as-archive is given
+formintakec                              unknown    not in the manifest: preserved whole at o19_archive.formintakec and as the live table import_archived_formintakec, once --accept unknown-as-archive is given
+formIntakeHx                             archive    no CARLOS home: preserved whole at o19_archive.formIntakeHx and as the live table import_archived_formIntakeHx
+formIntakeInfo                           copy       copied id for id
+formInternetAccess                       copy       copied id for id
+formLabReq                               copy       copied id for id
+formLabReq07                             copy       copied id for id
+formLabReq10                             copy       copied id for id
+formLateLifeFDIDisability                copy       copied id for id
+formLateLifeFDIFunction                  copy       copied id for id
+formMentalHealth                         copy       copied id for id
+formMentalHealthForm1                    copy       copied id for id
+formMentalHealthForm14                   copy       copied id for id
+formMentalHealthForm42                   copy       copied id for id
+formMMSE                                 copy       copied id for id
+formNoShowPolicy                         copy       copied id for id
+formONAR                                 archive    no CARLOS home: preserved whole at o19_archive.formONAR and as the live table import_archived_formONAR
+formONAREnhanced                         archive    no CARLOS home: preserved whole at o19_archive.formONAREnhanced and as the live table import_archived_formONAREnhanced
+formONAREnhancedRecord                   archive    no CARLOS home: preserved whole at o19_archive.formONAREnhancedRecord and as the live table import_archived_formONAREnhancedRecord
+formONAREnhancedRecordExt1               archive    no CARLOS home: preserved whole at o19_archive.formONAREnhancedRecordExt1 and as the live table import_archived_formONAREnhancedRecordExt1
+formONAREnhancedRecordExt2               archive    no CARLOS home: preserved whole at o19_archive.formONAREnhancedRecordExt2 and as the live table import_archived_formONAREnhancedRecordExt2
+formovulation                            archive    no CARLOS home: preserved whole at o19_archive.formovulation and as the live table import_archived_formovulation
+formPalliativeCare                       copy       copied id for id
+formPeriMenopausal                       copy       copied id for id
+formPositionHazard                       copy       copied id for id
+formreceptionassessment                  copy       copied id for id
+formRhImmuneGlobulin                     copy       copied id for id
+formRourke                               copy       copied id for id
+formRourke2006                           copy       copied id for id
+formRourke2009                           copy       copied id for id
+formSatisfactionScale                    copy       copied id for id
+formSelfAdministered                     copy       copied id for id
+formSelfAssessment                       copy       copied id for id
+formSelfEfficacy                         copy       copied id for id
+formSelfManagement                       copy       copied id for id
+formSF36                                 copy       copied id for id
+formSF36Caregiver                        copy       copied id for id
+formTreatmentPref                        copy       copied id for id
+formType2Diabetes                        archive    no CARLOS home: preserved whole at o19_archive.formType2Diabetes and as the live table import_archived_formType2Diabetes
+formVTForm                               copy       copied id for id
+frm_labreq_preset                        merge      matched against CARLOS's seed rows on lab_type, prop_name; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.frm_labreq_preset
+functional_user_type                     copy       copied id for id
+FunctionalCentre                         copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+groupMembers_tbl                         copy       copied id for id
+GroupNoteLink                            copy       copied id for id
+groups_tbl                               copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+gstControl                               reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.gstControl
+hash_audit                               copy       copied id for id
+health_safety                            copy       copied id for id
+HL7HandlerMSHMapping                     merge      matched against CARLOS's seed rows on hospital_site, facility; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.HL7HandlerMSHMapping
+hl7TextInfo                              copy       copied id for id
+hl7TextMessage                           copy       copied id for id
+HnrDataValidation                        copy       copied id for id
+HRMCategory                              merge      matched against CARLOS's seed rows on subClassNameMnemonic; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.HRMCategory
+  HRMCategory.sendingFacilityId          needs-ruling CARLOS has a column of this name, held: merge table: its rows are matched against the CARLOS seed; preserved as the live column import_archived_sendingFacilityId
+HRMDocument                              copy       copied id for id
+HRMDocumentComment                       copy       copied id for id
+HRMDocumentSubClass                      copy       copied id for id
+  HRMDocumentSubClass.sendingFacilityId  adaptive     not in the OSCAR 19 map; the dump's varchar(50) fills CARLOS's own varchar(50) (CARLOS has it from update-2020-06-26.sql)
+HRMDocumentToDemographic                 copy       copied id for id
+HRMDocumentToProvider                    copy       copied id for id
+HRMProviderConfidentialityStatement      copy       copied id for id
+HRMSubClass                              copy       copied id for id
+hsfo2_patient                            copy       copied id for id
+hsfo2_system                             copy       copied id for id
+hsfo_recommit_schedule                   copy       copied id for id
+icd9                                     merge      matched against CARLOS's seed rows on icd9; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.icd9
+Icd9Synonym                              merge      matched against CARLOS's seed rows on dxCode, patientFriendly; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.Icd9Synonym
+ichppccode                               merge      matched against CARLOS's seed rows on ichppccode; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.ichppccode
+immunizations                            copy       copied id for id
+incomingLabRules                         copy       copied id for id
+indicatorTemplate                        copy       copied id for id
+  indicatorTemplate.metricLabel          adaptive     not in the OSCAR 19 map; the dump's varchar(255) fills CARLOS's own varchar(255) (CARLOS has it from update-2018-01-31.sql)
+  indicatorTemplate.metricSetName        adaptive     not in the OSCAR 19 map; the dump's varchar(255) fills CARLOS's own varchar(255) (CARLOS has it from update-2018-01-31.sql)
+indivoDocs                               archive    no CARLOS home: preserved whole at o19_archive.indivoDocs and as the live table import_archived_indivoDocs
+Institution                              copy       copied id for id
+InstitutionDepartment                    copy       copied id for id
+intake                                   archive    no CARLOS home: preserved whole at o19_archive.intake and as the live table import_archived_intake
+intake_answer                            archive    no CARLOS home: preserved whole at o19_archive.intake_answer and as the live table import_archived_intake_answer
+intake_answer_element                    archive    no CARLOS home: preserved whole at o19_archive.intake_answer_element and as the live table import_archived_intake_answer_element
+intake_answer_validation                 archive    no CARLOS home: preserved whole at o19_archive.intake_answer_validation and as the live table import_archived_intake_answer_validation
+intake_node                              archive    no CARLOS home: preserved whole at o19_archive.intake_node and as the live table import_archived_intake_node
+intake_node_js                           archive    no CARLOS home: preserved whole at o19_archive.intake_node_js and as the live table import_archived_intake_node_js
+intake_node_label                        archive    no CARLOS home: preserved whole at o19_archive.intake_node_label and as the live table import_archived_intake_node_label
+intake_node_template                     archive    no CARLOS home: preserved whole at o19_archive.intake_node_template and as the live table import_archived_intake_node_template
+intake_node_type                         archive    no CARLOS home: preserved whole at o19_archive.intake_node_type and as the live table import_archived_intake_node_type
+IntegratorConsent                        archive    no CARLOS home: preserved whole at o19_archive.IntegratorConsent and as the live table import_archived_IntegratorConsent
+IntegratorConsentComplexExitInterview    archive    no CARLOS home: preserved whole at o19_archive.IntegratorConsentComplexExitInterview and as the live table import_archived_IntegratorConsentComplexExitInterview
+IntegratorConsentShareDataMap            archive    no CARLOS home: preserved whole at o19_archive.IntegratorConsentShareDataMap and as the live table import_archived_IntegratorConsentShareDataMap
+IntegratorControl                        drop       removed-module infrastructure, not migrated: preserved at o19_archive.IntegratorControl and as the live table import_archived_IntegratorControl
+IntegratorFileLog                        unknown    not in the manifest: preserved whole at o19_archive.IntegratorFileLog and as the live table import_archived_IntegratorFileLog, once --accept unknown-as-archive is given
+IntegratorProgress                       drop       removed-module infrastructure, not migrated: preserved at o19_archive.IntegratorProgress and as the live table import_archived_IntegratorProgress
+IntegratorProgressItem                   drop       removed-module infrastructure, not migrated: preserved at o19_archive.IntegratorProgressItem and as the live table import_archived_IntegratorProgressItem
+issue                                    copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+IssueGroup                               copy       copied id for id
+IssueGroupIssues                         copy       copied id for id
+joint_admissions                         copy       copied id for id
+labPatientPhysicianInfo                  copy       copied id for id
+labReportInformation                     copy       copied id for id
+labRequestReportLink                     copy       copied id for id
+labTestResults                           copy       copied id for id
+log                                      copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+log_archive                              unknown    not in the manifest: preserved whole at o19_archive.log_archive and as the live table import_archived_log_archive, once --accept unknown-as-archive is given
+log_letters                              copy       copied id for id
+LookupList                               merge      matched against CARLOS's seed rows on name; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.LookupList
+LookupListItem                           merge      matched against CARLOS's seed rows on lookupListId, value; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.LookupListItem
+lst_admission_status                     copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+lst_discharge_reason                     copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+  lst_discharge_reason.id                needs-ruling CARLOS has a column of this name, held: primary key; preserved as the live column import_archived_id
+lst_field_category                       copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+lst_gender                               merge      matched against CARLOS's seed rows on code; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.lst_gender
+lst_organization                         copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+lst_orgcd                                copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+  lst_orgcd.codeCsv                      absent       mapped, but not in this dump: the CARLOS column takes its default
+  lst_orgcd.fullCode                     absent       mapped, but not in this dump: the CARLOS column takes its default
+  note: lst_orgcd.fullCode absent from this dump — target default used
+  note: lst_orgcd.codeCsv absent from this dump — target default used
+lst_program_type                         copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+lst_sector                               copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+lst_service_restriction                  copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+mdsMSH                                   copy       copied id for id
+mdsNTE                                   copy       copied id for id
+mdsOBR                                   copy       copied id for id
+mdsOBX                                   copy       copied id for id
+mdsPID                                   copy       copied id for id
+mdsPV1                                   copy       copied id for id
+mdsZCL                                   drop       removed-module infrastructure, not migrated: preserved at o19_archive.mdsZCL and as the live table import_archived_mdsZCL
+mdsZCT                                   drop       removed-module infrastructure, not migrated: preserved at o19_archive.mdsZCT and as the live table import_archived_mdsZCT
+mdsZFR                                   copy       copied id for id
+mdsZLB                                   copy       copied id for id
+mdsZMC                                   copy       copied id for id
+mdsZMN                                   copy       copied id for id
+mdsZRG                                   copy       copied id for id
+measurementCSSLocation                   copy       copied id for id
+measurementGroup                         merge      matched against CARLOS's seed rows on name, typeDisplayName; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.measurementGroup
+measurementGroupStyle                    merge      matched against CARLOS's seed rows on groupName; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.measurementGroupStyle
+measurementMap                           merge      matched against CARLOS's seed rows on lab_type, ident_code, loinc_code; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.measurementMap
+measurements                             copy       copied id for id
+measurementsDeleted                      copy       copied id for id
+measurementsExt                          copy       copied id for id
+measurementType                          merge      matched against CARLOS's seed rows on type, measuringInstruction; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.measurementType
+measurementTypeDeleted                   copy       copied id for id
+messagelisttbl                           copy       copied id for id
+messagetbl                               copy       copied id for id
+msgDemoMap                               copy       copied id for id
+mygroup                                  copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+MyGroupAccessRestriction                 copy       copied id for id
+OcanConnexOption                         archive    no CARLOS home: preserved whole at o19_archive.OcanConnexOption and as the live table import_archived_OcanConnexOption
+OcanFormOption                           archive    no CARLOS home: preserved whole at o19_archive.OcanFormOption and as the live table import_archived_OcanFormOption
+OcanStaffForm                            archive    no CARLOS home: preserved whole at o19_archive.OcanStaffForm and as the live table import_archived_OcanStaffForm
+OcanStaffFormData                        archive    no CARLOS home: preserved whole at o19_archive.OcanStaffFormData and as the live table import_archived_OcanStaffFormData
+OcanSubmissionLog                        archive    no CARLOS home: preserved whole at o19_archive.OcanSubmissionLog and as the live table import_archived_OcanSubmissionLog
+OLISProviderPreferences                  archive    no CARLOS home: preserved whole at o19_archive.OLISProviderPreferences and as the live table import_archived_OLISProviderPreferences
+OLISRequestNomenclature                  drop       removed-module infrastructure, not migrated: preserved at o19_archive.OLISRequestNomenclature and as the live table import_archived_OLISRequestNomenclature
+OLISResultNomenclature                   drop       removed-module infrastructure, not migrated: preserved at o19_archive.OLISResultNomenclature and as the live table import_archived_OLISResultNomenclature
+OLISSystemPreferences                    archive    no CARLOS home: preserved whole at o19_archive.OLISSystemPreferences and as the live table import_archived_OLISSystemPreferences
+oncall_questionnaire                     archive    no CARLOS home: preserved whole at o19_archive.oncall_questionnaire and as the live table import_archived_oncall_questionnaire
+onCallClinicDates                        archive    no CARLOS home: preserved whole at o19_archive.onCallClinicDates and as the live table import_archived_onCallClinicDates
+ORNCkdScreeningReportLog                 archive    no CARLOS home: preserved whole at o19_archive.ORNCkdScreeningReportLog and as the live table import_archived_ORNCkdScreeningReportLog
+ORNPreImplementationReportLog            archive    no CARLOS home: preserved whole at o19_archive.ORNPreImplementationReportLog and as the live table import_archived_ORNPreImplementationReportLog
+oscar_annotations                        archive    no CARLOS home: preserved whole at o19_archive.oscar_annotations and as the live table import_archived_oscar_annotations
+oscar_msg_type                           reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.oscar_msg_type
+OscarCode                                merge      matched against CARLOS's seed rows on OscarCode; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.OscarCode
+oscarcommlocations                       reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.oscarcommlocations
+OscarJob                                 reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.OscarJob
+OscarJobType                             reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.OscarJobType
+oscarKeys                                copy       copied id for id
+other_id                                 copy       copied id for id
+PageMonitor                              copy       copied id for id
+partial_date                             copy       copied id for id
+patientLabRouting                        copy       copied id for id
+pharmacyInfo                             copy       copied id for id
+PHRVerification                          archive    no CARLOS home: preserved whole at o19_archive.PHRVerification and as the live table import_archived_PHRVerification
+pmm_log                                  copy       copied id for id
+prescribe                                copy       copied id for id
+prescription                             copy       copied id for id
+preventions                              copy       copied id for id
+  preventions.snomedId                   adaptive     not in the OSCAR 19 map; the dump's varchar(255) fills CARLOS's own varchar(255) (CARLOS has it from update-2018-01-08.sql)
+preventionsExt                           copy       copied id for id
+PreventionsLotNrs                        copy       copied id for id
+PrintResourceLog                         copy       copied id for id
+ProductLocation                          archive    no CARLOS home: preserved whole at o19_archive.ProductLocation and as the live table import_archived_ProductLocation
+professionalSpecialists                  copy       copied id for id
+program                                  copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+program_access                           copy       copied id for id
+program_access_roles                     copy       copied id for id
+program_client_restriction               copy       copied id for id
+program_clientstatus                     copy       copied id for id
+program_functional_user                  copy       copied id for id
+program_provider                         copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+program_provider_team                    copy       copied id for id
+program_queue                            copy       copied id for id
+program_team                             copy       copied id for id
+programSignature                         copy       copied id for id
+property                                 merge      matched against CARLOS's seed rows on name, provider_no; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.property
+provider                                 copy       copied id for id
+  provider.practitionerNoType            adaptive     not in the OSCAR 19 map; the dump's varchar(255) fills CARLOS's own varchar(255) (CARLOS has it from update-2018-01-15.sql)
+provider_default_program                 copy       copied id for id
+provider_facility                        copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+providerArchive                          copy       copied id for id
+  providerArchive.practitionerNoType     adaptive     not in the OSCAR 19 map; the dump's varchar(255) fills CARLOS's own varchar(255) (CARLOS has it from update-2018-01-15.sql)
+providerbillcenter                       copy       copied id for id
+providerExt                              copy       copied id for id
+providerLabRouting                       copy       copied id for id
+providerLabRoutingFavorites              copy       copied id for id
+ProviderPreference                       copy       copied id for id
+  ProviderPreference.encryptedMyOscarPassword dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_encryptedMyOscarPassword
+  ProviderPreference.eRx_SSO_URL         dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_eRx_SSO_URL
+  ProviderPreference.eRxEnabled          dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_eRxEnabled
+  ProviderPreference.eRxFacility         dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_eRxFacility
+  ProviderPreference.eRxPassword         dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_eRxPassword
+  ProviderPreference.eRxTrainingMode     dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_eRxTrainingMode
+  ProviderPreference.eRxUsername         dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_eRxUsername
+ProviderPreferenceAppointmentScreenEForm copy       copied id for id
+  ProviderPreferenceAppointmentScreenEForm.eFormName adaptive     not in the OSCAR 19 map; the dump's varchar(255) fills CARLOS's own varchar(255) (CARLOS has it from update-2023-02-20.sql)
+ProviderPreferenceAppointmentScreenForm  copy       copied id for id
+ProviderPreferenceAppointmentScreenQuickLink copy       copied id for id
+providersite                             copy       copied id for id
+providerstudy                            copy       copied id for id
+publicKeys                               copy       copied id for id
+queue                                    copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+queue_document_link                      copy       copied id for id
+quickList                                merge      matched against CARLOS's seed rows on quickListName, dxResearchCode; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.quickList
+quickListUser                            copy       copied id for id
+radetail                                 copy       copied id for id
+raheader                                 copy       copied id for id
+recycle_bin                              archive    no CARLOS home: preserved whole at o19_archive.recycle_bin and as the live table import_archived_recycle_bin
+recyclebin                               copy       copied id for id
+rehabStudy2004                           copy       copied id for id
+relationships                            copy       copied id for id
+remoteAttachments                        copy       copied id for id
+RemoteDataLog                            copy       copied id for id
+RemoteIntegratedDataCopy                 drop       removed-module infrastructure, not migrated: preserved at o19_archive.RemoteIntegratedDataCopy and as the live table import_archived_RemoteIntegratedDataCopy
+RemoteReferral                           copy       copied id for id
+report                                   copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+report_date                              copy       copied id for id
+report_date_sp                           archive    no CARLOS home: preserved whole at o19_archive.report_date_sp and as the live table import_archived_report_date_sp
+report_doctext                           archive    no CARLOS home: preserved whole at o19_archive.report_doctext and as the live table import_archived_report_doctext
+report_document                          archive    no CARLOS home: preserved whole at o19_archive.report_document and as the live table import_archived_report_document
+report_filter                            archive    no CARLOS home: preserved whole at o19_archive.report_filter and as the live table import_archived_report_filter
+report_letters                           copy       copied id for id
+report_lk_reportgroup                    archive    no CARLOS home: preserved whole at o19_archive.report_lk_reportgroup and as the live table import_archived_report_lk_reportgroup
+report_option                            archive    no CARLOS home: preserved whole at o19_archive.report_option and as the live table import_archived_report_option
+report_qgviewfield                       archive    no CARLOS home: preserved whole at o19_archive.report_qgviewfield and as the live table import_archived_report_qgviewfield
+report_qgviewsummary                     archive    no CARLOS home: preserved whole at o19_archive.report_qgviewsummary and as the live table import_archived_report_qgviewsummary
+report_role                              archive    no CARLOS home: preserved whole at o19_archive.report_role and as the live table import_archived_report_role
+report_template                          archive    no CARLOS home: preserved whole at o19_archive.report_template and as the live table import_archived_report_template
+report_template_criteria                 archive    no CARLOS home: preserved whole at o19_archive.report_template_criteria and as the live table import_archived_report_template_criteria
+report_template_org                      archive    no CARLOS home: preserved whole at o19_archive.report_template_org and as the live table import_archived_report_template_org
+reportagesex                             copy       copied id for id
+reportByExamples                         copy       copied id for id
+reportByExamplesFavorite                 copy       copied id for id
+reportConfig                             copy       copied id for id
+reportFilter                             copy       copied id for id
+reportItem                               copy       copied id for id
+reportprovider                           copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+reportTableFieldCaption                  copy       copied id for id
+reporttemp                               copy       copied id for id
+reportTemplates                          copy       copied id for id
+resident_oscarMsg                        archive    no CARLOS home: preserved whole at o19_archive.resident_oscarMsg and as the live table import_archived_resident_oscarMsg
+ResourceStorage                          copy       copied id for id
+  ResourceStorage.reference_date         needs-ruling CARLOS has a column of this name, but a datetime can hold a zero date, which the copy stores as NULL in CARLOS's nullable datetime; preserved as the live column import_archived_reference_date
+  ResourceStorage.update_date            needs-ruling CARLOS has a column of this name, but a datetime can hold a zero date, which the copy stores as NULL in CARLOS's nullable datetime; preserved as the live column import_archived_update_date
+room                                     copy       copied id for id
+room_bed                                 archive    no CARLOS home: preserved whole at o19_archive.room_bed and as the live table import_archived_room_bed
+room_bed_historical                      archive    no CARLOS home: preserved whole at o19_archive.room_bed_historical and as the live table import_archived_room_bed_historical
+room_demographic                         archive    no CARLOS home: preserved whole at o19_archive.room_demographic and as the live table import_archived_room_demographic
+room_type                                archive    no CARLOS home: preserved whole at o19_archive.room_type and as the live table import_archived_room_type
+rschedule                                copy       copied id for id
+scheduledate                             copy       copied id for id
+scheduleholiday                          copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+scheduletemplate                         copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+scheduletemplatecode                     copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+scratch_pad                              copy       copied id for id
+secObjectName                            merge      matched against CARLOS's seed rows on objectName; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.secObjectName
+secObjPrivilege                          merge      matched against CARLOS's seed rows on roleUserGroup, objectName; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.secObjPrivilege
+secPrivilege                             reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.secPrivilege
+secRole                                  copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+security                                 copy       copied id for id
+  security.delegateOneIdEmail            needs-ruling CARLOS has a column of this name, held: login table (sign-in credentials and second factors); preserved as the live column import_archived_delegateOneIdEmail
+  security.oneIdEmail                    needs-ruling CARLOS has a column of this name, held: login table (sign-in credentials and second factors); preserved as the live column import_archived_oneIdEmail
+  security.oneIdKey                      needs-ruling CARLOS has a column of this name, held: login table (sign-in credentials and second factors); preserved as the live column import_archived_oneIdKey
+SecurityArchive                          copy       copied id for id
+SecurityToken                            archive    no CARLOS home: preserved whole at o19_archive.SecurityToken and as the live table import_archived_SecurityToken
+secUserRole                              copy       copied id for id; the clinic's rows replace CARLOS's seed rows
+SentToPHRTracking                        archive    no CARLOS home: preserved whole at o19_archive.SentToPHRTracking and as the live table import_archived_SentToPHRTracking
+ServiceAccessToken                       copy       copied id for id
+ServiceClient                            copy       copied id for id
+  note: ServiceClient.lifetime absent from this O19 schema — preserving early O19 non-expiring issuance (-1)
+ServiceRequestToken                      archive    no CARLOS home: preserved whole at o19_archive.ServiceRequestToken and as the live table import_archived_ServiceRequestToken
+serviceSpecialists                       copy       copied id for id
+sharing_acl_definition                   drop       removed-module infrastructure, not migrated: preserved at o19_archive.sharing_acl_definition and as the live table import_archived_sharing_acl_definition
+sharing_actor                            drop       removed-module infrastructure, not migrated: preserved at o19_archive.sharing_actor and as the live table import_archived_sharing_actor
+sharing_affinity_domain                  drop       removed-module infrastructure, not migrated: preserved at o19_archive.sharing_affinity_domain and as the live table import_archived_sharing_affinity_domain
+sharing_clinic_info                      drop       removed-module infrastructure, not migrated: preserved at o19_archive.sharing_clinic_info and as the live table import_archived_sharing_clinic_info
+sharing_code_mapping                     drop       removed-module infrastructure, not migrated: preserved at o19_archive.sharing_code_mapping and as the live table import_archived_sharing_code_mapping
+sharing_code_value                       drop       removed-module infrastructure, not migrated: preserved at o19_archive.sharing_code_value and as the live table import_archived_sharing_code_value
+sharing_document_export                  archive    no CARLOS home: preserved whole at o19_archive.sharing_document_export and as the live table import_archived_sharing_document_export
+sharing_exported_doc                     archive    no CARLOS home: preserved whole at o19_archive.sharing_exported_doc and as the live table import_archived_sharing_exported_doc
+sharing_infrastructure                   drop       removed-module infrastructure, not migrated: preserved at o19_archive.sharing_infrastructure and as the live table import_archived_sharing_infrastructure
+sharing_mapping_code                     drop       removed-module infrastructure, not migrated: preserved at o19_archive.sharing_mapping_code and as the live table import_archived_sharing_mapping_code
+sharing_mapping_edoc                     archive    no CARLOS home: preserved whole at o19_archive.sharing_mapping_edoc and as the live table import_archived_sharing_mapping_edoc
+sharing_mapping_eform                    archive    no CARLOS home: preserved whole at o19_archive.sharing_mapping_eform and as the live table import_archived_sharing_mapping_eform
+sharing_mapping_misc                     archive    no CARLOS home: preserved whole at o19_archive.sharing_mapping_misc and as the live table import_archived_sharing_mapping_misc
+sharing_mapping_site                     drop       removed-module infrastructure, not migrated: preserved at o19_archive.sharing_mapping_site and as the live table import_archived_sharing_mapping_site
+sharing_patient_document                 archive    no CARLOS home: preserved whole at o19_archive.sharing_patient_document and as the live table import_archived_sharing_patient_document
+sharing_patient_network                  archive    no CARLOS home: preserved whole at o19_archive.sharing_patient_network and as the live table import_archived_sharing_patient_network
+sharing_patient_policy_consent           archive    no CARLOS home: preserved whole at o19_archive.sharing_patient_policy_consent and as the live table import_archived_sharing_patient_policy_consent
+sharing_policy_definition                drop       removed-module infrastructure, not migrated: preserved at o19_archive.sharing_policy_definition and as the live table import_archived_sharing_policy_definition
+sharing_value_set                        drop       removed-module infrastructure, not migrated: preserved at o19_archive.sharing_value_set and as the live table import_archived_sharing_value_set
+site                                     copy       copied id for id
+specialistsJavascript                    reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.specialistsJavascript
+study                                    copy       copied id for id
+studydata                                copy       copied id for id
+studylogin                               copy       copied id for id
+SurveillanceData                         unknown    not in the manifest: preserved whole at o19_archive.SurveillanceData and as the live table import_archived_SurveillanceData, once --accept unknown-as-archive is given
+survey                                   copy       copied id for id
+survey_test_data                         archive    no CARLOS home: preserved whole at o19_archive.survey_test_data and as the live table import_archived_survey_test_data
+survey_test_instance                     archive    no CARLOS home: preserved whole at o19_archive.survey_test_instance and as the live table import_archived_survey_test_instance
+surveyData                               copy       copied id for id
+  surveyData.period                      adaptive     not in the OSCAR 19 map; the dump's int(10) fills CARLOS's own int(10) (CARLOS has it from update-2017-10-24.sql)
+  surveyData.randomness                  adaptive     not in the OSCAR 19 map; the dump's int(10) fills CARLOS's own int(10) (CARLOS has it from update-2017-10-24.sql)
+  surveyData.version                     adaptive     not in the OSCAR 19 map; the dump's int(10) fills CARLOS's own int(10) (CARLOS has it from update-2017-10-24.sql)
+SystemMessage                            copy       copied id for id
+table_modification                       copy       copied id for id
+tickler                                  copy       copied id for id
+tickler_category                         merge      matched against CARLOS's seed rows on category; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.tickler_category
+tickler_comments                         copy       copied id for id
+tickler_link                             copy       copied id for id
+tickler_text_suggest                     merge      matched against CARLOS's seed rows on suggested_text; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.tickler_text_suggest
+tickler_update                           copy       copied id for id
+user_ds_message_prefs                    copy       copied id for id
+vacancy                                  copy       copied id for id
+vacancy_client_match                     copy       copied id for id
+vacancy_template                         copy       copied id for id
+validations                              merge      matched against CARLOS's seed rows on name; the clinic's rows CARLOS lacks are added, and its whole table is kept at o19_archive.validations
+view                                     copy       copied id for id
+  view.providerNo                        adaptive     not in the OSCAR 19 map; the dump's varchar(6) fills CARLOS's own varchar(6) (CARLOS has it from update-2018-05-31.sql)
+waitingList                              copy       copied id for id
+waitingListName                          copy       copied id for id
+workflow                                 copy       copied id for id
+
+69 table(s) of the manifest are not in this dump.
+CARLOS's own (empty or seeded) tables stand:
+  complaint ContactType cr_iprange demographicSite doc_category doc_manager
+  EncounterType form_hsfo_visit formBCAR2007 functionalCentreAdmission
+  group_note_link hsfo_patient hsfo_system icd10 incident lst_aboriginal
+  lst_actions_content lst_bed_type lst_casestatus lst_complaint_method
+  lst_complaint_outcome lst_complaint_section lst_complaint_source
+  lst_complaint_subsection lst_componentofservice lst_country
+  lst_cursleeparrangement lst_documentcategory lst_documenttype
+  lst_encounter_type lst_family_relationship lst_fieldtype
+  lst_incident_clientissues lst_incident_disposition lst_incident_nature
+  lst_incident_others lst_intake_reject_reason lst_language
+  lst_lengthofhomeless lst_livedbefore lst_message_type lst_operator
+  lst_province lst_reason_notsign lst_reasonforhomeless lst_reasonforservice
+  lst_reasonnoadmit lst_referredby lst_referredto lst_room_type lst_shelter
+  lst_shelter_standards lst_sourceincome lst_statusincanada lst_title
+  lst_transportation_type MyGroupProgram OcanClientForm OcanClientFormData
+  phr_actions phr_document_ext phr_documents preventionsBilling
+  ProgramContactType ProgramEncounterType secSite site_role_mpg specialty
+  uploadfile_from

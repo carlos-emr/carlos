@@ -101,6 +101,7 @@ class FormPdfMergeFailureUnitTest extends CarlosUnitTestBase {
         request.setParameter("multiple", "2");
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(actor, "_" + module, "r", "123")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 123)).thenReturn(true);
 
         servlet.service(request, response);
         return response;
