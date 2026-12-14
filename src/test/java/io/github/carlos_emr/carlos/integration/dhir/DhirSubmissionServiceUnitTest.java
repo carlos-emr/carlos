@@ -1,0 +1,106 @@
+/*
+ * Copyright (c) 2026 CARLOS EMR Contributors.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+package io.github.carlos_emr.carlos.integration.dhir;
+
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import org.hl7.fhir.dstu3.model.Bundle;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import io.github.carlos_emr.carlos.integration.fhir.api.DHIR;
+import java.nio.charset.StandardCharsets;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+@Tag("unit")
+class DhirSubmissionServiceUnitTest extends CarlosUnitTestBase {
+    private static final String HOST = "https://example.invalid/registry";
+    private final DhirSubmissionService.Endpoints endpoints = DhirSubmissionService.Endpoints.configured(HOST, HOST, "12");
+
+    @ParameterizedTest
+    @ValueSource(strings = {"http://example.invalid", "https://example.invalid/#ref", "", "https://x@example.invalid"})
+    void shouldRejectInvalidUrls_beforePreparingTheMessage(String invalid) {
+        assertThatIllegalArgumentException().isThrownBy(() -> DhirSubmissionService.Endpoints.configured(invalid, HOST, "60"));
+        assertThatIllegalArgumentException().isThrownBy(() -> DhirSubmissionService.Endpoints.configured(HOST, invalid, "60"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {200, 302, 503, 422})
+    @SuppressWarnings("unchecked")
+    void shouldSendTheExactCompatibilityEnvelope_whenSubmitting(int status) throws Exception {
+        var service = spy(new DhirSubmissionService());
+        var client = mock(HttpClient.class);
+        doReturn(client).when(service).client(Duration.ofSeconds(12));
+        HttpResponse<byte[]> reply = mock(HttpResponse.class);
+        when(reply.statusCode()).thenReturn(status == 422 ? 200 : status);
+        if (status == 200 || status == 422) {
+            when(reply.body()).thenReturn(("{\"code\":" + status + ",\"headers\":{\"hialTxId\":\"unit\"}}")
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+        when(client.sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<byte[]>>any()))
+                .thenReturn(CompletableFuture.completedFuture(reply));
+        var bundle = new Bundle().setType(Bundle.BundleType.MESSAGE);
+        var receipt = service.submit(endpoints, bundle, "fixture-id", "actor@example.invalid", "unit");
+        if (status == 200) assertThat(receipt.transaction()).isEqualTo("unit");
+        else assertThat(receipt).isNull();
+        var sent = org.mockito.ArgumentCaptor.forClass(HttpRequest.class);
+        verify(client).sendAsync(sent.capture(), any());
+        verify(client).shutdownNow();
+        var request = sent.getValue();
+        assertThat(request.timeout()).contains(Duration.ofSeconds(12));
+        assertThat(request.uri()).isEqualTo(endpoints.backend());
+        assertThat(request.method()).isEqualTo("POST");
+        var bytes = HttpResponse.BodySubscribers.ofByteArray();
+        request.bodyPublisher().orElseThrow().subscribe(new java.util.concurrent.Flow.Subscriber<java.nio.ByteBuffer>() {
+            public void onSubscribe(java.util.concurrent.Flow.Subscription subscription) { bytes.onSubscribe(subscription); }
+            public void onNext(java.nio.ByteBuffer buffer) { bytes.onNext(java.util.List.of(buffer)); }
+            public void onComplete() { bytes.onComplete(); }
+            public void onError(Throwable error) { bytes.onError(error); }
+        });
+        String envelope = new String(bytes.getBody().toCompletableFuture().get(2, TimeUnit.SECONDS), StandardCharsets.UTF_8);
+        assertThat(envelope).isEqualTo(DHIR.encodeSubmission(bundle, HOST, "fixture-id"));
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(envelope).path("client-request-id").asText())
+                .isEqualTo("fixture-id");
+    }
+
+    @Test
+    void shouldCancelAStalledRequest_whenDeadlineExpires() {
+        var service = spy(new DhirSubmissionService());
+        var client = mock(HttpClient.class);
+        doReturn(client).when(service).client(Duration.ofMillis(5));
+        var pending = new CompletableFuture<HttpResponse<byte[]>>();
+        when(client.sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<byte[]>>any()))
+                .thenReturn(pending);
+        var fast = new DhirSubmissionService.Endpoints(endpoints.backend(), endpoints.registry(), 5);
+        var message = new Bundle().setType(Bundle.BundleType.MESSAGE);
+        assertThatIOException().isThrownBy(() -> service.submit(fast, message, "id", "actor", "token"));
+        assertThat(pending.isCancelled()).isTrue();
+        verify(client).shutdownNow();
+    }
+
+    @Test
+    void shouldDisableRedirects_whenConstructingTheClient() {
+        try (var client = new DhirSubmissionService().client(Duration.ofSeconds(3))) {
+            assertThat(client.followRedirects()).isEqualTo(HttpClient.Redirect.NEVER);
+            assertThat(client.connectTimeout()).contains(Duration.ofSeconds(3));
+        }
+    }
+
+    @Test
+    void shouldRejectInvalidHeader_beforeConnecting() {
+        var transport = spy(new DhirSubmissionService());
+        var bundle = new Bundle();
+        assertThatIllegalArgumentException().isThrownBy(() -> transport.submit(endpoints, bundle, "id", "a", "bad\r"));
+    }
+}

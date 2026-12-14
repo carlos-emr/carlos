@@ -414,13 +414,15 @@ public class AddPrevention2Action extends ActionSupport {
                     Bundle bundle = fbb.getBundle();
                     request.setAttribute("bundle", bundle);
 
-                    Map<String, Bundle> bundles = (Map<String, Bundle>) request.getSession().getAttribute("bundles");
-                    if (bundles == null) {
-                        bundles = new HashMap<String, Bundle>();
+                    synchronized (request.getSession()) {
+                        Map<String, Bundle> bundles = (Map<String, Bundle>) request.getSession().getAttribute("bundles");
+                        if (bundles == null) {
+                            bundles = new HashMap<String, Bundle>();
+                        }
+                        bundles.put(bundle.getId(), bundle);
+                        // nosemgrep: tainted-session-from-http-request -- bundles map contains DAO-sourced FHIR Bundle objects, not raw user input
+                        request.getSession().setAttribute("bundles", bundles);
                     }
-                    bundles.put(bundle.getId(), bundle);
-                    // nosemgrep: tainted-session-from-http-request -- bundles map contains DAO-sourced FHIR Bundle objects, not raw user input
-                    request.getSession().setAttribute("bundles", bundles);
 
                     request.setAttribute("preventionId", preventionId);
                     request.setAttribute("demographicNo", demographic_no);

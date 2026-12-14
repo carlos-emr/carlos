@@ -219,6 +219,12 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddShortMeasurement2Action",
                         "_measurement", "w"),
                 Arguments.of(
+                        "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2Action",
+                        "_edoc", "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.integration.dhir.SubmitImmunization2Action",
+                        "_prevention", "w"),
+                Arguments.of(
                         "io.github.carlos_emr.carlos.messenger.pageUtil.MsgReDisplayMessages2Action",
                         "_msg", "w"),
                 // --- login ---

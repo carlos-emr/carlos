@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/zip.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 87.5,
+    "instructions": 88.0952380952381,
+    "branches": 100.0,
+    "missedLines": [
+      138,
+      192,
+      195,
+      204,
+      205
+    ],
+    "missedBranchLines": [
+      124,
+      150,
+      159,
+      167
+    ],
+    "executableLines": 40,
+    "sourceBlob": "090ee40e71714780464718bca2746a4e3c6d6a58"
+  },
+  "evidenceSha256": "51b87908912c3ee157ecbfa20e9bd086db8a86bae0990805255d8893a0ac34dd"
+}
