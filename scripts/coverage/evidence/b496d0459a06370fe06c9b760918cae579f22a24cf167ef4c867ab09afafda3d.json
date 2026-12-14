@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2d4b39cf9c363d0bb04ffa3752f90b2cb9fdb4c3",
+  "comparisonSha256": "1915f3581db0381464e87b1cfdd2e24a6522b224296c2212962bf8b133510f39",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "9acb8f7020b8accf6c6a55e1040117682ea16a18",
+  "baselineSourceTree": "2d4b39cf9c363d0bb04ffa3752f90b2cb9fdb4c3",
+  "baselineReportSha256": "a66ff7756851941adf9815145fa1fb41d380ee654579456c0c5a5eead782e28a",
+  "baselineLane": "PR #7219 focused Maven test run on OpenJDK 25 with JaCoCo 0.8.16 and H2. All 30 Java test classes changed since c991fbe6fa4 ran on the candidate, including schedule filtering, cursor consistency, mobile persistence and scheduler selection. Full release coverage remains separate.",
+  "baselineTestCounts": {
+    "tests": 1092,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "3e0519f93097211fac8be1f19ebf86352d1ca8e01b1f46dd33f26d11083c1112",
+  "baselineTestReportsHashFormat": "SHA-256 of lexically sorted Surefire XML report sha256sum lines, basename only, LF terminated.",
+  "baselineTestRunCommit": "9acb8f7020b8accf6c6a55e1040117682ea16a18",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManager.java": {
+      "lines": 75.0,
+      "instructions": 75.47169811320755,
+      "branches": 100.0,
+      "sourceBlob": "d7902d0b30e77e418ffa526839bd5bfaf98054a6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "lines": 86.9281045751634,
+      "instructions": 88.13559322033899,
+      "branches": 92.85714285714286,
+      "sourceBlob": "21f437cf0281740e755864036e12556b18b47df9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileClinicalService.java": {
+      "lines": 93.83259911894272,
+      "instructions": 90.6896551724138,
+      "branches": 72.02072538860104,
+      "sourceBlob": "5c218698e106efa47f0d5dbf9c2cc03217c41a21"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileDao.java": {
+      "lines": 97.73755656108597,
+      "instructions": 96.55358104469575,
+      "branches": 72.64150943396227,
+      "sourceBlob": "fa55a0b2c315a798a6c91f9c5e09661d11edae0c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileReferences.java": {
+      "lines": 80.0,
+      "instructions": 90.14423076923077,
+      "branches": 62.903225806451616,
+      "sourceBlob": "d5eb5c3d2169beb3e523b8f80546539cb7da40fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileVisits.java": {
+      "lines": 95.40229885057471,
+      "instructions": 95.89905362776025,
+      "branches": 78.84615384615384,
+      "sourceBlob": "933d51ed96f032c15148706c35125d2b5091b7c4"
+    }
+  }
+}
