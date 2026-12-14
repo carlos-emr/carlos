@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {completeEncounterForm} = require('../src/main/webapp/form/form-completion');
+const {completeEncounterForm, encounterTarget} = require('../src/main/webapp/form/form-completion');
 
 function fixture({globalId = '123', query = '?demographicNo=123', hidden = ['123'], legacy = false} = {}) {
   const actions = [];
@@ -169,7 +169,32 @@ test('the completion JSP encodes each request attribute once in JavaScript conte
   for (const name of ['demographicNo', 'diagnosisVT']) {
     assert.equal(jsp.split(`\u0024{carlos:forJavaScript(requestScope.${name})}`).length - 1, 1);
   }
-  assert.match(jsp, /document\.addEventListener\("DOMContentLoaded", function \(\) \{\s*completeEncounterForm\(window,/);
+  const script = jsp.match(/<script>([\s\S]*?)<\/script>/)[1]
+    .replace('${carlos:forJavaScript(requestScope.demographicNo)}', '123')
+    .replace('${carlos:forJavaScript(requestScope.diagnosisVT)}', 'Saved');
+  for (const change of ['none', 'navigation', 'editor', 'note']) {
+    const f = fixture();
+    const events = new EventTarget();
+    const note = {value: '77'};
+    const query = f.opener.document.querySelectorAll;
+    f.opener.document.querySelectorAll = selector => selector.includes('noteId') ? [note] : query(selector);
+    require('node:vm').runInNewContext(script, {window: f.popup, document: events, completeEncounterForm, encounterTarget});
+    assert.deepEqual(f.actions, [], 'completion must await DOMContentLoaded');
+    if (change === 'navigation') f.opener.document = {...f.opener.document};
+    if (change === 'editor') f.opener.document.querySelector = () => f.otherEditor;
+    if (change === 'note') note.value = '78';
+    events.dispatchEvent(new Event('DOMContentLoaded'));
+    assert.equal(f.otherEditor.value, 'Other editor');
+    if (change === 'none') {
+      assert.equal(f.editor.value, 'Existing draft\nSaved');
+      assert.deepEqual(f.actions.at(-1), ['close']);
+    } else {
+      assert.equal(f.editor.value, 'Existing draft');
+      assert.equal(f.recovery.hidden, false);
+      assert.equal(f.reference.value, 'Saved');
+      assert.deepEqual(f.actions, []);
+    }
+  }
   assert.match(jsp, /\/form\/form-completion\.js/);
   assert.doesNotMatch(jsp, /write2Parent|self\.open\.window|onunload|request\.getAttribute\("diagnosisVT"\)/);
 });

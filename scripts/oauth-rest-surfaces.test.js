@@ -142,4 +142,3 @@ test('RFC 5849 query signing treats unescaped plus as space, preserves %2B, sign
     consumerSecret: 'secret',
   }), TypeError);
 });
-

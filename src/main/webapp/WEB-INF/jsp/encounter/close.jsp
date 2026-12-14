@@ -40,7 +40,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 
-        <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js" integrity="sha384-zcQRlfMac/0nWa2jyxYzzUkrMaY1z7S/hMB14NE7vPcootgvux+1q76KBO6Us1Hu"></script>
+        <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js" integrity="sha384-LtdLDkZi2yxmKObHn4SYSTjqN74hpdE0gTLnPIITIPQHvb4v4XMdF0d8Ap67OdSr"></script>
         <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/completeEncounterPopup.js" integrity="sha384-hKDMfN58HJZcywYtFCtAxxr9TTx3+9yvPEPKKdOHV4zBXyORxZG1gsjau1Ej36bb"></script>
     </head>
     <body>

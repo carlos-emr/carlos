@@ -61,9 +61,10 @@
         </div>
         <script>
             // Wait for the logout listener appended by LogoutBroadcastFilter before closing the popup.
+            const savedEncounter = encounterTarget(window);
             document.addEventListener("DOMContentLoaded", function () {
                 completeEncounterForm(window, "${carlos:forJavaScript(requestScope.demographicNo)}",
-                    "${carlos:forJavaScript(requestScope.diagnosisVT)}");
+                    "${carlos:forJavaScript(requestScope.diagnosisVT)}", savedEncounter);
             }, {once: true});
         </script>
     </body>

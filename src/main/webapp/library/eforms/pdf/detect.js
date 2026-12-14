@@ -48,7 +48,7 @@ const TAG_FOR = {
     copy: {}, // ("Copy to", "cc": someone sent a copy; OSCAR 12 has no tags for them)
     consultant: {}, // ("Referred to", "Sleep disorder physician / facility": whom the patient is sent to)
 };
-const CARD_DATE = /\b(date|exp|expiry|expiration|expires?|issued?|renewal|valid (until|through|to)|mm|yyyy)\d*\b/;
+const CARD_DATE = /\b(date|exp|expiry|expiration|expires?|issued?|renewal|validity|valid (until|through|to)|mm|yyyy|(?:dd|mm|yyyy|yy){2,3})\d*\b/;
 
 // What a field asks for, from the whole words of its normalized label.
 // A date is today's only when it is the form's ( "Date signed", "Date of referral", "Date sent":
@@ -110,7 +110,7 @@ function askedFor(phrase) {
         return 'college';
     // ("born ____" is the birth date too, but not "Place born" or "Country born")
     if (
-        hasWord('dob|date_of_birth|birth_date|birthdate') ||
+        hasWord('dob|date_of_birth|birth_date|birthdate|birth_year|year_of_birth') ||
         (hasWord('born') && !hasWord('place|country|city|town|province|where'))
     )
         return 'dob';
@@ -225,17 +225,17 @@ export function phraseFor(label) {
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, ' ')
         .replace(/\bd o b\b/g, 'dob')
-        .replace(/\bdob(year|month|day|yyyy|yy|mm|dd)(?=\d*\b)/g, 'dob $1')
+        .replace(/\bdob(year|month|day|(?:yyyy|yy|mm|dd){1,3})(?=\d*\b)/g, 'dob $1')
         .trim();
 }
 
 // Return null for a full date, a component tag for a single part or an empty
 // string when neither a tag nor the full-date picker can supply the format.
 function partialDob(phrase) {
-    // All three full-date tags insert slashes, which do not fit a digits-only mask.
-    if (/\b(ddmmyyyy|mmddyyyy|yyyymmdd|ddmmyy|mmddyy|yymmdd)\b/.test(phrase)) return '';
     // A repeated widget can have an index immediately after its component, e.g. DOBYear2.
     phrase = phrase.replace(/([a-z])\d+\b/g, '$1');
+    // The full-date tags insert slashes. Compact multi-part masks need manual formatting.
+    if (/\b(?!yyyy\b)(?:dd|mm|yyyy|yy){2,3}\b/.test(phrase)) return '';
     const parts = [];
     if (/\b(year|yyyy|yy)\b/.test(phrase)) parts.push('dob_year');
     if (/\b(month|mm?)\b/.test(phrase)) parts.push('dob_month');
