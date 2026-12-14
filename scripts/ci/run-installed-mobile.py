@@ -338,7 +338,8 @@ def run(args):
         assert p.locator("[value=approve]").inner_text() == "Approuver"
         assert p.locator("[value=deny]").inner_text() == "Refuser"
         assert (
-            "Les autorisations de lecture durent au maximum 12 heures et prennent fin après 2 heures d’inactivité."
+            "L’application peut renouveler automatiquement son accès en lecture pendant 12 heures au maximum "
+            "sans vous redemander votre accord. Le renouvellement prend fin après 2 heures d’inactivité."
             in p.locator("main").inner_text()
         )
         assert sorted(p.locator("main li").all_text_contents()) == sorted(
