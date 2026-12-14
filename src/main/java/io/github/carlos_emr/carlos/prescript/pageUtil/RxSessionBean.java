@@ -453,9 +453,9 @@ public class RxSessionBean implements java.io.Serializable {
         }
     }
 
-    public void removeFromWorkingAllergyWarnings(String atc) {
+    public void removeFromWorkingAllergyWarnings(String atc, RxAllergyWarningWorker worker) {
         if (atc != null && !atc.isEmpty()) {
-            workingAllergyWarnings.remove(atc);
+            workingAllergyWarnings.remove(atc, worker);
         }
     }
 

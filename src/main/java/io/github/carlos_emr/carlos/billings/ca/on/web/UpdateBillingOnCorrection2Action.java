@@ -100,11 +100,9 @@ public class UpdateBillingOnCorrection2Action extends ActionSupport {
             return NONE;
         }
 
+        String result;
         try {
-            String result = service.updateInvoice(loggedInInfo, request);
-            // The transactional service has returned, so assemble from the committed invoice.
-            request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
-            return result;
+            result = service.updateInvoice(loggedInInfo, request);
         } catch (BillingCorrectionRefusedException refused) {
             // The service's transaction has already rolled the correction back. Show why on a
             // page of its own; every other BillingValidationException still reaches the
@@ -117,5 +115,11 @@ public class UpdateBillingOnCorrection2Action extends ActionSupport {
             request.setAttribute("correctionBillingNo", Integer.valueOf(request.getParameter("xml_billing_no")));
             return "correctionRefused";
         }
+        if ("loadOnly".equals(result)) {
+            request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
+            return result;
+        }
+        return CommittedBillingView.render(assembler, request, response, loggedInInfo,
+                request.getParameter("xml_billing_no"), result);
     }
 }

@@ -258,4 +258,19 @@ class AddThirdPartyPayment2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockService, never()).addThirdPartyPayment(any(), any());
     }
+
+    @Test
+    void shouldConfirmOnceAndKeepTheClaim_whenReloadFailsAfterCommit() {
+        paymentFormFor("4242");
+        when(mockService.addThirdPartyPayment(mockLoggedInInfo, mockRequest)).thenReturn("success");
+        when(mockAssembler.assemble(any(HttpServletRequest.class), eq(mockLoggedInInfo)))
+                .thenThrow(new IllegalStateException("read unavailable"));
+        assertThat(newAction().execute()).isEqualTo("correctionSaved");
+        assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(mockRequest.getAttribute("correctionBillingNo")).isEqualTo(4242);
+        resend();
+        assertThat(newAction().execute()).isEqualTo("correctionSaved");
+        assertThat(transactions.commits).isOne();
+        verify(mockService, times(1)).addThirdPartyPayment(eq(mockLoggedInInfo), any(HttpServletRequest.class));
+    }
 }

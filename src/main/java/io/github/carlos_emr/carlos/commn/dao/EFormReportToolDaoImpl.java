@@ -66,7 +66,13 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
     }
 
     private static String getValidatedTableName(EFormReportTool eformReportTool) {
-        return validateIdentifier(eformReportTool.getTableName(), "report tool table name");
+        String table = validateIdentifier(eformReportTool.getTableName(), "report tool table name");
+        String prefix = TABLE_NAME_PREFIX + validateIdentifier(eformReportTool.getName(), "report tool name");
+        if (!table.startsWith(prefix) || table.length() != prefix.length() + TABLE_NAME_RANDOM_SUFFIX_LENGTH
+                || !table.substring(prefix.length()).matches("[0-7]+")) {
+            throw new IllegalArgumentException("Invalid report tool table name for this report");
+        }
+        return table;
     }
 
     private static String buildTableName(String reportToolName) {

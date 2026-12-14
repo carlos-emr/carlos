@@ -24,7 +24,6 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -40,7 +39,8 @@ class EFormReportToolRefreshIntegrationTest extends CarlosTestBase {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldKeepOneLatestPerPatientAndPreserveAllRows_whenRefreshFailsAfterDelete() {
         var tx = new TransactionTemplate(transactions);
-        String table = "ERT_" + UUID.randomUUID().toString().replace("-", "");
+        String table = "ERT_test" + String.format(java.util.Locale.ROOT, "%08o",
+                java.util.concurrent.ThreadLocalRandom.current().nextInt(1 << 24));
         var report = new EFormReportTool();
         report.setName("test");
         report.setEformId(42);

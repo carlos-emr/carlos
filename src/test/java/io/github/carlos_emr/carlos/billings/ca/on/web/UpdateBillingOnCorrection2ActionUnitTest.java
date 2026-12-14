@@ -255,4 +255,23 @@ class UpdateBillingOnCorrection2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockRequest.getAttribute("correctionRefusalKey")).isNull();
     }
+
+    @Test
+    void shouldOfferReadOnlyReload_whenCommittedCorrectionCannotBeDisplayed() {
+        mockRequest.setParameter("xml_billing_no", "4242");
+        when(mockService.updateInvoice(mockLoggedInInfo, mockRequest)).thenReturn("submitClose");
+        when(mockAssembler.assemble(mockRequest, mockLoggedInInfo)).thenThrow(new IllegalStateException("read failed"));
+        assertThat(newAction().execute()).isEqualTo("correctionSaved");
+        assertThat(mockResponse.getStatus()).isEqualTo(200);
+        assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(mockRequest.getAttribute("correctionBillingNo")).isEqualTo(4242);
+        assertThat(mockRequest.getAttribute("correctionRefusalKey")).isNull();
+    }
+
+    @Test
+    void shouldNeverConfirmASave_whenTheRequestOnlyLoadsAnInvoice() {
+        when(mockService.updateInvoice(mockLoggedInInfo, mockRequest)).thenReturn("loadOnly");
+        when(mockAssembler.assemble(mockRequest, mockLoggedInInfo)).thenThrow(new IllegalStateException("read failed"));
+        assertThatThrownBy(() -> newAction().execute()).isInstanceOf(IllegalStateException.class);
+    }
 }

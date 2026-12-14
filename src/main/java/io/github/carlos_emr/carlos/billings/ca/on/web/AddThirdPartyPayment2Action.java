@@ -114,8 +114,7 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
             case PROCEED -> { }
             case ALREADY_SAVED -> {
                 // This rendering's payment is recorded: end on the same page, writing nothing.
-                request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
-                return SUCCESS;
+                return CommittedBillingView.render(assembler, request, response, loggedInInfo, invoiceNo, SUCCESS);
             }
             case ABSENT -> {
                 // No rendering to tie the payment to, so a retry could not be told apart.
@@ -133,8 +132,7 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
                 return service.addThirdPartyPayment(loggedInInfo, request);
             });
             claim.saved(invoiceNo);
-            request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
-            return result;
+            return CommittedBillingView.render(assembler, request, response, loggedInInfo, invoiceNo, result);
         }
     }
 }
