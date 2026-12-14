@@ -23,12 +23,43 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("security")
 class EctAddShortMeasurement2ActionUnitTest extends CarlosUnitTestBase {
+    @org.junit.jupiter.api.Test
+    void shouldRollBackTheBatch_whenAWriteFails() throws Exception {
+        var request = new MockHttpServletRequest("POST", "/oscarMeasurement/AddShortMeasurement");
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        var transactions = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
+        var status = mock(org.springframework.transaction.TransactionStatus.class);
+        when(transactions.getTransaction(any())).thenReturn(status);
+        var actor = mock(LoggedInInfo.class);
+        when(actor.getLoggedInProviderNo()).thenReturn("999998");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+        when(security.hasPrivilege(eq(actor), eq("_measurement"), eq("w"), nullable(String.class))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(eq(actor), anyInt())).thenReturn(true);
+        request.setParameter("method", "addMeasurements");
+        request.setParameter("nsp", "101,L1", "102,P1");
+        request.setParameter("followUpType", "FLUF");
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var writer = mockConstruction(FollowupManagement.class, (service, context) ->
+                     doNothing().doThrow(new IllegalStateException()).when(service).markFollowupProcedure(
+                             anyString(), anyString(), any(String[].class), anyString(), any(), isNull()))) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            var action = new EctAddShortMeasurement2Action();
+            assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
+            verify(transactions).rollback(status);
+            verify(transactions, never()).commit(any());
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldAuthorizeAllPatientsBeforeWriting_forBothFollowupForms(boolean bulk) throws Exception {
         var request = new MockHttpServletRequest("POST", "/oscarMeasurement/AddShortMeasurement");
         var response = new MockHttpServletResponse();
         var security = createAndRegisterMock(SecurityInfoManager.class);
+        var transactions = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
+        var status = mock(org.springframework.transaction.TransactionStatus.class);
+        when(transactions.getTransaction(any())).thenReturn(status);
         var actor = mock(LoggedInInfo.class);
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
@@ -55,8 +86,15 @@ class EctAddShortMeasurement2ActionUnitTest extends CarlosUnitTestBase {
             when(security.isAllowedAccessToPatientRecord(actor, 102)).thenReturn(true);
             action.execute();
             assertThat(writer.constructed()).hasSize(1);
-            verify(writer.constructed().getFirst(), times(bulk ? 2 : 1)).markFollowupProcedure(
-                    eq("FLUF"), anyString(), any(String[].class), eq("999998"), any(), isNull());
+            var service = writer.constructed().getFirst();
+            verify(service).markFollowupProcedure(eq("FLUF"), eq("L1"),
+                    eq(bulk ? new String[]{"101"} : new String[]{"101", "102"}), eq("999998"), any(), isNull());
+            if (bulk) {
+                verify(service).markFollowupProcedure(eq("FLUF"), eq("P1"), eq(new String[]{"102"}),
+                        eq("999998"), any(), isNull());
+            }
+            verifyNoMoreInteractions(service);
+            verify(transactions).commit(status);
         }
     }
 }

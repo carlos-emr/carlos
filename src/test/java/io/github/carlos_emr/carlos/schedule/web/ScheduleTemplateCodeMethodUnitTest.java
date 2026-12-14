@@ -51,6 +51,11 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(true);
         var request = new MockHttpServletRequest(method, "/schedule/templateCode");
         var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao.class);
+        if ("Delete".equals(operation)) {
+            var existing = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode.class);
+            when(existing.getId()).thenReturn(23);
+            when(dao.getByCode('A')).thenReturn(existing);
+        }
         request.addPreferredLocale(java.util.Locale.CANADA_FRENCH);
         request.setParameter("code", "A");
         request.setParameter("color", "#00ddCC");
@@ -65,7 +70,7 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
             if ("Save".equals(operation)) {
                 org.mockito.Mockito.verify(dao).persist(any());
             } else if ("Delete".equals(operation)) {
-                org.mockito.Mockito.verify(dao).getByCode('A');
+                org.mockito.Mockito.verify(dao).remove(23);
             } else {
                 org.mockito.Mockito.verifyNoInteractions(dao);
             }

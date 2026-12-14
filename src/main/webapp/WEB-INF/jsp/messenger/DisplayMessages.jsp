@@ -77,7 +77,6 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
  
-<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -363,7 +362,6 @@
                     %>
 
                     <form action="<%=SafeEncode.forHtmlAttribute(strutsAction)%>" method="post" id="msgList">
-                        <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>">
                     <% if (pageType == 3) { %>
                         <input name="demographic_no" type="hidden" value="<%=SafeEncode.forHtmlAttribute(demographic_no)%>">
                     <% } %>

@@ -58,7 +58,8 @@ test('bulk operations submit CSRF-protected POSTs while navigation stays free of
     const messages = source.match(/<form[^\n]*id="msgList">([\s\S]*?)<\/form>/);
     assert.ok(messages);
     assert.match(messages[0], /method="post"/);
-    assert.match(messages[1], /<csrf:tokenname\/>.*<csrf:tokenvalue\/>/);
+    // The shared CsrfGuardScriptInjectionFilter populates the POST token.
+    assert.doesNotMatch(messages[1], /<csrf:tokenname\/>/);
     for (const button of ['btnDelete', 'btnRead', 'btnUnread']) {
         assert.ok(messages[1].includes('name="' + button + '"'));
         assert.doesNotMatch(source, new RegExp('href="[^"\\n]*[?&]' + button + '='));

@@ -171,11 +171,6 @@ public class MsgDisplayMessages2Action extends ActionSupport {
         // Retrieve and validate logged-in provider session
         boolean mutation = request.getParameter("btnDelete") != null || request.getParameter("btnRead") != null
                 || request.getParameter("btnUnread") != null;
-        if (mutation && !"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         MsgSessionBean bean = null;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
@@ -185,6 +180,11 @@ public class MsgDisplayMessages2Action extends ActionSupport {
         // Verify user has read permission for page load (mutation operations check write below)
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "r", null)) {
             throw new SecurityException("missing required sec object (_msg)");
+        }
+        if (mutation && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
         }
         String loggedInProviderNo = loggedInInfo.getLoggedInProviderNo();
 

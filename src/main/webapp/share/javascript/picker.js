@@ -29,8 +29,9 @@ function TCSelect(c) {
 }
 
 function TCPaint(c, b_noPref) {
+    if (b_noPref && typeof c === 'string' && c.charAt(0) === '#') c = c.slice(1);
     if (typeof c !== 'string' || !/^(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) return;
-    c = (b_noPref ? '' : '#') + c.toUpperCase();
+    c = '#' + c.toUpperCase();
     if (this.o_samp) {
         this.o_samp.textContent = c + ' ';
         var contrast = this.o_samp.ownerDocument.createElement('span');

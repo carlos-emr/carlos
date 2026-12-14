@@ -93,6 +93,7 @@ class MsgDisplayMessages2ActionTest extends CarlosWebTestBase {
     @org.junit.jupiter.params.provider.ValueSource(strings = {"btnDelete", "btnRead", "btnUnread"})
     void shouldRefuseGetBeforeUpdatingMessages_whenMutationButtonIsPresent(String button) throws Exception {
         mockRequest.setMethod("GET");
+        allowPrivilege("_msg", "r");
         addRequestParameter(button, "");
         action.setMessageNo(new String[]{"100"});
         executeAction(action);
@@ -128,6 +129,8 @@ class MsgDisplayMessages2ActionTest extends CarlosWebTestBase {
     @DisplayName("should throw SecurityException when read privilege is denied")
     void shouldThrowSecurityException_whenReadPrivilegeDenied() {
         // Given
+        mockRequest.setMethod("GET");
+        addRequestParameter("btnRead", "");
         denyPrivilege("_msg", "r");
 
         // When/Then

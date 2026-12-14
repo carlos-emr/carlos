@@ -471,4 +471,18 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         clock.set(java.time.Duration.ofMinutes(6).toNanos());
         assertThat(editors.getIfPresent("revision")).isNull();
     }
+
+    @Test
+    void shouldPreserveEveryLiveFlag_whenAtCapacity() {
+        var clock = new java.util.concurrent.atomic.AtomicLong();
+        var editors = NotesService.editorCache(clock::get);
+        for (int i = 0; i < 10_000; i++) {
+            editors.put("note" + i, "999998");
+        }
+        assertThat(NotesService.acquireEditor(editors, "new", "999997")).isFalse();
+        assertThat(NotesService.acquireEditor(editors, "note0", "999997")).isFalse();
+        assertThat(NotesService.acquireEditor(editors, "note0", "999998")).isTrue();
+        clock.set(java.time.Duration.ofMinutes(7).toNanos());
+        assertThat(NotesService.acquireEditor(editors, "new", "999997")).isTrue();
+    }
 }

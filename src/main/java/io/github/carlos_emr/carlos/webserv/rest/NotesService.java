@@ -135,7 +135,7 @@ public class NotesService extends AbstractServiceImpl {
     static com.github.benmanes.caffeine.cache.Cache<String, String> editorCache(
             com.github.benmanes.caffeine.cache.Ticker ticker) {
         return com.github.benmanes.caffeine.cache.Caffeine.newBuilder().ticker(ticker)
-                .maximumSize(10000).expireAfterWrite(java.time.Duration.ofMinutes(6)).build();
+                .expireAfterWrite(java.time.Duration.ofMinutes(6)).build();
     }
 
     @Autowired
@@ -1941,13 +1941,25 @@ public class NotesService extends AbstractServiceImpl {
     @Produces("application/json")
     public RestResponse<String> setEditingNoteFlag(@QueryParam("noteUUID") String noteUUID, @QueryParam("userId") String ignored) {
         NoteEditor editor = authorizedEditor(noteUUID);
-        var flags = EDITORS.asMap();
-        String current = flags.putIfAbsent(editor.uuid(), editor.provider());
-        if (current == null || (current.equals(editor.provider())
-                && flags.replace(editor.uuid(), editor.provider(), editor.provider()))) {
+        if (acquireEditor(EDITORS, editor.uuid(), editor.provider())) {
             return RestResponse.successResponse(null);
         }
         return RestResponse.errorResponse("Note is being edited by another user");
+    }
+
+    // At capacity refuse new flags instead of silently freeing another clinician's live flag.
+    static boolean acquireEditor(com.github.benmanes.caffeine.cache.Cache<String, String> editors,
+                                 String uuid, String provider) {
+        synchronized (editors) {
+            String owner = editors.getIfPresent(uuid);
+            if (owner != null && !owner.equals(provider)) return false;
+            if (owner == null && editors.estimatedSize() >= 10_000) {
+                editors.cleanUp();
+                if (editors.estimatedSize() >= 10_000) return false;
+            }
+            editors.put(uuid, provider);
+            return true;
+        }
     }
 
     /** Check without renewing another provider's flag. */

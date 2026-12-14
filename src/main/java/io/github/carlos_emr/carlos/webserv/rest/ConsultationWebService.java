@@ -664,6 +664,8 @@ public class ConsultationWebService extends AbstractServiceImpl {
         } catch (SecurityException denied) {
             return Response.status(Response.Status.FORBIDDEN).build();
         } catch (Exception failure) {
+            MiscUtils.getLogger().error("Referral attachment {} failed ({})",
+                    consume ? "consumption" : "preview", failure.getClass().getSimpleName());
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
                     .entity("Unable to generate referral attachments").build();
         }

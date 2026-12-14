@@ -42,6 +42,8 @@ import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 
 import org.apache.struts2.ActionSupport;
@@ -159,7 +161,6 @@ public class MsgDisplayDemographicMessages2Action extends ActionSupport {
         String demographicNo = request.getParameter("demographic_no");
         if (demographicNo == null || !demographicNo.matches("[1-9][0-9]{0,9}")) {
             MiscUtils.getLogger().error("Invalid non-numeric demographic_no received; value omitted from log");
-            request.getSession().removeAttribute("msgSessionBean");
             return "error";
         }
         if (!MsgAttachmentAccess.canReadChart(actor, demographicNo)) {
@@ -190,14 +191,17 @@ public class MsgDisplayDemographicMessages2Action extends ActionSupport {
                 }
             }
             MsgDemoMapDao msgDemoMap = SpringUtils.getBean(MsgDemoMapDao.class);
-            // Unlink each selected message from the demographic
-            for (int i = 0; i < messageNo.length; i++) {
-                msgDemoMap.remove(io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(messageNo[i]),
-                        io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(request.getParameter("demographic_no")));
-            }
+            int patient = Integer.parseInt(demographicNo);
+            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+                for (String message : messageNo) {
+                    msgDemoMap.remove(Integer.valueOf(message), patient);
+                }
+            });
         }
 
-        MsgSessionBean bean = new MsgSessionBean();
+        Object current = request.getSession().getAttribute("msgSessionBean");
+        MsgSessionBean bean = current instanceof MsgSessionBean draft && providerNo.equals(draft.getProviderNo())
+                ? draft : new MsgSessionBean();
         bean.setProviderNo(providerNo);
         bean.setUserName(provider.getFirstName() + " " + provider.getLastName());
         bean.setDemographic_no(demographicNo);

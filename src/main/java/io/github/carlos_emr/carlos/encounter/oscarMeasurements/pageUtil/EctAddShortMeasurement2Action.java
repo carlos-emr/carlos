@@ -38,7 +38,6 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -46,6 +45,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.prevention.reports.FollowupManagement;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -116,7 +117,9 @@ public class EctAddShortMeasurement2Action extends ActionSupport {
             for (String patient : demos) requirePatient(actor, patient);
             FollowupManagement fup = new FollowupManagement();
 
-            fup.markFollowupProcedure(followUpType, followUpValue, demos, providerNo, new Date(), comment);
+            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+                    .executeWithoutResult(status -> fup.markFollowupProcedure(
+                            followUpType, followUpValue, demos, providerNo, new Date(), comment));
             
             response.setContentType("text/plain; charset=UTF-8");
 
@@ -166,14 +169,12 @@ public class EctAddShortMeasurement2Action extends ActionSupport {
         }
 
         if (followUpType != null && !nextContactMethods.isEmpty()) {
-            String comment = null;
             FollowupManagement fup = new FollowupManagement();
-            Set<String> keys = nextContactMethods.keySet();
-
-            for (String key : keys) {
-                arrDemoMethod = nextContactMethods.get(key).toArray(new String[nextContactMethods.get(key).size()]);
-                fup.markFollowupProcedure(followUpType, key, arrDemoMethod, providerNo, new Date(), comment);
-            }
+            Date observed = new Date();
+            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+                    .executeWithoutResult(status -> nextContactMethods.forEach((method, patients) ->
+                            fup.markFollowupProcedure(followUpType, method, patients.toArray(String[]::new),
+                                    providerNo, observed, null)));
         }
 
         return null;
