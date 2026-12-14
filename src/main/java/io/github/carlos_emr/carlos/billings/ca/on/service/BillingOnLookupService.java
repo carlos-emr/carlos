@@ -559,6 +559,14 @@ public class BillingOnLookupService {
         return retval;
     }
 
+    // The claim header reserves one character. Never infer male from missing data.
+    static String billingSex(String sex) {
+        if (sex == null || sex.isBlank()) {
+            return " ";
+        }
+        return sex.startsWith("F") ? "2" : "1";
+    }
+
     /**
 
      * Returns patient cur billing demographic.
@@ -584,7 +592,7 @@ public class BillingOnLookupService {
             retval.add(d.getHin() == null ? "" : d.getHin());
             retval.add(d.getVer() == null ? "" : d.getVer());
             retval.add(d.getHcType() == null ? "" : d.getHcType());
-            retval.add(d.getSex().startsWith("F") ? "2" : "1");
+            retval.add(billingSex(d.getSex()));
             retval.add(d.getFamilyDoctor() == null ? "" : d.getFamilyDoctor());
             retval.add(d.getProviderNo() == null ? "" : d.getProviderNo());
             retval.add(d.getRosterStatus() == null ? "" : d.getRosterStatus());
@@ -639,7 +647,7 @@ public class BillingOnLookupService {
             retval.add(d.getHin());
             retval.add(d.getVer());
             retval.add(d.getHcType());
-            retval.add(d.getSex().startsWith("F") ? "2" : "1");
+            retval.add(billingSex(d.getSex()));
             retval.add(d.getFamilyDoctor() == null ? "" : d.getFamilyDoctor());
             retval.add(d.getProviderNo() == null ? "" : d.getProviderNo());
         }

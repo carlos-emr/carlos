@@ -848,4 +848,10 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setAttribute(RxSessionBeanResolver.PATIENT_REQUEST_ATTRIBUTE, mockRxPatient);
     }
 
+    @Test
+    void shouldSaveWithoutAnOnsetDate_whenStartDateIsOmitted() throws Exception {
+        mockRequest.removeParameter("startDate");
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockRxPatient).addAllergy(any(), any());
+    }
 }

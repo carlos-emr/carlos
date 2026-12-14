@@ -1786,4 +1786,29 @@ class OhipClaimFileServiceUnitTest {
                 .isInstanceOf(BillingFileWriteException.class)
                 .hasMessageContaining("requires reconciliation");
     }
+
+    @Test
+    void shouldReportOmission_whenAClaimHasNoPatientRecord() {
+        runClaimWithChart(hcpHeader(), null);
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorMsg()).contains("12345678 has no matching patient record");
+    }
+
+    @Test
+    void shouldReportOmission_whenReciprocalBillingWouldSendAnUnknownSex() {
+        List<String> chart = chartWithProvince("BC");
+        chart.set(6, " ");
+        runClaimWithChart(hcpHeader(), chart);
+        assertThat(service.getValue()).doesNotContain("12345678", "\nHER");
+        assertThat(service.getErrorMsg()).contains("12345678 has no recorded sex");
+    }
+
+    @Test
+    void shouldKeepOntarioClaim_whenSexIsMissingAndNoReciprocalHeaderIsRequired() {
+        List<String> chart = chartWithProvince("ON");
+        chart.set(6, " ");
+        runClaimWithChart(hcpHeader(), chart);
+        assertThat(claimRecord(service.getValue(), "12345678")).hasSize(79);
+        assertThat(service.getErrorMsg()).isEmpty();
+    }
 }

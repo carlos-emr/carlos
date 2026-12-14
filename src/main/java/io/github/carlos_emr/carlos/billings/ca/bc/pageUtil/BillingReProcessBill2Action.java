@@ -655,7 +655,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
     }
 
     public String getDebitRequestDate(String str) {
-        return (str == null || str.length() < 12) ? "" : str.substring(13);
+        return (str == null || str.length() < 20) ? "" : str.substring(12, 20);
     }
 
     public BillingReProcessBill2Form createBillingReProcessBillForm(String billingMasterNo, BillingmasterDAO billingmasterDAO, HttpServletRequest request) {

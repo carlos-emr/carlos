@@ -335,4 +335,14 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         }
         throw new IllegalStateException("Unable to locate " + relative);
     }
+
+    @Test
+    void shouldKeepTheEightDigitDate_whenReadingAnOriginalClaim() {
+        BillingReProcessBill2Action action = new BillingReProcessBill2Action();
+        String claim = action.constructOriginalMSPNumber("12345", "0000123", "20261105");
+        assertThat(action.getDebitRequestSeqNum(claim)).isEqualTo("0000123");
+        assertThat(action.getDebitRequestDate(claim)).isEqualTo("20261105");
+        assertThat(action.getDebitRequestDate(claim.substring(0, 12))).isEmpty();
+        assertThat(action.getDebitRequestDate(null)).isEmpty();
+    }
 }

@@ -328,4 +328,12 @@ class BillingOnLookupServiceUnitTest {
 
         verify(appointmentDao).findForUpdate(Integer.valueOf(77));
     }
+
+    @Test
+    void shouldLeaveOneSpace_whenTheSexFieldIsMissing() {
+        assertThat(BillingOnLookupService.billingSex(null)).isEqualTo(" ");
+        assertThat(BillingOnLookupService.billingSex("")).isEqualTo(" ");
+        assertThat(BillingOnLookupService.billingSex("F")).isEqualTo("2");
+        assertThat(BillingOnLookupService.billingSex("M")).isEqualTo("1");
+    }
 }
