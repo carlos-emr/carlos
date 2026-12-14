@@ -1696,4 +1696,58 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
                 .containsExactly(first.getId());
     }
 
+    @Test
+    @Tag("read")
+    void shouldDiscoverBothUnassignedRepresentations_whenSoapRequestsProgramZero() {
+        createAndPersist(today, PROVIDER_NO, 101, "t");
+        createAndPersist(today, PROVIDER_NO, 102, "t");
+        createAndPersist(today, PROVIDER_NO, 103, "t");
+        createAndPersist(today, PROVIDER_NO_2, 104, "t");
+        entityManager.createNativeQuery("""
+                UPDATE appointment SET program_id = CASE WHEN demographic_no = 102 THEN 0 ELSE NULL END
+                WHERE demographic_no IN (101, 102, 104)
+                """).executeUpdate();
+        entityManager.clear();
+        assertThat(oscarAppointmentDao.findAllDemographicIdByProgramProvider(0, PROVIDER_NO))
+                .containsExactlyInAnyOrder(101, 102);
+        assertThat(oscarAppointmentDao.findAllDemographicIdByProgramProvider(null, PROVIDER_NO))
+                .containsExactlyInAnyOrder(101, 102, 103);
+        assertThat(oscarAppointmentDao.findAllDemographicIdByProgramProvider(PROGRAM_ID, PROVIDER_NO))
+                .containsExactly(103);
+    }
+
+    @Test
+    @Tag("read")
+    void shouldKeepBothPageBoundariesInClinicTime_whenJdbcUsesADifferentZone() {
+        createAndPersistProvider(PROVIDER_NO, "Test", "WallTime");
+        int patient = createAndPersistDemographic("Test", "ClinicClock", "ON", "").getDemographicNo();
+        var ids = new java.util.ArrayList<Integer>();
+        for (int i = 0; i < 101; i++) ids.add(createAndPersist(today, PROVIDER_NO, patient, "t").getId());
+        entityManager.createNativeQuery("""
+                UPDATE appointment SET start_time = CASE WHEN appointment_no=?1 THEN '10:00:00' ELSE '09:30:00' END,
+                                       end_time = '10:14:00'
+                WHERE provider_no=?2 AND demographic_no=?3
+                """).setParameter(1, ids.getLast()).setParameter(2, PROVIDER_NO).setParameter(3, patient).executeUpdate();
+        entityManager.clear();
+        var clinic = entityManager.unwrap(org.hibernate.Session.class);
+        var utc = java.util.TimeZone.getTimeZone("UTC");
+        var jdbcZone = java.util.TimeZone.getDefault().getOffset(today.getTime()) == 0
+                ? java.util.TimeZone.getTimeZone("America/Toronto") : utc;
+        try (var session = clinic.sessionWithOptions().connection().jdbcTimeZone(jdbcZone).openSession()) {
+            var dao = new OscarAppointmentDaoImpl();
+            dao.entityManager = session;
+            var day = dao.getProviderDayPage(PROVIDER_NO, today, null, null, 100);
+            assertThat(day).hasSize(100);
+            var last = day.getLast();
+            assertThat(last.start()).isEqualTo("09:30:00");
+            assertThat(dao.getProviderDayPage(PROVIDER_NO, today, java.sql.Time.valueOf(last.start()), last.id(), 100))
+                    .extracting(OscarAppointmentDao.VisitRow::id).containsExactly(ids.getLast());
+            var history = dao.getProviderHistoryPage(patient, PROVIDER_NO, 7, yesterday, tomorrow, null, null, null, 100);
+            assertThat(history).hasSize(100);
+            var boundary = history.getLast();
+            assertThat(dao.getProviderHistoryPage(patient, PROVIDER_NO, 7, yesterday, tomorrow,
+                    java.sql.Date.valueOf(boundary.date()), java.sql.Time.valueOf(boundary.start()), boundary.id(), 100))
+                    .extracting(OscarAppointmentDao.VisitRow::id).containsExactly(ids.getFirst());
+        }
+    }
 }

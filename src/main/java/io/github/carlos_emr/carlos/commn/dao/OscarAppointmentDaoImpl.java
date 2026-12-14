@@ -958,8 +958,11 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
      */
     @Override
     public List<Integer> findAllDemographicIdByProgramProvider(Integer programId, String providerNo) {
-        String sql = "select distinct(x.demographicNo)from Appointment x where x.providerNo=?1"
-                + (programId == null ? "" : " and x.programId=?2");
+        // SOAP discovery treats both representations of an unassigned program alike.
+        String sql = "select distinct x.demographicNo from Appointment x where x.providerNo=?1";
+        if (programId != null) {
+            sql += programId == 0 ? " and (x.programId=?2 or x.programId is null)" : " and x.programId=?2";
+        }
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, providerNo);
         if (programId != null)
@@ -1203,8 +1206,10 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     public List<VisitRow> getProviderDayPage(String provider, Date day, java.sql.Time afterStart,
                                              Integer afterId, int limit) {
         if (limit < 1 || limit > 250) throw new IllegalArgumentException("Invalid day batch");
+        // The projection returns clinic wall time. A JDBC Time binding would shift that
+        // clock when hibernate.jdbc.time_zone differs from the JVM zone.
         String cursorClause = afterStart == null || afterId == null ? ""
-                : "  and (a.startTime > :afterStart or (a.startTime = :afterStart and a.id > :afterId))\n";
+                : "  and (a.startTime > cast(:afterStart as time) or (a.startTime = cast(:afterStart as time) and a.id > :afterId))\n";
         var query = entityManager.createQuery(VISIT + """
                 where a.providerNo=:provider and a.appointmentDate=:day
                   and exists (select d.demographicNo from Demographic d where d.demographicNo=a.demographicNo
@@ -1214,7 +1219,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                 """, VisitRow.class)
                 .setParameter("provider", provider).setParameter("day", day);
         if (afterStart != null && afterId != null) {
-            query.setParameter("afterStart", afterStart).setParameter("afterId", afterId);
+            query.setParameter("afterStart", afterStart.toString()).setParameter("afterId", afterId);
         }
         return reconcileCdsEndConventions(query.setMaxResults(limit).getResultList());
     }
@@ -1253,8 +1258,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         String cursorClause = beforeDate == null || beforeStart == null || beforeId == null ? ""
                 : """
                   and (a.appointmentDate < :beforeDate
-                       or (a.appointmentDate = :beforeDate and a.startTime < :beforeStart)
-                       or (a.appointmentDate = :beforeDate and a.startTime = :beforeStart and a.id < :beforeId))
+                       or (a.appointmentDate = :beforeDate and a.startTime < cast(:beforeStart as time))
+                       or (a.appointmentDate = :beforeDate and a.startTime = cast(:beforeStart as time) and a.id < :beforeId))
                 """;
         var query = entityManager.createQuery(HISTORY_VISIT + """
                 where a.demographicNo=:patient and a.providerNo=:provider
@@ -1267,7 +1272,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                 .setParameter("facility", facility).setParameter("start", from).setParameter("end", through);
         if (beforeDate != null && beforeStart != null && beforeId != null) {
             query.setParameter("beforeDate", beforeDate)
-                    .setParameter("beforeStart", beforeStart)
+                    .setParameter("beforeStart", beforeStart.toString())
                     .setParameter("beforeId", beforeId);
         }
         return query.setMaxResults(limit).getResultList();

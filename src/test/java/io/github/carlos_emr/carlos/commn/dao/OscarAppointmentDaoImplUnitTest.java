@@ -174,17 +174,17 @@ class OscarAppointmentDaoImplUnitTest {
         when(pageQuery.getResultList()).thenReturn(List.of(slot));
 
         assertThat(dao.getProviderDayPage("999001", day, time, 42, 100)).containsExactly(slot);
-        assertThat(statement.getValue()).contains("a.startTime > :afterStart", "a.id > :afterId", "order by a.startTime, a.id");
-        verify(pageQuery).setParameter("afterStart", time);
+        assertThat(statement.getValue()).contains("a.startTime > cast(:afterStart as time)", "a.id > :afterId", "order by a.startTime, a.id");
+        verify(pageQuery).setParameter("afterStart", "09:00:00");
         verify(pageQuery).setParameter("afterId", 42);
         verify(pageQuery).setMaxResults(100);
         verify(receipts).setParameter("ids", java.util.Set.of("77"));
 
         assertThat(dao.getProviderHistoryPage(101, "999001", 7, day, day, day, time, 42, 50)).containsExactly(slot);
-        assertThat(statement.getValue()).contains("a.appointmentDate < :beforeDate", "a.startTime < :beforeStart",
+        assertThat(statement.getValue()).contains("a.appointmentDate < :beforeDate", "a.startTime < cast(:beforeStart as time)",
                 "a.id < :beforeId", "order by a.appointmentDate desc, a.startTime desc, a.id desc");
         verify(pageQuery).setParameter("beforeDate", day);
-        verify(pageQuery).setParameter("beforeStart", time);
+        verify(pageQuery).setParameter("beforeStart", "09:00:00");
         verify(pageQuery).setParameter("beforeId", 42);
         verify(pageQuery).setMaxResults(50);
     }
