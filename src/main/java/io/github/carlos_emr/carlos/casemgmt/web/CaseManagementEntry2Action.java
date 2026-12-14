@@ -2838,26 +2838,47 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             // cache or broaden the native force=true operation's ownership.
             int released = casemgmtNoteLockDao.removeForSession(providerNo, selectedPatient,
                     selectedNote, session.getId());
-            CasemgmtNoteLock casemgmtNoteLockSession = (CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock" + demoNo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session lock keyed by demographic scope
-            if (released > 0 && casemgmtNoteLockSession != null
-                    && Objects.equals(casemgmtNoteLockSession.getDemographicNo(), selectedPatient)
-                    && Objects.equals(casemgmtNoteLockSession.getNoteId(), selectedNote)
-                    && Objects.equals(casemgmtNoteLockSession.getProviderNo(), providerNo)
-                    && Objects.equals(casemgmtNoteLockSession.getSessionId(), session.getId())) {
-                String cacheKey = "casemgmtNoteLock" + demoNo;
-                CasemgmtNoteLock stillHeld = newestHeldNoteLock(session.getId(), selectedPatient, providerNo);
-                if (stillHeld == null) {
-                    removeCachedNoteLockIfCurrent(session, cacheKey, casemgmtNoteLockSession);
-                } else {
-                    replaceCachedNoteLockIfCurrent(session, cacheKey, casemgmtNoteLockSession, stillHeld);
-                }
+            if (released > 0) {
+                refreshAfterRelease(session, demoNo, selectedPatient, selectedNote, providerNo);
             }
-
-        } catch (Exception e) {
-            //nothing to do. lock was not found
+        } catch (NumberFormatException invalid) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        } catch (RuntimeException failure) {
+            logger.warn("Note lock release or cache refresh failed ({})", failure.getClass().getSimpleName());
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return NONE;
         }
 
         return null;
+    }
+
+    // Serialize only post-delete refreshes for a chart. If another release deletes
+    // the selected row during a query, its refresh runs next and repairs the cache.
+    // Keep the servlet session mutex out of database calls.
+    private static final com.google.common.util.concurrent.Striped<java.util.concurrent.locks.Lock>
+            RELEASE_REFRESH = com.google.common.util.concurrent.Striped.lock(256);
+
+    private void refreshAfterRelease(HttpSession session, String demo, int patient, long note, String provider) {
+        String cacheKey = "casemgmtNoteLock" + demo;
+        var refresh = RELEASE_REFRESH.get(session.getId() + ":" + patient);
+        refresh.lock();
+        try {
+            CasemgmtNoteLock cached = (CasemgmtNoteLock) session.getAttribute(cacheKey);
+            if (cached == null || !Objects.equals(cached.getDemographicNo(), patient)
+                    || !Objects.equals(cached.getNoteId(), note)
+                    || !Objects.equals(cached.getProviderNo(), provider)
+                    || !Objects.equals(cached.getSessionId(), session.getId())) {
+                return;
+            }
+            removeCachedNoteLockIfCurrent(session, cacheKey, cached);
+            CasemgmtNoteLock remaining = newestHeldNoteLock(session.getId(), patient, provider);
+            if (remaining != null) {
+                replaceCachedNoteLockIfCurrent(session, cacheKey, null, remaining);
+            }
+        } finally {
+            refresh.unlock();
+        }
     }
 
     /**
@@ -2869,7 +2890,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
      * the patient's cache. CPP saves and issue deletes find the chart's lock only through that
      * cache ({@link #hasNoteLock(String)}), so the cache is pointed at the row that editor still holds
      * rather than left empty. Each open editor renews its row about once a minute, which keeps it
-     * the newest.
+     * the newest. Under NoteLockLease, idleness permits another editor to take over.
+     * An undisplaced holder can still save after an idle period.
      */
     private CasemgmtNoteLock newestHeldNoteLock(String sessionId, int patient, String provider) {
         return casemgmtNoteLockDao.findBySession(sessionId).stream()
