@@ -70,6 +70,18 @@ def route_throttle(path):
 
 class TestWsRateLimits(unittest.TestCase):
 
+    def test_mobile_throttles_preserve_the_json_error_contract(self):
+        site = strip_comments(SITE.read_text(encoding="utf-8"))
+        metadata = site.split("location = /.well-known/oauth-authorization-server/carlos {", 1)[1].split("}", 1)[0]
+        for body in (metadata, route_throttle("/carlos/oauth2/token"), route_throttle("/carlos/mobile/v1/me")):
+            self.assertIn("error_page 429 = @mobile_rate_limited;", body)
+        handler = site.split("location @mobile_rate_limited {", 1)[1].split("\n    }", 1)[0]
+        self.assertIn("default_type application/json;", handler)
+        self.assertIn("include /etc/nginx/snippets/carlos-emr-headers.conf;", handler)
+        self.assertIn("add_header Retry-After 1 always;", handler)
+        self.assertIn("add_header X-Correlation-ID $carlos_mobile_correlation_id always;", handler)
+        self.assertIn('{"error":"rate_limited","correlationId":"$carlos_mobile_correlation_id"}', handler)
+
     def test_declared_zones_cover_every_zone_in_use(self):
         limits = "\n".join(strip_comments(f.read_text(encoding="utf-8")) for f in HTTP_FILES)
         req_zones = set(re.findall(r"limit_req_zone\s+\S+\s+zone=(\w+):", limits))
