@@ -22,9 +22,10 @@
 package io.github.carlos_emr.carlos.mds.data;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues;
-
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.support.IntegrationTestSeedService;
 import jakarta.persistence.EntityManager;
@@ -175,6 +176,21 @@ class MDSSegmentDataIntegrationTest extends CarlosTestBase {
                 .containsEntry("units", "mmol/L").containsEntry("range", "3.5-5.0"));
         assertThat(CommonLabTestValues.findValuesForTest("MDS", 17, "Sodium"))
                 .extracting(row -> row.get("result")).containsExactly("140");
+    }
+
+    @Test
+    @DisplayName("should order observations by OBR and then OBX within one report")
+    void shouldOrderObservations_whenMultipleOrdersShareAReport() {
+        em.persist(new PatientLabRouting(SEGMENT, "MDS", 17));
+        result(5, "XFKGLU^Glucose", "FKGLU", "5.5", "", "F", 2);
+        result(4, "XFKGLU^Glucose", "FKGLU", "4.4", "", "F", 2);
+        result(6, "XFKGLU^Glucose", "FKGLU", "6.6", "", "F", 1);
+        em.flush();
+        em.clear();
+
+        var dao = applicationContext.getBean(PatientLabRoutingDao.class);
+        assertThat(dao.findMdsRoutings(17, "Glucose", "MDS"))
+                .extracting(row -> row[3]).containsExactly("7.7", "6.6", "4.4", "5.5");
     }
 
     private static MDSSegmentData populate() {

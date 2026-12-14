@@ -176,11 +176,21 @@ public class PatientLabRoutingDaoIntegrationTest extends CarlosTestBase {
             createRouting(DEMO_2, otherDemoSeg, "MDS");
 
             entityManager.createNativeQuery(
-                    "INSERT INTO mdsMSH (segmentID, dateTime, messageConID, demographic_no) VALUES (?1, CURRENT_TIMESTAMP, 'ACC1-1', ?2)")
+                    "INSERT INTO mdsMSH (segmentID, dateTime, messageConID, demographic_no) VALUES (?1, '2026-01-02 12:00:00', 'ACC1-1', ?2)")
                     .setParameter(1, matchSeg).setParameter(2, DEMO_1).executeUpdate();
             entityManager.createNativeQuery(
                     "INSERT INTO mdsOBX (segmentID, obxID, observationIden, observationValue, associatedOBR) VALUES (?1, 1, '123^GLUCOSE^LN', '5.4', 1)")
                     .setParameter(1, matchSeg).executeUpdate();
+
+            // Insert the earlier report last, with a higher ID, so only chronological order passes.
+            int earlierSeg = 88104;
+            createRouting(DEMO_1, earlierSeg, "MDS");
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsMSH (segmentID, dateTime, messageConID, demographic_no) VALUES (?1, '2026-01-01 12:00:00', 'ACC4-1', ?2)")
+                    .setParameter(1, earlierSeg).setParameter(2, DEMO_1).executeUpdate();
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsOBX (segmentID, obxID, observationIden, observationValue, associatedOBR) VALUES (?1, 1, '123^GLUCOSE', '4.8', 1)")
+                    .setParameter(1, earlierSeg).executeUpdate();
 
             entityManager.createNativeQuery(
                     "INSERT INTO mdsMSH (segmentID, dateTime, messageConID, demographic_no) VALUES (?1, CURRENT_TIMESTAMP, 'ACC2-1', ?2)")
@@ -198,10 +208,8 @@ public class PatientLabRoutingDaoIntegrationTest extends CarlosTestBase {
             entityManager.flush();
 
             List<Object[]> results = patientLabRoutingDao.findMdsRoutings(DEMO_1, "GLUCOSE", "MDS");
-            assertThat(results).hasSize(1);
-            assertThat(((io.github.carlos_emr.carlos.commn.model.MdsMSH) results.get(0)[0]).getId()).isEqualTo(matchSeg);
-            assertThat(results.get(0)[1]).isEqualTo("123^GLUCOSE^LN");
-            assertThat(results.get(0)[3]).isEqualTo("5.4");
+            assertThat(results).extracting(row -> row[3]).containsExactly("4.8", "5.4");
+            assertThat(results).extracting(row -> row[1]).containsExactly("123^GLUCOSE", "123^GLUCOSE^LN");
 
             assertThat(patientLabRoutingDao.findMdsRoutings(DEMO_1, "NONEXISTENT", "MDS")).isEmpty();
         }

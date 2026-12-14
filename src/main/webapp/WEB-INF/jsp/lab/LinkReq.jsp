@@ -188,23 +188,22 @@
 
             if (parts.length >= 3 && parts[0].equals("form")) {
                 if (isOntario) {
-                    String req_date = "";
+                    java.util.List<Object> dates = java.util.Collections.emptyList();
                     if (parts[1].equals("formLabReq07")) {
-                        for (Object o : dao.findFormCreatedFromFormLabReq07ById(ConversionUtils.fromIntString(parts[2]))) {
-                            req_date = UtilDateUtilities.DateToString((Date) o, "yyyy-MM-dd");
-                        }
+                        dates = dao.findFormCreatedFromFormLabReq07ById(ConversionUtils.fromIntString(parts[2]));
                     } else if (parts[1].equals("formLabReq10")) {
-                        for (Object o : dao.findFormCreatedFromFormLabReq10ById(ConversionUtils.fromIntString(parts[2]))) {
-                            req_date = UtilDateUtilities.DateToString((Date) o, "yyyy-MM-dd");
+                        dates = dao.findFormCreatedFromFormLabReq10ById(ConversionUtils.fromIntString(parts[2]));
+                    }
+                    if (!dates.isEmpty()) {
+                        String req_date = UtilDateUtilities.DateToString((Date) dates.get(0), "yyyy-MM-dd");
+                        Long id = LabRequestReportLink.getIdByReport(table, Long.valueOf(rptId));
+                        if (id == null) {
+                            LabRequestReportLink.save(parts[1], Long.valueOf(parts[2]), req_date, table, Long.valueOf(rptId));
+                        } else {
+                            LabRequestReportLink.update(id, parts[1], Long.valueOf(parts[2]), req_date);
                         }
+                        close = true;
                     }
-                    Long id = LabRequestReportLink.getIdByReport(table, Long.valueOf(rptId));
-                    if (id == null) { //new report
-                        LabRequestReportLink.save(parts[1], Long.valueOf(parts[2]), req_date, table, Long.valueOf(rptId));
-                    } else {
-                        LabRequestReportLink.update(id, parts[1], Long.valueOf(parts[2]), req_date);
-                    }
-                    close = true;
                 }
             } else if (parts.length >= 3 && parts[0].equals("eform")) {
                 EFormData eformData = eformDataDao.find(Integer.parseInt(parts[2]));
