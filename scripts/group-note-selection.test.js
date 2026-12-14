@@ -158,7 +158,7 @@ for(const [name,change]of Object.entries({
   assert.throws(()=>assertSelectionRedirect(value,expected));
 });
 const source=fs.readFileSync(require.resolve('../src/main/webapp/js/newCaseManagementView.js.jsp'),'utf8');
-const start=source.indexOf('    function selectGroup(');const end=source.indexOf('\n    function assign(',start);
+const start=source.indexOf('    function selectGroup(');const end=source.indexOf('\n    function setIssueCheckbox(',start);
 assert(start>=0&&end>start);
 for(const ctx of ['/carlos','/nested/emr'])test(`actual native group click uses mapped context path ${ctx}`,()=>{
   let popup;

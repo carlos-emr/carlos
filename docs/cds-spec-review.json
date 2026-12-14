@@ -4339,7 +4339,8 @@
     "2026-12-13 medication review (#7210) covers dose calculations in RxUtil. The editor separates monitoring schedules from dosing, preserves testing supply instructions and checks written dispensing counts against the complete course. These checks affect suggestions when editing directions. CDS continues to store the recorded quantity, dispensing unit, course and dates independently and retains the source wording.",
     "2026-12-13 review (#7229) confirms that DemographicService rejects a supplied demographicNo on patient creation before conversion or storage. RxUtil distinguishes monitoring from medication schedules, including conditional doses, indications and use of testing supplies. The CDS patient identity and prescription mappings are unchanged. CDS still uses the recorded directions, quantities and course dates.",
     "Issue #7239 enforces patient restrictions before reading allergies, demographic details or prescriptions. Recording a print requires write access and returns the reloaded prescription. Data mappings, medication directions, category selection and source provenance for authorized records are unchanged.",
-    "Reviewed #7239 follow-up. Print acknowledgement converts the already authorized prescription after printing. No CDS prescription mapping, import or export field changes."
+    "Reviewed #7239 follow-up. Print acknowledgement converts the already authorized prescription after printing. No CDS prescription mapping, import or export field changes.",
+    "Reviewed the #7239 demographic authorization checks with #7238. The removal of the CAISI module switch keeps the out-of-domain request setting enabled. CDS field mapping and conversion are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
@@ -4460,7 +4461,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsProviderResolver.java": "ae26b6565baa3455e3006fa5a45824f68cb03c4f4a7ff6a0f77854f1ed8f882e",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsReportImportService.java": "5bf09c91f32f5c3e1a1c312ac56c370f17771f49c673ac83772689780250a3b9",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsReportMediaService.java": "a5b21b2dfa9238fb4c92734d1d7130ab7075aec25a4b511dcbf8902867bfe470",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": "76f075c758680f0c94a7b4f8dfd9e13d7dc042900029878d4d3385aa469d146f",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": "5613239c28f5a7beb6c6213b55c3941b669e73de24e76cbfc2e2497eac187f8d",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextParser.java": "73f23aa2a80b4ce6800196df43b968d584364aff60322e0892586639e59a85c9",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceFieldService.java": "1f04657e1394b6d3fc7723f5583d10bbc16946d474fc561f48679fa66d6f7a5f",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTargetReceiptService.java": "793b2079ea0fedc2d4b0c5634f3cad4062b036482260aa6f3cfb9f618c9fa8d1",
@@ -4478,7 +4479,7 @@
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": "93da5d4db3b582f836ae3cf44e0ec137abd42700ec1a882c50d7dae72f379923",
     "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "6fb114d2ad0722e463d5fe37897988d4f982b1f615c5721cc19d7875047e524b",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "18b51f8d5979549d64bb99860bb7de63abb38026f94ee0ddd9a753332bbe92c5",
-    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "efd6b1fe6125510fbc97ed9f1355d96fe72d47bfae6bd7f0b054807962fd1a58",
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "dc3b89ae678e008c5e750a59d38fded0dbea25088cc8b6c1192fceb7720cbfab",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "edc0093af9ea17f41f2615aa8a4abfd159bfae459382a41f292ecbc40426c8ac",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": "051422e0bd275eab680eb3275b1cfab31ba2fd3f433db9785370fa4fb94a5a9b",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java": "12edfb82b90fad9f53ecee01c6c101744425c74d802b79caf49ecff6c7b58c0c",

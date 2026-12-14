@@ -75,10 +75,9 @@
         </tr>
         <% } %>
     </table>
-    <p><input type="number" id="anonymousClientCount" name="num_anonymous" value="0" min="0" max="999" size="3"/> <label for="anonymousClientCount">Anonymous Clients</label></p>
     <script>
         function confirmGroupNote() {
-            return <%= current.isEmpty() %> || confirm('This will cause all previously associated clients to be disassociated with group note, and all previously associated anonymous clients to be set inactive');
+            return <%= current.isEmpty() %> || confirm('This will replace all previously associated clients for this group note.');
         }
     </script>
     <input type="button" value="cancel" onclick="window.close();"/>

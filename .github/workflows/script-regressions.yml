@@ -150,6 +150,8 @@ jobs:
         run: node scripts/eform-toolbar-browser-check.js
       - name: Check eForm select prefill and submitted values in Chromium
         run: node scripts/eform-select-prefill-fixture-check.js
+      - name: Check eForm PDF import, tagging and submitted dates in Chromium
+        run: node scripts/eform-pdf-import-browser-check.js
       - name: Check dashboard tickler typed dates and times in Chromium
         run: node scripts/dashboard-tickler-picker-browser-check.js
       - name: Check calendar initialization in eForms
