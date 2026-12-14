@@ -59,7 +59,7 @@ public class ConsultResponseDaoImpl extends AbstractDaoImpl<ConsultationResponse
     }
 
     public int getConsultationCount(ConsultationResponseSearchFilter filter) {
-        String sql = getSearchQuery(filter, true);
+        String sql = getSearchQuery(filter, true, false, List.of());
         logger.debug("sql=" + sql);
 
         Query query = entityManager.createQuery(sql);
@@ -73,20 +73,36 @@ public class ConsultResponseDaoImpl extends AbstractDaoImpl<ConsultationResponse
 
     @SuppressWarnings("unchecked")
     public List<Object[]> search(ConsultationResponseSearchFilter filter) {
-        String sql = this.getSearchQuery(filter, false);
+        return search(filter, List.of());
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<Object[]> countsByPatient(ConsultationResponseSearchFilter filter) {
+        Query query = entityManager.createQuery(getSearchQuery(filter, true, true, List.of()));
+        setQueryParameters(query, filter);
+        return query.getResultList();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<Object[]> search(ConsultationResponseSearchFilter filter, List<Integer> excludedPatients) {
+        String sql = this.getSearchQuery(filter, false, false, excludedPatients);
         logger.debug("sql=" + sql);
 
         Query query = entityManager.createQuery(sql);
         setQueryParameters(query, filter);
         
-        query.setFirstResult(filter.getStartIndex());
-        query.setMaxResults(filter.getNumToReturn());
+        if (!excludedPatients.isEmpty()) query.setParameter("excludedPatients", excludedPatients);
+        query.setFirstResult(Math.max(0, filter.getStartIndex()));
+        query.setMaxResults(Math.max(0, filter.getNumToReturn()));
         return query.getResultList();
     }
 
-    private String getSearchQuery(ConsultationResponseSearchFilter filter, boolean selectCountOnly) {
+    private String getSearchQuery(ConsultationResponseSearchFilter filter, boolean selectCountOnly,
+            boolean groupByPatient, List<Integer> excludedPatients) {
         StringBuilder sql = new StringBuilder(
-                "select " + (selectCountOnly ? "count(*)" : "cr, sp, d, p") +
+                "select " + (groupByPatient ? "cr.demographicNo, count(*)" : selectCountOnly ? "count(*)" : "cr, sp, d, p") +
                         " from ConsultationResponse cr, ProfessionalSpecialist sp, Demographic d left outer join d.provider p" +
                         " where sp.id = cr.referringDocId and d.demographicNo = cr.demographicNo ");
 
@@ -126,10 +142,16 @@ public class ConsultResponseDaoImpl extends AbstractDaoImpl<ConsultationResponse
             sql.append("and d.providerNo = :mrpNo ");
         }
 
+        if (!excludedPatients.isEmpty()) {
+            sql.append(" AND cr.demographicNo NOT IN (:excludedPatients) ");
+        }
+        if (groupByPatient) sql.append(" GROUP BY cr.demographicNo");
         // Apply safe ORDER BY clause construction
         String orderByClause = getSafeOrderByClause(filter);
         if (!selectCountOnly && orderByClause != null) {
-            sql.append(" ORDER BY ").append(orderByClause);
+            sql.append(" ORDER BY ").append(orderByClause).append(", cr.id");
+        } else if (!selectCountOnly) {
+            sql.append(" ORDER BY cr.id");
         }
 
         return sql.toString();

@@ -95,6 +95,18 @@ class CdsEndpointProjectionInjectionUnitTest {
                                 ? "legacyProjection"
                                 : "projections";
                 assertThat(ReflectionTestUtils.getField(bean, field)).isSameAs(guard);
+                if (endpoint == io.github.carlos_emr.carlos.webserv.rest.MeasurementService.class) {
+                    for (String collaborator : List.of(
+                            "securityInfoManager",
+                            "measurementManager",
+                            "demographicDao",
+                            "measurementTypeDao",
+                            "validationsDao")) {
+                        assertThat(ReflectionTestUtils.getField(bean, collaborator))
+                                .as("MeasurementService collaborator %s", collaborator)
+                                .isNotNull();
+                    }
+                }
             }
         }
     }

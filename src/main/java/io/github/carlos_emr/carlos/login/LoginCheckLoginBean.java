@@ -35,8 +35,7 @@ import java.security.MessageDigest;
 import java.util.Date;
 import java.util.List;
 
-import io.github.carlos_emr.Misc;
-import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.security.PinCredentials;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
@@ -74,7 +73,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <ul>
  *   <li>PIN required for WAN (remote) access when bRemotelockset == 1</li>
  *   <li>PIN required for LAN (local) access when bLocallockset == 1</li>
- *   <li>PIN can be encrypted based on CarlosProperties.isPINEncripted()</li>
+ *   <li>Legacy PINs are upgraded after both factors match</li>
  *   <li>PIN check disabled for users with MFA enabled</li>
  *   <li>PIN check disabled if global legacy PIN setting is off</li>
  * </ul>
@@ -172,6 +171,7 @@ public final class LoginCheckLoginBean {
 
     /** Whether a verified password needs hash migration once caller eligibility checks succeed. */
     private boolean passwordHashUpgradeNeeded = false;
+    private boolean pinHashUpgradeNeeded;
 
     /** Exact stored password value verified by the most recent successful {@link #passwordMatches}. */
     private String verifiedStoredPassword = null;
@@ -221,7 +221,7 @@ public final class LoginCheckLoginBean {
      *   <li>Remote (WAN) access: PIN required if bRemotelockset == 1</li>
      *   <li>Local (LAN) access: PIN required if bLocallockset == 1</li>
      *   <li>PIN must be at least 3 characters</li>
-     *   <li>PIN encrypted if CarlosProperties.isPINEncripted() returns true</li>
+     *   <li>Tagged PIN hashes are checked independently of the legacy storage format</li>
      *   <li>PIN compared in constant time</li>
      * </ul>
      *
@@ -254,6 +254,7 @@ public final class LoginCheckLoginBean {
      * @see SecurityManager#upgradeSavePasswordHash for legacy password migration
      */
     public String[] authenticate() {
+        pinHashUpgradeNeeded = false;
         // Retrieve Security record and populate provider info (firstname, lastname, etc.)
         security = getUserID();
 
@@ -267,7 +268,8 @@ public final class LoginCheckLoginBean {
         // Every refusal below spends the same BCrypt work as a password check, so the answer time
         // does not tell a caller that the account exists and which check refused it.
         boolean wan = isWAN();
-        if (isPinRequired(security, wan) && !pinMatches()) {
+        boolean requiresPin = isPinRequired(security, wan);
+        if (requiresPin && !PinCredentials.matches(securityManager, pin, security.getPin())) {
             validateDummyPassword();
             return cleanNullObj(LOG_PRE + (wan ? "Pin-remote needed: " : "Pin-local needed: ") + username);
         }
@@ -303,6 +305,7 @@ public final class LoginCheckLoginBean {
 
         // Return provider information array on successful authentication
         if (auth) {
+            pinHashUpgradeNeeded = requiresPin && !PinCredentials.isHashed(security.getPin());
             String[] strAuth = new String[7];
             strAuth[0] = security.getProviderNo();
             strAuth[1] = firstname;
@@ -498,23 +501,6 @@ public final class LoginCheckLoginBean {
     }
 
     /**
-     * Compares the supplied PIN with the stored one in constant time.
-     *
-     * <p>A missing PIN on either side, or one shorter than three characters, never matches.</p>
-     */
-    private boolean pinMatches() {
-        if (pin == null || pin.length() < 3) {
-            return false;
-        }
-        String supplied = CarlosProperties.getInstance().isPINEncripted() ? Misc.encryptPIN(pin) : pin;
-        String stored = security.getPin();
-        if (stored == null) {
-            return false;
-        }
-        return MessageDigest.isEqual(supplied.getBytes(StandardCharsets.UTF_8), stored.getBytes(StandardCharsets.UTF_8));
-    }
-
-    /**
      * Cleans sensitive data and logs expired password authentication attempt.
      *
      * <p>This method is called when authentication fails due to account expiration.
@@ -703,4 +689,9 @@ public final class LoginCheckLoginBean {
         return verifiedStoredPassword;
     }
 
+
+    /** The caller may migrate this verified PIN after provider and reset checks pass. */
+    public boolean isPinHashUpgradeNeeded() {
+        return pinHashUpgradeNeeded;
+    }
 }

@@ -54,8 +54,6 @@ import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.Misc;
-import org.owasp.encoder.Encode;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -101,17 +99,14 @@ public class JDBCUtil {
             for (int i = 1; i <= colCount; i++) {
                 String columnName = rsmd.getColumnName(i);
                 Element node;
-                if (startsWithDigit(columnName)) {
-                    // XML names cannot start with a digit (Vascular Tracker's 24UA fields).
-                    // The DOM serializer escapes attribute and text values exactly once.
+                if (columnName == null || columnName.isEmpty()) throw new SQLException("Missing column name");
+                if (requiresColumnWrapper(columnName)) {
                     node = doc.createElement(COLUMN_ELEMENT);
                     node.setAttribute("name", columnName);
-                    node.appendChild(doc.createTextNode(java.util.Objects.toString(rs.getString(i), "")));
                 } else {
-                    // Keep the existing archive representation for all ordinary columns.
-                    node = doc.createElement(Encode.forXml(columnName));
-                    node.appendChild(doc.createTextNode(Encode.forXml(Misc.getString(rs, i))));
+                    node = doc.createElement(columnName);
                 }
+                node.appendChild(doc.createTextNode(java.util.Objects.toString(rs.getString(i), "")));
                 row.appendChild(node);
             }
         }
@@ -180,14 +175,14 @@ public class JDBCUtil {
         return new FormImportRequest(target, values);
     }
 
-    private static boolean startsWithDigit(String name) {
-        return !name.isEmpty() && isAsciiDigit(name.charAt(0));
+    private static boolean requiresColumnWrapper(String name) {
+        return name.indexOf(':') >= 0 || org.jdom2.Verifier.checkElementName(name) != null;
     }
 
     private static String importColumnName(Element element) {
         if (COLUMN_ELEMENT.equals(element.getTagName())) {
             String name = element.getAttribute("name");
-            if (startsWithDigit(name)) {
+            if (!name.isEmpty() && requiresColumnWrapper(name)) {
                 return name;
             }
         }

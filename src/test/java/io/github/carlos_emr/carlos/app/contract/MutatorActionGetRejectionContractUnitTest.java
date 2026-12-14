@@ -216,6 +216,15 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action",
                         "_demographic", "w"),
                 Arguments.of(
+                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddShortMeasurement2Action",
+                        "_measurement", "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2Action",
+                        "_edoc", "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.integration.dhir.SubmitImmunization2Action",
+                        "_prevention", "w"),
+                Arguments.of(
                         "io.github.carlos_emr.carlos.messenger.pageUtil.MsgReDisplayMessages2Action",
                         "_msg", "w"),
                 // --- login ---
@@ -739,6 +748,8 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.decision.gate.SaveAntenatalRiskConfig2Action",
                         "_form",
                         "w"),
+                Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewRisk2Action", "_form", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklist2Action", "_form", "w"),
                 // --- prescription ---
                 // Clears the named patient's staged prescriptions. Unconditional: it rejects
                 // non-POST
@@ -1205,6 +1216,8 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Message actions: reply, replyAll and forward open the compose page by GET;
                     // delete deletes the
                     // message and must be a POST. Covered by
+                    // MsgDisplayMessages2ActionTest covers the three bulk buttons.
+                    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessages2Action",
                     // MsgHandleMessages2ActionDeleteGuardUnitTest.
                     "io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessages2Action",
                     // Key Manager Create Key: a GET without `name` opens the form; a request that
@@ -1240,6 +1253,7 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> NON_MUTATOR_GATES =
             Set.of(
+                    "io.github.carlos_emr.carlos.decision.gate.AnnualReviewEditor2Action",
                     // CDS reads retain GET/HEAD; only the three upload/control/submission actions
                     // mutate.
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportReport2Action",
@@ -1750,6 +1764,8 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_admin", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderRole2Action",
                             new String[] {"_admin", "r"}),
+                    Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessages2Action",
+                            new String[] {"_msg", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessages2Action",
                             new String[] {"_msg", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.form.pageUtil.FrmSelect2Action",
@@ -2217,6 +2233,8 @@ class MutatorActionGetRejectionContractUnitTest {
             return new SecurityUpdate2Action(methodSecurity, securityRecords, targetValidator);
         }
         if (Set.of(
+                        "io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewRisk2Action",
+                        "io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklist2Action",
                         CHARTSPACE_LAYOUT,
                         CHARTSPACE_PHOTO,
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",

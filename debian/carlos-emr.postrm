@@ -92,6 +92,36 @@ case "$1" in
         # (Its secret-bearing / data-bearing siblings carlos.properties and
         # backup.env are deliberately KEPT — see the rule at the top of this
         # file.)
+        # The schema name is CONFIGURABLE (CARLOS_DB_NAME, default carlos).
+        # Probing a hardcoded `carlos` on a clinic that set its own name
+        # would report the clinical database missing when it is right
+        # there — and then say it had been destroyed.
+        # carlos-ctl's env_get is the canonical reader and this must not
+        # disagree with it, or the notice reports on a schema the tool
+        # never created. Its rule is `^KEY=` -- no leading whitespace, no
+        # space around `=` -- LAST assignment wins, surrounding double
+        # quotes stripped -- ALL of them, because Python's str.strip('"') is
+        # repeated, so `CARLOS_DB_NAME=""foo""` is `foo` to carlos-ctl and
+        # a single-pass strip here would leave `"foo"`, fail the character
+        # class below and probe `carlos` instead. Two earlier divergences
+        # each inverted the
+        # notice: allowing leading whitespace made this read a name
+        # carlos-ctl ignored, and requiring a NON-empty value made a
+        # later `CARLOS_DB_NAME=` (which resets the name to the default)
+        # fall through to a stale earlier assignment. So match the empty
+        # value too and let it reach `tail -1`.
+        O19_DBNAME=""
+        if [ -r "${CONF_DIR}/carlos-emr.env" ]; then
+            O19_DBNAME=$(sed -n 's/^CARLOS_DB_NAME=\(.*\)$/\1/p' \
+                "${CONF_DIR}/carlos-emr.env" | tail -1 \
+                | sed -e :s -e 's/^"//' -e 's/"$//' -e ts)
+        fi
+        # config.py restricts the name to this class. Anything else is not
+        # something this probe can interpolate into SQL, so fall back
+        # rather than guess -- as does an empty or absent assignment.
+        case "${O19_DBNAME}" in
+            "" | *[!A-Za-z0-9_]* ) O19_DBNAME=carlos ;;
+        esac
         rm -f "${CONF_DIR}/carlos-emr.env"
         # The eForm render browser's settings. Generated from a skeleton by
         # postinst, so NOT a conffile and never removed by dpkg, and it holds the
@@ -191,42 +221,12 @@ case "$1" in
 
         # `carlos-ctl destroy-data` may have been run BEFORE purge, in
         # which case the clinical databases are already gone. A notice
-        # that promises a retained `oscar` — and, below, tells the
+        # that promises a retained `carlos` — and, below, tells the
         # operator to sign in with a clinic provider login that went with
         # it — is then actively wrong at the moment they are deciding what
         # this host still holds. Probe, but NEVER fail the postrm on it:
         # mariadb may be stopped or its client already removed, and in
         # that case the notice asserts nothing either way.
-        # The schema name is CONFIGURABLE (CARLOS_DB_NAME, default oscar).
-        # Probing a hardcoded `oscar` on a clinic that set its own name
-        # would report the clinical database missing when it is right
-        # there — and then say it had been destroyed.
-        # carlos-ctl's env_get is the canonical reader and this must not
-        # disagree with it, or the notice reports on a schema the tool
-        # never created. Its rule is `^KEY=` -- no leading whitespace, no
-        # space around `=` -- LAST assignment wins, surrounding double
-        # quotes stripped -- ALL of them, because Python's str.strip('"') is
-        # repeated, so `CARLOS_DB_NAME=""foo""` is `foo` to carlos-ctl and
-        # a single-pass strip here would leave `"foo"`, fail the character
-        # class below and probe `oscar` instead. Two earlier divergences
-        # each inverted the
-        # notice: allowing leading whitespace made this read a name
-        # carlos-ctl ignored, and requiring a NON-empty value made a
-        # later `CARLOS_DB_NAME=` (which resets the name to the default)
-        # fall through to a stale earlier assignment. So match the empty
-        # value too and let it reach `tail -1`.
-        O19_DBNAME=""
-        if [ -r /etc/carlos-emr/carlos-emr.env ]; then
-            O19_DBNAME=$(sed -n 's/^CARLOS_DB_NAME=\(.*\)$/\1/p' \
-                /etc/carlos-emr/carlos-emr.env | tail -1 \
-                | sed -e :s -e 's/^"//' -e 's/"$//' -e ts)
-        fi
-        # config.py restricts the name to this class. Anything else is not
-        # something this probe can interpolate into SQL, so fall back
-        # rather than guess -- as does an empty or absent assignment.
-        case "${O19_DBNAME}" in
-            "" | *[!A-Za-z0-9_]* ) O19_DBNAME=carlos ;;
-        esac
         O19_DB=unknown
         if command -v mariadb >/dev/null 2>&1; then
             O19_SCHEMA=""

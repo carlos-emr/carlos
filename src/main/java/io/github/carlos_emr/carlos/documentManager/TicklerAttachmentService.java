@@ -375,7 +375,8 @@ public class TicklerAttachmentService {
 
     private void requireTicklerWrite(LoggedInInfo loggedInInfo, Integer demographicNo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, TICKLER_SECURITY_OBJECT, SecurityInfoManager.WRITE,
-                String.valueOf(demographicNo))) {
+                String.valueOf(demographicNo)) || demographicNo == null || demographicNo <= 0
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
             throw new SecurityException(MISSING_TICKLER_SECURITY_OBJECT);
         }
     }
@@ -450,7 +451,8 @@ public class TicklerAttachmentService {
 
     private void requireTicklerRead(LoggedInInfo loggedInInfo, Integer demographicNo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, TICKLER_SECURITY_OBJECT, SecurityInfoManager.READ,
-                String.valueOf(demographicNo))) {
+                String.valueOf(demographicNo)) || demographicNo == null || demographicNo <= 0
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
             throw new SecurityException(MISSING_TICKLER_SECURITY_OBJECT);
         }
     }

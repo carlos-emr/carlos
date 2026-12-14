@@ -55,12 +55,16 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@page import="io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao" %>
+<%@page import="io.github.carlos_emr.carlos.managers.ScheduleManager" %>
+<%@page import="io.github.carlos_emr.carlos.managers.AppointmentPatientAccess" %>
+<%@page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Appointment" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%
-    AppointmentArchiveDao appointmentArchiveDao = (AppointmentArchiveDao) SpringUtils.getBean(AppointmentArchiveDao.class);
+    ScheduleManager schedule = SpringUtils.getBean(ScheduleManager.class);
+    LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
     OscarAppointmentDao appointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
 %>
 <html>
@@ -90,6 +94,8 @@
                 }
 
                 int rowsAffected = 0;
+                try {
+                    AppointmentPatientAccess.require(actor, SpringUtils.getBean(SecurityInfoManager.class), demographicNo, "w");
 
                 if (request.getParameter("appointment_no") == null) {
                     Appointment a = new Appointment();
@@ -107,7 +113,6 @@
                     a.setBilling(request.getParameter("billing"));
                     a.setStatus(request.getParameter("status"));
                     a.setCreateDateTime(new java.util.Date());
-                    a.setCreator(request.getParameter("creator"));
                     a.setRemarks(request.getParameter("remarks"));
                     a.setUrgency((request.getParameter("urgency") != null) ? request.getParameter("urgency") : "");
                     if (request.getParameter("demographic_no") != null && !(request.getParameter("demographic_no").equals(""))) {
@@ -116,15 +121,14 @@
                         a.setDemographicNo(0);
                     }
                     a.setProgramId(Integer.parseInt((String) request.getSession().getAttribute("programId_oscarView")));
-                    a.setCreator(request.getParameter("creator"));
                     a.setCreateDateTime(ConversionUtils.fromDateString(request.getParameter("createdatetime")));
                     a.setReasonCode(Integer.parseInt(request.getParameter("reasonCode")));
-                    appointmentDao.persist(a);
+                    schedule.addAppointment(actor, actor.getLoggedInSecurity(), a);
                     rowsAffected = 1;
                 }
                 if (request.getParameter("appointment_no") != null) {
-                    Appointment appt = appointmentDao.find(Integer.parseInt(request.getParameter("appointment_no")));
-                    if (appt != null) {
+                    schedule.updateAppointment(actor, Integer.valueOf(request.getParameter("appointment_no")),
+                            io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentEditConflict.submittedVersion(request), appt -> {
                         appt.setProviderNo(request.getParameter("provider_no"));
                         appt.setAppointmentDate(ConversionUtils.fromDateString(request.getParameter("appointment_date")));
                         appt.setStartTime(ConversionUtils.fromTimeString(MyDateFormat.getTimeXX_XX_XX(request.getParameter("start_time"))));
@@ -138,7 +142,7 @@
                         appt.setStyle(request.getParameter("style"));
                         appt.setBilling(request.getParameter("billing"));
                         appt.setStatus(request.getParameter("status"));
-                        appt.setLastUpdateUser((String) session.getAttribute("user"));
+                        appt.setLastUpdateUser(actor.getLoggedInProviderNo());
                         appt.setRemarks(request.getParameter("remarks"));
                         appt.setUpdateDateTime(new java.util.Date());
                         appt.setUrgency((request.getParameter("urgency") != null) ? request.getParameter("urgency") : "");
@@ -148,14 +152,15 @@
                             appt.setDemographicNo(0);
                         }
                         appt.setProgramId(Integer.parseInt((String) request.getSession().getAttribute("programId_oscarView")));
-                        appt.setCreator(request.getParameter("creator"));
-                        appt.setCreateDateTime(ConversionUtils.fromDateString(request.getParameter("createdatetime")));
                         appt.setReasonCode(Integer.parseInt(request.getParameter("reasonCode")));
-                        appointmentDao.merge(appt);
-                        rowsAffected = 1;
-                    }
-
+                    });
+                    rowsAffected = 1;
                 }
+                } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+                    response.sendError(403);
+                    return;
+                }
+
                 if (rowsAffected == 1) {
 
                     String patientname = "";
@@ -257,7 +262,7 @@
                 }
 
                 Appointment aa = appointmentDao.search_appt_no(request.getParameter("provider_no"), ConversionUtils.fromDateString(request.getParameter("appointment_date")),
-                        ConversionUtils.fromTimeStringNoSeconds(request.getParameter("start_time")), ConversionUtils.fromTimeStringNoSeconds(request.getParameter("ned_time")),
+                        ConversionUtils.fromTimeStringNoSeconds(request.getParameter("start_time")), ConversionUtils.fromTimeStringNoSeconds(request.getParameter("end_time")),
                         ConversionUtils.fromDateString(request.getParameter("createdatetime")), request.getParameter("creator"), demoNo1);
                 if (aa != null) {
                     Integer apptNo = aa.getId();

@@ -47,6 +47,9 @@ class AppointmentStatusTransitionServiceUnitTest {
     private AppointmentArchiveDao appointmentArchiveDao;
     private EventService eventService;
     private AppointmentStatusTransitionService service;
+    private final LoggedInInfo actor = mock(LoggedInInfo.class);
+    private final io.github.carlos_emr.carlos.managers.SecurityInfoManager security =
+            mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
     private MockedStatic<AppointmentStatusMgrImpl> statusMgr;
     private MockedStatic<LogAction> logAction;
 
@@ -63,7 +66,11 @@ class AppointmentStatusTransitionServiceUnitTest {
         appointmentArchiveDao = mock(AppointmentArchiveDao.class);
         eventService = mock(EventService.class);
         service = new AppointmentStatusTransitionService(
-                appointmentDao, appointmentArchiveDao, eventService);
+                appointmentDao, appointmentArchiveDao, eventService, security);
+        when(actor.getLoggedInProviderNo()).thenReturn("9");
+        when(security.hasPrivilege(actor, "_appointment", "w", null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_appointment", "w", "101")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 101)).thenReturn(true);
     }
 
     @AfterEach
@@ -82,7 +89,7 @@ class AppointmentStatusTransitionServiceUnitTest {
         TransactionSynchronizationManager.initSynchronization();
 
         AppointmentStatusTransitionService.TransitionResult result =
-                service.transition(42, "7", "T", "H", "9");
+                service.transition(42, "7", "T", "H", "9", actor);
 
         assertThat(result.providerNo()).isEqualTo("7");
         assertThat(result.appointmentStatus()).isEqualTo("H");
@@ -100,7 +107,7 @@ class AppointmentStatusTransitionServiceUnitTest {
         Appointment appointment = appointment("H", "7");
         when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
 
-        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9"))
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor))
                 .isInstanceOf(AppointmentStatusTransitionException.class)
                 .extracting("reason")
                 .isEqualTo(AppointmentStatusTransitionException.Reason.STALE_STATUS);
@@ -116,7 +123,7 @@ class AppointmentStatusTransitionServiceUnitTest {
         Appointment appointment = appointment("T", "7");
         when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
 
-        assertThatThrownBy(() -> service.transition(42, "7", "T", "C", "9"))
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "C", "9", actor))
                 .isInstanceOf(AppointmentStatusTransitionException.class)
                 .extracting("reason")
                 .isEqualTo(AppointmentStatusTransitionException.Reason.INVALID_TRANSITION);
@@ -130,7 +137,7 @@ class AppointmentStatusTransitionServiceUnitTest {
         Appointment appointment = appointment("T", "7");
         when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
 
-        assertThatThrownBy(() -> service.transition(42, "8", "T", "H", "9"))
+        assertThatThrownBy(() -> service.transition(42, "8", "T", "H", "9", actor))
                 .isInstanceOf(AppointmentStatusTransitionException.class)
                 .extracting("reason")
                 .isEqualTo(AppointmentStatusTransitionException.Reason.PROVIDER_MISMATCH);
@@ -145,7 +152,7 @@ class AppointmentStatusTransitionServiceUnitTest {
         when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
         TransactionSynchronizationManager.initSynchronization();
 
-        service.transition(42, "7", "T", "H", "9");
+        service.transition(42, "7", "T", "H", "9", actor);
 
         verify(eventService, never()).appointmentStatusChanged(
                 service, "42", "7", "H");
@@ -164,7 +171,6 @@ class AppointmentStatusTransitionServiceUnitTest {
         appointment.setDemographicNo(101);
         appointment.setReason("FAKE-REASON chest pain");
         when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
-        LoggedInInfo actor = mock(LoggedInInfo.class);
         TransactionSynchronizationManager.initSynchronization();
 
         service.transition(42, "7", "T", "H", "9", actor);
@@ -185,7 +191,7 @@ class AppointmentStatusTransitionServiceUnitTest {
         when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
         TransactionSynchronizationManager.initSynchronization();
 
-        service.transition(42, "7", "T", "H", "9", mock(LoggedInInfo.class));
+        service.transition(42, "7", "T", "H", "9", actor);
         TransactionSynchronizationManager.getSynchronizations().get(0)
                 .afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
 
@@ -198,28 +204,31 @@ class AppointmentStatusTransitionServiceUnitTest {
         appointment.setDemographicNo(101);
         when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
 
-        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", mock(LoggedInInfo.class)))
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor))
                 .isInstanceOf(AppointmentStatusTransitionException.class);
 
         logAction.verifyNoInteractions();
     }
 
     @Test
-    void shouldAuditWithTheUpdatingProvider_whenNoSignedInActorIsSupplied() {
+    void shouldRequireTheActingProviderAndStoredPatientBeforeChangingStatus() {
         Appointment appointment = appointment("T", "7");
+        appointment.setDemographicNo(101);
         when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
-
-        service.transition(42, "7", "T", "H", "9");
-
-        // No patient on this appointment (demographic 0): the row is not filed under a patient.
-        logAction.verify(() -> LogAction.addLog("9", LogConst.UPDATE, LogConst.CON_APPT, "42", null, null, "status=H"));
+        when(security.isAllowedAccessToPatientRecord(actor, 101)).thenReturn(false);
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", null))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        verify(appointmentArchiveDao, never()).archiveAppointment(appointment);
+        verify(appointmentDao, never()).merge(appointment);
+        logAction.verifyNoInteractions();
     }
 
     @Test
     void shouldStillPublishTheEvent_whenTheAuditCannotBeQueued() {
         Appointment appointment = appointment("T", "7");
         when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
-        LoggedInInfo actor = mock(LoggedInInfo.class);
         logAction.when(() -> LogAction.addLog(actor, LogConst.UPDATE, LogConst.CON_APPT, "42", null, "status=H"))
                 .thenThrow(new IllegalStateException("audit store unavailable"));
 
@@ -235,7 +244,7 @@ class AppointmentStatusTransitionServiceUnitTest {
         when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
         TransactionSynchronizationManager.initSynchronization();
 
-        service.transition(42, "7", "T", "H", "9");
+        service.transition(42, "7", "T", "H", "9", actor);
         List<TransactionSynchronization> synchronizations =
                 TransactionSynchronizationManager.getSynchronizations();
 
@@ -252,7 +261,7 @@ class AppointmentStatusTransitionServiceUnitTest {
         doThrow(new IllegalStateException("archive failed"))
                 .when(appointmentArchiveDao).archiveAppointment(appointment);
 
-        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9"))
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("archive failed");
 
@@ -260,19 +269,6 @@ class AppointmentStatusTransitionServiceUnitTest {
         verify(appointmentDao, never()).merge(appointment);
         verify(eventService, never()).appointmentStatusChanged(
                 service, "42", "7", "H");
-    }
-
-    @Test
-    void shouldDeclareTransactionBoundary_onStatusTransition() throws Exception {
-        Method transition = AppointmentStatusTransitionService.class.getMethod(
-                "transition",
-                int.class,
-                String.class,
-                String.class,
-                String.class,
-                String.class);
-
-        assertThat(transition.getAnnotation(Transactional.class)).isNotNull();
     }
 
     @Test

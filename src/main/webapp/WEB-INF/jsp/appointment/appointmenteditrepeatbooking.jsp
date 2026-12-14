@@ -133,8 +133,9 @@
             java.util.ResourceBundle conflictBundle = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
             recurrenceMessage = conflictBundle.getString("appointment.editConflict.message") + " "
                     + conflictBundle.getString("appointment.editConflict.instructions");
-        } catch (SecurityException ex) {
-            throw ex;
+        } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+            response.sendError(403);
+            return;
         } catch (RuntimeException ex) {
             MiscUtils.getLogger().error("Recurring appointment operation failed; transaction rolled back", ex);
             recurrenceMessage = "The recurring appointment operation failed. No changes were saved. Please try again.";

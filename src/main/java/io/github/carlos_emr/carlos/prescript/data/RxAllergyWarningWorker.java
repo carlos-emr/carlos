@@ -73,15 +73,18 @@ public class RxAllergyWarningWorker extends Thread {
 
                     sessionBean.addAllergyWarnings(atcCode, allergyWarnings);
                     sessionBean.addMissingAllergyWarnings(atcCode, missing.toArray(new Allergy[missing.size()]));
-                    sessionBean.removeFromWorkingAllergyWarnings(atcCode);
                 } else {
                     MiscUtils.getLogger().debug("What to do will allergies atc codes " + atcCode);
                 }
             }
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+            MiscUtils.getLogger().warn("Allergy warning check failed ({})", e.getClass().getSimpleName());
         } finally {
-            DbConnectionFilter.releaseAllThreadDbResources();
+            try {
+                if (sessionBean != null) sessionBean.removeFromWorkingAllergyWarnings(atcCode, this);
+            } finally {
+                DbConnectionFilter.releaseAllThreadDbResources();
+            }
         }
         long end = System.currentTimeMillis() - start;
         MiscUtils.getLogger().debug("THREAD ENDING -RxAllergyWarningWorker " + end);

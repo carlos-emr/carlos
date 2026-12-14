@@ -325,8 +325,9 @@ public class ManageFaxes2Action extends Fax2Action {
             try {
                 dateBegin = DateUtils.parseDate(dateBeginStr, datePattern);
                 calendar.setTime(dateBegin);
-                calendar.set(Calendar.HOUR, 0);
+                calendar.set(Calendar.HOUR_OF_DAY, 0);
                 calendar.set(Calendar.MINUTE, 0);
+                calendar.set(Calendar.SECOND, 0);
                 calendar.set(Calendar.MILLISECOND, 0);
                 dateBegin = calendar.getTime();
             } catch (ParseException _) {
@@ -338,9 +339,10 @@ public class ManageFaxes2Action extends Fax2Action {
             try {
                 dateEnd = DateUtils.parseDate(dateEndStr, datePattern);
                 calendar.setTime(dateEnd);
-                calendar.set(Calendar.HOUR, 23);
+                calendar.set(Calendar.HOUR_OF_DAY, 23);
                 calendar.set(Calendar.MINUTE, 59);
-                calendar.set(Calendar.MILLISECOND, 59);
+                calendar.set(Calendar.SECOND, 59);
+                calendar.set(Calendar.MILLISECOND, 999);
                 dateEnd = calendar.getTime();
 
             } catch (ParseException _) {

@@ -171,4 +171,17 @@ class OAuthAuthorizationSessionStateUnitTest {
         assertThat(OAuthAuthorizationSessionState.consumeNonce(session, "live", "nonce-live")).isTrue();
         assertThat(OAuthAuthorizationSessionState.consumeNonce(session, "next", staged)).isTrue();
     }
+
+    @Test
+    @DisplayName("should skip blank staged values when a session has no assigned id")
+    void shouldSkipBlankNonces_whenSessionHasNoId() {
+        MockHttpSession session = new MockHttpSession() {
+            @Override
+            public String getId() {
+                return null;
+            }
+        };
+        session.setAttribute(OAuthAuthorizationSessionState.nonceAttribute("empty"), " ");
+        assertThat(OAuthAuthorizationSessionState.snapshotNonces(session)).isEmpty();
+    }
 }

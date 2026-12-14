@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.decisionSupport.service.DSService;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -163,6 +162,9 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         registerMock(ServiceRequestTokenDao.class, serviceRequestTokenDao);
         registerMock(SecurityManager.class, securityManager);
         registerMock(SecurityDao.class, securityDao);
+        when(securityDao.recordMfaAttempt(org.mockito.ArgumentMatchers.any(Security.class),
+                org.mockito.ArgumentMatchers.nullable(Long.class))).thenAnswer(call ->
+                call.getArgument(1) == null ? SecurityDao.MfaAttempt.INVALID : SecurityDao.MfaAttempt.ACCEPTED);
         registerMock(UserSessionManager.class, userSessionManager);
         registerMock(MfaManager.class, mfaManager);
         registerMock(AccountAccessRevocationService.class, accountAccessRevocationService);
@@ -703,6 +705,84 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
             logActionMock.verify(() -> LogAction.addLog("999998", "login", "mfa_failed",
                     "mfa_setup_failure", request.getRemoteAddr()));
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldRefuseNewChallenge_whenAccountBlockedOrAtCapacity(boolean blocked) throws Exception {
+        String password = VALID_PASSWORD;
+        Security security = spy(forcedResetSecurity());
+        if (blocked) {
+            org.mockito.Mockito.doReturn(5).when(security).recentMfaFailures(org.mockito.ArgumentMatchers.anyLong());
+        } else {
+            for (int i = 0; i < 3; i++) {
+                stagePendingMfaChallenge(security.getSecurityNo(), security.getProviderNo(), STR_AUTH, null);
+            }
+        }
+        security.setForcePasswordReset(Boolean.FALSE);
+        security.setUsingMfa(true);
+        MockHttpSession originalSession = (MockHttpSession) request.getSession();
+        originalSession.setAttribute("user", "already-authenticated");
+
+        request.setParameter("forcedpasswordchange", "false");
+        when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
+        when(providerDao.getProvider("999998")).thenReturn(activeProvider());
+        when(mfaManager.isMfaRegistrationRequired(security.getId())).thenReturn(false);
+
+        try (MockedStatic<MfaManager> mfaManagerStatic = mockStatic(MfaManager.class);
+             MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
+                (mock, context) -> {
+                    when(mock.auth(USERNAME, password, "2026", request.getRemoteAddr()))
+                            .thenReturn(new String[]{"999998", "Test", "Provider", "", "doctor", "0"});
+                    when(mock.getSecurity()).thenReturn(security);
+                    when(mock.isBlock(anyString(), anyString())).thenReturn(false);
+                })) {
+            mfaManagerStatic.when(MfaManager::isOscarMfaEnabled).thenReturn(true);
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(password);
+            action.setPin("2026");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo("error");
+            assertThat(originalSession.isInvalid()).isTrue();
+            assertThat(request.getSession().getAttribute(PENDING_MFA_TOKEN_ATTR)).isNull();
+        }
+    }
+
+    @Test
+    void shouldSkipAccountCounter_whenAnotherRequestAlreadyConsumedTheChallenge() throws Exception {
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        String token = currentPendingMfaToken();
+        when(mfaManager.getMfaSecret(security)).thenAnswer(call -> {
+            PendingMfaChallengeCache.getInstance().consume(token);
+            return "JBSWY3DPEHPK3PXP";
+        });
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            verify(securityDao, never()).recordMfaAttempt(any(), any());
+        }
+    }
+
+    @Test
+    void shouldCloseFirstAttempt_whenAnotherSessionExhaustedAccountRetries() throws Exception {
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        when(securityDao.recordMfaAttempt(security, null)).thenReturn(SecurityDao.MfaAttempt.BLOCKED);
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("000000")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+            assertThat(action.execute()).isEqualTo("error");
+            verify(securityDao).recordMfaAttempt(security, null);
+            assertPendingMfaCleared();
         }
     }
 
@@ -1739,16 +1819,14 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should persist oauth token provider during ordinary login with Programs off")
-    void shouldPersistOauthTokenProvider_whenProgramsAreDisabled() throws Exception {
+    @DisplayName("should leave the OAuth request untouched during ordinary login with Programs off")
+    void shouldLeaveOauthTokenUnbound_whenProgramsAreDisabled() throws Exception {
         String originalUseProgramLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
-        ServiceRequestToken token = new ServiceRequestToken();
         request.setParameter("oauth_token", "oauth-123");
         stagePendingMfa(security);
         stubSuccessfulProviderLogin();
-        when(serviceRequestTokenDao.findByTokenId("oauth-123")).thenReturn(token);
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
 
         try {
@@ -1760,8 +1838,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 String result = action.execute();
 
                 assertThat(result).isEqualTo("none");
-                assertThat(token.getProviderNo()).isEqualTo("999998");
-                verify(serviceRequestTokenDao).merge(token);
+                verifyNoInteractions(serviceRequestTokenDao);
             }
         } finally {
             restoreProperty("useProgramLocation", originalUseProgramLocation);

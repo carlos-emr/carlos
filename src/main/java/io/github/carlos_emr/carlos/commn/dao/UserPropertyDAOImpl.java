@@ -53,6 +53,35 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implements UserPropertyDAO {
 
+    // The preceding two coordination keys belong to provider linking and prevention settings.
+    private static final int MCEDT_ACCOUNT_LOCK = ProviderLabRoutingDao.PROVIDER_LINKING_RULES_LOCK + 2;
+
+    @Override
+    @Transactional
+    public void replaceMcedtPassword(String encrypted) {
+        if (encrypted == null || !encrypted.startsWith(UserProperty.MCEDT_PASSWORD_PREFIX + "{ENC}")) {
+            throw new IllegalArgumentException("An encrypted MCEDT account value is required");
+        }
+        // Also serialize the very first insert, before there is a property row to lock.
+        entityManager.createNativeQuery("INSERT INTO providerLabRoutingLock (lab_no) VALUES (?1) "
+                        + "ON DUPLICATE KEY UPDATE lab_no=VALUES(lab_no)")
+                .setParameter(1, MCEDT_ACCOUNT_LOCK).executeUpdate();
+        var existing = entityManager.createQuery("select p from UserProperty p where p.name = :name order by p.id",
+                        UserProperty.class)
+                .setParameter("name", UserProperty.MCEDT_ACCOUNT_PASSWORD)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+        if (existing.isEmpty()) {
+            var property = new UserProperty();
+            property.setName(UserProperty.MCEDT_ACCOUNT_PASSWORD);
+            property.setValue(encrypted);
+            persist(property);
+        } else {
+            // Old installations can have more than one row. Never leave an older copy active.
+            existing.forEach(property -> property.setValue(encrypted));
+        }
+    }
+
     /**
      * Creates a new instance of UserPropertyDAO
      */

@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8a8f21766ea38086bd0db17bac3e4b71210814d2",
+  "comparisonSha256": "6f4f87d04d59b6c2aebcfa72178bc44986d45b8e25a1b805e19441d0e1dc987e",
+  "baselineCommit": "0659c70ca6c27ede26d36f08088e180d0014cc31",
+  "baselineSourceTree": "8a8f21766ea38086bd0db17bac3e4b71210814d2",
+  "baselineReportSha256": "7431c38b2c027130b11226cdcf885a3572447b71da1e973cbc6ca1535e6d4b55",
+  "baselineLane": "Focused Java 25 Surefire and JaCoCo 0.8.16 on Ubuntu 26.04 for the combined release PR #7271. Clinical, SOAP, scheduling, inbox and annual review tests against the combined release sources.",
+  "baselineTestCounts": {
+    "tests": 357,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestTree": "57d7856724b516d445525d2cc272dc45bc56126a",
+  "baselineSelectedTestClasses": [
+    "SearchConfigUnitTest",
+    "AnnualReviewConfigUnitTest",
+    "AppointmentSearchManagerImplUnitTest",
+    "MeasurementManagerUnitTest",
+    "ScheduleManagerUnitTest",
+    "AbstractWsPrivilegeUnitTest",
+    "InboxIdentifierDisclosureEndpointTest",
+    "FilterRegistryTest",
+    "AppointmentJspRoutingTest",
+    "AntenatalPlannerUnitTest",
+    "EFormConstructorsUnitTest",
+    "ScheduleSyncEndpointTest",
+    "AppointmentFieldAuditUnitTest"
+  ],
+  "baselineSurefireSha256": "e08eda688e466ac5ae33ebaabb2c4e59426777bf89ad3a830136395f064203e2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appointment/search/FilterDefinition.java": {
+      "lines": 100.0,
+      "instructions": 97.26027397260275,
+      "branches": 87.5,
+      "missedLines": [],
+      "missedBranchLines": [
+        69,
+        75
+      ],
+      "executableLines": 14,
+      "sourceBlob": "9f33c4f062afd6a3a69a1dab057efe25e5dc91ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/search/SearchConfig.java": {
+      "lines": 96.07843137254902,
+      "instructions": 96.97885196374622,
+      "branches": 71.21212121212122,
+      "missedLines": [
+        671,
+        678
+      ],
+      "missedBranchLines": [
+        637,
+        641,
+        656,
+        658,
+        670,
+        673,
+        677
+      ],
+      "executableLines": 51,
+      "sourceBlob": "83c968d46de7a27ace6a49d55a1f845606657d28"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/search/TimeSlot.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 9,
+      "sourceBlob": "7555dbc6f8d6a5059929e51700c4af403841dc4f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/search/filters/FutureApptFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 5,
+      "sourceBlob": "0ce4fe735b8d16deada3381f5f0cccfed32da345"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/search/filters/OpenAccessFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "missedLines": [],
+      "missedBranchLines": [
+        71
+      ],
+      "executableLines": 5,
+      "sourceBlob": "88618ca82758c956dd9328930c76a39133cbf3fd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/PlannerSelections.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 27,
+      "sourceBlob": "430a26432b0ad78c77b583447a7e839097ad09fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentSearchManagerImpl.java": {
+      "lines": 96.72131147540983,
+      "instructions": 96.19047619047619,
+      "branches": 92.5,
+      "missedLines": [
+        138,
+        139
+      ],
+      "missedBranchLines": [
+        110,
+        134
+      ],
+      "executableLines": 61,
+      "sourceBlob": "395d9e4ef8c2776370d265e551df1faa8f7b04d1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java": {
+      "lines": 98.72611464968153,
+      "instructions": 97.6805831676607,
+      "branches": 94.95412844036697,
+      "missedLines": [
+        171,
+        172,
+        527,
+        528
+      ],
+      "missedBranchLines": [
+        169,
+        200,
+        323,
+        324,
+        515,
+        526,
+        702,
+        706,
+        707
+      ],
+      "executableLines": 314,
+      "sourceBlob": "cb5a073fc68e47cfe83417e5cf168c9e50264a4d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 19,
+      "sourceBlob": "796bd327d367167449af6c57c30542616eefe9e4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 197,
+      "sourceBlob": "79cdd66a53e141ad6f0f4780471261cc97e6282e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/BookingWs.java": {
+      "lines": 79.54545454545455,
+      "instructions": 87.6,
+      "branches": 80.76923076923077,
+      "missedLines": [
+        90,
+        92,
+        122,
+        123,
+        127,
+        180,
+        181,
+        243,
+        244
+      ],
+      "missedBranchLines": [
+        92,
+        127,
+        210
+      ],
+      "executableLines": 44,
+      "sourceBlob": "d1e53bd924a0ec2c504495503166259d22a886c6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/InboxService.java": {
+      "lines": 95.45454545454545,
+      "instructions": 94.15807560137458,
+      "branches": 93.33333333333333,
+      "missedLines": [
+        157,
+        161
+      ],
+      "missedBranchLines": [
+        108,
+        168
+      ],
+      "executableLines": 44,
+      "sourceBlob": "2fb3dbf268b1ddad5dc8fc9f35bcfc4d7bbc016b"
+    }
+  }
+}

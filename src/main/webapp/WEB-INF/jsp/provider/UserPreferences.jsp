@@ -167,7 +167,7 @@
     <div style="background-color:#CCCCFF;text-align:center;font-weight:bold;">
         <fmt:message key="provider.pref.title"/>
         <span style="float:right;clear:right;text-align:right;font-weight:normal;font-size:10pt;margin-right:4px">
-			<%=loggedInInfo.getLoggedInProvider().getFormattedName() %>
+			<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(loggedInInfo.getLoggedInProvider().getFormattedName())%>
 			</span>
     </div>
     <br/>

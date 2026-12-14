@@ -108,8 +108,8 @@ public class IHAPOIHandler implements MessageHandler {
                 hl7BodyMap = parse(is);
             }
         } catch (DuplicateMessageIdException e) {
-            rejectionReason = "IHAPOI message " + e.position + " repeats the message id of an earlier message in the file.";
-            logger.error("IHAPOI file rejected: message {} repeats an earlier message id", e.position);
+            rejectionReason = e.getMessage();
+            logger.error("IHAPOI file rejected: {}", rejectionReason);
             return null;
         } catch (ExceptionInInitializerError | Exception e) {
             logger.error("Could not read IHAPOI file: {}", LogSafe.exceptionTrace(e));
@@ -222,8 +222,9 @@ public class IHAPOIHandler implements MessageHandler {
                     Element messageNode = (Element) messagesNode.item(i);
                     // Keyed by id: a second body under one id would replace the first, which would
                     // then be neither stored nor reported, so the file is refused instead.
-                    if (hl7BodyMap.putIfAbsent(getMessageId(messageNode), messageNode.getTextContent()) != null) {
-                        throw new DuplicateMessageIdException(hl7BodyMap.size() + 1);
+                    String messageId = getMessageId(messageNode);
+                    if (hl7BodyMap.putIfAbsent(messageId, messageNode.getTextContent()) != null) {
+                        throw new DuplicateMessageIdException(hl7BodyMap.size() + 1, messageId.isEmpty());
                     }
                 }
             }
@@ -300,16 +301,14 @@ public class IHAPOIHandler implements MessageHandler {
         return file;
     }
 
-    /** A message whose id an earlier message of the same file already carries. */
+    /** Report only the message position, never the message ID or contents. */
     static final class DuplicateMessageIdException extends IOException {
         private static final long serialVersionUID = 1L;
 
-        /** The message's place in the file, counting from 1. */
-        final int position;
-
-        DuplicateMessageIdException(int position) {
-            super("IHAPOI message " + position + " repeats an earlier message id");
-            this.position = position;
+        DuplicateMessageIdException(int position, boolean missingId) {
+            super("IHAPOI message " + position + (missingId
+                    ? " has no msgId, and an earlier message in the file also has none."
+                    : " repeats the message id of an earlier message in the file."));
         }
     }
 }

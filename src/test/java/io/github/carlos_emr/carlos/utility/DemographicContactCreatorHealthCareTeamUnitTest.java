@@ -86,6 +86,18 @@ class DemographicContactCreatorHealthCareTeamUnitTest extends CarlosUnitTestBase
     }
 
     @Test
+    void shouldLeaveDetailsEmptyForMalformedAndOverflowingDirectoryLinks() {
+        var invalid = link(DemographicContact.TYPE_CONTACT, "invalid");
+        var overflow = link(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "999999999999999");
+        var team = DemographicContactCreator.addContactDetailsToDemographicContact(
+                new ArrayList<>(List.of(invalid, overflow)));
+        assertThat(team).hasSize(2).allSatisfy(member -> {
+            assertThat(member.getDetails()).isNull();
+            assertThat(member.getContactName()).isNull();
+        });
+    }
+
+    @Test
     @DisplayName("should leave details empty instead of throwing when a link's target row is gone")
     void shouldLeaveDetailsEmpty_whenTargetRowIsMissing() {
         ProfessionalContact present = new ProfessionalContact();

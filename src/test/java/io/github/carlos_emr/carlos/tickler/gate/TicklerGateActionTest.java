@@ -114,8 +114,17 @@ class TicklerGateActionTest extends CarlosWebTestBase {
     @DisplayName("ViewTicklerEdit should return success when _tickler w granted")
     void shouldAllowViewTicklerEdit_whenWriteGranted() throws Exception {
         allowPrivilege("_tickler", "w");
+        var manager = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.TicklerManager.class);
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.TicklerManager.class, manager);
+        var tickler = new io.github.carlos_emr.carlos.commn.model.Tickler();
+        tickler.setDemographicNo(42);
+        tickler.setId(19);
+        when(manager.getTickler(mockLoggedInInfo, 19)).thenReturn(tickler);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true, false);
+        addRequestParameter("tickler_no", "19");
         assertThat(executeAction(new ViewTicklerEdit2Action())).isEqualTo(ActionSupport.SUCCESS);
-        verifySecurityCheck("_tickler", "w");
+        assertThat(mockRequest.getAttribute("authorizedTickler")).isSameAs(tickler);
+        assertThatThrownBy(() -> executeAction(new ViewTicklerEdit2Action())).isInstanceOf(SecurityException.class);
     }
 
     @Test

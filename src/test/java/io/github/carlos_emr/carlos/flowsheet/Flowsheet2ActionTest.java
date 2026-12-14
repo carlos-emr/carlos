@@ -15,6 +15,8 @@ package io.github.carlos_emr.carlos.flowsheet;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
+import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
+import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
@@ -325,5 +327,37 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getContentType()).isEqualTo(JSON_CONTENT_TYPE);
         assertThat(mockResponse.getContentAsString()).contains("success");
+    }
+
+    @Test
+    void shouldCopyEachIndependentBound_whenOnlyOneLimitIsConfigured() {
+        var rules = LegacyXmlBeans.newInstance(FlowsheetDocument.class, FlowsheetDocument.type)
+                .addNewFlowsheet().addNewMeasurement().addNewValidationRule();
+        var source = new Validations();
+        source.setMinValue(2.5);
+        Flowsheet2Action.applyBounds(rules, source);
+        assertThat(rules.getMinValue()).isEqualTo("2.5");
+        assertThat(rules.getMaxValue()).isEmpty();
+        source.setMinValue(null);
+        source.setMaxValue(8.0);
+        Flowsheet2Action.applyBounds(rules, source);
+        assertThat(rules.getMinValue()).isEmpty();
+        assertThat(rules.getMaxValue()).isEqualTo("8.0");
+    }
+
+
+    @Test
+    void shouldEnableMissingExternalTemplate_whenTheAdminEnablesIt() {
+        var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class);
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class, dao);
+        var configuration = org.mockito.Mockito.mock(
+                io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class);
+        org.mockito.Mockito.doCallRealMethod().when(configuration).enableFlowsheet("test-template");
+        configuration.enableFlowsheet("test-template");
+        var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Flowsheet.class);
+        verify(dao).persist(saved.capture());
+        assertThat(saved.getValue().isEnabled()).isTrue();
+        assertThat(saved.getValue().getName()).isEqualTo("test-template");
+        verify(configuration).reloadFlowsheets();
     }
 }

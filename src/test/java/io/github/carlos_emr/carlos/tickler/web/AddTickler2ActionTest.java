@@ -132,6 +132,8 @@ class AddTickler2ActionTest extends CarlosWebTestBase {
 
         // Set up logged in user in session
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(eq(mockLoggedInInfo), anyInt())).thenReturn(true);
+        when(mockTicklerManager.addTickler(eq(mockLoggedInInfo), any(Tickler.class))).thenReturn(true);
         setSessionAttribute("user", TEST_PROVIDER);
 
         // Use the correct key for LoggedInInfo as expected by LoggedInInfo.getLoggedInInfoFromSession()
@@ -208,15 +210,14 @@ class AddTickler2ActionTest extends CarlosWebTestBase {
         assertThat(result).isEqualTo("close");
 
         // Verify the tickler was created with correct parameters
-        verify(mockTicklerManager).addTickler(
-            eq(TEST_DEMOGRAPHIC),
-            eq("Patient needs follow-up for lab results"),
-            eq(Tickler.STATUS.A),
-            eq("2025-10-15"),
-            eq(TEST_PROVIDER),
-            eq(Tickler.PRIORITY.High),
-            eq("999997")
-        );
+        verify(mockTicklerManager).addTickler(eq(mockLoggedInInfo), argThat(tickler ->
+                java.util.Objects.equals(tickler.getDemographicNo(), Integer.valueOf(TEST_DEMOGRAPHIC))
+                && java.util.Objects.equals(tickler.getMessage(), "Patient needs follow-up for lab results")
+                && java.util.Objects.equals(tickler.getStatus(), Tickler.STATUS.A)
+                && java.util.Objects.equals(tickler.getServiceDate(), java.sql.Date.valueOf("2025-10-15"))
+                && java.util.Objects.equals(tickler.getCreator(), TEST_PROVIDER)
+                && java.util.Objects.equals(tickler.getPriority(), Tickler.PRIORITY.High)
+                && java.util.Objects.equals(tickler.getTaskAssignedTo(), "999997")));
     }
 
     @Test
@@ -238,15 +239,11 @@ class AddTickler2ActionTest extends CarlosWebTestBase {
 
         // Verify tickler was created for each demographic
         for (String demo : demographics) {
-            verify(mockTicklerManager).addTickler(
-                eq(demo),
-                eq("Bulk reminder for vaccination"),
-                any(Tickler.STATUS.class),
-                anyString(),  // date
-                eq(TEST_PROVIDER),
-                eq(Tickler.PRIORITY.Normal),
-                anyString()  // assigned to
-            );
+            verify(mockTicklerManager).addTickler(eq(mockLoggedInInfo), argThat(tickler ->
+                    java.util.Objects.equals(tickler.getDemographicNo(), Integer.valueOf(demo))
+                    && java.util.Objects.equals(tickler.getMessage(), "Bulk reminder for vaccination")
+                    && java.util.Objects.equals(tickler.getCreator(), TEST_PROVIDER)
+                    && java.util.Objects.equals(tickler.getPriority(), Tickler.PRIORITY.Normal)));
         }
     }
 
@@ -268,15 +265,13 @@ class AddTickler2ActionTest extends CarlosWebTestBase {
         assertThat(result).isEqualTo("close");
 
         // Verify the tickler was created with default values
-        verify(mockTicklerManager).addTickler(
-            eq(TEST_DEMOGRAPHIC),
-            eq("Basic tickler"),
-            eq(Tickler.STATUS.A),  // Default Active
-            anyString(),  // date (should be today)
-            eq(TEST_PROVIDER),  // creator
-            eq(Tickler.PRIORITY.Normal),  // Default Normal
-            eq(TEST_PROVIDER)  // Default assigned to creator
-        );
+        verify(mockTicklerManager).addTickler(eq(mockLoggedInInfo), argThat(tickler ->
+                java.util.Objects.equals(tickler.getDemographicNo(), Integer.valueOf(TEST_DEMOGRAPHIC))
+                && java.util.Objects.equals(tickler.getMessage(), "Basic tickler")
+                && java.util.Objects.equals(tickler.getStatus(), Tickler.STATUS.A)
+                && java.util.Objects.equals(tickler.getCreator(), TEST_PROVIDER)
+                && java.util.Objects.equals(tickler.getPriority(), Tickler.PRIORITY.Normal)
+                && java.util.Objects.equals(tickler.getTaskAssignedTo(), TEST_PROVIDER)));
     }
 
     @ParameterizedTest
@@ -304,15 +299,11 @@ class AddTickler2ActionTest extends CarlosWebTestBase {
         };
 
         // Verify the tickler was created with correct priority
-        verify(mockTicklerManager).addTickler(
-            eq(TEST_DEMOGRAPHIC),
-            eq("Priority test"),
-            any(Tickler.STATUS.class),
-            anyString(),  // date
-            eq(TEST_PROVIDER),
-            eq(expectedPriority),
-            anyString()  // assigned to
-        );
+        verify(mockTicklerManager).addTickler(eq(mockLoggedInInfo), argThat(tickler ->
+                java.util.Objects.equals(tickler.getDemographicNo(), Integer.valueOf(TEST_DEMOGRAPHIC))
+                && java.util.Objects.equals(tickler.getMessage(), "Priority test")
+                && java.util.Objects.equals(tickler.getCreator(), TEST_PROVIDER)
+                && java.util.Objects.equals(tickler.getPriority(), expectedPriority)));
     }
 
     @Test
@@ -364,15 +355,11 @@ class AddTickler2ActionTest extends CarlosWebTestBase {
         assertThat(result).isEqualTo("close");
 
         // Verify the tickler was created with the specified date
-        verify(mockTicklerManager).addTickler(
-            eq(TEST_DEMOGRAPHIC),
-            eq("Date test"),
-            any(Tickler.STATUS.class),
-            eq("2025-12-25"),
-            eq(TEST_PROVIDER),
-            any(Tickler.PRIORITY.class),
-            anyString()
-        );
+        verify(mockTicklerManager).addTickler(eq(mockLoggedInInfo), argThat(tickler ->
+                java.util.Objects.equals(tickler.getDemographicNo(), Integer.valueOf(TEST_DEMOGRAPHIC))
+                && java.util.Objects.equals(tickler.getMessage(), "Date test")
+                && java.util.Objects.equals(tickler.getServiceDate(), java.sql.Date.valueOf("2025-12-25"))
+                && java.util.Objects.equals(tickler.getCreator(), TEST_PROVIDER)));
     }
 
     @Test
@@ -393,15 +380,10 @@ class AddTickler2ActionTest extends CarlosWebTestBase {
 
         // Note: The current AddTickler2Action doesn't actually handle program_id parameter
         // This test verifies the basic tickler is created, but program_id is ignored
-        verify(mockTicklerManager).addTickler(
-            eq(TEST_DEMOGRAPHIC),
-            eq("Program specific tickler"),
-            any(Tickler.STATUS.class),
-            anyString(),
-            eq(TEST_PROVIDER),
-            any(Tickler.PRIORITY.class),
-            anyString()
-        );
+        verify(mockTicklerManager).addTickler(eq(mockLoggedInInfo), argThat(tickler ->
+                java.util.Objects.equals(tickler.getDemographicNo(), Integer.valueOf(TEST_DEMOGRAPHIC))
+                && java.util.Objects.equals(tickler.getMessage(), "Program specific tickler")
+                && java.util.Objects.equals(tickler.getCreator(), TEST_PROVIDER)));
     }
 
     @Test
@@ -453,21 +435,10 @@ class AddTickler2ActionTest extends CarlosWebTestBase {
             addRequestParameter("message", "Test");
 
             // Mock the manager to throw NumberFormatException when called with invalid number
-            doThrow(new NumberFormatException("For input string: \"invalid-number\""))
-                .when(mockTicklerManager).addTickler(
-                    eq("invalid-number"),
-                    anyString(),
-                    any(Tickler.STATUS.class),
-                    anyString(),
-                    anyString(),
-                    any(Tickler.PRIORITY.class),
-                    anyString()
-                );
-
             // When/Then - should propagate the exception
             assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(NumberFormatException.class)
-                .hasMessageContaining("invalid-number");
+                .hasMessageContaining("patient identifier");
         }
 
         /**
@@ -487,16 +458,8 @@ class AddTickler2ActionTest extends CarlosWebTestBase {
             addRequestParameter("message", "Test");
 
             // Simulate database error
-            doThrow(new RuntimeException("Database error"))
-                .when(mockTicklerManager).addTickler(
-                    anyString(),
-                    anyString(),
-                    any(Tickler.STATUS.class),
-                    anyString(),
-                    anyString(),
-                    any(Tickler.PRIORITY.class),
-                    anyString()
-                );
+            when(mockTicklerManager.addTickler(eq(mockLoggedInInfo), any(Tickler.class)))
+                    .thenThrow(new RuntimeException("Database error"));
 
             // When/Then - exception should be propagated
             assertThatThrownBy(() -> executeAction(action))
@@ -505,7 +468,7 @@ class AddTickler2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("Should set creator from session")
+    @DisplayName("Should use the authenticated provider as creator")
     void testCreatorFromSession() throws Exception {
         // Given
         allowPrivilege("_tickler", "w");
@@ -522,15 +485,20 @@ class AddTickler2ActionTest extends CarlosWebTestBase {
         // Then
         assertThat(result).isEqualTo("close");
 
-        // Verify the creator is taken from session
-        verify(mockTicklerManager).addTickler(
-            eq(TEST_DEMOGRAPHIC),
-            eq("Creator test"),
-            any(Tickler.STATUS.class),
-            anyString(),
-            eq(creator),  // Creator from session
-            any(Tickler.PRIORITY.class),
-            eq(creator)  // Also defaults assignedTo to creator
-        );
+        // Verify that a different session attribute does not override the signed-in provider
+        verify(mockTicklerManager).addTickler(eq(mockLoggedInInfo), argThat(tickler ->
+                java.util.Objects.equals(tickler.getDemographicNo(), Integer.valueOf(TEST_DEMOGRAPHIC))
+                && java.util.Objects.equals(tickler.getMessage(), "Creator test")
+                && java.util.Objects.equals(tickler.getCreator(), TEST_PROVIDER)
+                && java.util.Objects.equals(tickler.getTaskAssignedTo(), TEST_PROVIDER)));
+    }
+
+    @Test
+    void shouldRejectSelection_beforeWritingAnyTicklerForARestrictedPatient() {
+        allowPrivilege("_tickler", "w");
+        getMockRequest().setParameter("demo", new String[]{"12345", "12346"});
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 12346)).thenReturn(false);
+        assertThatThrownBy(() -> executeAction(action)).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(mockTicklerManager);
     }
 }

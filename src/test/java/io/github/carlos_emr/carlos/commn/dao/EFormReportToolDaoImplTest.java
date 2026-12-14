@@ -142,7 +142,8 @@ class EFormReportToolDaoImplTest {
         when(mockEntityManager.createNativeQuery(anyString())).thenReturn(mockQuery);
 
         EFormReportTool reportTool = new EFormReportTool();
-        reportTool.setTableName("ERT_safe");
+        reportTool.setName("safe");
+        reportTool.setTableName("ERT_safe12345670");
 
         dao.populateReportTableItem(reportTool, Collections.singletonList(buildValue("field_one", "value-one")),
                 7, 21, new Date(0L), null);
@@ -163,7 +164,8 @@ class EFormReportToolDaoImplTest {
         when(mockEntityManager.createNativeQuery(anyString())).thenReturn(mockQuery);
 
         EFormReportTool reportTool = new EFormReportTool();
-        reportTool.setTableName("ERT_safe");
+        reportTool.setName("safe");
+        reportTool.setTableName("ERT_safe12345670");
 
         dao.populateReportTableItem(reportTool, Collections.singletonList(buildValue("field_one", "value-one")),
                 7, 21, new Date(0L), "P12345");
@@ -173,6 +175,18 @@ class EFormReportToolDaoImplTest {
         verify(mockEntityManager).createNativeQuery(sqlCaptor.capture());
         assertThat(sqlCaptor.getValue()).doesNotContain("'P12345'").doesNotContain("'null'");
         verify(mockQuery).setParameter(4, "P12345");
+    }
+
+    @Test
+    void shouldRefuseUnrelatedTable_beforeResettingLatestFlags() {
+        var report = new EFormReportTool();
+        report.setName("expected");
+        when(mockEntityManager.find(EFormReportTool.class, 42)).thenReturn(report);
+        for (String table : java.util.List.of("another_table", "ERT_unrelated12345670", "ERT_expected0123456X")) {
+            report.setTableName(table);
+            assertThatThrownBy(() -> dao.markLatest(42)).isInstanceOf(IllegalArgumentException.class);
+        }
+        verify(mockEntityManager, org.mockito.Mockito.never()).createNativeQuery(anyString());
     }
 
     private static EFormValue buildValue(String varName, String varValue) {

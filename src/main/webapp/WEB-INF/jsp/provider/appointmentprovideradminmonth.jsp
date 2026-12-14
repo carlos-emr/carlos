@@ -29,7 +29,6 @@
 
 --%>
 <!DOCTYPE html>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -52,7 +51,6 @@
     MyGroupDao myGroupDao = SpringUtils.getBean(MyGroupDao.class);
     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
     ScheduleDateDao scheduleDateDao = SpringUtils.getBean(ScheduleDateDao.class);
-    ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
     MyGroupAccessRestrictionDao myGroupAccessRestrictionDao = SpringUtils.getBean(MyGroupAccessRestrictionDao.class);
 %>
 
@@ -564,6 +562,34 @@
                 </form>
 
                 <% boolean isTeamOnly = false; %>
+                <security:oscarSec roleName="<%=roleName$%>" objectName="_team_schedule_only" rights="r" reverse="false">
+                    <% isTeamOnly = true; %>
+                </security:oscarSec>
+                <%
+                    List<Provider> monthProviders = providerDao.getActiveProviders();
+                    java.util.Set<String> restrictedGroups = new java.util.HashSet<>();
+                    for (MyGroupAccessRestriction restriction : viewerRestrictions) {
+                        restrictedGroups.add(restriction.getMyGroupNo());
+                    }
+                    java.util.Set<String> restrictedProviders = ScheduleWeekLink.restrictedProviders(
+                            restrictedGroups, myGroupDao::getGroupByGroupNo);
+                    java.util.Set<String> teamMembers = new java.util.HashSet<>();
+                    if (isTeamOnly) {
+                        Provider viewer = providerDao.getProvider(curUser_no);
+                        if (viewer != null && viewer.getTeam() != null && !viewer.getTeam().isBlank()) {
+                            List<String> members = providerDao.getProvidersInTeam(viewer.getTeam());
+                            if (members != null) teamMembers.addAll(members);
+                        }
+                        teamMembers.add(curUser_no);
+                    }
+                    boolean scopeSite = bMultisites && (isSiteAccessPrivacy || isTeamAccessPrivacy || selectedSite != null);
+                    java.util.Set<String> visibleProviders = ScheduleWeekLink.monthProviders(
+                            monthProviders.stream().map(Provider::getProviderNo).toList(),
+                            restrictedProviders, isTeamOnly, teamMembers, scopeSite, siteProviderNos);
+                    if (weekViewTarget != null && !visibleProviders.contains(weekViewTarget.providerNo())) {
+                        weekViewTarget = null;
+                    }
+                %>
 
                 <!--  multi-site , add site dropdown list -->
                 <%if (bMultisites) { %>
@@ -601,14 +627,13 @@
                     <security:oscarSec roleName="<%=roleName$%>"
                                        objectName="_team_schedule_only" rights="r" reverse="false">
                         <%
-                            isTeamOnly = true;
-                            String provider_no = curUser_no;
-                            for (Provider p : providerDao.getActiveProviders()) {
+                            for (Provider p : monthProviders) {
+                                if (!visibleProviders.contains(p.getProviderNo())) continue;
 
                                 providerNameBean.setDef(p.getProviderNo(), p.getLastName() + "," + p.getFirstName());
                         %>
-                        <option value="<%=p.getProviderNo()%>"
-                                <%=providerview.equals(p.getProviderNo()) ? "selected" : ""%>><%=providerNameBean.getShortDef(p.getProviderNo(), "", NameMaxLen)%>
+                        <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
+                                <%=providerview.equals(p.getProviderNo()) ? "selected" : ""%>><%=SafeEncode.forHtmlContent(providerNameBean.getShortDef(p.getProviderNo(), "", NameMaxLen))%>
                         </option>
                         <%
                             }
@@ -620,22 +645,22 @@
                         <%
                             for (MyGroup g : myGroupDao.searchmygroupno()) {
 
-                                if (!bMultisites || siteGroups == null || siteGroups.size() == 0 || siteGroups.contains(g.getId().getMyGroupNo())) {
+                                if (!restrictedGroups.contains(g.getId().getMyGroupNo()) && (!scopeSite || (siteGroups != null && siteGroups.contains(g.getId().getMyGroupNo())))) {
                         %>
-                        <option value="<%="_grp_"+g.getId().getMyGroupNo()%>"
+                        <option value="<%=SafeEncode.forHtmlAttribute("_grp_"+g.getId().getMyGroupNo())%>"
                                 <%=(providerview.indexOf("_grp_") != -1 && mygroupno.equals(g.getId().getMyGroupNo())) ? "selected" : ""%>>
-                            <fmt:message key="provider.appointmentprovideradminmonth.formGRP"/>: <%=g.getId().getMyGroupNo()%>
+                            <fmt:message key="provider.appointmentprovideradminmonth.formGRP"/>: <%=SafeEncode.forHtmlContent(g.getId().getMyGroupNo())%>
                         </option>
                         <%
                                 }
                             }
 
-                            for (Provider p : providerDao.getActiveProviders()) {
-                                if (!bMultisites || siteProviderNos == null || siteProviderNos.size() == 0 || siteProviderNos.contains(p.getProviderNo())) {
+                            for (Provider p : monthProviders) {
+                                if (visibleProviders.contains(p.getProviderNo())) {
                                     providerNameBean.setDef(p.getProviderNo(), p.getLastName() + "," + p.getFirstName());
                         %>
-                        <option value="<%=p.getProviderNo()%>"
-                                <%=providerview.equals(p.getProviderNo()) ? "selected" : ""%>><%=providerNameBean.getShortDef(p.getProviderNo(), "", NameMaxLen)%>
+                        <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
+                                <%=providerview.equals(p.getProviderNo()) ? "selected" : ""%>><%=SafeEncode.forHtmlContent(providerNameBean.getShortDef(p.getProviderNo(), "", NameMaxLen))%>
                         </option>
                         <%
                                 }
@@ -673,41 +698,28 @@
                                 <% String caisi = "";%>
                                 
                                 <%
-                                    String[] param = new String[2];
                                     boolean bFistEntry = true;
                                     GregorianCalendar cal = new GregorianCalendar(year, (month - 1), 1);
                                     cal.add(GregorianCalendar.MONTH, 1);
 
 
-                                    List<ScheduleDate> sds = null;
-                                    if (isTeamOnly && (providerview.equals("all") || providerview.startsWith("_grp_"))) {
-                                        // only display providers that has the same team field value.
-
-                                        param[0] = year + "-" + month + "-" + "1";
-                                        param[1] = cal.get(Calendar.YEAR) + "-" + (cal.get(Calendar.MONTH) + 1) + "-" + "1";
-
-                                        List<String> ps = providerDao.getProvidersInTeam(providerDao.getProvider(curUser_no).getTeam());
-                                        ps.add(curUser_no);
-                                        sds = scheduleDateDao.search_scheduledate_teamp(ConversionUtils.fromDateString(year + "-" + month + "-" + "01"), ConversionUtils.fromDateString(cal.get(Calendar.YEAR) + "-" + (cal.get(Calendar.MONTH) + 1) + "-" + "01"), 'A', ps);
-
-                                    } else if (providerview.equals("all") || providerview.startsWith("_grp_", 0)) {
-                                        param[0] = year + "-" + month + "-" + "1";
-                                        param[1] = cal.get(Calendar.YEAR) + "-" + (cal.get(Calendar.MONTH) + 1) + "-" + "1";
-                                        if (selectedSite == null) {
-                                            sds = scheduleDateDao.search_scheduledate_datep(ConversionUtils.fromDateString(year + "-" + month + "-" + "01"), ConversionUtils.fromDateString(cal.get(Calendar.YEAR) + "-" + (cal.get(Calendar.MONTH) + 1) + "-" + "01"), 'A');
+                                    List<String> requested = new ArrayList<>(visibleProviders);
+                                    if (providerview.startsWith("_grp_")) {
+                                        String requestedGroup = providerview.substring(5);
+                                        if (restrictedGroups.contains(requestedGroup)
+                                                || (scopeSite && (siteGroups == null || !siteGroups.contains(requestedGroup)))) {
+                                            requested.clear();
                                         } else {
-                                            List<String> ps = providerSiteDao.findByProviderNoBySiteName(selectedSite);
-                                            sds = scheduleDateDao.search_scheduledate_teamp(ConversionUtils.fromDateString(year + "-" + month + "-" + "01"), ConversionUtils.fromDateString(cal.get(Calendar.YEAR) + "-" + (cal.get(Calendar.MONTH) + 1) + "-" + "01"), 'A', ps);
-
+                                            requested.retainAll(myGrpBean.stringPropertyNames());
                                         }
-                                    } else {
-                                        String[] param1 = new String[3];
-                                        param1[0] = year + "-" + month + "-" + "1";
-                                        param1[1] = cal.get(Calendar.YEAR) + "-" + (cal.get(Calendar.MONTH) + 1) + "-" + "1";
-                                        param1[2] = providerview;
-                                        sds = scheduleDateDao.search_scheduledate_teamp(ConversionUtils.fromDateString(year + "-" + month + "-" + "01"), ConversionUtils.fromDateString(cal.get(Calendar.YEAR) + "-" + (cal.get(Calendar.MONTH) + 1) + "-" + "01"), 'A', Arrays.asList(new String[]{providerview}));
-
+                                    } else if (!"all".equals(providerview)) {
+                                        requested.retainAll(java.util.Collections.singleton(providerview));
                                     }
+                                    List<ScheduleDate> sds = requested.isEmpty() ? java.util.Collections.emptyList()
+                                            : scheduleDateDao.search_scheduledate_teamp(
+                                                ConversionUtils.fromDateString(year + "-" + month + "-01"),
+                                                ConversionUtils.fromDateString(cal.get(Calendar.YEAR) + "-"
+                                                    + (cal.get(Calendar.MONTH) + 1) + "-01"), 'A', requested);
 
                                     Iterator<ScheduleDate> it = sds.iterator();
                                     ScheduleDate date = null;
@@ -723,14 +735,14 @@
                                                 aHScheduleHoliday = (HScheduleHoliday) scheduleHolidayBean.get(year + "-" + MyDateFormat.getDigitalXX(month) + "-" + MyDateFormat.getDigitalXX(dateGrid[i][j]));
                                                 if (aHScheduleHoliday != null) {
                                                     bgcolor = new StringBuffer("pink");
-                                                    strHolidayName = new StringBuffer(aHScheduleHoliday.holiday_name);
+                                                    strHolidayName = new StringBuffer(java.util.Objects.toString(aHScheduleHoliday.holiday_name, ""));
                                                 }
 
                                 %>
                                 <td nowrap bgcolor="<%=bgcolor.toString()%>" valign="top">
                                     <a href='<%= request.getContextPath() %>/provider/providercontrol?<%=caisi%>year=<%=year%>&month=<%=MyDateFormat.getDigitalXX(month)%>&day=<%=MyDateFormat.getDigitalXX(dateGrid[i][j])%>&view=<%=view==0?"0":("1&curProvider="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProvider")))+"&curProviderName="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProviderName"))))%>&displaymode=day&dboperation=searchappointmentday'>
                                         <span class='date'>&nbsp;<%=dateGrid[i][j] %> </span>
-                                        <span size="-2" color="blue"><%=strHolidayName.toString()%>
+                                        <span size="-2" color="blue"><%=SafeEncode.forHtmlContent(strHolidayName.toString())%>
                                 <%
                                     while (bFistEntry ? it.hasNext() : true) {
                                         date = bFistEntry ? it.next() : date;
@@ -742,12 +754,12 @@
                                             bFistEntry = true;
                                             if (String.valueOf(date.getAvailable()).equals("0")) continue;
                                         }
-                                        if (isTeamOnly || !providerview.startsWith("_grp_", 0) || myGrpBean.containsKey(date.getProviderNo())) {
+                                        if (visibleProviders.contains(date.getProviderNo())) {
                                 %>
                                     </span>
                                         <br><span
-                                            class='datepname'>&nbsp;<%=providerNameBean.getShortDef(date.getProviderNo(), "", NameMaxLen)%></span><span
-                                            class='datephour'><%=date.getHour() %></span>
+                                            class='datepname'>&nbsp;<%=SafeEncode.forHtmlContent(providerNameBean.getShortDef(date.getProviderNo(), "", NameMaxLen))%></span><span
+                                            class='datephour'><%=SafeEncode.forHtmlContent(date.getHour())%></span>
                                         <%
                                             if (bMultisites && CurrentSiteMap.get(date.getReason()) != null && (selectedSite == null || "NONE".equals(date.getReason()) || selectedSite.equals(date.getReason()))) {
                                         %>

@@ -295,6 +295,8 @@ public class LabDataController {
 
         CategoryData categoryData = new CategoryData(query.getPatientLastName(), query.getPatientFirstName(), query.getPatientHealthNumber(), patientSearch, providerSearch, query.getSearchProviderNo(), query.getStatusFilter().getValue(), query.getAbnormalFilter().getValue(), query.getStartDate(), query.getEndDate());
         if (loggedInInfo != null) {
+            categoryData.setPatientFilter(CategoryData.visibilityFor(
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), loggedInInfo));
             categoryData.setHrmPatientReadable(io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess
                     .inboxPatientFilter(SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), loggedInInfo));
         }
@@ -360,13 +362,25 @@ public class LabDataController {
         InboxResultsDao inboxResultsDao = (InboxResultsDao) SpringUtils.getBean("inboxResultsDao");
         ArrayList<LabResultData> labDocs = new ArrayList<LabResultData>();
 
+        boolean sourcePageOccupied = false;
+        var visibility = CategoryData.visibilityFor(
+                SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), loggedInInfo);
         Boolean all = (!query.getDoc() && !query.getLab() && !query.getHrm());
         mixLabsAndDocs = query.getDoc() && query.getLab();
         Date acknowledgedSince = acknowledgedSince(query);
         if (query.getDoc() || all) {
             var documents = inboxResultsDao.readDocumentResults(query.getSearchProviderNo(), query.getDemographicNo(), query.getPatientFirstName(),
                 query.getPatientLastName(), query.getPatientHealthNumber(), query.getStatusFilter().getValue(), isPaged, page, pageSize, mixLabsAndDocs, query.getAbnormalBool(), startDate, endDate, acknowledgedSince);
-            labDocs.addAll(documents.items());
+            sourcePageOccupied = !documents.items().isEmpty();
+            for (var batch : com.google.common.collect.Lists.partition(documents.items(), 500)) {
+                visibility.prepareDocuments(batch.stream()
+                        .map(row -> io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getSegmentID()))
+                        .filter(id -> id != null && id > 0).distinct().toList());
+                for (var row : batch) {
+                    var id = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getSegmentID());
+                    if (id != null && visibility.document(id)) labDocs.add(row);
+                }
+            }
             if (documents.omittedRows() != 0) org.apache.struts2.ServletActionContext.getRequest()
                     .setAttribute("inboxDocumentsIncomplete", true);
         }
@@ -378,7 +392,17 @@ public class LabDataController {
             // made All disagree with New/Acknowledged/Filed, and disagreed with the
             // database counts. Version history belongs in the lab viewer, not in a
             // second lossy filter over one page of an already-filtered result set.
-            labDocs.addAll(labs);
+            sourcePageOccupied |= !labs.isEmpty();
+            for (var batch : com.google.common.collect.Lists.partition(labs, 500)) {
+                visibility.prepareLabs(batch.stream()
+                        .map(row -> io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getSegmentID()))
+                        .filter(id -> id != null && id > 0).distinct().toList());
+                for (var row : batch) {
+                    var id = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getSegmentID());
+                    var patient = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(row.getLabPatientId());
+                    if (id != null && visibility.lab(id, row.getLabType(), patient)) labDocs.add(row);
+                }
+            }
         }
         if ((query.getHrm() || all) && (query.getAbnormalBool() == null || !query.getAbnormalBool())) {
             // HRM compares timestamps directly. The clinic date picker includes the whole final day.
@@ -388,6 +412,9 @@ public class LabDataController {
             String searchProvider = query.getProviderSearchFilter().equals(ProviderSearchFilter.ANY_PROVIDER) ? "" : query.getSearchProviderNo();
             labDocs.addAll(hrmResult.populateHRMdocumentsResultsData(loggedInInfo, searchProvider, query.getPatientFirstName(),
                 query.getPatientLastName(), query.getPatientHealthNumber(), query.getDemographicNo(), query.getStatusFilter().getValue(), newest, startDate, isPaged, page, pageSize, acknowledgedSince));
+        }
+        if (sourcePageOccupied && labDocs.isEmpty()) {
+            org.apache.struts2.ServletActionContext.getRequest().setAttribute("inboxPageFiltered", true);
         }
         return labDocs;
     }

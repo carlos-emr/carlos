@@ -34,8 +34,6 @@ import java.util.Date;
 import java.util.Hashtable;
 import java.util.List;
 
-import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.WriteNewMeasurements;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -44,7 +42,6 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  * @author jay
  */
 public class FollowupManagement {
-    private static Logger log = MiscUtils.getLogger();
     final public String LETTER1 = "L1";
     final public String LETTER2 = "L2";
     final public String PHONE1 = "P1";
@@ -93,7 +90,6 @@ public class FollowupManagement {
     }
 
     private void writeProcedure(final String followUpType, final String followUpValue, final String demographicNo, final String providerNo, final Date dateObserved, final String comment) {
-        log.debug("Calling WriteProcedure for " + demographicNo);
         Hashtable measure = new Hashtable();
         measure.put("value", followUpValue);
         measure.put("type", followUpType);

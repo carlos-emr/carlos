@@ -2297,6 +2297,17 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void saveTicklerNote(CaseManagementNote note, long ticklerId) {
+        caseManagementNoteDAO.saveNote(note);
+        CaseManagementNoteLink link = new CaseManagementNoteLink();
+        link.setNoteId(Objects.requireNonNull(note.getId(), "Tickler note was not persisted"));
+        link.setTableName(CaseManagementNoteLink.TICKLER);
+        link.setTableId(ticklerId);
+        caseManagementNoteLinkDAO.save(link);
+    }
+
+    @Override
     public Long saveNoteSimpleReturnID(CaseManagementNote note) {
         CaseManagementNote managed = (CaseManagementNote) this.caseManagementNoteDAO.saveAndReturn(note);
         return managed.getId();

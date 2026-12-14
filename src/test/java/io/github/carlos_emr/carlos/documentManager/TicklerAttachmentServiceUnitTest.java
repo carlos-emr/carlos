@@ -117,6 +117,8 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
         tickler.setId(TICKLER_ID);
         tickler.setDemographicNo(DEMOGRAPHIC_NO);
         lenient().when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
+        org.mockito.Mockito.lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(
+                any(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         lenient().when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), anyString()))
                 .thenReturn(true);
         lenient().when(ticklerDocumentAccess.canRead(any(LoggedInInfo.class), anyInt())).thenReturn(true);
