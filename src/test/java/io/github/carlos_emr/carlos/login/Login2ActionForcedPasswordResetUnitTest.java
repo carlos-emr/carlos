@@ -836,6 +836,50 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should start the MFA challenge on a new session when the sign-in arrives without one")
+    void shouldStartMfaChallengeOnNewSession_whenSignInArrivesWithoutOne() throws Exception {
+        String password = VALID_PASSWORD;
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        security.setUsingMfa(true);
+        // A direct POST with no cookie: there is no session to rotate or to carry state from.
+        request.getSession().invalidate();
+        assertThat(request.getSession(false)).isNull();
+
+        request.setParameter("forcedpasswordchange", "false");
+        when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
+        when(providerDao.getProvider("999998")).thenReturn(activeProvider());
+        when(mfaManager.isMfaRegistrationRequired(security.getId())).thenReturn(false);
+
+        try (MockedStatic<MfaManager> mfaManagerStatic = mockStatic(MfaManager.class);
+             MockedConstruction<LoginCheckLogin> ignored = mockConstruction(LoginCheckLogin.class,
+                (mock, context) -> {
+                    when(mock.auth(USERNAME, password, "2026", request.getRemoteAddr()))
+                            .thenReturn(new String[]{"999998", "Test", "Provider", "", "doctor", "0"});
+                    when(mock.getSecurity()).thenReturn(security);
+                    when(mock.isBlock(anyString(), anyString())).thenReturn(false);
+                })) {
+            mfaManagerStatic.when(MfaManager::isOscarMfaEnabled).thenReturn(true);
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(password);
+            action.setPin("2026");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo("mfaHandler");
+            assertThat(request.getSession(false)).isNotNull();
+            assertThat(request.getSession(false).getAttribute(Login2Action.PENDING_MFA_AUTH_ATTR))
+                    .isEqualTo(Boolean.TRUE);
+            assertThat(request.getSession(false).getAttribute(PENDING_MFA_PROVIDER_NO_ATTR)).isEqualTo("999998");
+            Object challengeToken = request.getSession(false).getAttribute(PENDING_MFA_TOKEN_ATTR);
+            assertThat(challengeToken).isInstanceOf(String.class);
+            pendingMfaTokens.add((String) challengeToken);
+            assertThat(MobileBrowser.pending(request.getSession(false))).isEmpty();
+        }
+    }
+
+    @Test
     @DisplayName("should redirect to login failure when MFA session is missing")
     void shouldRedirectToLoginFailure_whenMfaSessionIsMissing() throws Exception {
         Login2Action action = newAction(null, null, null);
