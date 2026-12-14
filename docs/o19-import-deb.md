@@ -464,7 +464,6 @@ Findings that can proceed with the clinic's sign-off name an explicit
 | `no-pre-backup` | no pre-import snapshot, or the backup unit failed |
 | `unverified-bundle` | open a bundle whose SHA-256 was never conveyed |
 | `carry-credentials` | live OAuth secrets and signing keys are copied verbatim |
-| `locked-notes` | notes OSCAR 19 locked with a password are copied unchanged (including their locked flag and old plain-text password) and become readable by everyone who can read the chart because CARLOS has no note lock |
 | `content-transfer` | the restored staging schema does not match the content digests the clinic took before the dump |
 | `no-content-digests` | the transfer's content could not be fully verified (usually: no content digests were shipped) |
 | `content-migration` | a preserved copy, or a copied row's twin, holds the right number of rows but not the same values |
