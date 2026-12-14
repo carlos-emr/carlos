@@ -39,7 +39,6 @@
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="java.util.*,io.github.carlos_emr.carlos.providers.data.*" %>
@@ -271,7 +270,7 @@
                     %>
                     </td>
                 </tr>
-                <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formSpecialty"/>:
                         </td>
@@ -479,7 +478,7 @@
                         </td>
                     </tr>
 
-                </caisi:isModuleLoad>
+                
                 <tr>
                     <td colspan="2">
                         <div align="center">

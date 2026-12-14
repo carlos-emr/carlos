@@ -120,19 +120,10 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefuseHistory_whenPatientIsOutsideDomainAndHasNoReferral() {
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
         assertRefused();
-        verify(manager).isClientReferredInProgramDomain("4249", "101");
         verify(manager, never()).getNote(anyString());
         verify(manager, never()).getHistory(anyString());
     }
 
-    @Test
-    void shouldRenderHistory_whenPatientIsReferredIntoProviderDomain() {
-        when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
-        when(manager.isClientReferredInProgramDomain("4249", "101")).thenReturn(true);
-        assertThat(action.notehistory()).isEqualTo("showHistory");
-        assertThat(request.getAttribute("history")).isEqualTo(List.of(note));
-        assertThat(response.getStatus()).isEqualTo(200);
-    }
 
     @Test
     void shouldRefuseHistory_whenSelectedNoteBelongsToAnotherPatient() {

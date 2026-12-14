@@ -10,7 +10,7 @@ const PROFILES = Object.freeze({
   'first-nations-encoding': {FIRST_NATIONS_MODULE:'true',showBandNumberOnly:'false'},
   'no-pin': {'mfa.legacy.pin.enable': 'false'},
   multisite: {multisites: 'on', rma_enabled: 'true', moh_file_management_enabled: 'true'},
-  'caisi-admin': {caisi: 'on', 'caisi.search.workflow': 'false',ModuleNames:'Caisi'},
+  'caisi-admin': {caisi: 'on', 'caisi.search.workflow': 'false'},
   'legacy-contacts': {NEW_CONTACTS_UI: 'false'},
   'consult-health-care-team': {ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS: 'true'},
   'private-consent': {privateConsentEnabled: 'true',STUDENT_PARTICIPATION_CONSENT:'false'},

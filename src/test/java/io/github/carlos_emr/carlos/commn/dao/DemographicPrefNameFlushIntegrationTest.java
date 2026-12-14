@@ -33,7 +33,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
-import io.github.carlos_emr.carlos.PMmodule.web.formbean.ClientSearchFormBean;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 
@@ -121,21 +120,6 @@ class DemographicPrefNameFlushIntegrationTest extends CarlosTestBase {
             demographicDao.getDemographicById(id);
             entityManager.flush();
         }).doesNotThrowAnyException();
-        assertThat(storedPrefName(id)).isEqualTo(STORED_PREF_NAME);
-    }
-
-    @Test
-    void shouldLeavePrefNameUnchanged_whenTheClientSearchListsThePatient() {
-        // ClientManagerImpl.search runs this query in its read-write transaction, which flushes
-        // every listed patient on commit (the chart's attach-note-to-client search).
-        Integer id = createPatient(STORED_PREF_NAME, LONG_ALIAS);
-        ClientSearchFormBean criteria = new ClientSearchFormBean();
-        criteria.setDemographicNo(String.valueOf(id));
-
-        List<Demographic> found = demographicDao.search(criteria);
-
-        assertThat(found).extracting(Demographic::getDemographicNo).containsExactly(id);
-        assertThat(sessionIsDirty()).isFalse();
         assertThat(storedPrefName(id)).isEqualTo(STORED_PREF_NAME);
     }
 

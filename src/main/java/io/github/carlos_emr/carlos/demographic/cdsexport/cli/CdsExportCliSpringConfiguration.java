@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.service.*;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportRunDao;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportEventDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDaoImpl;
-import io.github.carlos_emr.carlos.commn.dao.ProviderFacilityDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDaoImpl;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDaoImpl;
 import io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDaoImpl;
@@ -175,7 +174,6 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
     io.github.carlos_emr.carlos.commn.dao.CdsExportHeldPatientDao.class,
     io.github.carlos_emr.carlos.commn.dao.DemographicDaoImpl.class,
     SecurityDaoImpl.class,
-    ProviderFacilityDaoImpl.class,
     ProviderDaoImpl.class,
     SecObjPrivilegeDaoImpl.class,
     SecobjprivilegeDaoImpl.class,

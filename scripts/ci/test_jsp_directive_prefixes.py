@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import unittest.mock
 
 
 CHECKER = Path(__file__).resolve().parents[1] / 'check-jsp-directives.py'
@@ -88,11 +89,13 @@ class JspDirectivePrefixTest(unittest.TestCase):
         self.assertEqual(findings, [('views/label.jspf', 1, 'undeclared tag prefix', 'widget:label')])
 
     def test_legacy_exceptions_do_not_hide_new_uses(self):
-        legacy_page = 'WEB-INF/jsp/PMmodule/Admin/ProgramEdit/queue.jsp'
-        findings = self.audit({
-            legacy_page: '<html:hidden/>\n<html:hidden/>\n<html:text/>',
-            'new.jsp': '<html:hidden/>',
-        })
+        self.assertEqual(checker.LEGACY_HTML_TAGS, {})
+        legacy_page = 'WEB-INF/jsp/legacy/example.jsp'
+        with unittest.mock.patch.dict(checker.LEGACY_HTML_TAGS, {legacy_page: ('hidden',)}, clear=True):
+            findings = self.audit({
+                legacy_page: '<html:hidden/>\n<html:hidden/>\n<html:text/>',
+                'new.jsp': '<html:hidden/>',
+            })
 
         self.assertCountEqual(findings, [
             (legacy_page, 2, 'undeclared tag prefix', 'html:hidden'),

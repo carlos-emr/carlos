@@ -208,14 +208,6 @@
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>
 		
-	<jaxws:endpoint implementor="#facilityWs" address="/FacilityService" wsdlLocation="classpath:wsdl/published/FacilityService.wsdl" >
-		<jaxws:inInterceptors>
-			<ref bean="soapEndpointSwitchInInterceptor"/>
-			<ref bean="soapRequestGuardInInterceptor"/>
-			<ref bean="authenticationInWSS4JInterceptor"/>
-		</jaxws:inInterceptors>
-	</jaxws:endpoint>	
-  
 	<jaxws:endpoint implementor="#programWs" address="/ProgramService" wsdlLocation="classpath:wsdl/published/ProgramService.wsdl" >
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>

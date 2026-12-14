@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramQueueDao;
 import io.github.carlos_emr.carlos.PMmodule.model.AccessType;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
@@ -424,8 +423,6 @@ public interface CaseManagementManager {
 
     public boolean isClientInProgramDomain(List<ProgramProvider> providerPrograms, List<Admission> allAdmissions);
 
-    public boolean isClientReferredInProgramDomain(String providerNo, String demographicNo);
-
     public void updateIssue(String demographicNo, Long originalIssueId, Long newIssueId);
 
     public void setHashAuditDao(HashAuditDao dao);
@@ -445,8 +442,6 @@ public interface CaseManagementManager {
     public void setCaseManagementCPPDAO(CaseManagementCPPDAO dao);
 
     public void setProgramProviderDao(ProgramProviderDAO programProviderDao);
-
-    public void setProgramQueueDao(ProgramQueueDao programQueueDao);
 
     public void setRolesManager(RolesManager mgr);
 
