@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/SafeEncode.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      325,
+      336,
+      337
+    ],
+    "missedBranchLines": [],
+    "executableLines": 4,
+    "sourceBlob": "653308b414e97b3de7956d4e95db72962e423c8d"
+  },
+  "evidenceSha256": "9130699b5570e3517875a53956fc3a084fba500bd341c099a335390a78cd6b79"
+}

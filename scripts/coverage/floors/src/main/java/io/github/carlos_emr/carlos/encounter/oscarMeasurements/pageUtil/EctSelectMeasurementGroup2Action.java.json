@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctSelectMeasurementGroup2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 78.57142857142857,
+    "missedLines": [],
+    "missedBranchLines": [
+      75,
+      91
+    ],
+    "executableLines": 6,
+    "sourceBlob": "3076d323e4bdddd054d78da5ff50d5caf60aa394"
+  },
+  "evidenceSha256": "9130699b5570e3517875a53956fc3a084fba500bd341c099a335390a78cd6b79"
+}
