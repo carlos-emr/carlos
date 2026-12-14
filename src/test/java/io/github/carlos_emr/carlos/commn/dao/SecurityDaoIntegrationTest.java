@@ -207,7 +207,8 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
                                 + "VALUES (?1, ?2, ?3, '#FFFFFF', 1)")
                         .setParameter(1, site)
                         .setParameter(2, "Owned security site " + site)
-                        .setParameter(3, "OSS" + site).executeUpdate();
+                        .setParameter(3, "OSS" + site)
+                        .executeUpdate();
             }
             for (String provider : List.of("710001", "710002")) {
                 for (int site : new int[]{710001, 710002}) {
