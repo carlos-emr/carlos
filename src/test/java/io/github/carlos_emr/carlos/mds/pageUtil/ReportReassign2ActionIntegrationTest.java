@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.mds.pageUtil;
 
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -78,6 +79,8 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
     @Autowired
     private ProviderLabRoutingDao routes;
     @Autowired
+    private PatientLabRoutingDao patientRoutes;
+    @Autowired
     private ProviderLabRoutingFavoritesDao favoritesDao;
     @Autowired
     private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao hrmPatientLinks;
@@ -95,16 +98,19 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private Object previousRoutingDao;
+    private Object previousPatientRoutingDao;
     private Object previousSecurity;
 
     @BeforeEach
     void setUpForward() {
-        // Production caches this DAO and the privilege service when the class loads. A unit test
+        // Production caches both routing DAOs and the privilege service when the class loads. A unit test
         // in the same Surefire fork can initialize them under a mocked Spring context, and the
         // routing code decides access to a hospital report again with its own copy of the service.
         previousRoutingDao = ReflectionTestUtils.getField(CommonLabResultData.class, "providerLabRoutingDao");
+        previousPatientRoutingDao = ReflectionTestUtils.getField(CommonLabResultData.class, "patientLabRoutingDao");
         previousSecurity = ReflectionTestUtils.getField(CommonLabResultData.class, "securityInfoManager");
         ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", routes);
+        ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", patientRoutes);
         ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", security);
         em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)").executeUpdate();
         for (String providerNo : new String[]{SENDER, RECIPIENT, FAVORITE}) {
@@ -132,6 +138,7 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
         if (sessions != null) sessions.close();
         if (servlet != null) servlet.close();
         ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", previousRoutingDao);
+        ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", previousPatientRoutingDao);
         ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", previousSecurity);
     }
 
