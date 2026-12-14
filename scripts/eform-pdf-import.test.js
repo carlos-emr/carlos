@@ -118,6 +118,9 @@ test('PDF tooltips cannot hide the subject, card validity dates or separate DOB 
         ['DOB_MM_DD', 'Date of Birth', '', 'text'],
         ['Text01', 'Date of Birth', 'dobc2', 'date'],
         ['Patient1PHN', 'Health Card', 'hin', 'text'],
+        ['Patient.HealthCard.VersionCode', 'Health Card', 'hinversion', 'text'],
+        ['Patient.HealthCard.VersionCode', 'PHN', 'hinversion', 'text'],
+        ['Patient.HealthCard.Expiration.VersionCode', 'PHN', '', 'text'],
         ['Patient.HealthCard.VersionCode', 'Version Code', 'hinversion', 'text'],
     ]) {
         const [field] = widgets(

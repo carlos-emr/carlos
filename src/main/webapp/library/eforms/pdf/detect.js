@@ -297,6 +297,8 @@ function widgetLabel({ fieldName, alternativeText }) {
             const partTag = partialDob(text);
             return partTag !== null && partTag !== component;
         }
+        // A shared card tooltip can label both the number and the separate version box.
+        if (kind === 'hin' && /\bversion\b/.test(text)) return true;
         return ['hin', 'hinVersion', 'number'].includes(kind) && CARD_DATE.test(text);
     });
     return [...context, label].join(' ');
