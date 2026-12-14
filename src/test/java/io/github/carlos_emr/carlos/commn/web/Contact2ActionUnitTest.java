@@ -370,6 +370,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
                 assertThat(mockRequest.getAttribute("existing_contact_found")).isInstanceOf(ProfessionalContact.class);
                 verify(mockProfessionalSpecialistDao, never()).persist(any());
             } else {
+                verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull());
                 var saved = ArgumentCaptor.forClass(ProfessionalSpecialist.class);
                 verify(mockProfessionalSpecialistDao).persist(saved.capture());
                 assertThat(saved.getValue().getReferralNo()).isEqualTo("1009");
@@ -1427,9 +1428,13 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             previous[i] = ReflectionTestUtils.getField(Contact2Action.class, fields[i]);
             ReflectionTestUtils.setField(Contact2Action.class, fields[i], mocks[i]);
         }
+        // The specialist writer also caches the permission service on first use.
+        Object previousSecurity = ReflectionTestUtils.getField(DemographicContactCreator.class, "securityInfoManager");
         try {
+            ReflectionTestUtils.setField(DemographicContactCreator.class, "securityInfoManager", mockSecurityInfoManager);
             withContactDao(scenario);
         } finally {
+            ReflectionTestUtils.setField(DemographicContactCreator.class, "securityInfoManager", previousSecurity);
             for (int i = 0; i < fields.length; i++) {
                 ReflectionTestUtils.setField(Contact2Action.class, fields[i], previous[i]);
             }
