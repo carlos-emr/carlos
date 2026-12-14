@@ -262,6 +262,22 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             when(demographics.getDemographic(loggedInInfo, 42)).thenReturn(patient);
         }
 
+        @Test
+        void shouldSerializeIndependentPatientAndRosterChoices_whenStatusesDiffer() throws Exception {
+            authorizeRecord();
+            when(demographics.getPatientStatusList()).thenReturn(List.of("active"));
+            when(demographics.getRosterStatusList()).thenReturn(List.of("enrolled"));
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            for (var result : List.of(service.getDemographicData(42, List.of()),
+                    service.getBasicDemographicData(42, List.of()))) {
+                var json = mapper.readTree(mapper.writeValueAsBytes(result));
+                assertThat(json.at("/patientStatusList").size()).isOne();
+                assertThat(json.at("/rosterStatusList").size()).isOne();
+                assertThat(json.at("/patientStatusList/0/value").asText()).isEqualTo("active");
+                assertThat(json.at("/rosterStatusList/0/value").asText()).isEqualTo("enrolled");
+            }
+        }
+
         private void authorizeCategories(String... includes) {
             for (String include : includes) {
                 String securityObject = switch (include) {
@@ -533,7 +549,12 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             Demographic contact = new Demographic(43, "Test", "Contact");
             ReflectionTestUtils.setField(contact, "phone", null);
             ReflectionTestUtils.setField(contact, "phone2", null);
-            when(demographics.getDemographicContacts(loggedInInfo, 42)).thenReturn(List.of(relationship));
+            DemographicContact malformed = new DemographicContact();
+            malformed.setType(DemographicContact.TYPE_CONTACT);
+            malformed.setCategory(DemographicContact.CATEGORY_PERSONAL);
+            malformed.setConsentToContact(true);
+            malformed.setContactId("99999999999999999");
+            when(demographics.getDemographicContacts(loggedInInfo, 42)).thenReturn(List.of(malformed, relationship));
             when(demographics.getDemographic(loggedInInfo, 43)).thenReturn(contact);
 
             org.mockito.Mockito.lenient().when(demographics.getDemographicExt(loggedInInfo, 42, "demo_cell"))
