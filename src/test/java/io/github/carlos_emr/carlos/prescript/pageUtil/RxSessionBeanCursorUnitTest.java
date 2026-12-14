@@ -209,4 +209,30 @@ class RxSessionBeanCursorUnitTest extends CarlosUnitTestBase {
         assertThat(bean.getCurrentStashItem()).isSameAs(third);
         assertThat(other.getStashIndex()).isEqualTo(-1);
     }
+
+    @Test
+    void shouldJoinExistingWorker_whenCodeHasAnInflightAllergyCheck() throws Exception {
+        var config = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+        org.mockito.Mockito.when(config.getBooleanProperty("RX_ALLERGY_CHECKING", "yes")).thenReturn(true);
+        try (var properties = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+            properties.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(config);
+            var expected = new io.github.carlos_emr.carlos.commn.model.Allergy[0];
+            var worker = new io.github.carlos_emr.carlos.prescript.data.RxAllergyWarningWorker() {
+                @Override public void run() { bean.addAllergyWarnings("A", expected); }
+            };
+            // Begin producing the result only after the cache miss and worker lookup.
+            var workers = new java.util.Hashtable<String, Thread>() {
+                @Override public synchronized Thread get(Object key) {
+                    Thread found = super.get(key);
+                    if (found != null) found.start();
+                    return found;
+                }
+            };
+            org.springframework.test.util.ReflectionTestUtils.setField(bean, "workingAllergyWarnings", workers);
+            bean.addToWorkingAllergyWarnings("A", worker);
+            assertThat(bean.getAllergyWarnings(null, "A")).isSameAs(expected);
+            worker.join();
+        }
+    }
+
 }

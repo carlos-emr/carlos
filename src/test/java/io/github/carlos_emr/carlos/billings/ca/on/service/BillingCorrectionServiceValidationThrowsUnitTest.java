@@ -327,4 +327,17 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
         Mockito.verify(billExtDao).setExtItem(Mockito.eq(12345), Mockito.eq(700052),
                 Mockito.eq(BillingONExtDao.KEY_PAYMENT), Mockito.eq("100.00"), Mockito.any(), Mockito.eq('1'));
     }
+
+    @Test
+    void shouldRejectUnconfiguredPaymentType_whenSwitchingToThirdPartyBilling() {
+        assertThatThrownBy(() -> BillingCorrectionService.defaultPaymentType(java.util.List.of()))
+                .isInstanceOf(BillingValidationException.class);
+        assertThatThrownBy(() -> BillingCorrectionService.defaultPaymentType(null))
+                .isInstanceOf(BillingValidationException.class);
+        BillingPaymentType first = new BillingPaymentType();
+        first.setId(8);
+        org.assertj.core.api.Assertions.assertThat(BillingCorrectionService.defaultPaymentType(java.util.List.of(first)))
+                .isEqualTo("8");
+    }
+
 }

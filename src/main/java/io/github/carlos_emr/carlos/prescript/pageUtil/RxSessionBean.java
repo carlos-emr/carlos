@@ -504,21 +504,16 @@ public class RxSessionBean implements java.io.Serializable {
             if (allergyWarnings.containsKey(atccode)) {
 
                 allergies = (Allergy[]) allergyWarnings.get(atccode);
-            } else if (workingAllergyWarnings.contains(atccode)) {
+            } else if (workingAllergyWarnings.containsKey(atccode)) {
 
                 RxAllergyWarningWorker worker = (RxAllergyWarningWorker) workingAllergyWarnings.get(atccode);
                 if (worker != null) {
                     try {
                         worker.join();
-
-                        // Finished
-                    } catch (InterruptedException e) {
-                        // Thread was interrupted
-
-                        logger.error("Error", e);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return null;
                     }
-
-
                 }
                 allergies = (Allergy[]) allergyWarnings.get(atccode);
 

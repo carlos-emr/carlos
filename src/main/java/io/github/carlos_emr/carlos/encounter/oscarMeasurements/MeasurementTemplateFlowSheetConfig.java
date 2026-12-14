@@ -396,7 +396,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             // Create a new tracking record for this externally-defined flowsheet
             fs = new Flowsheet();
             fs.setCreatedDate(new Date());
-            fs.setEnabled(false);
+            fs.setEnabled(true);
             fs.setExternal(true);
             fs.setName(name);
             flowsheetDao.persist(fs);

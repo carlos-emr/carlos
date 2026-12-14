@@ -151,6 +151,10 @@ class AddThirdPartyPayment2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldDelegateToService_whenAuthorisedPost() {
         paymentFormFor("4242");
+        when(mockAssembler.assemble(mockRequest, mockLoggedInInfo)).thenAnswer(call -> {
+            assertThat(transactions.commits).isEqualTo(1);
+            return BillingOnCorrectionViewModel.builder().build();
+        });
         when(mockService.addThirdPartyPayment(any(LoggedInInfo.class), any(HttpServletRequest.class)))
                 .thenReturn("success");
 
@@ -209,6 +213,7 @@ class AddThirdPartyPayment2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn("success");
 
         assertThatThrownBy(() -> newAction().execute()).isInstanceOf(BillingValidationException.class);
+        org.mockito.Mockito.verifyNoInteractions(mockAssembler);
         resend();
         String retry = newAction().execute();
 

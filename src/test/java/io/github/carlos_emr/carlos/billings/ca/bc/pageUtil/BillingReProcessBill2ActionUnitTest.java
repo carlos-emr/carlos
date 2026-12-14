@@ -335,4 +335,18 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         }
         throw new IllegalStateException("Unable to locate " + relative);
     }
+
+    @Test
+    void shouldRefuseExponentNotationInSubmittedFees() {
+        assertThatThrownBy(() -> BillingReProcessBill2Action.feeAmount("P", null, "1e9", null))
+                .isInstanceOf(NumberFormatException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"P,12.345,19.00,22.00,12.35", "E,12.34,19.00,22.00,0.00",
+            "P,,90071992547409.925,99.99,90071992547409.93", "P,,,1.005,1.01", "P,,,,0.00"})
+    void shouldPreserveExactDecimalAmounts_whenSwitchingToPrivateFees(
+            String mode, String fee, String submitted, String form, String expected) {
+        assertThat(BillingReProcessBill2Action.feeAmount(mode, fee, submitted, form)).isEqualTo(expected);
+    }
 }

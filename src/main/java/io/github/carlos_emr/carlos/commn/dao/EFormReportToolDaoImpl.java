@@ -90,16 +90,18 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
         if (eft != null) {
             String tableName = getValidatedTableName(eft);
             //get all distinct demographicNos
+            entityManager.createNativeQuery("update " + tableName + " set eft_latest=0").executeUpdate();
             Query q = entityManager.createNativeQuery("select distinct demographicNo from " + tableName);
             List<Integer> demoNos = q.getResultList();
             for (Integer demoNo : demoNos) {
                 Query q2 = entityManager.createNativeQuery(
-                                "select id from " + tableName + " where demographicNo = ?1 order by dateFormCreated desc,fdid desc")
+                                "select id from " + tableName + " where demographicNo = ?1 order by dateFormCreated desc,fdid desc,id desc")
                         .setParameter(1, demoNo)
                         .setMaxResults(1);
                 List<Integer> idList = q2.getResultList();
 
                 //update the first result
+                if (idList.isEmpty()) continue;
                 Query q3 = entityManager.createNativeQuery("update " + tableName + " set eft_latest=1 where id = ?1")
                         .setParameter(1, idList.get(0));
                 q3.executeUpdate();

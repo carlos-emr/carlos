@@ -126,10 +126,6 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
             }
         }
 
-        // Build the view model up front so re-render results see a populated
-        // correctionModel (mirrors UpdateBillingOnCorrection2Action).
-        request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
-
         // A rejected payment rolls back and frees the token for the corrected retry.
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
             String result = new TransactionTemplate(transactionManager).execute(status -> {
@@ -137,6 +133,7 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
                 return service.addThirdPartyPayment(loggedInInfo, request);
             });
             claim.saved(invoiceNo);
+            request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
             return result;
         }
     }

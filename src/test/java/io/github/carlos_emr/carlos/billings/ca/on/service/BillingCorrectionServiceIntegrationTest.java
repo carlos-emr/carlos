@@ -1619,6 +1619,17 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
                 .orElseThrow(() -> new AssertionError("no item " + id));
     }
 
+    @Test
+    void shouldCommitAndClose_whenSubmitButtonIsAbsent() {
+        persistedHeader.setPayProgram("HCP");
+        prepareCorrection("HCP");
+        request.removeParameter("submit");
+        assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(bCh1Dao.find(persistedHeader.getId()).getStatus()).isEqualTo("S");
+    }
+
     private void prepareCorrection(String payProgram) {
         Provider provider = new Provider();
         provider.setProviderNo("999998");

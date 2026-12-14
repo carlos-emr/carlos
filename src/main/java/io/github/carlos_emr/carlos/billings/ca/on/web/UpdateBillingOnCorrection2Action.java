@@ -100,13 +100,11 @@ public class UpdateBillingOnCorrection2Action extends ActionSupport {
             return NONE;
         }
 
-        // Build the view model up front so any result that forwards back to
-        // billingONCorrection.jsp (success, closeReload, adminReload, loadOnly)
-        // sees a populated correctionModel for EL bindings.
-        request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
-
         try {
-            return service.updateInvoice(loggedInInfo, request);
+            String result = service.updateInvoice(loggedInInfo, request);
+            // The transactional service has returned, so assemble from the committed invoice.
+            request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
+            return result;
         } catch (BillingCorrectionRefusedException refused) {
             // The service's transaction has already rolled the correction back. Show why on a
             // page of its own; every other BillingValidationException still reaches the
