@@ -279,6 +279,28 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         properties.setProperty("mobile.zone", "America/Toronto");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"header", "query"})
+    void shouldRefuseTokenRequestBeforeExchange_whenUnexpectedInputIsPresent(String input) throws Exception {
+        configureClinic();
+        var settings = new MobileSettings(properties);
+        settings.initialized();
+        request.setMethod("POST");
+        request.setSecure(true);
+        request.setServletPath("/oauth2/token");
+        request.setContentType("application/x-www-form-urlencoded");
+        request.setContent("grant_type=authorization_code".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if ("header".equals(input)) request.addHeader("Authorization", "unexpected");
+        else request.setQueryString("unexpected=value");
+
+        var response = new MockHttpServletResponse();
+        new MobileProtocol(settings, registration, null).doFilter(request, response, (a, b) -> fail());
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("invalid_request");
+        assertThat(response.getHeader("Location")).isNull();
+        Mockito.verifyNoInteractions(registration);
+    }
+
     @Test
     void shouldRedirectPausedIssuanceOnlyAfterConfirmingCallback_whenAuthorizeStarts() throws Exception {
         configureClinic();

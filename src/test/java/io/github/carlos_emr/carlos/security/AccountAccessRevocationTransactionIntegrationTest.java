@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.security;
 
+import io.github.carlos_emr.carlos.admin.web.ProviderRecordPhoneForm;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
@@ -26,7 +27,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -178,6 +182,63 @@ class AccountAccessRevocationTransactionIntegrationTest extends CarlosTestBase {
         assertThat(grantsRemain()).isTrue();
         org.mockito.Mockito.verify(mobile, org.mockito.Mockito.times(2)).withdrawLogin(loginId);
         org.mockito.Mockito.verify(mobile, org.mockito.Mockito.never()).withdrawLogin(other);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should roll back the provider edit and archive when withdrawal fails, then commit both on retry")
+    void shouldRollBackProviderEditAndAllowRetry_whenMobileWithdrawalFails() {
+        // No enclosing test transaction. The editor must start and finish its own transaction.
+        requiresNew().executeWithoutResult(status -> {
+            Provider provider = new Provider();
+            provider.setProviderNo(PROVIDER);
+            provider.setFirstName("Synthetic");
+            provider.setLastName("Clinician");
+            provider.setProviderType("doctor");
+            provider.setSex("M");
+            provider.setSpecialty("");
+            provider.setStatus("1");
+            entityManager.persist(provider);
+        });
+        try {
+            persistGrants();
+            MobileAdministrationService mobile = mock(MobileAdministrationService.class);
+            service.setMobileAdministration(mobile);
+            org.mockito.Mockito.doThrow(new IllegalStateException("synthetic withdrawal failure"))
+                    .doNothing().when(mobile).withdrawProvider(PROVIDER);
+
+            assertThatThrownBy(this::deactivateProvider).hasMessage("synthetic withdrawal failure");
+            assertProviderEdit("1", 0);
+            assertThat(grantsRemain()).isTrue();
+
+            deactivateProvider();
+            assertProviderEdit("0", 1);
+            assertThat(grantsRemain()).isFalse();
+            org.mockito.Mockito.verify(mobile, org.mockito.Mockito.times(2)).withdrawProvider(PROVIDER);
+        } finally {
+            requiresNew().executeWithoutResult(status -> {
+                entityManager.createQuery("DELETE FROM ProviderArchive a WHERE a.providerNo = :p")
+                        .setParameter("p", PROVIDER).executeUpdate();
+                entityManager.remove(entityManager.find(Provider.class, PROVIDER));
+            });
+        }
+    }
+
+    private void deactivateProvider() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("provider_no", PROVIDER);
+        ProviderRecordPhoneForm form = ProviderRecordPhoneForm.check(request, false);
+        String previous = form.provider().getStatus();
+        form.provider().setStatus("0");
+        form.save(() -> service.revokeIfDeactivated(admin, PROVIDER, previous, form.provider().getStatus(), null));
+    }
+
+    private void assertProviderEdit(String expectedStatus, long expectedArchives) {
+        requiresNew().executeWithoutResult(status -> {
+            assertThat(entityManager.find(Provider.class, PROVIDER).getStatus()).isEqualTo(expectedStatus);
+            assertThat(entityManager.createQuery("SELECT count(a) FROM ProviderArchive a WHERE a.providerNo = :p",
+                    Long.class).setParameter("p", PROVIDER).getSingleResult()).isEqualTo(expectedArchives);
+        });
     }
 
     private TransactionTemplate requiresNew() {

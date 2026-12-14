@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import jakarta.servlet.http.HttpServletRequest;
@@ -69,6 +70,9 @@ class MobileOAuthEndpoint {
         throw new MobileError(404, "not_found");
     }
 
+    // MobileBrowser.stage selects a fixed staff path and a server-generated handle.
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "ContainerRequestPath.localPath enforces a same-origin path under the servlet context.")
     private Object authorize(HttpServletRequest req, HttpServletResponse res, MobileSettings.Config config) {
         var parameters = MobileProtocol.params(req, AUTH_PARAMS);
         MobileGrantsService.checkClient(config, parameters);
@@ -94,6 +98,9 @@ class MobileOAuthEndpoint {
         return null;
     }
 
+    // These presence checks reject unexpected input before parsing the form or starting an exchange.
+    @SuppressFBWarnings(value = {"SERVLET_HEADER", "SERVLET_QUERY_STRING"},
+            justification = "An Authorization header or query string only causes a 400 response. Neither value is used.")
     private Object token(HttpServletRequest req, MobileSettings.Config config) {
         if (req.getHeader("Authorization") != null || req.getQueryString() != null
                 || !MobileProtocol.formEncoded(MobileProtocol.header(req, "Content-Type"))) {

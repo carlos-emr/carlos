@@ -1181,7 +1181,9 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     private static final String HISTORY_VISIT = VISIT_COLUMNS + "       false\n" + VISIT_FROM;
 
     private static final com.fasterxml.jackson.databind.ObjectMapper CDS_JSON =
-            new com.fasterxml.jackson.databind.ObjectMapper();
+            new com.fasterxml.jackson.databind.ObjectMapper()
+                    .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                    .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     @Override
     public List<VisitRow> getProviderDay(String provider, Date day, int limit) {
@@ -1289,32 +1291,25 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
             }
         }
         if (patients.isEmpty()) return rows;
-        var cdsQuery = entityManager.createQuery("""
+        var receipts = entityManager.createQuery("""
                 select u.targetReferences, pr.payload
-                from CdsImportPatient p, CdsImportUnit u, CdsImportPreparation pr
-                where p.runId = u.runId and p.patientKey = u.patientKey
-                  and pr.runId = u.runId and pr.unitKey = u.unitKey
-                  and p.targetDemographicNo in :patients
+                from CdsImportUnit u
+                join CdsImportPatient p on p.runId = u.runId and p.patientKey = u.patientKey
+                left join CdsImportPreparation pr on pr.runId = u.runId and pr.unitKey = u.unitKey
+                where p.targetDemographicNo in :patients
                   and u.category = :category
                   and u.state in ('COMMITTED', 'ALREADY_COMPLETE')
-                  and u.targetReferences is not null
-                """, Object[].class);
-        if (cdsQuery == null) return rows;
-        var receipts = cdsQuery
+                """, Object[].class)
                 .setParameter("patients", patients)
                 .setParameter("category", io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory.APPOINTMENTS.wireName())
                 .getResultList();
-        if (receipts == null || receipts.isEmpty()) return rows;
-        var nativeEndByAppointment = new java.util.HashMap<Integer, Boolean>();
+        var nativeEndByAppointment = new HashMap<Integer, Boolean>();
         for (Object[] receipt : receipts) {
-            if (receipt == null || receipt.length < 2 || !(receipt[0] instanceof String refsJson)
-                    || !(receipt[1] instanceof String payloadJson)) {
-                continue;
-            }
-            Integer apptId = extractAppointmentTargetId(refsJson, appointmentIds);
-            if (apptId != null) {
-                nativeEndByAppointment.put(apptId, isPreparedNativeEnd(payloadJson));
-            }
+            Integer id = appointmentTarget(receipt[0]);
+            if (id == null || !appointmentIds.contains(id)) continue;
+            boolean nativeEnd = isPreparedNativeEnd(receipt[1]);
+            Boolean prior = nativeEndByAppointment.putIfAbsent(id, nativeEnd);
+            if (prior != null && prior != nativeEnd) throw invalidTiming();
         }
         if (nativeEndByAppointment.isEmpty()) return rows;
         var checkArchive = new java.util.LinkedHashSet<Integer>();
@@ -1326,18 +1321,14 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         }
         var clockEdited = new java.util.HashSet<Integer>();
         if (!checkArchive.isEmpty()) {
-            var archiveQuery = entityManager.createQuery("""
+            clockEdited.addAll(entityManager.createQuery("""
                     select distinct a.id
                     from Appointment a
                     where a.id in :ids
                       and exists (select prior.id from AppointmentArchive prior
                                   where prior.appointmentNo = a.id
                                     and (prior.startTime <> a.startTime or prior.endTime <> a.endTime))
-                    """, Integer.class);
-            if (archiveQuery != null) {
-                var edited = archiveQuery.setParameter("ids", checkArchive).getResultList();
-                if (edited != null) clockEdited.addAll(edited);
-            }
+                    """, Integer.class).setParameter("ids", checkArchive).getResultList());
         }
         var adjusted = new java.util.ArrayList<VisitRow>(rows.size());
         for (VisitRow row : rows) {
@@ -1357,33 +1348,41 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         return adjusted;
     }
 
-    private static Integer extractAppointmentTargetId(String targetReferencesJson, java.util.Set<Integer> wanted) {
-        try {
-            var doc = CDS_JSON.readTree(targetReferencesJson);
-            var refs = doc.path("refs");
-            if (!refs.isArray()) return null;
-            for (var ref : refs) {
-                if ("appointment".equals(ref.path("table").asText())) {
-                    String raw = ref.path("id").asText();
-                    if (raw != null && raw.matches("[0-9]{1,9}")) {
-                        int id = Integer.parseInt(raw);
-                        if (wanted.contains(id)) return id;
-                    }
-                }
-            }
-        } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
-            return null;
+    private static Integer appointmentTarget(Object receipt) {
+        var refs = readCdsObject(receipt).path("refs");
+        if (!refs.isArray() || refs.isEmpty()) throw invalidTiming();
+        for (var ref : refs) {
+            // Non-representable imports have a demographic receipt and no appointment.
+            if (!"appointment".equals(ref.path("table").asText())) continue;
+            int id = ref.path("id").asInt(-1);
+            if (id <= 0 || !Integer.toString(id).equals(ref.path("id").asText())) throw invalidTiming();
+            return id;
         }
         return null;
     }
 
-    private static boolean isPreparedNativeEnd(String payloadJson) {
+    private static com.fasterxml.jackson.databind.JsonNode readCdsObject(Object stored) {
+        if (!(stored instanceof String json)) throw invalidTiming();
         try {
-            var doc = CDS_JSON.readTree(payloadJson);
-            return doc.path("source").path("nativeEnd").asBoolean(false);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
-            return false;
+            var value = CDS_JSON.readTree(json);
+            if (!value.isObject()) throw invalidTiming();
+            return value;
+        } catch (com.fasterxml.jackson.core.JsonProcessingException malformed) {
+            // Do not attach a parser exception containing patient data to the audit path.
+            throw invalidTiming();
         }
     }
 
+    private static boolean isPreparedNativeEnd(Object payload) {
+        var source = readCdsObject(payload).get("source");
+        // Before source restoration was added, all prepared clocks were exclusive.
+        if (source == null || source.isNull()) return false;
+        var nativeEnd = source.path("nativeEnd");
+        if (!nativeEnd.isBoolean()) throw invalidTiming();
+        return nativeEnd.booleanValue();
+    }
+
+    private static PersistenceException invalidTiming() {
+        return new PersistenceException("Cannot determine the CDS appointment end convention");
+    }
 }

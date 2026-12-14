@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -54,6 +55,9 @@ final class MobileRedirect {
         send(response, target);
     }
 
+    // Both callers use callback(), which encodes each value against the configured destination.
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "MobileSettings validates the clinic's fixed HTTPS callback. No request URI selects the target.")
     private static void send(HttpServletResponse response, String target) {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");

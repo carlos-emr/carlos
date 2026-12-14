@@ -1579,6 +1579,25 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, exclusiveNoFlag.getId()).exclusiveEnd()).isTrue();
         assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, restoredNative.getId()).exclusiveEnd()).isFalse();
         assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, oneMinNative.getId()).exclusiveEnd()).isFalse();
+        assertThat(oscarAppointmentDao.getProviderDayPage(PROVIDER_NO, today, null, null, 100))
+                .containsExactlyElementsOf(day);
+
+        // A legacy preparation with no source has a known convention. A damaged or missing
+        // preparation must never silently add a minute or shorten a restored native visit.
+        var preparation = entityManager.find(io.github.carlos_emr.carlos.commn.model.CdsImportPreparation.class, "prep-u1");
+        preparation.setPayload("{\"source\":null}");
+        entityManager.flush();
+        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, exclusiveNoFlag.getId()).exclusiveEnd()).isTrue();
+        for (String malformed : List.of("{", "{\"source\":{\"nativeEnd\":\"false\"}}")) {
+            preparation.setPayload(malformed);
+            entityManager.flush();
+            assertThatThrownBy(() -> oscarAppointmentDao.getProviderDayPage(PROVIDER_NO, today, null, null, 100))
+                    .hasMessageContaining("CDS appointment end convention");
+        }
+        entityManager.remove(preparation);
+        entityManager.flush();
+        assertThatThrownBy(() -> oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, exclusiveNoFlag.getId()))
+                .hasMessageContaining("CDS appointment end convention");
     }
 
     private void persistCdsAppointmentUnit(String id, String unitKey, int appointmentId, boolean nativeEnd) {
