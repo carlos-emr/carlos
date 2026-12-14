@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b230aabb97ddc948af416b13d5228b34b3b9c1d9",
+  "comparisonSha256": "cdfbad30c1c4cdbafce7edc86aa3bb558c6b4ac2c47e842a947e1a3fe02a47fd",
+  "baselineCommit": "3742e90263a1c7b21b80a286e4ed6b8417c45884",
+  "baselineSourceTree": "b230aabb97ddc948af416b13d5228b34b3b9c1d9",
+  "baselineReportSha256": "8b919ce679a8cb14b0d1747cb20eba9c3a807db4328dc1b24dd75436126e6e9e",
+  "baselineLane": "Focused Visual eForm Editor regression run on JDK 25 with Maven Surefire and JaCoCo 0.8.16. Maven compiled the sources. The changed DAO, service and tests were recompiled with javac using the Maven test classpath. Counts use individual Surefire testcase records. EFormDaoIntegrationTest, EFormPdfPagesUnitTest, EFormService*Test, EFormEditorResolverUnitTest, VisualEFormEditorDefaultEditRegressionTest and EFormExportZipImageImportTest. The changed-line comparison uses the reviewed release base. Existing higher floors are retained.",
+  "baselineTestCounts": {
+    "tests": 107,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "b29877938faedc5dba0df8aa88e5835599f0978fedd730814daf89e4ecd6441a",
+  "baselineTestReportsDigestMethod": "SHA-256 over TEST-*.xml reports, one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "3742e90263a1c7b21b80a286e4ed6b8417c45884",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c894f224e6211e24fcc0b1be5060c7dd777e980b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDaoImpl.java": {
+      "lines": 78.125,
+      "instructions": 76.47058823529412,
+      "branches": 70.83333333333333,
+      "sourceBlob": "ed74627bf4eddd6b83479d5fa8b7ee5420f100ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "lines": 92.5925925925926,
+      "instructions": 93.27548806941432,
+      "branches": 89.36170212765957,
+      "sourceBlob": "7b5de1a0c1c56e5d3982adc6ac52e952bba3e7ff"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

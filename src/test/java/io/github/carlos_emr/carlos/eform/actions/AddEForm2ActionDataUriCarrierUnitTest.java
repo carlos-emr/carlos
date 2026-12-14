@@ -49,9 +49,6 @@ import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
-import io.github.carlos_emr.carlos.PMmodule.dao.VacancyClientMatchDao;
-import io.github.carlos_emr.carlos.PMmodule.dao.VacancyDao;
-import io.github.carlos_emr.carlos.PMmodule.dao.WaitlistDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
@@ -118,11 +115,7 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
     @Mock private SecurityInfoManager mockSecurityInfoManager;
     @Mock private EformDataManager mockEformDataManager;
     @Mock private DocumentAttachmentManager mockDocumentAttachmentManager;
-    @Mock private EmailManager mockEmailManager;
-    @Mock private WaitlistDao mockWaitlistDao;
-    @Mock private VacancyDao mockVacancyDao;
-    @Mock private VacancyClientMatchDao mockVacancyClientMatchDao;
-    @Mock private EFormRenderApprovalService mockRenderApprovalService;
+    @Mock private EmailManager mockEmailManager;    @Mock private EFormRenderApprovalService mockRenderApprovalService;
     @Mock private DemographicManager mockDemographicManager;
     @Mock private LoggedInInfo mockLoggedInInfo;
 
@@ -142,11 +135,7 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
         registerMock(org.springframework.transaction.PlatformTransactionManager.class,
                 spy(new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager()));
         registerMock(DocumentAttachmentManager.class, mockDocumentAttachmentManager);
-        registerMock(EmailManager.class, mockEmailManager);
-        registerMock(WaitlistDao.class, mockWaitlistDao);
-        registerMock(VacancyDao.class, mockVacancyDao);
-        registerMock(VacancyClientMatchDao.class, mockVacancyClientMatchDao);
-        registerMock(DemographicManager.class, mockDemographicManager);
+        registerMock(EmailManager.class, mockEmailManager);        registerMock(DemographicManager.class, mockDemographicManager);
         registerMock(EFormRenderApprovalService.class, mockRenderApprovalService);
 
         servletActionContextMock = mockStatic(ServletActionContext.class);

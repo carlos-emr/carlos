@@ -32,7 +32,6 @@
 package io.github.carlos_emr.carlos.PMmodule.dao;
 
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 
 import java.util.List;
 
@@ -71,8 +70,6 @@ public interface ProgramProviderDAO {
     public List<ProgramProvider> getProgramDomainByFacility(String providerNo, Integer facilityId);
 
     public boolean isThisProgramInProgramDomain(String providerNo, Integer programId);
-
-    public List<Facility> getFacilitiesInProgramDomain(String providerNo);
 
     public void updateProviderRole(ProgramProvider pp, Long roleId);
 }

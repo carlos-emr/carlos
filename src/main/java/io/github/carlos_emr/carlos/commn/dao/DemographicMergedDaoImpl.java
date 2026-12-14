@@ -116,6 +116,18 @@ public class DemographicMergedDaoImpl extends AbstractDaoImpl<DemographicMerged>
     }
 
     @Override
+    public List<DemographicMerged> findCurrentByDemographicNos(java.util.Collection<Integer> demographicNos) {
+        if (demographicNos == null || demographicNos.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+        return entityManager.createQuery(
+                        "select d from DemographicMerged d where d.demographicNo in :demographicNos and d.deleted = 0",
+                        DemographicMerged.class)
+                .setParameter("demographicNos", demographicNos)
+                .getResultList();
+    }
+
+    @Override
     public List<DemographicMerged> findByDemographicNo(int demographicNo) {
         Query q = entityManager.createQuery("select d from DemographicMerged d where d.demographicNo=?1");
         q.setParameter(1, demographicNo);

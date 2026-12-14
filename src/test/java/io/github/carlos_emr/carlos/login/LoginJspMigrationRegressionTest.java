@@ -95,8 +95,6 @@ class LoginJspMigrationRegressionTest {
             Path.of("src/main/webapp/WEB-INF/jsp/login/index.jsp");
     private static final Path LOGIN_FAILED_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/login/loginfailed.jsp");
-    private static final Path SELECT_FACILITY_JSP =
-            Path.of("src/main/webapp/WEB-INF/jsp/login/select_facility.jsp");
     private static final Path THIRD_PARTY_LOGIN_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/login/3rdpartyLogin.jsp");
     private static final Path MFA_HANDLER_JSP =
@@ -249,8 +247,8 @@ class LoginJspMigrationRegressionTest {
         assertThat(struts).contains("<action name=\"forcepasswordreset\"");
         assertThat(struts).contains("<action name=\"forcepasswordresetSubmit\"");
         assertThat(struts).contains("<action name=\"mfa/loginMfa\"");
-        assertThat(struts).contains("<action name=\"location\"");
-        assertThat(struts).contains("<action name=\"select_facility\"");
+        assertThat(struts).doesNotContain("<action name=\"location\"");
+        assertThat(struts).doesNotContain("<action name=\"select_facility\"");
         assertThat(struts).contains("<action name=\"securityError\"");
         assertThat(struts).contains("<action name=\"errorpage\"");
         assertThat(struts).contains("<action name=\"failure\"");
@@ -258,9 +256,6 @@ class LoginJspMigrationRegressionTest {
         assertThat(struts).contains("/WEB-INF/jsp/login/index.jsp");
         assertThat(struts).contains("/WEB-INF/jsp/error/errorpage.jsp");
         assertThat(struts).contains("/WEB-INF/jsp/common/closenreload.jsp");
-        assertThat(actionBlock(struts, "select_facility"))
-                .contains("io.github.carlos_emr.carlos.login.gate.SelectFacility2Action")
-                .contains("<result name=\"provider\" type=\"redirect\">/provider/providercontrol</result>");
         assertThat(actionBlock(struts, "login"))
                 .contains("<result name=\"error\">/WEB-INF/jsp/login/loginfailed.jsp</result>");
         assertThat(actionBlock(struts, "forcepasswordresetSubmit"))
@@ -285,19 +280,6 @@ class LoginJspMigrationRegressionTest {
                 .contains("value=\"<csrf:tokenvalue/>\"")
                 .doesNotContain("http://www.owasp.org/index.php/Category:OWASP_CSRFGuard_Project/Owasp.CsrfGuard.tld")
                 .doesNotContain("owasp.encoder.jakarta.advanced");
-    }
-
-    @Test
-    @DisplayName("facility selector should submit selection with CSRF token")
-    void facilitySelectorShouldSubmitSelection_withCsrfToken() throws IOException {
-        String selectFacilityJsp = Files.readString(SELECT_FACILITY_JSP, StandardCharsets.UTF_8);
-
-        assertThat(selectFacilityJsp)
-                .contains("method=\"post\"")
-                .contains("action=\"${pageContext.request.contextPath}/select_facility\"")
-                .contains("csrf:tokenname")
-                .contains("csrf:tokenvalue")
-                .doesNotContain("href='?nextPage=");
     }
 
     @Test

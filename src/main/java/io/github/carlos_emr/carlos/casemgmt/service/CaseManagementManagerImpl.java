@@ -48,7 +48,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramQueueDao;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
@@ -108,7 +107,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     private ProgramProviderDAO programProviderDao;
     private ProgramAccessDAO programAccessDAO;
     private SecRoleDao secRoleDao;
-    private ProgramQueueDao programQueueDao;
 
     private AppointmentArchiveDao appointmentArchiveDao;
     private DxDao dxDao;
@@ -1978,12 +1976,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         if (settings.isProgramsEnabled()) {
             return programId != null && issue.isWriteAccess(actor.getLoggedInProviderNo(), programId);
         }
-        Integer issueProgram = issue.getProgram_id();
-        if (settings.isFacilityFilteringEnabled() && issueProgram != null && issueProgram != 0
-                && (actor.getCurrentFacility() == null
-                    || !programManager.hasAccessBasedOnCurrentFacility(actor, issueProgram))) {
-            return false;
-        }
         String roleName = issue.getIssue() == null ? null : issue.getIssue().getRole();
         return !StringUtils.isBlank(roleName) && clinicIssueRoles(actor.getLoggedInProviderNo(), false)
                 .stream().anyMatch(role -> com.google.common.base.Ascii.equalsIgnoreCase(role.getName(), roleName));
@@ -2007,15 +1999,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     private List<CaseManagementIssue> issuesFacilityFiltering(LoggedInInfo loggedInInfo,
                                                               List<CaseManagementIssue> issues) {
-        ArrayList<CaseManagementIssue> results = new ArrayList<CaseManagementIssue>();
-
-        for (CaseManagementIssue caseManagementIssue : issues) {
-            Integer programId = caseManagementIssue.getProgram_id();
-            if (programManager.hasAccessBasedOnCurrentFacility(loggedInInfo, programId))
-                results.add(caseManagementIssue);
-        }
-
-        return results;
+        return new ArrayList<CaseManagementIssue>(issues);
     }
 
     private static boolean allowsNoteFacility(String noteProgram, java.util.function.IntPredicate allowed) {
@@ -2025,30 +2009,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     private java.util.function.IntPredicate noteFacilityAccess(LoggedInInfo login, String selectedProgram) {
-        // OAuth requests have no session facility. Resolve their facility from the
-        // server-selected program whose membership was checked by the role filter.
-        Integer facilityId;
-        if (login.getCurrentFacility() != null) {
-            facilityId = login.getCurrentFacility().getId();
-        } else {
-            Long selected = positiveProgramId(selectedProgram);
-            Program program = selected == null ? null : programManager.getProgram(selected);
-            if (program != null) {
-                facilityId = program.getFacilityId();
-            } else {
-                var providers = SpringUtils.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
-                var facilities = providers.getFacilityIds(login.getLoggedInProviderNo());
-                if (facilities.size() != 1) {
-                    throw new SecurityException("Facility filtering requires an authorized facility context");
-                }
-                facilityId = facilities.getFirst();
-            }
-        }
-        Map<Integer, Boolean> allowed = new HashMap<>();
-        return id -> facilityId != null && allowed.computeIfAbsent(id, key -> {
-            Program program = programManager.getProgram(key);
-            return program != null && facilityId.equals(program.getFacilityId());
-        });
+        return id -> true;
     }
 
     @Override
@@ -2408,21 +2369,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
-    public boolean isClientReferredInProgramDomain(String providerNo, String demographicNo) {
-        if (!CarlosProperties.getInstance().isProgramsEnabled()) return false;
-        boolean referred = false;
-        List providerPrograms = programProviderDao.getProgramProviderByProviderNo(providerNo);
-        for (int x = 0; x < providerPrograms.size(); x++) {
-            ProgramProvider pp = (ProgramProvider) providerPrograms.get(x);
-            long programId = pp.getProgramId().longValue();
-            ProgramQueue queue = programQueueDao.getActiveProgramQueue(programId, Long.valueOf(demographicNo));
-            if (queue != null)
-                referred = true;
-        }
-        return referred;
-    }
-
-    @Override
     public void updateIssue(String demographicNo, Long originalIssueId, Long newIssueId) {
         List<CaseManagementIssue> issues = this.caseManagementIssueDAO.getIssuesByDemographic(demographicNo);
         for (CaseManagementIssue issue : issues) {
@@ -2493,11 +2439,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public void setProgramProviderDao(ProgramProviderDAO programProviderDao) {
         this.programProviderDao = programProviderDao;
-    }
-
-    @Override
-    public void setProgramQueueDao(ProgramQueueDao programQueueDao) {
-        this.programQueueDao = programQueueDao;
     }
 
     @Override
@@ -2940,11 +2881,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
         Long old_note_id = note.getId();
 
-        boolean inCaisi = CarlosProperties.getInstance().isCaisiLoaded();
-
         if (removedIssue != null) {
-            // Lock the source revision before removing its issue. CPP medical history below
-            // must be derived after the deletion, and all later failures roll it back.
+            // Lock the source revision before removing its issue. All later failures roll it back.
             CaseManagementIssue storedIssue = caseManagementIssueDAO.findById(removedIssue.getId());
             if (storedIssue == null
                     || !Objects.equals(note.getDemographic_no(), String.valueOf(storedIssue.getDemographic_no()))
@@ -2955,7 +2893,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             // stored links: a stale form must never delete historical note associations.
             if (!storedIssue.getNotes().isEmpty()) throw new StaleNoteRevisionException();
             deleteIssueById(storedIssue);
-            if (inCaisi) removeIssueFromCPP(note.getDemographic_no(), storedIssue);
         }
 
         String role = null;
@@ -3007,7 +2944,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         }
         /* save all issue changes for demographic after appointment ownership is checked */
         saveAndUpdateCaseIssues(issuelist);
-        if (inCaisi) cpp.setOngoingConcerns(ongoing);
         String appointmentStatus = null;
 
         if (verify) {
@@ -3067,19 +3003,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                     }
                 }
             }
-        }
-
-        /*
-         * if providers is a doctor or nurse, get all major and resolved medical issue for
-         * demograhhic and append them to CPP medical history
-         */
-        if (inCaisi) {
-            /* get access right */
-            List<AccessType> accessRight = getAccessRight(note.getProviderNo(), note.getDemographic_no(),
-                    note.getProgram_no());
-            setCPPMedicalHistory(cpp, note.getProviderNo(), accessRight);
-            cpp.setUpdate_date(now);
-            saveCPP(cpp, note.getProviderNo());
         }
 
         // Derive the published count from the locked database row. A legacy

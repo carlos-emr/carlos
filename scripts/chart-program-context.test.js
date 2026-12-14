@@ -112,9 +112,9 @@ test('a legacy popup without a signed context preserves the caller URL byte for 
 });
 
 for (const [description, brokenSource, expectedMarker] of [
-    ['missing URL helper', '    var caisiEnabled', 'function chartActionUrl('],
-    ['missing helper boundary', '    function chartActionUrl() {}', 'var caisiEnabled'],
-    ['boundary before the URL helper', '    var caisiEnabled\n    function chartActionUrl() {}', 'var caisiEnabled'],
+    ['missing URL helper', '    var requireIssue', 'function chartActionUrl('],
+    ['missing helper boundary', '    function chartActionUrl() {}', 'var requireIssue'],
+    ['boundary before the URL helper', '    var requireIssue\n    function chartActionUrl() {}', 'var requireIssue'],
 ]) {
     test(`chart helper extraction reports its source marker when ${description}`, () => {
         assert.throws(() => chartActionUrlSource(brokenSource), error =>
