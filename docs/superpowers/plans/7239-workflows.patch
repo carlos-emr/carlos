@@ -1,0 +1,155 @@
+diff --git a/.github/workflows/pmd.yml b/.github/workflows/pmd.yml
+--- a/.github/workflows/pmd.yml
++++ b/.github/workflows/pmd.yml
+@@ -65,6 +65,7 @@
+
+ env:
+   PMD_VERSION: '7.13.0'
++  PMD_SHA256: '8fdafc7ab40bf798d033861cecfd5d436c2d6ecb4149a8526ea82cdf75b0b256'
+   PMD_QUALITY_ENABLED: 'false'
+
+ jobs:
+@@ -85,29 +86,30 @@
+           distribution: 'temurin'
+           java-version: '25'
+
+-      - name: Cache PMD installation
+-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
++      - name: Restore PMD archive
++        id: pmd-cache
++        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+         with:
+-          path: pmd-bin-${{ env.PMD_VERSION }}
+-          key: pmd-${{ runner.os }}-${{ runner.arch }}-${{ env.PMD_VERSION }}
+-          restore-keys: |
+-            pmd-${{ runner.os }}-${{ runner.arch }}-
+-            pmd-${{ runner.os }}-
++          path: pmd-dist-${{ env.PMD_VERSION }}-bin.zip
++          key: pmd-archive-${{ env.PMD_VERSION }}-${{ env.PMD_SHA256 }}
+
+-      - name: Download PMD
++      - name: Verify PMD before extraction
+         run: |
+           set -euo pipefail
+-          PMD_DIR="pmd-bin-${PMD_VERSION}"
+-          if [ ! -d "${PMD_DIR}" ]; then
+-            echo "Downloading PMD ${PMD_VERSION}..."
+-            PMD_ZIP="pmd-dist-${PMD_VERSION}-bin.zip"
++          PMD_ZIP="pmd-dist-${PMD_VERSION}-bin.zip"
++          if [ ! -f "${PMD_ZIP}" ]; then
+             PMD_BASE_URL="https://github.com/pmd/pmd/releases/download/pmd_releases%2F${PMD_VERSION}"
+-            wget -q "${PMD_BASE_URL}/${PMD_ZIP}"
+-            unzip -q "${PMD_ZIP}"
+-            rm -f "${PMD_ZIP}"
+-          else
+-            echo "PMD ${PMD_VERSION} already cached"
++            curl -fsSL -o "${PMD_ZIP}" "${PMD_BASE_URL}/${PMD_ZIP}"
+           fi
++          echo "${PMD_SHA256}  ${PMD_ZIP}" | sha256sum --check --strict
++          unzip -q "${PMD_ZIP}"
++
++      - name: Save verified PMD archive on trusted runs
++        if: github.event_name != 'pull_request' && steps.pmd-cache.outputs.cache-hit != 'true'
++        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
++        with:
++          path: pmd-dist-${{ env.PMD_VERSION }}-bin.zip
++          key: ${{ steps.pmd-cache.outputs.cache-primary-key }}
+
+       - name: Run PMD quality scan
+         if: env.PMD_QUALITY_ENABLED == 'true'
+diff --git a/.github/workflows/deb-packages.yml b/.github/workflows/deb-packages.yml
+--- a/.github/workflows/deb-packages.yml
++++ b/.github/workflows/deb-packages.yml
+@@ -105,16 +105,13 @@
+             build-essential debhelper devscripts lintian fakeroot \
+             maven openjdk-25-jdk-headless tomcat11 \
+             git ca-certificates curl xz-utils unzip python3-venv
+-          # gh comes from GitHub's own apt repository, NOT the Ubuntu
+-          # archive: resolute ships gh 2.46.0, and `gh attestation` (which
+-          # the WAR verification below depends on) only exists from 2.49.0 —
+-          # with the archive build, every run failed at the verify step.
+-          curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+-            -o /usr/share/keyrings/githubcli-archive-keyring.gpg
+-          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+-            > /etc/apt/sources.list.d/github-cli.list
+-          apt-get update
+-          apt-get install -y --no-install-recommends gh
++          # The Ubuntu archive CLI lacks attestation support. Verify the
++          # official release asset before letting apt install it as root.
++          test "$(dpkg --print-architecture)" = amd64
++          GH_DEB=gh_2.107.0_linux_amd64.deb
++          curl -fsSL "https://github.com/cli/cli/releases/download/v2.107.0/${GH_DEB}" -o "/tmp/${GH_DEB}"
++          echo "eef63efde703127117947baa68b4b21d29b3959a839a5ff131bcbad5e1967ba2  /tmp/${GH_DEB}" | sha256sum --check --strict
++          apt-get install -y --no-install-recommends "/tmp/${GH_DEB}"
+           gh --version
+
+       - name: Checkout the tagged source
+diff --git a/.github/workflows/dependency-submission.yml b/.github/workflows/dependency-submission.yml
+--- a/.github/workflows/dependency-submission.yml
++++ b/.github/workflows/dependency-submission.yml
+@@ -70,16 +70,20 @@
+       - 'dependencies-lock.json'
+
+ permissions:
+-  contents: write  # Required for dependency graph submission
++  contents: read
+
+ jobs:
+   validate-and-submit:
+     name: Validate dependencies
++    permissions:
++      contents: write  # Required for dependency graph submission
+     runs-on: ubuntu-latest
+
+     steps:
+       - name: Checkout code
+         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
++        with:
++          persist-credentials: false
+
+       - name: Set up JDK 25
+         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+diff --git a/.github/workflows/semgrep.yml b/.github/workflows/semgrep.yml
+--- a/.github/workflows/semgrep.yml
++++ b/.github/workflows/semgrep.yml
+@@ -168,11 +168,17 @@
+         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934
+         with:
+           sarif_file: semgrep.sarif
+-        if: always() && steps.run_semgrep.outcome != 'skipped' && hashFiles('semgrep.sarif') != ''
++        if: >-
++          always() &&
++          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
++          steps.run_semgrep.outcome != 'skipped' && hashFiles('semgrep.sarif') != ''
+
+       - name: Upload CARLOS Semgrep SARIF to GitHub Security tab
+         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934
+         with:
+           sarif_file: semgrep-carlos.sarif
+           category: semgrep-carlos
+-        if: always() && steps.run_semgrep_carlos.outcome != 'skipped' && hashFiles('semgrep-carlos.sarif') != ''
++        if: >-
++          always() &&
++          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
++          steps.run_semgrep_carlos.outcome != 'skipped' && hashFiles('semgrep-carlos.sarif') != ''
+diff --git a/.github/workflows/dco-check.yml b/.github/workflows/dco-check.yml
+--- a/.github/workflows/dco-check.yml
++++ b/.github/workflows/dco-check.yml
+@@ -464,7 +464,7 @@
+                 break
+               fi
+
+-              existing_id=$(jq -r '.[] | select((.body // "") | contains("<!-- dco-check-failed -->")) | .id' <<< "$comments" | head -n 1)
++              existing_id=$(jq -r '.[] | select(.user.login == "github-actions[bot]" and ((.body // "") | contains("<!-- dco-check-failed -->"))) | .id' <<< "$comments" | head -n 1)
+               if [ -n "$existing_id" ]; then
+                 break
+               fi
+@@ -520,7 +520,7 @@
+               fi
+
+               if ! failure_id=$(jq -r \
+-                '[.[] | select((.body // "") | contains("<!-- dco-check-failed -->")) | .id][0] // ""' \
++                '[.[] | select(.user.login == "github-actions[bot]" and ((.body // "") | contains("<!-- dco-check-failed -->"))) | .id][0] // ""' \
+                 <<< "$comments"); then
+                 return 1
+               fi
