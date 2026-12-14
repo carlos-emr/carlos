@@ -208,7 +208,7 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
         var dao = mock(MobileDao.class);
         var active = new MobileDao.Client(config.clientId(), config.issuer(), config.redirect(), config.audience(),
                 String.join(" ", MobileSettings.SCOPES), true, 1L, MobileDao.STATE_ACTIVE, config.configDigest());
-        when(dao.client(config.clientId())).thenReturn(active);
+        when(dao.lockClient(config.clientId())).thenReturn(active);
         var blankFacilityActor = new LoggedInInfo();
         var prov = new Provider();
         prov.setLastName("Clinician");
@@ -230,6 +230,45 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
 
         assertThrows(DataAccessResourceFailureException.class, () -> admin.enrol(actor, key, 17, "720001", 4));
         verify(dao, never()).enrol(any(), anyInt(), anyLong());
+    }
+
+    @Test
+    void shouldHoldRegistrationAndAccountRows_beforeCheckingIdentityWhenEnrolling() {
+        var settings = mock(MobileSettings.class);
+        var config = new MobileSettings.Config("https://clinic.example",
+                "https://app.example/return", true);
+        when(settings.read()).thenReturn(config);
+        var identity = mock(MobileIdentity.class);
+        var actor = new LoggedInInfo();
+        var sec = new Security();
+        sec.setId(99);
+        actor.setLoggedInSecurity(sec);
+        var prov = new Provider();
+        prov.setLastName("Clinician");
+        actor.setLoggedInProvider(prov);
+        var dao = mock(MobileDao.class);
+        var active = new MobileDao.Client(config.clientId(), config.issuer(), config.redirect(), config.audience(),
+                String.join(" ", MobileSettings.SCOPES), true, 7L, MobileDao.STATE_ACTIVE, config.configDigest());
+        when(dao.lockClient(config.clientId())).thenReturn(active);
+        when(dao.enrol(any(), anyInt(), anyLong())).thenReturn(MobileProof.random());
+        when(identity.resolve(any(), any())).thenReturn(new MobileIdentity.Resolved(actor, "Synthetic Clinic"));
+        var admin = new MobileAdministrationService(dao, identity, settings, mock(PlatformTransactionManager.class), new MobileMetrics());
+        String key = MobileProof.random();
+
+        admin.enrol(actor, key, 17, "720001", 4);
+
+        // A disable or an account change that wins either lock is seen by the checks that follow;
+        // one that loses waits for this transaction and removes the assignment it inserts.
+        var order = org.mockito.Mockito.inOrder(dao, identity);
+        order.verify(dao).lockClient(config.clientId());
+        order.verify(dao).lockAccount(17, "720001");
+        order.verify(identity).resolve(any(), any());
+        var enrolled = org.mockito.ArgumentCaptor.forClass(MobileDao.Device.class);
+        order.verify(dao).enrol(enrolled.capture(), eq(99), anyLong());
+        assertThat(enrolled.getValue().clientEpoch()).isEqualTo(7L);
+        // The registration is never read without its lock, and an active one is not rewritten.
+        verify(dao, never()).client(any());
+        verify(dao, never()).register(any(), any(), any());
     }
 
     @Test

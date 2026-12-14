@@ -33,6 +33,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 
@@ -123,8 +124,10 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(eq(access.actor()), eq("Mobile.profile"),
                 eq("authorized"), eq(MobileProof.digest("g1:profile")), isNull(), eq("login=17 facility=5")));
         // The grant is checked again after the audit commits and before the profile is released.
-        var order = Mockito.inOrder(grants);
+        var order = Mockito.inOrder(grants, LogAction.class);
         order.verify(grants).authenticate(any(), eq(token), any(MobileProof.class), any(), eq(false));
+        order.verify(logActionMock, () -> LogAction.addLogStrictInNewTransaction(eq(access.actor()),
+                eq("Mobile.profile"), eq("authorized"), anyString(), isNull(), anyString()));
         order.verify(grants).confirmRead(access);
     }
 
@@ -346,6 +349,74 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         new MobileProtocol(settings, registration).doFilter(wrongMethod, methodRes, (a, b) -> fail());
         assertThat(methodRes.getStatus()).isEqualTo(405);
         assertThat(methodRes.getHeader("Allow")).isEqualTo("GET");
+    }
+
+    @Test
+    void shouldIgnoreUnrecognizedAndEmptyParameters_whenAuthorizeStarts() throws Exception {
+        configureClinic();
+        properties.setProperty("mobile.issuance", "true");
+        request.setParameter("client_id", MobileSettings.CLIENT);
+        request.setParameter("redirect_uri", "https://app.example/return");
+        request.setParameter("state", "original state");
+        // RFC 6749 section 3.1: a parameter the server does not recognize is ignored, however
+        // often or at whatever length it is sent, and one sent without a value counts as omitted.
+        request.setParameter("nonce", "added-by-a-library");
+        request.setParameter("utm_source", "x".repeat(2000), "sent-twice");
+        request.setParameter("response_mode", "");
+        when(registration.start(any(), any(), any())).thenReturn(MobileProof.random());
+        var settings = new MobileSettings(properties);
+        settings.initialized();
+        request.setMethod("GET");
+        request.setSecure(true);
+        request.setServletPath("/oauth2/authorize");
+
+        var response = new MockHttpServletResponse();
+        new MobileProtocol(settings, registration).doFilter(request, response, (a, b) -> fail());
+
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getHeader("Location")).startsWith("/?mobileRequest=");
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<Map<String, String>> passed = org.mockito.ArgumentCaptor.forClass(Map.class);
+        verify(registration).start(any(), passed.capture(), any());
+        assertThat(passed.getValue()).containsOnlyKeys("client_id", "redirect_uri", "state");
+    }
+
+    @Test
+    void shouldReportRepeatedParameterToConfirmedCallbackOnly_whenAuthorizeStarts() throws Exception {
+        configureClinic();
+        properties.setProperty("mobile.issuance", "true");
+        request.setParameter("client_id", MobileSettings.CLIENT);
+        request.setParameter("redirect_uri", "https://app.example/return");
+        request.setParameter("state", "original state");
+        request.setParameter("response_type", "code", "token");
+        when(registration.callbackConfirmed(any())).thenReturn(true, false, true, true, true);
+
+        // RFC 6749 section 4.1.2.1: the client is told, with its own state and the issuer.
+        var reported = invoke("/oauth2/authorize");
+        assertThat(reported.getStatus()).isEqualTo(303);
+        assertThat(reported.getHeader("Location")).isEqualTo("https://app.example/return?error=invalid_request"
+                + "&state=original%20state&iss=https%3A%2F%2Fclinic.example");
+
+        // No live registration confirms the callback, so the error stays on this server.
+        var unconfirmed = invoke("/oauth2/authorize");
+        assertThat(unconfirmed.getStatus()).isEqualTo(400);
+        assertThat(unconfirmed.getContentAsString()).contains("invalid_request");
+        assertThat(unconfirmed.getHeader("Location")).isNull();
+
+        // A repeated or foreign callback, client or state can never choose the redirect.
+        request.setParameter("redirect_uri", "https://app.example/return", "https://other.example/return");
+        assertThat(invoke("/oauth2/authorize").getHeader("Location")).isNull();
+        request.setParameter("redirect_uri", "https://other.example/return");
+        assertThat(invoke("/oauth2/authorize").getHeader("Location")).isNull();
+        request.setParameter("redirect_uri", "https://app.example/return");
+        request.setParameter("client_id", MobileSettings.CLIENT, MobileSettings.CLIENT);
+        assertThat(invoke("/oauth2/authorize").getHeader("Location")).isNull();
+        request.setParameter("client_id", MobileSettings.CLIENT);
+        request.setParameter("state", "one", "two");
+        var ambiguous = invoke("/oauth2/authorize");
+        assertThat(ambiguous.getStatus()).isEqualTo(400);
+        assertThat(ambiguous.getHeader("Location")).isNull();
+        verify(registration, never()).start(any(), any(), any());
     }
 
     @ParameterizedTest

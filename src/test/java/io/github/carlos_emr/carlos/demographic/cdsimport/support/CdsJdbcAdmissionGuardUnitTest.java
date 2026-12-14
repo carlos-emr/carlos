@@ -653,6 +653,19 @@ class CdsJdbcAdmissionGuardUnitTest {
         assertThat(CdsJdbcAdmissionGuard.clinical(
                 "insert into mobile_proof select * from demographic")).isTrue();
         assertThat(CdsJdbcAdmissionGuard.clinical("select * from mobile_document")).isTrue();
+        // A schema-qualified name is classified by its table, as the ledger and login tables are.
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "delete from carlos.mobile_device where security_no=?")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "select * from carlos.mobile_device d join carlos.demographic p on p.provider_no=d.provider_no"))
+                .isTrue();
+        // Withdrawal and enrolment hold the account row; that is a read of a login table.
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT security_no FROM security WHERE security_no=? FOR UPDATE")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT provider_no FROM provider WHERE provider_no=? FOR UPDATE")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT * FROM mobile_client WHERE client_id=? FOR UPDATE")).isFalse();
     }
 
 }

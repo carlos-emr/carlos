@@ -12,6 +12,7 @@ Run (from the repository root):
     python3 -m unittest discover -s debian/assets/tests
 """
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -80,7 +81,14 @@ class TestWsRateLimits(unittest.TestCase):
         self.assertIn("include /etc/nginx/snippets/carlos-emr-headers.conf;", handler)
         self.assertIn("add_header Retry-After 1 always;", handler)
         self.assertIn("add_header X-Correlation-ID $carlos_mobile_correlation_id always;", handler)
-        self.assertIn('{"error":"rate_limited","correlationId":"$carlos_mobile_correlation_id"}', handler)
+        # The handler must answer with the throttle status itself and a body an app can parse.
+        answer = re.search(r"return\s+(\d{3})\s+'([^']*)'\s*;", handler)
+        self.assertIsNotNone(answer, "the mobile throttle handler returns no literal body")
+        self.assertEqual(answer.group(1), "429")
+        self.assertEqual(
+            json.loads(answer.group(2)),
+            {"error": "rate_limited", "correlationId": "$carlos_mobile_correlation_id"},
+        )
 
     def test_declared_zones_cover_every_zone_in_use(self):
         limits = "\n".join(strip_comments(f.read_text(encoding="utf-8")) for f in HTTP_FILES)

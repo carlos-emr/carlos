@@ -22,9 +22,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,10 +39,25 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 @Tag("integration")
+@Tag("dao")
 @Tag("mariadb-native")
 class MobilePersistenceIntegrationTest {
+    /** One exercise against its own empty database. */
+    @FunctionalInterface
+    private interface Exercise {
+        void run(DriverManagerDataSource source, boolean mariaDb) throws Exception;
+    }
+
     @Test
     void shouldCommitLogoutExactlyOnceAndRejectReplays_whenAuditIsTemporarilyUnavailable() throws Exception {
+        onDisposableDatabase(MobilePersistenceIntegrationTest::exercisePersistence);
+    }
+
+    /**
+     * Runs an exercise on a database no other test shares: a new MariaDB database in the release
+     * lanes, an in-memory H2 database otherwise. Either is removed again when the exercise ends.
+     */
+    private static void onDisposableDatabase(Exercise exercise) throws Exception {
         if (System.getProperty("carlos.test.schema.expected") != null
                 || "true".equals(System.getenv("CARLOS_TEST_MARIADB_DAO"))) {
             // The release lane must fail if the disposable server was not provisioned.
@@ -50,24 +68,44 @@ class MobilePersistenceIntegrationTest {
             String name = "mobile_test_" + java.util.UUID.randomUUID().toString().replace("-", "");
             catalog.execute("CREATE DATABASE " + name);
             try {
-                exercisePersistence(new DriverManagerDataSource(server + name, user, password), true);
+                exercise.run(new DriverManagerDataSource(server + name, user, password), true);
             } finally {
                 catalog.execute("DROP DATABASE " + name);
             }
             return;
         }
-        var source = new DriverManagerDataSource("jdbc:h2:mem:" + MobileProof.random() + ";MODE=MariaDB;DB_CLOSE_DELAY=-1");
         String url = System.getProperty("mobile.test.url");
         if (url != null) {
             if (!url.matches("jdbc:mariadb://127[.]0[.]0[.]1:[0-9]+/mobile_test_[0-9]+")) {
                 throw new IllegalArgumentException("Requires an empty disposable mobile_test database");
             }
-            source = new DriverManagerDataSource(url, System.getenv("MOBILE_TEST_USER"), System.getenv("MOBILE_TEST_PASSWORD"));
+            var named = new DriverManagerDataSource(url, System.getenv("MOBILE_TEST_USER"),
+                    System.getenv("MOBILE_TEST_PASSWORD"));
+            try {
+                exercise.run(named, true);
+            } finally {
+                // Every exercise expects the named database empty, children before parents.
+                var cleanup = new JdbcTemplate(named);
+                for (String table : java.util.List.of("mobile_authorization", "mobile_proof", "mobile_revocation",
+                        "mobile_device", "mobile_client", "provider_facility", "Facility", "security", "provider")) {
+                    cleanup.execute("DROP TABLE IF EXISTS " + table);
+                }
+            }
+            return;
         }
-        exercisePersistence(source, url != null);
+        // The race exercises hold a row lock on purpose; H2 gives up on a held lock after one second.
+        var source = new DriverManagerDataSource("jdbc:h2:mem:" + MobileProof.random()
+                + ";MODE=MariaDB;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=20000");
+        try {
+            exercise.run(source, false);
+        } finally {
+            // DB_CLOSE_DELAY=-1 keeps the database for the whole JVM unless it is shut down.
+            new JdbcTemplate(source).execute("SHUTDOWN");
+        }
     }
 
-    private static void exercisePersistence(DriverManagerDataSource source, boolean mariaDb) throws Exception {
+    /** Creates the mobile tables and the two account tables an enrolment and a withdrawal lock. */
+    private static JdbcTemplate migrate(DriverManagerDataSource source, boolean mariaDb) throws Exception {
         try (var connection = source.getConnection()) {
             assertThat(connection.getMetaData().getDatabaseProductName()).isEqualTo(mariaDb ? "MariaDB" : "H2");
         }
@@ -76,6 +114,16 @@ class MobilePersistenceIntegrationTest {
                 "database/mysql/migration/common/V1.0.59.81__mobile_authorizations.sql"));
         migration.execute(source);
         migration.execute(source);
+        // Only the key columns matter here: the rows are locked, never read for their content.
+        sql.execute("CREATE TABLE security (security_no INT PRIMARY KEY)" + (mariaDb ? " ENGINE=InnoDB" : ""));
+        sql.execute("CREATE TABLE provider (provider_no VARCHAR(6) PRIMARY KEY)" + (mariaDb ? " ENGINE=InnoDB" : ""));
+        sql.update("INSERT INTO security VALUES (17), (18)");
+        sql.update("INSERT INTO provider VALUES ('720001'), ('720002')");
+        return sql;
+    }
+
+    private static void exercisePersistence(DriverManagerDataSource source, boolean mariaDb) throws Exception {
+        var sql = migrate(source, mariaDb);
         if (mariaDb) {
             assertThat(sql.queryForObject("""
                     SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()
@@ -487,6 +535,31 @@ class MobilePersistenceIntegrationTest {
         fixture.refused(token1);
         assertThat(fixture.access(token2).actor().getLoggedInSecurity().getId()).isEqualTo(17);
 
+        // Another enrolled device that presents this token is refused and changes nothing: only the
+        // key a grant is bound to may rotate it or end it. The refusal is caught inside the
+        // transaction so the transaction commits, as @Transactional(noRollbackFor) makes it do.
+        String otherKey = MobileProof.random();
+        long enrolledAt = Instant.now().getEpochSecond();
+        String otherAssignment = dao.enrol(new MobileDao.Device(otherKey, 18, "720001", 3, enrolledAt + 600, false,
+                config.clientId(), dao.client().epoch()), 17, enrolledAt);
+        MobileError foreign = tx.execute(s -> {
+            try {
+                service.refresh(config, Map.of("grant_type", "refresh_token",
+                        "client_id", MobileSettings.CLIENT, "refresh_token", refresh2),
+                        new MobileProof(otherKey, MobileProof.random()), staff.getIp());
+                return null;
+            } catch (MobileError expected) {
+                return expected;
+            }
+        });
+        assertThat(foreign).isNotNull();
+        assertThat(foreign.status).isEqualTo(400);
+        assertThat(foreign.code).isEqualTo("invalid_grant");
+        assertThat(dao.withdraw(otherAssignment)).isTrue();
+        assertThat(fixture.access(token2).actor().getLoggedInSecurity().getId()).isEqualTo(17);
+        assertThat(dao.lockRefresh(MobileSettings.CLIENT, MobileProof.digest(refresh2), key)).isNotNull();
+        assertThat(dao.lockRefresh(MobileSettings.CLIENT, MobileProof.digest(refresh2), otherKey)).isNull();
+
         // Replaying refresh1 must revoke the entire family (token2 & refresh2 invalidated) and queue refresh_replay
         long replaysBefore = metrics.snapshot().refreshReplays();
         var replay = assertThrows(MobileError.class, () -> tx.execute(s -> service.token(config, Map.of(
@@ -521,7 +594,7 @@ class MobilePersistenceIntegrationTest {
         });
         assertThat(ceilingError).isNotNull();
         assertThat(ceilingError.code).isEqualTo("invalid_grant");
-        assertThat(dao.lockRefresh(MobileSettings.CLIENT, MobileProof.digest(refresh3))).isNull();
+        assertThat(dao.lockRefresh(MobileSettings.CLIENT, MobileProof.digest(refresh3), key)).isNull();
     }
 
     /** A poison event must not block healthy events and is quarantined after MAX_DELIVERY_ATTEMPTS failures. */
@@ -732,7 +805,8 @@ class MobilePersistenceIntegrationTest {
                 commit.countDown();
                 assertThat(approval.get(20, TimeUnit.SECONDS)).isTrue();
                 return candidates;
-            }).when(reader).queryForList(org.mockito.ArgumentMatchers.startsWith("SELECT flow_id FROM mobile_authorization"),
+            // The staged request has no refresh deadline, so the sweep's second select finds it.
+            }).when(reader).queryForList(org.mockito.ArgumentMatchers.contains("refresh_expires_at IS NULL AND expires_at <= ?"),
                     org.mockito.ArgumentMatchers.eq(String.class), org.mockito.ArgumentMatchers.anyLong());
             try {
                 var enabled = mock(MobileSettings.class);
@@ -827,5 +901,241 @@ class MobilePersistenceIntegrationTest {
         assertThat(dao.lockDevice(key)).isNotNull();
         tx.executeWithoutResult(status -> dao.clean(now));
         assertThat(dao.lockDevice(key)).isNull();
+    }
+
+    @Test
+    void shouldSweepEachRowByItsOwnDeadline_whenCleanupRuns() throws Exception {
+        onDisposableDatabase((source, mariaDb) -> {
+            var bench = Bench.on(source, mariaDb);
+            bench.activate();
+            String key = MobileProof.random();
+            bench.enrol(key, 17);
+            long now = Instant.now().getEpochSecond();
+            // flow -> {expires_at, refresh_expires_at}: a grant lives until its refresh deadline,
+            // whatever its access token's expiry; a row without one lives until expires_at.
+            var rows = new java.util.LinkedHashMap<String, Long[]>();
+            rows.put("idle-grant", new Long[] {now - 60, now + 600});
+            rows.put("lapsed-grant", new Long[] {now + 600, now - 1});
+            rows.put("due-grant", new Long[] {now - 60, now});
+            rows.put("open-request", new Long[] {now + 60, null});
+            rows.put("stale-request", new Long[] {now - 1, null});
+            var ids = new java.util.LinkedHashMap<String, String>();
+            rows.forEach((name, deadlines) -> {
+                String id = MobileProof.random();
+                ids.put(name, id);
+                bench.sql().update("""
+                        INSERT INTO mobile_authorization
+                            (flow_id, jkt, state_value, challenge, scopes, issued_at, expires_at, refresh_expires_at, lastUpdateUser)
+                        VALUES (?, ?, ?, ?, 'profile.read', ?, ?, ?, 'synthetic')
+                        """, id, key, MobileProof.random(), MobileProof.random(), now - 900, deadlines[0], deadlines[1]);
+            });
+
+            bench.tx().executeWithoutResult(status -> bench.dao().clean(now));
+
+            assertThat(bench.sql().queryForList("SELECT flow_id FROM mobile_authorization", String.class))
+                    .containsExactlyInAnyOrder(ids.get("idle-grant"), ids.get("open-request"));
+        });
+    }
+
+    @Test
+    void shouldStartTheNextGeneration_whenActivationRacesADisable() throws Exception {
+        onDisposableDatabase((source, mariaDb) -> {
+            var bench = Bench.on(source, mariaDb);
+            long first = bench.activate();
+            var disabled = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                var disable = pool.submit(() -> bench.tx().execute(status -> {
+                    int changed = bench.dao().disable(bench.config().clientId(), "17");
+                    disabled.countDown();
+                    await(release);
+                    return changed;
+                }));
+                await(disabled);
+                // The disable has retired the generation but not committed. An activation that
+                // wrote back the generation it could read now would revive that generation.
+                var activation = pool.submit(bench::activate);
+                assertThrows(TimeoutException.class, () -> activation.get(500, TimeUnit.MILLISECONDS));
+                release.countDown();
+                assertThat(disable.get(20, TimeUnit.SECONDS)).isOne();
+                assertThat(activation.get(20, TimeUnit.SECONDS)).isEqualTo(first + 2);
+            }
+            var client = bench.dao().client();
+            assertThat(client.active()).isTrue();
+            assertThat(client.epoch()).isEqualTo(first + 2);
+        });
+    }
+
+    @Test
+    void shouldJoinTheLiveGeneration_whenEnrolmentRacesADisable() throws Exception {
+        onDisposableDatabase((source, mariaDb) -> {
+            var bench = Bench.on(source, mariaDb);
+            String retired = MobileProof.random();
+            String raced = MobileProof.random();
+            bench.enrol(retired, 17);
+            var disabled = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                var disable = pool.submit(() -> bench.tx().execute(status -> {
+                    int changed = bench.dao().disable(bench.config().clientId(), "17");
+                    disabled.countDown();
+                    await(release);
+                    return changed;
+                }));
+                await(disabled);
+                var enrolment = pool.submit(() -> {
+                    bench.enrol(raced, 18);
+                    return true;
+                });
+                // The enrolment waits for the disable instead of joining the generation it retires.
+                assertThrows(TimeoutException.class, () -> enrolment.get(500, TimeUnit.MILLISECONDS));
+                release.countDown();
+                assertThat(disable.get(20, TimeUnit.SECONDS)).isEqualTo(2);
+                assertThat(enrolment.get(20, TimeUnit.SECONDS)).isTrue();
+            }
+            var client = bench.dao().client();
+            assertThat(client.active()).isTrue();
+            assertThat(bench.sql().queryForObject("SELECT client_epoch FROM mobile_device WHERE jkt=?", Long.class, raced))
+                    .isEqualTo(client.epoch());
+            MobileDao.Device live = bench.tx().execute(status -> bench.dao().lockDevice(raced));
+            MobileDao.Device stale = bench.tx().execute(status -> bench.dao().lockDevice(retired));
+            assertThat(live).isNotNull();
+            assertThat(stale).isNull();
+            assertThat(bench.sql().queryForObject("SELECT COUNT(*) FROM mobile_device", Integer.class)).isOne();
+        });
+    }
+
+    @Test
+    void shouldRefuseEnrolment_whenAnAccountWithdrawalCommitsFirst() throws Exception {
+        onDisposableDatabase((source, mariaDb) -> {
+            var bench = Bench.on(source, mariaDb);
+            bench.activate();
+            String key = MobileProof.random();
+            var accountLive = new AtomicBoolean(true);
+            when(bench.identity().resolve(any(), anyString())).thenAnswer(call -> {
+                if (!accountLive.get()) throw new MobileError(401, "invalid_token");
+                return new MobileIdentity.Resolved(bench.staff(), "Clinic Three");
+            });
+            var withdrawn = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                var withdrawal = pool.submit(() -> bench.tx().execute(status -> {
+                    bench.admin().withdrawLogin(17);
+                    withdrawn.countDown();
+                    await(release);
+                    // The account change this withdrawal belongs to becomes visible with its commit.
+                    accountLive.set(false);
+                    return true;
+                }));
+                await(withdrawn);
+                var enrolment = pool.submit(() -> {
+                    try {
+                        bench.enrol(key, 17);
+                        return "enrolled";
+                    } catch (MobileError refused) {
+                        return refused.code;
+                    }
+                });
+                // Checking the account now would pass, and the insert would land after the delete.
+                assertThrows(TimeoutException.class, () -> enrolment.get(500, TimeUnit.MILLISECONDS));
+                release.countDown();
+                assertThat(withdrawal.get(20, TimeUnit.SECONDS)).isTrue();
+                assertThat(enrolment.get(20, TimeUnit.SECONDS)).isEqualTo("invalid_assignment");
+            }
+            assertThat(bench.sql().queryForObject("SELECT COUNT(*) FROM mobile_device", Integer.class)).isZero();
+        });
+    }
+
+    @Test
+    void shouldRemoveTheNewAssignment_whenAnAccountWithdrawalWaitsForEnrolment() throws Exception {
+        onDisposableDatabase((source, mariaDb) -> {
+            var bench = Bench.on(source, mariaDb);
+            bench.activate();
+            for (String kind : java.util.List.of("login", "provider")) {
+                String key = MobileProof.random();
+                var resolving = new CountDownLatch(1);
+                var release = new CountDownLatch(1);
+                when(bench.identity().resolve(any(), anyString())).thenAnswer(call -> {
+                    resolving.countDown();
+                    await(release);
+                    return new MobileIdentity.Resolved(bench.staff(), "Clinic Three");
+                });
+                try (var pool = Executors.newFixedThreadPool(2)) {
+                    var enrolment = pool.submit(() -> {
+                        bench.enrol(key, 17);
+                        return true;
+                    });
+                    await(resolving);
+                    var withdrawal = pool.submit(() -> bench.tx().execute(status -> {
+                        if ("login".equals(kind)) {
+                            bench.admin().withdrawLogin(17);
+                        } else {
+                            bench.admin().withdrawProvider("720001");
+                        }
+                        return true;
+                    }));
+                    // Deleting now would find nothing, and the enrolment would outlive the withdrawal.
+                    assertThrows(TimeoutException.class, () -> withdrawal.get(500, TimeUnit.MILLISECONDS));
+                    release.countDown();
+                    assertThat(enrolment.get(20, TimeUnit.SECONDS)).isTrue();
+                    assertThat(withdrawal.get(20, TimeUnit.SECONDS)).isTrue();
+                }
+                assertThat(bench.sql().queryForObject("SELECT COUNT(*) FROM mobile_device", Integer.class)).isZero();
+                assertThat(bench.dao().deliveries()).anyMatch(event -> kind.equals(event.operation()));
+            }
+        });
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(20, TimeUnit.SECONDS)) throw new IllegalStateException("The other transaction never arrived");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
+    }
+
+    /** The mobile services over one empty database, with an administrator who may enrol. */
+    private record Bench(JdbcTemplate sql, TransactionTemplate tx, MobileSettings.Config config, MobileDao dao,
+                         MobileIdentity identity, MobileAdministrationService admin, LoggedInInfo staff) {
+        static Bench on(DriverManagerDataSource source, boolean mariaDb) throws Exception {
+            var sql = migrate(source, mariaDb);
+            var transactions = new DataSourceTransactionManager(source);
+            var tx = new TransactionTemplate(transactions);
+            tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+            var props = new Properties();
+            props.setProperty("mobile.enabled", "true");
+            props.setProperty("mobile.issuance", "true");
+            props.setProperty("mobile.issuer", "https://clinic.example/carlos");
+            props.setProperty("mobile.redirect", "https://app.example/callback");
+            var settings = new MobileSettings(props);
+            settings.initialized();
+            var dao = new MobileDao(source);
+            var identity = mock(MobileIdentity.class);
+            var admin = new MobileAdministrationService(dao, identity, settings, transactions, new MobileMetrics());
+            var staff = new LoggedInInfo();
+            var login = new Security();
+            login.setId(17);
+            var provider = new Provider();
+            provider.setProviderNo("720001");
+            provider.setLastName("Example");
+            staff.setLoggedInSecurity(login);
+            staff.setLoggedInProvider(provider);
+            staff.setIp("127.0.0.1");
+            when(identity.resolve(any(), anyString())).thenReturn(new MobileIdentity.Resolved(staff, "Clinic Three"));
+            return new Bench(sql, tx, settings.read(), dao, identity, admin, staff);
+        }
+
+        /** Registers or reactivates the client in its own transaction and returns its generation. */
+        long activate() {
+            return tx.execute(status -> dao.register(config, String.join(" ", MobileSettings.SCOPES), "17"));
+        }
+
+        /** Enrols a key for provider 720001 in its own transaction; static mocks are per thread. */
+        void enrol(String key, int login) {
+            try (var audit = mockStatic(LogAction.class)) {
+                tx.executeWithoutResult(status -> admin.enrol(staff, key, login, "720001", 3));
+            }
+        }
     }
 }

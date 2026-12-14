@@ -380,6 +380,11 @@ public final class RateLimitFilter implements Filter {
      * @return {@code true} when the request was refused and must not reach the chain
      * @throws IOException if sending the 429 fails
      */
+    // The JSON body below is two constants around a UUID this method generates; nothing from
+    // the request reaches the writer, and the response is typed application/json. SpotBugs flags
+    // any servlet writer fed a non-constant string, so the false positive is suppressed here.
+    @SuppressFBWarnings(value = "XSS_SERVLET",
+            justification = "The body is a constant JSON template around a server-generated UUID; no request data is written.")
     private boolean refused(FixedWindowCounter counter, RateConfig pathConfig, String clientIp,
             String path, HttpServletResponse response) throws IOException {
         if (counter.tryAcquire()) {

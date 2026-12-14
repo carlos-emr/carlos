@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.mobile;
 
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -16,6 +17,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.owasp.csrfguard.CsrfGuard;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -33,12 +35,19 @@ public class MobileStaff extends OncePerRequestFilter {
     private final MobileSettings settings;
     private final MobileGrantsService grants;
     private final MobileAdministrationService admin;
+    // The servlet container owns the filter that web.xml declares; this instance asks the same question.
+    private CdsImportMaintenanceFilter maintenance = new CdsImportMaintenanceFilter();
 
     /** Connects the staff-only consent and administration pages to their transactional services. */
     public MobileStaff(MobileSettings settings, MobileGrantsService grants, MobileAdministrationService admin) {
         this.settings = settings;
         this.grants = grants;
         this.admin = admin;
+    }
+
+    @Autowired(required = false)
+    void setMaintenance(CdsImportMaintenanceFilter maintenance) {
+        if (maintenance != null) this.maintenance = maintenance;
     }
 
     @Override
@@ -105,6 +114,17 @@ public class MobileStaff extends OncePerRequestFilter {
         boolean post = "POST".equals(req.getMethod());
         String id = MobileBrowser.handle(req, "request");
         if (id == null) throw new MobileError(400, "invalid_request");
+        if (!config.issuance() || maintenance.blocksClinicalAccess(req)) {
+            // Issuance was paused, or import maintenance began, after this attempt was staged.
+            // The app is waiting on its callback, so it is told there with its own state; a staff
+            // page it cannot read would leave it waiting. No consent is shown and none is recorded.
+            String state = grants.abandon(id, config);
+            if (state == null) throw new MobileError(503, "temporarily_unavailable");
+            MobileBrowser.consume(req.getSession(false), id);
+            req.setAttribute("mobileDeniedReason", "Paused");
+            new MobileRedirect(config).sendError(req, res, state, "temporarily_unavailable");
+            return false;
+        }
         var flow = grants.pending(id, config);
         boolean same = MobileIdentity.matches(flow.device(), staff) && MobileBrowser.verified(staff);
         String displayName = same ? MobileIdentity.displayName(staff) : null;

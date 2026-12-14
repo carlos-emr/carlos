@@ -74,7 +74,17 @@ class MobileOAuthEndpoint {
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "ContainerRequestPath.localPath enforces a same-origin path under the servlet context.")
     private Object authorize(HttpServletRequest req, HttpServletResponse res, MobileSettings.Config config) {
-        var parameters = MobileProtocol.params(req, AUTH_PARAMS);
+        Map<String, String> parameters;
+        try {
+            parameters = MobileProtocol.recognized(req, AUTH_PARAMS);
+        } catch (MobileError malformed) {
+            // RFC 6749 section 4.1.2.1 reports a parameter sent twice to the client, but only
+            // through a callback this request names once and the live registration confirms.
+            String returned = confirmedState(req, config);
+            if (returned == null) throw malformed;
+            new MobileRedirect(config).sendError(req, res, returned, "invalid_request");
+            return null;
+        }
         MobileGrantsService.checkClient(config, parameters);
         String state = parameters.get("state");
         if (!MobileRedirect.validState(state)) throw new MobileError(400, "invalid_request");
@@ -95,6 +105,20 @@ class MobileOAuthEndpoint {
             new MobileRedirect(config).sendError(req, res, state, error.status == 401 ? "access_denied" : error.code);
         }
         return null;
+    }
+
+    /** The request's state, when its client, callback and state are each sent once and are confirmed. */
+    private String confirmedState(HttpServletRequest req, MobileSettings.Config config) {
+        String state = single(req, "state");
+        boolean named = config.clientId().equals(single(req, "client_id"))
+                && config.redirect().equals(single(req, "redirect_uri"))
+                && MobileRedirect.validState(state);
+        return named && grants.callbackConfirmed(config) ? state : null;
+    }
+
+    private static String single(HttpServletRequest req, String name) {
+        String[] values = req.getParameterValues(name);
+        return values != null && values.length == 1 ? values[0] : null;
     }
 
     // These presence checks reject unexpected input before parsing the form or starting an exchange.

@@ -44,12 +44,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 @Tag("integration")
+@Tag("dao")
 public class MobileMaintenanceIntegrationTest {
     @Configuration(proxyBeanMethods = false)
     @EnableTransactionManagement
     static class Transactions {}
 
-    /** H2 implementation of the MariaDB admission gate's lock probe. */
+    /**
+     * H2 implementation of the MariaDB admission gate's lock probe. H2 binds the alias by this
+     * signature, so the lock name is accepted although every name reads as held here.
+     */
     public static long held(String name) {
         return 42;
     }
@@ -58,6 +62,15 @@ public class MobileMaintenanceIntegrationTest {
     void shouldPauseAuthorizationButCommitLogout_whenTheJdbcGateIsHeld() throws Exception {
         var raw = new DriverManagerDataSource("jdbc:h2:mem:" + MobileProof.random() + ";MODE=MariaDB;DB_CLOSE_DELAY=-1");
         var sql = new JdbcTemplate(raw);
+        try {
+            exercise(raw, sql);
+        } finally {
+            // DB_CLOSE_DELAY=-1 keeps the database for the life of the JVM unless it is shut down.
+            sql.execute("SHUTDOWN");
+        }
+    }
+
+    private void exercise(DriverManagerDataSource raw, JdbcTemplate sql) throws Exception {
         new ResourceDatabasePopulator(new FileSystemResource(
                 "database/mysql/migration/common/V1.0.59.81__mobile_authorizations.sql")).execute(raw);
         sql.execute("CREATE ALIAS IS_USED_LOCK FOR '" + getClass().getName() + ".held'");
@@ -131,6 +144,13 @@ public class MobileMaintenanceIntegrationTest {
                 assertThat(response.getHeader("Location")).isEqualTo("https://app.example/return?error=temporarily_unavailable"
                         + "&state=original-state&iss=https%3A%2F%2Fclinic.example");
                 assertThat(request.getSession(false)).isNull();
+                assertThat(sql.queryForObject("select count(*) from mobile_authorization", Integer.class)).isOne();
+                // A sign-in staged before the hold is ended through the same gate, so the consent
+                // route can answer the app's callback: only mobile tables are read and written.
+                String staged = MobileProof.random();
+                seed.begin(staged, jkt, "staged-state", MobileProof.random(), "profile.read", now);
+                assertThat(grants.abandon(staged, settings.read())).isEqualTo("staged-state");
+                assertThat(grants.abandon(staged, settings.read())).isNull();
                 assertThat(sql.queryForObject("select count(*) from mobile_authorization", Integer.class)).isOne();
                 sql.execute("ALTER TABLE mobile_revocation ADD CONSTRAINT block_logout CHECK (operation <> 'logout')");
                 var refused = invoke(filter, key, token, "POST", "/mobile/v1/logout");

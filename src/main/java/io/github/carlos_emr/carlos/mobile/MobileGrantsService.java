@@ -132,6 +132,33 @@ public class MobileGrantsService {
         return flow;
     }
 
+    /**
+     * Withdraws an open attempt that cannot be completed while issuance is paused and returns
+     * its state, so the app is told through its own callback (RFC 6749 section 4.1.2.1) rather
+     * than left waiting on a staff page. Returns {@code null}, removing nothing, when the handle
+     * names no open attempt of the live registration.
+     */
+    public String abandon(String id, MobileSettings.Config config) {
+        if (requireMatchingActiveClient(config) == null) return null;
+        var flow = dao.flow(config.clientId(), id);
+        if (flow == null || flow.approved() || flow.expiry() <= Instant.now().getEpochSecond()) return null;
+        dao.remove(id);
+        return flow.state();
+    }
+
+    /**
+     * Whether the configured callback belongs to the registration that is live now. An error is
+     * sent to the callback only after this holds, as for every other authorization error.
+     */
+    @Transactional(readOnly = true)
+    public boolean callbackConfirmed(MobileSettings.Config config) {
+        try {
+            return requireMatchingActiveClient(config) != null;
+        } catch (MobileError mismatch) {
+            return false;
+        }
+    }
+
     /** Display only the clinic bound to this attempt. A removed membership denies consent. */
     @Transactional(readOnly = true)
     public String consentFacility(MobileDao.Device device) {
@@ -244,7 +271,9 @@ public class MobileGrantsService {
      * Rotates a DPoP-bound single-use refresh token after rechecking device lock, live identity,
      * scopes, and shift ceiling. Only the token replaced by the latest rotation is remembered:
      * presenting it again with the enrolled key is treated as replay and revokes the whole token
-     * family, while an older or unknown token is refused without revoking anything.
+     * family, while an older or unknown token is refused without revoking anything. A token that
+     * belongs to another device's grant counts as unknown: only the key a grant is bound to can
+     * rotate it or end it, so holding someone else's token is never enough to sign them out.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = MobileError.class)
     public Map<String, Object> refresh(MobileSettings.Config config, Map<String, String> params,
@@ -272,7 +301,7 @@ public class MobileGrantsService {
             throw new MobileError(400, "invalid_grant");
         }
         long now = Instant.now().getEpochSecond();
-        var flow = dao.lockRefresh(config.clientId(), presentedHash);
+        var flow = dao.lockRefresh(config.clientId(), presentedHash, proof.thumbprint());
         if (flow == null) {
             var racedReplay = dao.findReplayedRefresh(config.clientId(), presentedHash);
             if (racedReplay != null && MobileProof.matches(racedReplay.device().key(), proof.thumbprint())) {
@@ -283,10 +312,7 @@ public class MobileGrantsService {
             }
             throw new MobileError(400, "invalid_grant");
         }
-        if (!MobileProof.matches(flow.device().key(), proof.thumbprint())
-                || flow.device().expiry() <= now
-                || flow.refreshExpiry() == null || flow.refreshExpiry() <= now
-                || flow.sessionExpiry() == null || flow.sessionExpiry() <= now) {
+        if (lapsed(flow, now)) {
             dao.remove(flow.id());
             throw new MobileError(400, "invalid_grant");
         }
@@ -315,6 +341,13 @@ public class MobileGrantsService {
                 flow.device().login());
         audit(actor, "refreshed", flow);
         return tokenBody(newAccessToken, newRefreshToken, allowed, accessExpiry - now);
+    }
+
+    /** The enrolment, the idle window or the shift ceiling of this grant has run out. */
+    private static boolean lapsed(MobileDao.Flow flow, long now) {
+        return flow.device().expiry() <= now
+                || flow.refreshExpiry() == null || flow.refreshExpiry() <= now
+                || flow.sessionExpiry() == null || flow.sessionExpiry() <= now;
     }
 
     private static Map<String, Object> tokenBody(String accessToken, String refreshToken,

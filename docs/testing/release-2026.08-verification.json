@@ -5823,9 +5823,9 @@
         "-DexcludedGroups=flyway-schema",
         "-Dcarlos.test.schema.expected=generated"
       ],
-      "minimumCases": 2689,
+      "minimumCases": 2694,
       "requiredFamilies": {
-        "MobilePersistenceIntegrationTest": 1,
+        "MobilePersistenceIntegrationTest": 6,
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
@@ -5917,9 +5917,9 @@
         "-Dtest.coverageDirectory={run}/coverage",
         "-Dcarlos.test.schema.expected=flyway"
       ],
-      "minimumCases": 312,
+      "minimumCases": 317,
       "requiredFamilies": {
-        "MobilePersistenceIntegrationTest": 1,
+        "MobilePersistenceIntegrationTest": 6,
         "UserPropertyDAOIntegrationTest": 2,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
@@ -6016,9 +6016,9 @@
         "-Dtest.coverageDirectory={run}/coverage",
         "-Dcarlos.test.schema.expected=flyway"
       ],
-      "minimumCases": 326,
+      "minimumCases": 331,
       "requiredFamilies": {
-        "MobilePersistenceIntegrationTest": 1,
+        "MobilePersistenceIntegrationTest": 6,
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
         "BcBillingNativeMariaDbIntegrationTest": 50,

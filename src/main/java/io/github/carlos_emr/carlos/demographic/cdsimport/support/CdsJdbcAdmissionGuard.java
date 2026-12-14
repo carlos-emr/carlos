@@ -953,7 +953,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                         && SCHEMA_METADATA.contains(full.substring("information_schema.".length())))
                     continue;
                 String name = full.substring(full.lastIndexOf('.') + 1);
-                if (LEDGER.contains(name) || MOBILE_AUTH.contains(full)) continue;
+                if (LEDGER.contains(name) || MOBILE_AUTH.contains(name)) continue;
                 if (read && (AUTH_READ.contains(name) || name.equals("flyway_schema_history")))
                     continue;
                 if (!read && AUTH_WRITE.contains(name)) continue;

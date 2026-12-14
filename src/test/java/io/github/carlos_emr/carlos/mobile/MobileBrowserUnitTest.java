@@ -5,9 +5,12 @@
 package io.github.carlos_emr.carlos.mobile;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -34,6 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -163,7 +168,9 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         try (var csrf = Mockito.mockStatic(CsrfGuard.class)) {
             csrf.when(CsrfGuard::getInstance).thenReturn(guard);
             var response = new MockHttpServletResponse();
-            new MobileStaff(settings, grants, null).doFilter(request, response, (a, b) -> { });
+            var filter = new MobileStaff(settings, grants, null);
+            filter.setMaintenance(maintenance(false));
+            filter.doFilter(request, response, (a, b) -> { });
             if (label == null) {
                 assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mobile/denied.jsp");
                 assertThat(request.getAttribute("mobileDeniedReturn")).isEqualTo(
@@ -180,13 +187,91 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /** A maintenance filter that answers from a stub instead of the Spring context. */
+    private static CdsImportMaintenanceFilter maintenance(boolean closed) {
+        var service = mock(CdsImportMaintenanceService.class);
+        when(service.isClinicalAccessBlocked()).thenReturn(closed);
+        return new CdsImportMaintenanceFilter(() -> service);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "GET, false, false", "POST, false, false", "GET, true, true", "POST, true, true"})
+    void shouldReturnThePausedAttemptToTheApp_whenIssuanceStopsAfterStaging(
+            String method, boolean issuance, boolean importMaintenance) throws Exception {
+        var settings = mock(MobileSettings.class);
+        var grants = mock(MobileGrantsService.class);
+        var config = new MobileSettings.Config("https://clinic.example", "https://app.example/callback", issuance);
+        when(settings.enabled()).thenReturn(true);
+        when(settings.read()).thenReturn(config);
+        var request = new MockHttpServletRequest(method, MobileBrowser.CONSENT);
+        String id = MobileProof.random();
+        MobileBrowser.stage(request, id, Instant.now().getEpochSecond());
+        request.setParameter("request", id);
+        request.setParameter("CSRF", "tok");
+        request.setParameter("decision", "approve");
+        var staff = new LoggedInInfo();
+        var sec = new Security();
+        sec.setId(17);
+        var prov = new Provider();
+        prov.setProviderNo("771");
+        prov.setLastName("Example");
+        staff.setLoggedInSecurity(sec);
+        staff.setLoggedInProvider(prov);
+        staff.setSession(request.getSession(false));
+        MobileBrowser.recordMfa(staff.getSession(), 17);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(false), staff);
+        when(grants.abandon(id, config)).thenReturn("state A");
+        var guard = mock(CsrfGuard.class, Mockito.RETURNS_DEEP_STUBS);
+        when(guard.isEnabled()).thenReturn(true);
+        when(guard.getLogicalSessionExtractor().extract(any()).getKey()).thenReturn("k");
+        when(guard.getTokenService().getMasterToken("k")).thenReturn("tok");
+        when(guard.getTokenName()).thenReturn("CSRF");
+        String callback = "https://app.example/callback?error=temporarily_unavailable&state=state%20A"
+                + "&iss=https%3A%2F%2Fclinic.example";
+        try (var csrf = Mockito.mockStatic(CsrfGuard.class)) {
+            csrf.when(CsrfGuard::getInstance).thenReturn(guard);
+            var filter = new MobileStaff(settings, grants, null);
+            filter.setMaintenance(maintenance(importMaintenance));
+            var response = new MockHttpServletResponse();
+            filter.doFilter(request, response, (a, b) -> { });
+
+            if ("GET".equals(method)) {
+                // A consent GET reached from the login form finishes in a document of its own.
+                assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mobile/denied.jsp");
+                assertThat(request.getAttribute("mobileDeniedReturn")).isEqualTo(callback);
+                assertThat(request.getAttribute("mobileDeniedReason")).isEqualTo("Paused");
+            } else {
+                assertThat(response.getStatus()).isEqualTo(303);
+                assertThat(response.getHeader("Location")).isEqualTo(callback);
+                assertThat(response.getForwardedUrl()).isNull();
+            }
+            assertThat(MobileBrowser.pending(staff.getSession())).isEmpty();
+            // The paused attempt is withdrawn, never shown for consent and never decided.
+            verify(grants).abandon(id, config);
+            verify(grants, never()).pending(any(), any());
+            verify(grants, never()).decide(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+
+            // An attempt that is no longer open has no state to return: the staff page says so.
+            MobileBrowser.stage(request, id, Instant.now().getEpochSecond());
+            when(grants.abandon(id, config)).thenReturn(null);
+            var gone = new MockHttpServletResponse();
+            filter.doFilter(request, gone, (a, b) -> { });
+            assertThat(gone.getStatus()).isEqualTo(503);
+            assertThat(gone.getContentAsString()).contains("temporarily_unavailable");
+            assertThat(gone.getForwardedUrl()).isNull();
+            assertThat(gone.getHeader("Location")).isNull();
+        }
+    }
+
     @Test
     void shouldDenyDeviceImmediately_whenLoginOrMembershipChanges() {
         var security = mock(SecurityDao.class);
         var providers = mock(ProviderDao.class);
         var assignments = mock(MobileDao.class);
         var policy = mock(SecurityInfoManager.class);
-        var identity = new MobileIdentity(security, providers, assignments, policy);
+        var identity = new MobileIdentity(security, providers, assignments, policy,
+                mock(UserAdminTargetValidator.class));
         var device = new MobileDao.Device("key", 17, "771", 5, Long.MAX_VALUE, true);
         Security login = new Security();
         login.setId(17);
@@ -225,6 +310,37 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
             login.setProviderNo("772");
             assertThrows(MobileError.class, () -> identity.resolve(device, "127.0.0.1"));
         }
+    }
+
+    @Test
+    void shouldRefuseSiteScopedAdministrators_whenManagingMobileAccess() {
+        var policy = mock(SecurityInfoManager.class);
+        var siteScope = mock(UserAdminTargetValidator.class);
+        var identity = new MobileIdentity(mock(SecurityDao.class), mock(ProviderDao.class), mock(MobileDao.class),
+                policy, siteScope);
+        var actor = new LoggedInInfo();
+        var login = new Security();
+        login.setId(17);
+        actor.setLoggedInSecurity(login);
+        when(policy.hasPrivilegeOrThrow(actor, "_admin", "r", null)).thenReturn(true);
+        when(policy.hasPrivilegeOrThrow(actor, "_admin", "w", null)).thenReturn(true);
+
+        identity.admin(actor, "r");
+        identity.admin(actor, "w");
+        assertThat(identity.canAdminWrite(actor)).isTrue();
+
+        // Multisite access privacy confines this administrator to their own sites. The device
+        // list covers every site, so the page is closed to them rather than filtered.
+        when(siteScope.isSiteScoped(actor)).thenReturn(true);
+        assertThat(assertThrows(MobileError.class, () -> identity.admin(actor, "r")).status).isEqualTo(403);
+        assertThat(assertThrows(MobileError.class, () -> identity.admin(actor, "w")).status).isEqualTo(403);
+        assertThat(identity.canAdminWrite(actor)).isFalse();
+
+        when(siteScope.isSiteScoped(actor)).thenReturn(false);
+        when(policy.hasPrivilegeOrThrow(actor, "_admin", "w", null)).thenReturn(false);
+        assertThat(assertThrows(MobileError.class, () -> identity.admin(actor, "w")).status).isEqualTo(403);
+        assertThat(identity.canAdminWrite(actor)).isFalse();
+        assertThat(assertThrows(MobileError.class, () -> identity.admin(null, "r")).status).isEqualTo(403);
     }
 
     @Test

@@ -85,7 +85,8 @@ paths:
     get:
       operationId: authorize
       description: Browser entry. The staff site handles MFA, shows the facility assigned to the device and takes the CSRF-protected approval. Both
-        registered callback outcomes include state and iss.
+        registered callback outcomes include state and iss. A parameter not listed here is ignored and one sent without a value counts as
+        omitted (RFC 6749 section 3.1); a listed parameter sent more than once is refused as invalid_request.
       parameters:
       - name: client_id
         in: query

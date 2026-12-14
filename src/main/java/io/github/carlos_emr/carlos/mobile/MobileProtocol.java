@@ -111,8 +111,11 @@ public class MobileProtocol extends OncePerRequestFilter {
         throw new MobileError(404, "not_found");
     }
 
-    @SuppressFBWarnings(value = {"SERVLET_HEADER", "SERVLET_CONTENT_TYPE"},
-            justification = "Strictly rejects chunked or unbounded requests before servlet form parsing; never used for trust or output")
+    // Only the presence of the headers and the length of the query string are examined, to refuse
+    // an oversized request before the container parses it. None of the values is trusted, stored
+    // or written anywhere, which is what these SpotBugs patterns warn about.
+    @SuppressFBWarnings(value = {"SERVLET_HEADER", "SERVLET_CONTENT_TYPE", "SERVLET_QUERY_STRING"},
+            justification = "Strictly rejects chunked, unbounded or oversized requests before servlet form parsing; never used for trust or output")
     private static void checkLength(HttpServletRequest request, String path) {
         // Servlet parameter parsing can otherwise consume an unbounded HTTP/2 form
         // without a Content-Length. Require a declared length before any form lookup.
@@ -141,7 +144,7 @@ public class MobileProtocol extends OncePerRequestFilter {
     }
 
     static boolean formEncoded(String type) {
-        return type != null && type.split(";", 2)[0].trim().matches("(?i:application/x-www-form-urlencoded)");
+        return type != null && type.split(";", 2)[0].trim().matches("(?i)application/x-www-form-urlencoded");
     }
 
     static String header(HttpServletRequest req, String name) {
@@ -156,6 +159,22 @@ public class MobileProtocol extends OncePerRequestFilter {
                 throw new MobileError(400, "invalid_request");
             }
             result.put(key, values[0]);
+        });
+        return result;
+    }
+
+    /**
+     * Reads the parameters an authorization request may carry. RFC 6749 section 3.1 has the
+     * server ignore a parameter it does not recognize and treat one sent without a value as
+     * omitted, so a browser or library that adds its own does not break sign-in. A recognized
+     * parameter sent more than once, or longer than 1,024 characters, is still refused.
+     */
+    static Map<String, String> recognized(HttpServletRequest req, Set<String> recognized) {
+        var result = new LinkedHashMap<String, String>();
+        req.getParameterMap().forEach((key, values) -> {
+            if (!recognized.contains(key)) return;
+            if (values.length != 1 || values[0].length() > 1024) throw new MobileError(400, "invalid_request");
+            if (!values[0].isEmpty()) result.put(key, values[0]);
         });
         return result;
     }

@@ -73,6 +73,10 @@ public final class CdsImportMaintenanceFilter implements Filter {
                     "/form/cdsExport",
                     "/form/cdsExportStatus",
                     "/form/cdsExportControl",
+                    // A mobile sign-in staged before maintenance began ends here. MobileStaff asks
+                    // blocksClinicalAccess itself and only returns the app to its callback with
+                    // temporarily_unavailable: the consent page stays closed and no grant is issued.
+                    "/oauth2/consent",
                     SESSION_HEARTBEAT);
     private static final String[] STATIC = {
         "/css/", "/js/", "/images/", "/fonts/", "/library/", "/loginResource/"

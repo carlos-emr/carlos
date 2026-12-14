@@ -13,6 +13,7 @@ import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -46,7 +47,7 @@ public class MobileAdministrationService {
         this.metrics = metrics == null ? new MobileMetrics() : metrics;
         this.transactions = new TransactionTemplate(tm);
         this.transactions.setTimeout(5);
-        this.transactions.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
+        this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.maintenance = new TransactionTemplate(tm, transactions);
         this.maintenance.setIsolationLevel(Isolation.READ_COMMITTED.value());
     }
@@ -90,6 +91,13 @@ public class MobileAdministrationService {
     /**
      * Enrols one verified ES256 key thumbprint for a live MFA login, provider and facility.
      * Provisions or reactivates the client registration automatically on first enrolment.
+     *
+     * <p>The registration is read under its row lock, so the assignment always joins the
+     * generation that is live when this transaction commits: a concurrent disable either
+     * finishes first, and the enrolment starts the next generation, or waits and removes the new
+     * assignment with the rest. The account rows are held as well, so a credential change or
+     * deactivation for the same login or provider cannot slip between the identity check and
+     * the insert and leave an assignment its withdrawal never saw.</p>
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void enrol(LoggedInInfo actor, String key, int login, String provider, int facility) {
@@ -99,7 +107,7 @@ public class MobileAdministrationService {
         if (!key.matches("[A-Za-z0-9_-]{43}") || !provider.matches("[A-Za-z0-9]{1,6}")) {
             throw new MobileError(400, "invalid_request");
         }
-        var client = dao.client(config.clientId());
+        var client = dao.lockClient(config.clientId());
         long epoch;
         if (client != null && client.active()) {
             if (!client.matches(config)) throw new MobileError(503, "registration_mismatch");
@@ -108,6 +116,7 @@ public class MobileAdministrationService {
             epoch = dao.register(config, String.join(" ", MobileSettings.SCOPES),
                     actor.getLoggedInSecurity().getId().toString());
         }
+        dao.lockAccount(login, provider);
         var assignment = new MobileDao.Device(key, login, provider, facility,
                 now() + 90 * 86400L, false, config.clientId(), epoch);
         try {

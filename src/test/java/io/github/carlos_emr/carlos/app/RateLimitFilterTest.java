@@ -330,6 +330,8 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
                     "/.well-known/oauth-authorization-server",
                     "/oauth2/token",
                     "/mobile/v1/schedule"}) {
+                // Each initialised filter owns a cleanup executor; release it before the next one.
+                filter.destroy();
                 filter = new RateLimitFilter();
                 initFilter(true, 1, 60);
                 HttpServletRequest req = mock(HttpServletRequest.class);

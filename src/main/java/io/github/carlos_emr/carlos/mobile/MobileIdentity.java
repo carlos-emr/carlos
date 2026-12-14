@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.utility.DtoFormatUtils;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -22,12 +23,15 @@ class MobileIdentity {
     private final ProviderDao providers;
     private final MobileDao assignments;
     private final SecurityInfoManager policy;
+    private final UserAdminTargetValidator siteScope;
 
-    MobileIdentity(SecurityDao logins, ProviderDao providers, MobileDao assignments, SecurityInfoManager policy) {
+    MobileIdentity(SecurityDao logins, ProviderDao providers, MobileDao assignments, SecurityInfoManager policy,
+                   UserAdminTargetValidator siteScope) {
         this.logins = logins;
         this.providers = providers;
         this.assignments = assignments;
         this.policy = policy;
+        this.siteScope = siteScope;
     }
 
     record Resolved(LoggedInInfo actor, String facilityLabel) {
@@ -71,16 +75,24 @@ class MobileIdentity {
         return requested.contains("profile.read") ? Set.of("profile.read") : Set.of();
     }
 
+    /**
+     * Requires an unrestricted administrator. The mobile registration and its device list cover
+     * the whole installation and carry no site, so an administrator whom multisite access privacy
+     * confines to their own sites is refused here rather than shown, or allowed to change, the
+     * logins and devices of every other site.
+     */
     void admin(LoggedInInfo actor, String right) {
         if (actor == null || actor.getLoggedInSecurity() == null
-                || !policy.hasPrivilegeOrThrow(actor, "_admin", right, null)) {
+                || !policy.hasPrivilegeOrThrow(actor, "_admin", right, null)
+                || siteScope.isSiteScoped(actor)) {
             throw new MobileError(403, "forbidden");
         }
     }
 
     boolean canAdminWrite(LoggedInInfo actor) {
         return actor != null && actor.getLoggedInSecurity() != null
-                && policy.hasPrivilegeOrThrow(actor, "_admin", "w", null);
+                && policy.hasPrivilegeOrThrow(actor, "_admin", "w", null)
+                && !siteScope.isSiteScoped(actor);
     }
 
     /** A partial name is usable for confirmation. Blank components cannot identify a clinician. */

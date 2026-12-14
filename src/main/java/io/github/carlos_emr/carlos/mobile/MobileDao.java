@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ParameterizedPreparedStatementSetter;
@@ -25,6 +26,15 @@ import java.util.function.UnaryOperator;
  * Uses per-device row locking combined with a monotonic {@code mobile_client.epoch} so normal
  * authorization, refresh, and per-account withdrawal operations never serialize behind a global
  * client lock, while disabling bumps {@code epoch} to invalidate all prior assignments immediately.
+ *
+ * <p>Only the rare registration changes take the {@code mobile_client} row lock: enrolment
+ * ({@link #lockClient}), activation ({@link #register}) and disabling. They therefore run one after
+ * the other, and an enrolment can never land in a generation that a concurrent disable has retired.
+ * An enrolment and an account change that withdraws mobile access meet on the account's own
+ * {@code provider} and {@code security} rows ({@link #lockAccount}, {@link #withdrawLogin},
+ * {@link #withdrawProvider}), never on the client row.</p>
+ *
+ * @since 2026-12-12
  */
 @Repository
 public class MobileDao {
@@ -48,7 +58,12 @@ public class MobileDao {
     private final JdbcTemplate db;
     private final NamedParameterJdbcTemplate namedDb;
 
-    /** Creates the mobile operational JDBC repository over the shared CARLOS data source. */
+    /**
+     * Creates the mobile operational JDBC repository over the shared CARLOS data source.
+     *
+     * @param dataSource DataSource the application data source, so every statement joins the
+     *                   caller's transaction
+     */
     public MobileDao(DataSource dataSource) {
         this.db = new JdbcTemplate(dataSource);
         this.namedDb = new NamedParameterJdbcTemplate(this.db);
@@ -143,6 +158,22 @@ public class MobileDao {
                 row.getLong("client_epoch"));
     }
 
+    private static final RowMapper<Client> CLIENT = (r, i) -> new Client(
+            r.getString("client_id"),
+            r.getString("issuer"),
+            r.getString("redirect_uri"),
+            r.getString("audience"),
+            r.getString("scopes"),
+            r.getBoolean("enabled"),
+            r.getLong("epoch"),
+            r.getString("lifecycle_state"),
+            r.getString("config_sha256"));
+
+    // Every caller passes a constant statement of this class and binds request values as
+    // parameters; no caller builds the text from input. SpotBugs cannot see that through the
+    // shared helper, so the false positive is suppressed here, at the single call it reports.
+    @SuppressFBWarnings(value = "SQL_INJECTION_SPRING_JDBC",
+            justification = "The statement text is always a compile-time constant of this class; values are bound parameters.")
     private <T> T one(String sql, RowMapper<T> mapper, Object... args) {
         var rows = db.query(sql, mapper, args);
         if (rows.size() > 1) throw new IllegalStateException("Ambiguous mobile assignment");
@@ -165,50 +196,75 @@ public class MobileDao {
     }
 
     Client client(String clientId) {
-        return one("SELECT * FROM mobile_client WHERE client_id=?", (r, i) -> new Client(
-                r.getString("client_id"),
-                r.getString("issuer"),
-                r.getString("redirect_uri"),
-                r.getString("audience"),
-                r.getString("scopes"),
-                r.getBoolean("enabled"),
-                r.getLong("epoch"),
-                r.getString("lifecycle_state"),
-                r.getString("config_sha256")), clientId);
+        return one("SELECT * FROM mobile_client WHERE client_id=?", CLIENT, clientId);
+    }
+
+    /**
+     * Reads the registration under its row lock, held until the caller's transaction ends.
+     * Enrolment decides its generation from this read, so a disable either finishes first and is
+     * seen here, or waits and then removes the new assignment with the rest of its generation.
+     * Token traffic never calls this.
+     */
+    Client lockClient(String clientId) {
+        return one("SELECT * FROM mobile_client WHERE client_id=? FOR UPDATE", CLIENT, clientId);
     }
 
     Client client() {
         return client(MobileSettings.DEFAULT_CLIENT);
     }
 
-    /** Registers or activates the configured client at its current epoch without locking active devices. */
+    /**
+     * Registers or activates the configured client without locking active devices and returns
+     * the generation it now runs at. An active registration keeps its generation; one that is
+     * disabled or still being invalidated restarts one generation later.
+     *
+     * <p>The generation is worked out from the stored row inside the statement that writes it.
+     * A value read beforehand could be one that a concurrent disable has just retired, and
+     * writing it back would revive every assignment that disable had not yet removed.</p>
+     */
     long register(MobileSettings.Config config, String scopes, String actor) {
-        var existing = client(config.clientId());
-        long nextEpoch = existing == null ? 1L : (existing.active() ? existing.epoch() : existing.epoch() + 1L);
+        // The epoch is assigned first so it is decided from the row as stored, whether the
+        // database applies the assignments in order (MariaDB) or all from the old row (H2).
         db.update("""
                 INSERT INTO mobile_client
                     (client_id, issuer, redirect_uri, audience, scopes, enabled, epoch, lifecycle_state, config_sha256, lastUpdateUser)
-                VALUES (?, ?, ?, ?, ?, 1, ?, 'ACTIVE', ?, ?)
+                VALUES (?, ?, ?, ?, ?, 1, 1, 'ACTIVE', ?, ?)
                 ON DUPLICATE KEY UPDATE
+                    epoch = CASE WHEN enabled = 1 AND lifecycle_state = 'ACTIVE' THEN epoch ELSE epoch + 1 END,
                     issuer = VALUES(issuer),
                     redirect_uri = VALUES(redirect_uri),
                     audience = VALUES(audience),
                     scopes = VALUES(scopes),
                     enabled = 1,
-                    epoch = VALUES(epoch),
                     lifecycle_state = 'ACTIVE',
                     config_sha256 = VALUES(config_sha256),
                     lastUpdateUser = VALUES(lastUpdateUser),
                     lastUpdateDate = CURRENT_TIMESTAMP
                 """, config.clientId(), config.issuer(), config.redirect(), config.audience(),
-                scopes, nextEpoch, config.configDigest(), actor);
-        return nextEpoch;
+                scopes, config.configDigest(), actor);
+        // The statement above holds the row lock, so this is the generation it wrote.
+        Long epoch = one("SELECT epoch FROM mobile_client WHERE client_id=?", (r, i) -> r.getLong(1), config.clientId());
+        if (epoch == null) throw new IllegalStateException("Mobile client registration was not stored");
+        return epoch;
     }
 
     /** Returns the active client epoch if enabled and matching config, or {@code null} otherwise. */
     Long activeEpoch(String clientId) {
         return one("SELECT epoch FROM mobile_client WHERE client_id=? AND enabled=1 AND lifecycle_state='ACTIVE'",
                 (r, i) -> r.getLong(1), clientId);
+    }
+
+    /**
+     * Holds the provider and login rows of an assignment for the rest of the enrolment.
+     * An account change that withdraws mobile access takes the same row lock before it deletes
+     * ({@link #withdrawLogin}, {@link #withdrawProvider}), so the two never interleave: either the
+     * enrolment commits first and the withdrawal removes it, or the account change commits first
+     * and the enrolment's identity check reads the account as it now is.
+     */
+    void lockAccount(int login, String provider) {
+        // Provider before login, the order a provider-wide withdrawal reaches its logins in.
+        db.queryForList("SELECT provider_no FROM provider WHERE provider_no=? FOR UPDATE", String.class, provider);
+        db.queryForList("SELECT security_no FROM security WHERE security_no=? FOR UPDATE", Integer.class, login);
     }
 
     String enrol(Device d, int admin, long now) {
@@ -277,12 +333,17 @@ public class MobileDao {
         return one(JOIN + " a.token_hash=?", FLOW, hash);
     }
 
-    /** Locates and locks a grant by its live refresh token hash (returns {@code null} if not found). */
-    Flow lockRefresh(String clientId, String refreshHash) {
-        String id = one("SELECT flow_id FROM mobile_authorization WHERE refresh_token_hash=?",
-                (r, i) -> r.getString(1), refreshHash);
+    /**
+     * Locates and locks the grant that holds this live refresh token and is bound to {@code key}
+     * (returns {@code null} if there is none). A token that belongs to another device's grant is
+     * not found at all: that grant is neither read nor locked on behalf of a key it is not bound to.
+     */
+    Flow lockRefresh(String clientId, String refreshHash, String key) {
+        String id = one("SELECT flow_id FROM mobile_authorization WHERE refresh_token_hash=? AND jkt=?",
+                (r, i) -> r.getString(1), refreshHash, key);
         Flow current = id == null ? null : flow(clientId, id);
-        return current != null && MobileProof.matches(refreshHash, current.refreshHash()) ? current : null;
+        return current != null && MobileProof.matches(refreshHash, current.refreshHash())
+                && MobileProof.matches(key, current.device().key()) ? current : null;
     }
 
     /** Checks whether a presented refresh token matches an already-rotated prior refresh token without locking. */
@@ -390,13 +451,28 @@ public class MobileDao {
         return db.update("DELETE FROM mobile_device WHERE assignment_id=?", id) == 1;
     }
 
-    /** Deletes assignments for one login inside the account transaction without locking mobile_client. */
+    /**
+     * Deletes assignments for one login inside the account transaction without locking
+     * {@code mobile_client}. The login row is locked first, so an enrolment for this login that is
+     * still in flight finishes before the delete and is removed by it; see {@link #lockAccount}.
+     *
+     * @param login int the {@code security.security_no} whose mobile access ends
+     * @return int the number of device assignments removed; their grants go with them
+     */
     public int withdrawLogin(int login) {
+        db.queryForList("SELECT security_no FROM security WHERE security_no=? FOR UPDATE", Integer.class, login);
         return db.update("DELETE FROM mobile_device WHERE security_no=?", login);
     }
 
-    /** Deletes assignments across all logins of the provider inside the account transaction. */
+    /**
+     * Deletes assignments across all logins of the provider inside the account transaction.
+     * The provider row is locked first for the same reason as in {@link #withdrawLogin}.
+     *
+     * @param provider String the {@code provider.provider_no} whose mobile access ends
+     * @return int the number of device assignments removed; their grants go with them
+     */
     public int withdrawProvider(String provider) {
+        db.queryForList("SELECT provider_no FROM provider WHERE provider_no=? FOR UPDATE", String.class, provider);
         return db.update("DELETE FROM mobile_device WHERE provider_no=?", provider);
     }
 
@@ -566,19 +642,31 @@ public class MobileDao {
         finishInvalidation(clientId, "system");
 
         // Expire pending/code/access/refresh rows only once their full grant window has elapsed.
+        // Together the two selects find the rows COALESCE(refresh_expires_at, expires_at) <= now
+        // does, but each compares one indexed column directly and reads that expiry index in
+        // order, so a sweep costs what has expired rather than a scan of every live grant.
+        UnaryOperator<List<String>> lockFlows = ids -> namedDb.queryForList(
+                "SELECT flow_id FROM mobile_authorization WHERE flow_id IN (:ids) FOR UPDATE SKIP LOCKED",
+                Map.of("ids", ids), String.class);
+        Consumer<List<String>> deleteFlows = locked -> db.batchUpdate(
+                "DELETE FROM mobile_authorization WHERE flow_id=? AND COALESCE(refresh_expires_at, expires_at)<=?",
+                locked, 250, expiryKey);
         deleteExpired(
                 db.queryForList("""
                         SELECT flow_id FROM mobile_authorization
-                        WHERE COALESCE(refresh_expires_at, expires_at) <= ?
+                        WHERE refresh_expires_at <= ?
+                        ORDER BY refresh_expires_at, flow_id
+                        LIMIT 5000
+                        """, String.class, now),
+                lockFlows, deleteFlows);
+        deleteExpired(
+                db.queryForList("""
+                        SELECT flow_id FROM mobile_authorization
+                        WHERE refresh_expires_at IS NULL AND expires_at <= ?
                         ORDER BY expires_at, flow_id
                         LIMIT 5000
                         """, String.class, now),
-                ids -> namedDb.queryForList(
-                        "SELECT flow_id FROM mobile_authorization WHERE flow_id IN (:ids) FOR UPDATE SKIP LOCKED",
-                        Map.of("ids", ids), String.class),
-                locked -> db.batchUpdate(
-                        "DELETE FROM mobile_authorization WHERE flow_id=? AND COALESCE(refresh_expires_at, expires_at)<=?",
-                        locked, 250, expiryKey));
+                lockFlows, deleteFlows);
 
         deleteExpired(
                 db.queryForList("""
