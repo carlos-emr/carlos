@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/EReferAttachmentDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 0,
+    "sourceBlob": "46d894fd29736dd61d9838abc534ea3905b02c0c"
+  },
+  "evidenceSha256": "ca8a3147adb66f58973b901fee5c5439ba794d7a400c3cb1c81de25fea52c9da"
+}
