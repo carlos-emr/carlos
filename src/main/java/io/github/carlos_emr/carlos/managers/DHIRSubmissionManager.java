@@ -89,6 +89,15 @@ public class DHIRSubmissionManager {
         return true;
     }
 
+    /** Release the whole bundle for a corrected review only after a definitive registry refusal. */
+    @Transactional
+    public void reject(List<DHIRSubmissionLog> submissions) {
+        for (var row : submissions) {
+            row.setStatus("error");
+            dhirSubmissionDao.merge(row);
+        }
+    }
+
     /** Commit acknowledgement of every immunization together, leaving pending rows on rollback. */
     @Transactional
     public void acknowledge(List<DHIRSubmissionLog> submissions, String transaction, String responseId) {

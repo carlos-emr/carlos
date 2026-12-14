@@ -43,13 +43,20 @@ public class MultiUnitFilter implements AvailableTimeSlotFilter {
     @Override
     public List<TimeSlot> filterAvailableTimeSlots(SearchConfig clinic, String mrp, String providerId,
             Long appointmentTypeId, DayWorkSchedule schedule, List<TimeSlot> slots, Calendar date, Map<String, String> params) {
+        return select(clinic, mrp, providerId, appointmentTypeId, schedule, slots, (slot, duration) -> true);
+    }
+
+    /** Advance past a visit only when the entire interval can actually be offered. */
+    public List<TimeSlot> select(SearchConfig clinic, String mrp, String providerId, Long appointmentTypeId,
+                                 DayWorkSchedule schedule, List<TimeSlot> slots,
+                                 java.util.function.BiPredicate<TimeSlot, Integer> available) {
         List<TimeSlot> results = new ArrayList<>();
         int slotMinutes = schedule.requireTimeSlotDurationMin();
         for (int i = 0; i < slots.size(); i++) {
             TimeSlot slot = slots.get(i);
             Integer duration = clinic.getAppointmentDuration(mrp, providerId, appointmentTypeId, slot.getCode());
             int last = SufficientContiguousTimeFilter.lastSlot(slots, i, slotMinutes, duration);
-            if (last >= 0) {
+            if (last >= 0 && available.test(slot, duration)) {
                 results.add(slot);
                 i = last; // Multi-unit offers must not reuse the same grid slots.
             }

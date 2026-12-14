@@ -130,7 +130,9 @@ public class MeasurementManagerImpl implements MeasurementManager {
                     visible, Measurement::getCreateDate, Measurement::getId);
             LogAction.addLogSynchronous(caller, "MeasurementManager.getCreatedAfterDate",
                     "updatedAfterThisDateExclusive=" + after);
-            return results;
+            // Preserve the database entry time used by the exclusive SOAP cursor. Only the
+            // observation instant is restored, after visibility and page boundaries are known.
+            return restoreOverlapOffsets(results, getDatabaseTimeZone().toZoneId(), false);
         });
     }
 
@@ -502,10 +504,14 @@ public class MeasurementManagerImpl implements MeasurementManager {
     }
 
     private List<Measurement> restoreOverlapOffsets(List<Measurement> rows, ZoneId zone) {
+        return restoreOverlapOffsets(rows, zone, true);
+    }
+
+    private List<Measurement> restoreOverlapOffsets(List<Measurement> rows, ZoneId zone, boolean restoreEntry) {
         Map<Integer, ZoneOffset> observed = overlapOffsets(
                 rows, zone, OBSERVED_OFFSET, Measurement::getId, Measurement::getDateObserved);
-        Map<Integer, ZoneOffset> entered = overlapOffsets(
-                rows, zone, ENTERED_OFFSET, Measurement::getId, Measurement::getCreateDate);
+        Map<Integer, ZoneOffset> entered = restoreEntry ? overlapOffsets(
+                rows, zone, ENTERED_OFFSET, Measurement::getId, Measurement::getCreateDate) : Map.of();
         if (observed.isEmpty() && entered.isEmpty()) {
             return rows;
         }

@@ -177,13 +177,18 @@ public class SubmitImmunization2Action extends ActionSupport {
         var result = transport.submit(endpoints, bundle, requestId, email, token);
         if (result == null) return false;
         try {
-            manager.acknowledge(logs, result.transaction(), result.responseId());
+            if (result.rejected()) {
+                manager.reject(logs);
+                request.setAttribute("dhirRejected", true);
+            } else {
+                manager.acknowledge(logs, result.transaction(), result.responseId());
+            }
             request.removeAttribute("dhirPending");
         } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
                 | jakarta.persistence.PersistenceException e) {
-            // The gateway already accepted the submission. Keep its durable pending claim for reconciliation.
+            // Keep the durable pending claim if the registry outcome could not be recorded locally.
             MiscUtils.getLogger().warn("DHIR acknowledgement requires reconciliation ({})", e.getClass().getSimpleName());
         }
-        return true;
+        return !result.rejected();
     }
 }

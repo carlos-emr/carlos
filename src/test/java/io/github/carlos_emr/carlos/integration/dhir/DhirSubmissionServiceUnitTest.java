@@ -53,6 +53,7 @@ class DhirSubmissionServiceUnitTest extends CarlosUnitTestBase {
         var bundle = new Bundle().setType(Bundle.BundleType.MESSAGE);
         var receipt = service.submit(endpoints, bundle, "fixture-id", "actor@example.invalid", "unit");
         if (status == 200) assertThat(receipt.transaction()).isEqualTo("unit");
+        else if (status == 422) assertThat(receipt.rejected()).isTrue();
         else assertThat(receipt).isNull();
         var sent = org.mockito.ArgumentCaptor.forClass(HttpRequest.class);
         verify(client).sendAsync(sent.capture(), any());

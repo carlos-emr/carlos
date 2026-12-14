@@ -24,7 +24,11 @@ class DhirSubmissionService {
     private static final int MAX_BYTES = 1024 * 1024;
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    record Receipt(String transaction, String responseId) { }
+    record Receipt(String transaction, String responseId, boolean rejected) {
+        Receipt(String transaction, String responseId) {
+            this(transaction, responseId, false);
+        }
+    }
 
     record Endpoints(URI backend, URI registry, int timeoutMillis) {
         static Endpoints configured(String base, String registry, String timeout) {
@@ -83,6 +87,9 @@ class DhirSubmissionService {
             if (result == null || !result.path("code").isIntegralNumber()
                     || !result.path("code").canConvertToInt()) return null;
             int code = result.path("code").asInt();
+            // The registry's validation response is definitive. A gateway failure, timeout or
+            // ambiguous response must retain the pending claim for reconciliation.
+            if (code == 400 || code == 422) return new Receipt(null, null, true);
             if (code < 200 || code >= 300) return null;
             var headers = result.path("headers");
             return new Receipt(headers.path("hialTxId").textValue(), headers.path("client-response-id").textValue());

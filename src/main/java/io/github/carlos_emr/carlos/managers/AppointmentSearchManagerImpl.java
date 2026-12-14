@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.appointment.search.FilterDefinition;
 import io.github.carlos_emr.carlos.appointment.search.Provider;
 import io.github.carlos_emr.carlos.appointment.search.filters.AvailableTimeSlotFilter;
 import io.github.carlos_emr.carlos.appointment.search.filters.ExistingAppointmentFilter;
+import io.github.carlos_emr.carlos.appointment.search.filters.MultiUnitFilter;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -192,6 +193,11 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
                         if (filterClassInstance instanceof ExistingAppointmentFilter existing) {
                             if (occupied == null) occupied = occupiedMinutes(provider.getProviderNo(), calDayToSearch);
                             providerAppointments = existing.filterStarts(providerAppointments, occupied);
+                        } else if (filterClassInstance instanceof MultiUnitFilter multi) {
+                            if (occupied == null) occupied = occupiedMinutes(provider.getProviderNo(), calDayToSearch);
+                            BitSet available = freeMinutes(eligible, dayWorkSchedule.requireTimeSlotDurationMin(), occupied);
+                            providerAppointments = multi.select(config, mrp, provider.getProviderNo(), appointmentTypeId,
+                                    dayWorkSchedule, providerAppointments, (slot, duration) -> fits(slot, duration, available));
                         } else {
                             providerAppointments = filterClassInstance.filterAvailableTimeSlots(config, mrp,
                                     provider.getProviderNo(), appointmentTypeId, dayWorkSchedule, providerAppointments,
@@ -209,11 +215,7 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
                 BitSet free = freeMinutes(eligible, dayWorkSchedule.requireTimeSlotDurationMin(), occupied);
                 for (TimeSlot slot : providerAppointments) {
                     Integer duration = config.getAppointmentDuration(mrp, provider.getProviderNo(), appointmentTypeId, slot.getCode());
-                    var start = slot.clockStart();
-                    int minutes = slot.occupiedClockMinutes(duration);
-                    int first = start.toLocalTime().toSecondOfDay() / 60;
-                    if (free.nextClearBit(first) >= first + minutes
-                            && !ScheduleManagerImpl.crossesClockGap(start, start.plusMinutes(minutes))) {
+                    if (fits(slot, duration, free)) {
                         appointments.add(slot);
                     }
                 }
@@ -227,6 +229,14 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
 
         Collections.sort(appointments, TimeSlot.getTimeSlotComparator());
         return appointments;
+    }
+
+    private static boolean fits(TimeSlot slot, Integer duration, BitSet free) {
+        var start = slot.clockStart();
+        int minutes = slot.occupiedClockMinutes(duration);
+        int first = start.toLocalTime().toSecondOfDay() / 60;
+        return free.nextClearBit(first) >= first + minutes
+                && !ScheduleManagerImpl.crossesClockGap(start, start.plusMinutes(minutes));
     }
 
     private BitSet occupiedMinutes(String providerNo, Calendar day) {

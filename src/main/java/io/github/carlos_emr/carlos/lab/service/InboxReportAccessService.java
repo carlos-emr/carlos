@@ -75,7 +75,9 @@ public class InboxReportAccessService {
                     && HRMReportAccess.listFilter(security, user, false).test(reports.findByHrmDocumentId(report));
         }
         String module = LabResultData.DOCUMENT.equals(type) ? "_edoc" : "_lab";
-        boolean matched = displayedPatient != null && displayedPatient != -1;
+        boolean unmatchedLab = !LabResultData.DOCUMENT.equals(type)
+                && PatientLabRoutingDao.UNMATCHED.equals(displayedPatient);
+        boolean matched = displayedPatient != null && displayedPatient != -1 && !unmatchedLab;
         if (matched && !readablePatient(user, module, displayedPatient)) return false;
         if (LabResultData.DOCUMENT.equals(type)) {
             try {
@@ -91,7 +93,8 @@ public class InboxReportAccessService {
         boolean found = !matched;
         for (var owner : owners) {
             Integer patient = owner.getDemographicNo();
-            if (patient == null || patient <= 0) return false;
+            if (PatientLabRoutingDao.UNMATCHED.equals(patient)) continue;
+            if (patient == null || patient < 0) return false;
             if (!readablePatient(user, module, patient)) return false;
             if (patient.equals(displayedPatient)) found = true;
         }

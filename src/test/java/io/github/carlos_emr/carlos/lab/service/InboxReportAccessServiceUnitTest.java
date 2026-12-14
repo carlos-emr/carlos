@@ -32,7 +32,7 @@ class InboxReportAccessServiceUnitTest extends CarlosUnitTestBase {
         assertThat(access.canRead(user, 17, "HL7", -1)).isFalse();
         assertThat(access.canRead(user, 18, "HL7", -1)).isTrue();
         assertThat(access.canRead(user, 18, "HL7", null)).isTrue();
-        assertThat(access.canRead(user, 18, "HL7", 0)).isFalse();
+        assertThat(access.canRead(user, 18, "HL7", 0)).isTrue();
         assertThat(access.canRead(user, 17, "HL7", 42)).isFalse();
         when(security.isAllowedAccessToPatientRecord(user, 43)).thenReturn(true);
         assertThat(access.canRead(user, 17, "HL7", 42)).isTrue();
@@ -40,6 +40,33 @@ class InboxReportAccessServiceUnitTest extends CarlosUnitTestBase {
         assertThat(access.canRead(user, 17, "DOC", 42)).isFalse();
         assertThat(access.canRead(user, 17, "HRM", 42)).isFalse();
         assertThat(access.canRead(user, 0, "HL7", null)).isFalse();
+    }
+
+    @Test
+    void shouldKeepUnlinkedLabsVisible_whenNoPositiveRouteIsRestricted() {
+        var user = mock(LoggedInInfo.class);
+        var security = mock(SecurityInfoManager.class);
+        var routes = mock(PatientLabRoutingDao.class);
+        var access = new InboxReportAccessService(security, routes, mock(HRMDocumentToDemographicDao.class));
+        var unmatched = new PatientLabRouting(17, "HL7", PatientLabRoutingDao.UNMATCHED);
+        var restricted = new PatientLabRouting(17, "HL7", 42);
+        var lab = new io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel();
+        lab.setLabNo(17);
+        lab.setLabType("HL7");
+        when(security.hasPrivilegeReadOnly(user, "_lab", "r", null)).thenReturn(true);
+        when(routes.findByLabNoAndLabType(17, "HL7")).thenReturn(List.of(unmatched));
+        when(routes.findRoutesByLabNos(List.of(17))).thenReturn(List.of(unmatched));
+        assertThat(access.canRead(user, 17, "HL7", null)).isTrue();
+        assertThat(access.canRead(user, 17, "HL7", 0)).isTrue();
+        assertThat(access.countVisible(user, List.of(lab))).isOne();
+        when(security.hasPrivilegeReadOnly(user, "_lab", "r", "42")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, 42)).thenReturn(true);
+        assertThat(access.canRead(user, 17, "HL7", 42)).isFalse();
+        when(security.isAllowedAccessToPatientRecord(user, 42)).thenReturn(false);
+        when(routes.findByLabNoAndLabType(17, "HL7")).thenReturn(List.of(unmatched, restricted));
+        when(routes.findRoutesByLabNos(List.of(17))).thenReturn(List.of(unmatched, restricted));
+        assertThat(access.canRead(user, 17, "HL7", 0)).isFalse();
+        assertThat(access.countVisible(user, List.of(lab))).isZero();
     }
 
     @Test

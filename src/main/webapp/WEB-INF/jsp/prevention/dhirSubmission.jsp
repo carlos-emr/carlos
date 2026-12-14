@@ -43,6 +43,9 @@
         <c:when test="${requestScope.dhirRetry}">
             <p>The submission could not be recorded. Nothing was sent. Return to the review and try again.</p>
         </c:when>
+        <c:when test="${requestScope.dhirRejected}">
+            <p>The registry rejected the submission. Correct the immunization details and start a new review.</p>
+        </c:when>
         <c:when test="${requestScope.dhirPending and requestScope.dhirSubmitted}">
             <p>The registry accepted this request. Ask the administrator to reconcile the local record. Do not resubmit.</p>
         </c:when>

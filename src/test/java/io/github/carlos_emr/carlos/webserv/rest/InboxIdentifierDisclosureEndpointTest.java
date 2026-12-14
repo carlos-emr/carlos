@@ -51,7 +51,15 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
         when(item.getDateTime()).thenReturn("2026-08-01 12:00:00");
         when(item.getHealthNumber()).thenReturn("FAKE-HIN");
         var page = new InboxManagerResponse(); page.setLabdocs(List.of(item));
-        when(inbox.getInboxResults(any(LoggedInInfo.class), any(InboxManagerQuery.class))).thenReturn(page);
+        var requested = new java.util.ArrayList<Integer>();
+        when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenAnswer(call -> {
+            var query = call.<InboxManagerQuery>getArgument(1);
+            assertThat(query.getProviderNo()).isEqualTo("41");
+            assertThat(query.getSearchProviderNo()).isEqualTo("41");
+            assertThat(query.getPageSize()).isEqualTo(20);
+            requested.add(query.getPage());
+            return page;
+        });
         try (Response response = request().path("/inbox/mine").query("limit", 5).get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             var payload = responseJson(response);
@@ -69,12 +77,12 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
             // Inbox clients match a result to its patient by health card number; the published item carries it.
             assertThat(record.path("hin").asText()).isEqualTo("FAKE-HIN");
         }
-        verify(inbox).getInboxResults(eq(mockLoggedInInfo), argThat(query -> "41".equals(query.getProviderNo())
-                && "41".equals(query.getSearchProviderNo()) && query.getPage() == 0 && query.getPageSize() == 20));
+        assertThat(requested).containsExactly(0, 2);
     }
 
-    @org.junit.jupiter.api.Test
-    void shouldFillOnlyTheRequestedLimit_whenTheFirstPageIsRestricted() {
+    @ParameterizedTest
+    @ValueSource(ints = {19, 20})
+    void shouldFillOnlyTheRequestedLimit_whenTheFirstPageIsRestrictedOrCollapsed(int size) {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("41");
         var rows = new java.util.ArrayList<LabResultData>();
         for (int i = 1; i <= 22; i++) {
@@ -89,7 +97,7 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
             int pageNumber = call.<InboxManagerQuery>getArgument(1).getPage();
             assertThat(pageNumber).isIn(0, 2);
             var page = new InboxManagerResponse();
-            page.setLabdocs(pageNumber == 0 ? rows.subList(0, 20) : rows.subList(20, 22));
+            page.setLabdocs(pageNumber == 0 ? rows.subList(0, size) : rows.subList(20, 22));
             return page;
         });
         try (Response response = request().path("/inbox/mine").query("limit", 1).get()) {

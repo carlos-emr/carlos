@@ -95,7 +95,8 @@
             try {
                 io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentGroupAccess.requireSelection(
                         request, io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
-                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), appointmentDao);
+                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), appointmentDao,
+                        SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao.class));
             } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
                 response.sendError(403);
                 return;
@@ -203,7 +204,7 @@
                 request.getParameter("groupappt").equals("Group Delete")) {
             // The three group edits write the fields of the Edit Appointment form this page was opened from
             // (Group Update removes each ticked appointment and books it again from them). They run in one
-            // transaction that first locks the appointments the form and this page were rendered from and
+            // transaction that locks target providers before the selected appointments and
             // refuses the whole action (HTTP 409, nothing written) when one of them was changed or removed by
             // someone else in the meantime; see AppointmentEditConflict.
             org.springframework.transaction.PlatformTransactionManager groupTxManager =
@@ -215,17 +216,19 @@
             // turned into audit rows only once the whole group action has committed.
             java.util.List<String[]> groupAudit = new java.util.ArrayList<String[]>();
             try {
+            boolean selectionPresent;
             try {
-                io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentGroupAccess.requireSelection(
+                selectionPresent = io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentGroupAccess.requireSelection(
                         request, io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
-                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), appointmentDao);
+                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), appointmentDao,
+                        SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao.class));
             } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
                 groupTxManager.rollback(groupTx);
                 groupTxEnded = true;
                 response.sendError(403);
                 return;
             }
-            if (AppointmentEditConflict.staleUnderLock(appointmentDao, request)) {
+            if (!selectionPresent || AppointmentEditConflict.staleUnderLock(appointmentDao, request)) {
                 groupTxManager.rollback(groupTx);
                 groupTxEnded = true;
                 AppointmentEditConflict.refuse(request, response);

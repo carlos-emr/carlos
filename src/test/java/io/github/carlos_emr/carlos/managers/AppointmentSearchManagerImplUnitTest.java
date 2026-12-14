@@ -121,19 +121,22 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
         existing.setFilterClassName("ExistingAppointment");
         var contiguous = new FilterDefinition();
         contiguous.setFilterClassName("SufficientContiguousTime");
-        when(provider.getFilter()).thenReturn(List.of()).thenReturn(List.of(existing, existing, contiguous));
-        for (int attempt = 0; attempt < 2; attempt++) {
+        var multi = new FilterDefinition();
+        multi.setFilterClassName("MultiUnit");
+        when(provider.getFilter()).thenReturn(List.of()).thenReturn(List.of(existing, existing, contiguous))
+                .thenReturn(List.of(existing, multi));
+        for (int attempt = 0; attempt < 3; attempt++) {
             var offered = appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, day);
             assertThat(offered).extracting(slot -> slot.getAvailableApptTime())
                     .containsExactly(new GregorianCalendar(2026, Calendar.AUGUST, 12, 9, 15),
                             new GregorianCalendar(2026, Calendar.AUGUST, 12, 10, 30));
         }
-        org.mockito.Mockito.verify(scheduleManager, org.mockito.Mockito.times(2))
+        org.mockito.Mockito.verify(scheduleManager, org.mockito.Mockito.times(3))
                 .getOccupiedMinutes("200", day.getTime());
         // The first filter can eliminate every start on a fully occupied day.
         occupied.set(9 * 60, 11 * 60);
         assertThat(appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, day)).isEmpty();
-        org.mockito.Mockito.verify(scheduleManager, org.mockito.Mockito.times(3))
+        org.mockito.Mockito.verify(scheduleManager, org.mockito.Mockito.times(4))
                 .getOccupiedMinutes("200", day.getTime());
         when(scheduleManager.getOccupiedMinutes("200", day.getTime())).thenThrow(new IllegalStateException("Unavailable"));
         assertThatThrownBy(() -> appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, day))

@@ -114,7 +114,9 @@ public class InboxService extends AbstractServiceImpl {
                 responseItems.add(toInboxItem(result, id, patient));
                 if (responseItems.size() == maximum) break;
             }
-            if (labDocs.size() < query.getPageSize() || seen.size() == seenBefore) break;
+            // Accessions are collapsed after the DAO's limit. A short page can still have a successor.
+            // An empty or repeated page gives us no new report IDs and ends the search.
+            if (seen.size() == seenBefore) break;
         }
 
         InboxResponse resp = new InboxResponse();

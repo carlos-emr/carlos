@@ -99,6 +99,32 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
         assertThat(visible).containsExactly(second);
     }
 
+    @Test
+    void shouldRestoreTheObservationWithoutChangingTheCursor_whenSyncingAcrossFallBack() {
+        measurementManager.setTransactionManager(mock(org.springframework.transaction.PlatformTransactionManager.class));
+        when(mockMeasurementDao.getDatabaseTimeZone()).thenReturn(TimeZone.getTimeZone("America/Toronto"));
+        injectDependency(measurementManager, "currentTimeMillis",
+                (java.util.function.LongSupplier) () -> java.time.Instant.parse("2026-11-03T00:00:00Z").toEpochMilli());
+        var row = new Measurement(61);
+        Date later = Date.from(java.time.Instant.parse("2026-11-01T06:30:00Z"));
+        Date created = Date.from(java.time.Instant.parse("2026-11-02T16:00:00Z"));
+        row.setDateObserved(later);
+        row.setCreateDate(created);
+        var offset = new MeasurementsExt(61);
+        offset.setKeyVal(MeasurementManagerImpl.OBSERVED_OFFSET);
+        offset.setVal("-04:00");
+        when(mockMeasurementsExtDao.findByMeasurementIdsAndKey(List.of(61), MeasurementManagerImpl.OBSERVED_OFFSET))
+                .thenReturn(List.of(offset));
+        Date after = new Date(1000);
+        when(mockMeasurementDao.findByCreateDateAndId(after, Integer.MAX_VALUE, 3)).thenReturn(List.of(row));
+        var page = measurementManager.getCreatedAfterDateForSync(mockLoggedInInfo, after, 2, rows -> rows);
+        assertThat(page).singleElement().satisfies(reading -> {
+            assertThat(reading.getDateObserved().toInstant()).isEqualTo(java.time.Instant.parse("2026-11-01T05:30:00Z"));
+            assertThat(reading.getCreateDate()).isEqualTo(created);
+        });
+        assertThat(row.getDateObserved()).isEqualTo(later);
+    }
+
     @Mock
     private MeasurementDao mockMeasurementDao;
 
