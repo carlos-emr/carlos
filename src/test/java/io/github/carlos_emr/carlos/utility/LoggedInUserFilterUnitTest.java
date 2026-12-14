@@ -112,7 +112,6 @@ class LoggedInUserFilterUnitTest {
         when(session.getAttribute("user")).thenReturn("999998");
         when(session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER)).thenReturn(provider);
         when(session.getAttribute(SessionConstants.LOGGED_IN_SECURITY)).thenReturn(security);
-        when(session.getAttribute(SessionConstants.CURRENT_FACILITY)).thenReturn(null);
 
         filter.doFilter(request, response, chain);
 

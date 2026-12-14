@@ -18,6 +18,8 @@ INDEXES = (ROOT / "database/mysql/migration/common/V1.0.59.7__reconcile_managed_
 ROSTER_INDEX = (ROOT / "database/mysql/migration/common/V1.0.59.50.2__ensure_historical_roster_lookup.sql").read_text()
 OHIP_FILE_INDEXES = (ROOT / "database/mysql/migration/on/V1.0.59.50.3__index_ohip_billing_file_owners.sql").read_text()
 FORM_DETAILS = (ROOT / "database/mysql/migration/common/V1.0.59.76__preserve_legacy_form_patient_details.sql").read_text()
+PROVIDER_IDS = (ROOT / "database/mysql/migration/common/V1.0.59.81__fix_hibernate_schema_drift.sql").read_text()
+WCB_PROVIDER_ID = (ROOT / "database/mysql/migration/bc/V1.0.59.82__align_wcb_provider_no.sql").read_text()
 CONNECTION = ["--no-defaults", "-h", os.environ.get("MYSQL_HOST", "localhost"), "-u", os.environ.get("MYSQL_USER", "root")]
 
 
@@ -35,6 +37,67 @@ class DatabaseTest(unittest.TestCase):
 
     def sql(self, statement, check=True):
         return execute(statement, self.database, check)
+
+
+class TestProviderIds(DatabaseTest):
+    columns = (("billing_preferences", "providerNo", "bp", PROVIDER_IDS),
+               ("program_functional_user", "provider_no", "pfu", PROVIDER_IDS),
+               ("wcb", "provider_no", "wcb", WCB_PROVIDER_ID))
+
+    def setUp(self):
+        super().setUp()
+        self.sql("""
+            CREATE TABLE provider(provider_no VARCHAR(6) PRIMARY KEY);
+            INSERT INTO provider VALUES ('00047'), ('48'), ('00048'), ('049'), ('00049'), ('DR01');
+            CREATE TABLE billing_preferences(id INT PRIMARY KEY, providerNo INT UNSIGNED NOT NULL DEFAULT 0);
+            CREATE TABLE program_functional_user(id INT PRIMARY KEY, provider_no BIGINT DEFAULT NULL);
+            CREATE TABLE wcb(id INT PRIMARY KEY, provider_no INT UNSIGNED NOT NULL DEFAULT 0);
+            INSERT INTO program_functional_user VALUES (0, NULL);
+        """)
+        for table, _, _, _ in self.columns:
+            self.sql(f"INSERT INTO {table} VALUES (1,47),(2,48),(3,49),(4,50)")
+
+    def check_conversion(self, table, column):
+        # 47 has one padded match, 48 an exact match, 49 two possible matches and 50 none.
+        values = self.sql(f"SELECT {column} FROM {table} WHERE id > 0 ORDER BY id").stdout.splitlines()
+        self.assertEqual(values, ["00047", "48", "49", "50"])
+        self.assertEqual(self.sql(f"""SELECT column_type, LENGTH(column_comment) FROM information_schema.columns
+            WHERE table_schema = DATABASE() AND table_name = '{table}' AND column_name = '{column}'""").stdout,
+                         "varchar(6)\t0\n")
+
+    def check_interrupted_conversion(self, table, column, tag, script):
+        # End the session after DDL, before the recovery UPDATE. A new session knows only the schema.
+        marker = f"EXECUTE {tag}_provider_no_stmt;"
+        before, found, _ = script.partition(marker)
+        self.assertEqual(found, marker)
+        self.sql(before + found)
+        self.assertEqual(self.sql(f"SELECT {column} FROM {table} WHERE id = 1").stdout, "47\n")
+        self.assertEqual(self.sql(f"""SELECT column_type FROM information_schema.columns
+            WHERE table_schema = DATABASE() AND table_name = '{table}' AND column_name = '{column}'""").stdout,
+                         "varchar(6)\n")
+        self.sql(script)
+        self.check_conversion(table, column)
+
+    def test_repair_after_billing_alter_resumes_reconciliation(self):
+        self.check_interrupted_conversion(*self.columns[0])
+
+    def test_repair_after_program_alter_resumes_reconciliation(self):
+        self.check_interrupted_conversion(*self.columns[1])
+
+    def test_repair_after_wcb_alter_resumes_reconciliation(self):
+        self.check_interrupted_conversion(*self.columns[2])
+
+    def test_rerun_preserves_text_ids_and_nullable_references(self):
+        self.sql(PROVIDER_IDS + WCB_PROVIDER_ID)
+        for table, column, _, _ in self.columns:
+            self.check_conversion(table, column)
+            self.sql(f"INSERT INTO {table} VALUES (5,'DR01'),(6,'47'),(7,'0047')")
+        self.sql(PROVIDER_IDS + WCB_PROVIDER_ID)
+        for table, column, _, _ in self.columns:
+            values = self.sql(f"SELECT {column} FROM {table} WHERE id >= 5 ORDER BY id").stdout.splitlines()
+            self.assertEqual(values, ["DR01", "47", "0047"])
+        self.assertEqual(self.sql("SELECT provider_no IS NULL FROM program_functional_user WHERE id = 0").stdout,
+                         "1\n")
 
 
 class TestClinicalCollations(DatabaseTest):

@@ -73,6 +73,9 @@ test('phone and address are SUBSTRING matches, and phone covers both numbers', (
   assert.match(LIST_QUERY, /regexp_replace', d\.phone, '\[\^0-9\]', ''\) as String\) LIKE :phone/);
   assert.match(LIST_QUERY, /regexp_replace', d\.phone2, '\[\^0-9\]', ''\) as String\) LIKE :phone/);
   const mode = MODES.find((mode) => mode.name === 'search_phone');
+  assert.equal(mode.seedValue(['room 416']), '');
+  assert.equal(mode.seedValue(['+14165550111;ext=23']), '+14165550111');
+  assert.equal(mode.seedValue(['(416) 555-0111']), '(416) 555-0111');
   const phone = mode.predicate('d', '555-0101');
   assert.match(phone, /REGEXP_REPLACE\(d\.phone, '\[\^0-9\]', ''\) LIKE '%5550101%'/);
   assert.match(phone, /REGEXP_REPLACE\(d\.phone2, '\[\^0-9\]', ''\) LIKE '%5550101%'/);

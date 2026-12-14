@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -64,7 +63,6 @@ public abstract class DemographicUnitTestBase extends CarlosUnitTestBase {
     // Common mocks that most Demographic tests will need
     protected SecurityInfoManager mockSecurityInfoManager;
     protected LoggedInInfo mockLoggedInInfo;
-    protected Facility mockFacility;
 
     // Test data constants
     protected static final Integer TEST_DEMO_NO = 12345;
@@ -96,9 +94,6 @@ public abstract class DemographicUnitTestBase extends CarlosUnitTestBase {
         // Create mocks manually to avoid mockito-inline issues with interfaces
         mockSecurityInfoManager = Mockito.mock(SecurityInfoManager.class);
         mockLoggedInInfo = Mockito.mock(LoggedInInfo.class);
-        mockFacility = Mockito.mock(Facility.class);
-
-        Mockito.lenient().when(mockLoggedInInfo.getCurrentFacility()).thenReturn(mockFacility);
         Mockito.lenient().when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);
 
         // Register common mocks with SpringUtils

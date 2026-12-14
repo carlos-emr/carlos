@@ -21,9 +21,6 @@
  */
 package io.github.carlos_emr.carlos.commn.model;
 
-import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
-import io.github.carlos_emr.carlos.PMmodule.model.ProgramFunctionalUser;
-import io.github.carlos_emr.carlos.PMmodule.model.ProgramQueue;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
 import io.github.carlos_emr.carlos.commn.model.converter.LegacyCharZeroOneBooleanConverter;
 import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
@@ -144,22 +141,6 @@ class HibernateEntityDriftRegressionUnitTest {
         willBook.setAccessible(true);
         willBook.set(consultArchive, null);
         assertThat(consultArchive.isPatientWillBook()).isFalse();
-
-        ClientReferral referral = new ClientReferral();
-        Field refTemp = ClientReferral.class.getDeclaredField("temporaryAdmission");
-        refTemp.setAccessible(true);
-        refTemp.set(referral, null);
-        assertThat(referral.isTemporaryAdmission()).isFalse();
-
-        ProgramQueue queue = new ProgramQueue();
-        Field queueTemp = ProgramQueue.class.getDeclaredField("temporaryAdmission");
-        queueTemp.setAccessible(true);
-        queueTemp.set(queue, null);
-        assertThat(queue.isTemporaryAdmission()).isFalse();
-
-        ProgramFunctionalUser pfu = new ProgramFunctionalUser();
-        pfu.setUserTypeId(null);
-        assertThat(pfu.getUserTypeId()).isNull();
     }
 
     @Test

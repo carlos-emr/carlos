@@ -30,6 +30,8 @@
 package io.github.carlos_emr.carlos.lab.ca.on;
 
 import java.io.Serializable;
+import java.math.BigInteger;
+import java.util.regex.Pattern;
 import java.util.*;
 
 import org.apache.logging.log4j.Logger;
@@ -146,17 +148,9 @@ public class CommonLabTestValues {
             String status = String.valueOf(i[2]);
             if (status.equals("D") || status.equals("I") || status.equals("X") || status.equals("W")) continue;
 
-            String testNam = "Unknown";
+            String testNam = mdsTestName((String) i[1]);
             String labType = String.valueOf(i[0]);
-            String title = ""; //TODO:oscar.Misc.getString(rs,"title");
-
-            String obserIden = String.valueOf(i[1]); //reportname or observationIden
-            int first = obserIden.indexOf('^');
-            int second = obserIden.indexOf('^', first + 1);
-            // if both markers are found
-            if (first != -1 && second != -1) {
-                testNam = obserIden.substring(first + 1, second);
-            }
+            String title = "";
 
             Hashtable<String, Serializable> h = new Hashtable<String, Serializable>();
             h.put("testName", testNam);
@@ -346,78 +340,7 @@ public class CommonLabTestValues {
                     java.util.Comparator.nullsFirst(java.util.Comparator.reverseOrder())));
             return labList;
         } else if (labType != null && labType.equals("MDS")) {
-            PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
-            MdsZMNDao zmDao = SpringUtils.getBean(MdsZMNDao.class);
-
-            for (Object[] i : dao.findMdsRoutings(demographicNo == null ? 0 : demographicNo, testName, "MDS")) {
-                MdsOBX x = (MdsOBX) i[0];
-                MdsMSH m = (MdsMSH) i[1];
-                PatientLabRouting p = (PatientLabRouting) i[2];
-
-                String testNam = parseObservationId(x.getObservationIdentifier());
-
-                String abn = x.getAbnormalFlags(); //abnormalFlags from mdsOBX
-                String result = x.getObservationValue(); //mdsOBX observationValue
-                String segId = String.valueOf(x.getId());
-                String range = "";
-                String units = "";
-                String collDate = ConversionUtils.toTimestampString(m.getDateTime());
-                String messageConID = m.getControlId();
-                String accessionNum = messageConID.substring(0, messageConID.lastIndexOf("-"));
-                String version = messageConID.substring(messageConID.lastIndexOf("-") + 1);
-                String status = x.getObservationResultStatus();
-
-                // Skip the result if it is not supposed to be displayed
-                if ("I".equals(status) || "W".equals(status) || "X".equals(status) || "D".equals(status)) {
-                    continue;
-                }
-
-                // Only retieve the latest measurement for each accessionNum
-                Hashtable<String, Serializable> ht = (Hashtable<String, Serializable>) accessionMap.get(accessionNum);
-                if (ht == null || Integer.parseInt((String) ht.get("mapNum")) < Integer.parseInt(version)) {
-
-                    int monthsBetween = 0;
-                    if (ht != null) {
-                        Date dateA = UtilDateUtilities.StringToDate((String) ht.get("date"), "yyyy-MM-dd HH:mm:ss");
-                        Date dateB = UtilDateUtilities.StringToDate(collDate, "yyyy-MM-dd HH:mm:ss");
-                        if (dateA != null && dateB != null) {
-                            if (dateA.before(dateB)) {
-                                monthsBetween = UtilDateUtilities.getNumMonths(dateA, dateB);
-                            } else {
-                                monthsBetween = UtilDateUtilities.getNumMonths(dateB, dateA);
-                            }
-                        }
-                    }
-                    if (monthsBetween < 4) {
-                        ht = new Hashtable<String, Serializable>();
-                        ht.put("date", collDate);
-                        ht.put("mapNum", version);
-                        accessionMap.put(accessionNum, ht);
-
-                        MdsZMN mdsZmn = zmDao.findBySegmentIdAndReportName(ConversionUtils.fromIntString(segId), testNam);
-
-                        if (mdsZmn != null) {
-                            range = mdsZmn.getReferenceRange();
-                            units = mdsZmn.getUnits();
-                        }
-
-                        Hashtable<String, Serializable> h = new Hashtable<String, Serializable>();
-                        h.put("testName", testNam);
-                        h.put("abn", abn != null ? abn : "");
-                        h.put("result", result != null ? result : "");
-                        h.put("range", range != null ? range : "");
-                        h.put("units", units != null ? units : "");
-                        h.put("lab_no", segId);
-                        h.put("collDate", collDate);
-                        Date collDateDate = UtilDateUtilities.getDateFromString(collDate, "yyyy-MM-dd HH:mm:ss");
-                        if (collDateDate != null) {
-                            h.put("collDateDate", collDateDate);
-                        }
-                        labMap.put(accessionNum, h);
-                    }
-                }
-            }
-            labList.addAll(labMap.values());
+            labList.addAll(mdsValues(demographicNo, testName));
         } else if (labType != null && labType.equals("BCP")) {
             PatientLabRoutingDao dao = SpringUtils
                     .getBean(PatientLabRoutingDao.class);
@@ -520,6 +443,70 @@ public class CommonLabTestValues {
                 Comparator.nullsLast(Comparator.reverseOrder())));
 
         return labList;
+    }
+
+    // The first two fields identify the client and accession. Only an explicit
+    // third numeric field denotes a revision. A numeric accession is still an ID.
+    private static final Pattern MDS_REVISION = Pattern.compile("([^-]+-[^-]+)-([0-9]+)");
+
+    private record MdsRevision(Date firstDate, BigInteger version, Integer segmentId) { }
+
+    private static String mdsTestName(String identifier) {
+        // OBX-3 can be either code^name or code^name^coding-system.
+        String[] fields = ensureNonNull(identifier).split("\\^", 3);
+        return fields.length > 1 && !fields[1].isBlank() ? fields[1] : "Unknown";
+    }
+
+    private static Collection<Map<String, Serializable>> mdsValues(Integer demographicNo, String testName) {
+        PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
+        MdsZMNDao zmnDao = SpringUtils.getBean(MdsZMNDao.class);
+        Map<String, MdsRevision> revisions = new HashMap<>();
+        Map<Integer, Map<String, Serializable>> results = new LinkedHashMap<>();
+
+        // The DAO orders by message date. Reused accessions outside the four-month
+        // window start a new series without removing the earlier observation.
+        for (Object[] row : dao.findMdsRoutings(demographicNo == null ? 0 : demographicNo, testName, "MDS")) {
+            MdsOBX observation = (MdsOBX) row[0];
+            MdsMSH message = (MdsMSH) row[1];
+            String status = observation.getObservationResultStatus();
+            if ("I".equals(status) || "W".equals(status) || "X".equals(status) || "D".equals(status)) {
+                continue;
+            }
+            String name = mdsTestName(observation.getObservationIdentifier());
+            if (!name.equalsIgnoreCase(testName)) {
+                continue;
+            }
+            Integer segment = observation.getId();
+            Date date = message.getDateTime();
+            var revision = MDS_REVISION.matcher(ensureNonNull(message.getControlId()));
+            if (date != null && revision.matches()) {
+                String accession = revision.group(1);
+                BigInteger version = new BigInteger(revision.group(2));
+                MdsRevision previous = revisions.get(accession);
+                Date firstDate = date;
+                if (previous != null && UtilDateUtilities.getNumMonths(previous.firstDate(), date) < 4) {
+                    if (version.compareTo(previous.version()) <= 0) {
+                        continue;
+                    }
+                    firstDate = previous.firstDate();
+                    results.remove(previous.segmentId());
+                }
+                revisions.put(accession, new MdsRevision(firstDate, version, segment));
+            }
+
+            MdsZMN details = zmnDao.findBySegmentIdAndReportName(segment, name);
+            Map<String, Serializable> value = new HashMap<>();
+            value.put("testName", name);
+            value.put("abn", ensureNonNull(observation.getAbnormalFlags()));
+            value.put("result", ensureNonNull(observation.getObservationValue()));
+            value.put("range", details == null ? "" : ensureNonNull(details.getReferenceRange()));
+            value.put("units", details == null ? "" : ensureNonNull(details.getUnits()));
+            value.put("lab_no", String.valueOf(segment));
+            value.put("collDate", ConversionUtils.toTimestampString(date));
+            value.put("collDateDate", date);
+            results.put(segment, value);
+        }
+        return results.values();
     }
 
     private static String parseObservationId(String id) {

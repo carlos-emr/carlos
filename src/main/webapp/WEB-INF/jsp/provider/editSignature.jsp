@@ -39,7 +39,6 @@
 --%>
 
 <!-- add by caisi -->
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 <!-- add by caisi end<style>* {border:1px solid black;}</style> -->
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -75,16 +74,7 @@
 
     <body class="BodyStyle" vlink="#0000FF">
     <!-- add by caisi -->
-    <caisi:isModuleLoad moduleName="caisi">
 
-        <iframe id="hiddenFrame" src="javascript:void(0)" style="display: none"></iframe>
-        <script>
-            function toggleSig(n) {
-                // Function disabled - infirm action no longer exists
-            }
-        </script>
-
-    </caisi:isModuleLoad>
     <!-- add by caisi end-->
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">
@@ -111,11 +101,7 @@
                 <br>
 
                 <!-- add by caisi -->
-                <caisi:isModuleLoad moduleName="caisi">
-                    <INPUT TYPE="checkbox"
-                            <%= Boolean.TRUE.equals(session.getAttribute("signOnNote"))?"checked":""%>
-                           onchange="toggleSig('<%= curUser_no %>')">also sign the signiture in encounter notes
-                </caisi:isModuleLoad>
+
                 <!-- add by caisi end-->
 
                 <input type="submit"
@@ -126,11 +112,7 @@
                 <input type="text" name="signature" id="signature" size="40" />
                 <br>
                 <!-- add by caisi -->
-                <caisi:isModuleLoad moduleName="caisi">
-                    <INPUT TYPE="checkbox"
-                            <%= Boolean.TRUE.equals(session.getAttribute("signOnNote"))?"checked":""%>
-                           onchange="toggleSig('<%= curUser_no %>')">also sign the signature in encounter notes
-                </caisi:isModuleLoad>
+
                 <!-- add by caisi end-->
                 <input type="submit"
                        value="<fmt:message key="provider.editSignature.btnSubmit"/>"/>

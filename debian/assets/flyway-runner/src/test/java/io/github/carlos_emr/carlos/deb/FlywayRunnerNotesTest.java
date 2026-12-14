@@ -69,6 +69,7 @@ public final class FlywayRunnerNotesTest {
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_71_clinic"),
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_contact_engine_711_clinic"),
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_711_clinic"),
+                FORM_PROCEDURE.replace("form_76", "form_760"),
                 FORM_PROCEDURE.replace("form_76", "form_76_clinic"),
                 FORM_PROCEDURE.replace("1305", "1304"),
                 FORM_PROCEDURE.replace("State:  ", "State: 45000 "),
@@ -91,6 +92,8 @@ public final class FlywayRunnerNotesTest {
         logger.error(FORM_PROCEDURE, callFailure);
         require(sink.events.getLast().equals("error:" + FORM_PROCEDURE) && sink.cause == callFailure,
                 "failed form procedure calls must retain their exception");
+        logger.error(FORM_PROCEDURE);
+        require(sink.events.getLast().equals("error:" + FORM_PROCEDURE), "missing form procedure errors must pass through");
         logger.error(COLUMN, cause);
         require(sink.events.getLast().equals("error:" + COLUMN) && sink.cause == cause,
                 "duplicate column errors must retain their exception");

@@ -42,7 +42,6 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 
@@ -282,7 +281,7 @@
 
     <%
         if (nItems == 0 && nLastPage <= 0) {
-    %> <caisi:isModuleLoad moduleName="caisi" reverse="true">
+    %>
     <fmt:message key="demographic.search.noResultsWereFound"/>
     <form method="post" action="${pageContext.request.contextPath}/demographic/ViewDemographicAddARecordHtm">
 <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
@@ -291,7 +290,7 @@
     </c:forTokens>
 <button type="submit" class="btn btn-link p-0"><fmt:message key="demographic.search.btnCreateNew"/></button>
 </form>
-</caisi:isModuleLoad> <%
+ <%
     }
 %>
 

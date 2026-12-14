@@ -1742,6 +1742,58 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
     class FrequencyPhrases {
 
         @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet once only. INR 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. Have INR checked 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet once only INR is checked 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. INR to be checked 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. Repeat INR OD for 3 days. | 0",
+            "Take 1 tablet once only. Repeat INR: 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. Home BP readings twice daily for 7 days. | 0",
+            "Take 1 tablet once only. BP at home twice daily for 7 days. | 0",
+            "Take 1 tablet once only. BP should be checked twice daily for 7 days. | 0",
+            "Take 1 tablet once only. INR to be repeated 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. INR drawn twice weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. INR is to be checked twice weekly for 2 weeks | 0",
+            "Take 1 tablet once only. Have your blood pressure taken twice daily for 1 week | 0",
+            "Take 1 tablet once only. Repeat INR in clinic twice weekly for 4 weeks | 0",
+            "Take 1 tablet once only. Repeat INR at the lab twice weekly for 4 weeks | 0",
+            "Take 1 tablet once only. INR 2.0 - 3.0 twice weekly for 2 weeks | 0",
+            "Take 1 tablet once only. INR and CBC twice weekly for 2 weeks | 0",
+            "Take 1 tablet once only. BP sitting and standing twice daily for 7 days | 0",
+            "Take 1 tablet once only. BP (sitting) twice daily for 7 days | 0",
+            "Take 1 tablet once only. Repeat INR (twice weekly for 4 weeks) | 0",
+            "Take 1 tablet once only and INR 2.0-3.0 twice weekly for 4 weeks | 0",
+            "Take 1 tablet once only if needed and INR 2.0-3.0 twice weekly for 4 weeks | 0",
+            "Take 1 tablet once only. Blood work every morning twice weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. Go for blood work twice weekly for 2 weeks. | 0",
+            "Take 1 tablet once only, go for blood work twice weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. Go for BP twice daily for 7 days. | 0",
+            "Take 1 tablet once only. Use test strips for fasting blood glucose monitoring daily for 7 days. | 0",
+            "Take 1 tablet once only. Use test strips for glucose daily for 7 days. | 0",
+            "Take 1 tablet now, BP twice daily for 7 days | 0",
+            "Take 1 tablet now. BP:  5 times daily for 7 days | 0",
+            "Take 1 tablet tonight. INR, 3 times weekly for 4 weeks | 0",
+            "Take 1 tablet once only. Blood pressure OD for 3 days | 0",
+            "Take 1 tablet once. INR is checked 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet every morning for 7 days. BP x 5 times daily. | 7",
+            "Take 1 tablet once only INR 3 times weekly for 2 weeks | 0",
+            "Take 1 tablet now for BP monitoring twice daily for 1 week | 0",
+            "Take 1 tablet as needed with glucose checks 4 times daily for 2 weeks | 0",
+            "Take 1 tablet every morning for 7 days. BP 5 times daily. | 7"
+        })
+        void shouldExcludeMonitoringSchedule_whenMedicationHasNoRecognizedFrequency(String instructions, String duration) {
+            var rx = prescriptionWithSpecial(instructions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(instructions);
+            assertThat(rx.getFrequencyCode()).isEmpty();
+            assertThat(rx.getDuration()).isEqualTo(duration);
+            assertThat(rx.getDurationUnit()).isEqualTo("0".equals(duration) ? "" : "D");
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+        }
+
+        @ParameterizedTest
         @ValueSource(strings = {"0 times weekly", "100 times daily", "1.5 times weekly"})
         void shouldRejectInvalidDoseCountsInBothDirections(String rate) {
             var rx = prescriptionWithSpecial("Take 1 tablet " + rate + " for 4 weeks");
@@ -1807,6 +1859,12 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {
             "Take 1 tablet daily for 7 days if BP 140-160, twice daily if BP above 160",
+            "Take 1 tablet daily for 7 days if pulse >60 and BP 100-110 twice daily if higher",
+            "Take 1 tablet daily for 7 days if HR >60 and BP >100, hold on weekends.",
+            "Take 1 tablet daily for 7 days if HR >60 and BP at home >100, hold on weekends.",
+            "Take 1 tablet daily for 7 days. If your BP readings remain high, increase to BID after 3 days.",
+            "Take 1 tablet daily for 7 days. INR is checked weekly. Increase to BID after 3 days.",
+            "Take 1 tablet daily for 7 days. BP permitting, increase to twice daily after 3 days.",
             "Take 1 tablet daily for 7 days if BP 140–160, BID if higher",
             "Take 1 tablet daily for 7 days when INR 2.0-3.0, twice daily otherwise",
             "Take 1 tablet daily for 7 days (BP >160 take 2 tablets BID instead)",
@@ -1908,6 +1966,24 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet QHS. Take your blood pressure twice daily. | QHS | 0",
             "Take 1 tablet BID, for 7 days. BP checks 4 times daily | BID | 14",
             "Take 1 tablet if BP high BID for 7 days. INR twice weekly | BID | 14",
+            "Take 1 tablet for BP daily x 7 days | OD | 7",
+            "Take 1 tablet for high blood pressure twice daily for 7 days | BID | 14",
+            "Take 1 tablet p.o. for high blood pressure twice daily for 7 days | BID | 14",
+            "Take 1 tablet to control BP daily for 7 days | OD | 7",
+            "Take 1 tablet for your high blood pressure daily for 7 days | OD | 7",
+            "For high blood pressure daily | OD | 0",
+            "Take 1 tablet for elevated BP twice daily for 7 days | BID | 14",
+            "Take 1 tablet to control your blood pressure twice daily for 7 days | BID | 14",
+            "Take 1 tablet for low BP OD for 7 days | OD | 7",
+            "Take 1 tablet twice daily for 7 days. Check glucose daily. Do not skip meals. | BID | 14",
+            "Take 1 tablet twice daily for 7 days. Check glucose daily. Skip meals if nauseous. | BID | 14",
+            "Take 1 tablet daily for 7 days. Check glucose daily. Do not skip doses. | OD | 7",
+            "Take 1 tablet daily for 7 days. Call if bleeding. PT and INR 2.0-3.0 twice weekly. | OD | 7",
+            "Take 1 tablet BID x 7 days. Use test strips for fasting blood glucose monitoring daily for 7 days. | BID | 14",
+            "Use 1 test strip to check fasting blood glucose daily for 30 days | OD | 30",
+            "Take 1 tablet BID x 7 days for BP monitoring twice weekly | BID | 14",
+            "Take 1 tablet BID x 7 days for BP twice weekly | BID | 14",
+            "Take 1 tablet BID x 7 days and BP twice weekly | BID | 14",
             "Take 1 tablet BID x 7 days INR twice weekly | BID | 14",
             "Take 1 tablet BID x 7 days (INR twice weekly) | BID | 14",
             "Take 1 tablet QHS for 7 days BP checks 4 times daily | QHS | 7",
@@ -1964,6 +2040,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet (check BP first) BID for 7 days",
             "Take 1 tablet BID (check BP (sitting) before each dose) x 7 days",
             "Take 1 tablet BID for 7 days. INR 2.0-3.0 twice weekly",
+            "Take 1 tablet BID for 7 days and INR 2.0-3.0 twice weekly",
             "Take 1 tablet BID for 7 days. Weigh at 2pm three times daily",
             "Take 1 tablet BID for 7 days. Blood work in 2 days then twice weekly",
             "Take 1 tablet BID for 7 days. Record symptoms twice weekly",
@@ -1977,6 +2054,9 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet BID for 7 days. INR in 2 days then twice weekly",
             "Take 1 tablet BID x 7 days. BP in 3 days and twice weekly thereafter",
             "Take 1 tablet BID x 7 days blood glucose twice weekly",
+            "Take 1 tablet BID x 7 days. BP\ntwice weekly for 4 weeks",
+            "Take 1 tablet BID x 7 days. BP:\r\ntwice weekly for 4 weeks",
+            "Take 1 tablet BID x 7 days. INR 2.0-3.0\ntwice weekly for 4 weeks",
             "Take 1 tablet BID x 7 days SpO2 three times daily"
         })
         void shouldKeepTheSevenDayCourse_whenOtherInstructionsHaveTheirOwnSchedule(String directions) {
@@ -1992,12 +2072,19 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {
             "1 test strip, check glucose BID x 7 days",
+            "1 strip for glucose BID x 7 days. BP twice weekly",
             "1 test strip, check glucose twice daily x 7 days",
             "1 strip - check glucose BID x 7 days",
             "1 lancet to test blood glucose BID x 7 days",
             "Use 1 lancet to check blood glucose twice daily x 7 days",
+            "Use 1 lancet to test capillary blood glucose twice daily for 7 days",
+            "Use 1 test strip to check your blood glucose twice daily x 7 days",
+            "Use 1 test strip to check your fasting blood glucose BID x 7 days. BP twice weekly",
+            "Use one strip to test urine glucose twice daily x 7 days",
+            "Use one strip to test fasting capillary blood glucose twice daily x 7 days. BP twice weekly",
             "Use 1 strip to test blood sugar twice daily x 7 days",
             "Use 1 test strip for glucose monitoring twice daily x 7 days",
+            "Use 1 test strip for fasting blood glucose monitoring twice daily x 7 days",
             "1 test strip, check glucose BID x 7 days. INR twice weekly",
             "1 test strip to check glucose BID x 7 days. Monitor results weekly"
         })

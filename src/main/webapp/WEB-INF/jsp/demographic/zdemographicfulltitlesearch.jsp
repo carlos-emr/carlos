@@ -71,7 +71,6 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -187,10 +186,7 @@
                        VALUE="<fmt:message key="demographic.search.OutOfDomain"/>">
             </security:oscarSec>
 
-            <caisi:isModuleLoad moduleName="caisi">
-                <input type="button" value="cancel"
-                       data-record-click="provider" data-url="${pageContext.request.contextPath}/PMmodule/ProviderInfo">
-            </caisi:isModuleLoad>
+
         </div>
 
     </form>

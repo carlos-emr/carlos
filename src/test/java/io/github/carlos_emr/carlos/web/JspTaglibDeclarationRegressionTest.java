@@ -111,21 +111,6 @@ class JspTaglibDeclarationRegressionTest {
     }
 
     @Test
-    @DisplayName("should use fmt:message instead of removed Struts 1 bean:message in queue.jsp")
-    void shouldNotUseStruts1BeanMessage_inProgramViewQueue() throws Exception {
-        String jsp = readJsp("PMmodule/Admin/ProgramView/queue.jsp");
-
-        // Struts 1 <bean:message> has no taglib in Struts 7; modern usage is <fmt:message>.
-        // Both i18n keys that were previously bound to <bean:message> must now use <fmt:message>
-        // against the oscarResources bundle. Match keys independently of source-line wrapping.
-        assertThat(jsp)
-                .doesNotContain("<bean:message")
-                .contains("<fmt:setBundle basename=\"oscarResources\"/>")
-                .contains("<fmt:message key=\"global.encounter\"/>")
-                .containsPattern("<fmt:message\\s+key=\"provider\\.appointmentProviderAdminDay\\.btnE\"\\s*/>");
-    }
-
-    @Test
     @DisplayName("should declare every used standard JSTL taglib prefix reported by check-jsp-taglibs.sh")
     void shouldDeclareEveryUsedStandardTaglib_forRepositoryReport() throws Exception {
         List<String> missingDeclarations = new ArrayList<>();

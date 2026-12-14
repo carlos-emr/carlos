@@ -32,32 +32,34 @@
 package io.github.carlos_emr.carlos.PMmodule.service;
 
 
-import io.github.carlos_emr.carlos.PMmodule.dao.*;
-import io.github.carlos_emr.carlos.PMmodule.model.*;
+import io.github.carlos_emr.carlos.PMmodule.dao.DefaultRoleAccessDAO;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramTeamDAO;
+import io.github.carlos_emr.carlos.PMmodule.model.AccessType;
+import io.github.carlos_emr.carlos.PMmodule.model.DefaultRoleAccess;
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramTeam;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Objects;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class ProgramManagerImpl implements ProgramManager {
 
     private ProgramDao programDao;
     private ProgramProviderDAO programProviderDAO;
-    private ProgramFunctionalUserDAO programFunctionalUserDAO;
     private ProgramTeamDAO programTeamDAO;
     private ProgramAccessDAO programAccessDAO;
     private AdmissionDao admissionDao;
     private DefaultRoleAccessDAO defaultRoleAccessDAO;
-    private ProgramClientStatusDAO clientStatusDAO;
-    private ProgramSignatureDao programSignatureDao;
-    private VacancyTemplateDao vacancyTemplateDao;
 
     private boolean enabled;
 
@@ -69,24 +71,12 @@ public class ProgramManagerImpl implements ProgramManager {
         this.enabled = enabled;
     }
 
-    public ProgramSignatureDao getProgramSignatureDao() {
-        return programSignatureDao;
-    }
-
-    public void setProgramSignatureDao(ProgramSignatureDao programSignatureDao) {
-        this.programSignatureDao = programSignatureDao;
-    }
-
     public void setProgramDao(ProgramDao dao) {
         this.programDao = dao;
     }
 
     public void setProgramProviderDAO(ProgramProviderDAO dao) {
         this.programProviderDAO = dao;
-    }
-
-    public void setProgramFunctionalUserDAO(ProgramFunctionalUserDAO dao) {
-        this.programFunctionalUserDAO = dao;
     }
 
     public void setProgramTeamDAO(ProgramTeamDAO dao) {
@@ -103,10 +93,6 @@ public class ProgramManagerImpl implements ProgramManager {
 
     public void setDefaultRoleAccessDAO(DefaultRoleAccessDAO dao) {
         this.defaultRoleAccessDAO = dao;
-    }
-
-    public void setProgramClientStatusDAO(ProgramClientStatusDAO dao) {
-        this.clientStatusDAO = dao;
     }
 
     public Program getProgram(String programId) {
@@ -148,30 +134,17 @@ public class ProgramManagerImpl implements ProgramManager {
         return programDao.getAllPrograms(programStatus, type, facilityId);
     }
 
-    /**
-     * facilityId can be null, it will return all community programs optionally filtering by facility id if filtering is enabled.
-     */
     public List<Program> getCommunityPrograms(Integer facilityId) {
-        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
-            return programDao.getCommunityProgramsByFacilityId(facilityId);
-        } else {
-            return programDao.getPrograms();
-        }
+        return programDao.getPrograms();
     }
 
-
     public List<Program> getPrograms(Integer facilityId) {
-        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
-            return programDao.getProgramsByFacilityId(facilityId);
-        } else {
-            return programDao.getAllPrograms();
-        }
+        return programDao.getAllPrograms();
     }
 
     public List<Program> getPrograms() {
         return programDao.getPrograms();
     }
-
 
     public List<Program> getServicePrograms() {
         return programDao.getProgramsByType(null, Program.SERVICE_TYPE, null);
@@ -180,7 +153,6 @@ public class ProgramManagerImpl implements ProgramManager {
     public Program[] getExternalPrograms() {
         return programDao.getProgramsByType(null, Program.EXTERNAL_TYPE, true).toArray(new Program[0]);
     }
-
 
     public boolean isServiceProgram(String programId) {
         return programDao.isServiceProgram(Integer.valueOf(programId));
@@ -229,43 +201,6 @@ public class ProgramManagerImpl implements ProgramManager {
         programProviderDAO.deleteProgramProviderByProgramId(programId);
     }
 
-    public List<FunctionalUserType> getFunctionalUserTypes() {
-        return programFunctionalUserDAO.getFunctionalUserTypes();
-    }
-
-    public FunctionalUserType getFunctionalUserType(String id) {
-        return programFunctionalUserDAO.getFunctionalUserType(Long.valueOf(id));
-    }
-
-    public void saveFunctionalUserType(FunctionalUserType fut) {
-        programFunctionalUserDAO.saveFunctionalUserType(fut);
-    }
-
-    public void deleteFunctionalUserType(String id) {
-        programFunctionalUserDAO.deleteFunctionalUserType(Long.valueOf(id));
-    }
-
-    @Override
-    public List<ProgramFunctionalUser> getFunctionalUsers(String programId) {
-        return programFunctionalUserDAO.getFunctionalUsers(Long.valueOf(programId));
-    }
-
-    public ProgramFunctionalUser getFunctionalUser(String id) {
-        return programFunctionalUserDAO.getFunctionalUser(Long.valueOf(id));
-    }
-
-    public void saveFunctionalUser(ProgramFunctionalUser pfu) {
-        programFunctionalUserDAO.saveFunctionalUser(pfu);
-    }
-
-    public void deleteFunctionalUser(String id) {
-        programFunctionalUserDAO.deleteFunctionalUser(Long.valueOf(id));
-    }
-
-    public Long getFunctionalUserByUserType(Long programId, Long userTypeId) {
-        return programFunctionalUserDAO.getFunctionalUserByUserType(programId, userTypeId);
-    }
-
     public List<ProgramTeam> getProgramTeams(String programId) {
         return programTeamDAO.getProgramTeams(Integer.valueOf(programId));
     }
@@ -278,8 +213,16 @@ public class ProgramManagerImpl implements ProgramManager {
         programTeamDAO.saveProgramTeam(team);
     }
 
+    /** {@inheritDoc} */
+    @Override
     public void deleteProgramTeam(String id) {
-        programTeamDAO.deleteProgramTeam(Integer.valueOf(id));
+        Integer teamId = Integer.valueOf(id);
+        ProgramTeam team = programTeamDAO.getProgramTeam(teamId);
+        if (team != null && (hasAnyAdmissionsInTeam(team.getProgramId(), teamId)
+                || !getAllProvidersInTeam(team.getProgramId(), teamId).isEmpty())) {
+            throw new org.springframework.dao.DataIntegrityViolationException("Program team is still referenced");
+        }
+        programTeamDAO.deleteProgramTeam(teamId);
     }
 
     public boolean teamNameExists(Integer programId, String teamName) {
@@ -318,6 +261,7 @@ public class ProgramManagerImpl implements ProgramManager {
         return admissionDao.getAdmissionsInTeam(programId, teamId);
     }
 
+    /** {@inheritDoc} */
     @Override
     public boolean hasAnyAdmissionsInTeam(Integer programId, Integer teamId) {
         return admissionDao.hasAnyAdmissionsInTeam(programId, teamId);
@@ -352,7 +296,6 @@ public class ProgramManagerImpl implements ProgramManager {
         return programDomain;
     }
 
-
     public List<Program> getActiveProgramDomain(String providerNo) {
         List<Program> programDomain = new ArrayList<Program>();
 
@@ -364,21 +307,6 @@ public class ProgramManagerImpl implements ProgramManager {
         }
 
         return programDomain;
-    }
-
-    public List<Program> getProgramDomainInCurrentFacilityForCurrentProvider(LoggedInInfo loggedInInfo, boolean activeOnly) {
-        List<Program> programs = null;
-
-        if (activeOnly) programs = getActiveProgramDomain(loggedInInfo.getLoggedInProviderNo());
-        else programs = getProgramDomain(loggedInInfo.getLoggedInProviderNo());
-
-        List<Program> results = new ArrayList<Program>();
-        for (Program program : programs) {
-            if (Objects.equals(program.getFacilityId(), loggedInInfo.getCurrentFacility().getId())) {
-                results.add(program);
-            }
-        }
-        return results;
     }
 
     public Program[] getCommunityPrograms() {
@@ -395,11 +323,6 @@ public class ProgramManagerImpl implements ProgramManager {
             pList.add(new LabelValueBean(program.getName(), program.getId().toString()));
         }
         return pList;
-        /*
-         * Iterator iter = programProviderDAOT.getProgramProvidersByProvider(new Long(providerNo)).iterator(); ArrayList pList = new ArrayList(); while (iter.hasNext()) { ProgramProvider p = (ProgramProvider) iter.next(); if (p!=null && p.getProgramId() !=
-         * null && p.getProgramId().longValue()>0){ //logger.debug("programName="+p.getProgram().getName()+"::"+"programId="+p.getProgram().getId().toString()); Program program = programDao.getProgram(new Integer(p.getProgramId().intValue()));
-         * pList.add(new LabelValueBean(program.getName(),program.getId().toString())); } } return pList;
-         */
     }
 
     public List<DefaultRoleAccess> getDefaultRoleAccesses() {
@@ -420,68 +343,6 @@ public class ProgramManagerImpl implements ProgramManager {
 
     public DefaultRoleAccess findDefaultRoleAccess(long roleId, long accessTypeId) {
         return defaultRoleAccessDAO.find(Long.valueOf(roleId), Long.valueOf(accessTypeId));
-    }
-
-    public List<ProgramClientStatus> getProgramClientStatuses(Integer programId) {
-        return clientStatusDAO.getProgramClientStatuses(programId);
-    }
-
-    public void saveProgramClientStatus(ProgramClientStatus status) {
-        clientStatusDAO.saveProgramClientStatus(status);
-    }
-
-    public void deleteProgramClientStatus(String id) {
-        clientStatusDAO.deleteProgramClientStatus(id);
-    }
-
-    public boolean clientStatusNameExists(Integer programId, String statusName) {
-        return clientStatusDAO.clientStatusNameExists(programId, statusName);
-    }
-
-    public List<Admission> getAllClientsInStatus(Integer programId, Integer statusId) {
-        return clientStatusDAO.getAllClientsInStatus(programId, statusId);
-    }
-
-    @Override
-    public boolean hasAnyAdmissionsInStatus(Integer programId, Integer statusId) {
-        return clientStatusDAO.hasAnyAdmissionsInStatus(programId, statusId);
-    }
-
-    public ProgramClientStatus getProgramClientStatus(String statusId) {
-        return clientStatusDAO.getProgramClientStatus(statusId);
-    }
-
-    public ProgramSignature getProgramFirstSignature(Integer programId) {
-        return programSignatureDao.getProgramFirstSignature(programId);
-    }
-
-    public List<ProgramSignature> getProgramSignatures(Integer programId) {
-        return programSignatureDao.getProgramSignatures(programId);
-    }
-
-    public void saveProgramSignature(ProgramSignature programSignature) {
-        programSignatureDao.saveProgramSignature(programSignature);
-    }
-
-    public VacancyTemplate getVacancyTemplate(Integer templateId) {
-        return vacancyTemplateDao.getVacancyTemplate(templateId);
-    }
-
-    public void setVacancyTemplateDao(VacancyTemplateDao vacancyTemplateDao) {
-        this.vacancyTemplateDao = vacancyTemplateDao;
-    }
-
-    public boolean hasAccessBasedOnCurrentFacility(LoggedInInfo loggedInInfo, Integer programId) {
-        // if no program restrictions are defined.
-        if (programId == null) return (true);
-
-        // check the providers facilities against the programs facilities
-        Program program = getProgram(programId);
-        if (program != null) {
-            return Objects.equals(program.getFacilityId(), loggedInInfo.getCurrentFacility().getId());
-        } else {
-            return false;
-        }
     }
 
     public List<Program> getAllProgramsByRole(String providerNo, int roleId) {

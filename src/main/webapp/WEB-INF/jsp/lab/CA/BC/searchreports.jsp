@@ -58,15 +58,24 @@
 <%
     Hl7LinkDao dao = SpringUtils.getBean(Hl7LinkDao.class);
 
-    Date start = ConversionUtils.fromDateString(Misc.check(request.getParameter("start"), ""));
-    Date end = ConversionUtils.fromDateString(Misc.check(request.getParameter("end"), ""));
+    String startParam = Misc.check(request.getParameter("start"), "").trim();
+    String endParam = Misc.check(request.getParameter("end"), "").trim();
+    Date start = ConversionUtils.fromDateString(startParam);
+    Date end = ConversionUtils.fromDateString(endParam);
 
     String provider_no = Misc.check(request.getParameter("provider_no"), "");
     String orderby = Misc.check(request.getParameter("orderby"), "pid_id");
 
     String command = Misc.check(request.getParameter("cmd_search"), "");
 
-    String url = "/lab/CA/BC/ViewSearchReports?cmd_search=search&provider_no=" + provider_no;
+    String url = request.getContextPath() + "/lab/CA/BC/ViewSearchReports?cmd_search=search&provider_no="
+            + SafeEncode.forUriComponent(provider_no);
+    if (!startParam.isEmpty()) {
+        url += "&start=" + SafeEncode.forUriComponent(startParam);
+    }
+    if (!endParam.isEmpty()) {
+        url += "&end=" + SafeEncode.forUriComponent(endParam);
+    }
 %>
 <html>
 <head>
@@ -78,8 +87,10 @@
         var labReport;
 
         function PopupLab(pid) {
-            labReport = window.opener.open('<%= request.getContextPath() %>/lab/CA/BC/ViewReport?pid=' + pid, 'LabSearchReport', 'height=500,width=900,scrollbars=1,toolbar=0,status=1,menubar=0,location=0,directories=0,resizable=1');
-            labReport.focus();
+            labReport = window.open('<%= request.getContextPath() %>/lab/CA/BC/ViewReport?pid=' + encodeURIComponent(pid), 'LabSearchReport', 'height=500,width=900,scrollbars=1,toolbar=0,status=1,menubar=0,location=0,directories=0,resizable=1');
+            if (labReport) {
+                labReport.focus();
+            }
         }
     </script>
 </head>

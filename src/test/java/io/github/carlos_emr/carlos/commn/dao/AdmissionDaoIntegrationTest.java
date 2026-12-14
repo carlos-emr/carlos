@@ -585,13 +585,20 @@ public class AdmissionDaoIntegrationTest extends CarlosTestBase {
         @Test
         @DisplayName("should query and count admissions by program and date with deterministic ordering")
         void shouldQueryAndCountAdmissions_byProgramAndDate() {
-            createAndPersist(DEMO_NO, PROGRAM_ID, Admission.STATUS_CURRENT, yesterday);
+            Admission second = createAndPersist(DEMO_NO, PROGRAM_ID, Admission.STATUS_CURRENT, yesterday);
+            Admission first = createAndPersist(DEMO_NO + 1, PROGRAM_ID, Admission.STATUS_CURRENT, lastWeek);
+            Admission third = createAndPersist(DEMO_NO + 1, PROGRAM_ID, Admission.STATUS_CURRENT, yesterday);
+            createAndPersist(DEMO_NO, PROGRAM_ID_2, Admission.STATUS_CURRENT, yesterday);
+            createAndPersist(DEMO_NO, PROGRAM_ID, Admission.STATUS_CURRENT, nextWeek);
+            Admission past = createAndPersist(DEMO_NO, PROGRAM_ID, Admission.STATUS_DISCHARGED, lastWeek);
+            past.setDischargeDate(yesterday);
+            entityManager.flush();
 
-            List<Admission> page = admissionDao.findAdmissionsByProgramAndDate(PROGRAM_ID, today, 0, 10);
-            Integer count = admissionDao.findAdmissionsByProgramAndDateAsCount(PROGRAM_ID, today);
-
-            assertThat(page).isNotEmpty();
-            assertThat(count).isGreaterThanOrEqualTo(1);
+            assertThat(admissionDao.findAdmissionsByProgramAndDate(PROGRAM_ID, today, 0, 2))
+                    .extracting(Admission::getId).containsExactly(first.getId(), second.getId());
+            assertThat(admissionDao.findAdmissionsByProgramAndDate(PROGRAM_ID, today, 2, 2))
+                    .extracting(Admission::getId).containsExactly(third.getId());
+            assertThat(admissionDao.findAdmissionsByProgramAndDateAsCount(PROGRAM_ID, today)).isEqualTo(3);
         }
     }
 }

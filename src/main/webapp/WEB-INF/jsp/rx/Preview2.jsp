@@ -576,12 +576,10 @@
                                     String signatureRequestId = null;
                                     String imageUrl = null;
                                     String startimageUrl = null;
-                                    String statusUrl = null;
 
                                     signatureRequestId = loggedInInfo.getLoggedInProviderNo();
                                     imageUrl = request.getContextPath() + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_preview.name() + "&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
                                     startimageUrl = request.getContextPath() + "/images/1x1.gif";
-                                    statusUrl = request.getContextPath() + "/PMmodule/ClientManager/check_signature_status.jsp?" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
 
                                     // Check for provider signature stamp (may differ from session user on reprints)
                                     boolean hasRxStampSignature = false;
@@ -618,28 +616,6 @@
                                         counter++;
                                         var img = document.getElementById("signature");
                                         img.src = '<%=imageUrl%>&rand=' + counter;
-
-                                        // Modern fetch API
-                                        var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
-                                        var csrfToken = csrfEl ? csrfEl.value : '';
-                                        fetch('<%=statusUrl%>', {
-                                            method: 'POST',
-                                            credentials: 'same-origin',
-                                            headers: {
-                                                'Accept': 'text/html',
-                                                'X-Requested-With': 'XMLHttpRequest',
-                                                'CSRF-TOKEN': csrfToken
-                                            }
-                                        })
-                                        .then(function(response) {
-                                            return response.text();
-                                        })
-                                        .then(function(data) {
-                                            var x = data.trim();
-                                        })
-                                        .catch(function(error) {
-                                            console.error('Error checking signature status:', error);
-                                        });
                                     }
                                 </script>
                                 &nbsp;

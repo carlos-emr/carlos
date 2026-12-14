@@ -417,9 +417,9 @@ public class Program extends AbstractModel<Integer> {
      * 
      * @return the queue size
      */
-    @org.hibernate.annotations.Formula("(select count(*) from program_queue a where a.program_id = id and a.status = 'active')")
+    @jakarta.persistence.Transient
     public Integer getQueueSize() {
-        return queueSize;
+        return queueSize == null ? 0 : queueSize;
     }
 
     /**
@@ -1087,7 +1087,7 @@ public class Program extends AbstractModel<Integer> {
      * 
      * @return the facility description
      */
-    @org.hibernate.annotations.Formula("(select fac.name from Facility fac where fac.id=facilityId)")
+    @jakarta.persistence.Transient
     public String getFacilityDesc() {
         return facilityDesc;
     }

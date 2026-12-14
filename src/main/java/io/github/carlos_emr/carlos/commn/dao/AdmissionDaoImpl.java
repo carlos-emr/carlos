@@ -583,6 +583,7 @@ public class AdmissionDaoImpl extends AbstractDaoImpl<Admission> implements Admi
         return results;
     }
 
+    /** {@inheritDoc} */
     @Override
     public boolean hasAnyAdmissionsInTeam(Integer programId, Integer teamId) {
         if (programId == null || programId <= 0) {
@@ -591,12 +592,11 @@ public class AdmissionDaoImpl extends AbstractDaoImpl<Admission> implements Admi
         if (teamId == null || teamId <= 0) {
             throw new IllegalArgumentException();
         }
-        Query query = entityManager.createQuery(
-                "select count(a) from Admission a where a.programId = ?1 and a.teamId = ?2");
-        query.setParameter(1, programId);
-        query.setParameter(2, teamId);
-        Object count = query.getSingleResult();
-        return count instanceof Number number && number.longValue() > 0L;
+        return entityManager.createQuery(
+                        "select count(a) from Admission a where a.programId = ?1 and a.teamId = ?2", Long.class)
+                .setParameter(1, programId)
+                .setParameter(2, teamId)
+                .getSingleResult() > 0L;
     }
 
     @Override
@@ -885,7 +885,7 @@ public class AdmissionDaoImpl extends AbstractDaoImpl<Admission> implements Admi
     @Override
     public Integer findAdmissionsByProgramAndDateAsCount(Integer programNo, Date day) {
 
-        String queryStr = "select count(a) FROM Admission a WHERE a.programId=?1 and a.admissionDate <= ?2 and (a.dischargeDate >= ?3 or a.dischargeDate is null) ORDER BY a.admissionDate, a.id";
+        String queryStr = "select count(a) FROM Admission a WHERE a.programId=?1 and a.admissionDate <= ?2 and (a.dischargeDate >= ?3 or a.dischargeDate is null)";
 
         Query query = entityManager.createQuery(queryStr);
 

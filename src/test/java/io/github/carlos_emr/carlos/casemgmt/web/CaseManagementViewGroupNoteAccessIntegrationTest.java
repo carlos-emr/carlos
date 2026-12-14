@@ -29,7 +29,8 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDaoImpl;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
@@ -83,9 +84,11 @@ class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNot
 
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
-        Facility facility = new Facility();
-        facility.setEnableGroupNotes(true);
-        when(user.getCurrentFacility()).thenReturn(facility);
+        SystemPreferencesDao sysPrefs = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SystemPreferencesDao.class);
+        if (!sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)) {
+            sysPrefs.persist(new SystemPreferences(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes.name(), "true"));
+            sysPrefs.flush();
+        }
         request = new MockHttpServletRequest("POST", "/CaseManagementView");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         request.setParameter("method", "viewNote");

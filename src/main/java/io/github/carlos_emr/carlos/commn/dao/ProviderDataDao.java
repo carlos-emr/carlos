@@ -50,7 +50,7 @@ public interface ProviderDataDao extends AbstractDao<ProviderData> {
      * Finds providers matching a provider-number prefix with deterministic SQL ordering before pagination.
      *
      * @param providerNo String provider-number prefix
-     * @param status String provider status filter ({@code "1"}, {@code "0"}, or {@code "all"})
+     * @param status String provider status filter ({@code "1"} or {@code "0"}), or {@code null} for all statuses
      * @param limit int maximum rows to return
      * @param offset int zero-based row offset
      * @param orderBy String sort key: {@code "last_name"}, {@code "first_name"}, or {@code "provider_no"};
@@ -65,7 +65,7 @@ public interface ProviderDataDao extends AbstractDao<ProviderData> {
      * Finds providers matching a name search string with deterministic SQL ordering before pagination.
      *
      * @param searchStr String comma-delimited {@code lastName, firstName} or last-name prefix
-     * @param status String provider status filter ({@code "1"}, {@code "0"}, or {@code "all"})
+     * @param status String provider status filter ({@code "1"} or {@code "0"}), or {@code null} for all statuses
      * @param limit int maximum rows to return
      * @param offset int zero-based row offset
      * @param orderBy String sort key: {@code "last_name"}, {@code "first_name"}, or {@code "provider_no"};

@@ -67,6 +67,13 @@ demographic limit: those requests previously used the first/default page.
 Oversized limits and negative pharmacy limits now receive HTTP 400 instead of a
 server error.
 
+For `POST /demographics`, omit the top-level `demographicNo`. The server assigns
+the patient number. A non-null number in a create request now returns HTTP 400
+before any patient or extension write. Older versions could update an existing
+patient with that number. Use `PUT /demographics` with the patient number for
+updates. A nonzero `admissionProgramId` still returns HTTP 410 because CAISI
+admissions have been retired.
+
 For `POST /demographics` and `PUT /demographics`, text fields checked by
 `Demographic.validateFieldLengths()` return HTTP 400 before the write when they
 exceed their limits. Checked fields include names, pronouns, gender, title,

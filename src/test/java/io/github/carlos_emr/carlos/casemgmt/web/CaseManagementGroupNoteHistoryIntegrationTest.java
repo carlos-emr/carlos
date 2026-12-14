@@ -11,7 +11,8 @@ import io.github.carlos_emr.carlos.commn.dao.GroupNoteDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
@@ -87,9 +88,11 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
         provider.setProviderNo(providerNo);
         when(user.getLoggedInProvider()).thenReturn(provider);
         when(user.getIp()).thenReturn("127.0.0.1");
-        Facility facility = new Facility();
-        facility.setEnableGroupNotes(true);
-        when(user.getCurrentFacility()).thenReturn(facility);
+        SystemPreferencesDao sysPrefs = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SystemPreferencesDao.class);
+        if (!sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)) {
+            sysPrefs.persist(new SystemPreferences(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes.name(), "true"));
+            sysPrefs.flush();
+        }
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         CaseManagementManager manager = mock(CaseManagementManager.class);
         when(manager.isClientInProgramDomain(providerNo, "202")).thenReturn(true);
@@ -108,6 +111,7 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
         try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class)) {
             beans.when(() -> SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
             beans.when(() -> SpringUtils.getBean(SecObjPrivilegeDao.class)).thenReturn(privileges);
+            beans.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
             CaseManagementEntry2Action action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
             action.request = request;
             action.response = response;
@@ -175,9 +179,11 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
         ReflectionTestUtils.setField(action, "roleMgr", reporters);
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
-        Facility facility = new Facility();
-        facility.setEnableGroupNotes(true);
-        when(user.getCurrentFacility()).thenReturn(facility);
+        SystemPreferencesDao sysPrefs = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SystemPreferencesDao.class);
+        if (!sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)) {
+            sysPrefs.persist(new SystemPreferences(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes.name(), "true"));
+            sysPrefs.flush();
+        }
         List<CaseManagementNote> copies = new ArrayList<>();
         try (var displays = mockConstruction(NoteDisplayLocal.class,
                 (display, context) -> copies.add((CaseManagementNote) context.arguments().get(1)))) {

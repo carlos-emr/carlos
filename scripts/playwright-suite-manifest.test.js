@@ -819,6 +819,10 @@ test('shouldDeclareMutates_onTheKnownClinicWideWriters', () => {
     assert.ok(Array.isArray(check.mutates) && check.mutates.length > 0,
       `${name} changes clinic-wide state and must list it in mutates`);
   }
+  for (const name of ['authz-read-chart-note-history', 'echart-group-note-history', 'group-note-selection']) {
+    assert.ok(checks.find(check => check.name === name).mutates.includes('SystemPreferences'),
+      `${name} overrides the clinic group note setting`);
+  }
   assert.deepEqual(checks.find((entry) => entry.name === 'fax-configure').mutates, ['fax_config']);
   assert.deepEqual(checks.find((entry) => entry.name === 'consultation-specialty-selection').mutates,
     ['consultationServices', 'professionalSpecialists']);
