@@ -222,8 +222,9 @@ class RxLookupServiceUnitTest extends CarlosUnitTestBase {
     @Tag("read")
     void shouldLogReadableErrorMessages_whenLookupThrowsException() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), any())).thenReturn(true);
-        when(mockDrugLookUpManager.search("sensitive-search")).thenThrow(new RuntimeException("backend error"));
-        when(mockDrugLookUpManager.details("26746")).thenThrow(new RuntimeException("details error"));
+        when(mockDrugLookUpManager.search("sensitive-search")).thenThrow(
+                new RuntimeException("backend error for sensitive-search", new IllegalArgumentException("26746")));
+        when(mockDrugLookUpManager.details("26746")).thenThrow(new RuntimeException("details error for 26746"));
 
         try (LogCapture capture = LogCapture.forLogger(RxLookupService.class)) {
             DrugLookupResponse searchResp = service.search("sensitive-search");
@@ -237,9 +238,11 @@ class RxLookupServiceUnitTest extends CarlosUnitTestBase {
                 .containsExactly("Drug lookup search failed", "Drug lookup details failed")
                 .allSatisfy(msg -> assertThat(msg)
                     .doesNotContain("sensitive-search", "26746", "[Ljava.lang.StackTraceElement;"));
-            assertThat(capture.events())
-                .allSatisfy(event -> assertThat(event.getThrown().getMessage())
-                    .doesNotContain("sensitive-search", "26746"));
+            assertThat(capture.events()).allSatisfy(event -> assertThat(event.getThrown())
+                    .hasMessageContaining("RuntimeException")
+                    .hasMessageNotContainingAny("sensitive-search", "26746"));
+            assertThat(capture.events().getFirst().getThrown().getCause())
+                    .hasMessageContaining("IllegalArgumentException").hasMessageNotContaining("26746");
         }
     }
 }
