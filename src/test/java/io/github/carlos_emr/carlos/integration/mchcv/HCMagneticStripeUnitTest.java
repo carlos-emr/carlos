@@ -112,6 +112,8 @@ class HCMagneticStripeUnitTest {
             assertThat(validator.validate(card.getHealthNumber(), version).getResponseCode())
                     .isEqualTo(HCValidator.VALID_RESPONSE_CODE);
         }
+        assertThat(validator.validate("123", " ").getResponseCode()).isEqualTo(HCValidator.NOT_VALID_RESPONSE_CODE);
+        assertThat(validator.validate(stripe.getHealthNumber(), "").getResponseCode()).isEqualTo(HCValidator.VALID_RESPONSE_CODE);
         for (String version : new String[]{"A1", "ABC", "A B"}) {
             assertThat(validator.validate(stripe.getHealthNumber(), version).getResponseCode())
                     .isEqualTo(HCValidator.NOT_VALID_RESPONSE_CODE);

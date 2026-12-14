@@ -1811,4 +1811,20 @@ class OhipClaimFileServiceUnitTest {
         assertThat(claimRecord(service.getValue(), "12345678")).hasSize(79);
         assertThat(service.getErrorMsg()).isEmpty();
     }
+
+    @Test
+    void shouldKeepPatientlessBonus_whenTheOriginalChartIsUnavailable() throws Exception {
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        BillingONCHeader1 bonus = bonusHeader(12345678);
+        BillingONItem item = hcpItem();
+        item.setServiceCode("Q040A");
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("I")), any(DateRange.class)))
+                .thenReturn(List.of(bonus));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(item));
+        prepare(service);
+        service.setEFlag("0");
+        service.createBillingFileStr(login, "0", new String[] {"I"}, true, "P", false);
+        assertThat(service.getValue()).contains("\nHEH" + " ".repeat(20) + "12345678HCPP", "\nHETQ040A");
+        verify(lookupService, never()).getPatientCurBillingDemo(login, "123");
+    }
 }

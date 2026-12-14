@@ -34,7 +34,9 @@ import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -61,6 +63,7 @@ class BillingOnLookupServiceUnitTest {
     private OscarAppointmentDao appointmentDao;
     private AppointmentArchiveDao appointmentArchiveDao;
     private BillingOnLookupService service;
+    private DemographicManager demographics;
 
     @BeforeEach
     void setUp() {
@@ -68,6 +71,7 @@ class BillingOnLookupServiceUnitTest {
         providerDao = mock(ProviderDao.class);
         appointmentDao = mock(OscarAppointmentDao.class);
         appointmentArchiveDao = mock(AppointmentArchiveDao.class);
+        demographics = mock(DemographicManager.class);
         service = new BillingOnLookupService(
                 appointmentDao,
                 mock(ProfessionalSpecialistDao.class),
@@ -75,7 +79,7 @@ class BillingOnLookupServiceUnitTest {
                 providerDao,
                 mock(BillingPaymentTypeDao.class),
                 favouriteDao,
-                mock(DemographicManager.class),
+                demographics,
                 mock(BillingONFilenameDao.class),
                 mock(ProviderSiteDao.class),
                 appointmentArchiveDao);
@@ -335,5 +339,18 @@ class BillingOnLookupServiceUnitTest {
         assertThat(BillingOnLookupService.billingSex("")).isEqualTo(" ");
         assertThat(BillingOnLookupService.billingSex("F")).isEqualTo("2");
         assertThat(BillingOnLookupService.billingSex("M")).isEqualTo("1");
+    }
+
+    @Test
+    void shouldKeepFieldPositions_whenTheChartHasNoRecordedSex() {
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        Demographic patient = mock(Demographic.class);
+        when(demographics.getDemographic(login, "123")).thenReturn(patient);
+        when(patient.getProviderNo()).thenReturn("1234");
+        assertThat(service.getPatientCurBillingDemo(login, "123").subList(6, 9))
+                .containsExactly(" ", "", "1234");
+        assertThat(service.getPatientCurBillingDemographic(login, "123").subList(6, 9))
+                .containsExactly(" ", "", "1234");
+        assertThat(service.getPatientCurBillingDemo(login, "456")).isNull();
     }
 }

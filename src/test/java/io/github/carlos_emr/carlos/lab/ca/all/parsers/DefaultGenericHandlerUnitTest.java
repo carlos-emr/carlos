@@ -32,7 +32,7 @@ class DefaultGenericHandlerUnitTest {
     void shouldPreserveTheLastCharacters_whenJoiningWrappedLines() {
         String expected = "MSH|AB\rOBX|oneTwoXY\rNTE|last99";
         for (String separator : new String[]{"\n", "\r\n"}) {
-            String input = String.join(separator, "MSH|AB", "OBX|one", "TwoXY", "NTE|last99", "");
+            String input = String.join(separator, "MSH|AB", "   ", "OBX|one", "TwoXY", "NTE|last99", "");
             assertThat(DefaultGenericHandler.normalizeSegments(input)).isEqualTo(expected);
         }
         assertThat(DefaultGenericHandler.normalizeSegments(expected)).isEqualTo(expected);
