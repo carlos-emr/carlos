@@ -199,7 +199,8 @@ class Keeper:
 
     def take_permissions(self, fd, original):
         """Give the original the mode and owner of the file the command wrote. init-config sets 0640
-        root:carlos there to repair a file that drifted; the original's own would undo that repair."""
+        root:carlos there to repair a file that drifted; the original's own would undo that repair.
+        False when that was refused: the original may then be readable by more accounts."""
         wrote, now = os.lstat(self.path), os.fstat(fd)
         mode = stat.S_IMODE(wrote.st_mode)
         try:
@@ -209,8 +210,10 @@ class Keeper:
             if stat.S_IMODE(os.fstat(fd).st_mode) != mode:
                 os.fchmod(fd, mode)
         except OSError as error:
-            warn(f"{original} could not be given mode {mode:04o}, owner {wrote.st_uid}:{wrote.st_gid} ({error.strerror}).",
-                 "It keeps its own; check who can read it, since it holds passwords and keys.")
+            warn(f"the original of {self.path} could not be given mode {mode:04o}, owner {wrote.st_uid}:{wrote.st_gid} ({error.strerror}),",
+                 f"so the new settings were not copied into it. {self.path} is now the regular file carlos-ctl wrote.")
+            return False
+        return True
 
     def settle(self):
         """Finish a recorded run. Returns True when the record is gone without a conflict."""
@@ -269,7 +272,15 @@ class Keeper:
                 record["phase"] = "copying"
                 self.save(record)
             # Before the new bytes go in, so they never sit in a file that more accounts can read.
-            self.take_permissions(stream.fileno(), original)
+            if not self.take_permissions(stream.fileno(), original):
+                if record["kind"] == "link":
+                    warn(f"Check who can read {original}: it holds passwords and keys. Once it is right, copy",
+                         f"{self.path} into it and restore the link: ln -sfn '{record['link']}' {self.path}")
+                else:
+                    warn("Its other hard links, ACLs and extended attributes were not carried over.")
+                # Not abandon(): the unedited original is superseded, and may be readable by others.
+                self.clear()
+                return False
             stream.seek(0)
             stream.write(written)
             stream.truncate(len(written))

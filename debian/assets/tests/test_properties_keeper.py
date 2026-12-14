@@ -10,7 +10,12 @@ after the managed file was edited meanwhile. Run (from debian/assets):
     python3 -m unittest discover -v -s tests -t .
 """
 
+import contextlib
+import errno
 import hashlib
+import importlib.machinery
+import importlib.util
+import io
 import json
 import os
 import re
@@ -21,6 +26,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 KEEPER = ROOT / "debian" / "assets" / "bin" / "carlos-emr-properties-keeper"
@@ -247,17 +253,20 @@ class KeeperTest(unittest.TestCase):
         others = [4321] if uid == 0 else [g for g in os.getgroups() if g != os.getgid()]
         gid = others[0] if others else os.getgid()
         repair = ("set:db_type=mysql", f"repair:{uid}:{gid}")
-        for kind in ("managed link", "regular file"):
-            with self.subTest(kind):
+        # Wider than init-config's mode, and narrower (CARLOS could not read a 0600 root:root file).
+        for kind, drifted in (("managed link", 0o644), ("regular file", 0o644),
+                              ("managed link", 0o600), ("regular file", 0o600)):
+            with self.subTest(kind, mode=oct(drifted)):
+                for path in (self.properties, self.target):
+                    path.unlink(missing_ok=True)
                 if kind == "managed link":
                     ino = self.managed_link()
                     real = self.target
                 else:
-                    self.properties.unlink()
                     self.properties.write_text("db_name = carlos\n", encoding="latin-1")
                     ino = os.stat(self.properties).st_ino
                     real = self.properties
-                os.chmod(real, 0o644)
+                os.chmod(real, drifted)
                 result = self.ctl(*repair)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.properties.is_symlink(), kind == "managed link")
@@ -266,6 +275,44 @@ class KeeperTest(unittest.TestCase):
                 self.assertEqual((now.st_mode & 0o7777, now.st_uid, now.st_gid), (0o640, uid, gid))
                 self.assertIn("db_type = mysql", real.read_text())
                 self.assert_no_record()
+
+    def test_copies_nothing_into_an_original_it_cannot_give_that_mode(self):
+        # In this process, so the refusal (a mount that rejects chmod, a run without root) can be made.
+        loader = importlib.machinery.SourceFileLoader("keeper_under_test", str(KEEPER))
+        module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(module)
+        refused = PermissionError(errno.EPERM, "refused")
+        for kind, phase in (("managed link", "running"), ("regular file", "running"), ("managed link", "copying")):
+            with self.subTest(kind, phase=phase):
+                for path in (self.properties, self.target):
+                    path.unlink(missing_ok=True)
+                if kind == "managed link":
+                    self.managed_link()
+                    real = self.target
+                else:
+                    self.properties.write_text("db_name = carlos\n", encoding="latin-1")
+                    real = self.properties
+                os.chmod(real, 0o644)
+                ino = os.stat(real).st_ino
+                keeper = module.Keeper(str(self.properties))
+                keeper.begin()
+                subprocess.run([sys.executable, str(self.fake_ctl), str(self.properties), "set:db_type=mysql",
+                                f"repair:{os.getuid()}:{os.getgid()}"], check=True, timeout=60)
+                if phase == "copying":  # a stop after the record said so, then the next run
+                    record = keeper.load()
+                    record["phase"] = "copying"
+                    keeper.save(record)
+                said = io.StringIO()
+                with mock.patch.object(module.os, "fchmod", side_effect=refused), \
+                        contextlib.redirect_stderr(said):
+                    self.assertFalse(keeper.settle())
+                self.assertFalse(self.properties.is_symlink())
+                self.assertEqual(os.stat(self.properties).st_mode & 0o7777, 0o640)
+                self.assertIn("db_type = mysql", self.properties.read_text())
+                self.assertIn("were not copied", said.getvalue())
+                self.assert_no_record()  # no record, and no second name for a file others may read
+                if kind == "managed link":
+                    self.assertEqual((os.stat(real).st_ino, real.read_text()), (ino, "db_name = carlos\n"))
 
     # ---- a stop part-way is finished by the next run
 
