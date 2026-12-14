@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/assembler/CdsExportViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.7012987012987,
+    "branches": 83.33333333333333,
+    "sourceBlob": "9be4a7806fade314b6426fb4b808d70e9ffe6e6b"
+  },
+  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+}

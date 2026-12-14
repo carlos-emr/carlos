@@ -396,25 +396,6 @@ public class ProgramDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("read")
-        @DisplayName("should return programs by facility ID and functional centre ID")
-        void shouldReturnPrograms_byFacilityIdAndFunctionalCentreId() {
-            Program p1 = createProgram("FC Match", Program.SERVICE_TYPE, Program.PROGRAM_STATUS_ACTIVE);
-            p1.setFacilityId(601);
-            p1.setFunctionalCentreId("FC001");
-            saveAndFlush(p1);
-
-            Program p2 = createProgram("FC No Match", Program.SERVICE_TYPE, Program.PROGRAM_STATUS_ACTIVE);
-            p2.setFacilityId(601);
-            p2.setFunctionalCentreId("FC002");
-            saveAndFlush(p2);
-
-            List<Program> result = dao.getProgramsByFacilityIdAndFunctionalCentreId(601, "FC001");
-            assertThat(result).hasSize(1);
-            assertThat(result.get(0).getId()).isEqualTo(p1.getId());
-        }
-
-        @Test
-        @Tag("read")
         @DisplayName("should return record IDs by facility ID")
         void shouldReturnRecordIds_byFacilityId() {
             Program p1 = createProgram("Record F1", Program.SERVICE_TYPE, Program.PROGRAM_STATUS_ACTIVE);

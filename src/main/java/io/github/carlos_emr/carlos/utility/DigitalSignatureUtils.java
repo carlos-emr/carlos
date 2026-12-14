@@ -67,7 +67,10 @@ public class DigitalSignatureUtils {
     public static DigitalSignature storeDigitalSignatureFromTempFileToDB(LoggedInInfo loggedInInfo, String signatureRequestId, int demographicId) {
         DigitalSignature digitalSignature = null;
 
-        if (loggedInInfo.getCurrentFacility().isEnableDigitalSignatures()) {
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao systemPreferencesDao =
+                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        if (systemPreferencesDao != null && systemPreferencesDao.isReadBooleanPreference(
+                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)) {
             String filename = DigitalSignatureUtils.getTempFilePath(signatureRequestId);
             if (filename == null || filename.isEmpty()) {
                 return digitalSignature;
@@ -81,7 +84,7 @@ public class DigitalSignatureUtils {
                 digitalSignature = new DigitalSignature();
                 digitalSignature.setDateSigned(new Date());
                 digitalSignature.setDemographicId(demographicId);
-                digitalSignature.setFacilityId(loggedInInfo.getCurrentFacility().getId());
+                digitalSignature.setFacilityId(ClinicFacilityFallback.getDefaultFacilityId());
                 digitalSignature.setProviderNo(loggedInInfo.getLoggedInProviderNo());
                 digitalSignature.setSignatureImage(image);
 

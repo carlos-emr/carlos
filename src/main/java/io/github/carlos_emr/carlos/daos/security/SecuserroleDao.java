@@ -31,7 +31,6 @@ package io.github.carlos_emr.carlos.daos.security;
 
 import java.util.List;
 
-import io.github.carlos_emr.carlos.PMmodule.web.formbean.StaffForm;
 
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 
@@ -82,8 +81,6 @@ public interface SecuserroleDao {
     public List findByRoleName(Object roleName);
 
     public List findByOrgcd(Object orgcd, boolean activeOnly);
-
-    public List searchByCriteria(StaffForm staffForm);
 
     public List findByActiveyn(Object activeyn);
 

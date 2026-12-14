@@ -8,38 +8,13 @@ import java.util.ArrayList;
 import java.util.Map;
 import java.nio.charset.StandardCharsets;
 
-import io.github.carlos_emr.carlos.commn.model.CdsClientForm;
-import io.github.carlos_emr.carlos.web.Cds4ReportUIBean.SingleMultiAdmissions;
 import org.apache.commons.collections4.keyvalue.DefaultKeyValue;
 import org.apache.commons.collections4.map.LinkedMap;
-import org.apache.commons.collections4.map.MultiValueMap;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class JdkCollectionCompatibilityUnitTest {
-    @Test
-    void shouldAppendDuplicateAndNullForms_inBothCohortMaps() {
-        SingleMultiAdmissions admissions = new SingleMultiAdmissions();
-        MultiValueMap<Integer, CdsClientForm> legacy = new MultiValueMap<>();
-        CdsClientForm first = new CdsClientForm();
-        CdsClientForm second = new CdsClientForm();
-        for (CdsClientForm form : new CdsClientForm[]{first, second, first, null}) {
-            legacy.put(2, form);
-            admissions.addSingleAdmissionToCohort(2, form);
-            admissions.addMultipleAdmissionToCohort(2, form);
-        }
-        var expected = new ArrayList<>(legacy.getCollection(2));
-        assertThat(admissions.singleAdmissionCohortBuckets.get(2)).hasSize(expected.size());
-        assertThat(admissions.multipleAdmissionCohortBuckets.get(2)).hasSize(expected.size());
-        for (int i = 0; i < expected.size(); i++) {
-            assertThat(admissions.singleAdmissionCohortBuckets.get(2).get(i)).isSameAs(expected.get(i));
-            assertThat(admissions.multipleAdmissionCohortBuckets.get(2).get(i)).isSameAs(expected.get(i));
-        }
-        assertThat(admissions.singleAdmissionCohortBuckets.get(3)).isNull();
-        assertThat(admissions.multipleAdmissionCohortBuckets.get(3)).isNull();
-    }
-
     @Test
     void shouldKeepDiseaseOrderAndReplacements_forOntarioMd() throws Exception {
         Map<String, String> diseases = new OntarioMD().getDiseaseList();

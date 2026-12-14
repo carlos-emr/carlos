@@ -36,8 +36,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.carlos_emr.carlos.commn.dao.DigitalSignatureDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,13 +69,12 @@ class DigitalSignatureUtilsUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        Facility facility = mock(Facility.class);
-        when(facility.isEnableDigitalSignatures()).thenReturn(true);
-        when(facility.getId()).thenReturn(1);
-
         loggedInInfo = mock(LoggedInInfo.class);
-        when(loggedInInfo.getCurrentFacility()).thenReturn(facility);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+
+        SystemPreferencesDao systemPreferencesDao = createAndRegisterMock(SystemPreferencesDao.class);
+        when(systemPreferencesDao.isReadBooleanPreference(
+                SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)).thenReturn(true);
 
         // storeDigitalSignatureFromTempFileToDB persists via SpringUtils.getBean(DigitalSignatureDao.class).
         createAndRegisterMock(DigitalSignatureDao.class);

@@ -41,7 +41,6 @@
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
@@ -146,12 +145,7 @@
         <a href="DemographicEdit?demographic_no=<carlos:encode value='<%= dem != null ? dem : "" %>' context="uriComponent"/>">
             <fmt:message key="demographic.demographicaddarecord.goToRecord"/></a>
 
-        <caisi:isModuleLoad moduleName="caisi">
-            <br/>
-            <a href="<%= request.getContextPath() %>/PMmodule/ClientManager?id=<carlos:encode value='<%= dem != null ? dem : "" %>' context="uriComponent"/>">
-                <fmt:message key="demographic.demographicaddarecord.goToCaisiRecord"/></a>
-            (<a href="#" data-popup="named" data-height="700" data-width="1027" data-popup-url="DemographicEdit?demographic_no=<carlos:encode value='<%= dem != null ? dem : "" %>' context="uriComponent"/>">New Window</a>)
-        </caisi:isModuleLoad>
+        
 
     </p>
     <% } %>

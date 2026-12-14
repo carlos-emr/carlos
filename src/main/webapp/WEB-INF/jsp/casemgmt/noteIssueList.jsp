@@ -38,7 +38,7 @@
     @since 2026-09-27 (soft-wrap and save-order documentation)
 --%>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean, io.github.carlos_emr.carlos.commn.model.Facility" %>
+<%@page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean" %>
 
 <%@page import="io.github.carlos_emr.carlos.PMmodule.model.Program" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao" %>
@@ -153,14 +153,20 @@
 </div>
 
 <%
-    Facility currentFacility = loggedInInfo73557.getCurrentFacility();
+    io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao clinicPrefsDao =
+            SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+    boolean clinicEncounterTimeEnabled = clinicPrefsDao != null && clinicPrefsDao.isReadBooleanPreference(
+            io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_encounter_time);
+    boolean clinicGroupNotesEnabled = clinicPrefsDao != null && clinicPrefsDao.isReadBooleanPreference(
+            io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
+    pageContext.setAttribute("clinicGroupNotesEnabled", clinicGroupNotesEnabled);
     String programId = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request);
     Program currentProgram = null;
     if (programId != null) {
         ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
         currentProgram = programDao.getProgram(Integer.valueOf(programId));
     }
-    if (currentFacility.isEnableEncounterTime() || (currentProgram != null && currentProgram.getEnableEncounterTime())) {
+    if (clinicEncounterTimeEnabled || (currentProgram != null && currentProgram.getEnableEncounterTime())) {
 %>
 <div style="clear: right; margin: 0 30px 0 0; float: right;"><span>
     <c:choose>
@@ -188,36 +194,6 @@
 </span></div>
 <%}%>
 
-<%
-    if (currentFacility.isEnableEncounterTransportationTime() || (currentProgram != null && currentProgram.getEnableEncounterTransportationTime())) {
-%>
-<div style="clear: right; margin: 0 30px 0 0; float: right;"><span>
-    <c:choose>
-        <c:when test="${not empty ajaxsave and not preserveEditor}">
-            <fmt:message key="encounter.encounterTransportation.title"/>:&nbsp;
-            <span id="encTransTimeHr${caseManagementEntryForm.caseNote.id}">
-                ${caseManagementEntryForm.caseNote.hourOfEncTransportationTime}
-            </span>:
-            <span id="encTransTimeMin${caseManagementEntryForm.caseNote.id}">
-                ${caseManagementEntryForm.caseNote.minuteOfEncTransportationTime}
-            </span>
-        </c:when>
-        <c:otherwise>
-            <fmt:message key="encounter.encounterTransportation.title"/>:&nbsp;
-            <input type="text" tabindex="13" id="hourOfEncTransportationTime" name="hourOfEncTransportationTime" maxlength="2"
-                   data-track-issue-input
-                   style="border: 1px; width: 20px; height:12px;"
-                   value="${caseManagementEntryForm.caseNote.hourOfEncTransportationTime}">&nbsp;<b>:</b>&nbsp;
-            <input type="text" tabindex="14" id="minuteOfEncTransportationTime" name="minuteOfEncTransportationTime" maxlength="2"
-                   data-track-issue-input
-                   style="border: 1px; width: 20px; height:12px;"
-                   value="${caseManagementEntryForm.caseNote.minuteOfEncTransportationTime}">
-        </c:otherwise>
-    </c:choose>
-
-</span></div>
-<%}%>
-
 <div id="current_note_addon"></div>
 
 <c:set var="encSelect" value="${encSelect}${noteIndex}" />
@@ -233,7 +209,7 @@
                     <option value="email encounter with client" ${caseManagementEntryForm.caseNote.encounter_type == 'email encounter with client' ? 'selected' : ''}><fmt:message key="encounter.emailEnc.title"/></option>
                     <option value="encounter without client" ${caseManagementEntryForm.caseNote.encounter_type == 'encounter without client' ? 'selected' : ''}><fmt:message key="encounter.noClientEnc.title"/></option>
 
-                    <c:if test="${loggedInInfo73557.currentFacility.enableGroupNotes}">
+                    <c:if test="${clinicGroupNotesEnabled}">
                         <option value="group face to face encounter" ${caseManagementEntryForm.caseNote.encounter_type == 'group face to face encounter' ? 'selected' : ''}><fmt:message key="encounter.groupFaceEnc.title"/></option>
                         <option value="group telephone encounter" ${caseManagementEntryForm.caseNote.encounter_type == 'group telephone encounter' ? 'selected' : ''}><fmt:message key="encounter.groupTelephoneEnc.title"/></option>
                         <option value="group encounter with client" ${caseManagementEntryForm.caseNote.encounter_type == 'group encounter with client' ? 'selected' : ''}><fmt:message key="encounter.emailEnc.title"/></option>

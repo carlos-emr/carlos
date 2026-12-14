@@ -29,12 +29,12 @@
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%
-    io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().error("Prescription search failed with HTTP 500");
+    io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().error("Application request failed with HTTP 500");
     response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
     response.setHeader("Cache-Control", "no-store");
 %>
 <!doctype html>
-<html lang="en">
+<html lang="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
 <head>
     <meta charset="utf-8">
     <title>Unexpected system error</title>

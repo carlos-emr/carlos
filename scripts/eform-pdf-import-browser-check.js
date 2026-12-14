@@ -1,0 +1,598 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Run the real editor JS and local workers in Chromium with fixture REST responses.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const web = path.resolve(__dirname, '../src/main/webapp');
+const resources = fs.readFileSync(path.join(web, '../resources/oscarResources_en.properties'), 'utf8');
+const labels = Object.fromEntries(
+    resources.split('\n').map((line) => [line.split('=')[0], line.slice(line.indexOf('=') + 1)])
+);
+const pageDate = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+const editor = fs
+    .readFileSync(path.join(web, 'WEB-INF/jsp/eform/visualEformEditor.jsp'), 'utf8')
+    .replace(/<%= visualEditorInitialFid %>/g, '0')
+    .replace(/<%[^]*?%>/g, '')
+    .replace(/\$\{carlos:forHtmlAttribute\(pdfPageDate\)\}/g, pageDate)
+    .replace(/\$\{carlos:forJavaScript\(\w+\)\}/g, 'fixture')
+    .replace(/\$\{carlos:forUri\(pageContext.request.contextPath\)\}/g, '')
+    .replace(/\$\{pageContext.request.contextPath\}/g, '')
+    .replace(/\$\{"\$"\}/g, '$')
+    .replace(/<c:set [^]*?<\/c:set>/g, '')
+    .replace(/<fmt:message key="([^"]+)"\/>/g, (_, key) => labels[key] || key);
+
+function fixture(jpeg) {
+    const stream = (s, dict = '') =>
+        '<< ' + dict + ' /Length ' + s.length + ' >>\nstream\n' + s + '\nendstream';
+    const objects = [
+        '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 6 0 R 13 0 R] >> >>',
+        '<< /Type /Pages /Count 3 /Kids [3 0 R 7 0 R 10 0 R] >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Annots [5 0 R 6 0 R 13 0 R] /Contents 4 0 R >>',
+        stream('120 700 200 20 re S 90 660 12 12 re S 140 400 m 410 400 l S'),
+        '<< /Type /Annot /Subtype /Widget /T (Patient Name) /Rect [120 700 320 720] /FT /Tx /V (Discard) /AP << /N 14 0 R >> /F 4 >>',
+        '<< /Type /Annot /Subtype /Widget /T (Consent) /Rect [90 660 102 672] /FT /Btn /F 4 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 800 600] /Resources << /Font << /F1 8 0 R >> >> /Contents 9 0 R >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        stream('BT /F1 12 Tf 40 500 Td (Patient Name) Tj ET 120 500 m 420 500 l S'),
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 8 0 R >> /XObject << /Scan 11 0 R >> >> /Contents 12 0 R >>',
+        stream(
+            jpeg,
+            '/Type /XObject /Subtype /Image /Filter /DCTDecode /ColorSpace /DeviceRGB /Width 1200 /Height 1600 /BitsPerComponent 8'
+        ),
+        stream('q 600 0 0 800 0 0 cm /Scan Do Q BT /F1 12 Tf 10 760 Td (Heading) Tj ET'),
+        '<< /Type /Annot /Subtype /Widget /T (Answer) /Rect [110 560 260 580] /FT /Ch /Ff 131072 /Opt [(One) (Two)] /F 4 >>',
+        stream('0 g 0 0 200 20 re f', '/Type /XObject /Subtype /Form /BBox [0 0 200 20]'),
+    ];
+    return pdf(objects);
+}
+
+function pdf(objects) {
+    let text = '%PDF-1.7\n',
+        refs = '0000000000 65535 f \n';
+    objects.forEach((obj, i) => {
+        refs += String(text.length).padStart(10, '0') + ' 00000 n \n';
+        text += i + 1 + ' 0 obj\n' + obj + '\nendobj\n';
+    });
+    const count = objects.length + 1;
+    return Buffer.from(
+        text +
+            'xref\n0 ' +
+            count +
+            '\n' +
+            refs +
+            'trailer\n<< /Size ' +
+            count +
+            ' /Root 1 0 R >>\nstartxref\n' +
+            text.length +
+            '\n%%EOF\n',
+        'latin1'
+    );
+}
+
+async function reopenSavedForm(page) {
+    await page.evaluate(() => loadEformById(42));
+    await page.waitForFunction(() => !eformLoadPending);
+    assert.equal(await page.inputValue('#eformNameInput'), 'Renamed in library');
+}
+
+async function checkReviewCases(page) {
+    const upload = (objects) =>
+        page.setInputFiles('#pdfFile', {
+            name: 'test.pdf',
+            mimeType: 'application/pdf',
+            buffer: pdf(objects),
+        });
+    const catalog = '<< /Type /Catalog /Pages 2 0 R /AcroForm 4 0 R >>';
+    const pages = '<< /Type /Pages /Count 1 /Kids [3 0 R] >>';
+    const sheet = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800]';
+    await upload([
+        catalog,
+        pages,
+        sheet + ' >>',
+        '<< /Fields [] /XFA 5 0 R >>',
+        '<< /Length 6 >>\nstream\n<xfa/>\nendstream',
+    ]);
+    await page.waitForFunction(() => document.querySelector('#pdfStatus').textContent.includes('XFA'));
+    assert.equal(await page.isDisabled('#pdfApply'), true);
+    await page.click('#pdfCancel');
+    const untaggedLabels = [
+        'Partner DOB',
+        'Mother Date of Birth',
+        'Spouse PHN',
+        "Wife's DOB",
+        "Child's PHN",
+        'Child2 DOB',
+        'EmergencyContact1 DOB',
+        'Aunt PHN',
+        'Patient health card expiry date',
+        'Dependent PHN',
+        'DOB of dependant',
+        'Policyholder DOB',
+        'Personal Health Number of Spouse',
+        'Personal Health Number of Child',
+        'Patient Health Card Expiration Date',
+    ];
+    const labels = [
+        ...untaggedLabels,
+        'Patient Health Card',
+        'Patient DOB year',
+        'Patient DOB month',
+        'Patient DOB day',
+        'Date of Birth YYYY',
+        'DOB MM',
+        'Date of Birth DD',
+        'Patient DOB M/D/YYYY',
+        'Patient Date of Birth MM/DD/YYYY',
+        'Patient Date of Birth YYYY/MM/DD',
+        'Patient Date of Birth DD/MM/YYYY',
+        'Patient Date of Birth DD/MM/YYYY',
+    ];
+    const refs = labels.map((_, i) => i + 11 + ' 0 R').join(' ');
+    await upload([
+        catalog,
+        pages,
+        sheet + ' /Annots [6 0 R 7 0 R 9 0 R 10 0 R ' + refs + '] >>',
+        '<< /Fields [5 0 R 8 0 R ' + refs + '] >>',
+        '<< /T (Partner) /Kids [6 0 R 7 0 R] >>',
+        '<< /Type /Annot /Subtype /Widget /Parent 5 0 R /T (DOB) /Rect [100 750 200 770] /FT /Tx /F 4 >>',
+        '<< /Type /Annot /Subtype /Widget /Parent 5 0 R /T (PHN) /TU (Health Number) /Rect [250 750 350 770] /FT /Tx /F 4 >>',
+        '<< /T (OfficeUseOnly) /Kids [9 0 R 10 0 R] >>',
+        '<< /Type /Annot /Subtype /Widget /Parent 8 0 R /T (DOB) /Rect [360 750 460 770] /FT /Tx /F 4 >>',
+        '<< /Type /Annot /Subtype /Widget /Parent 8 0 R /T (PHN) /TU (HIN) /Rect [470 750 570 770] /FT /Tx /F 4 >>',
+        ...labels.map(
+            (label, i) =>
+                '<< /Type /Annot /Subtype /Widget /T (Text' +
+                i +
+                ') /TU (' +
+                label +
+                ') /Rect [100 ' +
+                (700 - 26 * i) +
+                ' 350 ' +
+                (725 - 26 * i) +
+                '] /FT /Tx /F 4 >>'
+        ),
+    ]);
+    await page.waitForSelector('#pdfResults select');
+    const tags = await page.locator('#pdfResults select').evaluateAll((els) => els.map((e) => e.value));
+    const untagged = Array(untaggedLabels.length + 4).fill(''); // Partner and OfficeUseOnly children.
+    const dobParts = ['dob_year', 'dob_month', 'dob_day'];
+    assert.deepEqual(tags, [...untagged, 'hin', ...dobParts, ...dobParts, 'dobc3', 'dobc3', 'dobc2', 'dobc', 'dobc']);
+    const names = await page
+        .locator('#pdfResults input:not([type=checkbox])')
+        .evaluateAll((els) => els.map((e) => e.value));
+    assert.equal(new Set(names).size, labels.length + 4);
+    assert.ok(names.includes('pdf_office_use_only_dob'));
+    assert.ok(names.includes('pdf_office_use_only_hin'));
+    assert.ok(names.every((name) => name.length <= 30));
+    assert.ok(names.includes('pdf_personal_health_number_of_'));
+    assert.ok(names.includes('pdf_personal_health_number_o_2'));
+    assert.ok(names.at(-1).endsWith('_2'));
+    const name = page.locator('#pdfResults input:not([type=checkbox])').first();
+    assert.equal(await name.getAttribute('maxlength'), '30');
+    await name.evaluate((e) => {
+        e.value = 'pdf_' + 'x'.repeat(27);
+    });
+    await page.click('#pdfApply');
+    assert.equal(await page.isVisible('#pdfReview'), true);
+    await name.fill(names[0]);
+    await page.click('#pdfApply');
+
+    async function radio(group) {
+        const opts = ['Yes', 'No', 'Other'];
+        await upload([
+            catalog,
+            pages,
+            sheet + ' /Annots [6 0 R 7 0 R 8 0 R] >>',
+            '<< /Fields [5 0 R] >>',
+            '<< /T (' + group + ') /Kids [6 0 R 7 0 R 8 0 R] /FT /Btn /Ff 32768 >>',
+            ...opts.map(
+                (val, i) =>
+                    '<< /Type /Annot /Subtype /Widget /Parent 5 0 R /Rect [100 ' +
+                    (700 - 40 * i) +
+                    ' 115 ' +
+                    (715 - 40 * i) +
+                    '] /F 4 /AP << /N << /Off 9 0 R /' +
+                    val +
+                    ' 9 0 R >> >> >>'
+            ),
+            '<< /Type /XObject /Subtype /Form /BBox [0 0 15 15] /Length 0 >>\nstream\n\nendstream',
+        ]);
+        await page.click('#pdfApply');
+    }
+    await radio('History');
+    const radios = page.locator('#inputForm .cradio');
+    assert.equal(await radios.count(), 3);
+    await radios.first().evaluate((el) => el.closest('.gen-widget').remove());
+    await radio('Consent');
+    assert.equal(await radios.count(), 5);
+    await page.evaluate(() => {
+        window.custom_alert = () => {};
+        eformName = 'Radio';
+        saveToOscarEforms(false);
+    });
+    await reopenSavedForm(page);
+    const imported = await page.locator('#inputForm .TextBox').evaluateAll((els) =>
+        els.map((el) => [el.getAttribute('oscarDB') || '', el.classList.contains('hasDatepicker')])
+    );
+    assert.deepEqual(
+        imported.map(([tag]) => tag),
+        tags
+    );
+    for (const [tag, picker] of imported) {
+        if (dobParts.includes(tag)) assert.equal(picker, false, tag);
+        if (tag === 'dobc') assert.equal(picker, true, tag);
+    }
+    await page.click('#pdfTag');
+    const retry = await page.locator('#pdfResults select').evaluateAll((els) => els.map((e) => e.value));
+    assert.deepEqual(retry, untagged);
+    // Full-length names still allow an explicit choice. Accepting the other defaults
+    // must not introduce a patient tag when the relationship no longer fits the name.
+    const manual = page.locator('#pdfResults select').nth(names.indexOf('pdf_personal_health_number_of_'));
+    await manual.focus();
+    await manual.selectOption('hin');
+    await manual.selectOption('');
+    await page.click('#pdfApply');
+    const spouse = page.locator('#inputForm [name=pdf_personal_health_number_of_]');
+    assert.equal(await spouse.getAttribute('oscarDB'), null);
+    const answers = await radios.evaluateAll((els) => {
+        myupdate(els[0]);
+        myupdate(els[2]);
+        return els.map((e) => e.value);
+    });
+    assert.deepEqual(answers, ['X', '', 'X', '', '']);
+}
+
+// Load the generated patient form with synthetic apconfig.xml values and the real calendar.
+async function checkSubmittedBirthDates(page, html) {
+    const dates = { dobc: '23/07/1980', dobc2: '1980/07/23', dobc3: '07/23/1980' };
+    const body = html
+        .replace(/oscardb="(dobc[23]?)"/gi, (attr, tag) => attr + ' value="' + dates[tag] + '"')
+        .replaceAll('${oscar_image_path}', '../eform/displayImage?imagefile=');
+    await page.route('**/eform/visualEformEditor', (route) => route.fulfill({ contentType: 'text/html', body }), {
+        times: 1,
+    });
+    await page.reload();
+    for (const [tag, value] of Object.entries(dates)) {
+        const field = page.locator('#inputForm .hasDatepicker.flatpickr-input[oscardb="' + tag + '"]').first();
+        assert.equal(await field.inputValue(), value);
+        await field.focus();
+        await page.keyboard.press('Tab');
+        assert.equal(await field.evaluate((el) => new FormData(el.form).get(el.name)), value, tag);
+    }
+}
+
+async function checkStalledOcr(page) {
+    await page.clock.install();
+    await page.reload();
+    const drawing = '100 600 m 350 600 l S';
+    const buffer = pdf([
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R >>',
+        '<< /Length ' + drawing.length + ' >>\nstream\n' + drawing + '\nendstream',
+    ]);
+    async function interrupt(pending, timeout, expectedWorkers) {
+        await page.setInputFiles('#pdfFile', { name: 'scan.pdf', mimeType: 'application/pdf', buffer });
+        await pending;
+        const workers = page.workers().filter((w) => /\/(ocr|worker\.min)\.js$/.test(w.url()));
+        assert.equal(workers.length, expectedWorkers);
+        await Promise.all([
+            ...workers.map((worker) => worker.waitForEvent('close')),
+            timeout ? page.clock.fastForward(60_001) : page.click('#pdfCancel'),
+        ]);
+        if (timeout) {
+            await page.waitForSelector('#pdfApply:enabled');
+            assert.ok((await page.innerText('#pdfStatus')).includes(labels['eform.visual.pdf.unread']));
+            await page.click('#pdfCancel');
+        }
+        assert.equal(await page.isVisible('#pdfReview'), false);
+    }
+
+    // Stall the real language download before createWorker() returns a handle.
+    const language = '**/vendor/eng.traineddata.gz';
+    await page.route(language, () => {});
+    for (const timeout of [false, true]) await interrupt(page.waitForRequest(language), timeout, 2);
+    await page.unroute(language);
+
+    await page.route('**/vendor/tesseract.min.js', (route) =>
+        route.fulfill({
+            contentType: 'text/javascript',
+            body: `export default { createWorker: async () => ({
+                setParameters() {},
+                recognize() { console.log('Recognizing'); return new Promise(() => {}); },
+                terminate() {}
+            }) };`,
+        })
+    );
+    for (const timeout of [false, true]) {
+        const started = page.waitForEvent('console', (message) => message.text() === 'Recognizing');
+        await interrupt(started, timeout, 1);
+    }
+}
+
+async function run() {
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+    // Chromium can load a nested worker script outside Playwright's request interception.
+    const server = http.createServer((request, response) => {
+        if (request.url !== '/library/eforms/pdf/vendor/worker.min.js') return response.writeHead(404).end();
+        response.writeHead(200, { 'Content-Type': 'text/javascript' });
+        fs.createReadStream(path.join(web, request.url)).pipe(response);
+    });
+    try {
+        await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+        const host = '127.0.0.1:' + server.address().port;
+        const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+        const errors = [],
+            external = [];
+        let saved;
+        const creates = [];
+        let holdSecondCreate = null;
+        let secondCreateArrived = null;
+        const updates = [];
+        page.on('console', (m) => {
+            if (['error', 'warning'].includes(m.type())) console.log(m.text().slice(0, 500));
+        });
+        page.on('pageerror', (err) => {
+            errors.push(err.message);
+            console.error(err);
+        });
+        await page.route('**/*', async (route) => {
+            const req = route.request(),
+                url = new URL(req.url()),
+                p = url.pathname;
+            if (url.host !== host) {
+                external.push(url.hostname);
+                return route.abort();
+            }
+            if (p === '/eform/visualEformEditor')
+                return route.fulfill({ contentType: 'text/html', body: editor });
+            if (p.startsWith('/ws/rs/')) {
+                if (req.method() === 'GET' && p === '/ws/rs/eform/42') {
+                    const body = { id: 42, formName: 'Renamed in library', formHtml: saved.formHtml };
+                    return route.fulfill({ json: { status: 'SUCCESS', body } });
+                }
+                if (req.method() === 'POST') {
+                    assert.ok(p.endsWith('/pdf-pages'));
+                    const payload = req.postDataJSON();
+                    creates.push(payload);
+                    if (creates.length === 1) {
+                        return route.fulfill({ json: { status: 'ERROR', error: { message: 'Retry create' } } });
+                    }
+                    if (creates.length === 2 && holdSecondCreate) {
+                        if (secondCreateArrived) secondCreateArrived();
+                        await holdSecondCreate;
+                    }
+                    saved = payload;
+                }
+                if (req.method() === 'PUT') {
+                    updates.push({ path: p, ...req.postDataJSON() });
+                    if (updates.length === 1)
+                        return route.fulfill({ json: { status: 'ERROR', error: { message: 'Retry' } } });
+                }
+                const body = p.endsWith('databaseTags')
+                    ? ['patient_name', 'hin', 'dobc', 'dobc2', 'dobc3', 'dob_year', 'dob_month', 'dob_day']
+                    : p.endsWith('json') || p.endsWith('pdf-pages')
+                      ? { id: 42 }
+                      : [];
+                return route.fulfill({ json: { status: 'SUCCESS', body } });
+            }
+            if (p === '/eform/displayImage' && saved?.pdfPages?.names) {
+                const idx = saved.pdfPages.names.indexOf(url.searchParams.get('imagefile'));
+                if (idx >= 0) {
+                    return route.fulfill({
+                        contentType: 'image/png',
+                        body: Buffer.from(saved.pdfPages.pngs.split(',')[idx], 'base64'),
+                    });
+                }
+            }
+            const file = path.resolve(web, '.' + p);
+            if (file.startsWith(web + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile())
+                return route.fulfill({ path: file });
+            return route.fulfill({ body: '' });
+        });
+        // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- loopback-only ephemeral fixture server on 127.0.0.1
+        await page.goto('http://' + host + '/eform/visualEformEditor');
+        const data = await page.evaluate(() => {
+            const c = document.createElement('canvas');
+            c.width = 1200;
+            c.height = 1600;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = 'white';
+            ctx.fillRect(0, 0, c.width, c.height);
+            ctx.fillStyle = 'black';
+            ctx.font = '32px sans-serif';
+            ctx.fillText('Patient Name', 50, 180);
+            ctx.fillRect(280, 182, 500, 2);
+            return c.toDataURL('image/jpeg').split(',')[1];
+        });
+        const file = {
+            name: 'blank.pdf',
+            mimeType: 'application/pdf',
+            buffer: fixture(Buffer.from(data, 'base64').toString('latin1')),
+        };
+        await page.setInputFiles('#pdfFile', file);
+        await page.waitForFunction(
+            () =>
+                !document.querySelector('#pdfApply').disabled ||
+                /Cannot|Limit/.test(document.querySelector('#pdfStatus').textContent)
+        );
+        const details = await page
+            .locator('#pdfResults section')
+            .evaluateAll((els) =>
+                els.map((e) =>
+                    Array.from(e.querySelectorAll('select'), (s) => [
+                        s.parentNode.querySelector('label').textContent,
+                        s.value,
+                    ])
+                )
+            );
+        console.log(await page.innerText('#pdfStatus'), details);
+        assert.equal(details.length, 3);
+        assert.equal(details[0].length, 4, 'include the extra line without duplicating embedded fields');
+        const pixel = await page
+            .locator('#pdfResults img')
+            .first()
+            .evaluate((img) => {
+                const ctx = document.createElement('canvas').getContext('2d');
+                ctx.drawImage(img, 450, 200, 1, 1, 0, 0, 1, 1);
+                return ctx.getImageData(0, 0, 1, 1).data[0];
+            });
+        assert.equal(pixel, 255, 'the filled widget appearance must be absent');
+        for (const fields of details) assert.ok(fields.some(([, tag]) => tag === 'patient_name'));
+        if (process.env.PDF_SCREENSHOT) await page.screenshot({ path: process.env.PDF_SCREENSHOT });
+        await page.click('#pdfApply');
+        assert.equal(await page.locator('#inputForm .page_container').count(), 3);
+        assert.equal(await page.locator('#inputForm .xBox').count(), 1);
+        assert.equal(await page.locator('#inputForm [oscarDB=patient_name]').count(), 3);
+        const pos = await page
+            .locator('#inputForm .page_container')
+            .first()
+            .locator('.gen-widget')
+            .first()
+            .evaluate((el) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
+        assert.deepEqual(pos, [150, 100, 250, 25]);
+        await page.click('#pdfDetect');
+        await page.waitForFunction(() =>
+            document.querySelector('#pdfStatus').textContent.includes('No eligible')
+        );
+        await page.click('#pdfCancel');
+        await page.click('#pdfUndo');
+        assert.equal(await page.locator('#inputForm .gen-widget').count(), 0);
+        assert.equal(await page.locator('#inputForm .page_container').count(), 1);
+        assert.equal(await page.locator('#inputForm img.gen-layer1').count(), 0);
+        await page.selectOption('#pdfMode', 'background');
+        await page.setInputFiles('#pdfFile', file);
+        await page.click('#pdfApply');
+        assert.equal(await page.locator('#inputForm .page_container').count(), 3);
+        await page.click('#pdfUndo');
+        assert.equal(await page.locator('#inputForm .page_container').count(), 1);
+        await page.reload();
+        await page.setInputFiles('#pdfFile', file);
+        await page.click('#pdfApply');
+        // Re-scan one partially edited page without touching its other controls.
+        await page.locator('#inputForm [name=pdf_text]').evaluate((el) => el.closest('.gen-widget').remove());
+        await page.selectOption('#pdfScope', '1');
+        await page.click('#pdfDetect');
+        await page.click('#pdfApply');
+        assert.equal(await page.locator('#inputForm .gen-widget').count(), 6);
+        const first = page.locator('#inputForm [name=pdf_patient_name]');
+        await first.evaluate((el) => el.removeAttribute('oscarDB'));
+        await page.click('#pdfTag');
+        await page.click('#pdfApply');
+        assert.equal(await first.getAttribute('oscarDB'), 'patient_name');
+        await page.click('#pdfUndo');
+        assert.equal(await first.getAttribute('oscarDB'), null);
+        await page.click('#pdfTag');
+        await page.click('#pdfApply');
+        await page.selectOption('#inputForm .pdf-choice', 'Two');
+        // First POST fails to verify create retry preserves identical date-prefixed names and bytes.
+        await page.evaluate(() => {
+            window.custom_alert = () => {};
+            eformName = 'Synthetic';
+            saveToOscarEforms(false);
+        });
+        await page.waitForFunction(() => !eformSavePending);
+        assert.equal(creates.length, 1);
+        assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 3);
+
+        // Hold the retried POST to verify async save disables double-submit and snapshots savedName.
+        let releaseCreate;
+        holdSecondCreate = new Promise((resolve) => {
+            releaseCreate = resolve;
+        });
+        const arrived = new Promise((resolve) => {
+            secondCreateArrived = resolve;
+        });
+        await page.evaluate(() => {
+            saveToOscarEforms(false);
+        });
+        await arrived;
+        assert.equal(await page.evaluate(() => eformSavePending), true);
+        assert.equal(await page.locator('#saveToOscarButton').isDisabled(), true);
+        await page.evaluate(() => {
+            saveToOscarEforms(false); // ignored while in flight
+            eformName = 'Mutated mid-save';
+        });
+        assert.equal(creates.length, 2);
+        releaseCreate();
+        await page.waitForFunction(() => !eformSavePending);
+        assert.equal(await page.locator('#saveToOscarButton').isDisabled(), false);
+        assert.equal(await page.evaluate(() => eFormBaseName), 'Synthetic');
+        assert.deepEqual(creates[0].pdfPages.names, creates[1].pdfPages.names);
+        assert.equal(creates[0].pdfPages.pngs, creates[1].pdfPages.pngs);
+        assert.deepEqual(Object.keys(saved.pdfPages).sort(), ['names', 'pngs']);
+        assert.equal(saved.pdfPages.names.length, 3);
+        for (const pageName of saved.pdfPages.names) {
+            assert.match(pageName, new RegExp('^pdf-' + pageDate + '-[0-9a-f]{32}\\.png$'));
+        }
+        assert.equal(saved.pdfPages.pngs.split(',').length, 3);
+        assert.doesNotMatch(saved.formHtml, /data:image\/png;base64,|pdfEditor|tesseract/);
+        assert.equal(await page.evaluate((html) => isVisualEditorAuthored(html), saved.formHtml), true);
+        await reopenSavedForm(page);
+        assert.equal(await page.locator('#inputForm [oscarDB=patient_name]').count(), 3);
+        assert.equal(await page.inputValue('#inputForm .pdf-choice'), 'Two');
+        await page.evaluate(() => dragAndDropEnable(true));
+        const select = page.locator('#inputForm .pdf-choice');
+        const bounds = await select.boundingBox();
+        const x = bounds.x + bounds.width / 2,
+            y = bounds.y + bounds.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 48, y + 48, { steps: 10 });
+        await page.mouse.up();
+        assert.ok((await select.boundingBox()).x > bounds.x + 20);
+        await page.evaluate(() => dragAndDropEnable(false));
+        await page.setInputFiles('#pdfFile', file);
+        await page.click('#pdfCancel');
+        assert.equal(await page.locator('#inputForm .page_container').count(), 3);
+        await page.selectOption('#pdfMode', 'background');
+        await page.setInputFiles('#pdfFile', file);
+        await page.click('#pdfApply');
+        await page.evaluate(() => {
+            eformName = 'Edited name';
+            saveToOscarEforms(false);
+        });
+        await page.waitForFunction(() => !eformSavePending);
+        assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 3);
+        await page.evaluate(() => saveToOscarEforms(false));
+        await page.waitForFunction(() => !eformSavePending);
+        assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 0);
+        assert.equal(updates[0].path, '/ws/rs/eform/42/pdf-pages');
+        assert.equal(updates[0].formName, 'Edited name');
+        assert.equal(updates[0].baseFormName, 'Renamed in library');
+        assert.equal(updates[1].baseFormName, updates[0].baseFormName);
+        assert.equal(await page.evaluate(() => eFormBaseName), 'Edited name');
+        assert.equal(
+            updates[0].baseFingerprint,
+            await page.evaluate((html) => eformFingerprint(html), saved.formHtml)
+        );
+        assert.deepEqual(updates[0].pdfPages.names, updates[1].pdfPages.names);
+        assert.equal(updates[0].pdfPages.pngs, updates[1].pdfPages.pngs);
+        await page.evaluate(() => saveToOscarEforms(false));
+        await page.waitForFunction(() => !eformSavePending);
+        assert.equal(updates[2].path, '/ws/rs/eform/42/json');
+        assert.equal(updates[2].pdfPages, undefined);
+        assert.equal(updates[2].baseFormName, 'Edited name');
+        assert.equal(
+            updates[2].baseFingerprint,
+            await page.evaluate((html) => eformFingerprint(html), updates[1].formHtml)
+        );
+        await page.reload();
+        await checkReviewCases(page);
+        await checkSubmittedBirthDates(page, saved.formHtml);
+        await checkStalledOcr(page);
+        assert.deepEqual(errors, []);
+        assert.deepEqual(external, []);
+        console.log('Import, detection, OCR, undo, serialization and reopen passed.');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+}
+run().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+});
