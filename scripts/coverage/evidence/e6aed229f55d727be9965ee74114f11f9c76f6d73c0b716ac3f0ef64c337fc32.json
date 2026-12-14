@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c754b3086176ed9f0cc8cd1bf20a50fc562cbfd5",
+  "comparisonSha256": "cf781ac4f51be6e2b31b76ac720bc7c2416327645f705f304416c2a71ee4848a",
+  "baselineCommit": "9a5fc3a84c6df0b7ff69b13f1f07ba2a4e5fabc9",
+  "baselineSourceTree": "c754b3086176ed9f0cc8cd1bf20a50fc562cbfd5",
+  "baselineReportSha256": "79c8cbd32263d241a04939d568c8cc07399502772d482ff43cfabef6ae0f9acf",
+  "baselineLane": "Focused Java 25 Surefire and JaCoCo 0.8.16 on Ubuntu 26.04 for the combined release PR #7271. Appointment clock, filters, schedules and booking configuration tests against the combined release sources.",
+  "baselineTestCounts": {
+    "tests": 364,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestTree": "7dfa611260c94c6abd040f25b1c2e837e472952f",
+  "baselineSelectedTestClasses": [
+    "SearchConfigUnitTest",
+    "AnnualReviewConfigUnitTest",
+    "AppointmentSearchManagerImplUnitTest",
+    "MeasurementManagerUnitTest",
+    "ScheduleManagerUnitTest",
+    "AbstractWsPrivilegeUnitTest",
+    "InboxIdentifierDisclosureEndpointTest",
+    "FilterRegistryTest",
+    "AppointmentJspRoutingTest",
+    "AntenatalPlannerUnitTest",
+    "EFormConstructorsUnitTest",
+    "ScheduleSyncEndpointTest",
+    "AppointmentFieldAuditUnitTest",
+    "TimeSlotClockUnitTest"
+  ],
+  "baselineSurefireSha256": "0a1781903e4cc6c21a0917b5d5417e728ce3b4c759b519ff8679c99db05c448e",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appointment/search/SearchConfig.java": {
+      "lines": 96.49122807017544,
+      "instructions": 97.28260869565217,
+      "branches": 71.21212121212122,
+      "missedLines": [
+        672,
+        679
+      ],
+      "missedBranchLines": [
+        638,
+        642,
+        657,
+        659,
+        671,
+        674,
+        678
+      ],
+      "executableLines": 57,
+      "sourceBlob": "ceecea173ee2c4de4b7468a31a7fc8505e025125"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/search/TimeSlot.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 10,
+      "sourceBlob": "02c1ddbd6f254dad153bf9dfd55378e16531e68b"
+    }
+  }
+}

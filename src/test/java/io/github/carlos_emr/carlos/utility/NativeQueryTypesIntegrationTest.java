@@ -41,14 +41,16 @@ class NativeQueryTypesIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldReadCount_whenReportTableContainsRows() {
+        String table = "ERT_native_types_test12345670";
         hibernateTemplate.execute(session -> {
-            session.createNativeQuery("CREATE TABLE IF NOT EXISTS ERT_native_types_test (id INT)").executeUpdate();
-            session.createNativeQuery("DELETE FROM ERT_native_types_test").executeUpdate();
-            session.createNativeQuery("INSERT INTO ERT_native_types_test VALUES (1), (2), (3)").executeUpdate();
+            session.createNativeQuery("CREATE TABLE IF NOT EXISTS " + table + " (id INT)").executeUpdate();
+            session.createNativeQuery("DELETE FROM " + table).executeUpdate();
+            session.createNativeQuery("INSERT INTO " + table + " VALUES (1), (2), (3)").executeUpdate();
             return null;
         });
         var tool = new EFormReportTool();
-        tool.setTableName("ERT_native_types_test");
+        tool.setName("native_types_test");
+        tool.setTableName(table);
         assertThat(reportTools.getNumRecords(tool)).isEqualTo(3);
         reportTools.deleteAllData(tool);
         assertThat(reportTools.getNumRecords(tool)).isZero();

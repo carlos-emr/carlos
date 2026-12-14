@@ -27,22 +27,22 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@page isErrorPage="true" %>
-<!DOCTYPE html>
-<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%
+    io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().error("Application request failed with HTTP 500");
+    response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+    response.setHeader("Cache-Control", "no-store");
+%>
+<!doctype html>
+<html lang="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
 <head>
-    <meta charset="UTF-8">
-    <title>CARLOS EMR - System Error</title>
+    <meta charset="utf-8">
+    <title>Unexpected system error</title>
 </head>
 <body>
-<p>An unexpected system error occurred.<br />
-Please contact support with the date and time of this error.</p>
-
-<input type="button" value="Back" onclick="history.go(-1);"/>
+<main>
+    <h1>An unexpected system error occurred.</h1>
+    <p>Please contact support with the date and time of this error.</p>
+</main>
 </body>
 </html>
-
-<%@include file="/WEB-INF/jsp/error/log_error.jspf" %>

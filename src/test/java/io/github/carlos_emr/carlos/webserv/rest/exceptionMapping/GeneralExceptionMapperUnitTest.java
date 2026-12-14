@@ -145,4 +145,35 @@ class GeneralExceptionMapperUnitTest {
         var cleanNotFound = new jakarta.ws.rs.NotFoundException();
         assertThat(mapper.toResponse(cleanNotFound).getStatus()).isEqualTo(404);
     }
+
+    @Test
+    @DisplayName("should map malformed JSON Jackson exceptions to HTTP 400 INVALID_REQUEST without echoing token snippets")
+    void shouldReturn400InvalidRequestWithoutEchoingSnippet_forMalformedJsonExceptions() {
+        com.fasterxml.jackson.core.JsonParseException parseFailure =
+                new com.fasterxml.jackson.core.JsonParseException(null, "Unexpected token PHI-SECRET-123");
+        com.fasterxml.jackson.databind.exc.MismatchedInputException mismatchFailure =
+                com.fasterxml.jackson.databind.exc.MismatchedInputException.from(
+                        null, Object.class, "Cannot deserialize PHI-SECRET-456");
+
+        for (Exception malformed : java.util.List.of(parseFailure, mismatchFailure)) {
+            try (LogCapture capture = LogCapture.forLogger(GeneralExceptionMapper.class)) {
+                Response response = mapper.toResponse(malformed);
+
+                assertThat(response.getStatus()).isEqualTo(400);
+                ErrorResponse entity = (ErrorResponse) response.getEntity();
+                assertThat(entity.getCode()).isEqualTo("INVALID_REQUEST");
+                assertThat(entity.getMessage()).doesNotContain("PHI-SECRET");
+                assertThat(capture.events())
+                        .anySatisfy(event -> assertThat(event.getLevel()).isEqualTo(Level.WARN))
+                        .allSatisfy(event -> {
+                            assertThat(event.getMessage().getFormattedMessage()).doesNotContain("PHI-SECRET");
+                            for (Throwable cause = event.getThrown(); cause != null; cause = cause.getCause()) {
+                                if (cause.getMessage() != null) {
+                                    assertThat(cause.getMessage()).doesNotContain("PHI-SECRET");
+                                }
+                            }
+                        });
+            }
+        }
+    }
 }

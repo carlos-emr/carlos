@@ -233,7 +233,10 @@ async function selectProviderFromLastNameSearch(context, schedulePage) {
   }
   wirePage(resultPage, 'schedule-provider-search');
 
-  const resultLoadedPromise = resultPage.waitForLoadState('domcontentloaded', { timeout: 30000 })
+  // The initial about:blank popup can already be loaded. Wait for the search document
+  // before clicking a row, while still accepting an automatic single-result POST.
+  const resultLoadedPromise = resultPage.waitForURL(url => url.pathname === providerSearchPath,
+    { waitUntil: 'domcontentloaded', timeout: 30000 })
     .then(() => true)
     .catch(() => false);
   let providerRequest = await Promise.race([

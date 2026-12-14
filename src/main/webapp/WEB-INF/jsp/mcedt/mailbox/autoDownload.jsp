@@ -192,7 +192,7 @@
             </div>
 
             <div>
-                <% if (resourceID == "0") { %>
+                <% if ("0".equals(resourceID)) { %>
                 <button id="backedthome" class="noBorder blackBox flatLink font12 rightMargin5"
                         onclick="return gobacktoedthome();">Return
                 </button>

@@ -19,18 +19,20 @@
  *   the doc-type view re-opens it with a GET that keeps the sort and lists only that type; each
  *   view status (Deleted, All, Published) re-opens it with a GET that keeps the sort and the
  *   doc-type view and lists only that type's documents in that status, in that order; Print
- *   opens the print popup, which downloads a PDF, and leaves the note browser on the same URL;
+ *   downloads a PDF containing the selected note and leaves the note browser on the same URL;
  *   no request other than GET ever reaches ViewNoteBrowser and none of its responses is a 405.
  * Fixtures: the run's FAKE- patient, three owned PDFs (document + ctl_document rows, files under
  *   DOCUMENT_DIR) with distinct content, update and observation dates, two of type "others" and
  *   one of type "lab" (one is marked deleted for the status step and restored), and the owned
  *   note; all removed and verified gone.
- * Env: DOCUMENT_DIR (or RX_FAX_DOCUMENT_DIR), plus the harness contract.
+ * Env: DOCUMENT_DIR (or RX_FAX_DOCUMENT_DIR), pdftotext, plus the harness contract.
  */
 const fs = require('node:fs');
 const h = require('./lib/playwright-harness');
+const { watchChartPrintDownload } = require('./lib/chart-print-download');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const {
+  requirePoppler, pdfText,
   directory, ownedPdfDocuments, seedOwnedPdfDocuments, removeOwnedPdfDocuments, assertOwnedPdfDocumentsRemoved,
 } = require('./lib/stored-pdf-documents');
 
@@ -112,6 +114,19 @@ async function workflow(s) {
   });
 
   let notes;
+  // OnLoad selects the first encounter and creates an iframe after the parent
+  // has loaded. Navigating again too early cancels scripts in that preview.
+  const waitForPreview = async () => {
+    await notes.waitForFunction(() => {
+      const frame = document.querySelector('#docdisp iframe');
+      const preview = frame?.contentDocument;
+      if (preview?.readyState !== 'complete' || preview.URL === 'about:blank') return false;
+      const url = new URL(preview.URL);
+      return url.searchParams.get('method') === 'displayNotes'
+        && url.searchParams.get('notes2print') === document.querySelector('#encounterlist').value;
+    }, null, { timeout: TIMEOUT });
+  };
+
   // The owned documents' keys in the order #doclist shows them.
   const listedOrder = async () => {
     const values = await notes.locator('#doclist option').evaluateAll(options => options.map(option => option.value));
@@ -124,6 +139,7 @@ async function workflow(s) {
     h.assert(new URL(notes.url()).pathname.endsWith(GATE) && new URL(notes.url()).searchParams.get('demographic_no') === patient,
       'Browse Notes did not open the note browser for the owned patient');
     await notes.locator('#doclist').waitFor({ state: 'attached', timeout: TIMEOUT });
+    await waitForPreview();
     h.assert(await notes.evaluate(() => ['ReLoadDoc', 'LoadView', 'reloadNoteBrowser', 'PrintEncounter'].every(name => typeof window[name] === 'function')),
       'The note browser script did not define its filter and print handlers');
     const control = await notes.locator('#imgPrintEncounter').evaluate(el => ({ tag: el.tagName, type: el.type }));
@@ -158,6 +174,7 @@ async function workflow(s) {
     h.assert(response.request().method() === 'GET', `The note browser reloaded with ${response.request().method()}`);
     h.assert(response.status() === 200, `The note browser reload answered HTTP ${response.status()}`);
     await notes.locator('#doclist').waitFor({ state: 'attached', timeout: TIMEOUT });
+    await waitForPreview();
     const url = new URL(notes.url());
     h.assert(url.searchParams.get('demographic_no') === patient, 'The reload left the owned patient\'s note browser');
     h.assert(!url.searchParams.has('CSRF-TOKEN'), 'The reload copied the CSRF token into the URL');
@@ -219,32 +236,40 @@ async function workflow(s) {
     assertGateOnlyGot();
   });
 
-  await s.step('Print opens the print popup and leaves the note browser as it was', async () => {
+  await s.step('Print downloads the selected note and leaves the note browser as it was', async () => {
     h.assert(await notes.locator(`#encounterlist option[value="${noteId}"]`).count() === 1, 'The owned note is missing from the encounter list');
     await notes.locator('#encounterlist').selectOption(noteId);
     await notes.locator('#printnotesbutton').waitFor({ state: 'visible', timeout: TIMEOUT });
+    await waitForPreview();
     const before = notes.url();
     const order = await listedOrder();
-    let popup;
+    const pagesBefore = new Set(s.context.pages());
+    // Chrome can attribute the download to the opener before the popup is observable.
+    const downloaded = watchChartPrintDownload(s.context, h.appUrl(s.config.baseUrl, '/CaseManagementEntry'), { timeout: TIMEOUT });
     try {
-      // The print view answers with a download, so the popup never commits that URL: read the request.
-      const isPrint = request => new URL(request.url()).pathname.endsWith('/CaseManagementEntry')
-        && new URL(request.url()).searchParams.get('method') === 'print';
-      let printRequest;
-      [popup, printRequest] = await Promise.all([
-        s.context.waitForEvent('page', { timeout: TIMEOUT }),
-        s.context.waitForEvent('request', { predicate: isPrint, timeout: TIMEOUT }),
+      const [response] = await Promise.all([
+        s.context.waitForEvent('response', { predicate: r => r.request().isNavigationRequest()
+          && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
+          && new URL(r.url()).searchParams.get('method') === 'print', timeout: TIMEOUT }),
         notes.locator('#imgPrintEncounter').click(),
       ]);
-      const printUrl = new URL(printRequest.url());
-      h.assert(printUrl.pathname.endsWith('/CaseManagementEntry') && printUrl.searchParams.get('method') === 'print'
+      const printUrl = new URL(response.url());
+      h.assert(response.status() === 200
         && printUrl.searchParams.get('demographicNo') === patient && printUrl.searchParams.get('notes2print') === noteId,
       'Print did not open the print view for the selected note');
-      const download = await popup.waitForEvent('download', { timeout: TIMEOUT });
-      h.assert(!(await download.failure()), 'The note print download failed');
-      h.assert(fs.readFileSync(await download.path()).subarray(0, 5).toString('latin1') === '%PDF-', 'The note print is not a PDF');
+      h.assert(/^attachment\b/i.test(response.headers()['content-disposition'] || '')
+        && /^application\/pdf\b/i.test(response.headers()['content-type'] || ''), 'Print did not return a PDF attachment');
+      const download = await downloaded.promise;
+      h.assert(download && download.url() === response.url() && await download.failure() === null, 'The note print download failed');
+      const file = await download.path();
+      const bytes = fs.readFileSync(file);
+      h.assert(bytes.subarray(0, 5).toString('latin1') === '%PDF-' && /%%EOF\s*$/.test(bytes.subarray(-1024).toString('latin1'))
+        && pdfText(file).replace(/\s+/g, ' ').includes(noteText), 'The downloaded PDF did not contain the selected note');
     } finally {
-      if (popup && !popup.isClosed()) await popup.close().catch(() => {});
+      downloaded.cancel();
+      for (const page of s.context.pages()) {
+        if (!pagesBefore.has(page) && !page.isClosed()) await page.close().catch(() => {});
+      }
     }
     await notes.locator('#encounterlist').waitFor({ state: 'attached', timeout: TIMEOUT });
     h.assert(notes.url() === before, 'Printing navigated the note browser away');
@@ -255,5 +280,7 @@ async function workflow(s) {
   });
 }
 
-if (require.main === module) runWorkflow('note-browser-controls', workflow, { openPatient: true });
+if (require.main === module) runWorkflow('note-browser-controls', workflow, {
+  openPatient: true, preflight: () => requirePoppler('pdftotext'),
+});
 module.exports = { workflow, ORDERS, DATES };

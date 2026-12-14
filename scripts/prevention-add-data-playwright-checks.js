@@ -33,11 +33,9 @@
  *
  * WHICH PAGES HAVE NO CONTROLS. Only that not-found page. PreventionDisplayConfig keys
  * its map by the item's `name`, and every configured type renders the same form, so
- * "a prevention type that schedules no follow-up" is not a shape that exists — an
- * earlier revision of this check assumed it did and used `Flu`, which is a
- * displayName whose `name` is `Inf`, so it was silently exercising the not-found
- * branch while claiming otherwise. The unresolved case is therefore asserted as what
- * it is, and the check fails if the key ever starts resolving.
+ * "a prevention type that schedules no follow-up" is not a shape that exists.
+ * The former fixture `Flu` now resolves to `Inf` through the configured alias. Use a
+ * synthetic, unconfigured name and fail if that name ever starts resolving.
  *
  * The resolving case is driven through the checkbox's own event path with
  * check()/uncheck(), not by assigning `.checked` and calling the handler: a regression
@@ -53,7 +51,7 @@
  *   CHROME_PATH=/path/to/chrome-or-chromium
  *   TEST_USER=carlosdoc TEST_PASSWORD=carlos2026 TEST_PIN=2026
  *   PREVENTION_DEMOGRAPHIC_NO=1
- *   PREVENTION_UNRESOLVED=Flu       (a displayName, deliberately not a configured `name`)
+ *   PREVENTION_UNRESOLVED=FAKE-Unconfigured
  *   PREVENTION_RESOLVED=HPV         (a configured `name` in PreventionItems.xml)
  *   ALLOW_NON_LOCAL_BASE_URL=true only when intentionally targeting a non-local test app
  */
@@ -75,7 +73,7 @@ const {
 
 const config = readConfig();
 const demographicNo = process.env.PREVENTION_DEMOGRAPHIC_NO || '1';
-const unresolvedType = process.env.PREVENTION_UNRESOLVED || 'Flu';
+const unresolvedType = process.env.PREVENTION_UNRESOLVED || 'FAKE-Unconfigured';
 const resolvedType = process.env.PREVENTION_RESOLVED || 'HPV';
 
 const failures = [];

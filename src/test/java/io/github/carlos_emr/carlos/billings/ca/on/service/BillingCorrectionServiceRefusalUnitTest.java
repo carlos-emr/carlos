@@ -75,7 +75,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
     private final BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
     private final LoggedInInfo operator = mock(LoggedInInfo.class);
     private final BillingCorrectionService service = new BillingCorrectionService(payments, headers, extensions,
-            mock(BillingPaymentTypeDao.class), audit, providers, billingServiceDao);
+            mock(BillingPaymentTypeDao.class), audit, providers, billingServiceDao, org.mockito.Mockito.mock(BillingCorrectionAccessService.class));
     private BillingONCHeader1 bill;
     private MockHttpServletRequest request;
 
@@ -115,6 +115,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setPreferredLocales(List.of(Locale.CANADA));
         request.setParameter("xml_billing_no", "42");
+        request.setParameter("correctionVersion", BillingOnCorrectionVersion.of(bill, null, null, null));
         request.setParameter("status", "O");
         request.setParameter("oldStatus", "O");
         request.setParameter("payProgram", "HCP");
@@ -206,6 +207,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
             String version, String replacement, String originalUnits, String originalAmount) {
         BillingONItem existing = bill.getBillingItems().getFirst();
         existing.setServiceCode(null);
+        request.removeParameter("correctionVersion");
         if (version != null) {
             request.setParameter("correctionVersion", "current".equals(version)
                     ? BillingOnCorrectionVersion.of(bill, null, null, null) : version);
@@ -221,8 +223,12 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> service.updateInvoice(operator, request))
                 .isInstanceOfSatisfying(BillingCorrectionRefusedException.class, refusal -> {
-                    assertThat(refusal.reason()).isEqualTo(Reason.INCOMPLETE_ROW);
-                    assertThat(refusal.argument()).isEqualTo("1");
+                    if (version == null || version.isBlank()) {
+                        assertThat(refusal.reason()).isEqualTo(Reason.STALE);
+                    } else {
+                        assertThat(refusal.reason()).isEqualTo(Reason.INCOMPLETE_ROW);
+                        assertThat(refusal.argument()).isEqualTo("1");
+                    }
                 });
         assertThat(existing.isActive()).isTrue();
         assertThat(existing.getFee()).isEqualTo("50.00");
@@ -298,6 +304,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
             request.removeParameter(parameter);
         }
         request.removeParameter("oldStatus");
+        request.setParameter("correctionVersion", BillingOnCorrectionVersion.of(legacy, null, null, null));
 
         assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
 
@@ -310,6 +317,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         // An OSCAR 19 row with a NULL billing date: the page posts a blank date and the line
         // unchanged, so the line's stored date is compared with no date.
         ReflectionTestUtils.setField(bill, "billingDate", null);
+        request.setParameter("correctionVersion", BillingOnCorrectionVersion.of(bill, null, null, null));
         request.setParameter("xml_appointment_date", "");
 
         assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
@@ -349,6 +357,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseTheCorrection_whenABlankAmountHasNoServiceDateToPriceFrom() {
         ReflectionTestUtils.setField(bill, "billingDate", null);
+        request.setParameter("correctionVersion", BillingOnCorrectionVersion.of(bill, null, null, null));
         request.setParameter("xml_appointment_date", "");
         request.setParameter("billingamount0", "");
 
@@ -382,6 +391,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         request.removeParameter("billingunit0");
         bill.getBillingItems().get(0).setServiceCount(null);
         bill.getBillingItems().get(0).setFee(null);
+        request.setParameter("correctionVersion", BillingOnCorrectionVersion.of(bill, null, null, null));
         request.removeParameter("xml_billing_unit1");
         request.removeParameter("xml_billing_amount1");
 

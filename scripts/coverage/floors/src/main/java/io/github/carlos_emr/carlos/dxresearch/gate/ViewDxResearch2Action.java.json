@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dxresearch/gate/ViewDxResearch2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 70.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      57,
+      61
+    ],
+    "executableLines": 6,
+    "sourceBlob": "9752fd3ad1056360407fca5edb2e790c6be4f2f6"
+  },
+  "evidenceSha256": "07abef63bfc531111d1217cb32a9859d655b6dc2d0d13cb2763df3c03e3810d0"
+}

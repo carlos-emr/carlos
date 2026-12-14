@@ -31,6 +31,7 @@ import org.apache.struts2.ServletActionContext;
 import org.owasp.encoder.Encode;
 
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
@@ -83,15 +84,14 @@ public final class WLAdd2WaitingList2Action extends ActionSupport {
             return NONE;
         }
 
-        ProviderPreference providerPreference = (ProviderPreference) request.getSession()
-                .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
-        if (!SpringUtils.getBean(WaitingListAvailabilityService.class)
-                .isSelectable(providerPreference, Integer.parseInt(listId))) {
-            response.sendError(HttpServletResponse.SC_CONFLICT,
-                    "The selected waiting list is no longer available. Reload the patient record and choose a current list.");
+        if (ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+                .filterAllowedDemographics(loggedInInfo, java.util.List.of(Integer.valueOf(demographicNo)),
+                        "_demographic", SecurityInfoManager.WRITE).isEmpty()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }
-
+        ProviderPreference providerPreference = (ProviderPreference) request.getSession()
+                .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
         // The Master Record save checks the note before it posts here; a direct POST is checked
         // here, so a longer note is refused rather than cut at the column (#6141).
         List<String> noteErrors = WLWaitingListUtil.noteLengthErrors(waitingListNote);
@@ -100,7 +100,13 @@ public final class WLAdd2WaitingList2Action extends ActionSupport {
             return NONE;
         }
 
-        WLWaitingListUtil.add2WaitingList(listId, waitingListNote, demographicNo, onListSince);
+        if (!SpringUtils.getBean(WaitingListAvailabilityService.class).mutateIfSelectable(
+                providerPreference, Integer.parseInt(listId),
+                () -> WLWaitingListUtil.add2WaitingList(listId, waitingListNote, demographicNo, onListSince))) {
+            response.sendError(HttpServletResponse.SC_CONFLICT,
+                    "The selected waiting list is no longer available. Reload the patient record and choose a current list.");
+            return NONE;
+        }
 
         response.sendRedirect(request.getContextPath()
                 + "/demographic/DemographicEdit?demographic_no=" + Encode.forUriComponent(demographicNo));

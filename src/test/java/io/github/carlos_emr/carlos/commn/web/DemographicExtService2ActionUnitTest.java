@@ -65,6 +65,8 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.lenient().when(demographics.findForUpdate(42))
                 .thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
         when(security.hasPrivilege(info, "_demographic", "w", null)).thenReturn(true);
+        when(security.hasPrivilege(info, "_demographic", "w", "42")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(info, 42)).thenReturn(true);
         request.addParameter("demographicNo", "42");
         request.addParameter("key", "test-key");
         request.addParameter("value", "test-value");
@@ -403,4 +405,12 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         logActionMock.verifyNoInteractions();
     }
 
+
+    @Test
+    void shouldRefuseExtensionWrite_whenAccessIsRestricted() {
+        request.setMethod("POST");
+        when(security.isAllowedAccessToPatientRecord(info, 42)).thenReturn(false);
+        assertThatThrownBy(() -> new DemographicExtService2Action().execute()).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(dao, demographics);
+    }
 }

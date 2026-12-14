@@ -32,7 +32,6 @@ package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import java.io.IOException;
 
-import org.apache.logging.log4j.Logger;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,11 +40,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
-import io.github.carlos_emr.carlos.messenger.util.MsgDemoMap;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -81,7 +80,6 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  * <p>Request parameters:</p>
  * <ul>
  *   <li>demographic_no - The patient's demographic number</li>
- *   <li>userName - The current user's name</li>
  *   <li>messageNo - Array of message IDs to unlink (optional)</li>
  * </ul>
  * 
@@ -159,63 +157,28 @@ public class MsgDisplayDemographicMessages2Action extends ActionSupport {
 
         MiscUtils.getLogger().debug("this is displayDemographicMessages.Action");
 
-        // Retrieve or create the message session bean
-        MsgSessionBean bean = (MsgSessionBean) request.getSession().getAttribute("msgSessionBean");
-
-        if (bean == null) {
-            // Create new session bean for first-time access
-            bean = new MsgSessionBean();
-            String providerNo = (String) request.getSession().getAttribute("user");
-            String userName = request.getParameter("userName");
-            String demographicNo = request.getParameter("demographic_no");
-            
-            // Validate required parameters before proceeding
-            if (providerNo == null || userName == null || demographicNo == null) {
-                MiscUtils.getLogger().error("Missing required parameters: providerNo={}, userName={}, demographic_no={}",
-                    providerNo != null ? "present" : "null",
-                    userName != null ? "present" : "null",
-                    demographicNo != null ? "present" : "null");
-                return "error"; 
-            }
-
-            // Validate demographicNo is numeric before storing in session bean
-            if (!demographicNo.matches("\\d+")) {
-                Logger logger = MiscUtils.getLogger();
-                if (logger.isErrorEnabled()) {
-                    logger.error("Invalid non-numeric demographic_no received; value omitted from log");
-                }
-                // Clear any stale session bean to prevent PHI leakage from a previous request
-                request.getSession().removeAttribute("msgSessionBean");
-                return "error";
-            }
-            
-            // Initialize the session bean with demographic context
-            bean.setProviderNo(providerNo);
-            bean.setUserName(userName);
-            bean.setDemographic_no(demographicNo);
-
-            // demographicNo validated as numeric; userName is unsanitized — JSPs must use OWASP encoding
-            request.getSession().setAttribute("msgSessionBean", bean); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
-            Logger logger = MiscUtils.getLogger();
-            if (logger.isDebugEnabled()) {
-                String safeProvider = LogSafe.sanitize(providerNo);
-                logger.debug("Created new MsgSessionBean for providers: {}", safeProvider);
-            }
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String demographicNo = request.getParameter("demographic_no");
+        if (demographicNo == null || !demographicNo.matches("[1-9][0-9]{0,9}")) {
+            MiscUtils.getLogger().error("Invalid non-numeric demographic_no received; value omitted from log");
+            return "error";
         }
-
-        if (!MsgAttachmentAccess.canReadChart(LoggedInInfo.getLoggedInInfoFromSession(request),
-                request.getParameter("demographic_no"))) {
+        if (!MsgAttachmentAccess.canReadChart(actor, demographicNo)) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
 
-        // Process message unlinking if requested
-        if (messageNo != null && messageNo.length > 0) {
-            if (!"POST".equals(request.getMethod())) {
-                response.setHeader("Allow", "POST");
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-                return NONE;
-            }
+        boolean unlink = messageNo != null && messageNo.length > 0;
+        if (unlink && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+        String providerNo = actor.getLoggedInProviderNo();
+        var provider = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.ProviderManager2.class)
+                .getProvider(actor, providerNo);
+        if (provider == null) throw new SecurityException("No provider record for messaging session");
+        if (unlink) {
             if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_msg", "w", null)) {
                 throw new SecurityException("missing required sec object (_msg)");
             }
@@ -228,13 +191,21 @@ public class MsgDisplayDemographicMessages2Action extends ActionSupport {
                 }
             }
             MsgDemoMapDao msgDemoMap = SpringUtils.getBean(MsgDemoMapDao.class);
-            // Unlink each selected message from the demographic
-            for (int i = 0; i < messageNo.length; i++) {
-                msgDemoMap.remove(io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(messageNo[i]),
-                        io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(request.getParameter("demographic_no")));
-            }
+            int patient = Integer.parseInt(demographicNo);
+            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+                for (String message : messageNo) {
+                    msgDemoMap.remove(Integer.valueOf(message), patient);
+                }
+            });
         }
 
+        Object current = request.getSession().getAttribute("msgSessionBean");
+        MsgSessionBean bean = current instanceof MsgSessionBean draft && providerNo.equals(draft.getProviderNo())
+                ? draft : new MsgSessionBean();
+        bean.setProviderNo(providerNo);
+        bean.setUserName(provider.getFirstName() + " " + provider.getLastName());
+        bean.setDemographic_no(demographicNo);
+        request.getSession().setAttribute("msgSessionBean", bean);
         return "demoMsg";
     }
 

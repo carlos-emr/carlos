@@ -93,6 +93,7 @@ public class FrmXmlUpload2Action extends ActionSupport implements UploadedFilesA
      */
     public String execute()
             throws Exception {
+        response.setHeader("Cache-Control", "no-store");
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
@@ -109,7 +110,7 @@ public class FrmXmlUpload2Action extends ActionSupport implements UploadedFilesA
             return forwardActionErrors();
         }
 
-        File tmpFile = File.createTempFile("tmp", ".zip");
+        File tmpFile = PathValidationUtils.createSecureTempFile("tmp", ".zip");
         // Register cleanup before staging/opening so copy failures and malformed ZIPs are removed too.
         try (AutoCloseable cleanup = () -> {
             try {

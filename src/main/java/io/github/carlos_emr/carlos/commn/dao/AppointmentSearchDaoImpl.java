@@ -83,7 +83,7 @@ public class AppointmentSearchDaoImpl extends AbstractDaoImpl<AppointmentSearch>
         }
 
         Query q = entityManager.createQuery(
-                "select a from AppointmentSearch a where a.providerNo = ?1 and a.active = true order by a.updateDate desc");
+                "select a from AppointmentSearch a where a.providerNo = ?1 and a.active = true order by a.updateDate desc, a.id desc");
         q.setParameter(1, providerNo);
 
         @SuppressWarnings("unchecked")
@@ -96,4 +96,14 @@ public class AppointmentSearchDaoImpl extends AbstractDaoImpl<AppointmentSearch>
         return results.get(0);
     }
 
+    @Override
+    public AppointmentSearch lockForBooking(String providerNo) {
+        var rows = entityManager.createQuery("select a from AppointmentSearch a where a.providerNo = :provider "
+                        + "and a.active = true order by a.updateDate desc, a.id desc", AppointmentSearch.class)
+                .setParameter("provider", providerNo)
+                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .setMaxResults(1)
+                .getResultList();
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
 }

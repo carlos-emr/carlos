@@ -90,8 +90,11 @@ public class PhoneReviewDao {
         Reader(Connection db) throws SQLException {
             this.db = db;
             try (var query = db.prepareStatement("""
-                    SELECT TABLE_NAME, COLUMN_NAME, COLUMN_KEY FROM information_schema.COLUMNS
-                    WHERE TABLE_SCHEMA=DATABASE()
+                    SELECT c.TABLE_NAME, c.COLUMN_NAME, c.COLUMN_KEY
+                    FROM information_schema.COLUMNS c
+                    JOIN information_schema.TABLES t ON t.TABLE_SCHEMA=c.TABLE_SCHEMA
+                        AND BINARY t.TABLE_NAME=BINARY c.TABLE_NAME
+                    WHERE c.TABLE_SCHEMA=DATABASE() AND t.TABLE_TYPE='BASE TABLE'
                     """); var rows = query.executeQuery()) {
                 while (rows.next()) {
                     String name = rows.getString(1);
@@ -141,7 +144,12 @@ public class PhoneReviewDao {
             String select = columns.stream().distinct().filter(table.columns::contains)
                     .map(Reader::quote).collect(java.util.stream.Collectors.joining(","));
             String pk = quote(table.pk);
-            String sql = "SELECT " + pk + "," + select + " FROM " + quote(table.name) + " WHERE 1=1";
+            // Check the physical table in the same statement as each read, even if DDL
+            // replaced it with a view after Reader took its column snapshot.
+            String sql = "SELECT " + pk + "," + select + " FROM " + quote(table.name)
+                    + " WHERE EXISTS (SELECT 1 FROM information_schema.TABLES t"
+                    + " WHERE t.TABLE_SCHEMA=DATABASE() AND BINARY t.TABLE_NAME=BINARY ?"
+                    + " AND t.TABLE_TYPE='BASE TABLE')";
             List<String> keys = fields.stream().map(PhoneField::key).filter(java.util.Objects::nonNull).toList();
             if (!keys.isEmpty()) {
                 // CAST preserves exact byte comparisons and is understood by the CDS SQL parser.
@@ -163,6 +171,7 @@ public class PhoneReviewDao {
                 String next = previous == null ? "" : " AND " + pk + ">?";
                 try (var statement = db.prepareStatement(sql + next + " ORDER BY " + pk + " LIMIT 256")) {
                     int parameter = 1;
+                    statement.setString(parameter++, table.name);
                     for (String key : keys) statement.setString(parameter++, key);
                     if (query.record() != null) statement.setString(parameter, query.record());
                     if (previous != null) statement.setString(parameter, previous);

@@ -10,7 +10,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,7 +30,6 @@ import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDao;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 
@@ -63,9 +61,6 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
     private ProfessionalSpecialistDao specialistDao;
 
     @Autowired
-    private SecurityInfoManager securityInfoManager;
-
-    @Autowired
     private SecuserroleDao secUserRoleDao;
 
     @Autowired
@@ -78,21 +73,6 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
     private EntityManager entityManager;
 
     private Integer specialistId;
-    private Object previousCreatorSpecialistDao;
-    private Object previousCreatorSecurityInfoManager;
-
-    @BeforeEach
-    void bindStaticContactCreatorBeans() {
-        // DemographicContactCreator caches static SpringUtils.getBean references on first class load;
-        // when multiple Spring contexts share a single Surefire fork, rebind them to this context's
-        // live DAOs so updates hit the same database and EntityManagerFactory.
-        previousCreatorSpecialistDao = ReflectionTestUtils.getField(
-                DemographicContactCreator.class, "professionalSpecialistDao");
-        previousCreatorSecurityInfoManager = ReflectionTestUtils.getField(
-                DemographicContactCreator.class, "securityInfoManager");
-        ReflectionTestUtils.setField(DemographicContactCreator.class, "professionalSpecialistDao", specialistDao);
-        ReflectionTestUtils.setField(DemographicContactCreator.class, "securityInfoManager", securityInfoManager);
-    }
 
     @AfterEach
     void cleanUpCommittedData() {
@@ -113,10 +93,6 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
                         .executeUpdate();
             });
         } finally {
-            ReflectionTestUtils.setField(
-                    DemographicContactCreator.class, "professionalSpecialistDao", previousCreatorSpecialistDao);
-            ReflectionTestUtils.setField(
-                    DemographicContactCreator.class, "securityInfoManager", previousCreatorSecurityInfoManager);
             specialistId = null;
         }
     }

@@ -32,6 +32,8 @@
 // c_lastVisited, formId - if the form has multiple pages
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+
 import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -132,6 +134,8 @@ public final class Frm2Action extends ActionSupport {
             return NONE;
         }
 
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo,
+                request.getParameter("demographic_no"), "_form", isReadOnlySubmit(submitType) ? "r" : "w");
         String id = request.getParameter("formId");
         Integer formId = null;
 

@@ -77,8 +77,8 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
         var metadata = mock(ResultSetMetaData.class);
         when(rs.getMetaData()).thenReturn(metadata);
         when(rs.next()).thenReturn(true, false);
-        var columns = List.of("ID", "demographic_no", "formEdited", "24UAValue", "24UADate", "24UAComments", "notes");
-        var values = List.of("1", "999", "2026-01-02", "0", "2026-01-01", " FAKE <5 & >2 ", "retained");
+        var columns = List.of("ID", "demographic_no", "formEdited", "24UAValue", "24UADate", "24UAComments", "notes", "legacy:name", "free text");
+        var values = List.of("1", "999", "2026-01-02", "0", "2026-01-01", " FAKE <5 & >2 ", " Côté & <É> ", "one", "two");
         when(metadata.getColumnCount()).thenReturn(columns.size());
         for (int i = 0; i < columns.size(); i++) {
             when(metadata.getColumnName(i + 1)).thenReturn(columns.get(i));
@@ -94,7 +94,8 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
                 "formVTForm_123_20260102112233.xml");
         assertThat(request.target().demographicNo()).isEqualTo("123");
         assertThat(request.values()).containsExactlyInAnyOrderEntriesOf(java.util.Map.of(
-                "24UAValue", "0", "24UADate", "2026-01-01", "24UAComments", " FAKE <5 & >2 ", "notes", "retained"));
+                "24UAValue", "0", "24UADate", "2026-01-01", "24UAComments", " FAKE <5 & >2 ",
+                "notes", " Côté & <É> ", "legacy:name", "one", "free text", "two"));
     }
 
     @Test

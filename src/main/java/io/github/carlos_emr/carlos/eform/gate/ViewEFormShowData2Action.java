@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.eform.gate;
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+
 import java.io.IOException;
 
 import jakarta.servlet.ServletException;
@@ -33,6 +35,35 @@ public class ViewEFormShowData2Action extends BaseEFormView2Action {
             HttpServletRequest request,
             HttpServletResponse response) throws ServletException, IOException {
         requirePrivilege(request, EFormViewRoutes.Privilege.EFORM_READ);
+        // A fid alone is the library's patient-free template preview.
+        String fdid = request.getParameter("fdid");
+        if (fdid == null || fdid.isEmpty()) fdid = (String) request.getAttribute("fdid");
+        if (request.getParameter("fid") == null) {
+            if (PatientRecordAccess.canonicalizePositiveDemographicNo(fdid) == null) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+            var form = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.commn.dao.EFormDataDao.class).find(Integer.parseInt(fdid));
+            if (form == null || form.getDemographicId() == null || form.getDemographicId() <= 0) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            }
+            String patient = form.getDemographicId().toString();
+            for (String parameter : java.util.List.of("demographic_no", "demographicNo", "demographicId")) {
+                String requested = request.getParameter(parameter);
+                if (requested != null && !patient.equals(requested)) throw new SecurityException("Patient mismatch");
+            }
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo(request), patient, "_eform", "r");
+            String role = org.apache.commons.lang3.StringUtils.trimToNull(form.getRoleType());
+            if (role != null && !"null".equals(role)
+                    && !securityInfoManager.hasPrivilege(loggedInInfo(request), "_eform." + role, "r", null)) {
+                throw new SecurityException("Missing eForm role");
+            }
+        } else if (fdid != null && !fdid.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         return forwardToInternalView(request, response, INTERNAL_VIEW);
     }
 }

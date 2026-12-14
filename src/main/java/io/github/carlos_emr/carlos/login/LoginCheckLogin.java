@@ -883,4 +883,9 @@ public final class LoginCheckLogin {
             this.entry = entry;
         }
     }
+
+    /** Whether this login verified a legacy PIN that needs a deferred upgrade. */
+    public boolean isPinHashUpgradeNeeded() {
+        return lb != null && lb.isPinHashUpgradeNeeded();
+    }
 }

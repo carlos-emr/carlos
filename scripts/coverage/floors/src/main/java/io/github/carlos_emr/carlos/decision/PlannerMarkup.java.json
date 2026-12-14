@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decision/PlannerMarkup.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 83.33333333333333,
+    "missedLines": [],
+    "missedBranchLines": [
+      25
+    ],
+    "executableLines": 11,
+    "sourceBlob": "5a1d6759cdbdfc712d7e313ccc901c34bf693cee"
+  },
+  "evidenceSha256": "9214864187a3d65f697f1d2fec2242d5cf0a229e5b94598d3abc8d0bac2c56d0"
+}

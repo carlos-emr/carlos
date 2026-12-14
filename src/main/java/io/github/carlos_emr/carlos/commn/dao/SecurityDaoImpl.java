@@ -33,6 +33,9 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
+
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
@@ -149,6 +152,48 @@ public class SecurityDaoImpl extends AbstractDaoImpl<Security> implements Securi
     @Transactional(propagation = Propagation.MANDATORY)
     public Security findForUpdate(Integer securityNo) {
         return lockSecurity(securityNo);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public MfaAttempt recordMfaAttempt(Security expected, Long matchedStep) {
+        String password = expected.getPassword();
+        String secret = expected.getMfaSecret();
+        String provider = expected.getProviderNo();
+        Security current = lockSecurity(expected.getId());
+        if (!AccountLivenessResolver.isSecurityLive(current) || !current.isUsingMfa()
+                || !Objects.equals(password, current.getPassword())
+                || !Objects.equals(secret, current.getMfaSecret())
+                || !Objects.equals(provider, current.getProviderNo())) {
+            return MfaAttempt.BLOCKED;
+        }
+        long now = System.currentTimeMillis();
+        int failures = current.recentMfaFailures(now);
+        if (failures >= Security.MFA_ATTEMPT_LIMIT) {
+            return MfaAttempt.BLOCKED;
+        }
+        if (current.canUseTotpStep(matchedStep)) {
+            // MariaDB automatically advances lastUpdateDate on row updates. Preserve the
+            // credential version because recording an attempt does not change a credential.
+            entityManager.createNativeQuery("UPDATE security SET lastUpdateDate = lastUpdateDate, last_used_totp_step = ?1, "
+                            + "mfa_failure_count = 0, mfa_last_failure_ms = NULL WHERE security_no = ?2")
+                    .setParameter(1, matchedStep).setParameter(2, current.getId()).executeUpdate();
+            return MfaAttempt.ACCEPTED;
+        }
+        entityManager.createNativeQuery("UPDATE security SET lastUpdateDate = lastUpdateDate, mfa_failure_count = ?1, "
+                        + "mfa_last_failure_ms = ?2 WHERE security_no = ?3")
+                .setParameter(1, failures + 1).setParameter(2, now).setParameter(3, current.getId()).executeUpdate();
+        return failures + 1 >= Security.MFA_ATTEMPT_LIMIT ? MfaAttempt.BLOCKED : MfaAttempt.INVALID;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void clearTotpStepForReset(Integer securityNo) {
+        // Do not clear the failure budget. First enrolment records its own step
+        // before persisting the secret, so only a reset may clear this marker.
+        entityManager.createNativeQuery("UPDATE security SET lastUpdateDate = lastUpdateDate, "
+                        + "last_used_totp_step = NULL WHERE security_no = ?1")
+                .setParameter(1, securityNo).executeUpdate();
     }
 
     private Security lockSecurity(Integer securityNo) {

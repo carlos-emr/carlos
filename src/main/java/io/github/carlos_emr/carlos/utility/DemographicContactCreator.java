@@ -54,8 +54,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class DemographicContactCreator {
 
     static Logger logger = MiscUtils.getLogger();
-    private static ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
-    private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     public static List<DemographicContact> addContactDetailsToDemographicContact(List<DemographicContact> demographicContactList) {
         return fillContactNames(demographicContactList);
@@ -150,7 +148,8 @@ public class DemographicContactCreator {
         // same instance again (MRP, member-by-role), and a row removed in between must not
         // leave the first lookup's values behind.
         if (demographicContact.getType() == DemographicContact.TYPE_CONTACT) {
-            contact = contactDao.find(Integer.parseInt(demographicContact.getContactId()));
+            Integer id = ContactIds.numeric(demographicContact.getContactId());
+            contact = id == null ? null : contactDao.find(id.intValue());
             if (contact == null) {
                 logger.warn("Health care team link {} names a contact that no longer exists",
                         () -> LogSafe.sanitizeObject(demographicContact.getId()));
@@ -163,7 +162,8 @@ public class DemographicContactCreator {
         }
 
         if (demographicContact.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
-            professionalSpecialist = professionalSpecialistDao.find(Integer.parseInt(demographicContact.getContactId()));
+            Integer id = ContactIds.numeric(demographicContact.getContactId());
+            professionalSpecialist = id == null ? null : professionalSpecialistDao.find(id.intValue());
             if (professionalSpecialist == null) {
                 logger.warn("Health care team link {} names a directory specialist that no longer exists",
                         () -> LogSafe.sanitizeObject(demographicContact.getId()));
@@ -285,6 +285,7 @@ public class DemographicContactCreator {
      * @throws SecurityException without {@code _demographic} read rights
      */
     public static ProfessionalSpecialist convertProfessionalContactAsProfessionalSpecialist(LoggedInInfo loggedInInfo, ProfessionalContact contact) {
+        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
@@ -307,7 +308,7 @@ public class DemographicContactCreator {
         // edits are merged into it. Never use this for a Contact-table contact: its id names no
         // specialist. A consultation letter uses ProfessionalSpecialist.healthCareTeamConsultant.
         if (contactId > 0) {
-            professionalSpecialist = professionalSpecialistDao.find(contactId);
+            professionalSpecialist = SpringUtils.getBean(ProfessionalSpecialistDao.class).find(contactId);
         } else {
             professionalSpecialist = new ProfessionalSpecialist();
         }
@@ -342,6 +343,7 @@ public class DemographicContactCreator {
 
     /** Copy the non-phone fields of the authorized directory specialist editor. */
     public static void copySpecialistDetails(LoggedInInfo info, ProfessionalContact contact, ProfessionalSpecialist row) {
+        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
         if (!securityInfoManager.hasPrivilege(info, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }

@@ -75,9 +75,14 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
     private final ProviderDao providers = mock(ProviderDao.class);
     private final LoggedInInfo operator = mock(LoggedInInfo.class);
     private final BillingCorrectionService service = new BillingCorrectionService(payments, headers, extensions,
-            mock(BillingPaymentTypeDao.class), audit, providers, mock(BillingServiceDao.class));
+            mock(BillingPaymentTypeDao.class), audit, providers, mock(BillingServiceDao.class), org.mockito.Mockito.mock(BillingCorrectionAccessService.class));
     private BillingONCHeader1 bill;
     private MockHttpServletRequest request;
+
+    private String submitRenderedInvoice() {
+        request.setParameter("correctionVersion", BillingOnCorrectionVersion.of(bill, null, null, null));
+        return service.updateInvoice(operator, request);
+    }
 
     @BeforeEach
     void setUp() {
@@ -125,7 +130,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         bill.setPaid(new BigDecimal("12.50"));
         Date before = new Date();
 
-        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+        assertThat(submitRenderedInvoice()).isEqualTo("submitClose");
 
         ArgumentCaptor<BillingONPayment> saved = ArgumentCaptor.forClass(BillingONPayment.class);
         verify(payments).persist(saved.capture());
@@ -141,8 +146,8 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldNotDuplicatePayment_whenSettledInvoiceIsSavedAgain() {
-        service.updateInvoice(operator, request);
-        service.updateInvoice(operator, request);
+        submitRenderedInvoice();
+        submitRenderedInvoice();
         verify(payments, times(1)).persist(any(BillingONPayment.class));
         assertThat(bill.getPaid()).isEqualByComparingTo("50.00");
     }
@@ -150,7 +155,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNotAddPayment_whenBalanceIsAlreadyPaid() {
         bill.setPaid(new BigDecimal("50.00"));
-        service.updateInvoice(operator, request);
+        submitRenderedInvoice();
         verify(payments, never()).persist(any(BillingONPayment.class));
         assertThat(bill.getPaid()).isEqualByComparingTo("50.00");
     }
@@ -158,7 +163,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNotAddPayment_whenStatusIsNotSettled() {
         request.setParameter("status", "B");
-        service.updateInvoice(operator, request);
+        submitRenderedInvoice();
         verifyNoInteractions(payments);
         assertThat(bill.getPaid()).isEqualByComparingTo(BigDecimal.ZERO);
     }
@@ -166,7 +171,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectSettlement_whenPaidAmountExceedsTotal() {
         bill.setPaid(new BigDecimal("51.00"));
-        assertThatThrownBy(() -> service.updateInvoice(operator, request))
+        assertThatThrownBy(this::submitRenderedInvoice)
                 .isInstanceOf(BillingValidationException.class);
         verify(payments, never()).persist(any(BillingONPayment.class));
     }
@@ -176,7 +181,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
     void shouldRejectSettlement_whenBalanceIsMissing(String field) {
         if (field.equals("total")) bill.setTotal(null);
         else bill.setPaid(null);
-        assertThatThrownBy(() -> service.updateInvoice(operator, request))
+        assertThatThrownBy(this::submitRenderedInvoice)
                 .isInstanceOf(BillingValidationException.class).hasMessageContaining("missing invoice balance");
         verify(payments, never()).persist(any(BillingONPayment.class));
     }
@@ -185,7 +190,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
     void shouldPropagateFailure_whenPaymentCannotBePersisted() {
         doThrow(new IllegalStateException("synthetic database failure"))
                 .when(payments).persist(any(BillingONPayment.class));
-        assertThatThrownBy(() -> service.updateInvoice(operator, request))
+        assertThatThrownBy(this::submitRenderedInvoice)
                 .isInstanceOf(IllegalStateException.class).hasMessage("synthetic database failure");
     }
 
@@ -195,7 +200,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         request.setParameter("payProgram", "PAT");
         request.setParameter("oldStatus", "thirdParty");
         when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of());
-        service.updateInvoice(operator, request);
+        submitRenderedInvoice();
         verify(payments).createPayment(eq(bill), any(), eq("P"), eq(new BigDecimal("50.00")), eq(""), eq("999998"));
         verify(payments, never()).persist(any(BillingONPayment.class));
     }
@@ -219,7 +224,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         legacy.getBillingONExtItems().add(amount);
         when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(legacy));
 
-        service.updateInvoice(operator, request);
+        submitRenderedInvoice();
 
         // Exactly one payment, for the 30.00 still owing: a second call would collect twice.
         ArgumentCaptor<BigDecimal> collected = ArgumentCaptor.forClass(BigDecimal.class);
@@ -244,7 +249,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         // The newest linked row: the last refund alone.
         when(extensions.getAccountVal(42, BillingONExtDao.KEY_REFUND)).thenReturn(new BigDecimal("15.00"));
 
-        service.updateInvoice(operator, request);
+        submitRenderedInvoice();
 
         verify(payments).createPayment(eq(bill), any(), eq(BillingONPayment.REFUND), eq(new BigDecimal("30.00")),
                 eq(""), eq("999998"));
@@ -257,7 +262,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithPaidExceedsTotal_whenAMinistrySettleFindsAnOverpaidBill() {
         bill.setPaid(new BigDecimal("51.00"));
 
-        assertThatThrownBy(() -> service.updateInvoice(operator, request))
+        assertThatThrownBy(this::submitRenderedInvoice)
                 .isInstanceOfSatisfying(BillingCorrectionRefusedException.class, refused -> {
                     assertThat(refused.reason()).isEqualTo(Reason.PAID_EXCEEDS_TOTAL);
                     assertThat(refused.argument()).isNull();
@@ -274,7 +279,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         request.setParameter("billingunit0", "3");
         request.setParameter("billingamount0", "100.00");
 
-        service.updateInvoice(operator, request);
+        submitRenderedInvoice();
 
         // 2 units of a $100.00 line are $50.00 each: 3 units are $150.00, and settling collects that.
         assertThat(bill.getTotal()).isEqualByComparingTo("150.00");
@@ -293,7 +298,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         request.setParameter("billingamount0", "60.00");
 
         try (LogCapture logs = LogCapture.forLogger(BillingCorrectionService.class)) {
-            assertThatThrownBy(() -> service.updateInvoice(operator, request))
+            assertThatThrownBy(this::submitRenderedInvoice)
                     .isInstanceOfSatisfying(BillingCorrectionRefusedException.class, refused -> {
                         assertThat(refused.reason()).isEqualTo(Reason.PAID_EXCEEDS_TOTAL);
                         assertThat(refused.argument()).isNull();
@@ -319,7 +324,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         request.setParameter("billingunit0", "1");
         request.setParameter("billingamount0", "60.00");
 
-        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+        assertThat(submitRenderedInvoice()).isEqualTo("submitClose");
 
         assertThat(bill.isSettled()).isTrue();
         verify(payments, never()).createPayment(any(), any(), any(), any(), any(), any());
@@ -342,7 +347,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         request.setParameter("billingunit0", "2");
         request.setParameter("billingamount0", "100.00");
 
-        service.updateInvoice(operator, request);
+        submitRenderedInvoice();
 
         // Repricing a bill that was already settled does not collect the difference.
         assertThat(bill.getTotal()).isEqualByComparingTo("200.00");
@@ -360,7 +365,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         if (field.equals("total")) bill.setTotal(null);
         else bill.setPaid(null);
 
-        assertThatThrownBy(() -> service.updateInvoice(operator, request))
+        assertThatThrownBy(this::submitRenderedInvoice)
                 .isExactlyInstanceOf(BillingValidationException.class)
                 .hasMessage("Bill could not be settled: missing invoice balance; refresh and retry.");
         verify(payments, never()).createPayment(any(), any(), any(), any(), any(), any());

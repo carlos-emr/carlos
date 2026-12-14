@@ -41,6 +41,16 @@ public final class RestErrorDiagnostics {
      * @param original Throwable original failure to redact
      */
     public static void log(Logger logger, Level level, Throwable original) {
+        logger.log(level, "REST request failed (diagnostic payloads redacted)", redacted(original));
+    }
+
+    /**
+     * Builds a diagnostic exception for callers that log a fixed, operation-specific message.
+     *
+     * @param original Throwable original failure to redact
+     * @return Exception with only exception types and call sites from the cause chain
+     */
+    public static Exception redacted(Throwable original) {
         Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
         Exception root = null;
         Exception tail = null;
@@ -59,6 +69,6 @@ public final class RestErrorDiagnostics {
             tail = safe;
             current = current.getCause();
         }
-        logger.log(level, "REST request failed (diagnostic payloads redacted)", root);
+        return root;
     }
 }

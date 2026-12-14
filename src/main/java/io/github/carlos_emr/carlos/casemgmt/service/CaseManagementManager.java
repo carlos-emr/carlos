@@ -413,6 +413,9 @@ public interface CaseManagementManager {
 
     public void saveNoteSimple(CaseManagementNote note);
 
+    /** Save the new note revision and its Tickler link in the same transaction. */
+    void saveTicklerNote(CaseManagementNote note, long ticklerId);
+
     public Long saveNoteSimpleReturnID(CaseManagementNote note);
 
     public boolean isClientInProgramDomain(String providerNo, String demographicNo);

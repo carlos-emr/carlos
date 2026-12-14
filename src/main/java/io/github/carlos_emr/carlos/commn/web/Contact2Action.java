@@ -64,6 +64,7 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.utility.ContactIds;
 import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -177,6 +178,11 @@ public class Contact2Action extends ActionSupport {
         return manage();
     }
 
+    private Contact linkedContact(DemographicContact link) {
+        Integer id = ContactIds.numeric(link.getContactId());
+        return id == null ? null : contactDao.find(id.intValue());
+    }
+
     public String manage() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String rawDemographicNo = request.getParameter("demographic_no");
@@ -194,7 +200,8 @@ public class Contact2Action extends ActionSupport {
                 dc.setContactName(relatedPatientName(loggedInInfo, dc));
             }
             if (dc.getType() == (DemographicContact.TYPE_CONTACT)) {
-                dc.setContactName(contactDao.find(Integer.parseInt(dc.getContactId())).getFormattedName());
+                Contact contact = linkedContact(dc);
+                dc.setContactName(contact == null ? "Unknown" : contact.getFormattedName());
             }
         }
 
@@ -211,11 +218,12 @@ public class Contact2Action extends ActionSupport {
                 contactName = (provider == null) ? "Unknown" : provider.getFormattedName();
             }
             if (dc.getType() == (DemographicContact.TYPE_CONTACT)) {
-                Contact contact = contactDao.find(Integer.parseInt(dc.getContactId()));
+                Contact contact = linkedContact(dc);
                 contactName = (contact == null) ? "Unknown" : contact.getFormattedName();
             }
             if (dc.getType() == (DemographicContact.TYPE_PROFESSIONALSPECIALIST)) {
-                ProfessionalSpecialist profSpecialist = professionalSpecialistDao.find(Integer.parseInt(dc.getContactId()));
+                Integer id = ContactIds.numeric(dc.getContactId());
+                ProfessionalSpecialist profSpecialist = id == null ? null : professionalSpecialistDao.find(id.intValue());
                 contactName = (profSpecialist == null) ? "Unknown" : profSpecialist.getFormattedName();
             }
             StringUtils.trimToEmpty(contactName);
@@ -1239,38 +1247,26 @@ public class Contact2Action extends ActionSupport {
      */
     public static List<DemographicContact> fillContactNames(List<DemographicContact> contacts) {
 
-        Provider provider;
-        Contact contact;
-        ProfessionalSpecialist professionalSpecialist;
-        ContactSpecialty specialty = null;
-        String providerFormattedName = "";
-        String role = "";
-
+        if (contacts == null) return List.of();
         for (DemographicContact c : contacts) {
-            role = c.getRole();
-            if (role != null && !role.isEmpty() && StringUtils.isNumeric(role)) {
-
+            if (c == null) continue;
+            Integer contactId = ContactIds.numeric(c.getContactId());
+            ProfessionalSpecialist specialist = c.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST
+                    && contactId != null ? professionalSpecialistDao.find(contactId.intValue()) : null;
+            Integer role = ContactIds.numeric(c.getRole());
+            if (role != null) {
+                ContactSpecialty specialty = null;
                 /*
                  * Try to recover if the specialty is null,
                  * then set it to unknown if nothing could be found.
                  *
                  * First look in the contact info for a specialty.
                  */
-                if (c.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST
-                        && c.getContactId() != null) {
-                    ProfessionalSpecialist tempProfessionalSpecialist = professionalSpecialistDao.find(Integer.parseInt(c.getContactId()));
-                    String specialtyType = null;
-                    if (tempProfessionalSpecialist != null) {
-                        specialtyType = tempProfessionalSpecialist.getSpecialtyType();
-                    }
-                    if (specialtyType != null && !specialtyType.isEmpty() && StringUtils.isNumeric(specialtyType)) {
-                        specialty = contactSpecialtyDao.find(Integer.parseInt(specialtyType));
-                    }
+                if (specialist != null) {
+                    Integer specialtyType = ContactIds.numeric(specialist.getSpecialtyType());
+                    if (specialtyType != null) specialty = contactSpecialtyDao.find(specialtyType.intValue());
                 }
-
-                if (specialty == null) {
-                    specialty = contactSpecialtyDao.find(Integer.parseInt(c.getRole().trim()));
-                }
+                if (specialty == null) specialty = contactSpecialtyDao.find(role.intValue());
 
                 /*
                  * Try to set "UNKNOWN" if that fails.
@@ -1290,43 +1286,33 @@ public class Contact2Action extends ActionSupport {
 
             }
 
-            if (c.getType() == DemographicContact.TYPE_DEMOGRAPHIC) {
-                c.setContactName(demographicDao.getClientByDemographicNo(Integer.parseInt(c.getContactId())).getFormattedName());
-            }
-
+            c.setDetails(null);
+            c.setContactName("Error: Contact Support");
             if (c.getType() == DemographicContact.TYPE_PROVIDER) {
-                provider = providerDao.getProvider(c.getContactId());
-                if (provider != null) {
-                    providerFormattedName = provider.getFormattedName();
-                }
-                if (StringUtils.isBlank(providerFormattedName)) {
-                    providerFormattedName = "Error: Contact Support";
-                    logger.error("Formatted name for provder was not avaialable. Contact number: " + c.getContactId());
-                }
-                c.setContactName(providerFormattedName);
-                contact = new ProfessionalContact();
+                Provider provider = StringUtils.isBlank(c.getContactId()) ? null : providerDao.getProvider(c.getContactId());
+                String providerFormattedName = provider == null ? null : provider.getFormattedName();
+                if (StringUtils.isNotBlank(providerFormattedName)) c.setContactName(providerFormattedName);
+                Contact contact = new ProfessionalContact();
                 contact.setWorkPhone("internal");
                 contact.setFax("internal");
                 c.setDetails(contact);
-            }
-
-            if (c.getType() == DemographicContact.TYPE_CONTACT) {
-                contact = contactDao.find(Integer.parseInt(c.getContactId()));
-                c.setContactName(contact.getFormattedName());
-                c.setDetails(contact);
-            }
-
-            if (c.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
-                professionalSpecialist = professionalSpecialistDao.find(Integer.parseInt(c.getContactId()));
-                c.setContactName(professionalSpecialist.getFormattedName());
-                contact = buildContact(professionalSpecialist);
-                c.setDetails(contact);
+            } else if (contactId != null && c.getType() == DemographicContact.TYPE_DEMOGRAPHIC) {
+                Demographic patient = demographicDao.getClientByDemographicNo(contactId);
+                if (patient != null) c.setContactName(patient.getFormattedName());
+            } else if (contactId != null && c.getType() == DemographicContact.TYPE_CONTACT) {
+                Contact contact = contactDao.find(contactId.intValue());
+                if (contact != null) {
+                    c.setContactName(contact.getFormattedName());
+                    c.setDetails(contact);
+                }
+            } else if (specialist != null) {
+                c.setContactName(specialist.getFormattedName());
+                c.setDetails(buildContact(specialist));
             }
         }
 
         return contacts;
     }
-
 
     @Deprecated
     /**
