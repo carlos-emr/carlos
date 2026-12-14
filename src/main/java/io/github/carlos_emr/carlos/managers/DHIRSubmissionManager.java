@@ -28,7 +28,13 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import com.google.common.base.Ascii;
 import java.util.List;
+import java.util.Comparator;
+
+import io.github.carlos_emr.carlos.commn.dao.ConsentDao;
+import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.DHIRSubmissionLogDao;
 import io.github.carlos_emr.carlos.commn.model.DHIRSubmissionLog;
@@ -38,9 +44,98 @@ import org.springframework.stereotype.Service;
 @Service
 public class DHIRSubmissionManager {
 
-    @Autowired
-    DHIRSubmissionLogDao dhirSubmissionDao;
+    private final DHIRSubmissionLogDao dhirSubmissionDao;
+    private final ConsentDao consents;
+    private final CVCImmunizationDao immunizations;
 
+    /**
+     * Creates a DHIR submission manager with its required audit, consent, and immunization DAOs.
+     *
+     * @param dhirSubmissionDao DHIRSubmissionLogDao audit log and lock DAO
+     * @param consents ConsentDao patient DHIR consent DAO
+     * @param immunizations CVCImmunizationDao vaccine catalog DAO
+     */
+    @Autowired
+    public DHIRSubmissionManager(
+            DHIRSubmissionLogDao dhirSubmissionDao,
+            ConsentDao consents,
+            CVCImmunizationDao immunizations) {
+        this.dhirSubmissionDao = dhirSubmissionDao;
+        this.consents = consents;
+        this.immunizations = immunizations;
+    }
+
+    /**
+     * Serialize competing submissions in prevention ID order, then check the current record and consent.
+     * A committed pending row means the remote outcome is unknown. Never send it again automatically.
+     *
+     * @param submissions one audit record per immunization in this bundle
+     * @return whether the entire bundle was eligible and claimed
+     */
+    @Transactional
+    public boolean claim(List<DHIRSubmissionLog> submissions) {
+        if (submissions.isEmpty()) return false;
+        var ordered = submissions.stream().sorted(Comparator.comparing(DHIRSubmissionLog::getPreventionId)).toList();
+        var records = ordered.stream().map(row -> dhirSubmissionDao.lockPrevention(row.getPreventionId())).toList();
+        Integer previous = null;
+        for (int i = 0; i < ordered.size(); i++) {
+            var row = ordered.get(i);
+            var record = records.get(i);
+            if (row.getPreventionId().equals(previous) || record == null || record.isDeleted() || !record.isComplete()
+                    || !record.isImmunization() || !row.getDemographicNo().equals(record.getDemographicId())) return false;
+            previous = row.getPreventionId();
+            var vaccine = immunizations.findBySnomedConceptId(record.getSnomedId());
+            if (vaccine == null) return false;
+            String type = vaccine.isIspa() ? "dhir_ispa_consent" : "dhir_non_ispa_consent";
+            var consent = consents.findByDemographicAndConsentType(row.getDemographicNo(), type);
+            if (consent == null || !consent.getPatientConsented()) return false;
+            for (var prior : dhirSubmissionDao.findByPreventionId(row.getPreventionId())) {
+                String status = prior.getStatus();
+                if (status != null && (Ascii.equalsIgnoreCase("pending", status)
+                        || Ascii.equalsIgnoreCase("Submitted", status))) {
+                    return false;
+                }
+            }
+        }
+        for (var row : ordered) {
+            row.setStatus("pending");
+            dhirSubmissionDao.persist(row);
+        }
+        return true;
+    }
+
+    /** Release the whole bundle for a corrected review only after a definitive registry refusal. */
+    @Transactional
+    public void reject(List<DHIRSubmissionLog> submissions) {
+        for (var row : submissions) {
+            row.setStatus("error");
+            dhirSubmissionDao.merge(row);
+        }
+    }
+
+    /**
+     * Release the whole bundle after the registry certainly never received it (the gateway was
+     * unreachable or refused the caller), so the same immunizations can be sent again. Never call
+     * this for an ambiguous outcome: a bundle that may have arrived stays pending for reconciliation.
+     */
+    @Transactional
+    public void release(List<DHIRSubmissionLog> submissions) {
+        for (var row : submissions) {
+            row.setStatus("not sent");
+            dhirSubmissionDao.merge(row);
+        }
+    }
+
+    /** Commit acknowledgement of every immunization together, leaving pending rows on rollback. */
+    @Transactional
+    public void acknowledge(List<DHIRSubmissionLog> submissions, String transaction, String responseId) {
+        for (var row : submissions) {
+            row.setStatus("Submitted");
+            row.setTransactionId(transaction);
+            row.setClientResponseId(responseId);
+            dhirSubmissionDao.merge(row);
+        }
+    }
 
     public void save(DHIRSubmissionLog submission) {
         dhirSubmissionDao.persist(submission);

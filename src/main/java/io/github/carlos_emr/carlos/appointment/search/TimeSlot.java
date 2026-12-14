@@ -28,8 +28,12 @@
  */
 package io.github.carlos_emr.carlos.appointment.search;
 
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Calendar;
 import java.util.Comparator;
+
+import io.github.carlos_emr.carlos.managers.AppointmentSearchManager.AppointmentSearchException;
 
 public class TimeSlot {
     String providerNo = null;
@@ -38,6 +42,16 @@ public class TimeSlot {
     Calendar availableApptTime = null;
     Character code = null;
     Long appointmentType = null;
+    private Integer durationMinutes;
+
+    /** Elapsed minutes offered by the selected provider on this patient's care team. */
+    public Integer getDurationMinutes() {
+        return durationMinutes;
+    }
+
+    public void setDurationMinutes(Integer durationMinutes) {
+        this.durationMinutes = durationMinutes;
+    }
 
     public TimeSlot() {
     }
@@ -77,6 +91,26 @@ public class TimeSlot {
 
     public void setAvailableApptTime(Calendar availableApptTime) {
         this.availableApptTime = availableApptTime;
+    }
+
+    /** The provider grid and appointment TIME columns use local wall time. */
+    public LocalDateTime clockStart() {
+        return availableApptTime.toInstant().atZone(availableApptTime.getTimeZone().toZoneId()).toLocalDateTime();
+    }
+
+    /** Apply elapsed time as BookingWs does, then count through the last stored minute.
+     * A clock transition exactly at the exclusive end belongs to the next visit.
+     */
+    public int occupiedClockMinutes(Integer elapsedMinutes) {
+        if (elapsedMinutes == null || elapsedMinutes < 1 || elapsedMinutes > 24 * 60) {
+            throw new AppointmentSearchException("Invalid appointment duration");
+        }
+        var start = availableApptTime.toInstant().atZone(availableApptTime.getTimeZone().toZoneId());
+        var last = start.plusMinutes(elapsedMinutes - 1L).toOffsetDateTime();
+        // Apply the provider zone's transition first. The schedule stores clock labels, so count
+        // both labels on the same offset without moving the last minute a second time.
+        var lastOnGrid = last.withOffsetSameLocal(start.getOffset());
+        return Math.toIntExact(ChronoUnit.MINUTES.between(start.toOffsetDateTime(), lastOnGrid) + 1);
     }
 
     public Character getCode() {

@@ -192,6 +192,15 @@ public class MeasurementTypeDaoImpl extends AbstractDaoImpl<MeasurementType> imp
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockForMeasurementEntry(Integer typeId) {
+        entityManager.createQuery("select t.id from MeasurementType t where t.id = :id", Integer.class)
+                .setParameter("id", typeId)
+                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_READ)
+                .getSingleResult();
+    }
+
+    @Override
     public List<MeasurementType> findByType(String type) {
         String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.type=?1";
         Query query = entityManager.createQuery(sqlCommand);

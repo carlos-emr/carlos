@@ -75,6 +75,9 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() throws Exception {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("1373"))).thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq("1373"))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull())).thenReturn(true);
         servlet = mockStatic(ServletActionContext.class);
         servlet.when(ServletActionContext::getRequest).thenReturn(request);

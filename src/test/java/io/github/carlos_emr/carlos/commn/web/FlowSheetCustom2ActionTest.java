@@ -85,6 +85,31 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
                 .thenReturn(CascadeCheckResult.allowed());
     }
 
+    @Test
+    void shouldCheckTheStoredChartBeforeArchivingAPatientCustomization() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
+                .thenReturn(true);
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        addRequestParameters(Map.of("method", "archiveMod", "flowsheet", "synthetic", "id", "7",
+                "scope", "patient", "demographic", "42"));
+        var row = new FlowSheetCustomization();
+        row.setFlowsheet("synthetic");
+        row.setProviderNo("999998");
+        row.setDemographicNo("42");
+        when(mockFlowSheetCustomizationDao.getFlowSheetCustomization(7)).thenReturn(row);
+        when(mockFlowSheetCustomizationService.checkCanArchive(row, "patient", "999998", "42"))
+                .thenReturn(CascadeCheckResult.allowed());
+        when(mockFlowSheetCustomizationService.getScopeLevelName(row)).thenReturn("patient");
+        var action = new FlowSheetCustom2Action();
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, action::archiveMod);
+        verify(mockFlowSheetCustomizationDao, never()).merge(any());
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, action::revertUpdate);
+        verify(mockFlowSheetCustomizationDao, never()).getPatientLevelCustomizations("synthetic", "42");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
+        assertThat(action.archiveMod()).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockFlowSheetCustomizationDao).merge(row);
+    }
+
     @ParameterizedTest
     @CsvSource({"save,monthrange,invalid range", "update,target,invalid range", "update,target,''", "update,recommendation,''"})
     void shouldRefuseInvalidRule_beforeStoringCustomization(String method, String rule, String value) throws Exception {
@@ -277,6 +302,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         addRequestParameter("method", "save");
         addRequestParameter("flowsheet", "diabetes");
         addRequestParameter("demographic", "1");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 1)).thenReturn(true);
 
         String result = executeAction(new FlowSheetCustom2Action());
 
@@ -408,6 +434,8 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         own.setProviderNo("999998");
         own.setMeasurement("WT");
         own.setAction("restore".equals(method) ? FlowSheetCustomization.DELETE : FlowSheetCustomization.UPDATE);
+        when(mockFlowSheetCustomizationService.checkCanArchive(own, null, "999998", "0"))
+                .thenReturn(CascadeCheckResult.allowed());
         when(mockFlowSheetCustomizationDao.getProviderLevelCustomizations("tracker", "999998"))
                 .thenReturn(java.util.List.of(own));
 
@@ -423,6 +451,40 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
             verify(mockFlowSheetCustomizationDao).merge(own);
             assertThat(own.isArchived()).isTrue();
         }
+    }
+
+    /** An undo that cannot change every matching row reports it and changes none of them. */
+    @ParameterizedTest
+    @CsvSource({"restore", "revertUpdate"})
+    void shouldReportErrorAndChangeNothing_whenAnyMatchingRowIsNotArchivable(String method) throws Exception {
+        allowPrivilege("_flowsheet", "w");
+        allowPrivilege("_demographic", "w");
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        addRequestParameters(Map.of("method", method, "flowsheet", "tracker", "measurement", "WT"));
+        String action = "restore".equals(method) ? FlowSheetCustomization.DELETE : FlowSheetCustomization.UPDATE;
+        FlowSheetCustomization allowed = new FlowSheetCustomization();
+        allowed.setId(7);
+        allowed.setProviderNo("999998");
+        allowed.setMeasurement("WT");
+        allowed.setAction(action);
+        FlowSheetCustomization refused = new FlowSheetCustomization();
+        refused.setId(8);
+        refused.setProviderNo("999998");
+        refused.setMeasurement("WT");
+        refused.setAction(action);
+        when(mockFlowSheetCustomizationDao.getProviderLevelCustomizations("tracker", "999998"))
+                .thenReturn(java.util.List.of(allowed, refused));
+        when(mockFlowSheetCustomizationService.checkCanArchive(allowed, null, "999998", "0"))
+                .thenReturn(CascadeCheckResult.allowed());
+        when(mockFlowSheetCustomizationService.checkCanArchive(refused, null, "999998", "0"))
+                .thenReturn(CascadeCheckResult.blocked(FlowSheetCustomizationService.ScopeLevel.CLINIC, refused));
+
+        assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.ERROR);
+
+        assertThat(mockRequest.getAttribute("errorMessage")).isNotNull();
+        verify(mockFlowSheetCustomizationDao, never()).remove(any(Object.class));
+        verify(mockFlowSheetCustomizationDao, never()).merge(any());
+        assertThat(allowed.isArchived()).isFalse();
     }
 
     @Test

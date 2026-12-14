@@ -35,13 +35,15 @@ import java.util.Timer;
 import java.util.TimerTask;
 
 
-public final class QueueCache<K, V> {
+public final class QueueCache<K, V> implements AutoCloseable {
     private static Logger logger = MiscUtils.getLogger();
     private static Timer timer = null;
     private static boolean sharedTimerShutdown = false;
-    private HashMap<K, V>[] data;
-    private int maxPoolSize;
-    private QueueCacheValueCloner<V> cloner;
+    private final HashMap<K, V>[] data;
+    private TimerTask shiftTask;
+    private boolean closed;
+    private final int maxPoolSize;
+    private final QueueCacheValueCloner<V> cloner;
 
     public QueueCache(int pools, int objectsToCache, long maxTimeToCache, QueueCacheValueCloner<V> cloner) {
         this(pools, objectsToCache, cloner);
@@ -64,7 +66,8 @@ public final class QueueCache<K, V> {
             if (timer == null) {
                 timer = new Timer(QueueCache.class.getName(), true);
             }
-            timer.schedule(new ShiftTimerTask(), delay, period);
+            shiftTask = new ShiftTimerTask();
+            timer.schedule(shiftTask, delay, period);
         }
     }
 
@@ -107,7 +110,6 @@ public final class QueueCache<K, V> {
         if (pools <= 0) {
             throw new IllegalArgumentException("pools must be greater than 0");
         }
-        this.cloner = null;
         this.cloner = cloner;
         this.data = new HashMap[pools];
         this.maxPoolSize = Math.max(10, objectsToCache / pools);
@@ -118,91 +120,56 @@ public final class QueueCache<K, V> {
 
     }
 
-    public void put(K key, V value) {
-        Map<K, V> pool = this.data[0];
-        if (this.cloner == null) {
-            synchronized (pool) {
-                pool.put(key, value);
-            }
-        } else {
-            V duplicate = this.cloner.cloneBean(value);
-            synchronized (pool) {
-                pool.put(key, duplicate);
-            }
-        }
-
-        int poolSize;
-        synchronized (pool) {
-            poolSize = pool.size();
-        }
-
-        if (poolSize > this.maxPoolSize) {
-            this.shiftPools();
-        }
-
+    public synchronized void put(K key, V value) {
+        if (closed) return;
+        V stored = cloner == null ? value : cloner.cloneBean(value);
+        remove(key);
+        if (data[0].size() >= maxPoolSize) shiftPools();
+        data[0].put(key, stored);
     }
 
-    private void shiftPools() {
-        synchronized (this.data) {
-            for (int i = this.data.length - 1; i > 0; --i) {
-                this.data[i] = this.data[i - 1];
-            }
-
-            this.data[0] = new HashMap((int) ((double) this.maxPoolSize * 1.5D));
-        }
+    private synchronized void shiftPools() {
+        if (closed) return;
+        System.arraycopy(data, 0, data, 1, data.length - 1);
+        data[0] = new HashMap<>(maxPoolSize);
     }
 
-    public int[] getPoolSizes() {
-        int[] sizes = new int[this.data.length];
-        synchronized (this.data) {
-            for (int i = 0; i < this.data.length; ++i) {
-                sizes[i] = this.data[i].size();
-            }
-
-            return sizes;
-        }
+    public synchronized int[] getPoolSizes() {
+        int[] sizes = new int[data.length];
+        for (int i = 0; i < data.length; i++) sizes[i] = data[i].size();
+        return sizes;
     }
 
-    public void remove(K key) {
-        for (int i = 0; i < this.data.length; ++i) {
-            Map<K, V> pool = this.data[i];
-            synchronized (pool) {
-                pool.remove(key);
-            }
-        }
-
+    public synchronized void remove(K key) {
+        for (Map<K, V> pool : data) pool.remove(key);
     }
 
-    public V get(K key) {
-        for (int i = 0; i < this.data.length; ++i) {
-            Map<K, V> pool = this.data[i];
-            synchronized (pool) {
-                V result = pool.get(key);
-                if (result != null) {
-                    if (this.cloner == null) {
-                        return result;
-                    }
-
-                    V duplicate = this.cloner.cloneBean(result);
-                    return duplicate;
-                }
-            }
+    public synchronized V get(K key) {
+        for (Map<K, V> pool : data) {
+            V result = pool.get(key);
+            if (result != null) return cloner == null ? result : cloner.cloneBean(result);
         }
-
         return null;
     }
 
-    public int size() {
+    public synchronized int size() {
         int count = 0;
+        for (Map<K, V> pool : data) count += pool.size();
+        return count;
+    }
 
-        for (int i = 0; i < this.data.length; ++i) {
-            Map<K, V> pool = this.data[i];
-            synchronized (pool) {
-                count += pool.size();
+    /** Cancel just this cache's task. The shared timer remains available to other caches. */
+    @Override
+    public synchronized void close() {
+        if (closed) return;
+        closed = true;
+        for (Map<K, V> pool : data) pool.clear();
+        if (shiftTask != null) {
+            shiftTask.cancel();
+            synchronized (QueueCache.class) {
+                if (timer != null) timer.purge();
             }
         }
-
-        return count;
     }
 
     private class ShiftTimerTask extends TimerTask {

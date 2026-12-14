@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/search/FilterDefinition.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.26027397260275,
+    "branches": 87.5,
+    "missedLines": [],
+    "missedBranchLines": [
+      69,
+      75
+    ],
+    "executableLines": 14,
+    "sourceBlob": "9f33c4f062afd6a3a69a1dab057efe25e5dc91ed"
+  },
+  "evidenceSha256": "8dc96595ee3be73c938d9716378a18212dabdbbe5cc97cbf12bb6337e3c2e21a"
+}

@@ -2,15 +2,16 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "182a8a408e371977425cb8e9c0662dce6bcf607983e1be3be3af9b08836f7b2e"
+      "physicalContractSha256": "536ddb7d4441f0901968be5971097389ab5d4b26abd78041942da900ddfd8a46"
     },
     "bc": {
-      "physicalContractSha256": "51e1bc51e81f13577595060f974a56aabae4efdda8ce05f0c3b50bc788266156"
+      "physicalContractSha256": "df6f7a6893c335a093d4b1179515ac5d8d681b7df2ecf5cd9efc5a9443074cf8"
     }
   },
   "tables": {
     "AppDefinition": "OPERATIONAL",
     "AppUser": "OPERATIONAL",
+    "AppointmentSearch": "OPERATIONAL",
     "CVCImmunization": "MAPPED_SOURCE",
     "CVCMapping": "MAPPED_SOURCE",
     "CVCMedication": "REFERENCE",
@@ -1182,6 +1183,7 @@
     "_carlos_demo_seed_complete": "Created by carlos-ctl demo-data to record that the publicly known demonstration dataset finished loading. It holds no patient data and is outside the Flyway physical contract."
   },
   "rulingNotes": {
+    "AppointmentSearch": "Provider booking configuration holds schedule filters and integration settings. Patient bookings are exported from appointment and appointmentArchive.",
     "CVCMedication": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",
     "CVCMedicationGTIN": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",
     "CVCMedicationLotNumber": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",

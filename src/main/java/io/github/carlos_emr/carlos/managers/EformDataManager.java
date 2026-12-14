@@ -128,6 +128,6 @@ public interface EformDataManager {
 
     public List<EctFormData.PatientForm> getFormsAttachedToEForm(LoggedInInfo loggedInInfo, String fdid, String demographicId);
 
-    public void removeEFormData(LoggedInInfo loggedInInfo, String fdid);
+    public void removeEFormData(LoggedInInfo loggedInInfo, int fdid, int expectedPatient);
 
 }

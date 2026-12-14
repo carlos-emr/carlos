@@ -723,4 +723,27 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
             verify(faxJobDao, never()).merge(any());
         }
     }
+
+    @Test
+    void shouldIncludeTheLastMillisecond_whenFilteringASingleFaxDay() {
+        setUpCommonMocks();
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.fax"), eq("r"), isNull()))
+                .thenReturn(true);
+        request.setMethod("POST");
+        request.setParameter("method", "fetchFaxStatus");
+        request.setParameter("dateBegin", "2026-03-08");
+        request.setParameter("dateEnd", "2026-03-08");
+        try (var actions = mockStatic(ServletActionContext.class)) {
+            actions.when(ServletActionContext::getRequest).thenReturn(request);
+            actions.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new ManageFaxes2Action().execute()).isEqualTo("faxstatus");
+            var start = org.mockito.ArgumentCaptor.forClass(java.util.Date.class);
+            var end = org.mockito.ArgumentCaptor.forClass(java.util.Date.class);
+            verify(faxJobDao).getFaxStatusByDateDemographicProviderStatusTeam(
+                    isNull(), isNull(), isNull(), isNull(), start.capture(), end.capture());
+            var format = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
+            assertThat(format.format(start.getValue())).isEqualTo("2026-03-08 00:00:00.000");
+            assertThat(format.format(end.getValue())).isEqualTo("2026-03-08 23:59:59.999");
+        }
+    }
 }

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "57fa2ca295f8f8cc0b099150da5710c0583022b7",
+  "comparisonSha256": "525b38da17cfb50d2300d285aaa40155c9fe4b8551911a8501ed206163353928",
+  "baselineCommit": "5d2f0a50453b5bc64fd4d2adcd5fb2c4f1d2dff2",
+  "baselineSourceTree": "57fa2ca295f8f8cc0b099150da5710c0583022b7",
+  "baselineReportSha256": "2e9581e62b1657c3ab128e636373e96d159906e57d9897805ae5e15d6da79aca",
+  "baselineLane": "Focused Java 25 Surefire and JaCoCo 0.8.16 on Ubuntu 26.04 for the combined release PR #7271. Signature upload and stored signature regression tests.",
+  "baselineTestCounts": {
+    "tests": 33,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestTree": "e21afd65e20ce9d51de260d4dfda054f5c8de6f1",
+  "baselineSelectedTestClasses": [
+    "DigitalSignatureUtilsUnitTest",
+    "SaveSignatureUpload2ActionTest"
+  ],
+  "baselineSurefireSha256": "70374be3987900a58e31ebe84513698b8813ec302a722528af94cd359a673cd7",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/signature/action/SaveSignatureUpload2Action.java": {
+      "lines": 92.6829268292683,
+      "instructions": 92.76729559748428,
+      "branches": 85.71428571428571,
+      "missedLines": [
+        98,
+        99,
+        100,
+        121,
+        122,
+        177
+      ],
+      "missedBranchLines": [
+        97,
+        98,
+        120,
+        139,
+        153,
+        176,
+        200
+      ],
+      "executableLines": 82,
+      "sourceBlob": "d08dc570cd527af4c7d8c8c40cfad9a5b764b9f4"
+    }
+  }
+}

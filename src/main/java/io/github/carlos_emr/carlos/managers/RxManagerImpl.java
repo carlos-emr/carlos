@@ -101,18 +101,14 @@ public class RxManagerImpl implements RxManager {
     public List<Drug> getDrugs(LoggedInInfo info, int demographicNo, String status)
             throws UnsupportedOperationException {
 
+        if (status == null) throw new UnsupportedOperationException("Missing drug status");
         RxStatus rxStatus;
-        List<Drug> drugs = Collections.emptyList();
-
         try {
-            String drugstatus = status.trim().toUpperCase();
-            rxStatus = Enum.valueOf(RxStatus.class, drugstatus);
-            drugs = getDrugs(info, demographicNo, rxStatus);
-        } catch (Exception e) {
-            throw new UnsupportedOperationException("Unknown drug status: " + status);
+            rxStatus = RxStatus.valueOf(status.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException invalid) {
+            throw new UnsupportedOperationException("Unknown drug status: " + status, invalid);
         }
-
-        return drugs;
+        return getDrugs(info, demographicNo, rxStatus);
     }
 
     @Override
@@ -752,14 +748,9 @@ public class RxManagerImpl implements RxManager {
             return Collections.emptySet();
         }
 
-        List<String> specialInstructions = this.ctlSpecialInstructionsDao.findDescriptionsMatching(storedInstructQuery);
-        List<String> drugStoredInstructions = this.drugDao.findSpecialInstructionsMatching(storedInstructQuery);
-
-        Set<String> matchingResult = new HashSet<>();
-
-        matchingResult.addAll(specialInstructions);
-        matchingResult.addAll(drugStoredInstructions);
-
+        // This control has no patient context. Only the curated catalogue is appropriate here.
+        Set<String> matchingResult = new LinkedHashSet<>(
+                ctlSpecialInstructionsDao.findDescriptionsMatching(storedInstructQuery.trim()));
         return matchingResult;
     }
 

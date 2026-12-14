@@ -128,7 +128,7 @@ public class LabManagerImpl implements LabManager {
 
     /** {@inheritDoc} */
     public Hl7TextMessage getHl7Message(LoggedInInfo loggedInInfo, int labId) {
-        checkPrivilege(loggedInInfo, "r");
+        requireLabRead(loggedInInfo, labId);
 
         LogAction.addLogSynchronous(loggedInInfo, "LabManager.getHl7Message", "labId=" + labId);
 
@@ -152,7 +152,7 @@ public class LabManagerImpl implements LabManager {
     // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
     public Path renderLab(LoggedInInfo loggedInInfo, Integer segmentId) throws PDFGenerationException {
-        checkPrivilege(loggedInInfo, "r");
+        requireLabRead(loggedInInfo, segmentId);
         LogAction.addLogSynchronous(loggedInInfo, "LabManager.getHl7MessageAsPDF", "labId=" + segmentId);
 
         Path path = null;
@@ -178,14 +178,18 @@ public class LabManagerImpl implements LabManager {
      * Verifies the current user has the specified privilege on the lab security object ("_lab").
      *
      * @param loggedInInfo LoggedInInfo the current user session
-     * @param privilege String the privilege level ("r", "w", etc.)
+     * @param segmentId identifier whose current patient routings must be readable
      */
-    private void checkPrivilege(LoggedInInfo loggedInInfo, String privilege) {
-        // Role-level check only (no demographic target). Retained for the lab-id / segment-id lookups
-        // (getHl7Message, renderLab) which receive no demographic and would need to resolve the owning
-        // patient first before they can be patient-scoped (tracked follow-up). Demographic-bearing
-        // reads must use the overload below so per-patient _lab overrides are enforced.
-        checkPrivilege(loggedInInfo, privilege, null);
+    private void requireLabRead(LoggedInInfo loggedInInfo, Integer segmentId) {
+        checkPrivilege(loggedInInfo, "r", null);
+        if (segmentId == null || segmentId <= 0) throw new SecurityException("Invalid lab identifier");
+        var owners = patientLabRoutingDao.findByLabNoAndLabType(segmentId, PatientLabRoutingDao.HL7);
+        if (owners.isEmpty()) throw new SecurityException("Lab is not linked to a patient");
+        for (PatientLabRouting owner : owners) {
+            Integer patient = owner.getDemographicNo();
+            if (patient == null || patient <= 0) throw new SecurityException("Lab is not linked to a patient");
+            checkPrivilege(loggedInInfo, "r", patient);
+        }
     }
 
     /**
@@ -196,7 +200,9 @@ public class LabManagerImpl implements LabManager {
      */
     private void checkPrivilege(LoggedInInfo loggedInInfo, String privilege, Integer demographicNo) {
         String target = demographicNo == null ? null : String.valueOf(demographicNo);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", privilege, target)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", privilege, target)
+                || demographicNo != null && (demographicNo <= 0
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo))) {
             // SecurityException (not a bare RuntimeException) so an authorization failure is
             // recognizable as security-denied rather than surfacing as a generic 500.
             throw new SecurityException("missing required sec object (_lab)");

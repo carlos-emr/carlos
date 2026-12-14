@@ -241,6 +241,11 @@ public class ConsultResponseDaoIntegrationTest extends CarlosTestBase {
             filter.setTeam("tttt1");
             filter.setUrgency("u1");
 
+            assertThat(consultDao.countsByPatient(filter)).singleElement().satisfies(row -> {
+                assertThat(row[0]).isEqualTo(d1.getDemographicNo());
+                assertThat(row[1]).isEqualTo(2L);
+            });
+            assertThat(consultDao.search(filter, List.of(d1.getDemographicNo()))).isEmpty();
             List<Object[]> results = consultDao.search(filter);
 
             assertThat(results).hasSize(2);

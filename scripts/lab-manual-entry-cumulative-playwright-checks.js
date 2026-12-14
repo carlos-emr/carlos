@@ -342,8 +342,8 @@ async function workflow(s) {
     const shown = (await procedure.locator('p').innerText()).replace(/\s+/g, ' ').trim();
     h.assert(shown.startsWith(poison(POISON_FIELD.result)),
       'Row Display does not show the markup in the result as the literal text');
-    // scanBO moved the row's title into these properties when the page loaded. A safe boxover
-    // source HTML-encodes the text before innerHTML renders it, so compare the decoded text.
+    // scanBO parsed the enabled tooltip when the row loaded. The boxover
+    // source encodes the text before the renderer builds text nodes, so compare the decoded text.
     // An unattached textarea decodes one entity layer without constructing markup elements.
     const source = await procedure.evaluate((el) => {
       const decode = (text) => {
@@ -370,7 +370,7 @@ async function workflow(s) {
   });
 
   // Pinned: holds the security and complete-text assertions finding 149 breaks. The source
-  // must survive boxover's innerHTML rendering as literal text, with no constructed elements.
+  // must survive boxover rendering as literal text, with no constructed elements.
   await s.step(POISONED_TOOLTIP_STEP, async () => {
     try {
       const built = await rowDisplay.locator('[data-xp]').evaluateAll((elements) => elements.map((el) => ({

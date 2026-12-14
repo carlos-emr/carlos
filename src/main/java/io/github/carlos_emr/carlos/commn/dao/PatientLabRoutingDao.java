@@ -47,6 +47,9 @@ public interface PatientLabRoutingDao extends AbstractDao<PatientLabRouting>, Cd
 
     List<PatientLabRouting> findDocRoutesByDocumentNos(Collection<Integer> documentNos);
 
+    /** All stored chart links for a bounded batch of inbox lab identifiers, preserving their types. */
+    List<PatientLabRouting> findRoutesByLabNos(Collection<Integer> labNos);
+
     public PatientLabRouting findDemographics(String labType, Integer labNo);
 
     public List<PatientLabRouting> findDocByDemographic(Integer docNum);

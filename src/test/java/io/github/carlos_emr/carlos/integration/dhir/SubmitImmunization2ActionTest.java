@@ -20,19 +20,167 @@ import org.junit.jupiter.api.*;
 
 import static org.assertj.core.api.Assertions.*;
 
-/**
- * Unit tests for {@link SubmitImmunization2Action}. Verifies the privilege
- * check + null-session guard that this action adds on top of the struts
- * {@code httpMethod} POST-only interceptor, gating the DHIR (Digital Health
- * Immunization Registry) submission flow that forwards to
- * {@code /WEB-INF/jsp/prevention/dhirSubmission.jsp}.
- *
- * @since 2026-04-14
- */
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.managers.DHIRSubmissionManager;
+import org.hl7.fhir.dstu3.model.Bundle;
+import org.hl7.fhir.dstu3.model.Immunization;
+import org.hl7.fhir.dstu3.model.Patient;
+import java.util.HashMap;
+import static org.mockito.Mockito.*;
+
 @DisplayName("SubmitImmunization2Action")
 @Tag("unit")
 @Tag("prevention")
 class SubmitImmunization2ActionTest extends CarlosWebTestBase {
+
+    @BeforeEach
+    void configureRequest() {
+        mockRequest.setMethod("POST");
+    }
+
+    @Test
+    void shouldRefuseUnrelatedPatients_beforeConnectingOrAuditing() {
+        var transport = mock(DhirSubmissionService.class);
+        var audit = mock(DHIRSubmissionManager.class);
+        replaceSpringUtilsBean(DHIRSubmissionManager.class, audit);
+        stage();
+        assertThatThrownBy(() -> executeAction(new SubmitImmunization2Action(mockSecurityInfoManager, transport)))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(transport, audit);
+    }
+
+    private void stage() {
+        allowPrivilege("_prevention", "w");
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        var bundle = new Bundle();
+        bundle.setId("unit-id");
+        bundle.addEntry().setResource(new Patient().setId("91"));
+        bundle.addEntry().setResource(new Immunization().setId("37"));
+        var bundles = new HashMap<String, Bundle>();
+        bundles.put("unit-id", bundle);
+        mockSession.setAttribute("bundles", bundles);
+        mockSession.setAttribute("oneIdEmail", "actor@example.invalid");
+        mockSession.setAttribute("delegateOneIdEmail", "delegate@example.invalid");
+        mockSession.setAttribute("oneid_token", "synthetic");
+        addRequestParameter("uuid", "unit-id");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldClaimTheBundleOnce_andKeepASafeOutcomeOnTimeout(boolean succeeds) throws Exception {
+        stage();
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 91)).thenReturn(true);
+        var transport = mock(DhirSubmissionService.class);
+        var audit = mock(DHIRSubmissionManager.class);
+        replaceSpringUtilsBean(DHIRSubmissionManager.class, audit);
+        when(audit.claim(anyList())).thenReturn(true);
+        var submission = when(transport.submit(any(), any(), anyString(), eq("delegate@example.invalid"), eq("synthetic")));
+        if (succeeds) submission.thenReturn(new DhirSubmissionService.Receipt("tx", "response"));
+        else submission.thenThrow(new java.net.SocketTimeoutException("synthetic"));
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            var config = mock(CarlosProperties.class);
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            when(config.getProperty("backendEconsultUrl")).thenReturn("https://example.invalid");
+            when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
+            when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
+            var action = new SubmitImmunization2Action(mockSecurityInfoManager, transport);
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(succeeds);
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(false);
+            verify(audit).claim(argThat(rows -> rows.size() == 1 && rows.getFirst().getPreventionId() == 37
+                    && rows.getFirst().getDemographicNo() == 91));
+            verify(audit, times(succeeds ? 1 : 0)).acknowledge(anyList(), eq("tx"), eq("response"));
+            verify(transport).submit(any(), any(), anyString(), anyString(), anyString());
+        }
+    }
+
+    @Test
+    void shouldRecordRejectionAndRequireFreshReview_whenTheRegistryRefusesTheBundle() throws Exception {
+        stage();
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 91)).thenReturn(true);
+        var transport = mock(DhirSubmissionService.class);
+        var audit = mock(DHIRSubmissionManager.class);
+        replaceSpringUtilsBean(DHIRSubmissionManager.class, audit);
+        when(audit.claim(anyList())).thenReturn(true);
+        when(transport.submit(any(), any(), anyString(), anyString(), anyString()))
+                .thenReturn(new DhirSubmissionService.Receipt(null, null, true));
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            var config = mock(CarlosProperties.class);
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            when(config.getProperty("backendEconsultUrl")).thenReturn("https://example.invalid");
+            when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
+            when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
+            var action = new SubmitImmunization2Action(mockSecurityInfoManager, transport);
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(false);
+            assertThat(mockRequest.getAttribute("dhirRejected")).isEqualTo(true);
+            assertThat(mockRequest.getAttribute("dhirPending")).isNull();
+            verify(audit).reject(argThat(rows -> rows.size() == 1 && rows.getFirst().getPreventionId() == 37));
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            verify(transport).submit(any(), any(), anyString(), anyString(), anyString());
+        }
+    }
+
+    @Test
+    void shouldReleaseTheClaimAndKeepTheReview_whenNothingReachedTheRegistry() throws Exception {
+        stage();
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 91)).thenReturn(true);
+        var transport = mock(DhirSubmissionService.class);
+        var audit = mock(DHIRSubmissionManager.class);
+        replaceSpringUtilsBean(DHIRSubmissionManager.class, audit);
+        when(audit.claim(anyList())).thenReturn(true);
+        when(transport.submit(any(), any(), eq("unit-id"), anyString(), anyString()))
+                .thenReturn(DhirSubmissionService.Receipt.notDelivered())
+                .thenReturn(new DhirSubmissionService.Receipt("tx", "response"));
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            var config = mock(CarlosProperties.class);
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            when(config.getProperty("backendEconsultUrl")).thenReturn("https://example.invalid");
+            when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
+            when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
+            var action = new SubmitImmunization2Action(mockSecurityInfoManager, transport);
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(false);
+            assertThat(mockRequest.getAttribute("dhirNotSent")).isEqualTo(true);
+            assertThat(mockRequest.getAttribute("dhirPending")).isNull();
+            verify(audit).release(argThat(rows -> rows.size() == 1 && rows.getFirst().getPreventionId() == 37));
+            assertThat(((java.util.Map<?, ?>) mockSession.getAttribute("bundles")).containsKey("unit-id")).isTrue();
+            mockRequest.removeAttribute("dhirNotSent");
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(true);
+            verify(audit, times(2)).claim(anyList());
+            verify(audit).acknowledge(anyList(), eq("tx"), eq("response"));
+            verify(transport, times(2)).submit(any(), any(), eq("unit-id"), anyString(), anyString());
+        }
+    }
+
+    @Test
+    void shouldKeepThePendingClaim_whenReleaseCannotBeRecorded() throws Exception {
+        stage();
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 91)).thenReturn(true);
+        var transport = mock(DhirSubmissionService.class);
+        var audit = mock(DHIRSubmissionManager.class);
+        replaceSpringUtilsBean(DHIRSubmissionManager.class, audit);
+        when(audit.claim(anyList())).thenReturn(true);
+        doThrow(new jakarta.persistence.PersistenceException("synthetic")).when(audit).release(anyList());
+        when(transport.submit(any(), any(), anyString(), anyString(), anyString()))
+                .thenReturn(DhirSubmissionService.Receipt.notDelivered());
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            var config = mock(CarlosProperties.class);
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            when(config.getProperty("backendEconsultUrl")).thenReturn("https://example.invalid");
+            when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
+            when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
+            var action = new SubmitImmunization2Action(mockSecurityInfoManager, transport);
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("dhirPending")).isEqualTo(true);
+            assertThat(mockRequest.getAttribute("dhirNotSent")).isNull();
+            assertThat(((java.util.Map<?, ?>) mockSession.getAttribute("bundles")).containsKey("unit-id")).isFalse();
+            executeAction(action);
+            verify(transport).submit(any(), any(), anyString(), anyString(), anyString());
+        }
+    }
 
     @Test
     @DisplayName("should return SUCCESS when _prevention write privilege granted")
@@ -60,5 +208,36 @@ class SubmitImmunization2ActionTest extends CarlosWebTestBase {
         assertThatThrownBy(() -> executeAction(new SubmitImmunization2Action()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("authenticated session");
+    }
+
+    @Test
+    void shouldRetainReviewAfterFailedClaim_andNeverRepeatAfterAcceptance() throws Exception {
+        stage();
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 91)).thenReturn(true);
+        var transport = mock(DhirSubmissionService.class);
+        var audit = mock(DHIRSubmissionManager.class);
+        replaceSpringUtilsBean(DHIRSubmissionManager.class, audit);
+        var failure = new jakarta.persistence.PersistenceException("synthetic");
+        when(audit.claim(anyList())).thenThrow(failure).thenReturn(true);
+        when(transport.submit(any(), any(), anyString(), anyString(), anyString()))
+                .thenReturn(new DhirSubmissionService.Receipt("tx", "response"));
+        doThrow(failure).when(audit).acknowledge(anyList(), eq("tx"), eq("response"));
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            var config = mock(CarlosProperties.class);
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            when(config.getProperty("backendEconsultUrl")).thenReturn("https://example.invalid");
+            when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
+            when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
+            var action = new SubmitImmunization2Action(mockSecurityInfoManager, transport);
+            executeAction(action);
+            assertThat(mockRequest.getAttribute("dhirRetry")).isEqualTo(true);
+            verifyNoInteractions(transport);
+            mockRequest.removeAttribute("dhirRetry");
+            executeAction(action);
+            assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(true);
+            assertThat(mockRequest.getAttribute("dhirPending")).isEqualTo(true);
+            executeAction(action);
+            verify(transport).submit(any(), any(), anyString(), anyString(), anyString());
+        }
     }
 }

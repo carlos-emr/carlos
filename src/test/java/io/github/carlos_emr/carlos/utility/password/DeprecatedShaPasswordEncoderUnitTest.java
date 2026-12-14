@@ -43,6 +43,9 @@ class DeprecatedShaPasswordEncoderUnitTest {
         Deprecated_SHA_PasswordEncoder encoder = new Deprecated_SHA_PasswordEncoder();
 
         assertThat(encoder.matches(LEGACY_PASSWORD, LEGACY_SHA1_HASH)).isTrue();
+        assertThat(encoder.matches("synthetic-Côté", "-33666086-10197-2-10-98884142-108079-51-2-123-21-65")).isTrue();
+        assertThat(encoder.matches(null, LEGACY_SHA1_HASH)).isFalse();
+        assertThat(encoder.matches(LEGACY_PASSWORD, null)).isFalse();
         assertThat(encoder.matches("wrong-password", LEGACY_SHA1_HASH)).isFalse();
     }
 
@@ -65,5 +68,14 @@ class DeprecatedShaPasswordEncoderUnitTest {
         assertThat(PasswordHashHelper.matches(LEGACY_PASSWORD, hash)).isTrue();
         assertThat(PasswordHashHelper.matches(LEGACY_PASSWORD, LEGACY_SHA1_HASH)).isTrue();
         assertThat(PasswordHashHelper.upgradeEncoding(LEGACY_SHA1_HASH)).isTrue();
+    }
+
+    @Test
+    void shouldVerifyExistingNonAsciiRows_whenDefaultCharsetIsLegacy() {
+        var verifier = new Deprecated_SHA_PasswordEncoder();
+        var legacy = java.nio.charset.Charset.forName("windows-1252");
+        String existing = "71962350-1040-83-884166-81-109101-77124-39-521332-14";
+        assertThat(verifier.validateShaPassword("synthetic-Côté", existing, legacy)).isTrue();
+        assertThat(verifier.validateShaPassword("synthetic-Côté", existing, java.nio.charset.StandardCharsets.UTF_8)).isFalse();
     }
 }

@@ -13,7 +13,7 @@ const pages = [
   'edit-view.jsp', 'add-form-personal.jsp', 'add-form-clinical.jsp', 'record-labels.jspf',
   'displayHealthCareTeam.jsp', 'manageHealthCareTeam.jsp', 'manageFirstNationsModule.jsp',
   'displayFirstNationsModule.jsp', 'zdemographicfulltitlesearch.jsp', 'demographicswipe.jsp',
-  'zdemographicswipe.jsp', 'addnewdemographicswipe.jsp', 'demographicaddarecord.jsp',
+  'zdemographicswipe.jsp', 'addnewdemographicswipe.jsp', 'demographicaddarecord.jsp', 'footer.jsp',
   'demographicupdatearecord.jsp', 'addEditContact.jsp', 'addEditProfessionalContact.jsp', 'close.jsp',
   'record-calendar-language.jspf', 'record-policy.jspf', 'record-extension.jspf',
   '../includes/global-head.jspf', '../../jspf/carlos-phone-input.jspf',

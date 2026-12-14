@@ -74,6 +74,7 @@ class DemographicIdentifierPreservationTransactionIntegrationTest {
         }).when(manager).updateDemographic(eq(actor), any(Demographic.class));
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(actor, "_demographic", "u", 42)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
         var target = new Resource(records, actor);
         ReflectionTestUtils.setField(target, "securityInfoManager", security);
         ReflectionTestUtils.setField(target, "demographicManager", manager);
