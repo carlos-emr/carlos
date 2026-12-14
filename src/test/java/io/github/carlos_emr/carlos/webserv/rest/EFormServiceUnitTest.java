@@ -304,7 +304,10 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         request.setAttribute(io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.CONSULTATION_WRITE_GRANTED, false);
         var message = new org.apache.cxf.message.MessageImpl();
         message.put(org.apache.cxf.transport.http.AbstractHTTPDestination.HTTP_REQUEST, request);
-        when(instances.create(loggedInInfo, 7, 123, null, null, "http://localhost/carlos", false))
+        var grantedScopes = new java.util.HashSet<>(
+                io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.EFORM_CHART_WRITE_SCOPES);
+        grantedScopes.remove("consultation.write");
+        when(instances.create(loggedInInfo, 7, 123, null, null, "/carlos", grantedScopes))
                 .thenThrow(new EFormInstanceService.ConsultationScopeRequiredException());
 
         try (var chain = mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {

@@ -574,7 +574,6 @@
 217	2	src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
 128	10	src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminmonth.jsp
 68	0	src/main/webapp/WEB-INF/jsp/provider/cpp_preferences.jsp
-4	0	src/main/webapp/WEB-INF/jsp/provider/editSignature.jsp
 1	0	src/main/webapp/WEB-INF/jsp/provider/er_clerk.jsp
 10	0	src/main/webapp/WEB-INF/jsp/provider/formALPHAprint.jsp
 26	0	src/main/webapp/WEB-INF/jsp/provider/formALPHAprint1.jsp
@@ -642,7 +641,7 @@
 9	0	src/main/webapp/WEB-INF/jsp/rx/InteractionDisplay.jsp
 43	0	src/main/webapp/WEB-INF/jsp/rx/ListDrugs.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/ManagePharmacy2.jsp
-28	1	src/main/webapp/WEB-INF/jsp/rx/Preview2.jsp
+27	1	src/main/webapp/WEB-INF/jsp/rx/Preview2.jsp
 2	0	src/main/webapp/WEB-INF/jsp/rx/Print.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/PrintDrugProfile2.jsp
 13	1	src/main/webapp/WEB-INF/jsp/rx/RenalDosing.jsp
