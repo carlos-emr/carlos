@@ -111,6 +111,7 @@
                 return;
             }
 
+            Runnable applyProgramPreference = null;
             if (request.getParameterValues("case_program_id") != null) {
                 if (!"POST".equals(request.getMethod())) {
                     response.setHeader("Allow", "POST");
@@ -118,7 +119,7 @@
                     return;
                 }
                 try {
-                    new io.github.carlos_emr.carlos.encounter.data.EctProgram(session).savePreference(
+                    applyProgramPreference = new io.github.carlos_emr.carlos.encounter.data.EctProgram(session).preparePreference(
                             loggedInInfo.getLoggedInProviderNo(), request.getParameterValues("case_program_id"));
                 } catch (SecurityException denied) {
                     response.sendError(403);
@@ -201,6 +202,7 @@
                     session.setAttribute("caisiBillingPreferenceNotDelete", providerPreference.getDefaultDoNotDeleteBilling());
                     session.setAttribute("defaultDxCode", providerPreference.getDefaultDxCode());
 
+                    if (applyProgramPreference != null) applyProgramPreference.run();
                     saveSuccess = true;
                 }
             } catch (IllegalArgumentException e) {

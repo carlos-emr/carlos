@@ -1,3 +1,5 @@
+<!-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later -->
+
 # Clinical program retirement checks for #7239
 
 Commit [e795043c7f4f](https://github.com/carlos-emr/carlos/commit/e795043c7f4f1e92bed874e109aec5aca8c405b5) integrated #7238 into `release/2026.08`. Comparing this commit with `c991fbe6fa` confirms that the old Struts package and the six classes below were removed. Searching the production Java, XML and properties files found no remaining references to those classes or `struts-pmmodule.xml`.

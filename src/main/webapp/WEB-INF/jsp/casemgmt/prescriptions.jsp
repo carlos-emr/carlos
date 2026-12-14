@@ -46,7 +46,7 @@
         return;
     }
     io.github.carlos_emr.carlos.utility.LoggedInInfo prescriber = io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
-    if (prescriber == null || prescriber.getLoggedInProviderNo() == null) {
+    if (prescriber == null || prescriber.getLoggedInProviderNo() == null || prescriber.getLoggedInProviderNo().isBlank()) {
         response.sendError(403);
         return;
     }
