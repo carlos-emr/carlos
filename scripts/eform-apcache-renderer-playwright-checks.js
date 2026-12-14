@@ -825,8 +825,10 @@ async function main() {
   }
 }
 
-if (process.env.APCACHE_NEGATIVE_FAULT_ARTIFACT_DIR) {
-  h.runCheck({name:'eform-apcache-renderer',run:async()=>{
-    await main();assert(!process.exitCode, 'APCache workflow or cleanup failed');
-  }});
-} else main();
+h.runCheck({
+  name: 'eform-apcache-renderer',
+  run: async () => {
+    await main();
+    assert(!process.exitCode, 'APCache workflow or cleanup failed');
+  },
+});
