@@ -14392,8 +14392,8 @@
       ],
       "timeoutSec": 600,
       "env": [],
-      "notes": "Presses the edit popup's No show and Cancel Appt buttons (the buttoncancel branch of appointment/UpdateRecord), including the billed-appointment confirmation.",
-      "fixtures": "Throwaway login plus an owned FAKE- patient and three SQL-seeded appointments for today; appointment and archive rows deleted in cleanup."
+      "notes": "Presses the edit popup's No show and Cancel Appt buttons (the buttoncancel branch of appointment/UpdateRecord), including both billed-appointment confirmations.",
+      "fixtures": "Throwaway login, an owned FAKE- patient, four appointments today and a linked invoice and payment on Ontario. Cleanup verifies removal of the owned billing, appointment and archive rows."
     },
     {
       "name": "schedule-hide-cancelled",
