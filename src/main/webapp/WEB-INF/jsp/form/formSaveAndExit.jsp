@@ -60,8 +60,11 @@
             <textarea id="encounterFormReference" readonly></textarea>
         </div>
         <script>
-            completeEncounterForm(window, "${carlos:forJavaScript(requestScope.demographicNo)}",
-                "${carlos:forJavaScript(requestScope.diagnosisVT)}");
+            // Completion can close the popup. Wait for scripts appended by the response filters.
+            window.addEventListener('load', function () {
+                completeEncounterForm(window, "${carlos:forJavaScript(requestScope.demographicNo)}",
+                    "${carlos:forJavaScript(requestScope.diagnosisVT)}");
+            }, { once: true });
         </script>
     </body>
 </html>
