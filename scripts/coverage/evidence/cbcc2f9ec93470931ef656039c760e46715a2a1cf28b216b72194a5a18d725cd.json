@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0b435f9d89b2c48ee4e7b8f76a0654536e93688a",
+  "comparisonSha256": "a2a113725706fb942947e0c61e764f2ba9a4c237e545279f2853cc7871c3daf5",
+  "baselineCommit": "d57c26a901d14a14a824a8609925e3eaae4193ae",
+  "baselineSourceTree": "0b435f9d89b2c48ee4e7b8f76a0654536e93688a",
+  "baselineReportSha256": "e6e5fbdedd9ff02fa3364cd31fc9be9944c03203fd9b50d5afaf1f2a66926deb",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 791,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.app.security.UploadActionBindingSecurityUnitTest",
+    "io.github.carlos_emr.carlos.clinical.StrutsClinicalConfigTest",
+    "io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMap2ActionUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2ActionTest",
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomTemplateUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentLinkUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2ActionTest",
+    "io.github.carlos_emr.carlos.encounter.immunization.pageUtil.ImmunizationSchedulePatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConShowAllInstitutions2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctSetupDisplayHistory2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementRequestIsolationUnitTest",
+    "io.github.carlos_emr.carlos.form.FormPropertyEncoderUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2ActionOutboxReadUnitTest",
+    "io.github.carlos_emr.carlos.mds.gate.ViewCreateLabTest2ActionUnitTest",
+    "io.github.carlos_emr.carlos.measurements.web.MeasurementData2ActionMethodGuardUnitTest",
+    "io.github.carlos_emr.carlos.measurements.web.MeasurementDataPostGuardUnitTest",
+    "io.github.carlos_emr.carlos.prevention.tld.PreventionTagUnitTest",
+    "io.github.carlos_emr.carlos.share.gate.ViewShareCalendarPopup2ActionTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "baselineTestReportsSha256": "9213d7f4a958513be8698793a73ddb9b9a8a1f97deb2e0faf6f57297e0a0111e",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/clinical/gate/ViewMeasurementMap2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "3653ff56018c490b9e6e77b86d9a608772780a78",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "43f7b687d9f8a2f73441fd8e5ed9d48eff5e042f",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentLink.java": {
+      "lines": 100.0,
+      "sourceBlob": "eb7ff916294a01ec9b8ec812dbe3e3d931bb22c5",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java": {
+      "lines": 75.3,
+      "sourceBlob": "9421d98752590b0a734999baabf2fa76e09acf0e",
+      "instructions": 71.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/EctImmSaveSchedule2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "76eb62efe5cffb8f90e5800a82e8dd18b58d80fb",
+      "instructions": 100.0,
+      "branches": 93.75
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConShowAllInstitutions2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "badc5af9719437149845e09817dac67d4c280588",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctSetupDisplayHistory2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "7026e669c904f499add3d16b3f974bfc96543cc0",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FormPropertyEncoder.java": {
+      "lines": 100.0,
+      "sourceBlob": "5e626acbdc969c1fe3ebd3cf6e87ee5c464ae2ea",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Upload2Action.java": {
+      "lines": 54.83,
+      "sourceBlob": "9e0658d4352c3e68df3d9a80e0740217f12b489e",
+      "instructions": 58.13,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/gate/ViewCreateLabTest2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "4077b678e27edd7fd791bbff8216545f8227ddf9",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/measurements/web/MeasurementData2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "d493c7648df7fe1cf651b0a1e81779c3c9fcca30",
+      "instructions": 100.0,
+      "branches": 95.23
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/tld/PreventionTag.java": {
+      "lines": 100.0,
+      "sourceBlob": "d3ed794c36c3d69e2eb71571f06c074b7fe861bb",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/share/gate/ViewShareCalendarPopup2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "02b73fb95fd062ff9323c2ecb66e9b0a8d7a4822",
+      "instructions": 100.0,
+      "branches": 100.0
+    }
+  }
+}

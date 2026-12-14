@@ -34,6 +34,7 @@ import java.util.ArrayList;
 
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Segment;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * When implementing this class a global variable 'msg' should be created as
@@ -135,6 +136,24 @@ public interface MessageHandler {
      * getOBXAbnormalFlag( i, j ) for the OBX segment specified by j, in the
      * ith OBR group. Return false otherwise.
      */
+    /** Preserve all populated NTE-3 repetitions in their transmitted order. */
+    static String commentText(ca.uhn.hl7v2.model.Primitive[] values) {
+        return java.util.Arrays.stream(values).map(ca.uhn.hl7v2.model.Primitive::getValue)
+                .filter(text -> text != null && !text.isEmpty())
+                .map(text -> text.replace("\\.br\\", "<br />"))
+                .collect(java.util.stream.Collectors.joining("\n"));
+    }
+
+    /** HL7 OBX-8 numeric and qualitative abnormal or critical flags used by these feeds. */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    static boolean isAbnormalFlag(String value) {
+        return switch (org.apache.commons.lang3.StringUtils.trimToEmpty(value).toUpperCase(java.util.Locale.ROOT)) {
+            case "A", "AA", "C", "H", "HH", "L", "LL", ">", "<" -> true;
+            default -> false;
+        };
+    }
+
     public boolean isOBXAbnormal(int i, int j);
 
     /**

@@ -91,6 +91,10 @@ function harness(heartbeat = valid) {
   };
   vm.createContext(context);
   vm.runInContext(chartActionUrlSource(source), context);
+  // The note lock settling helpers that the save paths wait on (whenNoteLockSettled, noteLockIsSettling).
+  vm.runInContext(source.slice(source.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), source.indexOf("    // Whether this window's editor is open on note element")), context);
+  // Checking the lock again after a late release asks the server; here that check ends at once.
+  context.retakeNoteLockAfterLateRelease = (nId, done) => done();
   vm.runInContext(slice('    var ajaxRequest;', '    function submitIssue('), context);
   vm.runInContext(slice('function showAutosaveStatus(', 'function autosaveAcknowledged('), context);
   vm.runInContext(slice('    // Text a template or a measurement window adds', '    var insertTemplateError;'), context);
@@ -588,4 +592,192 @@ test('Close keeps held clinical text until the heartbeat releases it', async () 
   await settled();
   assert.ok(h.editor.value.endsWith('Held clinical text'));
   assert.deepEqual(h.submits(), []);
+});
+
+test('clinical note Save holds chart Close and prompts on browser navigation until its response completes', () => {
+  const h = harness();
+  let closed = false, beforeUnload;
+  h.context.Event = {stop() {}};
+  h.context.window.close = () => { closed = true; };
+  h.context.window.addEventListener = (type, handler) => { beforeUnload = handler; };
+  vm.runInContext(slice('    var closeWithoutSaveMsg;', '    // Bind each newly rendered editor'), h.context);
+  vm.runInContext(slice('    window.addEventListener("beforeunload"', '    window.addEventListener("pagehide"'), h.context);
+  const navigationBlocked = () => {
+    const event = {preventDefault() { this.prevented = true; }};
+    beforeUnload(event);
+    return Boolean(event.prevented && event.returnValue);
+  };
+  assert.equal(navigationBlocked(), false);
+  h.context.saveNoteAjax('save', 'list');
+  h.context.closeEnc({});
+  assert.equal(closed, false);
+  assert.deepEqual(h.alerts, [h.context.noteSavingMessage]);
+  assert.equal(navigationBlocked(), true);
+  h.requests[0].options.onComplete();
+  assert.equal(navigationBlocked(), false);
+});
+
+// A late release of the note's lock may still remove the lock this editor uses until it has settled
+// (noteLockSettling in newCaseManagementView.js.jsp). Each save waits for that, with its controls held, so that it
+// is not refused as a lost lock while the lock is this window's.
+
+test('Save made while a late release of the note\'s lock settles is sent once, after the lock has settled', () => {
+  const h = harness();
+  h.editor.parentNode = { id: 'n42' };
+  const lockSettled = h.context.noteLockSettling('42');
+  assert.equal(h.context.saveNoteAjax('save', 'list'), false);
+  assert.equal(h.requests.length, 0, 'nothing is sent while the release may still remove the lock');
+  assert.equal(h.editor.disabled, true, 'the controls show the save meanwhile');
+  h.context.saveNoteAjax('save', 'list'); // a second click waits for the first
+  lockSettled();
+  assert.equal(h.requests.length, 1, 'the save is sent once');
+  h.requests[0].options.onFailure({ status: 500 });
+  h.requests[0].options.onComplete({ status: 500 });
+  assert.equal(h.editor.disabled, false);
+  assert.equal(h.context.lostNoteLock, false);
+});
+
+test('Sign & Save made while a late release of the note\'s lock settles checks the sign-in and submits after', async () => {
+  const h = harness();
+  h.editor.parentNode = { id: 'n42' };
+  const lockSettled = h.context.noteLockSettling('42');
+  assert.equal(signAndSave(h), false);
+  await settled();
+  assert.equal(h.fetches.length, 0, 'the sign-in check waits too');
+  assert.deepEqual(h.submits(), []);
+  assert.equal(h.editor.disabled, true);
+  lockSettled();
+  await settled();
+  assert.equal(h.fetches.length, 1);
+  assert.deepEqual(h.submits().map(fields => [fields.caseNote_note, fields.sign]), [[TYPED, 'on']]);
+});
+
+test('the save that runs on a note switch waits for a late release of the note\'s lock to settle', () => {
+  const h = harness();
+  vm.runInContext(slice('    function ajaxSaveNote(', '    function saveNoteAjax('), h.context);
+  Object.assign(h.fields, { observationDate: { value: '' }, encTypeSelect42: { value: '' } });
+  Object.assign(h.context, { URLSearchParams, providerNo: '999998' });
+  h.editor.parentNode = { id: 'n42' };
+  const lockSettled = h.context.noteLockSettling('42');
+  const outcomes = [];
+  assert.equal(h.context.ajaxSaveNote('sig42', '42', TYPED, succeeded => outcomes.push(succeeded)), true);
+  assert.equal(h.requests.length, 0, 'nothing is sent while the release may still remove the lock');
+  lockSettled();
+  assert.equal(h.requests.length, 1);
+  assert.match(h.requests[0].options.postBody, /^nId=42&/);
+  h.requests[0].options.onComplete({ status: 500 });
+  assert.deepEqual(outcomes, [false]);
+});
+
+// A release still unanswered a minute after it went late may yet reach the server and remove the lock. A save refused
+// as a lost lock while such a release is late has the lock checked again and is sent once more; a second refusal, or
+// a check that does not answer within a minute, is the lock lost as before, with the text left in the editor.
+
+const LOCK_LOST = { status: 409, getResponseHeader: name => (name === 'X-Carlos-Note-Lock-Lost' ? 'true' : null) };
+const minuteLater = h => h.timers.filter(timer => timer.ms === 60000 && !timer.cleared && !timer.fired)
+  .forEach(timer => { timer.fired = true; timer.fn(); });
+
+function lateRelease(h, { answerChecks = () => true } = {}) {
+  const checks = [];
+  h.editor.parentNode = { id: 'n42' };
+  h.context.retakeNoteLockAfterLateRelease = (nId, done) => { checks.push(nId); if (answerChecks()) done(); };
+  h.context.noteLockSettling('42');
+  minuteLater(h); // unanswered for a minute: the page checks the lock itself, and saves go
+  return checks;
+}
+
+test('Save refused as a lost lock while a late release is on its way is checked again and sent once more', () => {
+  const h = harness();
+  const checks = lateRelease(h);
+  h.context.saveNoteAjax('save', 'list');
+  assert.equal(h.requests.length, 1);
+  h.requests[0].options.onFailure(LOCK_LOST);
+  h.requests[0].options.onComplete(LOCK_LOST);
+
+  assert.deepEqual(checks, ['42', '42'], 'the lock is checked again');
+  assert.equal(h.requests.length, 2, 'and the save sent once more');
+  assert.equal(h.requests[1].options.postBody, h.requests[0].options.postBody);
+  assert.deepEqual(h.alerts, []);
+  assert.equal(h.context.lostNoteLock, false);
+  assert.equal(h.editor.disabled, true, 'the controls show the save until it is answered');
+  const saved = { status: 200, responseText: '<div id="encMainDiv">saved chart</div>', responseURL: '' };
+  h.requests[1].options.onSuccess(saved);
+  h.requests[1].options.onComplete(saved);
+  assert.deepEqual(h.replaced, ['<div id="encMainDiv">saved chart</div>']);
+  assert.deepEqual(h.alerts, []);
+});
+
+test('Save refused again after the lock was checked says the lock was lost and keeps the text', () => {
+  const h = harness();
+  lateRelease(h);
+  h.context.saveNoteAjax('save', 'list');
+  h.requests[0].options.onFailure(LOCK_LOST);
+  h.requests[0].options.onComplete(LOCK_LOST);
+  h.requests[1].options.onFailure(LOCK_LOST);
+  h.requests[1].options.onComplete(LOCK_LOST);
+
+  assert.equal(h.requests.length, 2, 'sent once more, not again');
+  assert.deepEqual(h.alerts, [h.context.noteLockLostError]);
+  assert.equal(h.context.lostNoteLock, true);
+  assert.equal(h.editor.disabled, false);
+  assert.equal(h.editor.value, TYPED);
+  assert.equal(h.fields.autosaveTime['data-autosave-state'], 'conflict');
+});
+
+test('Save refused while a late release is on its way waits a minute at most for the lock check', () => {
+  const h = harness();
+  let answering = true;
+  lateRelease(h, { answerChecks: () => answering });
+  h.context.saveNoteAjax('save', 'list');
+  answering = false; // the check asked for now is never answered
+  h.requests[0].options.onFailure(LOCK_LOST);
+  h.requests[0].options.onComplete(LOCK_LOST);
+  assert.deepEqual(h.alerts, []);
+  minuteLater(h);
+
+  assert.equal(h.requests.length, 1, 'not sent again on a lock nobody has confirmed');
+  assert.deepEqual(h.alerts, [h.context.noteLockLostError]);
+  assert.equal(h.context.lostNoteLock, true);
+  assert.equal(h.editor.disabled, false);
+  assert.equal(h.editor.value, TYPED);
+});
+
+test('Save refused as a lost lock with no late release says so at once, as before', () => {
+  const h = harness();
+  h.context.saveNoteAjax('save', 'list');
+  h.requests[0].options.onFailure(LOCK_LOST);
+  h.requests[0].options.onComplete(LOCK_LOST);
+  assert.equal(h.requests.length, 1);
+  assert.deepEqual(h.alerts, [h.context.noteLockLostError]);
+  assert.equal(h.context.lostNoteLock, true);
+});
+
+test('the save that runs on a note switch is sent once more when a late release may have refused it', () => {
+  const h = harness();
+  vm.runInContext(slice('    function ajaxSaveNote(', '    function saveNoteAjax('), h.context);
+  Object.assign(h.fields, { observationDate: { value: '' }, encTypeSelect42: { value: '' } });
+  Object.assign(h.context, { URLSearchParams, providerNo: '999998' });
+  const checks = lateRelease(h);
+  const outcomes = [];
+  h.context.ajaxSaveNote('sig42', '42', TYPED, succeeded => outcomes.push(succeeded));
+  h.requests[0].options.onFailure(LOCK_LOST);
+  h.requests[0].options.onComplete(LOCK_LOST);
+
+  assert.deepEqual(checks, ['42', '42']);
+  assert.equal(h.requests.length, 2);
+  assert.deepEqual(outcomes, [], 'the switch waits for the save sent again');
+  assert.deepEqual(h.alerts, []);
+  h.requests[1].options.onFailure(LOCK_LOST);
+  h.requests[1].options.onComplete(LOCK_LOST);
+  assert.deepEqual(outcomes, [false], 'refused again: the switch learns the save failed, once');
+  assert.deepEqual(h.alerts, [h.context.noteLockLostError]);
+  assert.equal(h.context.lostNoteLock, true);
+});
+
+test('a save of a note whose lock is not settling is sent at once', () => {
+  const h = harness();
+  h.editor.parentNode = { id: 'n42' };
+  h.context.noteLockSettling('43');
+  h.context.saveNoteAjax('save', 'list');
+  assert.equal(h.requests.length, 1);
 });

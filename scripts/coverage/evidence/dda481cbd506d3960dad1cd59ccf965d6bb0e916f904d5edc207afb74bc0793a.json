@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bef704e37192e3ac9fed5b69660e12df0492d07e",
+  "comparisonSha256": "58f12d6a88c7e1864be905eda79530be47fbf0be3b5ce633714495ceeedf4f91",
+  "baselineCommit": "af102900cc5838629aac201f686024a48a0d95c6",
+  "baselineSourceTree": "bef704e37192e3ac9fed5b69660e12df0492d07e",
+  "baselineReportSha256": "d55c928871b33ffed558d17ee0f8bc5497eeb47b3f1835af7ecaf424ecf33dc3",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 266,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.ScratchPadHistoryAndBoundsIntegrationTest",
+    "io.github.carlos_emr.carlos.dashboard.display.DashboardTemplateProviderDefaultUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.AbstractQueryHandlerIntegrationTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.DashboardQuerySecurityUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.DrilldownQueryHandlerUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.IndicatorQueryHandlerUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateXMLUnitTest",
+    "io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboard2ActionUnitTest",
+    "io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardUtilsUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportExportJspIntegrationTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportsJspEncodingRegressionTest",
+    "io.github.carlos_emr.carlos.report.data.PatientListByApptExportUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.ReportResourceBoundsUnitTest",
+    "io.github.carlos_emr.carlos.security.InheritedHandlerLogPrivacyUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScratchPadDaoImpl.java": {
+      "lines": 85.18518518518519,
+      "instructions": 87.90035587188612,
+      "branches": 57.57575757575758,
+      "sourceBlob": "f8d9547b38d8ff09d5a7552a470852665dbeb08f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/AbstractQueryHandler.java": {
+      "lines": 86.52094717668488,
+      "instructions": 87.32727990525069,
+      "branches": 71.68367346938776,
+      "sourceBlob": "ef8f654c26fd77f85b9840876d0373b72b7fdf51"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/IndicatorQueryHandler.java": {
+      "lines": 73.6842105263158,
+      "instructions": 83.87096774193549,
+      "branches": 100.0,
+      "sourceBlob": "41ae72439334da7007758d9db5223b6cd1a0c172"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/IndicatorTemplateXML.java": {
+      "lines": 96.29629629629629,
+      "instructions": 98.24561403508773,
+      "branches": 93.75,
+      "sourceBlob": "ee65efe1203e738bd1eac2ae9f8225e36d8988c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dashboard/OutcomesDashboard2Action.java": {
+      "lines": 91.15044247787611,
+      "instructions": 88.95582329317268,
+      "branches": 70.0,
+      "sourceBlob": "9b2320254e9db97d2e3aa7e6af066aa957affd1c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/PatientListByAppt.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "92cdaa746fb352793e8efa35c2359dc6b8a491c5"
+    }
+  },
+  "exclusions": {}
+}

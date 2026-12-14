@@ -32,6 +32,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DemographicTransfer;
 
@@ -63,6 +64,32 @@ class DemographicConverterUnitTest {
     }
 
     @Test
+    void shouldReportAnUnusableBirthDateWithoutLoggingPatientData() {
+        Demographic patient = demographicWithValidBirthDate();
+        patient.setYearOfBirth("SYNTHETIC-INVALID-YEAR");
+        try (LogCapture log = LogCapture.forLogger(DemographicConverter.class)) {
+            DemographicTo1 result = converter.getAsTransferObject(null, patient);
+            assertThat(result.getDateOfBirth()).isNull();
+            assertThat(result.getAge()).isNull();
+            assertThat(result.getDobYear()).isEqualTo(patient.getYearOfBirth());
+            assertThat(log.messages()).contains("Unable to parse demographic birth date")
+                    .allSatisfy(message -> assertThat(message).doesNotContain(patient.getYearOfBirth()));
+            assertThat(log.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
+        }
+    }
+
+    @Test
+    void shouldOmitAgeAndDateWhenAnImportedChartHasOnlyAYearOfBirth() {
+        Demographic patient = demographicWithValidBirthDate();
+        patient.setMonthOfBirth(null);
+        patient.setDateOfBirth(null);
+        DemographicTo1 result = converter.getAsTransferObject(null, patient);
+        assertThat(result.getDobYear()).isEqualTo("1980");
+        assertThat(result.getDateOfBirth()).isNull();
+        assertThat(result.getAge()).isNull();
+    }
+
+    @Test
     @DisplayName("should copy rosterEnrolledTo from the domain object to the transfer object")
     void shouldCopyRosterEnrolledTo_fromDomainToTransferObject() {
         Demographic d = demographicWithValidBirthDate();
@@ -70,6 +97,8 @@ class DemographicConverterUnitTest {
 
         DemographicTo1 t = converter.getAsTransferObject(null, d);
 
+        assertThat(t.getDateOfBirth()).hasYear(1980).hasMonth(1).hasDayOfMonth(15);
+        assertThat(t.getAge()).isNotNull();
         assertThat(t.getRosterEnrolledTo()).isEqualTo(PROVIDER_NO);
     }
 

@@ -93,12 +93,17 @@ class EChartStaleNoteSingleLineScriptRegressionTest {
 
     @Test
     void shouldCarryChartPatient_whenLoadingNoteForDisplayOrEditing() {
-        for (String caller : new String[]{"minStaleNoteView", "fetchNote", "fullViewById"}) {
+        for (String caller : new String[]{"minStaleNoteView", "fullViewById"}) {
             assertThat(function(caller))
                     .as("%s preserves the chart context and explicit patient", caller)
                     .contains("chartActionUrl(\"/CaseManagementView\")")
                     .contains("\"&demographicNo=\" + encodeURIComponent(demographicNo)");
         }
+        assertThat(function("fetchNote"))
+                .as("the edit request and its reply refer to the patient whose chart opened the editor")
+                .contains("chartActionUrl(\"/CaseManagementView\")", "const patient = String(demographicNo);")
+                .contains("\"&demographicNo=\" + encodeURIComponent(patient)")
+                .contains("String(demographicNo) === patient", "note.patient !== patient");
     }
 
     @Test

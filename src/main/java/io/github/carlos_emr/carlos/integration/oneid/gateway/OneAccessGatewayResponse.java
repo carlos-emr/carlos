@@ -31,7 +31,10 @@ import java.util.Arrays;
  * re-authentication signaling without ever exposing payloads in {@link #toString()}.
  *
  * <p>Callers must map error responses via {@link #getOutcomeCategory()} and {@link #getSupportRef()}
- * rather than forwarding raw upstream error bodies directly to browser responses.</p>
+ * rather than forwarding raw upstream error bodies directly to browser responses. An error body is
+ * kept at all only when the request asked for it
+ * ({@link OneAccessGatewayRequest.Builder#retainErrorBody(boolean)}), and then only behind
+ * {@link #getErrorBodyBytes()}, for a caller that parses it.</p>
  *
  * @since 2026-12-05
  */
@@ -67,6 +70,7 @@ public final class OneAccessGatewayResponse {
     private final Integer httpStatus;
     private final String contentType;
     private final byte[] bodyBytes;
+    private final byte[] errorBodyBytes;
     private final String xRequestIdSent;
     private final String xRequestIdGateway;
     private final String xCorrelationId;
@@ -83,6 +87,9 @@ public final class OneAccessGatewayResponse {
         this.httpStatus = b.httpStatus;
         this.contentType = b.contentType;
         this.bodyBytes = b.bodyBytes == null ? new byte[0] : Arrays.copyOf(b.bodyBytes, b.bodyBytes.length);
+        // Never both: a success has no error body, whatever the builder was handed.
+        this.errorBodyBytes = b.errorBodyBytes == null || b.outcomeCategory == OutcomeCategory.SUCCESS
+                ? new byte[0] : Arrays.copyOf(b.errorBodyBytes, b.errorBodyBytes.length);
         this.xRequestIdSent = b.xRequestIdSent;
         this.xRequestIdGateway = b.xRequestIdGateway;
         this.xCorrelationId = b.xCorrelationId;
@@ -139,6 +146,30 @@ public final class OneAccessGatewayResponse {
         return isSuccess() ? new String(bodyBytes, StandardCharsets.UTF_8) : "";
     }
 
+    /**
+     * Returns a defensive copy of the body of a response that was not a success, when the request
+     * asked for it with {@link OneAccessGatewayRequest.Builder#retainErrorBody(boolean)} and the
+     * gateway returned one. Empty in every other case, including every success.
+     *
+     * <p>The bytes come from the provincial service unchanged. A caller parses them (for example a
+     * FHIR {@code OperationOutcome}) and shows only what it has parsed and encoded; it never
+     * forwards them to a browser or writes them to a log.</p>
+     *
+     * @return byte[] error response body bytes, or an empty array
+     */
+    public byte[] getErrorBodyBytes() {
+        return Arrays.copyOf(errorBodyBytes, errorBodyBytes.length);
+    }
+
+    /**
+     * Returns {@link #getErrorBodyBytes()} decoded as UTF-8.
+     *
+     * @return String UTF-8 error payload, or an empty string
+     */
+    public String getErrorBodyUtf8() {
+        return new String(errorBodyBytes, StandardCharsets.UTF_8);
+    }
+
     public String getXRequestIdSent() {
         return xRequestIdSent;
     }
@@ -167,6 +198,14 @@ public final class OneAccessGatewayResponse {
         return supportRef;
     }
 
+    /**
+     * The reason code of a local refusal ({@link OutcomeCategory#PREFLIGHT_DENIED},
+     * {@link OutcomeCategory#CONCURRENCY_LIMITED}), or the more precise reason of a
+     * {@link OutcomeCategory#TRANSPORT_ERROR} when the client knows one:
+     * {@code AUDIT_COMPLETION_FAILED} or {@link OneAccessGatewayClient#REASON_RESPONSE_TOO_LARGE}.
+     *
+     * @return String the reason code, or {@code null} when there is none
+     */
     public String getPreflightReasonCode() {
         return preflightReasonCode;
     }
@@ -202,6 +241,7 @@ public final class OneAccessGatewayResponse {
         private Integer httpStatus;
         private String contentType;
         private byte[] bodyBytes;
+        private byte[] errorBodyBytes;
         private String xRequestIdSent;
         private String xRequestIdGateway;
         private String xCorrelationId;
@@ -229,6 +269,11 @@ public final class OneAccessGatewayResponse {
 
         public Builder bodyBytes(byte[] bodyBytes) {
             this.bodyBytes = bodyBytes == null ? null : Arrays.copyOf(bodyBytes, bodyBytes.length);
+            return this;
+        }
+
+        public Builder errorBodyBytes(byte[] errorBodyBytes) {
+            this.errorBodyBytes = errorBodyBytes == null ? null : Arrays.copyOf(errorBodyBytes, errorBodyBytes.length);
             return this;
         }
 

@@ -32,6 +32,9 @@
 
 
 <%@ page import="java.util.*" buffer="none" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.ProviderSearchNavigation" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao" %>
@@ -42,14 +45,21 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
+    // Deny by default: read on either object admits on its own, as ViewProviderSearchResults2Action
+    // does before forwarding here. The former single check asked for the legacy "*" right,
+    // which only full access holds, so the delegated user administrators that the gate and
+    // the Administration menu admit were sent to the security error page.
+    boolean authed = false;
 %>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="*" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");%>
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r">
+    <%authed = true; %>
+</security:oscarSec>
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.userAdmin" rights="r">
+    <%authed = true; %>
 </security:oscarSec>
 <%
     if (!authed) {
+        response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");
         return;
     }
 %>
@@ -204,19 +214,63 @@
         <%
             List<ProviderData> providerList = null;
             ProviderDataDao providerDao = SpringUtils.getBean(ProviderDataDao.class);
+            UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+            boolean filterTargets = !targetValidator.isSuperAdmin(loggedInInfo);
+            int scanOffset = offset;
+            boolean hasMorePages = false;
 
-            if (searchMode.equals("search_name")) {
-                providerList = providerDao.findByProviderName(keyword, searchStatus, limit, offset);
-            } else if (searchMode.equals("search_providerno")) {
-                providerList = providerDao.findByProviderNo(keyword, searchStatus, limit, offset);
+            if (searchMode.equals("search_name") || searchMode.equals("search_providerno")) {
+                if (!filterTargets) {
+                    providerList = searchMode.equals("search_name")
+                            ? providerDao.findByProviderName(keyword, searchStatus, limit, offset)
+                            : providerDao.findByProviderNo(keyword, searchStatus, limit, offset);
+                    hasMorePages = providerList != null && providerList.size() == limit;
+                    scanOffset = offset + limit;
+                } else {
+                    List<ProviderData> filtered = new ArrayList<>();
+                    int maxBatches = 10;
+                    for (int batch = 0; batch < maxBatches && filtered.size() < limit; batch++) {
+                        List<ProviderData> pageRows = searchMode.equals("search_name")
+                                ? providerDao.findByProviderName(keyword, searchStatus, limit, scanOffset)
+                                : providerDao.findByProviderNo(keyword, searchStatus, limit, scanOffset);
+                        if (pageRows == null || pageRows.isEmpty()) {
+                            hasMorePages = false;
+                            break;
+                        }
+                        List<String> candidateIds = new ArrayList<>(pageRows.size());
+                        for (ProviderData row : pageRows) {
+                            candidateIds.add(row.getId());
+                        }
+                        Set<String> allowedIds = targetValidator.filterAdministrableProviderNos(loggedInInfo, candidateIds);
+                        int consumed = 0;
+                        for (ProviderData row : pageRows) {
+                            consumed++;
+                            if (allowedIds.contains(row.getId())) {
+                                filtered.add(row);
+                                if (filtered.size() == limit) {
+                                    break;
+                                }
+                            }
+                        }
+                        scanOffset += consumed;
+                        hasMorePages = consumed < pageRows.size() || pageRows.size() == limit;
+                        if (pageRows.size() < limit) {
+                            break;
+                        }
+                    }
+                    providerList = filtered;
+                }
             }
 
-            if (orderBy.equals("last_name")) {
-                Collections.sort(providerList, ProviderData.LastNameComparator);
-            } else if (orderBy.equals("first_name")) {
-                Collections.sort(providerList, ProviderData.FirstNameComparator);
-            } else if (orderBy.equals("provider_no")) {
-                Collections.sort(providerList, ProviderData.ProviderNoComparator);
+            if (providerList != null) {
+                if (orderBy.equals("last_name")) {
+                    Collections.sort(providerList, ProviderData.LastNameComparator);
+                } else if (orderBy.equals("first_name")) {
+                    Collections.sort(providerList, ProviderData.FirstNameComparator);
+                } else if (orderBy.equals("provider_no")) {
+                    Collections.sort(providerList, ProviderData.ProviderNoComparator);
+                }
             }
 
             boolean toggleLine = false;
@@ -259,18 +313,16 @@
 
     <br>
     <%
-        int nLastPage = 0, nNextPage = 0;
-
-        nNextPage = Integer.parseInt(strLimit) + Integer.parseInt(strOffset);
-        nLastPage = Integer.parseInt(strOffset) - Integer.parseInt(strLimit);
+        ProviderSearchNavigation navigation = ProviderSearchNavigation.at(offset, limit, request.getParameter("pageStarts"));
+        int nLastPage = navigation.previousOffset();
         String searchStatusQ = (searchStatus != null) ? "&search_status=" + SafeEncode.forUriComponent(searchStatus) : "";
         if (nLastPage >= 0) {
     %> <a
-            href="${pageContext.request.contextPath}/admin/ViewProviderSearchResults?keyword=<carlos:encode value='<%= keyword %>' context="uriComponent"/>&search_mode=<carlos:encode value='<%= searchMode %>' context="uriComponent"/><%= searchStatusQ %>&orderby=<carlos:encode value='<%= orderBy %>' context="uriComponent"/>&limit1=<%=nLastPage%>&limit2=<%=strLimit%>"><fmt:message key="admin.providersearchresults.btnLastPage"/></a> | <%
+            href="${pageContext.request.contextPath}/admin/ViewProviderSearchResults?keyword=<carlos:encode value='<%= keyword %>' context="uriComponent"/>&search_mode=<carlos:encode value='<%= searchMode %>' context="uriComponent"/><%= searchStatusQ %>&orderby=<carlos:encode value='<%= orderBy %>' context="uriComponent"/>&limit1=<%=nLastPage%>&limit2=<%=limit%>&pageStarts=<%=SafeEncode.forUriComponent(navigation.previousHistory())%>"><fmt:message key="admin.providersearchresults.btnLastPage"/></a> | <%
         }
-        if (nItems == Integer.parseInt(strLimit)) {
+        if (hasMorePages && scanOffset > offset) {
     %> <a
-            href="${pageContext.request.contextPath}/admin/ViewProviderSearchResults?keyword=<carlos:encode value='<%= keyword %>' context="uriComponent"/>&search_mode=<carlos:encode value='<%= searchMode %>' context="uriComponent"/><%= searchStatusQ %>&orderby=<carlos:encode value='<%= orderBy %>' context="uriComponent"/>&limit1=<%=nNextPage%>&limit2=<%=strLimit%>"><fmt:message key="admin.providersearchresults.btnNextPage"/></a> <%
+            href="${pageContext.request.contextPath}/admin/ViewProviderSearchResults?keyword=<carlos:encode value='<%= keyword %>' context="uriComponent"/>&search_mode=<carlos:encode value='<%= searchMode %>' context="uriComponent"/><%= searchStatusQ %>&orderby=<carlos:encode value='<%= orderBy %>' context="uriComponent"/>&limit1=<%=scanOffset%>&limit2=<%=limit%>&pageStarts=<%=SafeEncode.forUriComponent(navigation.nextHistory())%>"><fmt:message key="admin.providersearchresults.btnNextPage"/></a> <%
         }
     %>
     <p><fmt:message key="admin.providersearchresults.msgClickForEditing"/></p>

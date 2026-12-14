@@ -59,6 +59,10 @@ class HRMModifyTransactionIntegrationTest extends CarlosTestBase {
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> login;
     private HRMModifyDocument2Action action;
+    private SecurityInfoManager security;
+    private io.github.carlos_emr.carlos.commn.dao.DemographicDao patients;
+    @Autowired private io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao forwardingRules;
+    @Autowired private io.github.carlos_emr.carlos.lab.service.MrpRoutingService mrpRouting;
 
     @BeforeEach
     void setUp() {
@@ -79,19 +83,35 @@ class HRMModifyTransactionIntegrationTest extends CarlosTestBase {
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(user), eq("_hrm"), anyString(), isNull())).thenReturn(true);
         // The route refuses a report filed to a patient the provider may not read (pinned by the
         // action unit test); this provider may read every synthetic patient these fixtures use.
         when(security.isAllowedAccessToPatientRecord(eq(user), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         when(security.hasPrivilege(eq(user), anyString(), eq("r"), anyString())).thenReturn(true);
-        action = new HRMModifyDocument2Action();
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
         // These transaction fixtures use synthetic chart ids; chart existence is pinned by the action unit test.
-        var patients = mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
+        patients = mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
         when(patients.getDemographicById(org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
-        ReflectionTestUtils.setField(action, "demographicDao", patients);
+        action = configured(new HRMModifyDocument2Action());
+    }
+
+    private HRMModifyDocument2Action configured(HRMModifyDocument2Action built) {
+        ReflectionTestUtils.setField(built, "securityInfoManager", security);
+        ReflectionTestUtils.setField(built, "demographicDao", patients);
+        return built;
+    }
+
+    /**
+     * The action with its sign-off writes going through {@code routing}. Sign-off writes belong to
+     * {@code HrmProviderRoutingService} (issue #6990), so a failure is injected there.
+     */
+    private HRMModifyDocument2Action actionWritingRoutesThrough(HRMDocumentToProviderDao routing) {
+        HRMModifyDocument2Action built = configured(new HRMModifyDocument2Action(
+                new io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService(routing, forwardingRules),
+                mrpRouting));
+        built.hrmDocumentToProviderDao = routing;
+        return built;
     }
 
     @AfterEach
@@ -132,7 +152,7 @@ class HRMModifyTransactionIntegrationTest extends CarlosTestBase {
             if (writes.incrementAndGet() == 2) throw new IllegalStateException("injected second write failure");
             return null;
         }).when(failing).merge(any(HRMDocumentToProvider.class));
-        action.hrmDocumentToProviderDao = failing;
+        action = actionWritingRoutesThrough(failing);
         request.addParameter("method", "signOff");
         request.addParameter("signedOff", "1");
 

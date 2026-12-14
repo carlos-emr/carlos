@@ -297,6 +297,11 @@ final class EncryptedDataCountLoader {
                     "SELECT id, encrypted_access_token FROM oneid_browser_grant WHERE encrypted_access_token LIKE ?",
                     List.of(STARTS_WITH_ONEID1_MARKER),
                     row -> OneIdEnvelopeCipher.isWellFormedCiphertext(row.getString(2))),
+            // Added by on/V1.0.84; absent, and counted as empty, on a schema that stops at V1.0.83.
+            new Probe(Kind.ONEID_CREDENTIALS, "oneid_browser_grant.encrypted_launch_context",
+                    "SELECT id, encrypted_launch_context FROM oneid_browser_grant WHERE encrypted_launch_context LIKE ?",
+                    List.of(STARTS_WITH_ONEID1_MARKER),
+                    row -> OneIdEnvelopeCipher.isWellFormedCiphertext(row.getString(2))),
             new Probe(Kind.ONEID_CREDENTIALS, "oneid_token_cleanup_queue.encrypted_access_token",
                     "SELECT id, encrypted_access_token FROM oneid_token_cleanup_queue WHERE encrypted_access_token LIKE ?",
                     List.of(STARTS_WITH_ONEID1_MARKER),

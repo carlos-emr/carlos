@@ -18,6 +18,12 @@ test('authorization verdict requires application evidence and never substitutes 
   assert.equal(p.refusedHead({status: 405, fromApp: false}), false);
   assert.equal(p.refusedHead({status: 405}), false);
   assert.equal(p.refusedByApp({status: 403, fromApp: false}), false);
+  // A refusal redirect counts only when CARLOS wrote it: an unmarked one could be a proxy's.
+  assert.equal(p.refusedByApp({status: 302, location: '/carlos/securityError?type=_x', fromApp: true}), true);
+  assert.equal(p.refusedByApp({status: 302, location: '/carlos/noRights.html', fromApp: true}), true);
+  assert.equal(p.refusedByApp({status: 302, location: '/carlos/securityError?type=_x', fromApp: false}), false);
+  assert.equal(p.refusedByApp({status: 302, location: '/carlos/noRights.html'}), false);
+  assert.equal(p.refusedByApp({status: 302, location: '/carlos/logoutPage', fromApp: true}), false);
 });
 
 test('a live session does not make an edge HEAD rejection an application refusal', async () => {

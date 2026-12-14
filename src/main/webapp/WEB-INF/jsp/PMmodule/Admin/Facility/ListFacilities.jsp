@@ -91,7 +91,7 @@
         </td>
         <td>
             <a href="javascript:void(0)"
-                    onclick="if(ConfirmDelete('${carlos:forJavaScript(facility.name)}')){document.getElementById('deleteForm_${carlos:forJavaScript(facility.id)}').submit()}">
+                    onclick="if(ConfirmDelete('${carlos:forJavaScriptAttribute(facility.name)}')){document.getElementById('deleteForm_${carlos:forJavaScriptAttribute(facility.id)}').submit()}">
                 Disable </a>
             <form id="deleteForm_${carlos:forHtmlAttribute(facility.id)}" method="post"
                   action="<%=request.getContextPath() %>/PMmodule/FacilityManager" style="display:none">

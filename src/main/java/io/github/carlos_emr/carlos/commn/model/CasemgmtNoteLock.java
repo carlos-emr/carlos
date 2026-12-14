@@ -80,9 +80,9 @@ public class CasemgmtNoteLock extends AbstractModel<Long> implements Serializabl
     @Transient
     private boolean lockedBySameUser = false;
 
-    /** True only on the object a call that persisted this row returned; never stored (#6132). */
+    /** True only on the object returned by the call that took this row for its editor; never stored (#6132). */
     @Transient
-    private boolean createdByThisRequest = false;
+    private boolean takenByThisRequest = false;
 
     public CasemgmtNoteLock() {
     }
@@ -156,21 +156,22 @@ public class CasemgmtNoteLock extends AbstractModel<Long> implements Serializabl
     }
 
     /**
-     * Whether the call that returned this lock persisted its row itself, as opposed to finding one
-     * that stood before it (for example the same user's other window already holds it). The classic
-     * editor's Cancel gives back only a lock its own request created.
+     * Whether the call that returned this lock took the row for its editor: it created the row, or
+     * it was handed an idle row nobody renewed (see {@code NoteLockLease}). False when the row
+     * already belonged to this provider (for example the same user's other window holds it). The
+     * classic editor's Cancel gives back only a lock its own request took.
      *
-     * @return true only on the object returned by the call that persisted the row; never stored
+     * @return true only on the object returned by the call that took the row; never stored
      */
-    public boolean isCreatedByThisRequest() {
-        return createdByThisRequest;
+    public boolean isTakenByThisRequest() {
+        return takenByThisRequest;
     }
 
     /**
-     * @param createdByThisRequest whether the call that returned this lock persisted its row
+     * @param takenByThisRequest whether the call that returned this lock took its row
      */
-    public void setCreatedByThisRequest(boolean createdByThisRequest) {
-        this.createdByThisRequest = createdByThisRequest;
+    public void setTakenByThisRequest(boolean takenByThisRequest) {
+        this.takenByThisRequest = takenByThisRequest;
     }
 
     /**

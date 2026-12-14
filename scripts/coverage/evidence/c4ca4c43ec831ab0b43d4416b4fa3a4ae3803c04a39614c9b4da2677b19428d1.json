@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "98bdc61c0264171b5d0f7e36ca106aa542591ab4",
+  "comparisonSha256": "06149e2412b3c73d727587c0101cf6ad514edbddb68511363364dc819ffe5aad",
+  "baselineCommit": "5da281921e37aaea235e242a82d55a81396ec527",
+  "baselineSourceTree": "98bdc61c0264171b5d0f7e36ca106aa542591ab4",
+  "baselineReportSha256": "f37653f03274b116520e802f24729d08047ef211ed1b5d2cdb1c7cd13ff1bd4a",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 414,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2ActionTest",
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomTemplateUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentLinkUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2ActionTest",
+    "io.github.carlos_emr.carlos.measurements.web.MeasurementData2ActionMethodGuardUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "926f7de871095f1e830e538b92814746f462eaa3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentLink.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f7eb6c80e9ce6ce2495a1bbb63373750907ac27b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java": {
+      "lines": 79.16666666666667,
+      "instructions": 74.67248908296943,
+      "branches": 100.0,
+      "sourceBlob": "793e5567e6a573045480a35b71b4bc9496081d41"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/measurements/web/MeasurementData2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.15384615384616,
+      "sourceBlob": "525f5737b1e39cf6d79557322e84be6ad717b260"
+    }
+  },
+  "exclusions": {}
+}

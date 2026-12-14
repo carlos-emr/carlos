@@ -85,6 +85,9 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
     private ProviderDao providerDao;
 
     @Mock
+    private io.github.carlos_emr.carlos.security.AccountLivenessResolver accountLivenessResolver;
+
+    @Mock
     private OAuth1SignatureVerifier verifier;
 
     @Mock
@@ -104,6 +107,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         // Marks the request as an OAuth1 request without an Authorization header.
         when(request.getHeader("Authorization")).thenReturn(null);
         when(request.getHeaders("Authorization")).thenReturn(Collections.emptyEnumeration());
+        when(accountLivenessResolver.isProviderLive(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
     }
 
     /** Stubs the request so the real OAuthRequestParser yields the given oauth_* parameters. */

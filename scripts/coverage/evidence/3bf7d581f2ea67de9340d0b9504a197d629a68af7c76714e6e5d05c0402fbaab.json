@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b69ed22dbf58c34a880c99322ce179819b20b8f9",
+  "comparisonSha256": "b6d833a1a99a6fd00b1d4230a6cb9c207579a16c18dbd439918159e325aa1c07",
+  "baselineCommit": "0bf8ef7f80c3ea3b88a0ef0dd1b456b41f6e6cee",
+  "baselineSourceTree": "b69ed22dbf58c34a880c99322ce179819b20b8f9",
+  "baselineReportSha256": "763748934349525be71707b906c4c59b2e2b5c398ce479b466d3b65fd67be8ef",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 294,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmissionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBilling2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidatorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.RourkeExport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DmsQueueFilingPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2ActionFilenameValidationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUploadSendToProviderUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.MetadataDocumentPersistenceIntegrationTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanFileWriter.java": {
+      "lines": 75.0,
+      "instructions": 74.0,
+      "branches": 50.0,
+      "sourceBlob": "572a7be9d250e4abfc7c2e9ed345fc18b9b5a3db"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanSubmission.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6b5466e4497b8437776830bc826ee731fc5e3b77"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillActivityDAO.java": {
+      "lines": 50.0,
+      "instructions": 23.80952380952381,
+      "branches": 50.0,
+      "sourceBlob": "e1ca7b68722fddf94a2afef161298e7c957085a1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExport2Action.java": {
+      "lines": 81.44329896907216,
+      "instructions": 88.18565400843882,
+      "branches": 82.14285714285714,
+      "sourceBlob": "364d9ee7fcc8548ab535dbf895cd1c59dc51d929"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentUpload2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "53deefdab33a47f2087b1a210e27f9007acfc7eb"
+    }
+  },
+  "exclusions": {}
+}

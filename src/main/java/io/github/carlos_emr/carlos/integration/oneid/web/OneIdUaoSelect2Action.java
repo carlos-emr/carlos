@@ -22,22 +22,20 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
-import io.github.carlos_emr.carlos.integration.oneid.config.OneIdAuthorityMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
-import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdUaoAuthorityDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
-import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoService;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdPickerReturn;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
@@ -64,6 +62,16 @@ import java.util.Optional;
  * bearer token. Authenticated grant operations enforce {@code _oneid.use r} and dual-proof Step-Up
  * verification.</p>
  *
+ * <p>A "Connect ONE ID" that had to stop here ends where it asked to end, when the callback kept
+ * that destination for this grant ({@link OneIdPickerReturn}); otherwise on the ONE ID account
+ * page. Every outcome of a submission discards the kept destination.</p>
+ *
+ * <p>With the gateway enabled this page is how the organisation is chosen: OntarioMD requires the
+ * EMR's own prompt, over the organisations the EMR holds for the user, and does not accept
+ * Ontario Health's picker (SSO03.01, SSO03.03). The sign-in that leads here therefore asks ONE ID
+ * for identity only, and a choice made here is followed at once by a request for the gateway's
+ * token that names it.</p>
+ *
  * @since 2026-12-05
  */
 public final class OneIdUaoSelect2Action extends OneIdActionSupport {
@@ -74,7 +82,6 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
     private final transient OneIdFeatureAvailability availability;
     private final transient OneIdProfileRuntimeLoader profileLoader;
     private final transient OneIdBrowserGrantDao browserGrantDao;
-    private final transient OneIdUaoAuthorityDao uaoAuthorityDao;
     private final transient OneIdUaoService uaoService;
     private final transient OneIdDirectLoginService directLoginService;
     private final transient OneIdStepUpService stepUpService;
@@ -87,20 +94,7 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
      * Default Struts constructor using lazy Spring resolution.
      */
     public OneIdUaoSelect2Action() {
-        this(null, null, null, null, null, null, null, null, null, null);
-    }
-
-    OneIdUaoSelect2Action(
-            OneIdFeatureAvailability availability,
-            OneIdProfileRuntimeLoader profileLoader,
-            OneIdBrowserGrantDao browserGrantDao,
-            OneIdUaoAuthorityDao uaoAuthorityDao,
-            OneIdUaoService uaoService,
-            OneIdDirectLoginService directLoginService,
-            OneIdAuthorizationFlowService authFlowService,
-            PrimarySessionCompletionService completionService) {
-        this(null, availability, profileLoader, browserGrantDao, uaoAuthorityDao,
-                uaoService, directLoginService, null, authFlowService, completionService);
+        this(null, null, null, null, null, null, null, null, null);
     }
 
     OneIdUaoSelect2Action(
@@ -108,7 +102,6 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
             OneIdFeatureAvailability availability,
             OneIdProfileRuntimeLoader profileLoader,
             OneIdBrowserGrantDao browserGrantDao,
-            OneIdUaoAuthorityDao uaoAuthorityDao,
             OneIdUaoService uaoService,
             OneIdDirectLoginService directLoginService,
             OneIdStepUpService stepUpService,
@@ -118,7 +111,6 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
         this.availability = availability;
         this.profileLoader = profileLoader;
         this.browserGrantDao = browserGrantDao;
-        this.uaoAuthorityDao = uaoAuthorityDao;
         this.uaoService = uaoService;
         this.directLoginService = directLoginService;
         this.stepUpService = stepUpService;
@@ -181,6 +173,8 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
         boolean midSession = PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus());
         req.setAttribute("oneIdUaoOptions", options);
         req.setAttribute("oneIdCurrentUaoUpi", grant.getSelectedUaoUpi());
+        // Only a signed-in user can have another CARLOS window to tell about the change.
+        req.setAttribute("oneIdAnnounceSwitch", !binding.pendingDirectLogin());
         req.setAttribute("oneIdRequiresReauthSwitch",
                 midSession && uaoSvc.requiresReauthForMidSessionUaoSwitch(
                         loadedOpt.get().profile(), loadedOpt.get().config()));
@@ -188,6 +182,17 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
     }
 
     private String handlePost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+        try {
+            return submitSelection(req, resp);
+        } finally {
+            // A destination kept for this picker is used at most once. Whatever this submission
+            // came to (the redirect, an error, a fresh sign-in for a switch, an exception), it
+            // must not be left behind to redirect a later, unrelated use of the picker.
+            OneIdPickerReturn.discard(req.getSession(false));
+        }
+    }
+
+    private String submitSelection(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
         if (!avail.isOntarioBillingRegion()) {
             return sendUnavailable(resp, avail);
@@ -217,6 +222,11 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
 
         OneIdUaoService uaoSvc = resolveBean(uaoService, OneIdUaoService.class);
         if (midSession && uaoSvc.requiresReauthForMidSessionUaoSwitch(profile, config)) {
+            // A switch names the organisation switched to. Without one there is nothing to ask
+            // ONE ID for, and the launch would treat the request as a connect.
+            if (selectedUaoUpi == null || selectedUaoUpi.isBlank()) {
+                return redirectToStatus(req, resp, "UAO_NOT_AUTHORIZED", null);
+            }
             // OIDC Spec §3.3.1 / Gateway Spec §4.0: MUST launch fresh OIDC authorization with uao=<OID:UPI>.
             OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
             OneIdAuthorizationFlowService.LaunchOutcome launch = flow.launchAuthorization(
@@ -276,7 +286,9 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
         }
 
         // Step-up pending UAO grant now transitions atomically PENDING_UAO -> ACTIVE.
+        boolean settledByThisPicker = false;
         if (OneIdStepUpService.GRANT_STATUS_PENDING_UAO.equals(grant.getStatus())) {
+            settledByThisPicker = true;
             OneIdBrowserGrantDao dao = resolveBean(browserGrantDao, OneIdBrowserGrantDao.class);
             Instant now = Instant.now();
             if (grant.getId() != null) {
@@ -296,21 +308,38 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
                 dao.merge(grant);
             }
         }
-        return redirectSeeOther(resp, OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT.resolvePath(req.getContextPath()));
+        // Back to where the reconnect started, when the callback kept that for this grant;
+        // otherwise the ONE ID account page, as before.
+        OneIdReturnDestination destination = OneIdPickerReturn.resolve(
+                req.getSession(false), grant.getGrantHandleSha256(), Instant.now());
+        if (settledByThisPicker && config.isGatewayEnabled()) {
+            // With the gateway on, the sign-in that led here asked for identity only, so that
+            // this picker and not ONE ID's would make the choice (OntarioMD SSO03.01, SSO03.03).
+            // Now ask ONE ID for the gateway's token, naming the organisation just chosen; the
+            // user is already signed in there, and the request ends where the connect asked to.
+            OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
+            OneIdAuthorizationFlowService.LaunchOutcome launch = flow.launchGatewayTokenRequest(
+                    req,
+                    resp,
+                    grant.getSecurityNo(),
+                    grant.getExpectedProviderNo(),
+                    destination,
+                    grant.getSelectedUaoUpi(),
+                    resolveClientIp(req));
+            if (!launch.launched()) {
+                // The grant keeps the organisation; a later connect names it.
+                return redirectToStatus(req, resp, launch.reasonCode(), launch.supportRef());
+            }
+            return redirectSeeOther(resp, launch.authorizeRedirectUrl());
+        }
+        return redirectSeeOther(resp, destination.resolvePath(req.getContextPath()));
     }
 
     private List<OneIdUaoService.UaoOption> loadEligibleOptions(
             OneIdRegistrationProfile profile, OneIdBrowserGrant grant) {
-        if (profile.getAuthorityMode() == OneIdAuthorityMode.FEDERATION_ENTITLEMENT) {
-            return resolveBean(uaoService, OneIdUaoService.class).decryptGrantEntitlements(grant);
-        }
-        List<OneIdUaoAuthority> rows =
-                resolveBean(uaoAuthorityDao, OneIdUaoAuthorityDao.class)
-                        .findActiveByProviderNo(grant.getExpectedProviderNo());
-        return rows == null ? List.of() : rows.stream()
-                .map(r -> new OneIdUaoService.UaoOption(
-                        r.getUaoUpiAsString(), r.getFriendlyName(), "LOCAL", r.isDefaultAuthority()))
-                .toList();
+        List<OneIdUaoService.UaoOption> options =
+                resolveBean(uaoService, OneIdUaoService.class).eligibleOptions(profile, grant);
+        return options == null ? List.of() : options;
     }
 
     private Optional<GrantBinding> resolveTargetGrant(
@@ -338,10 +367,23 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
         Object stepUp = session.getAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
         if (stepUp instanceof String h && !h.isBlank()) {
             String sha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(h));
-            return dao.findByGrantHandleSha256(sha)
-                    .filter(g -> OneIdStepUpService.GRANT_STATUS_PENDING_UAO.equals(g.getStatus())
-                            || stepUpSvc == null)
-                    .map(g -> new GrantBinding(g, false));
+            Optional<OneIdBrowserGrant> held = dao.findByGrantHandleSha256(sha);
+            if (stepUpSvc == null) {
+                return held.map(g -> new GrantBinding(g, false));
+            }
+            Instant now = Instant.now();
+            Optional<OneIdBrowserGrant> waiting = held.filter(g ->
+                    OneIdStepUpService.GRANT_STATUS_PENDING_UAO.equals(g.getStatus())
+                            && OneIdStepUpService.isInsideLimits(g, now));
+            if (waiting.isPresent()) {
+                return waiting.map(g -> new GrantBinding(g, false));
+            }
+            // The session keeps the handle of a step-up grant that has ended without a
+            // disconnect (revoked, or past a limit). A session opened with ONE ID is then still
+            // connected by its own grant, which the ONE ID account page shows together with the
+            // way here, so that is the grant this picker serves (OntarioMD SSO03.05).
+            return stepUpSvc.verifyPrimaryGrant(req, config, profile, false)
+                    .map(verified -> new GrantBinding(verified.grant(), false));
         }
         if (stepUpSvc == null) {
             Object primary = session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);

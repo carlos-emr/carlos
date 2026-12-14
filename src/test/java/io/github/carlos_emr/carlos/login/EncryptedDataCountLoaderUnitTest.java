@@ -277,6 +277,7 @@ class EncryptedDataCountLoaderUnitTest {
                     + " oneid_auth_attempt.encrypted_staged_payload,"
                     + " oneid_browser_grant.encrypted_entitlements,"
                     + " oneid_browser_grant.encrypted_access_token,"
+                    + " oneid_browser_grant.encrypted_launch_context,"
                     + " oneid_token_cleanup_queue.encrypted_access_token,"
                     + " oneid_token_cleanup_queue.encrypted_refresh_token,"
                     + " oneid_token_cleanup_queue.encrypted_id_token_hint,"
@@ -307,6 +308,7 @@ class EncryptedDataCountLoaderUnitTest {
                     + " oneid_auth_attempt.encrypted_staged_payload,"
                     + " oneid_browser_grant.encrypted_entitlements,"
                     + " oneid_browser_grant.encrypted_access_token,"
+                    + " oneid_browser_grant.encrypted_launch_context,"
                     + " oneid_token_cleanup_queue.encrypted_access_token,"
                     + " oneid_token_cleanup_queue.encrypted_refresh_token,"
                     + " oneid_token_cleanup_queue.encrypted_id_token_hint,"
@@ -354,7 +356,7 @@ class EncryptedDataCountLoaderUnitTest {
         Result result = new EncryptedDataCountLoader(() -> connection).load();
 
         assertThat(result.complete()).isFalse();
-        assertThat(result.failures()).hasSize(19)
+        assertThat(result.failures()).hasSize(20)
                 .allSatisfy(failure -> assertThat(failure)
                         .contains("SQLState 42000, error 1142")
                         .doesNotContain(PLAINTEXT_SECRET));

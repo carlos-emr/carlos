@@ -132,6 +132,20 @@ public interface DemographicDao {
     public List<Demographic> searchDemographicByName(String searchStr, int limit, int offset, String providerNo,
                                                      boolean outOfDomain);
 
+    /**
+     * Whether one patient's last name begins with the given text, compared as
+     * {@link #searchDemographicByName(String, int, int, String, boolean)} compares a last name:
+     * {@code lastName LIKE text%} under the column's collation, so case and accents count as
+     * they do there. As there, the text is not escaped: a caller passes text without {@code %}
+     * or {@code _}.
+     *
+     * @param demographicNo Integer the patient
+     * @param lastNameStart String the start of the last name; surrounding spaces are ignored
+     * @return boolean {@code true} when the patient exists and the name begins with the text
+     * @since 2026-12-08
+     */
+    boolean isLastNameStartingWith(Integer demographicNo, String lastNameStart);
+
     public List<Demographic> searchDemographicByNameAndNotStatus(String searchStr, List<String> statuses, int limit,
                                                                  int offset, String providerNo, boolean outOfDomain);
 

@@ -192,7 +192,12 @@ public class ResponseSanitizationFilter implements Filter {
             "jakarta.servlet.",
             "org.apache.",
             "org.springframework.",
-            "org.hibernate."
+            "org.hibernate.",
+            "JAXBException",
+            "jakarta.xml.bind.",
+            "javax.xml.stream.",
+            "com.ctc.wstx.",
+            "com.fasterxml.jackson."
     };
 
     private boolean enabled;

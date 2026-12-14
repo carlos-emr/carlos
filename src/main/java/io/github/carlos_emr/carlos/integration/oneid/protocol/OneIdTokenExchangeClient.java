@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.integration.oneid.protocol;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchParameters;
 
 import javax.net.ssl.SSLContext;
 import java.security.interfaces.RSAPrivateKey;
@@ -82,6 +83,8 @@ public class OneIdTokenExchangeClient {
      * @param diagnosticReason    String internal non-secret reason code
      * @param cleanupAccessToken  String cleanup-only access token preserved on rejected 200 replies
      * @param cleanupRefreshToken String cleanup-only unsolicited refresh token preserved on rejected 200 replies
+     * @param launchParameters    OneIdLaunchParameters the response's toolbar and {@code authzid};
+     *                            {@link OneIdLaunchParameters#EMPTY} unless the exchange succeeded
      */
     public record TokenExchangeResult(
             ExchangeStatus status,
@@ -94,11 +97,33 @@ public class OneIdTokenExchangeClient {
             Set<String> grantedScopes,
             String diagnosticReason,
             String cleanupAccessToken,
-            String cleanupRefreshToken) {
+            String cleanupRefreshToken,
+            OneIdLaunchParameters launchParameters) {
 
         public TokenExchangeResult {
             grantedScopes = grantedScopes == null
                     ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(grantedScopes));
+            launchParameters = launchParameters == null ? OneIdLaunchParameters.EMPTY : launchParameters;
+        }
+
+        /**
+         * The 11-argument form from before launch parameters were kept: carries none.
+         */
+        public TokenExchangeResult(
+                ExchangeStatus status,
+                Integer httpStatus,
+                String mappedErrorCode,
+                String rawIdToken,
+                String rawAccessToken,
+                String rawRefreshToken,
+                long expiresInSeconds,
+                Set<String> grantedScopes,
+                String diagnosticReason,
+                String cleanupAccessToken,
+                String cleanupRefreshToken) {
+            this(status, httpStatus, mappedErrorCode, rawIdToken, rawAccessToken, rawRefreshToken,
+                    expiresInSeconds, grantedScopes, diagnosticReason, cleanupAccessToken, cleanupRefreshToken,
+                    OneIdLaunchParameters.EMPTY);
         }
 
         /**
@@ -128,7 +153,8 @@ public class OneIdTokenExchangeClient {
                     + ", hasRefreshToken=" + (rawRefreshToken != null)
                     + ", hasCleanupTokens=" + (cleanupAccessToken != null || cleanupRefreshToken != null)
                     + ", expiresInSeconds=" + expiresInSeconds
-                    + ", diagnosticReason=" + diagnosticReason + "]";
+                    + ", diagnosticReason=" + diagnosticReason
+                    + ", launchParameters=" + launchParameters + "]";
         }
     }
 
@@ -280,6 +306,14 @@ public class OneIdTokenExchangeClient {
             grantedScopes = inherited;
         }
 
+        // Read last, and never a reason to reject: both members are optional, and a sign-in must
+        // not fail because an address list could not be read. What is missing is reported when a
+        // provincial service asks for it.
+        OneIdLaunchParameters launchParameters = new OneIdLaunchParameters(
+                OneIdToolbarParser.parse(root.get("toolbar")),
+                OneIdToolbarParser.cleanValue(textOrNull(root, "authzid")),
+                null);
+
         return new TokenExchangeResult(
                 ExchangeStatus.SUCCESS,
                 response.statusCode(),
@@ -291,7 +325,8 @@ public class OneIdTokenExchangeClient {
                 grantedScopes,
                 "OK",
                 accessToken,
-                unsolicitedRefreshToken);
+                unsolicitedRefreshToken,
+                launchParameters);
     }
 
     private static TokenExchangeResult rejected(

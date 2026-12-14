@@ -111,7 +111,7 @@ Rules shared by every path:
 | Read and change the switch, and audit changes | `lab.service.ProviderLinkingRulesService` |
 | Defer an audit entry until its transaction commits | `lab.service.CommittedAudit` |
 | Decide on and perform MRP routing, and audit it | `lab.service.MrpRoutingService` |
-| Route an HRM report to a provider (row, forwarding rules, unclaimed cleanup); shared with the manual assign-provider action | `hospitalReportManager.service.HrmProviderRoutingService` |
+| Route an HRM report to a provider (row, forwarding rules, unclaimed cleanup) and record a provider's sign-off; shared by the HRM viewer and the Inbox's bulk Forward and File | `hospitalReportManager.service.HrmProviderRoutingService` |
 | HL7 upload hook | `MessageUploader.routeToProviders` |
 | Lab Patient Match hook (now POST only) | `mds.pageUtil.PatientMatch2Action` |
 | HRM assign-patient hook and provider-list update | `HRMModifyDocument2Action.assignDemographic`, `hospitalReportManager/hrmActions.js` |
@@ -126,6 +126,24 @@ patient rows are now deleted in bulk
 (`HRMDocumentToProviderDao.deleteByHrmDocumentIdAndProviderNo`,
 `HRMDocumentToDemographicDao.deleteByHrmDocumentId`). `HRMModifyTransactionIntegrationTest`
 pins all four cases.
+
+**Inbox bulk Forward and File for an HRM report (issue #6990).** The HRM inbox is read from
+`HRMDocumentToProvider` alone. The Inbox's bulk actions used to treat a selected HRM report as a
+lab and write `providerLabRouting` rows for it, which nothing reads: a forwarded report reached
+nobody and a filed one came back on the next refresh, while both actions reported success. For
+an `HRM` entry `CommonLabResultData.updateLabRouting` now calls
+`HrmProviderRoutingService.assignProvider` for each recipient, and `CommonLabResultData.fileLabs`
+calls `HrmProviderRoutingService.setSignedOff` for the acting provider, the same method the HRM
+viewer's Sign-Off uses. Both hold the report lock and write no lab routing row. Both ask what the
+viewer asks (`HRMReportAccess.requireWrite`: `_hrm` write, and read access to every patient the
+report is filed to), for the whole selection before anything is written; a refusal answers 403
+and the Inbox now tells the user instead of leaving the list unchanged without a word.
+Filing then commits one item at a time, and each HRM report checks access again under its lock.
+If access changes after an earlier item has committed, that recheck can refuse a later item:
+filing then answers 500 with `"accepted": true`, not 403, because part of the selection may
+already be filed. The Inbox says that some items may have been filed and asks the user to refresh
+before trying again, so a retry does not act on a list that no longer matches what was filed.
+`HrmInboxBulkActionIntegrationTest` reads each outcome back with the inbox's own query.
 
 The legacy `auto_link_to_mrp` enum key and `ProviderManager2` methods remain available and are
 marked deprecated for compatibility. Their old permission and storage behavior is preserved.

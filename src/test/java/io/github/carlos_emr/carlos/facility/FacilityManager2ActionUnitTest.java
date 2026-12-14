@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.facility;
 
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
+import io.github.carlos_emr.carlos.commn.dto.FacilityFormDto;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -40,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -49,7 +51,12 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -210,6 +217,144 @@ class FacilityManager2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(facility.isDisabled()).isTrue();
         verify(facilityDao).merge(facility);
         verify(facilityDao).findAll(true);
+    }
+
+    /**
+     * The edit form is bound to a {@link FacilityFormDto} copy, never the managed entity, so a
+     * request parameter can only ever reach the fields the form carries.
+     */
+    @Test
+    @DisplayName("should open the edit form with a form copy of the stored facility")
+    void shouldOpenEditFormWithFormCopy_whenFacilityExists() throws Exception {
+        allowAdminRead();
+        request.addParameter("method", "edit");
+        request.addParameter("id", "3");
+        Facility facility = new Facility("FAKE Facility", "FAKE description");
+        facility.setId(3);
+        Integer facilityId = 3;
+        when(facilityDao.find(facilityId)).thenReturn(facility);
+        FacilityManager2Action action = action();
+
+        assertThat(action.execute()).isEqualTo("edit");
+
+        assertThat(action.getFacility().getId()).isEqualTo(3);
+        assertThat(action.getFacility().getName()).isEqualTo("FAKE Facility");
+        assertThat(request.getAttribute("id")).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("should return to the list when the facility to edit no longer exists")
+    void shouldReturnToList_whenEditedFacilityIsMissing() throws Exception {
+        allowAdminRead();
+        request.addParameter("method", "edit");
+        request.addParameter("id", "3");
+
+        assertThat(action().execute()).isEqualTo("list");
+
+        verify(facilityDao).findAll(true);
+    }
+
+    @Test
+    @DisplayName("should save a new facility from the posted form values")
+    void shouldPersistNewFacility_fromPostedFormValues() throws Exception {
+        allowAdminWrite();
+        request.setMethod("POST");
+        request.addParameter("method", "save");
+        Facility current = new Facility("FAKE Current", "FAKE description");
+        current.setId(1);
+        when(loggedInInfo.getCurrentFacility()).thenReturn(current);
+        FacilityFormDto posted = new FacilityFormDto();
+        posted.setName("FAKE New");
+        posted.setDescription("FAKE description");
+        doAnswer(invocation -> {
+            invocation.<Facility>getArgument(0).setId(9);
+            return null;
+        }).when(facilityDao).persist(any(Facility.class));
+        FacilityManager2Action action = spy(action());
+        doReturn("Facility saved").when(action).getText(anyString(), anyString());
+        action.setFacility(posted);
+
+        assertThat(action.execute()).isEqualTo("list");
+
+        ArgumentCaptor<Facility> saved = ArgumentCaptor.forClass(Facility.class);
+        verify(facilityDao).persist(saved.capture());
+        assertThat(saved.getValue().getName()).isEqualTo("FAKE New");
+        assertThat(saved.getValue().getDescription()).isEqualTo("FAKE description");
+        assertThat(saved.getValue().isDisabled()).isFalse();
+        verify(facilityDao, never()).merge(any(Facility.class));
+        assertThat(request.getAttribute("id")).isEqualTo(9);
+    }
+
+    /**
+     * An edit copies the form onto the stored row; a checkbox the form did not post keeps its
+     * stored value instead of being cleared.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should keep the stored HIC and registry settings when the edit omits them")
+    void shouldPreserveHicAndRegistrySettings_whenOmittedFromTheFacilityEdit(boolean omitSettings) throws Exception {
+        allowAdminWrite();
+        request.setMethod("POST");
+        request.addParameter("method", "save");
+        request.addParameter("id", "3");
+        Facility existing = new Facility("FAKE Original", "FAKE description");
+        existing.setId(3);
+        existing.setHic(true);
+        existing.setEnableHealthNumberRegistry(true);
+        Integer facilityId = 3;
+        when(facilityDao.find(facilityId)).thenReturn(existing);
+        if (!omitSettings) {
+            request.setParameter("facility.hic", "false");
+            request.setParameter("facility.enableHealthNumberRegistry", "false");
+        }
+        FacilityFormDto posted = new FacilityFormDto();
+        posted.setName("FAKE Renamed");
+        posted.setDescription("FAKE description");
+        FacilityManager2Action action = spy(action());
+        doReturn("Facility saved").when(action).getText(anyString(), anyString());
+        action.setFacility(posted);
+
+        assertThat(action.execute()).isEqualTo("list");
+
+        verify(facilityDao).merge(existing);
+        verify(facilityDao, never()).persist(any(Facility.class));
+        assertThat(existing.getName()).isEqualTo("FAKE Renamed");
+        assertThat(existing.isHic()).isEqualTo(omitSettings);
+        assertThat(existing.isEnableHealthNumberRegistry()).isEqualTo(omitSettings);
+    }
+
+    @Test
+    @DisplayName("should answer 400 and write nothing when the posted facility id is not a number")
+    void shouldRejectSave_whenPostedFacilityIdIsNotANumber() throws Exception {
+        allowAdminWrite();
+        request.setMethod("POST");
+        request.addParameter("method", "save");
+        request.addParameter("id", "abc");
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(facilityDao);
+    }
+
+    @Test
+    @DisplayName("should refuse a save before writing when the session disappears after authorization")
+    void shouldRefuseSaveBeforeWriting_whenTheSessionDisappearsAfterAuthorization() {
+        allowAdminWrite();
+        request.setMethod("POST");
+        request.addParameter("method", "save");
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(loggedInInfo).thenReturn(null);
+        FacilityManager2Action action = action();
+        FacilityFormDto posted = new FacilityFormDto();
+        posted.setName("FAKE New");
+        posted.setDescription("FAKE description");
+        action.setFacility(posted);
+
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin)");
+        verifyNoInteractions(facilityDao);
     }
 
     private void allowAdminRead() {

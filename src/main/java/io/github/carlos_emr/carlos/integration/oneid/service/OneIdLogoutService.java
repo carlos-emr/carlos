@@ -227,6 +227,12 @@ public class OneIdLogoutService {
      * {@code HttpSession} and clears deployment ONE ID cookies. Store failures never prevent
      * latching the grant handle, clearing session/cookie state, or invalidating a Direct session.</p>
      *
+     * <p>A Direct ONE ID session can also hold a step-up grant (a reconnect after its first
+     * token expired, or an organisation switch), and that is the grant the gateway uses. Every
+     * grant the session holds is ended, each in the way described above: a disconnect that
+     * ended only the direct grant would leave the grant in use active, with its sealed token,
+     * until the expiry sweep.</p>
+     *
      * @param request  HttpServletRequest current POST request
      * @param response HttpServletResponse current response
      * @param remoteIp String client IP
@@ -240,20 +246,21 @@ public class OneIdLogoutService {
             return new DisconnectOutcome(false, false, "NOT_AUTHENTICATED", null);
         }
 
-        Object directObj = session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);
-        Object stepUpObj = session.getAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
-        boolean isDirect = directObj instanceof String s && !s.isBlank();
-        String rawHandle = isDirect
-                ? (String) directObj
-                : (stepUpObj instanceof String s && !s.isBlank() ? s : null);
+        String directHandle = nonBlankString(session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE));
+        String stepUpHandle = nonBlankString(session.getAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE));
+        boolean isDirect = directHandle != null;
 
-        if (rawHandle == null) {
+        if (directHandle == null && stepUpHandle == null) {
             // No active ONE ID grant attached; clear any stale assurance cookie without killing local session.
             OneIdGrantEnforcementService.clearDeploymentOneIdCookies(request, response);
             return new DisconnectOutcome(true, false, "ALREADY_DISCONNECTED", null);
         }
 
-        String handleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(rawHandle));
+        // Every grant the session holds is ended, not only the first found: see the method Javadoc.
+        String directSha = directHandle == null
+                ? null : OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(directHandle));
+        String stepUpSha = stepUpHandle == null
+                ? null : OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(stepUpHandle));
         Instant now = clock.instant();
         String deploymentId = profileLoader.getTrustRoots().getDeploymentId();
         Integer actorSecNo = extractSecurityNo(request);
@@ -262,23 +269,22 @@ public class OneIdLogoutService {
         boolean storeFailed = false;
         String ref = null;
         if (maintenanceBlocked) {
-            denyLatch.denyGrantHandle(handleSha, true);
+            denyLatch.denyGrantHandle(stepUpSha, true);
+            denyLatch.denyGrantHandle(directSha, true);
         } else {
             try {
-                Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(handleSha);
-                if (grantOpt.isPresent()) {
-                    OneIdBrowserGrant grant = grantOpt.get();
-                    grant.setStatus(isDirect ? PrimarySessionCompletionService.GRANT_STATUS_REVOKED : GRANT_STATUS_DISCONNECTED);
-                    grant.setEncryptedAccessToken(null);
-                    grant.setUpdatedAt(now);
-                    browserGrantDao.merge(grant);
-                    cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
-                    denyLatch.denyGrantHandle(handleSha, false);
+                // Both grants are ended in the store before either revocation call is made, so a
+                // slow broker cannot leave the second grant active in the meantime.
+                Long stepUpGrantId = endGrantInStore(stepUpSha, GRANT_STATUS_DISCONNECTED, now);
+                Long directGrantId = endGrantInStore(
+                        directSha, PrimarySessionCompletionService.GRANT_STATUS_REVOKED, now);
 
-                    // Opportunistic bounded back-channel revocation (failure falls back to RETRY_SCHEDULED).
-                    attemptBoundedRevocationQuietly(grant.getId());
-                } else {
-                    denyLatch.denyGrantHandle(handleSha, false);
+                // Opportunistic bounded back-channel revocation (failure falls back to RETRY_SCHEDULED).
+                if (stepUpGrantId != null) {
+                    attemptBoundedRevocationQuietly(stepUpGrantId);
+                }
+                if (directGrantId != null) {
+                    attemptBoundedRevocationQuietly(directGrantId);
                 }
 
                 ref = auditService.record(
@@ -296,7 +302,8 @@ public class OneIdLogoutService {
                 // Fail-closed local disconnect: latch handle for deferred DB reconciliation and finish local cleanup.
                 logger.warn("ONE ID disconnect store failure; latching deny-latch and clearing session: {}",
                         storeErr.getClass().getSimpleName());
-                denyLatch.denyGrantHandle(handleSha, true);
+                denyLatch.denyGrantHandle(stepUpSha, true);
+                denyLatch.denyGrantHandle(directSha, true);
                 storeFailed = true;
             }
         }
@@ -404,27 +411,93 @@ public class OneIdLogoutService {
             HttpServletRequest request,
             HttpServletResponse response,
             String remoteIp) {
-        if (rawHandleFromSession == null || rawHandleFromSession.isBlank()) {
+        return handleFullCarlosLogout(rawHandleFromSession, null, actorSecurityNo, request, response, remoteIp);
+    }
+
+    /**
+     * Coordinates ONE ID federated logout for a session that may hold two grants: a Direct ONE ID
+     * grant and a step-up grant made by a later reconnect or organisation switch.
+     *
+     * <p>{@code rawHandleFromSession} names the grant whose ID token is used for the broker's
+     * end-session redirect and whose revocation result is reported; the caller passes the grant
+     * the gateway uses (the step-up grant when the session holds one). {@code additionalRawHandle}
+     * names the session's other grant, which is ended in the same way: status {@code REVOKED},
+     * sealed access token cleared, tokens moved to the revocation queue, handle refused on this
+     * node, and one bounded revocation attempt. Without it, the other grant would stay active
+     * after logout until the expiry sweep. Everything else is as described on
+     * {@link #handleFullCarlosLogout(String, Integer, HttpServletRequest, HttpServletResponse, String)}.</p>
+     *
+     * @param rawHandleFromSession String snapshot of the handle of the grant in use (may be null)
+     * @param additionalRawHandle  String snapshot of the session's other grant handle (may be null)
+     * @param actorSecurityNo      Integer snapshot of actor security_no (may be null)
+     * @param request              HttpServletRequest logout request
+     * @param response             HttpServletResponse logout response
+     * @param remoteIp             String client IP
+     * @return FullLogoutOutcome redirect URL (if broker end-session applies) or local completion status
+     */
+    @Transactional
+    public FullLogoutOutcome handleFullCarlosLogout(
+            String rawHandleFromSession,
+            String additionalRawHandle,
+            Integer actorSecurityNo,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            String remoteIp) {
+        String primaryHandle = nonBlankString(rawHandleFromSession);
+        String additionalHandle = nonBlankString(additionalRawHandle);
+        if (primaryHandle == null) {
+            primaryHandle = additionalHandle;
+            additionalHandle = null;
+        }
+        if (primaryHandle == null) {
             // Ordinary native password logout: ZERO SQL!
             return new FullLogoutOutcome(false, null, false, "NONE");
         }
+        if (primaryHandle.equals(additionalHandle)) {
+            additionalHandle = null;
+        }
 
-        String handleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(rawHandleFromSession));
+        String handleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(primaryHandle));
+        String additionalSha = additionalHandle == null
+                ? null : OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(additionalHandle));
         OneIdGrantEnforcementService.clearDeploymentOneIdCookies(request, response);
 
         // Failover / CDS maintenance safety: latch immediately and avoid redirecting into 503 /oneId/logoutReturn.
         if (cdsMaintenanceService != null && cdsMaintenanceService.isClinicalAccessBlocked()) {
             denyLatch.denyGrantHandle(handleSha, true);
+            denyLatch.denyGrantHandle(additionalSha, true);
             return new FullLogoutOutcome(true, null, true, "DEFERRED_MAINTENANCE");
         }
 
         try {
             Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
-            Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(handleSha);
             Instant now = clock.instant();
+
+            // The session's other grant is ended first, so that every way out of this method below
+            // leaves it ended. Its revocation call waits until the first grant is ended in the store too.
+            Long additionalGrantId = endGrantInStore(
+                    additionalSha, PrimarySessionCompletionService.GRANT_STATUS_REVOKED, now);
+            if (additionalGrantId != null) {
+                auditService.record(
+                        profileLoader.getTrustRoots().getDeploymentId(),
+                        "ONEID_FULL_LOGOUT",
+                        "SUCCESS",
+                        "ADDITIONAL_SESSION_GRANT",
+                        actorSecurityNo,
+                        actorSecurityNo,
+                        additionalGrantId,
+                        remoteIp,
+                        null,
+                        "CARLOS logout invalidated the session's other ONE ID grant");
+            }
+
+            Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(handleSha);
 
             if (grantOpt.isEmpty()) {
                 denyLatch.denyGrantHandle(handleSha, false);
+                if (additionalGrantId != null) {
+                    attemptBoundedRevocationQuietly(additionalGrantId);
+                }
                 return new FullLogoutOutcome(true, null, true, "GRANT_NOT_FOUND");
             }
 
@@ -466,6 +539,10 @@ public class OneIdLogoutService {
                         revErr.getClass().getSimpleName());
                 revocationStatus = "PENDING_RETRY";
             }
+            if (additionalGrantId != null) {
+                // Its result is not reported: the queue row stays PENDING_REVOKE for the retry job.
+                attemptBoundedRevocationQuietly(additionalGrantId);
+            }
 
             auditService.record(
                     config.getDeploymentIdAsString(),
@@ -488,6 +565,7 @@ public class OneIdLogoutService {
             logger.warn("ONE ID logout DB/broker error; latching node-local deny-latch: {}",
                     dbOrCryptoError.getClass().getSimpleName());
             denyLatch.denyGrantHandle(handleSha, true);
+            denyLatch.denyGrantHandle(additionalSha, true);
             return new FullLogoutOutcome(true, null, true, "DEFERRED_STORE_ERROR");
         }
     }
@@ -696,6 +774,39 @@ public class OneIdLogoutService {
             }
         }
         return count;
+    }
+
+    /**
+     * Ends one of the session's grants in the store: the given status, the sealed access token
+     * cleared, its tokens moved from held to pending revocation, and the handle refused on this
+     * node. A handle that names no stored grant is still refused.
+     *
+     * @param handleSha String SHA-256 of the grant handle, or {@code null} when the session holds none
+     * @param endStatus String the status to record
+     * @param now       Instant the time of the change
+     * @return Long the id of the grant that was ended, or {@code null} when there was none
+     */
+    private Long endGrantInStore(String handleSha, String endStatus, Instant now) {
+        if (handleSha == null) {
+            return null;
+        }
+        Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(handleSha);
+        Long grantId = null;
+        if (grantOpt.isPresent()) {
+            OneIdBrowserGrant grant = grantOpt.get();
+            grant.setStatus(endStatus);
+            grant.setEncryptedAccessToken(null);
+            grant.setUpdatedAt(now);
+            browserGrantDao.merge(grant);
+            cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
+            grantId = grant.getId();
+        }
+        denyLatch.denyGrantHandle(handleSha, false);
+        return grantId;
+    }
+
+    private static String nonBlankString(Object value) {
+        return value instanceof String text && !text.isBlank() ? text : null;
     }
 
     private void attemptBoundedRevocationQuietly(Long grantId) {

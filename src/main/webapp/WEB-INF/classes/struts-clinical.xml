@@ -38,6 +38,14 @@
             <exception-mapping exception="java.lang.Exception" result="error"/>
         </global-exception-mappings>
 
+        <action name="clinical/AiSummaryPrototype" class="io.github.carlos_emr.carlos.clinical.summary.web.AiClinicalSummaryPrototype2Action">
+            <result name="success">/WEB-INF/jsp/clinical/aiSummaryPrototype.jsp</result>
+        </action>
+        <action name="clinical/GenerateAiSummary" class="io.github.carlos_emr.carlos.clinical.summary.web.AiClinicalSummaryPrototype2Action" method="generate">
+            <result name="success">/WEB-INF/jsp/clinical/aiSummaryPrototype.jsp</result>
+            <allowed-methods>generate</allowed-methods>
+        </action>
+
         <!-- Pregnancy navigation is read-only; its allowlisted create/complete operations require POST. -->
         <action name="Pregnancy" class="io.github.carlos_emr.carlos.commn.web.Pregnancy2Action" method="execute">
             <result name="list">/WEB-INF/jsp/pregnancy/list.jsp</result>
@@ -455,10 +463,10 @@
         <action name="encounter/oscarMeasurements/ViewTemplateFlowSheetPrint" class="io.github.carlos_emr.carlos.clinical.gate.ViewFlowSheetPrint2Action">
             <result name="success">/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp</result>
         </action>
-        <action name="encounter/oscarMeasurements/ViewAddMeasurementMap" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
+        <action name="encounter/oscarMeasurements/ViewAddMeasurementMap" class="io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMap2Action">
             <result name="success">/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp</result>
         </action>
-        <action name="encounter/oscarMeasurements/ViewAddMeasurementMap2" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
+        <action name="encounter/oscarMeasurements/ViewAddMeasurementMap2" class="io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMap2Action">
             <result name="success">/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap2.jsp</result>
         </action>
         <action name="encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
@@ -482,8 +490,9 @@
         <action name="encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetManager" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/FlowsheetManager.jsp</result>
         </action>
-        <action name="encounter/oscarMeasurements/adminFlowsheet/ViewNewFlowsheet" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
+        <action name="encounter/oscarMeasurements/adminFlowsheet/ViewNewFlowsheet" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action" method="newFlowsheet">
             <result name="success">/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/NewFlowsheet.jsp</result>
+            <allowed-methods>newFlowsheet</allowed-methods>
         </action>
         <action name="encounter/oscarMeasurements/adminFlowsheet/ViewUpdateFlowsheet" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/UpdateFlowsheet.jsp</result>
@@ -497,16 +506,16 @@
         <action name="encounter/oscarMeasurements/ViewNewHistoryIndex" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/encounter/oscarMeasurements/newHistoryIndex.jsp</result>
         </action>
-        <action name="encounter/oscarMeasurements/ViewNewMeasurementMap" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
+        <action name="encounter/oscarMeasurements/ViewNewMeasurementMap" class="io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMap2Action">
             <result name="success">/WEB-INF/jsp/encounter/oscarMeasurements/newMeasurementMap.jsp</result>
         </action>
-        <action name="encounter/oscarMeasurements/ViewRemapMeasurementMap" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
+        <action name="encounter/oscarMeasurements/ViewRemapMeasurementMap" class="io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMap2Action">
             <result name="success">/WEB-INF/jsp/encounter/oscarMeasurements/remapMeasurementMap.jsp</result>
         </action>
-        <action name="encounter/oscarMeasurements/ViewRemoveMeasurementMap" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
+        <action name="encounter/oscarMeasurements/ViewRemoveMeasurementMap" class="io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMap2Action">
             <result name="success">/WEB-INF/jsp/encounter/oscarMeasurements/removeMeasurementMap.jsp</result>
         </action>
-        <action name="encounter/oscarMeasurements/ViewViewMeasurementMap" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
+        <action name="encounter/oscarMeasurements/ViewViewMeasurementMap" class="io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMap2Action">
             <result name="success">/WEB-INF/jsp/encounter/oscarMeasurements/viewMeasurementMap.jsp</result>
         </action>
         <action name="casemgmt/ViewCaseManagementEntry" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">

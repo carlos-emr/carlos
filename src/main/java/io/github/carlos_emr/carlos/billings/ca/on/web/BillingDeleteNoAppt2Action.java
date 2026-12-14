@@ -93,7 +93,9 @@ public class BillingDeleteNoAppt2Action extends ActionSupport {
                 return ERROR;
             }
             switch (correctionPrep.unbillClaim(headerId, curUserNo)) {
-                case DELETED:
+                case DELETED, ALREADY_DELETED:
+                    // A repeated Unbill (a double click, or two windows) finds the claim already
+                    // unbilled: the page shows what the first request did.
                     return SUCCESS;
                 case REFUSED_BILLED_OR_SETTLED:
                     request.setAttribute(CANNOT_DELETE, Boolean.TRUE);

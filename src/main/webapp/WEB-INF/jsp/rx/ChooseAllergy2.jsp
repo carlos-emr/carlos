@@ -49,7 +49,6 @@
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.AllergyAtcClass" %>
@@ -61,7 +60,7 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/rx.js"></script>
 
         <title><fmt:message key="ChooseAllergy.title"/></title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
 <%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,
@@ -279,8 +278,10 @@
                                     <td>
                                         <%
                                             int newSection = 0;
-                                            Hashtable drugClassHash = (Hashtable) request.getAttribute("drugClasses");
                                         %>
+                                        <%-- The class links beside a brand name read the classes the search action publishes as
+                                             the request attribute drugClasses. They were read from a scriptlet variable, which EL
+                                             cannot see, so no class link ever appeared (#6915). --%>
                                         <div class="LeftMargin">
                                             <c:choose>
                                                 <c:when test="${empty allergies}">
@@ -297,7 +298,7 @@
                                                             </a>
 
                                                             <!-- 显示药物分类 -->
-                                                            <c:forEach var="drugClass" items="${drugClassHash[allergy.value.drugrefId]}">
+                                                            <c:forEach var="drugClass" items="${drugClasses[allergy.value.drugrefId]}">
                                                                 &nbsp;&nbsp;&nbsp;
                                                                 <a style="color: orange" href="javascript:void(0)" data-id="${fn:escapeXml(drugClass[0])}" data-type="10" data-desc="${fn:escapeXml(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/rx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
                                                                         ${carlos:forHtml(drugClass[1])}
@@ -325,7 +326,7 @@
                                                                         </a>
 
                                                                         <!-- 显示药物分类 -->
-                                                                        <c:forEach var="drugClass" items="${drugClassHash[allergy.drugrefId]}">
+                                                                        <c:forEach var="drugClass" items="${drugClasses[allergy.drugrefId]}">
                                                                             &nbsp;&nbsp;&nbsp;
                                                                             <a style="color: orange" href="javascript:void(0)" data-id="${fn:escapeXml(drugClass[0])}" data-type="10" data-desc="${fn:escapeXml(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/rx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
                                                                                     ${carlos:forHtml(drugClass[1])}

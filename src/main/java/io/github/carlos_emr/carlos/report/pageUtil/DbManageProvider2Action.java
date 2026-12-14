@@ -49,7 +49,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * Struts2 action for managing report provider lists.
  *
  * <p>Migrated from {@code oscarReport/dbManageProvider.jsp}. Accepts POST only and
- * enforces {@code _admin.reporting} write privilege. Deletes all {@link ReportProvider} entries
+ * requires {@code _admin} write or {@code _admin.reporting} write. Deletes all {@link ReportProvider} entries
  * for the given {@code action}, then recreates them from the submitted provider
  * parameters (format {@code providerNo|group}).
  *
@@ -86,8 +86,13 @@ public class DbManageProvider2Action extends ActionSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", "w", null)) {
-            throw new SecurityException("missing required security object: _admin.reporting");
+        // Changing which providers a report lists is reporting configuration: _admin.reporting write,
+        // or full _admin write. Under the unified evaluator a role-level "o" on _admin.reporting
+        // (the doctor role's default) wins at equal priority, so an administrator who is also a
+        // doctor was refused here unless _admin was accepted too, as every other reporting gate does.
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", "w", null)) {
+            throw new SecurityException("missing required sec object (_admin.reporting)");
         }
 
         String action = request.getParameter("action");

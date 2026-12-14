@@ -37,21 +37,25 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Regression coverage for the billing preference session fallback (issue #5529). */
-@DisplayName("Provider preferences billing session fallback")
+/**
+ * Regression coverage for the billing preference session fallback (issue #5529), and for the
+ * preferences only the full Preferences form may write (issue #6911).
+ */
+@DisplayName("Provider preferences save")
 class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
 
     private static final String BILLING_PREFERENCE = "caisiBillingPreferenceNotDelete";
     private MockHttpServletRequest request;
     private ProviderPreference preference;
     private ProviderPreferenceDao preferenceDao;
+    private EFormDao eFormDao;
     private URLClassLoader beanLoader;
     private Class<?> beanClass;
 
     @BeforeEach
     void setUp() throws Exception {
         preferenceDao = createAndRegisterMock(ProviderPreferenceDao.class);
-        createAndRegisterMock(EFormDao.class);
+        eFormDao = createAndRegisterMock(EFormDao.class);
         createAndRegisterMock(EncounterFormDao.class);
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
 
@@ -144,6 +148,72 @@ class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
             assertThat(preference.getDefaultDoNotDeleteBilling()).isEqualTo(1);
             assertThat(logs.events()).isEmpty();
         }
+        verify(preferenceDao).merge(preference);
+    }
+
+    /**
+     * The schedule's group, site and provider switches post without the full form's marker (issue
+     * #6911): the appointment-screen shortcuts and the Rx QR code are not touched, and the group
+     * they change is saved.
+     */
+    @org.junit.jupiter.api.Test
+    void shouldKeepShortcutsAndQrCode_whenScheduleSwitchPosts() throws Exception {
+        preference.setPrintQrCodeOnPrescriptions(true);
+        preference.getAppointmentScreenForms().add("Rourke2020");
+        preference.getAppointmentScreenEForms().add(new ProviderPreference.EformLink(7, "Lab Requisition"));
+        request.setParameter("mygroup_no", "Group B");
+        request.setParameter("site", "Main");
+
+        savePreferences();
+
+        assertThat(preference.getMyGroupNo()).isEqualTo("Group B");
+        assertThat(preference.isPrintQrCodeOnPrescriptions()).isTrue();
+        assertThat(preference.getAppointmentScreenForms()).containsExactly("Rourke2020");
+        assertThat(preference.getAppointmentScreenEForms())
+                .extracting(ProviderPreference.EformLink::getAppointmentScreenEForm).containsExactly(7);
+        verify(preferenceDao).merge(preference);
+    }
+
+    /** The full form still clears an unticked box and an emptied list, as before. */
+    @org.junit.jupiter.api.Test
+    void shouldClearShortcutsAndQrCode_whenFullFormPostsThemEmpty() throws Exception {
+        preference.setPrintQrCodeOnPrescriptions(true);
+        preference.getAppointmentScreenForms().add("Rourke2020");
+        preference.getAppointmentScreenEForms().add(new ProviderPreference.EformLink(7, "Lab Requisition"));
+        request.setParameter(io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter("encounterFormName", "BCAR2020");
+
+        savePreferences();
+
+        assertThat(preference.isPrintQrCodeOnPrescriptions()).isFalse();
+        assertThat(preference.getAppointmentScreenForms()).containsExactly("BCAR2020");
+        assertThat(preference.getAppointmentScreenEForms()).isEmpty();
+        verify(preferenceDao).merge(preference);
+    }
+
+    /**
+     * The full form saves the ticked appointment-screen eForms by id with their current names, skipping an id that
+     * no longer names an eForm or is not a number rather than failing the save.
+     */
+    @org.junit.jupiter.api.Test
+    void shouldSaveOnlyEFormsThatExist_whenFullFormPostsEFormIds() throws Exception {
+        io.github.carlos_emr.carlos.commn.model.EForm labRequisition = new io.github.carlos_emr.carlos.commn.model.EForm();
+        labRequisition.setFormName("Lab Requisition");
+        when(eFormDao.find((Object) Integer.valueOf(7))).thenReturn(labRequisition);
+        preference.getAppointmentScreenEForms().add(new ProviderPreference.EformLink(3, "Removed by this save"));
+        request.setParameter(io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter("eformId", "7", "8", "not-a-number");
+
+        try (LogCapture capture = LogCapture.forLogger(beanClass)) {
+            savePreferences();
+
+            assertThat(capture.messages()).anySatisfy(message -> assertThat(message).contains("EForm not found"))
+                    .anySatisfy(message -> assertThat(message).contains("Invalid eForm ID value"));
+        }
+
+        assertThat(preference.getAppointmentScreenEForms())
+                .extracting(ProviderPreference.EformLink::getAppointmentScreenEForm, ProviderPreference.EformLink::geteFormName)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(7, "Lab Requisition"));
         verify(preferenceDao).merge(preference);
     }
 

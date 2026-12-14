@@ -73,6 +73,9 @@ class EncryptedDataCountLoaderOneIdUnitTest {
         String accessToken = cipher.seal(
                 new OneIdCryptoContext("dep1", "oneid_browser_grant", "grant:1", "encrypted_access_token", "token"),
                 "synthetic-access-token");
+        String launchContext = cipher.seal(
+                new OneIdCryptoContext("dep1", "oneid_browser_grant", "grant:1", "encrypted_launch_context", "launch"),
+                "{\"toolbar\":{}}");
         String refreshToken = cipher.seal(
                 new OneIdCryptoContext("dep1", "oneid_token_cleanup_queue", "queue:1", "encrypted_refresh_token", "token"),
                 "synthetic-refresh-token");
@@ -86,7 +89,7 @@ class EncryptedDataCountLoaderOneIdUnitTest {
             stmt.execute("CREATE TABLE oneid_auth_attempt (id BIGINT PRIMARY KEY, "
                     + "encrypted_pkce_verifier CLOB, encrypted_nonce CLOB, encrypted_staged_payload CLOB)");
             stmt.execute("CREATE TABLE oneid_browser_grant (id BIGINT PRIMARY KEY, "
-                    + "encrypted_entitlements CLOB, encrypted_access_token CLOB)");
+                    + "encrypted_entitlements CLOB, encrypted_access_token CLOB, encrypted_launch_context CLOB)");
             stmt.execute("CREATE TABLE oneid_token_cleanup_queue (id BIGINT PRIMARY KEY, "
                     + "encrypted_access_token CLOB, encrypted_refresh_token CLOB, encrypted_id_token_hint CLOB)");
             stmt.execute("CREATE TABLE oneid_notification_outbox (id BIGINT PRIMARY KEY, "
@@ -98,7 +101,10 @@ class EncryptedDataCountLoaderOneIdUnitTest {
             // Row 2 has only plaintext / malformed values -> must NOT be counted.
             insert(keepAlive, "INSERT INTO oneid_auth_attempt VALUES (2, ?, ?, NULL)",
                     "{ONEID1}not-valid-base64!", "{ENC}QUJDRA==");
-            insert(keepAlive, "INSERT INTO oneid_browser_grant VALUES (1, NULL, ?)", accessToken);
+            // Row 1 holds a token and its launch context -> must count once for oneid_browser_grant:1.
+            insert(keepAlive, "INSERT INTO oneid_browser_grant VALUES (1, NULL, ?, ?)", accessToken, launchContext);
+            // Row 2 holds a launch context only -> counted, which shows that column has its own probe.
+            insert(keepAlive, "INSERT INTO oneid_browser_grant VALUES (2, NULL, NULL, ?)", launchContext);
             insert(keepAlive, "INSERT INTO oneid_token_cleanup_queue VALUES (1, NULL, ?, NULL)", refreshToken);
             insert(keepAlive, "INSERT INTO oneid_notification_outbox VALUES (1, ?, ?)", recipient, "plaintext");
 
@@ -107,8 +113,8 @@ class EncryptedDataCountLoaderOneIdUnitTest {
             Result result = loader.load();
 
             assertThat(result.complete()).isTrue();
-            assertThat(result.counts()).containsEntry(Kind.ONEID_CREDENTIALS, 5);
-            assertThat(result.describeCounts()).contains("Ontario ONE ID encrypted records: 5");
+            assertThat(result.counts()).containsEntry(Kind.ONEID_CREDENTIALS, 6);
+            assertThat(result.describeCounts()).contains("Ontario ONE ID encrypted records: 6");
             assertThat(result.describeRemedies()).contains("ONE ID keyring");
         }
     }

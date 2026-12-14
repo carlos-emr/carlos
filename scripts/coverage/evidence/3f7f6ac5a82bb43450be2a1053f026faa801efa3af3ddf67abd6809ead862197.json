@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ad7bce5aa6ad66d72fcfc535eeec5dc496689eb9",
+  "comparisonSha256": "6656a33238d115067cb5c8acb318a3b71af3f0fe3d8559cb16ac0d4f0a74d875",
+  "baselineCommit": "7ecf8ef248f064b6df53d5dfc211b2edb368e3f8",
+  "baselineSourceTree": "ad7bce5aa6ad66d72fcfc535eeec5dc496689eb9",
+  "baselineReportSha256": "429729cd25baf6039e4b0113fbf56a5bcc5643f0449c7fe6e1aaa14caeb4219e",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 374,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2ActionTest",
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomTemplateUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentServiceUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.RemoveUnavailableHrm2ActionUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ConsultationPreferenceValidationUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.UserPreference2ActionFormHtmlUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.UserPreference2ActionPasswordPolicyUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.DbManageProvider2ActionTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8a5a9b47212a7797b5544c364c89fb637b009feb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/UnavailableHrmAttachmentService.java": {
+      "lines": 100.0,
+      "instructions": 89.23076923076923,
+      "branches": 67.85714285714286,
+      "sourceBlob": "bee3efb0e4ad06ba0b9977496217c890fb9b6c79"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreference2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.05882352941177,
+      "sourceBlob": "5b36031ee96e010c2c530e36355d05bc10ba6732"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/DbManageProvider2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8b1a5c936ac9945139e14e9d7758b8b21c7d22dc"
+    }
+  },
+  "exclusions": {}
+}

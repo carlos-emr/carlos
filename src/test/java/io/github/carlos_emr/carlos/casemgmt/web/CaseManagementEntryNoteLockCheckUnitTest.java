@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import java.util.Date;
+
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -55,12 +57,37 @@ class CaseManagementEntryNoteLockCheckUnitTest extends CarlosUnitTestBase {
         verifyNoMoreInteractions(locks);
     }
 
+    @Test
+    @DisplayName("should not count another provider's idle lock, and claim nothing while reading")
+    void shouldNotReportAnotherProvidersLock_whenNobodyRenewedItWithinTheLease() {
+        long lease = NoteLockLease.timeoutMillis();
+        when(locks.findByNoteDemo(101, 5005L)).thenReturn(lock(5005L, OTHER_PROVIDER,
+                new Date(System.currentTimeMillis() - lease - 60_000L)));
+        when(locks.findByNoteDemo(101, 5006L)).thenReturn(lock(5006L, OTHER_PROVIDER, null));
+        when(locks.findByNoteDemo(101, 5007L)).thenReturn(lock(5007L, OTHER_PROVIDER,
+                new Date(System.currentTimeMillis() + lease + 60_000L)));
+
+        // Opening the note to read would be handed these rows by acquire(); a read only reports them free.
+        assertThat(CaseManagementEntry2Action.isLockedByAnotherProvider(5005L, 101, PROVIDER)).isFalse();
+        assertThat(CaseManagementEntry2Action.isLockedByAnotherProvider(5006L, 101, PROVIDER)).isFalse();
+        assertThat(CaseManagementEntry2Action.isLockedByAnotherProvider(5007L, 101, PROVIDER)).isFalse();
+        verify(locks).findByNoteDemo(101, 5005L);
+        verify(locks).findByNoteDemo(101, 5006L);
+        verify(locks).findByNoteDemo(101, 5007L);
+        verifyNoMoreInteractions(locks);
+    }
+
     private static CasemgmtNoteLock lock(long noteId, String providerNo) {
+        return lock(noteId, providerNo, new Date());
+    }
+
+    private static CasemgmtNoteLock lock(long noteId, String providerNo, Date renewed) {
         CasemgmtNoteLock lock = new CasemgmtNoteLock();
         lock.setNoteId(noteId);
         lock.setDemographicNo(101);
         lock.setProviderNo(providerNo);
         lock.setSessionId("FAKE-session");
+        lock.setLockAcquired(renewed);
         return lock;
     }
 }

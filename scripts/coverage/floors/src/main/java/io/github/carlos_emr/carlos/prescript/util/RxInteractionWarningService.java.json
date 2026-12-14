@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxInteractionWarningService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d48d4219d09bc2b9565ee4a6b2cf4c4bfb12cd4a"
+  },
+  "evidenceSha256": "4b6643fd762d0ac80b58fc739f969c03ca115ca2cb6cbc09d3bb33fef67fdc75"
+}

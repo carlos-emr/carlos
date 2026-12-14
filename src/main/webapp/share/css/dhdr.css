@@ -1,0 +1,67 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+
+/*
+ * The DHDR page (issue #3983): only what Bootstrap's utilities cannot express. Everything
+ * else on the page is Bootstrap 5 classes (plan section 11.1).
+ */
+
+/* Long lists scroll inside their card, and the column headings stay in view. */
+.dhdr-scroll {
+    max-height: 70vh;
+    overflow-y: auto;
+}
+
+.dhdr-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+/* An event listed inside an open group is set in from the group's row. */
+.dhdr-table tr.dhdr-group-member > td:first-child {
+    border-left: 3px solid var(--bs-primary);
+}
+
+/* The in-place detail reads as part of the event above it. */
+.dhdr-table tr.dhdr-detail > td {
+    background-color: var(--bs-tertiary-bg);
+}
+
+/* The two sides of a comparative view differ in more than colour: each card is labelled in
+   words, and the edge marks which side is which. */
+.dhdr-emr-card {
+    border-left: 4px solid var(--bs-secondary);
+}
+
+.dhdr-dhdr-card {
+    border-left: 4px solid var(--bs-primary);
+}
+
+/* The PCOI viewlet frame fills the viewlet window; the window scrolls, not the page. */
+.dhdr-viewlet-frame {
+    display: block;
+    width: 100%;
+    height: 70vh;
+    min-height: 420px;
+    border: 0;
+}

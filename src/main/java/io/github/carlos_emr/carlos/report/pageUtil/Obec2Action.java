@@ -62,6 +62,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  * @since 2003-07-22
  */
 public class Obec2Action extends ActionSupport {
+    /** Maximum number of days allowed for an OBEC batch eligibility report window. */
+    public static final int MAX_NUM_DAYS = 90;
     public static final String DOWNLOAD_CATEGORY = "obecDownloads";
     public static final String DOWNLOAD_PREFIX = "obec.generatedDownload.";
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -103,6 +105,11 @@ public class Obec2Action extends ActionSupport {
       }
 
       int numDays = this.getNumDays();
+      if (numDays < 1 || numDays > MAX_NUM_DAYS) {
+         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+         addActionError("Number of days must be between 1 and " + MAX_NUM_DAYS + ".");
+         return INPUT;
+      }
       int startYear;
       int startMonth;
       int startDay;
@@ -124,6 +131,7 @@ public class Obec2Action extends ActionSupport {
       
       String obectxt = obecData1.generateOBEC(startDate, endDate, proppies);
       if (obectxt != null && !obectxt.isBlank() && !"0".equals(obectxt)) {
+         request.getSession().setAttribute("obecdownload", ObecData.resolveObecDirectory(proppies).getCanonicalPath());
          BoundedSessionAttributes.put(request.getSession(), DOWNLOAD_CATEGORY,
                  DOWNLOAD_PREFIX + obectxt, Boolean.TRUE);
       }

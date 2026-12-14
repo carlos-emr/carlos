@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -22,6 +23,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -224,8 +226,57 @@ class CaseManagementEntryNoteOpenUnitTest extends CarlosUnitTestBase {
         open("POST", OpenPath.SAVED_NOTE);
 
         assertThat(form().getCaseNote().getId()).isNull();
-        verify(locks, never()).persist(any());
         assertThat(theirs.isLocked()).isTrue();
+        // The new note is this provider's own editor and takes its own lock on note 0 (#6992); the
+        // other provider's row is left as it is.
+        ArgumentCaptor<CasemgmtNoteLock> taken = ArgumentCaptor.forClass(CasemgmtNoteLock.class);
+        verify(locks).persist(taken.capture());
+        assertThat(taken.getValue().getNoteId()).isZero();
+        assertThat(taken.getValue().getProviderNo()).isEqualTo(PROVIDER);
+        assertThat(taken.getValue().getSessionId()).isEqualTo(session.getId());
+        assertThat(theirs.getProviderNo()).isEqualTo(OTHER_PROVIDER);
+        assertThat(session.getAttribute(ChartSessionKeys.noteLockedElsewhere(PATIENT))).isEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    @DisplayName("should claim, renew and store nothing for another provider's idle lock when the note opens by GET")
+    void shouldLeaveAnIdleLockAlone_whenTheNoteOpensByGet() throws Exception {
+        CasemgmtNoteLock idle = lock(5001L, OTHER_PROVIDER, "FAKE-their-session");
+        idle.setLockAcquired(null);
+        idle.setId(77L);
+        when(locks.findByNoteDemo(Integer.valueOf(PATIENT), 5001L)).thenReturn(idle);
+
+        open("GET", OpenPath.SAVED_NOTE);
+
+        assertThat(form().getCaseNote().getId()).isEqualTo(5001L);
+        verify(locks, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(locks, never()).renewForSession(any(), any(), any(), any());
+        verify(locks, never()).persist(any());
+        verify(locks, never()).merge(any());
+        assertThat(idle.getProviderNo()).isEqualTo(OTHER_PROVIDER);
+        assertThat(session.getAttribute(ChartSessionKeys.noteLockedElsewhere(PATIENT))).isNull();
+    }
+
+    @Test
+    @DisplayName("should take over another provider's idle lock and keep the note when it opens by POST")
+    void shouldTakeOverAnIdleLock_whenTheNoteOpensByPost() throws Exception {
+        CasemgmtNoteLock idle = lock(5001L, OTHER_PROVIDER, "FAKE-their-session");
+        idle.setLockAcquired(null);
+        idle.setId(77L);
+        when(locks.findByNoteDemo(Integer.valueOf(PATIENT), 5001L)).thenReturn(idle);
+        when(locks.claimIdle(eq(77L), eq(5001L), any(), any(), eq(PROVIDER), any(), eq(session.getId()), any()))
+                .thenReturn(1);
+
+        open("POST", OpenPath.SAVED_NOTE);
+
+        assertThat(form().getCaseNote().getId()).isEqualTo(5001L);
+        verify(locks, never()).persist(any());
+        CasemgmtNoteLock cached = (CasemgmtNoteLock) session.getAttribute(CACHE_KEY);
+        assertThat(cached.getId()).isEqualTo(77L);
+        assertThat(cached.getProviderNo()).isEqualTo(PROVIDER);
+        assertThat(cached.getSessionId()).isEqualTo(session.getId());
+        assertThat(cached.isTakenByThisRequest()).isTrue();
+        assertThat(session.getAttribute(ChartSessionKeys.noteLockedElsewhere(PATIENT))).isNull();
     }
 
     @Test
@@ -736,6 +787,8 @@ class CaseManagementEntryNoteOpenUnitTest extends CarlosUnitTestBase {
         lock.setDemographicNo(Integer.valueOf(PATIENT));
         lock.setProviderNo(providerNo);
         lock.setSessionId(sessionId);
+        // Renewed just now: a live lease, which neither a read nor another provider's Edit sees as idle.
+        lock.setLockAcquired(new Date());
         return lock;
     }
 
@@ -803,6 +856,7 @@ class CaseManagementEntryNoteOpenUnitTest extends CarlosUnitTestBase {
         CasemgmtNoteLock copy = lock(row.getNoteId(), row.getProviderNo(), row.getSessionId());
         copy.setId(row.getId());
         copy.setDemographicNo(row.getDemographicNo());
+        copy.setLockAcquired(row.getLockAcquired());
         return copy;
     }
 

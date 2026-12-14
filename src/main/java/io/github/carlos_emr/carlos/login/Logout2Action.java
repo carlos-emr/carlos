@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.login;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 
@@ -216,6 +217,7 @@ public class Logout2Action extends ActionSupport {
         // Retrieve existing session without creating new one
         HttpSession session = request.getSession(false);
         String oneIdHandleSnapshot = null;
+        String oneIdAdditionalHandleSnapshot = null;
         Integer actorSecurityNo = null;
 
         // Invalidate session and log logout event if session exists
@@ -224,10 +226,16 @@ public class Logout2Action extends ActionSupport {
             Object directHandle = session.getAttribute(io.github.carlos_emr.carlos.utility.SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);
             Object stepUpHandle = session.getAttribute(
                     io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
-            if (directHandle instanceof String s && !s.isBlank()) {
-                oneIdHandleSnapshot = s;
-            } else if (stepUpHandle instanceof String s && !s.isBlank()) {
-                oneIdHandleSnapshot = s;
+            // A Direct ONE ID session can also hold a step-up grant (a reconnect or an organisation
+            // switch). The step-up grant is the one in use, so it leads; the other is ended with it.
+            // Handing over only the first found would leave the second active after logout.
+            String directSnapshot = directHandle instanceof String s && !s.isBlank() ? s : null;
+            String stepUpSnapshot = stepUpHandle instanceof String s && !s.isBlank() ? s : null;
+            if (stepUpSnapshot != null) {
+                oneIdHandleSnapshot = stepUpSnapshot;
+                oneIdAdditionalHandleSnapshot = directSnapshot;
+            } else {
+                oneIdHandleSnapshot = directSnapshot;
             }
             io.github.carlos_emr.carlos.utility.LoggedInInfo info =
                     io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -253,7 +261,7 @@ public class Logout2Action extends ActionSupport {
                 .clearDeploymentOneIdCookies(request, response);
 
         // Clear deployment session cookie using its exact context path without disturbing sibling apps.
-        String contextPath = request.getContextPath();
+        String contextPath = ContainerRequestPath.contextPath(request);
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (String path : deletionPaths(contextPath)) {
@@ -287,7 +295,8 @@ public class Logout2Action extends ActionSupport {
                                 io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService.class);
                 io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService.FullLogoutOutcome outcome =
                         oneIdLogoutService.handleFullCarlosLogout(
-                                oneIdHandleSnapshot, actorSecurityNo, request, response, request.getRemoteAddr());
+                                oneIdHandleSnapshot, oneIdAdditionalHandleSnapshot, actorSecurityNo,
+                                request, response, request.getRemoteAddr());
                 if (outcome.endSessionRedirectUrl() != null && !outcome.endSessionRedirectUrl().isBlank()) {
                     response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
                     response.setHeader("Pragma", "no-cache");
@@ -309,9 +318,10 @@ public class Logout2Action extends ActionSupport {
 
     /** The context path where the session cookie lives, then the root; just the root at the root context. */
     static List<String> deletionPaths(String contextPath) {
-        if (contextPath == null || contextPath.isEmpty() || "/".equals(contextPath)) {
+        String safeContext = ContainerRequestPath.normalizeContextPath(contextPath);
+        if (safeContext.isEmpty()) {
             return List.of("/");
         }
-        return List.of(contextPath, "/");
+        return List.of(safeContext, "/");
     }
 }

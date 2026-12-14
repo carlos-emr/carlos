@@ -140,7 +140,7 @@ final class EncryptedDataTestDatabase implements AutoCloseable {
         execute("CREATE TABLE oneid_auth_attempt (id BIGINT PRIMARY KEY,"
                 + " encrypted_pkce_verifier CLOB, encrypted_nonce CLOB, encrypted_staged_payload CLOB)");
         execute("CREATE TABLE oneid_browser_grant (id BIGINT PRIMARY KEY,"
-                + " encrypted_entitlements CLOB, encrypted_access_token CLOB)");
+                + " encrypted_entitlements CLOB, encrypted_access_token CLOB, encrypted_launch_context CLOB)");
         execute("CREATE TABLE oneid_token_cleanup_queue (id BIGINT PRIMARY KEY,"
                 + " encrypted_access_token CLOB, encrypted_refresh_token CLOB, encrypted_id_token_hint CLOB)");
         execute("CREATE TABLE oneid_notification_outbox (id BIGINT PRIMARY KEY,"

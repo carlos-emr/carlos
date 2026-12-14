@@ -102,14 +102,19 @@ public interface OneIdBrowserGrantDao extends AbstractDao<OneIdBrowserGrant> {
     int revokeAllNonRevokedByDeployment(byte[] deploymentId, Instant now);
 
     /**
-     * Revokes all non-revoked grants bound to a deactivated UAO within {@code deploymentId}.
+     * Revokes the non-revoked grants of one provider that are bound to an organisation the
+     * provider's assignment to has just been deactivated, within {@code deploymentId}.
+     *
+     * <p>Only that provider's grants are touched: an assignment is one provider's, and other
+     * providers who still hold the same organisation keep their sessions.</p>
      *
      * @param deploymentId byte[] UTF-8 deployment id
-     * @param uaoUpi       String deactivated UAO UPI
+     * @param providerNo   String the provider whose assignment was deactivated
+     * @param uaoUpi       String the organisation of the deactivated assignment, as the row stores it
      * @param now          Instant revocation timestamp
      * @return int number of revoked grants
      */
-    int revokeByDeploymentAndUao(byte[] deploymentId, String uaoUpi, Instant now);
+    int revokeByDeploymentProviderAndUao(byte[] deploymentId, String providerNo, String uaoUpi, Instant now);
 
     /**
      * Atomically advances {@code idle_expires_at} ONLY if the grant is still {@code ACTIVE} and the
@@ -127,8 +132,11 @@ public interface OneIdBrowserGrantDao extends AbstractDao<OneIdBrowserGrant> {
      * Atomically promotes a {@code PENDING_FACILITY} grant to {@code ACTIVE} ONLY while still
      * {@code PENDING_FACILITY} and unexpired across idle, absolute, and broker deadlines.
      *
+     * <p>The facility is not stored on the grant, which has no column for it: it stays in the
+     * HTTP session, and the caller records it in the audit row.</p>
+     *
      * @param grantId    Long grant primary key
-     * @param facilityId int confirmed CARLOS facility id
+     * @param facilityId int confirmed CARLOS facility id; not written to the grant
      * @param now        Instant current UTC timestamp
      * @return int {@code 1} if promoted, {@code 0} if already revoked/expired/active
      */
@@ -157,8 +165,10 @@ public interface OneIdBrowserGrantDao extends AbstractDao<OneIdBrowserGrant> {
     int transitionStatusConditionally(Long grantId, String expectedStatus, String newStatus, Instant now);
 
     /**
-     * Clears ONLY {@code encrypted_access_token} and {@code access_token_expires_at} on HTTP 401
-     * without overwriting concurrent status changes such as logout revocation.
+     * Clears the sealed access token, its expiry and the sealed launch context that belongs to
+     * it ({@code encrypted_access_token}, {@code access_token_expires_at},
+     * {@code encrypted_launch_context}) on HTTP 401, and nothing else, so a concurrent status
+     * change such as a logout revocation is not overwritten.
      *
      * @param grantId Long grant primary key
      * @param now     Instant update timestamp

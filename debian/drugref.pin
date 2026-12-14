@@ -5,6 +5,7 @@
 # not the tag. The pin is paired with debian/drugref-dependencies-lock.json
 # and the staged-WAR JDBC contract (debian/check-drugref-jdbc.py).
 #
+# 1.0.2 preserves interaction-service failures during prescribing.
 # 1.0.1 is the second release cut under that contract, from the head of
 # drugref2026's main. It changes only libraries, so that none it bundles has
 # a published advisory (#6597, carlos-emr/drugref2026#27): it drops
@@ -22,5 +23,5 @@
 # loopback callers: the packaged CARLOS reaches DrugRef on loopback.
 #
 # Build from this full commit SHA; branch names are not reproducible.
-tag=1.0.1
-ref=d8ea926311fa1c9f6df1607dcfbbf0c08d6b07c8
+tag=1.0.2
+ref=bae19b0127a951e151ecb07280a881fab99dcd8d

@@ -5,7 +5,7 @@
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version. 
+ * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -23,7 +23,6 @@
  * Ontario, Canada
  * <p>
  * Modifications made by Magenta Health in 2024.
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
@@ -31,17 +30,29 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
-import io.github.carlos_emr.carlos.commn.model.ScratchPad;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ScratchPad;
 import jakarta.persistence.LockModeType;
-import org.springframework.transaction.annotation.Transactional;
-import java.util.Date;
-import java.util.Objects;
-import org.springframework.stereotype.Repository;
-
 import jakarta.persistence.Query;
-import java.util.List;
+import org.hibernate.Session;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * JPA implementation of {@link ScratchPadDao} enforcing UTF-8 byte bounds and using a
+ * single-pass covering-index window query for paginated lightweight version history
+ * without loading {@code scratch_text} LOBs (source #6805).
+ *
+ * @since 2022-12-16
+ */
 @Repository
 public class ScratchPadDaoImpl extends AbstractDaoImpl<ScratchPad> implements ScratchPadDao {
 
@@ -51,14 +62,23 @@ public class ScratchPadDaoImpl extends AbstractDaoImpl<ScratchPad> implements Sc
         super(ScratchPad.class);
     }
 
+    /** {@inheritDoc} */
     @Override
     @Transactional
     public SaveResult saveIfCurrent(String providerNo, int expectedId, String text) {
-        if (expectedId < 0 || text == null) throw new IllegalArgumentException("Invalid scratchpad save");
+        if (expectedId < 0 || text == null) {
+            throw new IllegalArgumentException("Invalid scratchpad save");
+        }
+        if (ScratchPad.exceedsMaxTextBytes(text)) {
+            throw new IllegalArgumentException(
+                    "Scratchpad text exceeds maximum size of " + ScratchPad.MAX_TEXT_UTF8_BYTES + " UTF-8 bytes");
+        }
         // Lock the stable owner row, including the first save when no scratchpad
         // row exists. Keep the revision check and insert in this transaction.
         Provider owner = entityManager.find(Provider.class, providerNo, LockModeType.PESSIMISTIC_WRITE);
-        if (owner == null) throw new IllegalArgumentException("Scratchpad provider does not exist");
+        if (owner == null) {
+            throw new IllegalArgumentException("Scratchpad provider does not exist");
+        }
         Query latest = createQuery("sp", "sp.providerNo = :providerNo AND sp.status=true order by sp.id DESC");
         latest.setParameter(PROVIDER_NO_PARAMETER, providerNo);
         // A locking read observes the latest committed revision even when an
@@ -71,7 +91,9 @@ public class ScratchPadDaoImpl extends AbstractDaoImpl<ScratchPad> implements Sc
         if (current != null && currentId >= expectedId && Objects.equals(current.getText(), text)) {
             return new SaveResult(current, false);
         }
-        if (currentId != expectedId) return new SaveResult(current, true);
+        if (currentId != expectedId) {
+            return new SaveResult(current, true);
+        }
         ScratchPad saved = new ScratchPad();
         saved.setProviderNo(providerNo);
         saved.setText(text);
@@ -82,16 +104,14 @@ public class ScratchPadDaoImpl extends AbstractDaoImpl<ScratchPad> implements Sc
 
     @Override
     public boolean isScratchFilled(String providerNo) {
-        String sSQL = "SELECT s FROM ScratchPad s WHERE s.providerNo = ?1 AND s.status = true order by s.id";
+        String sSQL = "SELECT s FROM ScratchPad s WHERE s.providerNo = ?1 AND s.status = true ORDER BY s.id DESC";
         Query query = entityManager.createQuery(sSQL);
         query.setParameter(1, providerNo);
+        query.setMaxResults(1);
 
         @SuppressWarnings("unchecked")
         List<ScratchPad> results = query.getResultList();
-        if (results.size() > 0 && results.get(0).getText().trim().length() > 0) {
-            return true;
-        }
-        return false;
+        return !results.isEmpty() && results.get(0).getText() != null && !results.get(0).getText().isBlank();
     }
 
     @Override
@@ -102,32 +122,79 @@ public class ScratchPadDaoImpl extends AbstractDaoImpl<ScratchPad> implements Sc
         return getSingleResultOrNull(query);
     }
 
+    /** {@inheritDoc} */
+    @Override
+    public List<ScratchPadVersionSummary> findDateSummariesByProviderNo(String providerNo, int offset, int limit) {
+        return queryDateSummaries(providerNo, offset, Math.max(1, Math.min(limit, MAX_HISTORY_PAGE_SIZE)), LocalDate.now());
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public ScratchPadHistoryPage findDateSummaryPageByProviderNo(String providerNo, int offset, int limit) {
+        return findDateSummaryPageByProviderNo(providerNo, offset, limit, null);
+    }
+
+    @Override
+    public ScratchPadHistoryPage findDateSummaryPageByProviderNo(String providerNo, int offset, int limit, String historyDay) {
+        LocalDate today = LocalDate.now();
+        String currentDay = today.toString();
+        int start = historyDay == null || currentDay.equals(historyDay) ? offset : 0;
+        int safeLimit = Math.max(1, Math.min(limit, MAX_HISTORY_PAGE_SIZE));
+        List<ScratchPadVersionSummary> fetched = queryDateSummaries(providerNo, start, safeLimit + 1, today);
+        boolean hasMore = fetched.size() > safeLimit;
+        List<ScratchPadVersionSummary> page = hasMore
+                ? Collections.unmodifiableList(new ArrayList<>(fetched.subList(0, safeLimit)))
+                : Collections.unmodifiableList(fetched);
+        return new ScratchPadHistoryPage(page, hasMore, currentDay);
+    }
+
+    private List<ScratchPadVersionSummary> queryDateSummaries(String providerNo, int offset, int maxRows, LocalDate today) {
+        if (providerNo == null || providerNo.isBlank()) {
+            return List.of();
+        }
+        int safeOffset = Math.max(0, offset);
+        Timestamp todayStart = Timestamp.valueOf(today.atStartOfDay());
+        Timestamp tomorrowStart = Timestamp.valueOf(today.plusDays(1).atStartOfDay());
+
+        // Single-pass covering-index window query projecting only id and date_time (never scratch_text).
+        String nativeSql = "SELECT ranked.id, ranked.date_time FROM ("
+                + "SELECT sp.id, sp.date_time, "
+                + "CASE WHEN sp.date_time >= :todayStart AND sp.date_time < :tomorrowStart THEN 1 "
+                + "ELSE ROW_NUMBER() OVER (PARTITION BY CAST(sp.date_time AS DATE) ORDER BY sp.date_time DESC, sp.id DESC) "
+                + "END AS rn "
+                + "FROM scratch_pad sp "
+                + "WHERE sp.provider_no = :providerNo AND sp.status = true"
+                + ") ranked "
+                + "WHERE ranked.rn = 1 "
+                + "ORDER BY ranked.date_time DESC, ranked.id DESC";
+
+        List<Object[]> rows = entityManager.unwrap(Session.class).createNativeQuery(nativeSql, Object[].class)
+                .addScalar("id", Integer.class)
+                .addScalar("date_time", Timestamp.class)
+                .setParameter("providerNo", providerNo)
+                .setParameter("todayStart", todayStart)
+                .setParameter("tomorrowStart", tomorrowStart)
+                .setFirstResult(safeOffset)
+                .setMaxResults(maxRows)
+                .getResultList();
+        List<ScratchPadVersionSummary> summaries = new ArrayList<>(rows.size());
+        for (Object[] row : rows) {
+            summaries.add(new ScratchPadVersionSummary((Integer) row[0], (Timestamp) row[1]));
+        }
+        return summaries;
+    }
+
     @Override
     public List<ScratchPad> findAllDatesByProviderNo(String providerNo) {
-        String sql = "SELECT sp FROM ScratchPad sp " +
-                "WHERE sp.providerNo = :providerNo " +
-                "  AND sp.status = true " +
-                "  AND ( " +
-                "    DATE(sp.dateTime) = CURDATE() " +
-                "    OR ( " +
-                "      DATE(sp.dateTime) < CURDATE() " +
-                "      AND NOT EXISTS ( " +
-                "        SELECT 1 " +
-                "        FROM ScratchPad sp2 " +
-                "        WHERE sp2.providerNo = sp.providerNo " +
-                "          AND sp2.status = true " +
-                "          AND DATE(sp2.dateTime) = DATE(sp.dateTime) " +
-                "          AND DATE(sp2.dateTime) < CURDATE() " +
-                "          AND ( " +
-                "            sp2.dateTime > sp.dateTime " +
-                "            OR (sp2.dateTime = sp.dateTime AND sp2.id > sp.id) " +
-                "          ) " +
-                "      ) " +
-                "    ) " +
-                "  ) " +
-                "ORDER BY sp.dateTime DESC";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(PROVIDER_NO_PARAMETER, providerNo);
-        return query.getResultList();
+        List<ScratchPadVersionSummary> summaries = findDateSummariesByProviderNo(providerNo, 0, MAX_HISTORY_PAGE_SIZE);
+        List<ScratchPad> stubs = new ArrayList<>(summaries.size());
+        for (ScratchPadVersionSummary summary : summaries) {
+            ScratchPad stub = new ScratchPad();
+            stub.setId(summary.id());
+            stub.setDateTime(summary.dateTime());
+            stub.setProviderNo(providerNo);
+            stubs.add(stub);
+        }
+        return stubs;
     }
 }

@@ -80,7 +80,8 @@ test('an ISO province change revalidates an unchanged invalid postal code', () =
 test('ISO initialization remembers the rendered province without resetting it on later choices', () => {
   const h = harness('UNKNOWN', 'UNKNOWN', 'CA-ON', 'ON');
   const edit = fs.readFileSync('src/main/webapp/WEB-INF/jsp/demographic/edit.jsp', 'utf8');
-  const start = edit.indexOf('function updateProvinces(');
+  // updateProvinces() is built on the province-list functions declared just before it.
+  const start = edit.indexOf('var CANADIAN_PROVINCE_CODES');
   const end = edit.indexOf('function updateResidentialProvinces(', start);
   assert.ok(start >= 0 && end > start);
   const fields = h.context.document.updatedelete;

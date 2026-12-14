@@ -99,6 +99,10 @@ migration/
            V1.0.59.60__widen_bpmh_note.sql
            V1.0.59.61__widen_prescription_method.sql
            V1.0.59.62__queue_lab_measurement_filing.sql
+           V1.0.59.63__widen_oscar_lab_fields.sql
+           V1.0.59.65__finish_oscar_text_widening.sql
+           V1.0.59.67__index_scratch_pad_provider_history.sql
+           V1.0.59.69__record_teleplan_practitioners.sql
            V1.0.60__portal_booking_prompt_security_object.sql
            V1.0.61__portal_booking_offer.sql
            # Develop-only migrations, in develop's order, above the release line's V1.0.59.7. All were
@@ -120,6 +124,8 @@ migration/
            V1.0.80__email_front_desk_default.sql
            V1.0.81__appointment_location_list.sql  # appointment Location List (#3982)
            V1.0.82__hide_consent_live_demographic_projection.sql
+           V1.0.85__mycarlos_accepted_device_approval.sql  # myCARLOS accepted device approval
+           V1.0.86__mycarlos_sender_outbox.sql  # myCARLOS durable document delivery outbox
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -131,7 +137,9 @@ migration/
            V1.0.56__preserve_claim_item_explanations.sql
            V1.0.59.28__preserve_oscar19_text_capacity.sql
            V1.0.59.50.3__index_ohip_billing_file_owners.sql
+           V1.0.59.64__widen_oscar_billing_fields.sql
            V1.0.83__oneid_identity_and_gateway_foundation.sql  # Ontario ONE ID & ONE Access Gateway foundation
+           V1.0.84__dhdr_integration.sql  # Ontario DHDR integration (#3983)
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -140,13 +148,22 @@ migration/
            V1.0.59.4__offer_current_bc_antenatal_record.sql
            V1.0.59.29__preserve_oscar19_text_capacity.sql
            V1.0.59.31__restore_bcar2007_urine_culture_text.sql
+           V1.0.59.36__preserve_bc_history_amount.sql
+           V1.0.59.70__seed_bc_billing_reference_data.sql
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest version in use is `V1.0.83` (`on/V1.0.83`,
-above `common/V1.0.82`), so the next free number for ANY location — shared or province — is
-`V1.0.84`. Open draft pull requests #4136 and #4487 were numbered `V1.0.60` and `V1.0.61` before
+`V1.0.3` onward is a forward delta. The highest version in use is `V1.0.86` (`common/V1.0.86`,
+above `common/V1.0.85` and `on/V1.0.84`), so the next free number for ANY location — shared or province — is
+`V1.0.87`. Open draft pull requests #4136 and #4487 were numbered `V1.0.60` and `V1.0.61` before
 this line reached `V1.0.78`; they must be renumbered above the high-water mark when they merge.
+The 2026.08.0-beta11 forward merge brought the release line's `common/V1.0.59.63`, `on/V1.0.59.64`,
+`common/V1.0.59.65`, `common/V1.0.59.67`, `common/V1.0.59.69` and `bc/V1.0.59.70` here at their release
+versions (`V1.0.59.66` is a gap and `V1.0.59.68` stays reserved on the release line for PR #6291). They
+sort below this line's own migrations, so they are marked `forward-merge` in
+`scripts/flyway-merge-order.txt`; see [Rebuild pre-merge develop databases](#rebuild-pre-merge-develop-databases).
+The release line allocates its own numbers below the floor in `scripts/flyway-released-migrations.txt`;
+never take a number for this line from that range.
 
 `release/2026.08` and this line allocated versions independently. The 2026.08.0-alpha19 forward merge
 brought the release line's migrations (through `common/V1.0.59.7`) here. The release files are published in
@@ -179,7 +196,7 @@ renumbered or not merged. Apply the present migrations in version order;
 do not enable `outOfOrder` to fill gaps. The version line is global:
 the shared `common/` line is in EVERY database's path, and on an **already-migrated database**
 Flyway (no `outOfOrder`) never applies a new migration numbered below the highest it has already
-run — `V1.0.82` on BC and `V1.0.83` on Ontario. A hypothetical new `bc/V1.0.11` would
+run — `V1.0.86` on both BC and Ontario. A hypothetical new `bc/V1.0.11` would
 apply fine on a fresh install (version order places it before `common/V1.0.81`) but would silently
 never run on existing BC databases and would fail `flyway validate` there — so never number a new
 migration at or below the global high-water mark, even if that number was only ever used under the
@@ -193,6 +210,10 @@ rules.
 The beta10 forward merge brings the `V1.0.59.50.1`–`V1.0.59.62` deltas into
 `develop` at their release versions. Fresh installs and upgrades from the
 published beta9 release pass Flyway validation in Ontario and BC.
+
+The beta11 forward merge brings `V1.0.59.63`–`V1.0.59.70` the same way. A database
+migrated on `develop` before that merge (`292c78536b` or earlier) has already
+applied `V1.0.86`, so it refuses them too and needs the same rebuild.
 
 When updating an existing install from the pre-merge `develop` snapshot
 (`736076a522c`), rebuild its database from the combined chain. Those Ontario

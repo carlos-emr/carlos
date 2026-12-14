@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b844a59720041b0682fbb66fb68507818c4d8143",
+  "comparisonSha256": "172f03ee6b9c8a46e883040876df400ed95de7588ae9986728a722f896298be0",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.75,
+      "sourceBlob": "861704ae0d468ffd0a2001b2f6f51476b7a2f0db"
+    }
+  },
+  "baselineCommit": "bff01077dda02115c6da63369b9a5027b3bee8c7",
+  "baselineSourceTree": "b844a59720041b0682fbb66fb68507818c4d8143",
+  "baselineReportSha256": "673433baf688c79282622176dec0ab58fac6b38d32886145611750cfb9918c41",
+  "baselineLane": "Focused Java 25 LoginFilter and OAuth consent hardening suite (#6854)",
+  "baselineTestCounts": {
+    "tests": 156,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "995d1c98f8460f646865be3b96af2ab8197389e234eb73227ae69ddd81382502",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF"
+}

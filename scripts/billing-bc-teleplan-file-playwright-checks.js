@@ -45,7 +45,7 @@ const { runWorkflow } = require('./lib/workflow-session');
 const TIMEOUT = 60000;
 const SIM_ROUTE = '/billing/CA/BC/SimulateTeleplanFile';
 const GEN_ROUTE = '/billing/CA/BC/GenerateTeleplanFile';
-const CLAIMS = [{ code: '00100', amount: '23.00', dx: '780' }, { code: '00110', amount: '31.50', dx: '250' }];
+const CLAIMS = [{ code: '00100', amount: '23.00', stored: '23', wire: '0002300', dx: '780' }, { code: '00110', amount: '31.50', stored: '31.5', wire: '0003150', dx: '250' }];
 const TOTAL = '54.50';
 const SEQUENCE = 'teleplan_sequence';
 // H, the month code, yyMMdd_HHmmss and the 3-digit batch number (GenerateTeleplanFile2Action), plus .html for the report.
@@ -160,6 +160,9 @@ async function workflow(s) {
   const phn = bc.makeBcPatient(s);
   bc.registerOwnedBcBillCleanup(s);
   const claims = CLAIMS.map(claim => ({ ...claim, ...bc.seedOwnedBcBill({ ...s, provider: physician.providerNo }, claim) }));
+  for (const claim of claims) {
+    sql.execute(`UPDATE billingmaster SET bill_amount=${h.sqlString(claim.stored)} WHERE billingmaster_no=${claim.billingmasterNo}`);
+  }
   const masters = claims.map(claim => claim.billingmasterNo).join(',');
   const before = recordTeleplanState(s, dir, masters);
   const counts = () => sql.value(`SELECT CONCAT_WS('|',
@@ -278,7 +281,7 @@ async function workflow(s) {
       h.assert(record.length === 1, `The MSP file has ${record.length} C02 records for claim ${claim.billingmasterNo}, not 1`);
       const fields = c02(record[0]);
       const expected = { payee: physician.ohipNo, practitioner: physician.ohipNo, phn, code: claim.code,
-        amount: claim.amount.replace('.', '').padStart(7, '0') };
+        amount: claim.wire };
       for (const [field, value] of Object.entries(expected)) {
         h.assert(fields[field] === value, `Claim ${claim.billingmasterNo}'s C02 ${field} is ${JSON.stringify(fields[field])}, not ${value}`);
       }

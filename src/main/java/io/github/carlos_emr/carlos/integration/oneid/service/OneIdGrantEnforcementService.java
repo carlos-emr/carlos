@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdAssuranceCookie;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdCorrelationCookie;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
@@ -119,6 +120,71 @@ public class OneIdGrantEnforcementService {
             OneIdProfileConfig config,
             OneIdRegistrationProfile profile,
             OneIdBrowserGrant grant) {
+    }
+
+    /** Refusal reason: the session holds no grant that passes every gateway check. */
+    public static final String GATEWAY_REFUSAL_NO_ACTIVE_GRANT = "NO_ACTIVE_GATEWAY_GRANT";
+
+    /**
+     * Refusal reason: the session's step-up grant passes every check except that the user has not
+     * yet chosen an authority at the picker. The remedy is the picker, not a new sign-in.
+     */
+    public static final String GATEWAY_REFUSAL_AUTHORITY_SELECTION_PENDING = "ONEID_AUTHORITY_SELECTION_PENDING";
+
+    /**
+     * Refusal reason: the grant passes every other check, but its token does not name the
+     * organisation selected on it: the token named none when the grant was created, or names
+     * another. The gateway acts under the token's organisation, so a call would run under an
+     * organisation CARLOS cannot state. The remedy is a new ONE ID sign-in for the selected
+     * organisation.
+     */
+    public static final String GATEWAY_REFUSAL_ORGANISATION_UNCONFIRMED = "ONEID_ORGANISATION_UNCONFIRMED";
+
+    /**
+     * Outcome of choosing the session's gateway grant and verifying it: either the verified grant
+     * or the reason no gateway call may be made. Exactly one of the two components is set.
+     *
+     * @param verified      VerifiedGatewayGrant the grant to use, or {@code null} when refused
+     * @param refusalReason String one of the {@code GATEWAY_REFUSAL_*} codes, or {@code null} when verified
+     */
+    public record GatewayGrantDecision(VerifiedGatewayGrant verified, String refusalReason) {
+
+        /** Requires exactly one of the two components. */
+        public GatewayGrantDecision {
+            if ((verified == null) == (refusalReason == null)) {
+                throw new IllegalArgumentException("exactly one of verified and refusalReason is required");
+            }
+        }
+
+        static GatewayGrantDecision of(VerifiedGatewayGrant verified) {
+            return new GatewayGrantDecision(verified, null);
+        }
+
+        static GatewayGrantDecision refused(String refusalReason) {
+            return new GatewayGrantDecision(null, refusalReason);
+        }
+
+        /**
+         * @return boolean {@code true} when a grant was verified and a gateway call may be made
+         */
+        public boolean isVerified() {
+            return verified != null;
+        }
+
+        /**
+         * @return boolean {@code true} when the only thing missing is the user's choice at the authority picker
+         */
+        public boolean isAuthoritySelectionPending() {
+            return GATEWAY_REFUSAL_AUTHORITY_SELECTION_PENDING.equals(refusalReason);
+        }
+
+        /**
+         * @return boolean {@code true} when the only thing wrong is that the grant's token does not
+         *         name the organisation selected on it
+         */
+        public boolean isOrganisationUnconfirmed() {
+            return GATEWAY_REFUSAL_ORGANISATION_UNCONFIRMED.equals(refusalReason);
+        }
     }
 
     private final OneIdProfileRuntimeLoader profileLoader;
@@ -273,116 +339,162 @@ public class OneIdGrantEnforcementService {
      * Verifies the current browser's ONE ID grant (Direct ONE ID OR dual-proof Step-Up) for a
      * ONE Access Provider Gateway call (§9.2).
      *
+     * <p>This is {@link #resolveGatewayGrant(HttpServletRequest)} without the refusal reason; see
+     * that method for which of the session's grants is chosen.</p>
+     *
      * @param request HttpServletRequest current authenticated request
      * @return Optional&lt;VerifiedGatewayGrant&gt; live verified grant ready for outbound gateway execution
      */
     @Transactional(readOnly = true)
     public Optional<VerifiedGatewayGrant> verifyActiveGrantForGateway(HttpServletRequest request) {
+        return Optional.ofNullable(resolveGatewayGrant(request).verified());
+    }
+
+    /**
+     * Chooses the grant a ONE Access Provider Gateway call would use for this session and verifies
+     * it (§9.2), reporting why when no call may be made.
+     *
+     * <p><strong>Which grant.</strong> The session's step-up grant whenever the session holds a
+     * step-up handle, and the Direct ONE ID grant only when it holds none. That is the order
+     * {@link OneIdStepUpService#verifyDualProofGrant} uses. The choice depends only on what the
+     * session holds, never on which grant happens to pass: a session can hold a direct grant and a
+     * later step-up grant for different organisations (a reconnect or an organisation switch), and
+     * falling back from one to the other would send a call under the organisation the user has
+     * left. A chosen grant that fails any check therefore refuses the call.</p>
+     *
+     * <p><strong>A picker left unfinished.</strong> Step-up puts the new grant's handle in the
+     * session before the authority picker is shown, with status {@code PENDING_UAO}. Such a grant
+     * is run through every other check; when it passes them the refusal reason is
+     * {@link #GATEWAY_REFUSAL_AUTHORITY_SELECTION_PENDING}, so the caller can send the user back
+     * to the picker. The direct grant is not used in its place.</p>
+     *
+     * <p><strong>The token's organisation.</strong> A verified grant's selected organisation is
+     * the one its access token names ({@code token_uao_upi}, recorded when the grant was created).
+     * A grant that passes everything else but whose token named no organisation, or another one,
+     * is refused with {@link #GATEWAY_REFUSAL_ORGANISATION_UNCONFIRMED}. A caller may therefore
+     * state a verified grant's selected organisation in a provincial message or audit row.</p>
+     *
+     * @param request HttpServletRequest current authenticated request
+     * @return GatewayGrantDecision the verified grant, or the reason for refusing; never {@code null}
+     */
+    @Transactional(readOnly = true)
+    public GatewayGrantDecision resolveGatewayGrant(HttpServletRequest request) {
+        GatewayGrantDecision noGrant = GatewayGrantDecision.refused(GATEWAY_REFUSAL_NO_ACTIVE_GRANT);
         if (request == null) {
-            return Optional.empty();
+            return noGrant;
         }
         HttpSession session = request.getSession(false);
         if (session == null || session.getAttribute("user") == null) {
-            return Optional.empty();
+            return noGrant;
         }
         if (cdsMaintenanceService != null && cdsMaintenanceService.isClinicalAccessBlocked()) {
-            return Optional.empty();
+            return noGrant;
         }
         Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
         if (loadedOpt.isEmpty() || !loadedOpt.get().config().isGatewayEnabled()) {
-            return Optional.empty();
+            return noGrant;
         }
         OneIdProfileConfig config = loadedOpt.get().config();
         OneIdRegistrationProfile profile = loadedOpt.get().profile();
         String deploymentId = config.getDeploymentIdAsString();
 
-        // Check Direct ONE ID primary grant first, then dual-proof Step-Up grant.
-        Object directObj = session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);
-        boolean isDirect = directObj instanceof String s && !s.isBlank();
-        String rawHandle;
-        if (isDirect) {
-            rawHandle = (String) directObj;
-        } else {
-            Object stepUpObj = session.getAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
-            if (!(stepUpObj instanceof String s) || s.isBlank()) {
-                return Optional.empty();
-            }
-            rawHandle = s;
+        // The step-up grant when the session holds a step-up handle, else the Direct ONE ID grant.
+        // Never "whichever passes": see the method Javadoc.
+        String stepUpHandle = nonBlankSessionString(session, OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
+        boolean isDirect = stepUpHandle == null;
+        String rawHandle = isDirect
+                ? nonBlankSessionString(session, SessionConstants.ONEID_PRIMARY_GRANT_HANDLE)
+                : stepUpHandle;
+        if (rawHandle == null) {
+            return noGrant;
         }
 
         String handleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(rawHandle));
         if (denyLatch.isGrantHandleDenied(handleSha)) {
-            return Optional.empty();
+            return noGrant;
         }
         Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(handleSha);
         if (grantOpt.isEmpty()) {
-            return Optional.empty();
+            return noGrant;
         }
         OneIdBrowserGrant grant = grantOpt.get();
         if (denyLatch.isSecurityNoDeniedForGeneration(grant.getSecurityNo(), grant.getAccountGeneration())) {
-            return Optional.empty();
+            return noGrant;
         }
 
         Instant now = clock.instant();
-        if (!PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus())) {
-            return Optional.empty();
+        // A step-up grant waiting at the authority picker goes through every check below and is
+        // then refused with a reason of its own; any other status that is not ACTIVE is refused here.
+        boolean authoritySelectionPending = !isDirect
+                && OneIdStepUpService.GRANT_STATUS_PENDING_UAO.equals(grant.getStatus());
+        if (!authoritySelectionPending
+                && !PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus())) {
+            return noGrant;
         }
-        if (grant.getEncryptedAccessToken() == null || grant.getEncryptedAccessToken().isBlank()) {
-            return Optional.empty();
+        // A grant waiting at the picker holds no gateway token: the sign-in that created it asked
+        // for identity only, so that the choice is made in CARLOS. The two token checks are
+        // therefore for a grant that claims to be usable.
+        if (!authoritySelectionPending
+                && (grant.getEncryptedAccessToken() == null || grant.getEncryptedAccessToken().isBlank())) {
+            return noGrant;
         }
         if (grant.getGatewayGeneration() == null || grant.getGatewayGeneration() != config.getGatewayModeGeneration()) {
-            return Optional.empty();
+            return noGrant;
         }
-        if (grant.getAccessTokenExpiresAt() == null || !now.isBefore(grant.getAccessTokenExpiresAt())) {
-            return Optional.empty();
+        if (!authoritySelectionPending
+                && (grant.getAccessTokenExpiresAt() == null || !now.isBefore(grant.getAccessTokenExpiresAt()))) {
+            return noGrant;
         }
         if (grant.getIdleExpiresAt() == null || !now.isBefore(grant.getIdleExpiresAt())) {
-            return Optional.empty();
+            return noGrant;
         }
         if (grant.getAbsoluteExpiresAt() == null || !now.isBefore(grant.getAbsoluteExpiresAt())) {
-            return Optional.empty();
+            return noGrant;
         }
         if (grant.getBrokerExpiresAt() != null && !now.isBefore(grant.getBrokerExpiresAt())) {
-            return Optional.empty();
+            return noGrant;
         }
         if (grant.getProfileGeneration() != config.getProfileGeneration()) {
-            return Optional.empty();
+            return noGrant;
         }
 
         if (isDirect) {
             if (!config.isDirectLoginEnabled()
                     || !OneIdDirectLoginService.FLOW_MODE_DIRECT.equals(grant.getFlowMode())
                     || grant.getModeGeneration() != config.getDirectModeGeneration()) {
-                return Optional.empty();
+                return noGrant;
             }
         } else {
             if (!config.isStepUpEnabled()
                     || !OneIdStepUpService.FLOW_MODE_STEP_UP.equals(grant.getFlowMode())
                     || grant.getModeGeneration() != config.getStepUpModeGeneration()) {
-                return Optional.empty();
+                return noGrant;
             }
             // Step-up sessions MUST present the matching ^CARLOS_ONEID_ASSURANCE_[0-9a-f]{16}$ cookie.
             if (OneIdCorrelationCookie.hasDuplicateSecurityCookies(request)) {
-                return Optional.empty();
+                return noGrant;
             }
             Optional<String> cookieVal = OneIdAssuranceCookie.extractSingleValidValue(request, deploymentId);
             if (cookieVal.isEmpty() || grant.getAssuranceCookieSha256() == null) {
-                return Optional.empty();
+                return noGrant;
             }
             String presentedSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(cookieVal.get()));
             if (!java.security.MessageDigest.isEqual(
                     OneIdExactBytes.toUtf8Bytes(presentedSha),
                     OneIdExactBytes.toUtf8Bytes(grant.getAssuranceCookieSha256()))) {
-                return Optional.empty();
+                return noGrant;
             }
         }
 
         // Verify live account link, epoch, Security, Provider, _oneid.use r, and live active UAO.
         if (validateAccountAndPrivileges(config, grant, now) != null) {
-            return Optional.empty();
+            return noGrant;
+        }
+        if (authoritySelectionPending) {
+            return GatewayGrantDecision.refused(GATEWAY_REFUSAL_AUTHORITY_SELECTION_PENDING);
         }
         if (grant.getSelectedUaoUpi() == null || grant.getSelectedUaoUpi().isBlank()) {
-            return Optional.empty();
+            return noGrant;
         }
         if (profile.getAuthorityMode() == OneIdAuthorityMode.LOCAL_AUTHORIZATION && uaoAuthorityDao != null) {
             boolean uaoStillActive = uaoAuthorityDao
@@ -392,11 +504,93 @@ public class OneIdGrantEnforcementService {
                     .filter(OneIdUaoAuthority::isActive)
                     .isPresent();
             if (!uaoStillActive) {
+                return noGrant;
+            }
+        }
+        // Last, so that it is reported only for a grant that is otherwise usable: the token must
+        // name the organisation selected on the grant.
+        if (!OneIdUaoIdentifier.same(grant.getSelectedUaoUpi(), grant.getTokenUaoUpi())) {
+            return GatewayGrantDecision.refused(GATEWAY_REFUSAL_ORGANISATION_UNCONFIRMED);
+        }
+
+        return GatewayGrantDecision.of(new VerifiedGatewayGrant(config, profile, grant));
+    }
+
+    /**
+     * Returns the organisation selected on the grant this session would use for the gateway, so
+     * that a reconnect can ask ONE ID for the same one and the user is not asked to choose again.
+     *
+     * <p>The grant is chosen as {@link #resolveGatewayGrant} chooses it (step-up first). Unlike
+     * that method, this one does not require a live access token: the commonest reason to
+     * reconnect is that the ten-minute token has run out. It is not a statement that the grant
+     * can be used for anything. The answer is empty unless the gateway is on, the grant is
+     * active, belongs to the signed-in user and, where organisations are authorised locally, its
+     * organisation is still
+     * an active authority for that user; a reconnect that named an organisation the user has
+     * since lost would be refused on return, and would be refused again on every retry.</p>
+     *
+     * @param request HttpServletRequest current authenticated request
+     * @return Optional&lt;String&gt; the organisation identifier as stored on the grant, or empty
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> findSessionGrantOrganisation(HttpServletRequest request) {
+        if (request == null) {
+            return Optional.empty();
+        }
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("user") == null) {
+            return Optional.empty();
+        }
+        Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
+        // With the gateway off there is no gateway grant to reconnect, and a connect that named
+        // an organisation would be held to a token that names it, which an identity-only token
+        // need not do.
+        if (loadedOpt.isEmpty() || !loadedOpt.get().config().isGatewayEnabled()) {
+            return Optional.empty();
+        }
+        String stepUpHandle = nonBlankSessionString(session, OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
+        String rawHandle = stepUpHandle != null
+                ? stepUpHandle
+                : nonBlankSessionString(session, SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);
+        if (rawHandle == null) {
+            return Optional.empty();
+        }
+        Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(
+                OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(rawHandle)));
+        if (grantOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        OneIdBrowserGrant grant = grantOpt.get();
+        if (!PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus())) {
+            return Optional.empty();
+        }
+        Object sessionSecurity = session.getAttribute(SessionConstants.LOGGED_IN_SECURITY);
+        if (!(sessionSecurity instanceof Security security)
+                || security.getSecurityNo() == null
+                || !Objects.equals(security.getSecurityNo(), grant.getSecurityNo())) {
+            return Optional.empty();
+        }
+        String organisation = grant.getSelectedUaoUpi();
+        if (organisation == null || organisation.isBlank()) {
+            return Optional.empty();
+        }
+        if (loadedOpt.get().profile().getAuthorityMode() == OneIdAuthorityMode.LOCAL_AUTHORIZATION
+                && uaoAuthorityDao != null) {
+            boolean stillAuthorised = uaoAuthorityDao
+                    .findByProviderNoAndUaoUpi(
+                            grant.getExpectedProviderNo(), OneIdExactBytes.toUtf8Bytes(organisation))
+                    .filter(OneIdUaoAuthority::isActive)
+                    .isPresent();
+            if (!stillAuthorised) {
                 return Optional.empty();
             }
         }
+        return Optional.of(organisation);
+    }
 
-        return Optional.of(new VerifiedGatewayGrant(config, profile, grant));
+    private static String nonBlankSessionString(HttpSession session, String attributeName) {
+        Object value = session.getAttribute(attributeName);
+        return value instanceof String text && !text.isBlank() ? text : null;
     }
 
     private String validateDirectGrantCore(

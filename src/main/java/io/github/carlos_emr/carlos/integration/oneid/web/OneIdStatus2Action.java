@@ -52,8 +52,13 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
             Map.entry("SUBJECT_MISMATCH", "oneid.status.subjectMismatch"),
             Map.entry("NO_ACTIVE_UAO", "oneid.status.noActiveUao"),
             Map.entry("UAO_NOT_AUTHORIZED", "oneid.status.uaoNotAuthorized"),
-            Map.entry("UAO_SWITCH_MISMATCH", "oneid.status.uaoNotAuthorized"),
+            // ONE ID answered a request that named an organisation with a token that names
+            // another, none, or two different ones. The user's own assignment is not at fault,
+            // so these have a message of their own.
+            Map.entry("UAO_SWITCH_MISMATCH", "oneid.status.uaoTokenMismatch"),
+            Map.entry("UAO_TOKEN_CLAIMS_DISAGREE", "oneid.status.uaoTokenMismatch"),
             Map.entry("FEDERATION_ENTITLEMENT_DENIED", "oneid.status.uaoNotAuthorized"),
+            Map.entry("UAO_OUTSIDE_FEDERATION_ENTITLEMENTS", "oneid.status.uaoNotAuthorized"),
             Map.entry("CONCURRENT_GRANT_TRANSITION", "oneid.status.unknownRemoteOutcome"),
             Map.entry("PROOF_ATTEMPTS_EXCEEDED", "oneid.status.proofLocked"),
             Map.entry("ACCOUNT_OR_IP_LOCKED", "oneid.status.accountLocked"),
@@ -62,6 +67,8 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
             Map.entry("MFA_ENROLLMENT_REQUIRED", "oneid.status.mfaEnrollmentRequired"),
             Map.entry("MFA_ENROLLMENT_FAILED", "oneid.status.mfaEnrollmentRequired"),
             Map.entry("REAUTH_REQUIRED", "oneid.status.reauthRequired"),
+            // A forced password reset was saved during Direct ONE ID sign-in, which then ends.
+            Map.entry("PASSWORD_UPDATED", "login.passwordUpdatedLoginAgain"),
             Map.entry("LINK_CONFLICT", "oneid.status.linkConflict"),
             Map.entry("LINK_STAGE_EXPIRED", "oneid.status.linkExpired"),
             Map.entry("RATE_LIMITED", "oneid.status.rateLimited"),

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "810529aa310aeda1a80de7e21c084d5fcc3e934a",
+  "comparisonSha256": "4fe19f2870eed7bb4b2bd5e1ee1242b934f5b747f0bb50763403958fa8c72515",
+  "baselineCommit": "040491dc37e5a0fd3bcb6a348e3435493ecf0dda",
+  "baselineSourceTree": "810529aa310aeda1a80de7e21c084d5fcc3e934a",
+  "baselineReportSha256": "c428f13305e5d4d538146d157adf4e1aca43a2002cdfdc43e001bbe5405d0d45",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 395,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.ProviderRoleAssetRegressionTest",
+    "io.github.carlos_emr.carlos.admin.gate.AdminProviderSearchRoutingRegressionTest",
+    "io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminPrivilegeBoundaryAndMultisiteUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.commn.service.MyGroupMembershipServiceUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest",
+    "io.github.carlos_emr.carlos.web.XssSinkEncodingJspRegressionTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderRoleUpdateService.java": {
+      "lines": 60.0,
+      "instructions": 65.6,
+      "branches": 50.0,
+      "sourceBlob": "17b3f28d5474201e3856dfac919e8fdc73839c31"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderSearchNavigation.java": {
+      "lines": 91.30434782608695,
+      "instructions": 97.58064516129032,
+      "branches": 85.71428571428571,
+      "sourceBlob": "07f3b0a6d023a414543886db8fc06048489a3c34"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/GroupPreference2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "17d1b92eccf896095790644779b507123ba405cb"
+    }
+  },
+  "exclusions": {}
+}

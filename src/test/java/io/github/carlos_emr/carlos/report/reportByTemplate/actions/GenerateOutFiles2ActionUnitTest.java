@@ -22,10 +22,12 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -35,7 +37,9 @@ import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObject;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
 
+import org.apache.catalina.connector.ClientAbortException;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -48,6 +52,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -55,10 +60,13 @@ import org.springframework.mock.web.MockHttpSession;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.WriteListener;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -264,6 +272,7 @@ class GenerateOutFiles2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
 
+            assertThat(response.getContentLength()).isEqualTo(response.getContentAsByteArray().length);
             assertThat(sha256(response.getContentAsByteArray())).isEqualTo(PREVIOUS_GENERATION[corpus][1]);
         }
 
@@ -557,16 +566,94 @@ class GenerateOutFiles2ActionUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should end the request without a page when the CSV cannot be written to the client")
-        void shouldEndWithoutPage_whenCsvWriteFails() throws Exception {
-            requestDownload("getCSV", runReport("name\r\n"), "0");
-            HttpServletResponse failingResponse = mock(HttpServletResponse.class);
-            when(failingResponse.getOutputStream()).thenThrow(new IOException("synthetic client disconnect"));
+        void shouldReturnAVisibleErrorAndAllowRetry_whenACsvWriteFailsBeforeCommit() throws Exception {
+            String csv = "name\r\nZoë\r\n";
+            requestDownload("getCSV", runReport(csv), "0");
+            HttpServletResponse failingResponse = mock(HttpServletResponse.class, delegatesTo(response));
+            when(failingResponse.getOutputStream()).thenThrow(new IOException("synthetic server write failure"));
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
 
-            // NONE: Struts must not render a page into a download whose headers are already set.
             assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
-            verify(failingResponse).setHeader("Content-Disposition", "attachment; filename=\"oscarReport.csv\"");
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getHeader("Content-Disposition")).isNull();
+            assertThat(response.getHeader("Content-Length")).isNull();
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getContentType()).startsWith("text/plain");
+            assertThat(response.getContentAsString()).contains("report download failed").doesNotContain("Zoë");
+
+            MockHttpServletResponse retry = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(retry);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(retry.getStatus()).isEqualTo(200);
+            assertThat(retry.getContentAsByteArray()).containsExactly(csv.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Test
+        void shouldReturnALocalizedErrorAndAllowRetry_whenTheAcquiredStreamFailsOnItsFirstWrite() throws Exception {
+            String csv = "name\r\nZoë\r\n";
+            requestDownload("getCSV", runReport(csv), "0");
+            request.addHeader("Accept-Language", "fr-CA");
+            request.addPreferredLocale(Locale.CANADA_FRENCH);
+            FailingServletOutputStream stream = new FailingServletOutputStream(0);
+            ResponseSanitizationFilter filter = new ResponseSanitizationFilter();
+            filter.init(new MockFilterConfig());
+            filter.doFilter(request, response, (incoming, outgoing) -> {
+                assertThat(outgoing).isNotSameAs(response);
+                HttpServletResponse failingResponse = new HttpServletResponseWrapper((HttpServletResponse) outgoing) {
+                    @Override
+                    public ServletOutputStream getOutputStream() throws IOException {
+                        super.getOutputStream();
+                        return stream;
+                    }
+                };
+                servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
+                assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            });
+            assertThat(stream.failed).isTrue();
+            assertThat(stream.transferred.size()).isZero();
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            assertThat(response.getHeader("Content-Disposition")).isNull();
+            assertThat(response.getContentLength()).isEqualTo(response.getContentAsByteArray().length);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getContentType()).startsWith("text/plain");
+            assertThat(response.getCharacterEncoding()).isEqualToIgnoringCase("UTF-8");
+            assertThat(response.getContentAsString()).startsWith("Le téléchargement du rapport a échoué.")
+                    .doesNotContain("Zoë", "synthetic client disconnect");
+
+            MockHttpServletResponse retry = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(retry);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(retry.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(retry.getContentAsByteArray()).isEqualTo(csv.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Test
+        void shouldAbortTheTransferWithoutAppendingAnErrorBody_whenTheCsvIsAlreadyCommitted() throws Exception {
+            requestDownload("getCSV", runReport("name\r\nFAKE row\r\n"), "0");
+            HttpServletResponse partial = mock(HttpServletResponse.class);
+            when(partial.isCommitted()).thenReturn(true);
+            FailingServletOutputStream stream = new FailingServletOutputStream(2);
+            when(partial.getOutputStream()).thenReturn(stream);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(partial);
+
+            assertThatThrownBy(() -> new GenerateOutFiles2Action().execute())
+                    .isInstanceOf(IOException.class).hasMessage("synthetic client disconnect");
+            assertThat(stream.transferred.toString(StandardCharsets.UTF_8)).isEqualTo("na");
+            verify(partial, never()).reset();
+            verify(partial, never()).getWriter();
+        }
+
+        @Test
+        void shouldPropagateATomcatClientAbort_withoutWritingAnErrorPage() throws Exception {
+            requestDownload("getCSV", runReport("name\r\nFAKE row\r\n"), "0");
+            HttpServletResponse disconnected = mock(HttpServletResponse.class);
+            ClientAbortException abort = new ClientAbortException("synthetic browser cancellation");
+            when(disconnected.getOutputStream()).thenThrow(abort);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(disconnected);
+
+            assertThatThrownBy(() -> new GenerateOutFiles2Action().execute()).isSameAs(abort);
+            verify(disconnected, never()).reset();
+            verify(disconnected, never()).getWriter();
         }
 
         @Test
@@ -612,7 +699,7 @@ class GenerateOutFiles2ActionUnitTest extends CarlosUnitTestBase {
     /** A response stream that fails after {@code failAfter} bytes and records commit-causing calls. */
     private static final class FailingServletOutputStream extends ServletOutputStream {
         private final int failAfter;
-        private int written;
+        private final ByteArrayOutputStream transferred = new ByteArrayOutputStream();
         private int flushes;
         private int closes;
         private boolean failed;
@@ -628,11 +715,12 @@ class GenerateOutFiles2ActionUnitTest extends CarlosUnitTestBase {
 
         @Override
         public void write(byte[] bytes, int offset, int length) throws IOException {
-            if (failed || written + length > failAfter) {
+            int accepted = Math.min(failAfter - transferred.size(), length);
+            transferred.write(bytes, offset, accepted);
+            if (failed || accepted < length) {
                 failed = true;
                 throw new IOException("synthetic client disconnect");
             }
-            written += length;
         }
 
         @Override

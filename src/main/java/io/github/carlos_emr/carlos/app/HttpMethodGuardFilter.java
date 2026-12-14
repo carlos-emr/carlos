@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -143,7 +144,8 @@ public class HttpMethodGuardFilter implements Filter {
             "unremoveeform",
             "mergerecords",
             "unlinkdemographic",
-            "clientimage"
+            "clientimage",
+            "seteligibility"
     );
 
     /**
@@ -232,7 +234,12 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/admin/UpdateDemographicProvider", Set.of("update")),
             Map.entry("/encounter/EditSpecialists", Set.of("delete")),
             Map.entry("/encounter/EditInstitutions", Set.of("delete")),
-            Map.entry("/encounter/EditDepartments", Set.of("delete"))
+            Map.entry("/encounter/EditDepartments", Set.of("delete")),
+            Map.entry("/report/ViewReportFormConfig", Set.of("submit")),
+            Map.entry("/report/ViewReportFormDemoConfig", Set.of("submit")),
+            Map.entry("/report/ViewReportFormCaption", Set.of("submit")),
+            Map.entry("/report/ViewReportFormOrder", Set.of("submit")),
+            Map.entry("/report/ViewReportFormRecord", Set.of("submit"))
     );
 
     /** Action routes whose write methods are identified by their exact dispatch values. */
@@ -409,11 +416,6 @@ public class HttpMethodGuardFilter implements Filter {
             // Decision support forms
             "checklistedit.jsp",
             "riskedit.jsp",
-            // Report forms
-            "reportformconfig.jsp",
-            "reportformdemoconfig.jsp",
-            "reportformorder.jsp",
-            "reportformrecord.jsp",
             // Other dual-purpose forms
             "patientlettermanager.jsp",
             "managepharmacy.jsp",
@@ -523,12 +525,18 @@ public class HttpMethodGuardFilter implements Filter {
         }
         path = normalizePath(path);
 
-        if (path.endsWith(".jsp")) {
-            if (isMutatorJsp(path, httpRequest)) {
-                blockRequest(httpRequest, httpResponse, path);
-                return;
-            }
-        } else if (isActionPath(path) && isMutatorAction(path, httpRequest)) {
+        boolean mutator;
+        try {
+            mutator = path.endsWith(".jsp")
+                    ? isMutatorJsp(path, httpRequest)
+                    : isActionPath(path) && isMutatorAction(path, httpRequest);
+        } catch (InvalidParameterException malformed) {
+            // Judging the route reads the request's parameters, and the container refuses to
+            // decode a stray "%". The request is answered here; nothing downstream runs (#6991).
+            MalformedRequestParameters.refuse(malformed, httpRequest, httpResponse);
+            return;
+        }
+        if (mutator) {
             blockRequest(httpRequest, httpResponse, path);
             return;
         }
@@ -571,7 +579,22 @@ public class HttpMethodGuardFilter implements Filter {
                 || "/oneid/linkstart".equals(normalizedPathLower)
                 || "/oneid/disconnect".equals(normalizedPathLower)
                 || "/oneid/unlink".equals(normalizedPathLower)
-                || "/oneid/backchannellogout".equals(normalizedPathLower)) {
+                || "/oneid/backchannellogout".equals(normalizedPathLower)
+                // DHDR (issue #3983): each logs a transaction, prints a patient's history or
+                // saves a preference, and none of their names starts with a mutator prefix.
+                || "/dhdr/search".equals(normalizedPathLower)
+                || "/dhdr/print".equals(normalizedPathLower)
+                || "/dhdr/searchdefault".equals(normalizedPathLower)
+                // DHDR consent override: the first four record a decision, an attempt or an
+                // outcome and may send context messages to the province; the session check
+                // writes nothing but is POST only so that all five share one request form.
+                || "/dhdr/consentdecision".equals(normalizedPathLower)
+                || "/dhdr/consentcontext".equals(normalizedPathLower)
+                || "/dhdr/viewletattempt".equals(normalizedPathLower)
+                || "/dhdr/viewletoutcome".equals(normalizedPathLower)
+                || "/dhdr/consentsession".equals(normalizedPathLower)
+                // DHDR administration: saving the settings.
+                || "/admin/dhdr/settings/save".equals(normalizedPathLower)) {
             return true;
         }
 
