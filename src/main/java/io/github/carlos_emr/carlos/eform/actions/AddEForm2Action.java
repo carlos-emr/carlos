@@ -381,6 +381,18 @@ public class AddEForm2Action extends ActionSupport {
             return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
         }
 
+        // A pad stores one local signature reference. Validate the restored field before any template writes.
+        int signatureIndex = paramNames.indexOf("signatureValue");
+        if (signatureIndex >= 0) {
+            String value = paramValues.get(signatureIndex);
+            if (submittedValues.containsKey("signatureValue")
+                    || (value != null && !value.isBlank()
+                    && io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer
+                            .normalizePdfSignatureUrl(value, request.getContextPath()) == null)) {
+                return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitDataUriRefused"));
+            }
+        }
+
         EForm curForm = new EForm(fid, demographic_no, providerNo);
         curForm.setContextPath(request.getContextPath());
 		curForm.setRealPath(request.getServletContext().getRealPath(File.separator));

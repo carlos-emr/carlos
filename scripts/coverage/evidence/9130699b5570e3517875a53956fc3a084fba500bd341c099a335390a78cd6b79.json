@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "887854e7f6b6efbad6f01f397924b9e2a384f7db",
+  "comparisonSha256": "0243c862632e712a6bb9b20b3d6560996a2293647090a8aeb6b8147643614b58",
+  "baselineCommit": "73fdc6bd8c808c6c75426e5b3f1a59a93847be50",
+  "baselineSourceTree": "887854e7f6b6efbad6f01f397924b9e2a384f7db",
+  "baselineReportSha256": "5953d312c5cbede1dd0b69687a1ec880cacff4edd28d631f59cefef9d788ebce",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 output-encoding. 439 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 86.11111111111111,
+      "missedLines": [],
+      "missedBranchLines": [
+        349,
+        356,
+        388,
+        389
+      ],
+      "executableLines": 42,
+      "sourceBlob": "ef0cd8749f13d8df6a3e1993a1d2e2998d7789fb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "b9c0a0771ffd8c1ce3aadfd8ee19246525360fa7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctSelectMeasurementGroup2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 78.57142857142857,
+      "missedLines": [],
+      "missedBranchLines": [
+        75,
+        91
+      ],
+      "executableLines": 6,
+      "sourceBlob": "3076d323e4bdddd054d78da5ff50d5caf60aa394"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAction.java": {
+      "lines": 92.3076923076923,
+      "instructions": 94.48818897637796,
+      "branches": 80.0,
+      "missedLines": [
+        339,
+        427,
+        453,
+        641
+      ],
+      "missedBranchLines": [
+        426,
+        452,
+        476,
+        640,
+        668
+      ],
+      "executableLines": 52,
+      "sourceBlob": "f35e2736f55418b1e15f6aaa9fab28c715a7a0b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayEconsult2Action.java": {
+      "lines": 80.0,
+      "instructions": 82.85714285714286,
+      "branches": 58.333333333333336,
+      "missedLines": [
+        57,
+        58,
+        59
+      ],
+      "missedBranchLines": [
+        94,
+        96,
+        127
+      ],
+      "executableLines": 15,
+      "sourceBlob": "802cb22ad1573709bc30885ded3279468795a811"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/SafeEncode.java": {
+      "lines": 25.0,
+      "instructions": 52.63157894736842,
+      "branches": 100.0,
+      "missedLines": [
+        325,
+        336,
+        337
+      ],
+      "missedBranchLines": [],
+      "executableLines": 4,
+      "sourceBlob": "653308b414e97b3de7956d4e95db72962e423c8d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/web/admin/ProviderPreferencesUIBean.java": {
+      "lines": 94.5945945945946,
+      "instructions": 98.0295566502463,
+      "branches": 93.75,
+      "missedLines": [
+        357,
+        358
+      ],
+      "missedBranchLines": [
+        346,
+        354
+      ],
+      "executableLines": 37,
+      "sourceBlob": "7060d67bcc9eeff6031fdca14ed8dafd6dfa6811"
+    }
+  }
+}

@@ -229,6 +229,22 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseForeignPadUrl_beforeSavingAnyFields() {
+        mockRequest.setParameter("signatureValue", "https://example.invalid/imageRenderingServlet?digitalSignatureId=7");
+        refusingAction().execute();
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        org.mockito.Mockito.verify(mockEformDataManager, org.mockito.Mockito.never()).saveEformData(any(), any());
+    }
+
+    @Test
+    void shouldKeepLocalPadUrl_whenSavingSignedForm() {
+        String url = "/imageRenderingServlet?source=signature_stored&digitalSignatureId=7";
+        mockRequest.setParameter("signatureValue", url);
+        new AddEForm2Action().execute();
+        assertThat(storedValue("signatureValue")).isEqualTo(url);
+    }
+
+    @Test
     void shouldStoreSignatureItself_whenFieldCarriesReference() {
         mockRequest.setParameter("SignatureBox", ref(0));
         mockRequest.setParameter("StoreSignature1", ref(1));

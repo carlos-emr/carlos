@@ -114,7 +114,7 @@
                 if (wcb.verifyFormNotNeeded() != null && wcb.verifyFormNotNeeded().size() > 0) {
                     List<String> errs = wcb.verifyFormNotNeeded();
             %>
-            <td title="header=[To bill WCB without a form the following is needed] body=[<%for (String s : errs) { %><fmt:message key="<%=s%>"/><%  }%>]">
+            <td data-boxover="header=[To bill WCB without a form the following is needed] body=[<%for (String s : errs) { %><fmt:message key="<%=s%>" var="tooltipMessage"/><%= io.github.carlos_emr.carlos.utility.SafeEncode.forTooltipText((String) pageContext.getAttribute("tooltipMessage")) %><br/><%  }%>]">
                     <%}else{%>
             <td>
                 <%}%>
@@ -127,7 +127,7 @@
                 if (wcb.verifyEverythingOnForm() != null && wcb.verifyEverythingOnForm().size() > 0) {
                     List<String> errs = wcb.verifyEverythingOnForm();
             %>
-            <td title="header=[To bill WCB with a form the following is needed] body=[<%for (String s : errs) { %><fmt:message key="<%=s%>"/><%  }%>]">
+            <td data-boxover="header=[To bill WCB with a form the following is needed] body=[<%for (String s : errs) { %><fmt:message key="<%=s%>" var="tooltipMessage"/><%= io.github.carlos_emr.carlos.utility.SafeEncode.forTooltipText((String) pageContext.getAttribute("tooltipMessage")) %><br/><%  }%>]">
                     <%}else{%>
             <td>
                 <%}%>

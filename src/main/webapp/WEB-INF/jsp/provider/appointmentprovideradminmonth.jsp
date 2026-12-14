@@ -607,8 +607,8 @@
 
                                 providerNameBean.setDef(p.getProviderNo(), p.getLastName() + "," + p.getFirstName());
                         %>
-                        <option value="<%=p.getProviderNo()%>"
-                                <%=providerview.equals(p.getProviderNo()) ? "selected" : ""%>><%=providerNameBean.getShortDef(p.getProviderNo(), "", NameMaxLen)%>
+                        <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
+                                <%=providerview.equals(p.getProviderNo()) ? "selected" : ""%>><%=SafeEncode.forHtmlContent(providerNameBean.getShortDef(p.getProviderNo(), "", NameMaxLen))%>
                         </option>
                         <%
                             }
@@ -622,9 +622,9 @@
 
                                 if (!bMultisites || siteGroups == null || siteGroups.size() == 0 || siteGroups.contains(g.getId().getMyGroupNo())) {
                         %>
-                        <option value="<%="_grp_"+g.getId().getMyGroupNo()%>"
+                        <option value="<%=SafeEncode.forHtmlAttribute("_grp_"+g.getId().getMyGroupNo())%>"
                                 <%=(providerview.indexOf("_grp_") != -1 && mygroupno.equals(g.getId().getMyGroupNo())) ? "selected" : ""%>>
-                            <fmt:message key="provider.appointmentprovideradminmonth.formGRP"/>: <%=g.getId().getMyGroupNo()%>
+                            <fmt:message key="provider.appointmentprovideradminmonth.formGRP"/>: <%=SafeEncode.forHtmlContent(g.getId().getMyGroupNo())%>
                         </option>
                         <%
                                 }
@@ -634,8 +634,8 @@
                                 if (!bMultisites || siteProviderNos == null || siteProviderNos.size() == 0 || siteProviderNos.contains(p.getProviderNo())) {
                                     providerNameBean.setDef(p.getProviderNo(), p.getLastName() + "," + p.getFirstName());
                         %>
-                        <option value="<%=p.getProviderNo()%>"
-                                <%=providerview.equals(p.getProviderNo()) ? "selected" : ""%>><%=providerNameBean.getShortDef(p.getProviderNo(), "", NameMaxLen)%>
+                        <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
+                                <%=providerview.equals(p.getProviderNo()) ? "selected" : ""%>><%=SafeEncode.forHtmlContent(providerNameBean.getShortDef(p.getProviderNo(), "", NameMaxLen))%>
                         </option>
                         <%
                                 }
@@ -723,14 +723,14 @@
                                                 aHScheduleHoliday = (HScheduleHoliday) scheduleHolidayBean.get(year + "-" + MyDateFormat.getDigitalXX(month) + "-" + MyDateFormat.getDigitalXX(dateGrid[i][j]));
                                                 if (aHScheduleHoliday != null) {
                                                     bgcolor = new StringBuffer("pink");
-                                                    strHolidayName = new StringBuffer(aHScheduleHoliday.holiday_name);
+                                                    strHolidayName = new StringBuffer(java.util.Objects.toString(aHScheduleHoliday.holiday_name, ""));
                                                 }
 
                                 %>
                                 <td nowrap bgcolor="<%=bgcolor.toString()%>" valign="top">
                                     <a href='<%= request.getContextPath() %>/provider/providercontrol?<%=caisi%>year=<%=year%>&month=<%=MyDateFormat.getDigitalXX(month)%>&day=<%=MyDateFormat.getDigitalXX(dateGrid[i][j])%>&view=<%=view==0?"0":("1&curProvider="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProvider")))+"&curProviderName="+SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("curProviderName"))))%>&displaymode=day&dboperation=searchappointmentday'>
                                         <span class='date'>&nbsp;<%=dateGrid[i][j] %> </span>
-                                        <span size="-2" color="blue"><%=strHolidayName.toString()%>
+                                        <span size="-2" color="blue"><%=SafeEncode.forHtmlContent(strHolidayName.toString())%>
                                 <%
                                     while (bFistEntry ? it.hasNext() : true) {
                                         date = bFistEntry ? it.next() : date;
@@ -746,8 +746,8 @@
                                 %>
                                     </span>
                                         <br><span
-                                            class='datepname'>&nbsp;<%=providerNameBean.getShortDef(date.getProviderNo(), "", NameMaxLen)%></span><span
-                                            class='datephour'><%=date.getHour() %></span>
+                                            class='datepname'>&nbsp;<%=SafeEncode.forHtmlContent(providerNameBean.getShortDef(date.getProviderNo(), "", NameMaxLen))%></span><span
+                                            class='datephour'><%=SafeEncode.forHtmlContent(date.getHour())%></span>
                                         <%
                                             if (bMultisites && CurrentSiteMap.get(date.getReason()) != null && (selectedSite == null || "NONE".equals(date.getReason()) || selectedSite.equals(date.getReason()))) {
                                         %>

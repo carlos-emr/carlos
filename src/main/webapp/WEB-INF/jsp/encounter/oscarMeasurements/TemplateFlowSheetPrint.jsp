@@ -866,7 +866,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                     <div class="preventionProcedure" <%=hider%>
                          onclick="javascript:popup(465,635,'<%= request.getContextPath() %>/prevention/ViewAddPreventionData?id=<%=SafeEncode.forJavaScriptAttribute(SafeEncode.forUriComponent(String.valueOf(hdata.get("id"))))%>&amp;demographic_no=<%= SafeEncode.forJavaScriptAttribute(SafeEncode.forUriComponent(demographic_no)) %>','addPreventionData')">
                         <p <%=r(hdata.get("refused"))%>
-                                title="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("prevention_date"))) %>] body=[<%= SafeEncode.forTooltipText(com) %>]">
+                                data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("prevention_date"))) %>] body=[<%= SafeEncode.forTooltipText(com) %>]">
                             Age: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
                             <!--<%=refused(hdata.get("refused"))%>-->Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
                             <%if (comb) {%>
@@ -888,6 +888,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                     List<FlowSheetDrug> atcCodes = flowSheetDrugDAO.getFlowSheetDrugs(temp, Integer.parseInt(demographic_no));
                     for (FlowSheetDrug fsd : atcCodes) {
                         arr = prescriptData.getPrescriptionScriptsByPatientATC(Integer.parseInt(demographic_no), fsd.getAtcCode());
+                        if (arr == null || arr.length == 0) continue;
                         String measure = fsd.getAtcCode();
                         String hidden = "";
                         if (forPrint.get(measure) == null && printView) {
@@ -957,7 +958,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                     <div class="preventionProcedure" <%=hider%>
                          onclick="javascript:popup(465,635,'','addPreventionData')">
                         <p <%=""/*r(hdata.get("refused"))*/%>
-                                title="fade=[on] header=[<%=""/*hdata.get("age")*/%> -- Date:<%=""/*hdata.get("prevention_date")*/%>] body=[<%=""/*com*/%>]"><carlos:encode value='<%= pres.getBrandName() %>' context="html"/>
+                                data-boxover="fade=[on] header=[<%=""/*hdata.get("age")*/%> -- Date:<%=""/*hdata.get("prevention_date")*/%>] body=[<%=""/*com*/%>]"><carlos:encode value='<%= pres.getBrandName() %>' context="html"/>
                             <br/>
                             Date: <carlos:encode value='<%= String.valueOf(pres.getRxDate()) %>' context="html"/>
                                 <%-- if (comb) {%>
@@ -1236,7 +1237,8 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
     </script>
 
 
-    </body>
+    <script src="<%=request.getContextPath()%>/share/javascript/boxover.js"></script>
+</body>
 </html>
 <%!
     String refused(Object re) {

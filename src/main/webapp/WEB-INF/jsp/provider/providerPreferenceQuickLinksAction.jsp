@@ -31,7 +31,6 @@
 
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page import="io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean" %>
-<%@page import="io.github.carlos_emr.carlos.utility.WebUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LogSafe" %>
 <%
@@ -42,13 +41,18 @@
     if ("add".equals(action)) {
         String name = request.getParameter("name");
         String url = request.getParameter("url");
+        if (!ProviderPreferencesUIBean.allowedQuickLink(url)) {
+            response.sendError(400);
+            return;
+        }
         ProviderPreferencesUIBean.addQuickLink(providerNo, name, url);
     } else if ("remove".equals(action)) {
         String name = request.getParameter("name");
         ProviderPreferencesUIBean.removeQuickLink(providerNo, name);
     } else {
         MiscUtils.getLogger().error("Missing action case. action={}", LogSafe.sanitize(action)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-        WebUtils.dumpParameters(request);
+        response.sendError(400);
+        return;
     }
 
     response.sendRedirect(request.getContextPath() + "/provider/ViewProviderPreference");
