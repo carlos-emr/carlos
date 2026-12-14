@@ -92,7 +92,7 @@ class TestSoapAuthRateLimit(unittest.TestCase):
         self.assertTrue(endpoints.get("/ScheduleService"))
         self.assertTrue(endpoints.get("/LabUploadService"))
         self.assertIn("/LoginService", endpoints)
-        self.assertGreaterEqual(sum(1 for authed in endpoints.values() if authed), 12)
+        self.assertGreaterEqual(sum(1 for authed in endpoints.values() if authed), 11)
 
     def test_every_username_token_service_is_in_the_soap_data_zone(self):
         for address, authenticated in soap_endpoints():

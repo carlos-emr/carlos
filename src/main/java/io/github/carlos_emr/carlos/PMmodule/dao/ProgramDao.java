@@ -67,8 +67,6 @@ public interface ProgramDao {
 
     public List<Program> getProgramsByFacilityId(Integer facilityId);
 
-    public List<Program> getProgramsByFacilityIdAndFunctionalCentreId(Integer facilityId, String functionalCentreId);
-
     public List<Program> getCommunityProgramsByFacilityId(Integer facilityId);
 
     public List<Program> getProgramsByType(Integer facilityId, String type, Boolean active);

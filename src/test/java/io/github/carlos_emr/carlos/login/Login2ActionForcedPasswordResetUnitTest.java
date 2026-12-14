@@ -24,12 +24,10 @@ package io.github.carlos_emr.carlos.login;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
-import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
@@ -141,7 +139,6 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
     @Mock private ProviderManager providerManager;
     @Mock private AppManager appManager;
-    @Mock private FacilityDao facilityDao;
     @Mock private ProviderPreferenceDao providerPreferenceDao;
     @Mock private ProviderDao providerDao;
     @Mock private UserPropertyDAO userPropertyDao;
@@ -158,7 +155,6 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         registerMock(ProviderManager.class, providerManager);
         registerMock(AppManager.class, appManager);
-        registerMock(FacilityDao.class, facilityDao);
         registerMock(ProviderPreferenceDao.class, providerPreferenceDao);
         registerMock(ProviderDao.class, providerDao);
         registerMock(UserPropertyDAO.class, userPropertyDao);
@@ -1255,102 +1251,30 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should redirect to facility selector when provider has multiple facilities")
-    void shouldRedirectToFacilitySelector_whenProviderHasMultipleFacilities() throws Exception {
+    @DisplayName("should audit the sign-in once when no facility exists at all")
+    void shouldWriteOneLogInRow_whenNoFacilityExists() throws Exception {
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
         stagePendingMfa(security);
         stubSuccessfulProviderLogin();
-        when(providerDao.getFacilityIds("999998")).thenReturn(Arrays.asList(10, 11));
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
             submitMfaCode(action, "123456");
 
-            String result = action.execute();
+            action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/select_facility?nextPage=provider");
-            assertThat(request.getSession(false).getAttribute(SessionConstants.PENDING_FACILITY_SELECTION))
-                    .isEqualTo(Boolean.TRUE);
-            assertPendingMfaCleared();
-        }
-    }
-
-    @Test
-    @DisplayName("should preserve the consent nonce through sign-in while a facility is pending")
-    void shouldPreserveConsentNonce_whenProviderHasMultipleFacilities() throws Exception {
-        Security security = forcedResetSecurity();
-        security.setForcePasswordReset(Boolean.FALSE);
-        stagePendingMfa(security);
-        stubSuccessfulProviderLogin();
-        when(providerDao.getFacilityIds("999998")).thenReturn(Arrays.asList(10, 11));
-        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
-        request.setParameter("oauth_token", "oauth-123");
-        String nonce = OAuthAuthorizationSessionState.stageNonce(request.getSession(), "oauth-123");
-
-        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
-            Login2Action action = newAction(null, null, null);
-            submitMfaCode(action, "123456");
-
-            String result = action.execute();
-
-            assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/select_facility?nextPage=provider");
-            verifyNoInteractions(serviceRequestTokenDao);
-            assertThat(OAuthAuthorizationSessionState.consumeNonce(request.getSession(false), "oauth-123", nonce)).isTrue();
-        }
-    }
-
-    @Test
-    @DisplayName("should ignore a malformed OAuth token for facility selection")
-    void shouldIgnoreMalformedOauthToken_whenProviderHasMultipleFacilities() throws Exception {
-        Security security = forcedResetSecurity();
-        security.setForcePasswordReset(Boolean.FALSE);
-        stagePendingMfa(security);
-        stubSuccessfulProviderLogin();
-        when(providerDao.getFacilityIds("999998")).thenReturn(Arrays.asList(10, 11));
-        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
-        request.setParameter("oauth_token", "bad token <script>");
-
-        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
-            Login2Action action = newAction(null, null, null);
-            submitMfaCode(action, "123456");
-
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/select_facility?nextPage=provider");
-
-            verifyNoInteractions(serviceRequestTokenDao);
-        }
-    }
-
-    @Test
-    @DisplayName("should audit the accepted sign-in when completing it fails before the facility is known")
-    void shouldAuditTheAcceptedSignIn_whenCompletingItFails() throws Exception {
-        Security security = forcedResetSecurity();
-        security.setForcePasswordReset(Boolean.FALSE);
-        stagePendingMfa(security);
-        stubSuccessfulProviderLogin();
-        // The credentials and the code are accepted and the session is assigned; the lookup that
-        // decides which facility the audit row names then fails.
-        when(providerDao.getFacilityIds("999998")).thenThrow(new IllegalStateException("FAKE facility lookup failure"));
-        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
-
-        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
-            Login2Action action = newAction(null, null, null);
-            submitMfaCode(action, "123456");
-
-            org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
-                    .isInstanceOf(IllegalStateException.class).hasMessage("FAKE facility lookup failure");
-
-            logActionMock.verify(() -> LogAction.addLog("999998", "log in", "login", "", request.getRemoteAddr()));
+            logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.LOGIN), eq(LogConst.CON_LOGIN),
+                    anyString(), anyString()), org.mockito.Mockito.times(1));
+            logActionMock.verify(() -> LogAction.addLog("999998", "log in", "login", "",
+                    request.getRemoteAddr()));
         }
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"doctor", "Patient Intake"})
-    @DisplayName("should retain exactly one sign-in audit when the supported landing redirect fails")
+    @ValueSource(strings = {"doctor", "admin"})
+    @DisplayName("should retain one sign-in audit row when the landing redirect fails")
     void shouldRetainOneSignInAudit_whenLandingRedirectFails(String role) throws Exception {
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
@@ -1374,13 +1298,34 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should still write the fallback sign-in audit row when completing the sign-in fails")
+    void shouldAuditTheAcceptedSignIn_whenCompletingItFails() throws Exception {
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        stubSuccessfulProviderLogin();
+        when(providerPreferenceDao.find("999998")).thenThrow(new IllegalStateException("FAKE preference lookup failure"));
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+                    .isInstanceOf(IllegalStateException.class).hasMessage("FAKE preference lookup failure");
+            logActionMock.verify(() -> LogAction.addLog("999998", "log in", "login", "",
+                    request.getRemoteAddr()), org.mockito.Mockito.times(1));
+        }
+    }
+
+    @Test
     @DisplayName("should report the original failure when the audit of the accepted sign-in fails too")
     void shouldKeepTheOriginalFailure_whenAuditingTheAcceptedSignInAlsoFails() throws Exception {
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
         stagePendingMfa(security);
         stubSuccessfulProviderLogin();
-        when(providerDao.getFacilityIds("999998")).thenThrow(new IllegalStateException("FAKE facility lookup failure"));
+        when(providerPreferenceDao.find("999998")).thenThrow(new IllegalStateException("FAKE preference lookup failure"));
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
         IllegalStateException auditFailure = new IllegalStateException("FAKE audit failure");
         logActionMock.when(() -> LogAction.addLog("999998", "log in", "login", "", request.getRemoteAddr()))
@@ -1392,312 +1337,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             // The caller must see why the sign-in failed, not why its audit row could not be written.
             org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
-                    .isInstanceOf(IllegalStateException.class).hasMessage("FAKE facility lookup failure")
+                    .isInstanceOf(IllegalStateException.class).hasMessage("FAKE preference lookup failure")
                     .satisfies(failure -> assertThat(failure.getSuppressed()).containsExactly(auditFailure));
-        }
-    }
-
-    @Test
-    @DisplayName("should write one sign-in audit row when the sign-in completes")
-    void shouldWriteOneSignInRow_whenTheSignInCompletes() throws Exception {
-        Security security = forcedResetSecurity();
-        security.setForcePasswordReset(Boolean.FALSE);
-        stagePendingMfa(security);
-        stubSuccessfulProviderLogin();
-        when(providerDao.getFacilityIds("999998")).thenReturn(Collections.singletonList(10));
-        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
-
-        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
-            Login2Action action = newAction(null, null, null);
-            submitMfaCode(action, "123456");
-
-            action.execute();
-
-            logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq("log in"), eq("login"), anyString(),
-                    anyString()), org.mockito.Mockito.times(1));
-        }
-    }
-
-    @Test
-    @DisplayName("should record facility assignment when provider has one facility")
-    void shouldRecordFacilityAssignment_whenProviderHasOneFacility() throws Exception {
-        Security security = forcedResetSecurity();
-        security.setForcePasswordReset(Boolean.FALSE);
-        stagePendingMfa(security);
-        stubSuccessfulProviderLogin();
-        when(providerDao.getFacilityIds("999998")).thenReturn(Collections.singletonList(10));
-        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
-
-        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
-            Login2Action action = newAction(null, null, null);
-            submitMfaCode(action, "123456");
-
-            String result = action.execute();
-
-            assertThat(result).isEqualTo(ActionSupport.NONE);
-            logActionMock.verify(() -> LogAction.addLog("999998", "log in", "login", "facilityId=10",
-                    request.getRemoteAddr()));
-            assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
-            assertThat(request.getSession(false).getAttribute(SessionConstants.PENDING_FACILITY_SELECTION)).isNull();
-            assertPendingMfaCleared();
-        }
-    }
-
-    @Test
-    @DisplayName("should assign provider to first active facility when provider has none")
-    void shouldAssignProviderToFirstActiveFacility_whenProviderHasNoFacilities() throws Exception {
-        Security security = forcedResetSecurity();
-        security.setForcePasswordReset(Boolean.FALSE);
-        Facility fallbackFacility = new Facility();
-        fallbackFacility.setId(42);
-        stagePendingMfa(security);
-        stubSuccessfulProviderLogin();
-        when(facilityDao.findAll(true)).thenReturn(Collections.singletonList(fallbackFacility));
-        when(facilityDao.find(42)).thenReturn(fallbackFacility);
-        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
-
-        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
-            Login2Action action = newAction(null, null, null);
-            submitMfaCode(action, "123456");
-
-            String result = action.execute();
-
-            assertThat(result).isEqualTo(ActionSupport.NONE);
-            verify(providerDao).addProviderToFacility("999998", 42);
-            assertThat(request.getSession(false).getAttribute("currentFacility")).isSameAs(fallbackFacility);
-            assertThat(request.getSession(false).getAttribute(SessionConstants.PENDING_FACILITY_SELECTION)).isNull();
-            assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
-            logActionMock.verify(() -> LogAction.addLog("999998", "log in", "login", "facilityId=42",
-                    request.getRemoteAddr()));
-            assertPendingMfaCleared();
-        }
-    }
-
-    @Test
-    @DisplayName("should write exactly one log in audit row when provider has one facility")
-    void shouldWriteOneLogInRow_whenProviderHasOneFacility() throws Exception {
-        Security security = forcedResetSecurity();
-        security.setForcePasswordReset(Boolean.FALSE);
-        stagePendingMfa(security);
-        stubSuccessfulProviderLogin();
-        when(providerDao.getFacilityIds("999998")).thenReturn(Collections.singletonList(10));
-        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
-
-        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
-            Login2Action action = newAction(null, null, null);
-            submitMfaCode(action, "123456");
-
-            action.execute();
-
-            // One sign-in is one audit event: the row that names the facility, not a second bare one.
-            logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.LOGIN), eq(LogConst.CON_LOGIN),
-                    anyString(), anyString()), org.mockito.Mockito.times(1));
-            logActionMock.verify(() -> LogAction.addLog("999998", "log in", "login", "facilityId=10",
-                    request.getRemoteAddr()));
-        }
-    }
-
-    @Test
-    @DisplayName("should write exactly one log in audit row when the fallback facility is assigned")
-    void shouldWriteOneLogInRow_whenFallbackFacilityIsAssigned() throws Exception {
-        Security security = forcedResetSecurity();
-        security.setForcePasswordReset(Boolean.FALSE);
-        Facility fallbackFacility = new Facility();
-        fallbackFacility.setId(42);
-        stagePendingMfa(security);
-        stubSuccessfulProviderLogin();
-        when(facilityDao.findAll(true)).thenReturn(Collections.singletonList(fallbackFacility));
-        when(facilityDao.find(42)).thenReturn(fallbackFacility);
-        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
-
-        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
-            Login2Action action = newAction(null, null, null);
-            submitMfaCode(action, "123456");
-
-            action.execute();
-
-            logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.LOGIN), eq(LogConst.CON_LOGIN),
-                    anyString(), anyString()), org.mockito.Mockito.times(1));
-            logActionMock.verify(() -> LogAction.addLog("999998", "log in", "login", "facilityId=42",
-                    request.getRemoteAddr()));
-        }
-    }
-
-    @Test
-    @DisplayName("should audit the authentication once when the facility is still to be chosen")
-    void shouldWriteOneLogInRow_whenFacilityIsStillToBeChosen() throws Exception {
-        Security security = forcedResetSecurity();
-        security.setForcePasswordReset(Boolean.FALSE);
-        stagePendingMfa(security);
-        stubSuccessfulProviderLogin();
-        when(providerDao.getFacilityIds("999998")).thenReturn(Arrays.asList(10, 11));
-        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
-
-        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
-            Login2Action action = newAction(null, null, null);
-            submitMfaCode(action, "123456");
-
-            action.execute();
-
-            // The authentication is recorded even if the provider never picks a facility;
-            // SelectFacility2Action records the facility that is then chosen.
-            logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.LOGIN), eq(LogConst.CON_LOGIN),
-                    anyString(), anyString()), org.mockito.Mockito.times(1));
-            logActionMock.verify(() -> LogAction.addLog("999998", "log in", "login", "",
-                    request.getRemoteAddr()));
-        }
-    }
-
-    @Test
-    @DisplayName("should audit the sign-in once when no facility exists at all")
-    void shouldWriteOneLogInRow_whenNoFacilityExists() throws Exception {
-        Security security = forcedResetSecurity();
-        security.setForcePasswordReset(Boolean.FALSE);
-        stagePendingMfa(security);
-        stubSuccessfulProviderLogin();
-        when(facilityDao.findAll(true)).thenReturn(Collections.emptyList());
-        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
-
-        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
-            Login2Action action = newAction(null, null, null);
-            submitMfaCode(action, "123456");
-
-            action.execute();
-
-            logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.LOGIN), eq(LogConst.CON_LOGIN),
-                    anyString(), anyString()), org.mockito.Mockito.times(1));
-            logActionMock.verify(() -> LogAction.addLog("999998", "log in", "login", "",
-                    request.getRemoteAddr()));
-        }
-    }
-
-    @Test
-    @DisplayName("should initialize CAISI session attributes when CAISI is enabled")
-    void shouldInitializeCaisiSessionAttributes_whenCaisiIsEnabled() throws Exception {
-        String originalCaisi = CarlosProperties.getInstance().getProperty("caisi");
-        Security security = forcedResetSecurity();
-        security.setForcePasswordReset(Boolean.FALSE);
-        ProviderPreference preference = new ProviderPreference();
-        preference.setDefaultCaisiPmm("enabled");
-        preference.setDefaultNewOscarCme("enabled");
-        preference.setNewTicklerWarningWindow("15");
-        UserProperty ticklerProvider = new UserProperty();
-        ticklerProvider.setValue("777777");
-        stagePendingMfa(security);
-        stubSuccessfulProviderLogin(preference);
-        when(userPropertyDao.getProp("999998", UserProperty.PROVIDER_FOR_TICKLER_WARNING))
-                .thenReturn(ticklerProvider);
-        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
-
-        try {
-            CarlosProperties.getInstance().setProperty("caisi", "yes");
-            try (var enabled = simulateFuturePrograms();
-                 MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
-                Login2Action action = newAction(null, null, null);
-                submitMfaCode(action, "123456");
-
-                String result = action.execute();
-
-                assertThat(result).isEqualTo("caisiPMM");
-                assertThat(request.getSession(false).getAttribute("tklerProviderNo")).isEqualTo("777777");
-                assertThat(request.getSession(false).getAttribute("newticklerwarningwindow")).isEqualTo("15");
-                assertThat(request.getSession(false).getAttribute("default_pmm")).isEqualTo("enabled");
-                assertThat(request.getSession(false).getAttribute("caisiBillingPreferenceNotDelete")).isEqualTo("0");
-                assertThat(request.getSession(false).getAttribute("CaseMgmtUsers"))
-                        .asList()
-                        .contains("999998");
-            }
-        } finally {
-            restoreProperty("caisi", originalCaisi);
-        }
-    }
-
-    @Test
-    @DisplayName("should filter mixed CAISI users and avoid duplicate provider")
-    void shouldFilterMixedCaisiUsersAndAvoidDuplicateProvider_whenCaisiIsEnabled() throws Exception {
-        String originalCaisi = CarlosProperties.getInstance().getProperty("caisi");
-        Security security = forcedResetSecurity();
-        security.setForcePasswordReset(Boolean.FALSE);
-        ProviderPreference preference = new ProviderPreference();
-        preference.setDefaultCaisiPmm("enabled");
-        preference.setDefaultNewOscarCme("enabled");
-        preference.setNewTicklerWarningWindow("15");
-        request.getSession().getServletContext().setAttribute("CaseMgmtUsers",
-                Arrays.asList("999998", Integer.valueOf(7), null, "777777"));
-        stagePendingMfa(security);
-        stubSuccessfulProviderLogin(preference);
-        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
-
-        try {
-            CarlosProperties.getInstance().setProperty("caisi", "yes");
-            try (var enabled = simulateFuturePrograms();
-                 MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456");
-                 LogCapture capture = LogCapture.forLogger(Login2Action.class)) {
-                Login2Action action = newAction(null, null, null);
-                submitMfaCode(action, "123456");
-
-                String result = action.execute();
-
-                assertThat(result).isEqualTo("caisiPMM");
-                Object sessionCaseMgmtUsers = request.getSession(false).getAttribute("CaseMgmtUsers");
-                Object contextCaseMgmtUsers = request.getSession(false).getServletContext()
-                        .getAttribute("CaseMgmtUsers");
-                assertThat(sessionCaseMgmtUsers)
-                        .asList()
-                        .containsExactly("999998", "777777");
-                assertThat(sessionCaseMgmtUsers).isNotSameAs(contextCaseMgmtUsers);
-                ((List<String>) contextCaseMgmtUsers).add("888888");
-                assertThat(sessionCaseMgmtUsers).asList().containsExactly("999998", "777777");
-                assertThat(capture.events()).anySatisfy(event -> {
-                    assertThat(event.getLevel()).isEqualTo(Level.WARN);
-                    assertThat(event.getMessage().getFormattedMessage())
-                            .contains("Ignoring non-String CaseMgmtUsers entry")
-                            .contains("java.lang.Integer");
-                });
-            }
-        } finally {
-            restoreProperty("caisi", originalCaisi);
-        }
-    }
-
-    @Test
-    @DisplayName("should rebuild CAISI users when context attribute is not a list")
-    void shouldRebuildCaisiUsers_whenContextAttributeIsNotAList() throws Exception {
-        String originalCaisi = CarlosProperties.getInstance().getProperty("caisi");
-        Security security = forcedResetSecurity();
-        security.setForcePasswordReset(Boolean.FALSE);
-        ProviderPreference preference = new ProviderPreference();
-        preference.setDefaultCaisiPmm("enabled");
-        preference.setDefaultNewOscarCme("enabled");
-        preference.setNewTicklerWarningWindow("15");
-        request.getSession().getServletContext().setAttribute("CaseMgmtUsers", "not-a-list");
-        stagePendingMfa(security);
-        stubSuccessfulProviderLogin(preference);
-        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
-
-        try {
-            CarlosProperties.getInstance().setProperty("caisi", "yes");
-            try (var enabled = simulateFuturePrograms();
-                 MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456");
-                 LogCapture capture = LogCapture.forLogger(Login2Action.class)) {
-                Login2Action action = newAction(null, null, null);
-                submitMfaCode(action, "123456");
-
-                String result = action.execute();
-
-                assertThat(result).isEqualTo("caisiPMM");
-                assertThat(request.getSession(false).getAttribute("CaseMgmtUsers"))
-                        .asList()
-                        .containsExactly("999998");
-                assertThat(capture.events()).anySatisfy(event -> {
-                    assertThat(event.getLevel()).isEqualTo(Level.WARN);
-                    assertThat(event.getMessage().getFormattedMessage())
-                            .contains("CaseMgmtUsers context attribute is not a List")
-                            .contains("java.lang.String");
-                });
-            }
-        } finally {
-            restoreProperty("caisi", originalCaisi);
         }
     }
 
@@ -2085,38 +1726,6 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             verify(login.constructed().getFirst(), never())
                     .auth(anyString(), anyString(), eq("2026123"), anyString());
             assertThat(request.getSession().getAttribute("user")).isNull();
-        }
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"yes,disabled,true,programLocation", "no,enabled,false,none"})
-    void shouldUseProgramLocationOnlyWhenEnabledAndPmmIsNotPreferred(
-            String caisi, String pmm, String location, String result) throws Exception {
-        String originalCaisi = CarlosProperties.getInstance().getProperty("caisi");
-        String originalLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
-        Security security = forcedResetSecurity();
-        security.setForcePasswordReset(Boolean.FALSE);
-        ProviderPreference preference = new ProviderPreference();
-        preference.setDefaultCaisiPmm(pmm);
-        stagePendingMfa(security);
-        stubSuccessfulProviderLogin(preference);
-        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
-        try {
-            CarlosProperties.getInstance().setProperty("caisi", caisi);
-            CarlosProperties.getInstance().setProperty("useProgramLocation", location);
-            try (var enabled = simulateFuturePrograms();
-                    MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
-                Login2Action action = newAction(null, null, null);
-                submitMfaCode(action, "123456");
-                assertThat(action.execute()).isEqualTo(result);
-                if ("none".equals(result)) {
-                    assertThat(response.getRedirectedUrl()).isNotBlank();
-                }
-                verify(serviceRequestTokenDao, never()).merge(any());
-            }
-        } finally {
-            restoreProperty("caisi", originalCaisi);
-            restoreProperty("useProgramLocation", originalLocation);
         }
     }
 
@@ -2616,30 +2225,6 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    @DisplayName("should reject facility selection on login route")
-    void shouldRejectFacilitySelection_onLoginRoute() throws Exception {
-        request.setParameter("forcedpasswordchange", "false");
-        request.addParameter("nextPage", "provider");
-        request.addParameter(Login2Action.SELECTED_FACILITY_ID, "10");
-        String password = VALID_PASSWORD;
-
-        try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class)) {
-            Login2Action action = newAction(null, null, null);
-            action.setUsername(USERNAME);
-            action.setPassword(password);
-            action.setPin("2026");
-
-            String result = action.execute();
-
-            assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-            assertThat(mockedLoginChecks.constructed()).hasSize(1);
-            verify(providerDao, never()).getFacilityIds(org.mockito.ArgumentMatchers.anyString());
-            logActionMock.verify(() -> LogAction.addLog(USERNAME, "log in", "login",
-                    "facility_selection_on_login_rejected", request.getRemoteAddr()));
-        }
-    }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -2696,7 +2281,6 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
-            verify(providerDao).getFacilityIds("999998");
         }
     }
 
@@ -2715,8 +2299,6 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         when(providerDao.getProvider("999998")).thenReturn(provider);
         when(providerManager.getProvider("999998")).thenReturn(provider);
         when(providerPreferenceDao.find("999998")).thenReturn(new ProviderPreference());
-        when(providerDao.getFacilityIds("999998")).thenReturn(Collections.emptyList());
-        when(facilityDao.findAll(true)).thenReturn(Collections.emptyList());
         LoginCredentialCache credentialCacheSpy = spy(LoginCredentialCache.getInstance());
 
         try (MockedStatic<LoginCredentialCache> credentialCacheMock = mockStatic(LoginCredentialCache.class);
@@ -2767,8 +2349,6 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         when(providerDao.getProvider("999998")).thenReturn(provider);
         when(providerManager.getProvider("999998")).thenReturn(provider);
         when(providerPreferenceDao.find("999998")).thenReturn(new ProviderPreference());
-        when(providerDao.getFacilityIds("999998")).thenReturn(Collections.emptyList());
-        when(facilityDao.findAll(true)).thenReturn(Collections.emptyList());
 
         try (LogCapture capture = LogCapture.forLogger(Login2Action.class);
              MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
@@ -3443,8 +3023,6 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         when(providerManager.getProvider("999998")).thenReturn(provider);
         when(providerDao.getProvider("999998")).thenReturn(provider);
         when(providerPreferenceDao.find("999998")).thenReturn(providerPreference);
-        when(providerDao.getFacilityIds("999998")).thenReturn(Collections.emptyList());
-        when(facilityDao.findAll(true)).thenReturn(Collections.emptyList());
     }
 
     private MockedConstruction<TotpGenerator> mockTotpReturning(String generatedCode) {

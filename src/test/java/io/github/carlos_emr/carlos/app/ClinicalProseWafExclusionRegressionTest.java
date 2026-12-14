@@ -170,8 +170,6 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1136", "/carlos/billing/CA/ON/ViewBillingONDisplay", "POST", List.of("comment")),
                 Arguments.of("1137", "/carlos/billing/CA/BC/reprocessBill", "POST", List.of("notes", "messageNotes")),
                 Arguments.of("1138", "/carlos/fax/faxAction", "POST", List.of("comments")),
-                Arguments.of("1139", "/carlos/PMmodule/ProgramManagerView", "POST",
-                        List.of("admission.admissionNotes", "admission.dischargeNotes")),
                 // The one GET: the chart launchers' link carries a page-generated reason (the
                 // appointment reason, a fixed label, or empty) in the query string. No launcher
                 // puts typed text on it: the patient page's old custom-reason function had no
@@ -401,6 +399,25 @@ class ClinicalProseWafExclusionRegressionTest {
                 .doesNotContain("ctl:ruleRemoveById=", "ctl:ruleRemoveByTag=");
         for (String tag : CONTENT_ATTACK_TAGS) {
             assertThat(htmlRule).contains("ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:html");
+        }
+
+        String pdfPagesRule = readExclusionRule("1079");
+        assertThat(pdfPagesRule)
+                .contains("SecRule REQUEST_URI \"@rx ^/carlos/ws/(?:rs|services)/eform/(?:[0-9]+/)?pdf-pages(?:[;?]|$)\"")
+                .contains("\"id:1079,phase:1,pass,nolog,chain\"")
+                .contains("SecRule REQUEST_METHOD \"@rx ^(?:POST|PUT)$\"")
+                .doesNotContain("ctl:ruleRemoveById=", "ctl:ruleRemoveByTag=")
+                .doesNotContain("attack-rfi;ARGS:json.formHtml")
+                .doesNotContain("attack-lfi;ARGS:json.pdfPages.pngs")
+                .doesNotContain("attack-rfi;ARGS:json.pdfPages.pngs")
+                .doesNotContain("attack-injection-php;ARGS:json.pdfPages.pngs")
+                .doesNotContain("attack-protocol;ARGS:json.pdfPages.pngs");
+        for (String tag : List.of("attack-sqli", "attack-xss", "attack-rce", "attack-injection-php",
+                "attack-protocol", "attack-lfi")) {
+            assertThat(pdfPagesRule).contains("ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:json.formHtml");
+        }
+        for (String tag : List.of("attack-sqli", "attack-xss", "attack-rce")) {
+            assertThat(pdfPagesRule).contains("ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:json.pdfPages.pngs");
         }
 
         for (String[] spec : new String[][] {

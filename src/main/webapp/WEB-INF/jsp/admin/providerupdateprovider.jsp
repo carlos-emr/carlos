@@ -44,7 +44,6 @@
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.on.support.BillingGroupNumber" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -315,7 +314,7 @@
                     %>
                 </td>
                 </tr>
-                <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formSpecialty"/>:
                         </td>
@@ -573,7 +572,7 @@
                     <input type="hidden" name="provider_activity" value="">
 
 
-                </caisi:isModuleLoad>
+                
                 <tr>
                     <td align="right"><fmt:message key="admin.provider.formSlpUsername"/>:
                     </td>

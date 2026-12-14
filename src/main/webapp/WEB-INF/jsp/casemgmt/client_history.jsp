@@ -57,21 +57,16 @@
 
 
 
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
 
 <input type="hidden" name="cpp.reminders" value="${carlos:forHtmlAttribute(requestScope.cpp.reminders)}"/>
 <input type="hidden" name="cpp.ongoingConcerns" value="${carlos:forHtmlAttribute(requestScope.cpp.ongoingConcerns)}"/>
 <div>Risk factors: <source:cdsSourceFields demographicNo="${requestScope.demographicNo}" category="RiskFactors"/></div>
 <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="1"
        bgcolor="#C0C0C0">
-    <%if (!CarlosProperties.getInstance().isTorontoRFQ()) { %>
     <tr>
         <td bgcolor="white"><label for="cpp.primaryPhysician">Primary Health Care Provider</label></td>
         <td bgcolor="white"><input type="text" name="cpp.primaryPhysician" id="cpp.primaryPhysician" value="${carlos:forHtmlAttribute(requestScope.cpp.primaryPhysician)}" /></td>
     </tr>
-    <%} else { %>
-    <input type="hidden" name="cpp.primaryPhysician" value="${carlos:forHtmlAttribute(requestScope.cpp.primaryPhysician)}"/>
-    <%} %>
     <tr>
         <td bgcolor="white"><label for="cpp.primaryCounsellor">Primary Counsellor/Caseworker</label></td>
         <td bgcolor="white"><input type="text" name="cpp.primaryCounsellor" id="cpp.primaryCounsellor" value="${carlos:forHtmlAttribute(requestScope.cpp.primaryCounsellor)}" /></td>
