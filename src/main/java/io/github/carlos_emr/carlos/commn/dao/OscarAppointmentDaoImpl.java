@@ -1282,31 +1282,28 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
      */
     private List<VisitRow> reconcileCdsEndConventions(List<VisitRow> rows) {
         if (rows == null || rows.isEmpty()) return rows;
-        var patients = new java.util.LinkedHashSet<Integer>();
-        var appointmentIds = new java.util.HashSet<Integer>();
+        // The chart can change after import. Only the immutable appointment ID links a
+        // visit to its receipt. Use the generated index before loading any preparation.
+        var appointmentIds = new java.util.LinkedHashSet<String>();
         for (VisitRow row : rows) {
-            if (row != null && row.id() != null && row.patient() != null && row.patient() > 0) {
-                patients.add(row.patient());
-                appointmentIds.add(row.id());
-            }
+            if (row != null && row.id() != null) appointmentIds.add(row.id().toString());
         }
-        if (patients.isEmpty()) return rows;
-        var receipts = entityManager.createQuery("""
-                select u.targetReferences, pr.payload
-                from CdsImportUnit u
-                join CdsImportPatient p on p.runId = u.runId and p.patientKey = u.patientKey
-                left join CdsImportPreparation pr on pr.runId = u.runId and pr.unitKey = u.unitKey
-                where p.targetDemographicNo in :patients
-                  and u.category = :category
-                  and u.state in ('COMMITTED', 'ALREADY_COMPLETE')
+        if (appointmentIds.isEmpty()) return rows;
+        List<Object[]> receipts = entityManager.createNativeQuery("""
+                SELECT u.target_references, pr.payload
+                FROM cds_import_unit u
+                LEFT JOIN cds_import_preparation pr ON pr.run_id = u.run_id AND pr.unit_key = u.unit_key
+                WHERE u.appointment_target IN (:ids)
+                  AND u.category = :category
+                  AND u.state IN ('COMMITTED', 'ALREADY_COMPLETE')
                 """, Object[].class)
-                .setParameter("patients", patients)
+                .setParameter("ids", appointmentIds)
                 .setParameter("category", io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory.APPOINTMENTS.wireName())
                 .getResultList();
         var nativeEndByAppointment = new HashMap<Integer, Boolean>();
         for (Object[] receipt : receipts) {
             Integer id = appointmentTarget(receipt[0]);
-            if (id == null || !appointmentIds.contains(id)) continue;
+            if (id == null || !appointmentIds.contains(id.toString())) throw invalidTiming();
             boolean nativeEnd = isPreparedNativeEnd(receipt[1]);
             Boolean prior = nativeEndByAppointment.putIfAbsent(id, nativeEnd);
             if (prior != null && prior != nativeEnd) throw invalidTiming();

@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "a15b2a6faeed4e97098241a7883f4d9f2efeb37dacd72f7f0a8f7a0ee55289e1",
+ "migration_sha256": "9082cb76a572293fa41d1067414eaeef7f20cb61642f0e7ec47e6a738d67ffc5",
  "province": "on",
  "schema": {
   "checks": [
@@ -17044,6 +17044,18 @@
     null,
     null,
     31
+   ],
+   [
+    "cds_import_unit",
+    "appointment_target",
+    "varchar(12)",
+    "YES",
+    "NULL",
+    "VIRTUAL GENERATED",
+    "utf8mb4",
+    "utf8mb4_bin",
+    "case when `category` = 'Appointments' and json_valid(`target_references`) then json_value(`target_references`,replace(json_unquote(json_search(`target_references`,'one','appointment',NULL,'$.refs[*].table')),'.table','.id')) end",
+    15
    ],
    [
     "cds_import_unit",
@@ -135006,6 +135018,17 @@
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "cds_import_unit",
+    "idx_cds_appointment_target",
+    1,
+    1,
+    "appointment_target",
     "A",
     null,
     "BTREE",

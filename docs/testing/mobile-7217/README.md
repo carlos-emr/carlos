@@ -4,7 +4,7 @@ Use an isolated, disposable clinic with synthetic records. The browser check cre
 
 The [sanitized verification report](verification.json) identifies each build, environment, expected result and observation. Consult the PR for later package and CI results.
 
-The release branch includes migrations through 1.0.59.80 from #7238. The mobile migration is now **1.0.59.81**. Use a new disposable database for any rerun that previously used the unpublished mobile migration at .74, .77 or .78. Never reuse a database from that draft or repair its Flyway history.
+The release branch includes migrations through 1.0.59.80 from #7238. Mobile registration uses **1.0.59.81** and the CDS appointment receipt index uses **1.0.59.82**. Use a new disposable database for any rerun that previously used the unpublished mobile migration at .74, .77 or .78. Never reuse a database from that draft or repair its Flyway history.
 
 ## Set up the fixture
 

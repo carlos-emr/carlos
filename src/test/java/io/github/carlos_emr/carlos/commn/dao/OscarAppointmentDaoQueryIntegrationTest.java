@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityManager;
@@ -93,6 +94,28 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     private Date time1200;
     private Date time1300;
     private Date time1400;
+
+    /** H2 creates the tables from the entity mappings and lacks MariaDB JSON_SEARCH. */
+    @org.junit.jupiter.api.BeforeAll
+    static void installReceiptIndex(@Autowired @Qualifier("dataSource") javax.sql.DataSource source) throws java.sql.SQLException {
+        try (var db = source.getConnection()) {
+            if (!"H2".equals(db.getMetaData().getDatabaseProductName())) return;
+            try (var statement = db.createStatement()) {
+                statement.execute("CREATE ALIAS IF NOT EXISTS CDS_APPOINTMENT_TARGET FOR '"
+                        + OscarAppointmentDaoQueryIntegrationTest.class.getName() + ".appointmentTarget'");
+                statement.execute("ALTER TABLE cds_import_unit ADD COLUMN IF NOT EXISTS appointment_target "
+                        + "VARCHAR(12) AS (CDS_APPOINTMENT_TARGET(target_references))");
+            }
+        }
+    }
+
+    public static String appointmentTarget(String receipt) throws java.io.IOException {
+        if (receipt == null) return null;
+        for (var ref : new com.fasterxml.jackson.databind.ObjectMapper().readTree(receipt).path("refs")) {
+            if ("appointment".equals(ref.path("table").asText())) return ref.path("id").asText();
+        }
+        return null;
+    }
 
     @BeforeEach
     void setUp() throws ParseException {
@@ -1582,12 +1605,27 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         assertThat(oscarAppointmentDao.getProviderDayPage(PROVIDER_NO, today, null, null, 100))
                 .containsExactlyElementsOf(day);
 
+        // Correct only the chart. Neither the size of the day page nor other patients on
+        // that page may change the original exclusive 09:45 boundary.
+        int corrected = createAndPersistDemographic("Test", "Corrected", "ON", "").getDemographicNo();
+        entityManager.createNativeQuery("UPDATE appointment SET demographic_no=?1 WHERE appointment_no=?2")
+                .setParameter(1, corrected).setParameter(2, exclusiveNoFlag.getId()).executeUpdate();
+        entityManager.clear();
+        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, exclusiveNoFlag.getId())).isNull();
+        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, corrected, exclusiveNoFlag.getId()).exclusiveEnd()).isTrue();
+        for (int size : List.of(1, 100)) {
+            var first = oscarAppointmentDao.getProviderDayPage(PROVIDER_NO, today, null, null, size).getFirst();
+            assertThat(first.id()).isEqualTo(exclusiveNoFlag.getId());
+            assertThat(first.patient()).isEqualTo(corrected);
+            assertThat(first.exclusiveEnd()).isTrue();
+        }
+
         // A legacy preparation with no source has a known convention. A damaged or missing
         // preparation must never silently add a minute or shorten a restored native visit.
         var preparation = entityManager.find(io.github.carlos_emr.carlos.commn.model.CdsImportPreparation.class, "prep-u1");
         preparation.setPayload("{\"source\":null}");
         entityManager.flush();
-        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, exclusiveNoFlag.getId()).exclusiveEnd()).isTrue();
+        assertThat(oscarAppointmentDao.getProviderVisit(PROVIDER_NO, corrected, exclusiveNoFlag.getId()).exclusiveEnd()).isTrue();
         for (String malformed : List.of("{", "{\"source\":{\"nativeEnd\":\"false\"}}")) {
             preparation.setPayload(malformed);
             entityManager.flush();
@@ -1596,7 +1634,7 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         }
         entityManager.remove(preparation);
         entityManager.flush();
-        assertThatThrownBy(() -> oscarAppointmentDao.getProviderVisit(PROVIDER_NO, patient, exclusiveNoFlag.getId()))
+        assertThatThrownBy(() -> oscarAppointmentDao.getProviderVisit(PROVIDER_NO, corrected, exclusiveNoFlag.getId()))
                 .hasMessageContaining("CDS appointment end convention");
     }
 

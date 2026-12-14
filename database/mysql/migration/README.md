@@ -116,6 +116,7 @@ migration/
            V1.0.59.79__migrate_facility_flags_to_system_preferences.sql
            V1.0.59.80__add_clinical_programs.sql
            V1.0.59.81__mobile_authorizations.sql
+           V1.0.59.82__index_cds_appointment_receipts.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -140,7 +141,7 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.81`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.82`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) and #6264
 (patient alerts) must renumber any unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -180,7 +181,8 @@ values and wider fields unchanged. ChartSpace (#4349) follows at `common/V1.0.59
 (originally `V1.0.83` on `develop`). Site-aware Clinic Messages and Issue Editor RBAC follow at
 `common/V1.0.59.78`, migrated Clinic Settings in `SystemPreferences` at `common/V1.0.59.79`,
 and Clinical Programs & Waitlist tables and RBAC at `common/V1.0.59.80`. `V1.0.59.81` adds the opt-in mobile registration,
-authorization, replay and revocation tables. The next available version is `V1.0.59.82`.
+authorization, replay and revocation tables. `V1.0.59.82` indexes CDS receipts by appointment ID.
+The next available version is `V1.0.59.83`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed

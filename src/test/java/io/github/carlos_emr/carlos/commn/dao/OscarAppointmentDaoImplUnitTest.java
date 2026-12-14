@@ -69,6 +69,10 @@ class OscarAppointmentDaoImplUnitTest {
         TypedQuery<VisitRow> history = mock(TypedQuery.class, org.mockito.Mockito.RETURNS_SELF);
         var day = java.sql.Date.valueOf("2026-08-03");
         var slot = mock(VisitRow.class);
+        when(slot.id()).thenReturn(77);
+        var receipts = mock(Query.class, org.mockito.Mockito.RETURNS_SELF);
+        when(entityManager.createNativeQuery(org.mockito.ArgumentMatchers.contains("u.appointment_target IN (:ids)"),
+                eq(Object[].class))).thenReturn(receipts);
         var statement = org.mockito.ArgumentCaptor.forClass(String.class);
         when(entityManager.createQuery(statement.capture(), eq(VisitRow.class))).thenReturn(history);
         when(history.getResultList()).thenReturn(List.of(slot));
@@ -87,6 +91,7 @@ class OscarAppointmentDaoImplUnitTest {
                 "AppointmentArchive")
                 .doesNotContain("a.status !=", "a.status <>");
         verify(history).setMaxResults(101);
+        verify(receipts).setParameter("ids", java.util.Set.of("77"));
         when(history.getSingleResultOrNull()).thenReturn(slot);
         assertThat(dao.getProviderVisit("999001", 101, 77)).isSameAs(slot);
         assertThat(statement.getValue()).contains("clinician.providerNo", "join Provider clinician",
@@ -160,6 +165,10 @@ class OscarAppointmentDaoImplUnitTest {
         var day = java.sql.Date.valueOf("2026-08-03");
         var time = java.sql.Time.valueOf("09:00:00");
         var slot = mock(VisitRow.class);
+        when(slot.id()).thenReturn(77);
+        var receipts = mock(Query.class, org.mockito.Mockito.RETURNS_SELF);
+        when(entityManager.createNativeQuery(org.mockito.ArgumentMatchers.contains("u.appointment_target IN (:ids)"),
+                eq(Object[].class))).thenReturn(receipts);
         var statement = org.mockito.ArgumentCaptor.forClass(String.class);
         when(entityManager.createQuery(statement.capture(), eq(VisitRow.class))).thenReturn(pageQuery);
         when(pageQuery.getResultList()).thenReturn(List.of(slot));
@@ -169,6 +178,7 @@ class OscarAppointmentDaoImplUnitTest {
         verify(pageQuery).setParameter("afterStart", time);
         verify(pageQuery).setParameter("afterId", 42);
         verify(pageQuery).setMaxResults(100);
+        verify(receipts).setParameter("ids", java.util.Set.of("77"));
 
         assertThat(dao.getProviderHistoryPage(101, "999001", 7, day, day, day, time, 42, 50)).containsExactly(slot);
         assertThat(statement.getValue()).contains("a.appointmentDate < :beforeDate", "a.startTime < :beforeStart",
