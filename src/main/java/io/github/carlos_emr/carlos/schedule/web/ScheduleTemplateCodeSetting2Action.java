@@ -29,8 +29,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
+import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import org.apache.struts2.ServletActionContext;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Gate action for the appointment template code settings page.
@@ -67,8 +68,6 @@ public final class ScheduleTemplateCodeSetting2Action extends ActionSupport {
      * @throws Exception if writing the 405 response fails
      * @since 2026-04-05
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public String execute() throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -79,14 +78,53 @@ public final class ScheduleTemplateCodeSetting2Action extends ActionSupport {
         }
 
         String op = request.getParameter("dboperation");
-        op = (op == null) ? "" : op.trim();
-        boolean isMutation = "Save".equalsIgnoreCase(op) || "Delete".equalsIgnoreCase(op);
-        if (isMutation && !"POST".equals(request.getMethod())) {
-            ServletActionContext.getResponse().setHeader("Allow", "POST");
-            ServletActionContext.getResponse().sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        if (op == null || op.isBlank() || "Edit".equals(op)) return SUCCESS;
+        var response = ServletActionContext.getResponse();
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-
+        String value = request.getParameter("code");
+        if (!("Save".equals(op) || "Delete".equals(op)) || value == null || value.length() != 1
+                || Character.isISOControl(value.charAt(0))) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        if ("Delete".equals(op)) {
+            var dao = SpringUtils.getBean(ScheduleTemplateCodeDao.class);
+            ScheduleTemplateCode existing = dao.getByCode(value.charAt(0));
+            if (existing != null) dao.remove(existing.getId());
+            return SUCCESS;
+        }
+        String colour = request.getParameter("color");
+        int limit;
+        try {
+            limit = Integer.parseInt(request.getParameter("bookinglimit"));
+        } catch (NumberFormatException invalid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        if (!validColour(colour) || limit < 0) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        var dao = SpringUtils.getBean(ScheduleTemplateCodeDao.class);
+        ScheduleTemplateCode existing = dao.getByCode(value.charAt(0));
+        var code = existing == null ? new ScheduleTemplateCode() : ScheduleTemplateCode.copyOf(existing);
+        code.setCode(value.charAt(0));
+        code.setDescription(request.getParameter("description"));
+        code.setDuration(request.getParameter("duration"));
+        code.setColor(colour);
+        code.setConfirm(request.getParameter("confirm"));
+        code.setBookinglimit(limit);
+        if (existing == null) dao.persist(code);
+        else dao.merge(code);
         return SUCCESS;
+    }
+
+    /** Empty selects the default background. Explicit colours use CSS RGB hex notation. */
+    public static boolean validColour(String value) {
+        return value != null && (value.isEmpty() || value.matches("#[a-fA-F0-9]{3}(?:[a-fA-F0-9]{3})?"));
     }
 }

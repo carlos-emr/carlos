@@ -86,4 +86,11 @@ class OceanEReferralAttachmentUtilUnitTest extends CarlosUnitTestBase {
         verify(dataDao, never()).remove((Object) any());
         verify(attachmentDao, never()).remove((Object) any());
     }
+    @Test
+    void shouldAppendUnderTheParentLock_whenQueuingADocument() {
+        OceanEReferralAttachmentUtil.attachOceanEReferralConsult("555", 123, "D");
+        org.mockito.Mockito.verify(attachmentDao).appendRecent(org.mockito.ArgumentMatchers.eq(123),
+                org.mockito.ArgumentMatchers.any(java.util.Date.class), org.mockito.ArgumentMatchers.eq(555),
+                org.mockito.ArgumentMatchers.eq("D"));
+    }
 }
