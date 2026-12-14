@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.lab.gate;
 
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Link;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -75,6 +77,11 @@ class ViewLabBcReport2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRequirePostAndLabWrite_whenSavingNotes() throws Exception {
         request.setParameter("cmd_save", "Save");
+        request.setParameter("pid", "42");
+        var links = createAndRegisterMock(Hl7LinkDao.class);
+        var link = mock(Hl7Link.class);
+        when(link.getDemographicNo()).thenReturn(0);
+        when(links.find(42)).thenReturn(link);
         request.setMethod("GET");
         assertThat(execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
