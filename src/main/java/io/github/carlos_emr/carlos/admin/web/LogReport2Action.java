@@ -63,9 +63,9 @@ import org.apache.struts2.ServletActionContext;
  * </ul>
  *
  * <p>The {@code content} parameter is sanitised via an allowlist: only the
- * literal values {@code "login"} and {@code "admin"} are passed through; all
- * other values default to the wildcard {@code "%"} so that the query matches
- * all content types.</p>
+ * literal value {@code "login"} is passed through. Every other value, the
+ * page's {@code "admin"} choice included, becomes the wildcard {@code "%"}, so
+ * the query matches all content types, as OSCAR 19 read the Admin choice.</p>
  *
  * <p>Request attributes set for the JSP:
  * <ul>
@@ -86,7 +86,7 @@ import org.apache.struts2.ServletActionContext;
  */
 public class LogReport2Action extends ActionSupport {
     /** Content values the report may filter on literally; anything else means every content type. */
-    static final Set<String> FILTERABLE_CONTENT = Set.of("login", "admin",
+    static final Set<String> FILTERABLE_CONTENT = Set.of("login",
             LogConst.CON_AI_CHART_UPDATE, LogConst.CON_AI_CLINICAL_SUMMARY, LogConst.CON_AI_DOCUMENT_SUMMARY);
 
 
@@ -174,8 +174,9 @@ public class LogReport2Action extends ActionSupport {
             String providerNo = request.getParameter("providerNo");
             boolean bAll = "*".equals(providerNo);
 
-            // Allowlist the content parameter (FILTERABLE_CONTENT) — only known values pass through literally;
-            // everything else becomes a wildcard.
+            // Allowlist the content parameter: login and the AI content types pass through literally.
+            // The page's "Admin" choice means every content type, as OSCAR 19 read it;
+            // no log row has the content "admin", so matching it literally listed nothing.
             String contentParam = request.getParameter("content");
             String content;
             if (contentParam != null && FILTERABLE_CONTENT.contains(contentParam)) {

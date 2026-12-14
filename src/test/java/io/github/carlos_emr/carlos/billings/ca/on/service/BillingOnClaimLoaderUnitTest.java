@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 
@@ -248,6 +249,57 @@ class BillingOnClaimLoaderUnitTest {
         assertThat(result).hasSize(1);
         // Comes from billOnItemPaymentDao, NOT from b[11]="999.99".
         assertThat(result.get(0).getPaid()).isEqualTo("42.00");
+    }
+
+    // ---- settle date: the invoice's payDate account row -----------------
+
+    @Test
+    void shouldShowLatestPaymentDateAsSettleDate_whenCreationPayDateIsLinkedToCreationPayment() {
+        // Invoice creation links its payDate row to the creation payment; the first later payment
+        // adds an invoice-level row. findByBillingNoAndKey lists them newest first, so letting the
+        // last listed row win showed the creation date instead of the later payment's.
+        BillingONExt invoiceRow = payDateRow(null, "2026-12-09 10:00:00");
+        BillingONExt creationRow = payDateRow(501, "2026-11-02 09:00:00");
+        when(extDao.findByBillingNoAndKey(42, BillingONExtDao.KEY_PAY_DATE))
+                .thenReturn(List.of(invoiceRow, creationRow));
+        when(extDao.getClaimExtItem(42, null, BillingONExtDao.KEY_PAY_DATE)).thenReturn(invoiceRow);
+        when(dao.findBillingData(any(BillingClaimReportFilter.class)))
+                .thenReturn(List.of(billRow("42", "PAT", "50.00", "1001")));
+        when(billOnItemPaymentDao.getAmountPaidByItemId(1001)).thenReturn(new BigDecimal("50.00"));
+
+        List<BillingClaimHeaderDto> result =
+                loader.getBill("PAT", "O", "999", "2026-04-01", "2026-04-30", "100", "", "", "");
+
+        assertThat(result).singleElement()
+                .extracting(BillingClaimHeaderDto::settleDate)
+                .isEqualTo("2026-12-09 10:00:00");
+    }
+
+    @Test
+    void shouldLeaveSettleDateEmpty_whenPayDateRowIsInactive() {
+        // Switching an invoice off a third-party pay program marks its payment rows inactive.
+        BillingONExt inactive = payDateRow(null, "2026-12-09 10:00:00");
+        inactive.setStatus('0');
+        when(extDao.getClaimExtItem(42, null, BillingONExtDao.KEY_PAY_DATE)).thenReturn(inactive);
+        when(dao.findBillingData(any(BillingClaimReportFilter.class)))
+                .thenReturn(List.of(billRow("42", "HCP", "50.00", "1001")));
+
+        List<BillingClaimHeaderDto> result =
+                loader.getBill("HCP", "O", "999", "2026-04-01", "2026-04-30", "100", "", "", "");
+
+        assertThat(result).singleElement()
+                .extracting(BillingClaimHeaderDto::settleDate)
+                .isNull();
+    }
+
+    private static BillingONExt payDateRow(Integer paymentId, String value) {
+        BillingONExt row = new BillingONExt();
+        row.setBillingNo(42);
+        row.setKeyVal(BillingONExtDao.KEY_PAY_DATE);
+        row.setValue(value);
+        row.setStatus('1');
+        row.setPaymentId(paymentId);
+        return row;
     }
 
     @Test

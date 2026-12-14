@@ -208,7 +208,9 @@
         }
 
         function gotoPrintReceipt() {
-            document.location.href = "<%=request.getScheme()+"://"+request.getServerName()+":"+request.getServerPort()+request.getContextPath() %>/billing/CA/BC/billingView?billing_no=<%=bean.getBillingNo()%>&receipt=yes";
+            <%-- Context-relative, never built from the Host header: behind a port-forward the
+                 server-side scheme/host/port are not the browser's origin. --%>
+            document.location.href = "<%= io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(request.getContextPath() + "/billing/CA/BC/billingView?billing_no=" + bean.getBillingNo() + "&receipt=yes") %>";
         }
 
         //-->
@@ -217,7 +219,7 @@
 </head>
 
 
-<base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+<base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
 <body bgcolor="#FFFFFF" text="#000000" rightmargin="0" leftmargin="0"
       topmargin="10" marginwidth="0" marginheight="0"

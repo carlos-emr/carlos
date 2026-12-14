@@ -170,7 +170,9 @@ public final class ReadingAidArtifact {
      * shared lifetime, and the signing key id.
      */
     public Map<String, Object> manifestClaims(Pair pair, Routing routing, long createdAt, long expiresAt, String kid) {
-        Objects.requireNonNull(pair); Objects.requireNonNull(routing); label(kid, MAX_LABEL);
+        Objects.requireNonNull(pair);
+        Objects.requireNonNull(routing);
+        label(kid, MAX_LABEL);
         if (createdAt < 0 || expiresAt <= createdAt || expiresAt - createdAt > MAX_LIFETIME_SECONDS
                 || createdAt < reviewedAt) throw invalid();
         if (pair.originalDeliveryId().equals(routing.deliveryId())) throw invalid();

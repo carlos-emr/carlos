@@ -4,8 +4,9 @@ import re
 from pathlib import Path
 from evidence_errors import EvidenceError
 
-BASELINE_TAGS = {'main': '2026.08.0-beta6', 'historical': '2026.08.0-beta5', 'previous': '2026.08.0-beta8'}
-CANDIDATE_CLI_FLOOR = '1.3.7'
+BASELINE_TAGS = {'main': '2026.08.0-beta6', 'historical': '2026.08.0-beta5',
+                 'previous': '2026.08.0-beta8', 'beta10': '2026.08.0-beta10'}
+CANDIDATE_CLI_FLOOR = '1.4.1'
 PACKAGE_PREFIXES = ('carlos-emr_', 'carlos-emr-drugref_', 'carlos-ctl_')
 
 
@@ -59,8 +60,14 @@ def required_baselines(document):
             or len({row['sourceCommit'] for row in rows}) != len(rows)
             or document['tag'] != BASELINE_TAGS['main'] or 'currentMain' not in document['baselineRoles']
             or 'supported-prior-release' not in by_tag[BASELINE_TAGS['historical']]['baselineRoles']
-            or 'previous-release' not in by_tag[BASELINE_TAGS['previous']]['baselineRoles']):
-        raise EvidenceError('Lifecycle requires independent current main, historical and previous release pins')
+            or 'previous-release' not in by_tag[BASELINE_TAGS['previous']]['baselineRoles']
+            or 'direct-predecessor' not in by_tag[BASELINE_TAGS['beta10']]['baselineRoles']):
+        raise EvidenceError('Lifecycle requires independent current main, historical, beta8 and beta10 release pins')
+    contracts = by_tag[BASELINE_TAGS['beta10']].get('o19ContractSha256')
+    if (not isinstance(contracts, dict) or set(contracts) != {'ON', 'BC'}
+            or any(not matches(r'[0-9a-f]{64}', value) for value in contracts.values())
+            or contracts['ON'] == contracts['BC']):
+        raise EvidenceError('Direct predecessor requires the published OSCAR 19 contracts for both provinces')
     for row in rows:
         if (not matches(r'[0-9a-f]{40}', row.get('sourceCommit'))
                 or not matches(r'[0-9a-f]{40}', row.get('tagObject'))

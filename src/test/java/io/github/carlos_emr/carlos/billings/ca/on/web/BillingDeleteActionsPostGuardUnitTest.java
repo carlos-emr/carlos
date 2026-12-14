@@ -144,7 +144,8 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
                 mockBillingDao,
                 mockAppointmentArchiveDao,
                 mockAppointmentDao,
-                mockCorrectionRecordService).execute();
+                mockCorrectionRecordService,
+                new BillingOnSave2ActionUnitTest.RecordingTransactionManager()).execute();
 
         assertMethodNotAllowed(result);
         verifyNoInteractions(mockBillingDao, mockAppointmentArchiveDao, mockAppointmentDao, mockCorrectionRecordService);
@@ -188,14 +189,15 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
             Appointment appointment = new Appointment();
             when(mockBillingDao.findByAppointmentNo(456)).thenReturn(java.util.List.of(existingBilling));
             when(mockBillingDao.find(77)).thenReturn(billing);
-            when(mockAppointmentDao.find(456)).thenReturn(appointment);
+            when(mockAppointmentDao.findForUpdate(456)).thenReturn(appointment);
 
             String result = new BillingDeleteWithoutNo2Action(
                     mockSecurityInfoManager,
                     mockBillingDao,
                     mockAppointmentArchiveDao,
                     mockAppointmentDao,
-                    mockCorrectionRecordService).execute();
+                    mockCorrectionRecordService,
+                    new BillingOnSave2ActionUnitTest.RecordingTransactionManager()).execute();
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
             assertThat(billing.getStatus()).isEqualTo("D");

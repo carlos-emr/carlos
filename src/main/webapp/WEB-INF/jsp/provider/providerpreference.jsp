@@ -552,6 +552,9 @@
 <body>
 <form name="UPDATEPRE" method="post" action="<%= request.getContextPath() %>/provider/ViewProviderUpdatePreference" onsubmit="return checkTypeInAll()">
 <input type="hidden" name="color_template" value="deepblue">
+<%-- Only this form carries every checkbox and list, so only it may save them (issue #6911).
+     The name is ProviderPropertyAction.FULL_FORM_PARAMETER; ProviderPropertyActionFullFormUnitTest pins it. --%>
+<input type="hidden" name="fullPreferenceForm" value="1">
 <input type="hidden" name="ticklerforproviderno" value="<carlos:encode value='<%= props.getOrDefault(UserProperty.PROVIDER_FOR_TICKLER_WARNING, "") %>' context="htmlAttribute"/>">
 
 <%-- ═══════════════════════════════════════════════════════════════════════

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingPaymentSaveService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "2d435e60352191635580f796e51e8b4b6faafe85"
+  },
+  "evidenceSha256": "b3041567a4d39fe694f2f0897a81f5369ed6af5843494ae3f0642a889ae8966e"
+}

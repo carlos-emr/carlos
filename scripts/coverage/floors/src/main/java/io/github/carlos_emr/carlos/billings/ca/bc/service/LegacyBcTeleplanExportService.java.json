@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/LegacyBcTeleplanExportService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.66666666666667,
+    "instructions": 93.01587301587301,
+    "branches": 76.53061224489795,
+    "sourceBlob": "2975d2b8c1c9ab7e39b289b45ce85ee27f04bc8a"
+  },
+  "evidenceSha256": "0ec39c74ff6368a27839fc40771ab04d3abff77ec194812c378cf2ba5e05da36"
+}

@@ -35,9 +35,16 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.support.GenericApplicationContext;
+import java.util.ArrayList;
+import java.util.List;
+import org.apache.cxf.attachment.AttachmentDeserializer;
+import org.apache.cxf.io.CachedConstants;
+import org.apache.cxf.io.CachedOutputStreamCleaner;
+import org.apache.cxf.io.DelayedCachedOutputStreamCleaner;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 
 /**
  * Pins the resource limits {@code spring_ws.xml} sets on the CXF bus that serves {@code /ws/*}, by
@@ -87,7 +94,8 @@ class SpringWsBusLimitsUnitTest {
             Node next = child.getNextSibling();
             if (child instanceof Element element && isCxfBus(element)) {
                 busElement = element;
-            } else if (!(child instanceof Element element && isCxfBusImport(element))) {
+            } else if (!(child instanceof Element element && (isCxfBusImport(element)
+                    || "ebsOutboundBus".equals(element.getAttribute("id"))))) {
                 root.removeChild(child);
             }
             child = next;
@@ -108,6 +116,17 @@ class SpringWsBusLimitsUnitTest {
         }
     }
 
+    @Test
+    void shouldApplyTheShortSpillCleanerDelayOnlyToTheInboundBus() {
+        Bus outbound = context.getBean("ebsOutboundBus", Bus.class);
+        String delay = "bus.io.CachedOutputStreamCleaner.Delay";
+
+        assertThat(bus.getProperty(delay)).isEqualTo(60_000L);
+        assertThat(outbound.getProperty(delay)).isNull();
+        assertThat(outbound.getExtension(CachedOutputStreamCleaner.class))
+                .isNotSameAs(bus.getExtension(CachedOutputStreamCleaner.class));
+    }
+
     private static boolean isCxfBus(Element element) {
         return CXF_CORE_NS.equals(element.getNamespaceURI()) && "bus".equals(element.getLocalName());
     }
@@ -117,14 +136,16 @@ class SpringWsBusLimitsUnitTest {
                 && "classpath:META-INF/cxf/cxf.xml".equals(element.getAttribute("resource"));
     }
 
-    /** Leaves only {@code <cxf:properties>} entries that carry a literal value. */
+    /** Leaves only {@code <cxf:properties>} entries that carry a literal value or child {@code <value>}. */
     private static void keepLiteralProperties(Element busElement) {
         for (Node child = busElement.getFirstChild(); child != null;) {
             Node next = child.getNextSibling();
             if (child instanceof Element element && "properties".equals(element.getLocalName())) {
                 for (Node entry = element.getFirstChild(); entry != null;) {
                     Node following = entry.getNextSibling();
-                    if (entry instanceof Element entryElement && !entryElement.hasAttribute("value")) {
+                    if (entry instanceof Element entryElement
+                            && !entryElement.hasAttribute("value")
+                            && !hasChildValueElement(entryElement)) {
                         element.removeChild(entry);
                     }
                     entry = following;
@@ -134,6 +155,15 @@ class SpringWsBusLimitsUnitTest {
             }
             child = next;
         }
+    }
+
+    private static boolean hasChildValueElement(Element entryElement) {
+        for (Node child = entryElement.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child instanceof Element el && "value".equals(el.getLocalName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** A message on the configured bus, so its contextual properties resolve to the bus properties. */
@@ -213,19 +243,84 @@ class SpringWsBusLimitsUnitTest {
     }
 
     @Test
-    @DisplayName("should set explicit StAX and cache limits on the /ws bus")
+    @DisplayName("should set explicit StAX, attachment, and cache limits on the /ws bus")
     void shouldConfigureExplicitLimits_onSpringWsBus() {
         Map<String, Object> properties = bus.getProperties();
 
         assertThat(properties)
                 .containsEntry(StaxUtils.MAX_ELEMENT_DEPTH, "100")
-                .containsEntry(StaxUtils.MAX_CHILD_ELEMENTS, "50000")
-                .containsEntry(StaxUtils.MAX_ELEMENT_COUNT, "1000000")
+                .containsEntry(StaxUtils.MAX_CHILD_ELEMENTS, "10000")
+                .containsEntry(StaxUtils.MAX_ELEMENT_COUNT, "50000")
                 .containsEntry(StaxUtils.MAX_ATTRIBUTE_COUNT, "500")
                 .containsEntry(StaxUtils.MAX_ATTRIBUTE_SIZE, "65536")
                 .containsEntry(StaxUtils.MAX_TEXT_LENGTH, Integer.toString(LIMIT_BYTES))
                 .containsEntry(StaxUtils.MAX_XML_CHARACTERS, Integer.toString(LIMIT_BYTES))
-                .containsEntry("bus.io.CachedOutputStream.MaxSize", Integer.toString(LIMIT_BYTES));
+                .containsEntry(CachedConstants.MAX_SIZE_BUS_PROP, Integer.toString(LIMIT_BYTES))
+                .containsEntry(CachedConstants.CLEANER_DELAY_BUS_PROP, 60_000L)
+                .containsEntry(AttachmentDeserializer.ATTACHMENT_MAX_COUNT, "0")
+                .containsEntry(AttachmentDeserializer.ATTACHMENT_MAX_SIZE, "1048576")
+                .containsEntry(AttachmentDeserializer.ATTACHMENT_MEMORY_THRESHOLD, "65536");
+        assertThat(bus.getExtension(CachedOutputStreamCleaner.class))
+                .isInstanceOf(DelayedCachedOutputStreamCleaner.class);
+    }
+
+    @Test
+    @DisplayName("should wire soapRequestGuardInInterceptor on every SOAP endpoint and configure dedicated attachment directory")
+    void shouldWireSoapRequestGuardAndAttachmentDirectory_inSpringWsXml() throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newDefaultInstance();
+        factory.setNamespaceAware(true);
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        Document document;
+        try (InputStream input = SpringWsBusLimitsUnitTest.class.getResourceAsStream("/spring_ws.xml")) {
+            assertThat(input).isNotNull();
+            document = factory.newDocumentBuilder().parse(input);
+        }
+
+        boolean foundAttachmentDirRef = false;
+        NodeList entries = document.getElementsByTagNameNS("*", "entry");
+        for (int i = 0; i < entries.getLength(); i++) {
+            Element entry = (Element) entries.item(i);
+            if (AttachmentDeserializer.ATTACHMENT_DIRECTORY.equals(entry.getAttribute("key"))
+                    && "cxfAttachmentDirectory".equals(entry.getAttribute("value-ref"))) {
+                foundAttachmentDirRef = true;
+            }
+        }
+        assertThat(foundAttachmentDirRef)
+                .as("spring_ws.xml <cxf:bus> must configure dedicated attachment-directory bean")
+                .isTrue();
+
+        NodeList endpoints = document.getElementsByTagNameNS("http://cxf.apache.org/jaxws", "endpoint");
+        assertThat(endpoints.getLength()).isEqualTo(14);
+        for (int i = 0; i < endpoints.getLength(); i++) {
+            Element endpoint = (Element) endpoints.item(i);
+            String address = endpoint.getAttribute("address");
+            List<String> refs = new ArrayList<>();
+            NodeList refNodes = endpoint.getElementsByTagNameNS("*", "ref");
+            for (int r = 0; r < refNodes.getLength(); r++) {
+                refs.add(((Element) refNodes.item(r)).getAttribute("bean"));
+            }
+            assertThat(refs)
+                    .as("SOAP endpoint %s must wire soapRequestGuardInInterceptor", address)
+                    .contains("soapRequestGuardInInterceptor");
+        }
+    }
+
+    @Test
+    @DisplayName("should remove @GZIP annotation from all 14 CARLOS SOAP service endpoints")
+    void shouldNotAnnotateSoapEndpoints_withPreAuthGzip() {
+        List<Class<?>> soapServices = List.of(
+                AllergyWs.class, BookingWs.class, DemographicWs.class, DocumentWs.class,
+                FacilityWs.class, LabUploadWs.class, LoginWs.class, MeasurementWs.class,
+                PrescriptionWs.class, PreventionWs.class, ProgramWs.class, ProviderWs.class,
+                ScheduleWs.class, SystemInfoWs.class);
+        for (Class<?> service : soapServices) {
+            assertThat(service.isAnnotationPresent(org.apache.cxf.annotations.GZIP.class))
+                    .as("%s must not enable pre-auth @GZIP decompression", service.getSimpleName())
+                    .isFalse();
+        }
     }
 
     @Test
@@ -236,18 +331,18 @@ class SpringWsBusLimitsUnitTest {
     }
 
     @Test
-    @DisplayName("should reject an element with more than 50000 children and accept one with 50000")
+    @DisplayName("should reject an element with more than 10000 children and accept one with 10000")
     void shouldRejectDocument_whenChildrenExceedLimit() {
-        assertThatCode(() -> readThroughCxf(grouped(1, 50_000))).doesNotThrowAnyException();
-        assertThatThrownBy(() -> readThroughCxf(grouped(1, 50_001))).isInstanceOf(XMLStreamException.class);
+        assertThatCode(() -> readThroughCxf(grouped(1, 10_000))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> readThroughCxf(grouped(1, 10_001))).isInstanceOf(XMLStreamException.class);
     }
 
     @Test
-    @DisplayName("should reject a document of more than one million elements and accept one just under")
+    @DisplayName("should reject a document of more than 50000 elements and accept one just under")
     void shouldRejectDocument_whenElementCountExceedsLimit() {
-        // 24 x 40,000 + 25 = 960,025 elements; 25 x 40,000 + 26 = 1,000,026 elements.
-        assertThatCode(() -> readThroughCxf(grouped(24, 40_000))).doesNotThrowAnyException();
-        assertThatThrownBy(() -> readThroughCxf(grouped(25, 40_000))).isInstanceOf(XMLStreamException.class);
+        // 5 x 9,000 + 6 = 45,006 elements; 6 x 9,000 + 7 = 54,007 elements.
+        assertThatCode(() -> readThroughCxf(grouped(5, 9_000))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> readThroughCxf(grouped(6, 9_000))).isInstanceOf(XMLStreamException.class);
     }
 
     @Test

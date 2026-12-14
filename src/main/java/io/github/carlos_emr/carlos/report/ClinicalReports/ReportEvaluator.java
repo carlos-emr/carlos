@@ -62,6 +62,13 @@ public class ReportEvaluator {
 
     private ArrayList<Hashtable<String, Object>> reportResultList = null;
 
+    private boolean metadataSnapshotted = false;
+    private String numeratorNameSnapshot = null;
+    private String denominatorNameSnapshot = null;
+    private boolean hasReplaceableValuesSnapshot = false;
+    private String[] replaceableKeysSnapshot = null;
+    private Map<String, Object> replaceableValuesSnapshot = null;
+
     // Names this run report in the session's Clinical Reports list. "Del" posts it, so a repeated or stale
     // post cannot remove whichever report has since moved into a position.
     private final String key = UUID.randomUUID().toString();
@@ -106,6 +113,20 @@ public class ReportEvaluator {
         denominator = deno;
         numerator = numer;
         this.numerators = numers;
+        this.numeratorNameSnapshot = numer.getNumeratorName();
+        this.denominatorNameSnapshot = deno.getDenominatorName();
+        this.hasReplaceableValuesSnapshot = deno.hasReplaceableValues();
+        if (this.hasReplaceableValuesSnapshot) {
+            String[] keys = deno.getReplaceableKeys();
+            this.replaceableKeysSnapshot = keys == null ? new String[0] : keys.clone();
+            Hashtable<?, ?> vals = deno.getReplaceableValues();
+            Map<String, Object> copy = new java.util.HashMap<>();
+            if (vals != null) {
+                vals.forEach((k, v) -> copy.put(String.valueOf(k), v));
+            }
+            this.replaceableValuesSnapshot = java.util.Collections.unmodifiableMap(copy);
+        }
+        this.metadataSnapshotted = true;
         List demoList = deno.getDenominatorList();
         denominatorCount = demoList.size();
         setReportResultList(new ArrayList<Hashtable<String, Object>>());
@@ -192,8 +213,14 @@ public class ReportEvaluator {
     //TODO:HACK for now! replace with something more flexible
     public String getCSV() {
         List<String> cells = new ArrayList<>();
-        if (denominator.hasReplaceableValues()) {
-            String providerNo = (String) denominator.getReplaceableValues().get("provider_no");
+        if (metadataSnapshotted) {
+            if (hasReplaceableValuesSnapshot) {
+                String providerNo = (String) replaceableValuesSnapshot.get("provider_no");
+                cells.add(getProviderStringName(providerNo));
+            }
+        } else if (denominator != null && denominator.hasReplaceableValues()) {
+            Hashtable<?, ?> vals = denominator.getReplaceableValues();
+            String providerNo = vals == null ? null : (String) vals.get("provider_no");
             cells.add(getProviderStringName(providerNo));
         }
         cells.add(String.valueOf(getNumeratorCount()));
@@ -205,23 +232,41 @@ public class ReportEvaluator {
 
     public String getName() {
         StringBuilder name = new StringBuilder();
-        name.append(numerator.getNumeratorName());
-        name.append("/");
-        name.append(denominator.getDenominatorName());
-        if (denominator.hasReplaceableValues()) {
-            name.append(" (");
-            String[] repKeys = denominator.getReplaceableKeys();
-            Hashtable repVals = denominator.getReplaceableValues();
-            for (int i = 0; i < repKeys.length; i++) {
-                //provider_no:999998  if key is provider_no look up providers name
-                MiscUtils.getLogger().debug("repKeys " + repKeys[i]);
-                if (repKeys[i] != null && repKeys[i].equals("provider_no")) {
-                    name.append("Provider: " + getProviderStringName("" + repVals.get(repKeys[i])));
-                } else {
-                    name.append(repKeys[i] + ":" + repVals.get(repKeys[i]));
+        if (metadataSnapshotted) {
+            name.append(numeratorNameSnapshot);
+            name.append("/");
+            name.append(denominatorNameSnapshot);
+            if (hasReplaceableValuesSnapshot) {
+                name.append(" (");
+                for (String repKey : replaceableKeysSnapshot) {
+                    MiscUtils.getLogger().debug("repKeys " + repKey);
+                    if ("provider_no".equals(repKey)) {
+                        name.append("Provider: " + getProviderStringName("" + replaceableValuesSnapshot.get(repKey)));
+                    } else {
+                        name.append(repKey + ":" + replaceableValuesSnapshot.get(repKey));
+                    }
                 }
+                name.append(")");
             }
-            name.append(")");
+        } else {
+            name.append(numerator != null ? numerator.getNumeratorName() : "");
+            name.append("/");
+            name.append(denominator != null ? denominator.getDenominatorName() : "");
+            if (denominator != null && denominator.hasReplaceableValues()) {
+                name.append(" (");
+                String[] repKeys = denominator.getReplaceableKeys();
+                Hashtable<?, ?> repVals = denominator.getReplaceableValues();
+                if (repKeys != null && repVals != null) {
+                    for (String repKey : repKeys) {
+                        if ("provider_no".equals(repKey)) {
+                            name.append("Provider: " + getProviderStringName("" + repVals.get(repKey)));
+                        } else {
+                            name.append(repKey + ":" + repVals.get(repKey));
+                        }
+                    }
+                }
+                name.append(")");
+            }
         }
 
         return name.toString();

@@ -79,6 +79,14 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
     private ProviderLabRoutingDao routes;
     @Autowired
     private ProviderLabRoutingFavoritesDao favoritesDao;
+    @Autowired
+    private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao hrmPatientLinks;
+    @Autowired
+    private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao hrmDocuments;
+    @Autowired
+    private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao hrmRoutes;
+    @Autowired
+    private io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao providerDao;
 
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -87,13 +95,17 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private Object previousRoutingDao;
+    private Object previousSecurity;
 
     @BeforeEach
     void setUpForward() {
-        // Production caches this DAO when the class loads. A unit test in the
-        // same Surefire fork can initialize it under a mocked Spring context.
+        // Production caches this DAO and the privilege service when the class loads. A unit test
+        // in the same Surefire fork can initialize them under a mocked Spring context, and the
+        // routing code decides access to a hospital report again with its own copy of the service.
         previousRoutingDao = ReflectionTestUtils.getField(CommonLabResultData.class, "providerLabRoutingDao");
+        previousSecurity = ReflectionTestUtils.getField(CommonLabResultData.class, "securityInfoManager");
         ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", routes);
+        ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", security);
         em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)").executeUpdate();
         for (String providerNo : new String[]{SENDER, RECIPIENT, FAVORITE}) {
             Provider provider = new Provider(providerNo, "Synthetic", "doctor", "F", "", "Forward" + providerNo);
@@ -120,6 +132,7 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
         if (sessions != null) sessions.close();
         if (servlet != null) servlet.close();
         ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", previousRoutingDao);
+        ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", previousSecurity);
     }
 
     private String forward(String route, String files, String providers, String favorites) {
@@ -127,7 +140,7 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
         if (files != null) request.setParameter("flaggedLabs", files);
         if (providers != null) request.setParameter("selectedProviders", providers);
         if (favorites != null) request.setParameter("selectedFavorites", favorites);
-        String result = new ReportReassign2Action(security, favoritesDao).execute();
+        String result = new ReportReassign2Action(security, favoritesDao, hrmPatientLinks, providerDao).execute();
         em.flush();
         em.clear();
         return result;
@@ -158,6 +171,64 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
         assertThat(statusOf(MDS_LAB, "MDS", SENDER)).isEqualTo("N");
         assertThat(response.getRedirectedUrl())
                 .isEqualTo("/carlos/oscarMDS/ViewSegmentDisplay?segmentID=" + MDS_LAB + "&providerNo=" + SENDER);
+    }
+
+    @Test
+    @DisplayName("a recipient no provider has routes nothing and leaves an unassigned lab unassigned")
+    void shouldLeaveUnassignedLabUnassigned_whenARecipientIsNotAProvider() {
+        // Routing removes a lab's unassigned ("0") row once it reaches anyone, so a number no
+        // provider has would take the lab out of the unassigned queue into no inbox at all.
+        em.persist(new ProviderLabRoutingModel("0", MDS_LAB, "N", "", new Date(), "MDS"));
+        em.flush();
+        request.setParameter("ajax", "yes");
+
+        forward("/oscarMDS/ReportReassign", "{\"files\":[\"" + MDS_LAB + ":MDS\"]}",
+                "{\"providers\":[\"" + RECIPIENT + "\",\"984559\"]}", null);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(statusOf(MDS_LAB, "MDS", "0")).isEqualTo("N");
+        assertThat(statusOf(MDS_LAB, "MDS", RECIPIENT)).isNull();
+        assertThat(statusOf(MDS_LAB, "MDS", "984559")).isNull();
+    }
+
+    @Test
+    @DisplayName("forwarding an unassigned lab to a provider routes it and takes it out of the unassigned queue")
+    void shouldRemoveUnassignedRow_whenAnUnassignedLabIsForwardedToAProvider() {
+        // The counterpart of the refusal above: once a real provider has the lab, its unassigned
+        // ("0") row is removed in the same transaction, so it no longer waits in the shared queue.
+        em.persist(new ProviderLabRoutingModel("0", MDS_LAB, "N", "", new Date(), "MDS"));
+        em.flush();
+        request.setParameter("ajax", "yes");
+
+        forward("/oscarMDS/ReportReassign", "{\"files\":[\"" + MDS_LAB + ":MDS\"]}",
+                "{\"providers\":[\"" + RECIPIENT + "\"]}", null);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(statusOf(MDS_LAB, "MDS", RECIPIENT)).isEqualTo("N");
+        assertThat(statusOf(MDS_LAB, "MDS", "0")).isNull();
+        assertThat(statusOf(MDS_LAB, "MDS", SENDER)).isEqualTo("N");
+    }
+
+    @Test
+    @DisplayName("a selection of a lab and a hospital report routes each in its own table (issue #6990)")
+    void shouldRouteLabAndHospitalReportInTheirOwnTables_whenInboxPostsBoth() {
+        var report = new io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument();
+        report.setDescription("Issue 6990 synthetic hospital report");
+        hrmDocuments.persist(report);
+        em.flush();
+        int reportId = report.getId();
+        when(security.hasPrivilege(info, "_hrm", "w", null)).thenReturn(true);
+        request.setParameter("ajax", "yes");
+
+        forward("/oscarMDS/ReportReassign", "{\"files\":[\"" + MDS_LAB + ":MDS\",\"" + reportId + ":HRM\"]}",
+                "{\"providers\":[\"" + RECIPIENT + "\"]}", null);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(statusOf(MDS_LAB, "MDS", RECIPIENT)).isEqualTo("N");
+        assertThat(hrmRoutes.findByHrmDocumentIdAndProviderNoList(reportId, RECIPIENT))
+                .singleElement().satisfies(row -> assertThat(row.getSignedOff()).isZero());
+        // The hospital report's number is not a lab number: no lab routing row may carry it.
+        assertThat(routes.findAllLabRoutingByIdandType(reportId, "HRM")).isEmpty();
     }
 
     @Test

@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "571f598ebaabbce7e78b17d599ebf7686488c17f",
+  "comparisonSha256": "f4c1d7f59c6134268b6b63b8421ce6e06af847d87ef67f3db1778abb6e772273",
+  "baselineCommit": "a884f30840fd89838ee127487abf58f2e6e90dcc",
+  "baselineSourceTree": "571f598ebaabbce7e78b17d599ebf7686488c17f",
+  "baselineReportSha256": "573a51c5422e8aca8a263b43a37644f6fa7f334a5fc06af97b93bae5c82df5e2",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 116,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.ProviderRoleAssetRegressionTest",
+    "io.github.carlos_emr.carlos.admin.SecurityAddRecordAssetRegressionTest",
+    "io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidatorUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminPrivilegeBoundaryAndMultisiteUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeRoleWriteGuardUnitTest",
+    "io.github.carlos_emr.carlos.facility.FacilityManager2ActionUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043ConstructorInjectionUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043FieldShimRegressionUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest",
+    "io.github.carlos_emr.carlos.www.AdminEntityBindingAndFacilityScopeUnitTest",
+    "io.github.carlos_emr.carlos.www.WwwAdminMethodGuardUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderPrivilegeService.java": {
+      "lines": 96.71052631578948,
+      "instructions": 98.70689655172414,
+      "branches": 83.33333333333333,
+      "sourceBlob": "223b19419f790e2f0d3a7e82fc7ceba41dfec5c9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/UserAdminTargetValidator.java": {
+      "lines": 89.72332015810277,
+      "instructions": 93.74416433239962,
+      "branches": 75.51724137931035,
+      "sourceBlob": "7e26586e4d53e3ee51adf716dc135df88bdb92b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderPrivilege2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "dab636f324a704f34262ade509c381477db01b93"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRole2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9a508c7dc46353763cfbc3e2f2784ca3bcbf5115"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dto/FacilityFormDto.java": {
+      "lines": 92.15686274509804,
+      "instructions": 91.45907473309609,
+      "branches": 50.0,
+      "sourceBlob": "e9eb98e67033885e7b947eebb46f7144de752e7b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dto/IssueAdminFormDto.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "faa2477ed0aebde0bb5c2f16d3363e111ec1fef1"
+    }
+  },
+  "exclusions": {}
+}

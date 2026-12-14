@@ -13,7 +13,8 @@
  * from the admin's day-sheet list and back; Fix notes lists the role; GET saves are 405. A grant matrix
  * pins the menu and home-page card against the actions: Manage Flowsheets opens for read on _admin,
  * _admin.misc or _admin.flowsheet (enable/disable for write only) and Assign Role/Rights to Object
- * needs write on _admin or _admin.userAdmin, each object checked on its own. Defects met on
+ * opens for write on _admin or _admin.userAdmin, each object checked on its own; only _admin write
+ * is offered the Add form and row Update/Delete (#6860). Defects met on
  * the way are asserted in the last step. Fixtures: role, throwaway login and mygroup named by the marker;
  * no role delete exists in the UI, so cleanup deletes every marker row and asserts they are gone.
  */
@@ -309,9 +310,10 @@ async function workflow(s) {
   });
   // Each case gives a fresh role exactly these admin grants. Manage Flowsheets opens for read on
   // _admin, _admin.misc or _admin.flowsheet and offers its enable/disable form only to a writer
-  // (ManageFlowsheets2Action, issue #4623); Assign Role/Rights to Object needs write on _admin or
-  // _admin.userAdmin (ProviderPrivilege2Action). The mixed rows pin one-object-at-a-time checks: a
-  // combined oscarSec tag keeps ONE privilege per role, so a read row could hide another's write.
+  // (ManageFlowsheets2Action, issue #4623); Assign Role/Rights to Object opens for write on _admin or
+  // _admin.userAdmin (ProviderPrivilege2Action), but only _admin write may change its rows (#6860).
+  // The mixed rows pin one-object-at-a-time checks: a combined oscarSec tag keeps ONE privilege per
+  // role, so a read row could hide another's write.
   const grantCases = [
     { grants: { '_admin.misc': 'w' }, flowsheets: 'write', roleRights: false },
     { grants: { '_admin': 'w', '_admin.misc': 'r', '_admin.flowsheet': 'r' }, flowsheets: 'write', roleRights: true },
@@ -373,8 +375,17 @@ async function workflow(s) {
         if (roleRights) {
           h.assert(await own.locator('#adminNav a[rel$="/admin/ProviderPrivilege"]').count() === 1,
             'The allowed role-rights link is missing or duplicated');
-          const rights = await openItem(own, 'ProviderPrivilege', 'select[name="roleUserGroup"]');
-          await h.assertNotErrorPage(rights, 'authorized role-rights editor');
+          // Only full _admin write may change secObjPrivilege rows (#6860): a delegated
+          // _admin.userAdmin writer sees the list without the Add form or any row's Update/Delete.
+          const fullAdminWrite = grants._admin === 'w';
+          const rights = await openItem(own, 'ProviderPrivilege', fullAdminWrite ? 'select[name="roleUserGroup"]' : '#tblpp');
+          await h.assertNotErrorPage(rights, 'authorized role-rights page');
+          if (!fullAdminWrite) {
+            h.assert(await rights.locator('select[name="roleUserGroup"]').count() === 0,
+              'A delegated user administrator was offered the Add privilege form');
+            h.assert(await rights.locator('input[name="buttonUpdate"], input[name="submit"][type="submit"]').count() === 0,
+              'A delegated user administrator was offered a privilege row Update or Delete');
+          }
         } else {
           h.assert(await own.locator('#adminNav a[rel$="/admin/ProviderPrivilege"]').count() === 0,
             'The menu offered the role-rights editor without its write grant');

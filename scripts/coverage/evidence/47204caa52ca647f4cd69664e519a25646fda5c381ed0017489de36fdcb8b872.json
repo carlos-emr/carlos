@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d36aef66e3133dfc49490a8b364dca274cb68618",
+  "comparisonSha256": "20b6051fd1b2c31b27ad7a43191134947c0abd8fd6a2873f1aa81d683a94e4e1",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "94d847a6cc47f9c5bf023b3943ac7777e29716f0",
+  "baselineSourceTree": "d36aef66e3133dfc49490a8b364dca274cb68618",
+  "baselineReportSha256": "d9013f4b51759a5fa0373fe2544bd9f7cbfd7d4206c308d8e42de9af21b428f5",
+  "baselineLane": "Focused run, not a complete release lane: the eight Java sources that commits f7e88b5..e213b93 change on top of PR #7019's e1f8ba0ac7 (fixes from the review of #7019), measured on commit 94d847a6cc, run locally and not in CI. Production and test classes were compiled from that commit's tree after mvn clean (mvn compiler:compile compiler:testCompile resources:resources resources:testResources, release 25). Then: mvn -o -B -ntp jacoco:prepare-agent surefire:test with -Dtest naming every test class that references one of the eight sources: TeleplanApiSendFailureUnitTest, ManageTeleplan2ActionUnitTest, ManageTeleplanSuperuserFormsUnitTest, MutatorActionGetRejectionContractUnitTest, TeleplanBatchSendServiceUnitTest, TeleplanBatchSendServiceIntegrationTest, BatchBillingSubmissionServiceUnitTest, BatchBill2ActionUnitTest, BatchBillingRemovalServiceUnitTest, DxresearchDAOImplUnitTest, DxresearchDaoIntegrationTest, CdsExportProblemRegistryReadMariaDbIntegrationTest, DxAssociationRebuildServiceUnitTest, DxResearchLoadAssociations2ActionUnitTest, DiseaseRegistryHandlerIntegrationTest, PreventionManagerUnitTest, DtoManagerSecurityUnitTest and PreventionDaoDetachedExtensionsIntegrationTest (H2; Eclipse Temurin OpenJDK 25.0.5.1 and Maven 3.9.11 on Ubuntu 24.04). 545 tests, no failures or errors, 5 skipped (the MariaDB-only CdsExportProblemRegistryReadMariaDbIntegrationTest). jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). Only these eight sources are recorded; each measures at or above its figure in the run of evidence dbf9962c95 (ManageTeleplan2Action branches 98.25, as there; DxresearchDAOImpl's misses are the MariaDB-only CDS export reads and findActiveCdmPatients), and the importer keeps the higher earlier floors.",
+  "baselineTestCounts": {
+    "tests": 545,
+    "skipped": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "b5dce6848832416852b3f1f28754dd74a416c4814c8ddf19c31128ddb34f984f",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "94d847a6cc47f9c5bf023b3943ac7777e29716f0",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/TeleplanAPI.java": {
+      "lines": 84.61538461538461,
+      "instructions": 95.89041095890411,
+      "branches": 100.0,
+      "sourceBlob": "52a7710209ac0b98a66d40d47e7bff3b801ccf83"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ManageTeleplan2Action.java": {
+      "lines": 90.69767441860465,
+      "instructions": 92.54079254079254,
+      "branches": 98.24561403508773,
+      "sourceBlob": "1c6c7be07cbdbae253d802f944a8c2b1a1e3ae04"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchSendService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "320f286b78186b928aea67a61469b5b2ada8066a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BatchBillingSubmissionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ee4511dd7be4ecf8e76999a788db5d35d7346d42"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BatchBill2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3c60971b781637fd3508726c954bbd8a324a514a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DxresearchDAOImpl.java": {
+      "lines": 36.8421052631579,
+      "instructions": 29.565217391304348,
+      "branches": 50.0,
+      "sourceBlob": "2841a816a76f0f417f2590334e8170141dc731f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dxresearch/service/DxAssociationRebuildService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ca8e4530d8418ae05850118bdeb07560662e077c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PreventionManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c30baab7fa3ee77dca4302f85e538909c0903d5d"
+    }
+  }
+}

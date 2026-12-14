@@ -132,7 +132,8 @@ class ChartUpdateProposalsUnitTest {
                 }
             }
             var expected = new java.util.HashSet<>(ChartUpdateSections.CODES);
-            expected.addAll(ChartUpdateSections.NATIVE); expected.add("");
+            expected.addAll(ChartUpdateSections.NATIVE);
+            expected.add("");
             assertThat(found).isEqualTo(expected);
         }
     }

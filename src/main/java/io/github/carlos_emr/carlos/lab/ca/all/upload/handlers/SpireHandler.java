@@ -64,7 +64,9 @@ public class SpireHandler implements MessageHandler {
             for (i = 0; i < messages.size(); i++) {
                 String msg = messages.get(i);
                 if (isDuplicate(loggedInInfo, msg)) {
-                    return ("success");
+                    // A duplicate is skipped, not the rest of the file (#7002): the messages
+                    // after it are other results and still have to be filed.
+                    continue;
                 }
                 MessageUploader.routeReport(loggedInInfo, serviceName, "Spire", msg, fileId);
 

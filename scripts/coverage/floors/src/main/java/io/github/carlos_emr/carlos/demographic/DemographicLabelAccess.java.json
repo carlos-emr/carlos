@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/DemographicLabelAccess.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "5671ed964c3922715be4e823726c6d967654edcf"
+  },
+  "evidenceSha256": "b10ed48d6eb1cb6fe4a89adc0af0424784b9548d00f45aa291b60a36f758799a"
+}

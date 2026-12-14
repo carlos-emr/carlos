@@ -351,13 +351,16 @@ class OneIdCanaryLogRedactionUnitTest extends CarlosUnitTestBase {
                 Path.of(".devcontainer/development/config/tomcat/conf/server.xml"), StandardCharsets.UTF_8);
         assertThat(tomcatXml).contains("%m %U %H").doesNotContain("&quot;%r&quot;");
 
+        // carlos-emr-limits.conf and carlos-emr-site-http.conf are conffiles releases have shipped,
+        // so the ONE ID declarations the site needs (this log format among them) live in
+        // carlos-emr-oneid-http.conf.
         String nginxLimits = Files.readString(
-                Path.of("debian/assets/nginx/conf.d/carlos-emr-limits.conf"), StandardCharsets.UTF_8);
+                Path.of("debian/assets/nginx/conf.d/carlos-emr-oneid-http.conf"), StandardCharsets.UTF_8);
         String activeNginxLimits = nginxLimits.lines()
                 .filter(l -> !l.trim().startsWith("#"))
                 .collect(Collectors.joining("\n"));
         assertThat(activeNginxLimits)
-                .contains("log_format carlos_redacted")
+                .contains("log_format carlos_query_free")
                 .contains("$request_method $uri $server_protocol")
                 .doesNotContain("$http_referer");
 
@@ -365,7 +368,7 @@ class OneIdCanaryLogRedactionUnitTest extends CarlosUnitTestBase {
                 Path.of("debian/assets/nginx/carlos-emr.conf"), StandardCharsets.UTF_8);
         assertThat(nginxSite)
                 .contains("large_client_header_buffers 4 16k;")
-                .contains("carlos_redacted;");
+                .contains("carlos_query_free;");
 
         String modsecBefore = Files.readString(
                 Path.of("debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"),

@@ -21,9 +21,14 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -34,30 +39,36 @@ import org.apache.struts2.ServletActionContext;
 /**
  * Security gate for the Provider Update admin page.
  *
- * <p>Requires either {@code _admin} or {@code _admin.userAdmin} write privilege.
- * POST method is enforced; non-POST requests receive HTTP 405.
- * All provider update logic is handled by the JSP.</p>
+ * <p>Requires either {@code _admin} or {@code _admin.userAdmin} write privilege and POST.
+ * Enforces target-provider authorization and multisite site-assignment boundaries through
+ * {@link UserAdminTargetValidator} so site-scoped and delegated administrators cannot update
+ * out-of-scope or privileged providers or assign sites outside their own assigned active sites.</p>
  *
  * @since 2026-04-05
  */
 public class ProviderUpdate2Action extends ActionSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
+    private final transient UserAdminTargetValidator targetValidator;
 
     /**
      * Creates the action with Spring-managed collaborators for Struts instantiation.
      */
     public ProviderUpdate2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(UserAdminTargetValidator.class));
     }
 
     /**
      * Creates the action with explicit collaborators for dependency injection and testing.
      *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param securityInfoManager SecurityInfoManager the privilege checker
+     * @param targetValidator     UserAdminTargetValidator target-provider and site-assignment validator
      */
-    public ProviderUpdate2Action(SecurityInfoManager securityInfoManager) {
+    public ProviderUpdate2Action(SecurityInfoManager securityInfoManager,
+                                 UserAdminTargetValidator targetValidator) {
         this.securityInfoManager = securityInfoManager;
+        this.targetValidator = targetValidator;
     }
 
     @Override
@@ -78,21 +89,33 @@ public class ProviderUpdate2Action extends ActionSupport {
             return NONE;
         }
 
-        String targetProviderNo = request.getParameter("provider_no");
-        if (targetProviderNo != null && !targetProviderNo.isBlank()
-                && new io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability().isOntarioBillingRegion()
-                && SpringUtils.getBeanFactory() != null
-                && SpringUtils.getBeanFactory().containsBean("oneIdLifecycleInvalidationService")) {
-            io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService oneIdLifecycle =
-                    SpringUtils.getBean(
-                            io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class);
-            if (oneIdLifecycle != null) {
-                oneIdLifecycle.onProviderOrRoleChanged(
-                        targetProviderNo,
-                        loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null,
-                        request.getRemoteAddr());
+        String providerNo = request.getParameter("provider_no");
+        if (!targetValidator.mayAdministerProvider(loggedInInfo, providerNo)) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        if (IsPropertiesOn.isMultisitesEnable() && targetValidator.isSiteScoped(loggedInInfo)) {
+            String[] sites = request.getParameterValues("sites");
+            if (sites != null) {
+                List<Integer> siteIds = new ArrayList<>(sites.length);
+                for (String rawSiteId : sites) {
+                    try {
+                        siteIds.add(Integer.valueOf(rawSiteId.trim()));
+                    } catch (NumberFormatException e) {
+                        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid site identifier");
+                        return NONE;
+                    }
+                }
+                if (!targetValidator.mayAssignSites(loggedInInfo, siteIds)) {
+                    throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                }
             }
         }
+
+        // Only an update that passed every check above tells ONE ID the provider changed, and only
+        // after providerupdate.jsp has written it: revoking first left a gap in which a ONE ID
+        // sign-in could finish against the record as it was before the edit.
+        OneIdProviderChangeInterceptor.schedule(request, loggedInInfo, providerNo);
 
         return SUCCESS;
     }

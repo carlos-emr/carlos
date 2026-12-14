@@ -77,11 +77,13 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
         registerMock(SecUserRoleDao.class, roles);
         when(roles.getUserRoles("999998")).thenReturn(Collections.emptyList());
         account = new Security();
+        account.setId(42);
         account.setProviderNo("999998");
         account.setBLocallockset(0);
         account.setBRemotelockset(0);
         account.setBExpireset(0);
         when(dao.findByUserName("whitespaceFixture")).thenReturn(Collections.singletonList(account));
+        when(dao.upgradePasswordHashIfUnchanged(eq(42), anyString(), anyString(), any(Date.class))).thenReturn(1);
     }
 
     private String[] login(String value) {
@@ -95,40 +97,67 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
     void shouldAuthenticateExactNewPassword_withoutChangingItsHash(String raw) {
         String hash = PasswordHashHelper.encodePassword(raw);
         account.setPassword(hash);
-        assertThat(login(raw)).hasSize(7);
+        LoginCheckLoginBean bean = new LoginCheckLoginBean();
+        bean.ini("whitespaceFixture", raw, "", "127.0.0.1");
+        assertThat(bean.authenticate()).hasSize(7);
+        assertThat(bean.isPasswordHashUpgradeNeeded()).isFalse();
         assertThat(account.getPassword()).isEqualTo(hash);
         verify(dao, never()).merge(any(Security.class));
+        verify(dao, never()).upgradePasswordHashIfUnchanged(any(), any(), any(), any());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"plaintext", "sha", "bcrypt"})
     void shouldMigrateHistoricalSpaceTransformation_toTheExactEnteredValue(String format) {
         String transformed = RAW.replace(' ', '\b');
-        account.setPassword(switch (format) {
+        String stored = switch (format) {
             case "plaintext" -> transformed;
             case "sha" -> TRANSFORMED_SHA;
             default -> PasswordHashHelper.encodePassword(transformed);
-        });
-        assertThat(login(RAW)).hasSize(7);
+        };
+        account.setPassword(stored);
+
+        // #6779: authenticate() must verify without mutating the DB, flagging deferred upgrade.
+        LoginCheckLoginBean first = new LoginCheckLoginBean();
+        first.ini("whitespaceFixture", RAW, "", "127.0.0.1");
+        assertThat(first.authenticate()).hasSize(7);
+        assertThat(first.isPasswordHashUpgradeNeeded()).isTrue();
+        assertThat(account.getPassword()).isEqualTo(stored);
+        verify(dao, never()).merge(any(Security.class));
+        verify(dao, never()).upgradePasswordHashIfUnchanged(any(), any(), any(), any());
+
+        // Post-eligibility deferred upgrade (invoked by Login2Action) uses conditional UPDATE.
+        assertThat(manager.upgradeSavePasswordHash(RAW, account)).isTrue();
         assertThat(account.getPassword()).startsWith("{bcrypt}");
         assertThat(PasswordHashHelper.matches(RAW, account.getPassword())).isTrue();
         assertThat(PasswordHashHelper.matches(transformed, account.getPassword())).isFalse();
-        verify(manager).upgradeSavePasswordHash(RAW, account);
-        verify(dao).merge(account);
+        verify(dao).upgradePasswordHashIfUnchanged(eq(42), eq(stored), eq(account.getPassword()), any(Date.class));
+        verify(dao, never()).merge(any(Security.class));
+
         String migratedHash = account.getPassword();
-        assertThat(login(RAW)).hasSize(7);
+        LoginCheckLoginBean second = new LoginCheckLoginBean();
+        second.ini("whitespaceFixture", RAW, "", "127.0.0.1");
+        assertThat(second.authenticate()).hasSize(7);
+        assertThat(second.isPasswordHashUpgradeNeeded()).isFalse();
         assertThat(login(transformed)).isNull();
         assertThat(account.getPassword()).isEqualTo(migratedHash);
-        verify(dao, times(1)).merge(account);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"plaintext", "sha"})
     void shouldMigrateLiteralLegacySpaces_withoutTransformingThem(String format) {
-        account.setPassword("sha".equals(format) ? RAW_SHA : RAW);
-        assertThat(login(RAW)).hasSize(7);
+        String stored = "sha".equals(format) ? RAW_SHA : RAW;
+        account.setPassword(stored);
+        LoginCheckLoginBean bean = new LoginCheckLoginBean();
+        bean.ini("whitespaceFixture", RAW, "", "127.0.0.1");
+        assertThat(bean.authenticate()).hasSize(7);
+        assertThat(bean.isPasswordHashUpgradeNeeded()).isTrue();
+        assertThat(account.getPassword()).isEqualTo(stored);
+        verify(dao, never()).upgradePasswordHashIfUnchanged(any(), any(), any(), any());
+
+        assertThat(manager.upgradeSavePasswordHash(RAW, account)).isTrue();
         assertThat(PasswordHashHelper.matches(RAW, account.getPassword())).isTrue();
-        verify(manager).upgradeSavePasswordHash(RAW, account);
+        verify(dao).upgradePasswordHashIfUnchanged(eq(42), eq(stored), eq(account.getPassword()), any(Date.class));
     }
 
     @ParameterizedTest
@@ -189,15 +218,20 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
     void shouldSignIn_whenTheHistoricalSpaceHashCannotBeUpgraded() {
         String hash = PasswordHashHelper.encodePassword(RAW.replace(' ', '\b'));
         account.setPassword(hash);
-        doReturn(false).when(manager).upgradeSavePasswordHash(RAW, account);
-        // A failed upgrade leaves the historical hash in place: the right password still signs
-        // in, and the failure is reported rather than swallowed.
-        try (LogCapture logs = LogCapture.forLogger(LoginCheckLoginBean.class)) {
-            assertThat(login(RAW)).hasSize(7);
-            assertThat(logs.messages()).contains("Error while upgrading legacy space password hash");
+        when(dao.upgradePasswordHashIfUnchanged(eq(42), eq(hash), anyString(), any(Date.class))).thenReturn(0);
+        // Authentication succeeds and requests deferred upgrade; when the conditional UPDATE sees
+        // a concurrent change (0 rows updated), upgradeSavePasswordHash returns false and leaves
+        // the historical hash untouched without aborting sign-in.
+        LoginCheckLoginBean bean = new LoginCheckLoginBean();
+        bean.ini("whitespaceFixture", RAW, "", "127.0.0.1");
+        assertThat(bean.authenticate()).hasSize(7);
+        assertThat(bean.isPasswordHashUpgradeNeeded()).isTrue();
+        try (LogCapture logs = LogCapture.forLogger(SecurityManager.class)) {
+            assertThat(manager.upgradeSavePasswordHash(RAW, account)).isFalse();
+            assertThat(logs.messages()).anyMatch(m -> m.contains("Skipped password hash upgrade"));
         }
         assertThat(account.getPassword()).isEqualTo(hash);
-        verify(manager).upgradeSavePasswordHash(RAW, account);
+        verify(dao, never()).merge(any(Security.class));
     }
 
     @Test

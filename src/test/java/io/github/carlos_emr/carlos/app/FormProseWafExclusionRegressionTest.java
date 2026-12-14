@@ -158,13 +158,13 @@ class FormProseWafExclusionRegressionTest {
             count++;
         }
         assertThat(count).isGreaterThan(30);
-        // Per-argument only, like every other prose exclusion in this deployment.
+        // Per-argument literal ctl targets only (regex selectors are reserved for exact case-sensitive gate rules).
         assertThat(file)
                 .doesNotContain("ctl:ruleRemoveById=")
                 .doesNotContain("ctl:ruleRemoveByTag=")
                 .doesNotContain(";ARGS,")
                 .doesNotContain(";ARGS\"")
-                .doesNotContain("ARGS:/")
+                .doesNotContain(";ARGS:/")
                 // The XSS layer stays on every form cell; legacy form views render stored text raw.
                 .doesNotContain("attack-xss");
     }
@@ -422,10 +422,11 @@ class FormProseWafExclusionRegressionTest {
                         .append("    SecRule REQUEST_METHOD \"@streq POST\" \\\n");
                 String indent = keyed ? "            " : "        ";
                 if (keyed) {
-                    out.append("        \"chain\"\n")
-                            .append("        SecRule ARGS:form_class \"@streq ").append(formClass).append("\" \\\n");
+                    out.append("        \"t:none,chain\"\n")
+                            .append("        SecRule &ARGS:form_class \"@eq 1\" \"t:none,chain\"\n")
+                            .append("        SecRule ARGS:/\\A(?-i:form_class)\\z/ \"@streq ").append(formClass).append("\" \\\n");
                     if (rourke) {
-                        out.append("            \"chain\"\n")
+                        out.append("            \"t:none,chain\"\n")
                                 .append("            SecRule TX:executing_paranoia_level \"@ge ").append(level).append("\" \\\n");
                         indent += "    ";
                     }

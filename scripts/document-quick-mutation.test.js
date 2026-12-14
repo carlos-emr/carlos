@@ -298,7 +298,7 @@ test('five real contract busy results preserve the immutable deletion payload an
   assert(imageUrl.searchParams.has('rand'));
 });
 
-test('single-page committed outcome removes destructive button and refreshes actual PDF object', async () => {
+test('single-page committed outcome removes destructive button and refreshes the PDF preview frame', async () => {
   const f = fixture({display: 'PDF'});
   f.call('removeFirstPage'); await flush();
   await f.answer(0, {data: {success: true, accepted: true, document: 42, pageCount: 1, sourceRevision: committedRevision}});
@@ -307,9 +307,10 @@ test('single-page committed outcome removes destructive button and refreshes act
   assert.equal(f.nodes.has('removeFirstPagebtn_42'), false);
   assert.equal(f.nodes.get('nextP_42').style.display, 'none');
   assert.equal(f.images.length, 0);
+  // A frame: the baseline policy's object-src 'none' refuses an <object> (#6903).
   const pdf = f.nodes.get('docDispPDF_42').children[0];
-  assert.equal(pdf.type, 'application/pdf');
-  assert.match(pdf.data, /method=display&doc_no=42&rand=.*#view=fitV&page=1$/);
+  assert.equal(pdf.tagName, 'IFRAME');
+  assert.match(pdf.src, /method=display&doc_no=42&rand=.*#view=fitV&page=1$/);
 });
 
 const uncertainCases = [

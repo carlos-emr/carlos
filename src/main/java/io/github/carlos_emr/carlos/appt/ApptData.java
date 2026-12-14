@@ -23,6 +23,7 @@
 
 package io.github.carlos_emr.carlos.appt;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -33,6 +34,7 @@ import java.util.Date;
  * Serializable so a session store that writes sessions to disk or another node can carry it.
  */
 public class ApptData implements Serializable {
+    @Serial
     private static final long serialVersionUID = 1L;
 
     String appointment_no;

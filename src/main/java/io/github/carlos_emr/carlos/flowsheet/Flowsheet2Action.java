@@ -1455,27 +1455,7 @@ public class Flowsheet2Action extends ActionSupport {
             ObjectNode i = objectMapper.createObjectNode();
             i.put("name", name);
             i.put("displayName", displayName);
-            String triggers = "";
-            if (flowSheet.getDxTriggers() != null) {
-                for (String trigger : flowSheet.getDxTriggers()) {
-                    String x = "";
-                    String[] parts = trigger.split(":");
-                    if (parts.length == 2 && "icd9".equals(parts[0])) {
-                        Icd9 item = icd9Dao.findByCode(parts[1]);
-                        if (item != null) {
-                            x = item.getDescription() + "(" + trigger + ")";
-                        } else {
-                            x = trigger;
-                        }
-
-                    } else {
-                        x = trigger;
-                    }
-                    triggers += !triggers.isEmpty() ? "<br/>" + x : x;
-                }
-            }
-
-            i.put("triggers", triggers);
+            addTriggerLabels(i.putArray("triggers"), flowSheet.getDxTriggers());
             fsList.add(i);
 
         }
@@ -1506,25 +1486,7 @@ public class Flowsheet2Action extends ActionSupport {
             i.put("name", fs.getName());
             i.put("displayName", fs.getDisplayName());
             i.put("template", fs.getTemplate());
-            String triggers = "";
-            for (String trigger : fs.getDxcodeTriggers().split(",")) {
-                String x = "";
-                String[] parts = trigger.split(":");
-                if (parts.length == 2 && "icd9".equals(parts[0])) {
-                    Icd9 item = icd9Dao.findByCode(parts[1]);
-                    if (item != null) {
-                        x = item.getDescription() + "(" + trigger + ")";
-                    } else {
-                        x = trigger;
-                    }
-
-                } else {
-                    x = trigger;
-                }
-                triggers += !triggers.isEmpty() ? "<br/>" + x : x;
-            }
-
-            i.put("triggers", triggers);
+            addTriggerLabels(i.putArray("triggers"), StringUtils.split(fs.getDxcodeTriggers(), ','));
             i.put("dateCreated", formatter.format(fs.getCreatedDate()));
             i.put("createdBy", !StringUtils.isEmpty(fs.getCreatedBy()) ? providerDao.getProvider(fs.getCreatedBy()).getFormattedName() : "");
             i.put("scope", fs.getScope());
@@ -1544,6 +1506,17 @@ public class Flowsheet2Action extends ActionSupport {
 
         writeJsonResponse(resp);
         return NONE;
+    }
+
+    private void addTriggerLabels(ArrayNode labels, String[] triggers) {
+        if (triggers == null) {
+            return;
+        }
+        for (String trigger : triggers) {
+            String[] parts = trigger.split(":");
+            Icd9 diagnosis = parts.length == 2 && "icd9".equals(parts[0]) ? icd9Dao.findByCode(parts[1]) : null;
+            labels.add(diagnosis == null ? trigger : diagnosis.getDescription() + "(" + trigger + ")");
+        }
     }
 
     public String reload() {

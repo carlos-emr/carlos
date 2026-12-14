@@ -171,6 +171,120 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
     // updateSecurityRecord
     // -----------------------------------------------------------------------
 
+    /** Synthetic credential digests: obviously not hashes, so no scanner reads them as secrets. */
+    private static final String FIXTURE_DIGEST = fixtureDigest("current");
+    private static final String ROTATED_DIGEST = fixtureDigest("rotated");
+
+    private static String fixtureDigest(String tag) {
+        return "{test-fixture-" + tag + "}";
+    }
+
+    @Test
+    void shouldPreserveTheNewerPassword_whenMfaEnrollmentHasAStaleCredentialSnapshot() {
+        Security original = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        when(mockSecurityDao.findForUpdate(1)).thenAnswer(invocation -> {
+            // A refresh under the lock may update the same managed object the caller supplied.
+            original.setPassword(ROTATED_DIGEST);
+            return original;
+        });
+
+        assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(loggedInInfo, original, "FAKE-secret"))
+                .isInstanceOf(SecurityManager.MfaEnrollmentRefusedException.class);
+        verifyNoInteractions(mockSecurityArchiveDao);
+        assertThat(original.getPassword()).isEqualTo(ROTATED_DIGEST);
+        assertThat(original.getMfaSecret()).isNull();
+    }
+
+    @Test
+    void shouldRefuseEnrollment_whenTheLoginDisappeared() {
+        Security verified = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        when(mockSecurityDao.findForUpdate(1)).thenReturn(null);
+
+        assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(loggedInInfo, verified, "FAKE-secret"))
+                .isInstanceOf(SecurityManager.MfaEnrollmentRefusedException.class);
+        verifyNoInteractions(mockSecurityArchiveDao);
+    }
+
+    @Test
+    void shouldKeepTheFirstAuthenticator_whenASecondPendingSetupReadItsCommittedSecret() {
+        // The second setup window loaded the login after the first window committed its secret, so
+        // its copy carries that secret and its credential version still matches the locked row.
+        Security secondWindowCopy = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        secondWindowCopy.setMfaSecret("FAKE-first-enrolment");
+        Security locked = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        locked.setMfaSecret("FAKE-first-enrolment");
+        when(mockSecurityDao.findForUpdate(1)).thenReturn(locked);
+
+        assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(
+                loggedInInfo, secondWindowCopy, "FAKE-second-enrolment"))
+                .isInstanceOf(SecurityManager.MfaEnrollmentRefusedException.class)
+                .hasMessageContaining("already completed MFA enrollment");
+        assertThat(locked.getMfaSecret()).isEqualTo("FAKE-first-enrolment");
+        verifyNoInteractions(mockSecurityArchiveDao);
+    }
+
+    @Test
+    void shouldEnrollExactlyOnce_whenTwoPendingFirstTimeSetupsComplete() {
+        Security firstWindowCopy = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        Security secondWindowCopy = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        Security locked = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        when(mockSecurityDao.findForUpdate(1)).thenReturn(locked);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("111");
+
+        manager.enrollMfaSecretIfUnregistered(loggedInInfo, firstWindowCopy, "FAKE-first-enrolment");
+        assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(
+                loggedInInfo, secondWindowCopy, "FAKE-second-enrolment"))
+                .isInstanceOf(SecurityManager.MfaEnrollmentRefusedException.class);
+
+        assertThat(locked.getMfaSecret()).isEqualTo("FAKE-first-enrolment");
+        verify(mockSecurityArchiveDao, times(1)).archiveRecord(same(locked));
+    }
+
+    @Test
+    void shouldLeaveTheCallersTransactionCommittable_whenEnrollmentIsRefused() throws Exception {
+        // A refusal writes nothing. Rolling back on it would mark a joined transaction rollback-only,
+        // and a Direct ONE ID sign-in's denial and audit row would then fail at commit.
+        java.lang.reflect.Method enroll = SecurityManager.class.getMethod("enrollMfaSecretIfUnregistered",
+                LoggedInInfo.class, Security.class, String.class);
+        org.springframework.transaction.interceptor.TransactionAttribute attribute =
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()
+                        .getTransactionAttribute(enroll, SecurityManager.class);
+
+        assertThat(attribute).isNotNull();
+        assertThat(attribute.rollbackOn(new SecurityManager.MfaEnrollmentRefusedException("refused"))).isFalse();
+        // Any other failure, which may come after a write, still rolls back.
+        assertThat(attribute.rollbackOn(new IllegalStateException("store failed"))).isTrue();
+        assertThat(attribute.rollbackOn(new IllegalArgumentException("no secret"))).isTrue();
+    }
+
+    @Test
+    void shouldRefuseEnrollment_withoutASecret() {
+        Security verified = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+
+        assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(loggedInInfo, verified, ""))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(loggedInInfo, verified, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(mockSecurityDao, mockSecurityArchiveDao);
+    }
+
+    @Test
+    void shouldUpdateOnlyTheSecretAndAuditFields_whenCredentialsAreCurrent() {
+        Security source = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        Security current = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        when(mockSecurityDao.findForUpdate(1)).thenReturn(current);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("111");
+
+        manager.enrollMfaSecretIfUnregistered(loggedInInfo, source, "FAKE-secret");
+
+        verify(mockSecurityArchiveDao).archiveRecord(same(current));
+        verify(mockSecurityDao, never()).merge(any(Security.class));
+        assertThat(current.getMfaSecret()).isEqualTo("FAKE-secret");
+        assertThat(current.getPassword()).isEqualTo(FIXTURE_DIGEST);
+        assertThat(current.getLastUpdateUser()).isEqualTo("111");
+        assertThat(source.getMfaSecret()).isNull();
+    }
+
     @Nested
     @DisplayName("updateSecurityRecord")
     class UpdateSecurityRecord {
@@ -528,6 +642,68 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
             List<Object[]> result = manager.findProviders(loggedInInfo);
 
             assertThat(result).hasSize(1);
+        }
+    }
+
+    @Nested
+    @DisplayName("upgradeSavePasswordHash")
+    class UpgradeSavePasswordHash {
+
+        @Test
+        @DisplayName("should apply conditional update without full-entity merge when stored hash matches")
+        void shouldApplyConditionalUpdateWithoutMerge_whenStoredHashMatches() {
+            Security sec = createValidSecurity(41, "111", "user1", "LEGACY-SHA-VALUE");
+            when(mockSecurityDao.upgradePasswordHashIfUnchanged(
+                    eq(41), eq("LEGACY-SHA-VALUE"), anyString(), any(Date.class))).thenReturn(1);
+
+            boolean upgraded = manager.upgradeSavePasswordHash("ValidPass123!", sec);
+
+            assertThat(upgraded).isTrue();
+            assertThat(sec.getPassword()).startsWith("{bcrypt}");
+            assertThat(sec.getPasswordUpdateDate()).isNotNull();
+            ArgumentCaptor<Date> upgradedAt = ArgumentCaptor.forClass(Date.class);
+            verify(mockSecurityDao).upgradePasswordHashIfUnchanged(
+                    eq(41), eq("LEGACY-SHA-VALUE"), eq(sec.getPassword()), upgradedAt.capture());
+            verify(mockSecurityDao, never()).merge(any(Security.class));
+            // Whole seconds, mirrored in both change-time columns, as the row stores them.
+            assertThat(upgradedAt.getValue().getTime() % 1000).isZero();
+            assertThat(sec.getPasswordUpdateDate()).isEqualTo(upgradedAt.getValue());
+            assertThat(sec.getLastUpdateDate()).isEqualTo(upgradedAt.getValue());
+        }
+
+        @Test
+        @DisplayName("should skip mutation and return false when password changed concurrently")
+        void shouldSkipMutationAndReturnFalse_whenConditionalUpdateMatchesZeroRows() {
+            Security sec = createValidSecurity(41, "111", "user1", "LEGACY-SHA-VALUE");
+            when(mockSecurityDao.upgradePasswordHashIfUnchanged(
+                    eq(41), eq("LEGACY-SHA-VALUE"), anyString(), any(Date.class))).thenReturn(0);
+
+            boolean upgraded = manager.upgradeSavePasswordHash("ValidPass123!", sec);
+
+            assertThat(upgraded).isFalse();
+            assertThat(sec.getPassword()).isEqualTo("LEGACY-SHA-VALUE");
+            assertThat(sec.getPasswordUpdateDate()).isNull();
+            verify(mockSecurityDao, never()).merge(any(Security.class));
+        }
+
+        @Test
+        @DisplayName("should return false without touching DAO when security, id, or stored password is missing")
+        void shouldReturnFalseWithoutDaoCall_whenSecurityOrIdIsNull() {
+            assertThat(manager.upgradeSavePasswordHash("ValidPass123!", null)).isFalse();
+            assertThat(manager.upgradeSavePasswordHash("ValidPass123!", createValidSecurity(null, "111", "user1", "old"))).isFalse();
+            assertThat(manager.upgradeSavePasswordHash("ValidPass123!", createValidSecurity(41, "111", "user1", null))).isFalse();
+            verifyNoInteractions(mockSecurityDao);
+        }
+
+        @Test
+        @DisplayName("should return false without updating DAO when encoded hash self-check fails")
+        void shouldReturnFalseWithoutDaoUpdate_whenEncodedHashSelfCheckFails() {
+            SecurityManager spied = org.mockito.Mockito.spy(manager);
+            Security sec = createValidSecurity(41, "111", "user1", "LEGACY-SHA-VALUE");
+            org.mockito.Mockito.doReturn(false).when(spied).matchesPassword(eq("ValidPass123!"), anyString());
+
+            assertThat(spied.upgradeSavePasswordHash("ValidPass123!", sec)).isFalse();
+            verifyNoInteractions(mockSecurityDao);
         }
     }
 }

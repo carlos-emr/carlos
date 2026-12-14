@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.login;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 
@@ -260,7 +261,7 @@ public class Logout2Action extends ActionSupport {
                 .clearDeploymentOneIdCookies(request, response);
 
         // Clear deployment session cookie using its exact context path without disturbing sibling apps.
-        String contextPath = request.getContextPath();
+        String contextPath = ContainerRequestPath.contextPath(request);
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (String path : deletionPaths(contextPath)) {
@@ -317,9 +318,10 @@ public class Logout2Action extends ActionSupport {
 
     /** The context path where the session cookie lives, then the root; just the root at the root context. */
     static List<String> deletionPaths(String contextPath) {
-        if (contextPath == null || contextPath.isEmpty() || "/".equals(contextPath)) {
+        String safeContext = ContainerRequestPath.normalizeContextPath(contextPath);
+        if (safeContext.isEmpty()) {
             return List.of("/");
         }
-        return List.of(contextPath, "/");
+        return List.of(safeContext, "/");
     }
 }

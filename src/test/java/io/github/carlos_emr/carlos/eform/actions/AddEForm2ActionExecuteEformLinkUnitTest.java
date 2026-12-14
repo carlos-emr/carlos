@@ -125,8 +125,9 @@ class AddEForm2ActionExecuteEformLinkUnitTest extends CarlosUnitTestBase {
 
         // Mock EFormLoader for getOpenerNames() — with empty formHtml the loop body is unreachable,
         // but getInstance() is still called
+        EFormLoader eFormLoader = mock(EFormLoader.class);
         eFormLoaderMock = mockStatic(EFormLoader.class);
-        eFormLoaderMock.when(EFormLoader::getInstance).thenReturn(mock(EFormLoader.class));
+        eFormLoaderMock.when(EFormLoader::getInstance).thenReturn(eFormLoader);
         eFormLoaderMock.when(EFormLoader::getOpener).thenReturn("oscarOPEN=");
 
         // Allow eform write privilege
@@ -157,6 +158,21 @@ class AddEForm2ActionExecuteEformLinkUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
         if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoMocks != null) mockitoMocks.close();
+    }
+
+    @Test
+    @DisplayName("should refuse the save without a signed-in user before saving")
+    void shouldRefuseTheSave_withoutASignedInUser() {
+        mockRequest.setMethod("POST");
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+            .thenReturn(null);
+
+        AddEForm2Action action = new AddEForm2Action();
+
+        assertThatThrownBy(action::execute)
+            .isInstanceOf(SecurityException.class)
+            .hasMessage("missing required sec object (_eform)");
+        verify(mockEformDataManager, never()).saveEformData(any(), any());
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -499,7 +515,7 @@ class AddEForm2ActionExecuteEformLinkUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepImageFailuresAndRejectedLinkValuesOutOfDiagnostics() throws Exception {
+    void shouldKeepImageFailuresAndRejectedLinkValuesOutOfDiagnostics() {
         mockRequest.setParameter("carlos-image-link", "PRIVATE_IMAGE_CONTENT");
         mockRequest.setParameter("eform_link", "PRIVATE_LINK_VALUE");
         var failure = new IllegalArgumentException("PRIVATE_IMAGE_MESSAGE",

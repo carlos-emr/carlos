@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "581bcb7b3d45550db097245090ac6671e3b3dbe7",
+  "comparisonSha256": "ecd38d35fe19302c98b50cdc3514572418bd36d22df4f1b067605537a56843ce",
+  "baselineCommit": "9cd28af93c4d8836616d2a13c2020209eb201a5a",
+  "baselineSourceTree": "581bcb7b3d45550db097245090ac6671e3b3dbe7",
+  "baselineReportSha256": "2f545c7e32dea2649caad5de4ca066f783ae3cd23800c884f80b41d43e3480fc",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven Surefire suites with fresh JaCoCo execution on the PR revision",
+  "baselineTestCounts": {
+    "tests": 762,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.app.security.UploadActionBindingSecurityUnitTest",
+    "io.github.carlos_emr.carlos.app.security.UploadActionCallbackValidationUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentLinkUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.AddEditHtml2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2ActionTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementMapWrite2ActionsUnitTest",
+    "io.github.carlos_emr.carlos.form.FormPropertyEncoderUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.McedtBaseHrefUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.McedtSecurityTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.MessageResourcesMcedtBundleUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.ResourceRefreshUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.Update2ActionUploadUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Action2UtilsOutboxUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.ActionUtilsOutboxTimestampUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadMailboxSessionUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2ActionOutboxReadUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "baselineTestReportsSha256": "10833e3e82e778a6830bf48595b523c063b08c1bff73e4a2570afed920deae6e",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentLink.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "13e18077ffdcb295ebe874b7582f848409eb64c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditHtml2Action.java": {
+      "lines": 100.0,
+      "instructions": 99.25650557620818,
+      "branches": 96.875,
+      "sourceBlob": "326e9486edabd7a10515048f148981cb65ef101a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java": {
+      "lines": 84.6938775510204,
+      "instructions": 83.13953488372093,
+      "branches": 100.0,
+      "sourceBlob": "2127b14647e80e0ec2ae1285be3aeba22632eda8"
+    }
+  },
+  "exclusions": {}
+}

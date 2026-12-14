@@ -63,7 +63,7 @@ public class OBR extends Node {
     //If line starts with OBX a new OBX object is created and added to the obxs ArrayList, the obx parse method is called
     //IF line starts with NTE a new NTE object is created and addeds to the note ArrayList, the nte parse method is called
     public Node Parse(String line) {
-        _logger.debug("line: " + line);
+        _logger.debug("Parsing HL7 segment ({} characters)", line.length());
         if (line.startsWith("OBR")) {
             return super.Parse(line, 0, 1);
         } else if (line.startsWith("OBX")) {
@@ -75,7 +75,7 @@ public class OBR extends Node {
             this.note.add(nte);
             return nte.Parse(line);
         }
-        _logger.error("Error During Parsing, Unknown Line - oscar.PathNet.HL7.V2_3.OBR - Message: " + line);
+        _logger.error("Unrecognized HL7 segment ({} characters)", line.length());
         return null;
     }
 

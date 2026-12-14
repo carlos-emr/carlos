@@ -165,7 +165,7 @@ public class DocumentUpload2Action extends ActionSupport implements UploadedFile
                         map.put("error", "Failed to write file. Please contact administrator");
                         logger.error("Failed to write file to {}", LogSafe.sanitize(destFolder)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     } else {
-                        map.put("name", docFile.getName());
+                        map.put("name", sanitizedFileName);
                         map.put("size", docFile.length());
                     }
                 }
@@ -439,40 +439,34 @@ public class DocumentUpload2Action extends ActionSupport implements UploadedFile
     }
 
     /**
-     * Sanitizes a filename for use in incoming documents to prevent path traversal attacks.
-     * Uses Apache Commons IO FilenameUtils for robust path traversal prevention.
+     * Sanitizes a filename for use in incoming documents to prevent path traversal and HTTP header
+     * parameter injection. Preserves Unicode letters, marks, and numbers in the basename
+     * and strips delimiters before validating the result as a single path component.
      *
-     * @param fileName the original filename
-     * @return sanitized filename safe for filesystem operations
+     * @param fileName String the original uploaded filename
+     * @return String sanitized filename safe for filesystem and header operations, or {@code null}
+     *         when invalid
      */
     private String sanitizeFileNameForIncomingDocs(String fileName) {
         if (fileName == null || fileName.trim().isEmpty()) {
             return null;
         }
-
         String baseName;
         try {
             baseName = FilenameUtils.getName(fileName);
         } catch (IllegalArgumentException e) {
             return null;
         }
-
-        // Ensure baseName doesn't contain any path separators
         if (baseName.contains("/") || baseName.contains("\\") || baseName.contains("..")) {
             return null;
         }
-
-        // Reject filenames starting with . (hidden files)
-        if (baseName.startsWith(".")) {
+        try {
+            String safeName = baseName.replaceAll("\\s+", "_")
+                    .replaceAll("[^\\p{L}\\p{M}\\p{N}._-]", "");
+            return PathValidationUtils.validatePathComponent(safeName, "incoming PDF filename");
+        } catch (FileValidationException e) {
             return null;
         }
-
-        // Ensure baseName is not empty
-        if (baseName.trim().isEmpty()) {
-            return null;
-        }
-
-        return baseName;
     }
 
     public String setUploadDestination() {

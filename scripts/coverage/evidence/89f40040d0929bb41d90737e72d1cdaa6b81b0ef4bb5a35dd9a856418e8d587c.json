@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8cfd61bd7b4d3fa90dfdf07445e288f0f0a9753e",
+  "comparisonSha256": "691c282305989bf76ac0e2b7a959bf72f3d559cf547948f487aeba2f05f19322",
+  "baselineCommit": "eca44de8ba5afc48df724616f2c4e4a12102926b",
+  "baselineSourceTree": "8cfd61bd7b4d3fa90dfdf07445e288f0f0a9753e",
+  "baselineReportSha256": "f17006564e129b0c81f461f5055a2517767cbcb859ace904ad438f4776dc55ab",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 22,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxDrugSearchResponseUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxInactiveDateUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefDinLookupUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefStatusStructUnitTest"
+  ],
+  "baselineTestReportsSha256": "eb77950914e1e98a6ee9ec6d283da864278e600b5792e0a314bdb2ff0f0e0882",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSearchDrug2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "60f16afa825121aefac9fb125c815fbe54301831",
+      "instructions": 100.0,
+      "branches": 100.0
+    }
+  }
+}

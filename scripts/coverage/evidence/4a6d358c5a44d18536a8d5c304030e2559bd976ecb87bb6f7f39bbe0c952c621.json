@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5814ac9289e2270de4ca20713c77d40d57949516",
+  "comparisonSha256": "5e68e99714aa303aa2918e14361b5ccd08455b692305bc6e5b6508963b30cfa1",
+  "baselineCommit": "b63952f8b66fc516d7b4e72402a43768e4faf64e",
+  "baselineSourceTree": "5814ac9289e2270de4ca20713c77d40d57949516",
+  "baselineReportSha256": "f33648dde4cc159390892e730fa67b97a73c06a864410502606d0602ff643cb8",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 59,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettings2ActionUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ChartIssueIdentityJspIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDaoUpsertIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolverUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartCalculatorUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartCalculatorsJspIntegrationTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/EchartDisplaySettings2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d8e3a95bf6218d02db327b79f847c4c39d6db18c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SystemPreferencesDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d3ccf43d10c9f6fa3c45a6c55cb5742b6529a0c1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SystemPreferencesDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5d92edd30cd49d25a3fd13e7968b7c2dd04a5a43"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/SystemPreferences.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "68a3ae81205388624c560a8737ab5a59e9effdf7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartCalculator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "05d348a9e61acce5048c01957fac05265dd566db"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartCalculatorResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5651625dadcd91506fe3a5e1f5cb8d9bf2b87556"
+    }
+  },
+  "exclusions": {}
+}

@@ -14,10 +14,20 @@ async function workflow(s) {
   const value = '3.75';
   const observed = '2026-01-08';
   const measurementRows = `SELECT COUNT(*) FROM measurements WHERE demographicNo=${patient}`;
+  // Each saved form version keeps its checkbox values in form_boolean_value, keyed by form name and
+  // form id, so they are found by the ids of the patient's form rows before those rows are deleted.
   s.cleanup(() => {
+    const formIds = sql.rows(`SELECT ID FROM formRourke2017 WHERE demographic_no=${patient}`).map(row => Number(row[0]));
+    const ownedCheckboxRows = formIds.length
+      ? `SELECT COUNT(*) FROM form_boolean_value WHERE form_name='formRourke2017' AND form_id IN (${formIds.join(',')})`
+      : 'SELECT 0';
+    if (formIds.length) {
+      sql.execute(`DELETE FROM form_boolean_value WHERE form_name='formRourke2017' AND form_id IN (${formIds.join(',')})`);
+    }
     sql.execute(`DELETE FROM measurements WHERE demographicNo=${patient}; DELETE FROM formRourke2017 WHERE demographic_no=${patient}`);
-    h.assert(sql.value(`SELECT (${measurementRows}) + (SELECT COUNT(*) FROM formRourke2017 WHERE demographic_no=${patient})`) === '0',
-      'Owned measurements and form versions were not removed');
+    h.assert(sql.value(`SELECT (${measurementRows}) + (${ownedCheckboxRows})
+      + (SELECT COUNT(*) FROM formRourke2017 WHERE demographic_no=${patient})`) === '0',
+    'Owned measurements, form versions and their checkbox values were not removed');
   });
   let form;
   let date;

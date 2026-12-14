@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b3b89ca5668aa27b1e90ad77da58037f8bce1b59",
+  "comparisonSha256": "4fdadf1f2e99e4acd4bbe4cf7712177f162f085e2f07f1686b88d259488592f4",
+  "baselineCommit": "3798169ecb9dcc721b8b6d36079008310819f8d0",
+  "baselineSourceTree": "b3b89ca5668aa27b1e90ad77da58037f8bce1b59",
+  "baselineReportSha256": "db49f0a99dfb2635560e0d9d61e8fa67b6fec82f2be7e2d1896a9f32c637400f",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 256,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.SecurityDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.login.Login2ActionForcedPasswordResetUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginPasswordWhitespaceUnitTest",
+    "io.github.carlos_emr.carlos.managers.MfaManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.SecurityManagerUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ConsultationPreferenceValidationUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.UserPreference2ActionFormHtmlUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.UserPreference2ActionPasswordPolicyUnitTest",
+    "io.github.carlos_emr.carlos.security.AccountAccessRevocationServiceUnitTest",
+    "io.github.carlos_emr.carlos.services.security.SecurityManagerHasReadAccessUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CasemgmtNoteLockDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fd0b1c93013caad6a60eccbdc9593a8cf6e91da1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CasemgmtNoteLockDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "948c5ee36a4edfc697d67ae3f419dfe0bee51e23"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ad59226e54df48743eb082dae0bcb52b5a362981"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MfaManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d7946e590bef4890d2f6999d3c2af17d992f13fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4b591b341074bf7c55ffbfe4bcbe31bcf8395240"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreference2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.66666666666667,
+      "sourceBlob": "db404edee46bee606213fe306023a34757fc960a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/AccountAccessRevocationService.java": {
+      "lines": 96.29629629629629,
+      "instructions": 96.1337513061651,
+      "branches": 67.42424242424242,
+      "sourceBlob": "abc7c7f02d95adb34a0eeb10930294756f49ccea"
+    }
+  },
+  "exclusions": {}
+}

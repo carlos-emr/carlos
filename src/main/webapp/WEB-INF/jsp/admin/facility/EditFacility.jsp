@@ -32,6 +32,11 @@
 <%@ include file="/taglibs.jsp" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "Nom de l'installation"),
+     which ended the string, so the validation script failed to parse in that language. --%>
+<fmt:message key="admin.facility.edit.validation.name" var="facilityNameLabel"/>
+<fmt:message key="admin.facility.edit.validation.description" var="facilityDescriptionLabel"/>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -66,8 +71,8 @@
                 if (bCancel) return bCancel;
 
                 var isOk = false;
-                isOk = validateRequiredField('facilityName', '<fmt:message key="admin.facility.edit.validation.name"/>', 32);
-                if (isOk) isOk = validateRequiredField('facilityDesc', '<fmt:message key="admin.facility.edit.validation.description"/>', 70);
+                isOk = validateRequiredField('facilityName', '${carlos:forJavaScript(facilityNameLabel)}', 32);
+                if (isOk) isOk = validateRequiredField('facilityDesc', '${carlos:forJavaScript(facilityDescriptionLabel)}', 70);
                 return isOk;
             }
         </script>
@@ -79,35 +84,36 @@
     <form action="${pageContext.request.contextPath}/FacilityManager" method="post"
                onsubmit="return validateForm();">
         <input type="hidden" name="method" value="save"/>
-        <input type="hidden" name="orgId" id="orgId"/>
-        <input type="hidden" name="sectorId" id="sectorId"/>
+        <input type="hidden" name="facility.id" value="${carlos:forHtmlAttribute(requestScope.id)}"/>
+        <input type="hidden" name="facility.orgId" id="orgId" value="${carlos:forHtmlAttribute(facility.orgId)}"/>
+        <input type="hidden" name="facility.sectorId" id="sectorId" value="${carlos:forHtmlAttribute(facility.sectorId)}"/>
         <table width="100%" border="1" cellspacing="2" cellpadding="3">
             <tr class="b">
                 <td><fmt:message key="admin.facility.edit.label.id"/>:</td>
                 <td>${carlos:forHtml(requestScope.id)}</td>
             </tr>
             <tr class="b">
-                <td><fmt:message key="admin.facility.edit.label.name"/>: *</td>
-                <td><input type="text" name="facility.name" size="32" maxlength="32" id="facilityName"/></td>
+                <td><label for="facilityName"><fmt:message key="admin.facility.edit.label.name"/>: *</label></td>
+                <td><input type="text" name="facility.name" size="32" maxlength="32" id="facilityName" value="${carlos:forHtmlAttribute(facility.name)}"/></td>
             </tr>
             <tr class="b">
-                <td><fmt:message key="admin.facility.edit.label.description"/>: *</td>
-                <td><input type="text" name="facility.description" size="60" maxlength="70" id="facilityDesc"/></td>
+                <td><label for="facilityDesc"><fmt:message key="admin.facility.edit.label.description"/>: *</label></td>
+                <td><input type="text" name="facility.description" size="60" maxlength="70" id="facilityDesc" value="${carlos:forHtmlAttribute(facility.description)}"/></td>
             </tr>
             <tr class="b">
-                <td width="20%"><fmt:message key="admin.facility.edit.label.digitalSignatures"/>:</td>
-                <td><input type="checkbox" name="facility.enableDigitalSignatures"/></td>
+                <td width="20%"><label for="facilityEnableDigitalSignatures"><fmt:message key="admin.facility.edit.label.digitalSignatures"/>:</label></td>
+                <td><input type="checkbox" name="facility.enableDigitalSignatures" id="facilityEnableDigitalSignatures" <c:if test="${facility.enableDigitalSignatures}">checked</c:if>/></td>
             </tr>
 
             <tr class="b">
-                <td><fmt:message key="admin.facility.edit.label.rxWarningLevel"/>:</td>
+                <td><label for="facilityRxInteractionWarningLevel"><fmt:message key="admin.facility.edit.label.rxWarningLevel"/>:</label></td>
                 <td>
-                    <select name="rxInteractionWarningLevel">
-                        <option value="0"><fmt:message key="admin.facility.edit.option.notSpecified"/></option>
-                        <option value="1"><fmt:message key="admin.facility.edit.option.low"/></option>
-                        <option value="2"><fmt:message key="admin.facility.edit.option.medium"/></option>
-                        <option value="3"><fmt:message key="admin.facility.edit.option.high"/></option>
-                        <option value="4"><fmt:message key="admin.facility.edit.option.none"/></option>
+                    <select name="facility.rxInteractionWarningLevel" id="facilityRxInteractionWarningLevel">
+                        <option value="0" <c:if test="${facility.rxInteractionWarningLevel == '0'}">selected</c:if>><fmt:message key="admin.facility.edit.option.notSpecified"/></option>
+                        <option value="1" <c:if test="${facility.rxInteractionWarningLevel == '1'}">selected</c:if>><fmt:message key="admin.facility.edit.option.low"/></option>
+                        <option value="2" <c:if test="${facility.rxInteractionWarningLevel == '2'}">selected</c:if>><fmt:message key="admin.facility.edit.option.medium"/></option>
+                        <option value="3" <c:if test="${facility.rxInteractionWarningLevel == '3'}">selected</c:if>><fmt:message key="admin.facility.edit.option.high"/></option>
+                        <option value="4" <c:if test="${facility.rxInteractionWarningLevel == '4'}">selected</c:if>><fmt:message key="admin.facility.edit.option.none"/></option>
                     </select>
                 </td>
             </tr>
