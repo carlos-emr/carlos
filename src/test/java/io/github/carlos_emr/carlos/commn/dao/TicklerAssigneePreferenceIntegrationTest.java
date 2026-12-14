@@ -19,10 +19,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -96,34 +96,41 @@ class TicklerAssigneePreferenceIntegrationTest extends CarlosTestBase {
     @ValueSource(strings = {"999998"})
     void shouldSerializeFirstCreationAndAnotherSave_whenTransactionsOverlap(String secondValue) throws Exception {
         String owner = owner();
-        CountDownLatch firstSaved = new CountDownLatch(1);
-        CountDownLatch releaseFirst = new CountDownLatch(1);
-        CountDownLatch secondStarted = new CountDownLatch(1);
-        var workers = Executors.newFixedThreadPool(2);
-        try {
-            var first = workers.submit(() -> transaction().executeWithoutResult(status -> {
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var second = transaction().execute(status -> {
                 properties.replaceTicklerTaskAssignee(owner, "mrp");
-                firstSaved.countDown();
-                await(releaseFirst);
-            }));
-            assertThat(firstSaved.await(10, TimeUnit.SECONDS)).isTrue();
-            var second = workers.submit(() -> transaction().executeWithoutResult(status -> {
-                secondStarted.countDown();
-                properties.replaceTicklerTaskAssignee(owner, secondValue);
-            }));
-            assertThat(secondStarted.await(10, TimeUnit.SECONDS)).isTrue();
-            assertThatThrownBy(() -> second.get(150, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-            releaseFirst.countDown();
-            first.get(10, TimeUnit.SECONDS);
+                boolean h2 = entityManager.unwrap(org.hibernate.Session.class).doReturningWork(
+                        connection -> "H2".equals(connection.getMetaData().getDatabaseProductName()));
+                var writer = new AtomicLong();
+                var pending = worker.submit(() -> transaction().executeWithoutResult(other -> {
+                    writer.set(((Number) entityManager.createNativeQuery(
+                            h2 ? "SELECT SESSION_ID()" : "SELECT CONNECTION_ID()").getSingleResult()).longValue());
+                    properties.replaceTicklerTaskAssignee(owner, secondValue);
+                }));
+
+                // Commit as soon as the second transaction actually waits for this one. A timed
+                // Future.get could mistake slow scheduling for contention or outlast H2's lock timeout.
+                String probe = h2
+                        ? "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE SESSION_ID = :writer AND BLOCKER_ID = SESSION_ID()"
+                        : "SELECT COUNT(*) FROM information_schema.INNODB_LOCK_WAITS w "
+                          + "JOIN information_schema.INNODB_TRX r ON r.trx_id = w.requesting_trx_id "
+                          + "JOIN information_schema.INNODB_TRX b ON b.trx_id = w.blocking_trx_id "
+                          + "WHERE r.trx_mysql_thread_id = :writer AND b.trx_mysql_thread_id = CONNECTION_ID()";
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (!pending.isDone() && System.nanoTime() < deadline) {
+                    if (writer.get() != 0 && ((Number) entityManager.createNativeQuery(probe)
+                            .setParameter("writer", writer.get()).getSingleResult()).intValue() == 1) return pending;
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(h2 ? 10 : 200));
+                }
+                if (pending.state() == java.util.concurrent.Future.State.FAILED) {
+                    throw new AssertionError("The second preference write failed", pending.exceptionNow());
+                }
+                throw new AssertionError("The second preference write did not wait for the first transaction");
+            });
             second.get(10, TimeUnit.SECONDS);
             transaction().executeWithoutResult(status -> assertThat(values(owner, UserProperty.TICKLER_TASK_ASSIGNEE))
                     .containsExactlyElementsOf(secondValue == null ? List.of() : List.of(secondValue)));
-        } finally {
-            releaseFirst.countDown();
-            workers.shutdown();
-            if (!workers.awaitTermination(15, TimeUnit.SECONDS)) workers.shutdownNow();
-            cleanup(owner);
-        }
+        } finally { cleanup(owner); }
     }
 
     @Test
@@ -145,14 +152,5 @@ class TicklerAssigneePreferenceIntegrationTest extends CarlosTestBase {
         assertThatThrownBy(() -> properties.replaceTicklerTaskAssignee(absent, "mrp"))
                 .isInstanceOf(RuntimeException.class).hasMessageContaining("Unknown tickler preference owner");
         transaction().executeWithoutResult(status -> assertThat(values(absent, UserProperty.TICKLER_TASK_ASSIGNEE)).isEmpty());
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            if (!latch.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out waiting for test transaction");
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(interrupted);
-        }
     }
 }

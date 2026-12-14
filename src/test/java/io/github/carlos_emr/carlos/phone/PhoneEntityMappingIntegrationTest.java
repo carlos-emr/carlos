@@ -16,7 +16,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
@@ -168,12 +167,6 @@ class PhoneEntityMappingIntegrationTest extends CarlosTestBase {
                 i.setName("FAKE Institution");
                 return i;
             }, (e, n) -> ((Institution) e).setCity("FAKE-City-" + n))),
-            Map.entry(Facility.class, new Fixture("id", n -> {
-                Facility f = new Facility();
-                f.setName("FAKE Facility " + n);
-                f.setDescription("FAKE");
-                return f;
-            }, (e, n) -> ((Facility) e).setDescription("FAKE " + n))),
             Map.entry(Program.class, new Fixture("id", n -> {
                 Program p = new Program();
                 p.setName("FAKE Program " + n);

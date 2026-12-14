@@ -99,10 +99,7 @@ class PhoneFieldsContractUnitTest {
             "billing_on_3rdPartyAddress.telephone | PHONE | COLUMN | - | Phone | Billing3rdPartyAddress",
             "billing_on_3rdPartyAddress.fax | FAX | COLUMN | - | Fax | Billing3rdPartyAddress",
             "Institution.phone | PHONE | COLUMN | Institution.annotation | Phone | Institution",
-            "Institution.fax | FAX | COLUMN | Institution.annotation | Fax | Institution",
-            "Facility.contactPhone | PHONE | COLUMN | - | Contact phone | Facility",
-            "program.phone | PHONE | COLUMN | - | Phone | Program",
-            "program.fax | FAX | COLUMN | - | Fax | Program");
+            "Institution.fax | FAX | COLUMN | Institution.annotation | Fax | Institution");
 
     @Test
     @DisplayName("every column whose name looks like a phone is classified, in both contracts")
@@ -137,8 +134,8 @@ class PhoneFieldsContractUnitTest {
             actual.add(row(field));
         }
         assertThat(actual).containsExactlyElementsOf(SCOPE_TABLE);
-        assertThat(actual).hasSize(46);
-        assertThat(PhoneFields.contact().stream().map(PhoneField::table).distinct()).hasSize(14);
+        assertThat(actual).hasSize(43);
+        assertThat(PhoneFields.contact().stream().map(PhoneField::table).distinct()).hasSize(12);
         assertThat(PhoneFields.contact()).allSatisfy(f -> assertThat(f.category()).isEqualTo(Category.CONTACT));
     }
 

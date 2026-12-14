@@ -276,6 +276,7 @@ async function runScenario(s) {
   });
 
   let correction;
+  let archivedForm;
   await s.step(STEP.correction, async () => {
     const sim = await s.context.newPage();
     await h.gotoApp(sim, s.config.baseUrl, '/billing/CA/BC/SimulateTeleplanFile');
@@ -304,9 +305,12 @@ async function runScenario(s) {
         w_estimatedate='2026-09-18', w_workdate=CURDATE() WHERE billing_no=${claim.billingNo} AND demographic_no=${patient}`);
     // A historical report can share this invoice. The claim still points to the active form.
     sql.execute(`UPDATE billingmaster m JOIN wcb w ON w.billing_no=m.billing_no
-        SET m.wcb_id=w.ID WHERE m.billingmaster_no=${claim.billingmasterNo} AND w.demographic_no=${patient};
-        INSERT INTO wcb (billing_no,demographic_no,provider_no,formCreated,formEdited,status,w_clinicinfo)
-        VALUES (${claim.billingNo},${patient},${q(physician.providerNo)},NOW(),NOW(),'C','Archived report')`);
+        SET m.wcb_id=w.ID WHERE m.billingmaster_no=${claim.billingmasterNo} AND w.demographic_no=${patient}`);
+    archivedForm = sql.value(`INSERT INTO wcb (billing_no,demographic_no,provider_no,formCreated,formEdited,status,
+        w_clinicinfo,w_reporttype,w_icd9,w_feeitem,w_extrafeeitem,bill_amount,w_bp,w_noi)
+        VALUES (${claim.billingNo},${patient},${q(physician.providerNo)},NOW(),NOW(),'C',
+        'Archived report','P','999','19951','19952','23.00','021','013'); SELECT LAST_INSERT_ID()`);
+    h.assert(/^[1-9]\d*$/.test(archivedForm), 'The archived WCB report was not created');
     const link = await preview();
     const row = await link.locator('xpath=ancestor::tr[1]').innerText();
     h.assert(row.includes(WCB_FEE_ITEM) && row.includes(phn + '00'),
@@ -395,6 +399,10 @@ async function runScenario(s) {
         (SELECT 1 FROM billing_history WHERE billingmaster_no=m.billingmaster_no)`) === '1',
     'The refused correction must leave the invoice and claim open without a history entry');
 
+    const archivedRow = () => sql.rows(`SELECT * FROM wcb WHERE ID=${archivedForm}`);
+    const archivedBefore = archivedRow();
+    h.assert(archivedBefore.length === 1, 'The archived WCB report was not found before settlement');
+
     await form.locator('input[name="w_feeitem"]').fill('19950');
     await Promise.all([
       correction.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }),
@@ -413,9 +421,13 @@ async function runScenario(s) {
     'The corrected fee must reach the claim and report without changing the original amount');
     h.assert(sql.value(`SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=${claim.billingmasterNo}`) === '1',
       'Settle Bill did not record the claim\'s history');
-    h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE billing_no=${claim.billingNo} AND demographic_no=${patient}
-        AND status='C' AND BINARY w_clinicinfo='Archived report'`) === '1',
-    'Settlement reopened or replaced another report on the same invoice');
+    h.assert(JSON.stringify(archivedRow()) === JSON.stringify(archivedBefore),
+      'Settlement modified the archived WCB report on the same invoice');
+    h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE ID=${archivedForm} AND billing_no=${claim.billingNo}
+        AND demographic_no=${patient} AND status='C' AND BINARY w_clinicinfo='Archived report'
+        AND w_reporttype='P' AND w_icd9='999' AND w_feeitem='19951' AND w_extrafeeitem='19952'
+        AND bill_amount='23.00' AND w_bp='021' AND w_noi='013'`) === '1',
+    'Settlement reopened or replaced another report or its fees on the same invoice');
     h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE ID=${openedForm} AND w_icd9='780' AND w_bp='12345'
         AND w_noi='54321' AND w_mname='Q' AND w_extrafeeitem='19951'`) === '1',
     'Settlement lost the diagnosis code, injury codes, middle initial or extra fee');

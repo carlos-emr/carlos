@@ -33,7 +33,6 @@
 
 package io.github.carlos_emr.carlos.webserv.oauth;
 
-import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.inject.Inject;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
@@ -226,12 +225,6 @@ public class AuthorizeResource {
         }
         if (!"allow".equals(oauthDecision)) {
             return textResponse(403, "authorization_denied");
-        }
-        // LoginFilter's pending-facility gate already redirects this POST to /select_facility; refuse
-        // here as well so approval never depends on that filter's mapping or exemption lists. The
-        // nonce is not consumed: the consent page resumes after the provider chooses a facility.
-        if (Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_FACILITY_SELECTION))) {
-            return textResponse(409, "facility_selection_required");
         }
         if (!OAuthAuthorizationSessionState.consumeNonce(session, tokenId, submittedNonce)) {
             return textResponse(403, "invalid_authorization_nonce");

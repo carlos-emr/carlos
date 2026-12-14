@@ -241,7 +241,7 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
     private NotesService noteService(CaseManagementManager manager, jakarta.servlet.http.HttpSession session) {
         var provider = new Provider();
         provider.setProviderNo("999998");
-        var info = new LoggedInInfo(session, null, provider, null, Locale.CANADA);
+        var info = new LoggedInInfo(session, provider, null, Locale.CANADA);
         var service = new NotesService() {
             @Override protected LoggedInInfo getLoggedInInfo() { return info; }
             @Override protected Locale getLocale() { return Locale.CANADA; }

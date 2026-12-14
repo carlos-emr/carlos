@@ -706,6 +706,10 @@
             <result name="HRM">/encounter/displayHRM</result>
             <result name="eams">/eaaps/displayEctEaaps</result>
         </action>
+        <action name="encounter/displayPrograms" class="io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPrograms2Action">
+            <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
+            <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
+        </action>
         <action name="encounter/displayPregnancies" class="io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPregnancy2Action">
             <result name="labs">/encounter/displayLabs</result>
             <result name="forms">/encounter/displayForms</result>

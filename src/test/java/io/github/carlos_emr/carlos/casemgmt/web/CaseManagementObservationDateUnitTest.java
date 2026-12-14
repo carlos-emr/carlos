@@ -189,13 +189,10 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"hourOfEncounterTime", "minuteOfEncounterTime",
-            "hourOfEncTransportationTime", "minuteOfEncTransportationTime"})
+    @ValueSource(strings = {"hourOfEncounterTime", "minuteOfEncounterTime"})
     void shouldClearTheSubmittedDuration_whenEveryRepeatedValueIsBlank(String field) throws Exception {
         note.setHourOfEncounterTime(5);
         note.setMinuteOfEncounterTime(6);
-        note.setHourOfEncTransportationTime(7);
-        note.setMinuteOfEncTransportationTime(8);
         request.setParameter(field, new String[]{"", ""});
         action.setObservation_date("14-Oct-2026 10:00");
         stubFullFormSave();
@@ -209,8 +206,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"hourOfEncounterTime", "minuteOfEncounterTime",
-            "hourOfEncTransportationTime", "minuteOfEncTransportationTime"})
+    @ValueSource(strings = {"hourOfEncounterTime", "minuteOfEncounterTime"})
     void shouldPreserveTheNoteAndRawDraft_whenALaterDurationValueCannotBeParsed(String field) throws Exception {
         String rawDraft = "\nExact FAKE recovery text café  ";
         request.setParameter("caseNote_note", rawDraft);
@@ -312,8 +308,8 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"blank", "absent", "numeric"})
     void shouldRetainDurationEditingIntent_whenInlineIssueRefreshOrStandaloneIssueSearchRebuildsTheForm(String mode) throws Exception {
         seedDurationFields();
-        String[] names = {"hourOfEncounterTime", "minuteOfEncounterTime", "hourOfEncTransportationTime", "minuteOfEncTransportationTime"};
-        String[] values = {"2", "17", "1", "29"};
+        String[] names = {"hourOfEncounterTime", "minuteOfEncounterTime"};
+        String[] values = {"2", "17"};
         for (int i = 0; i < names.length; i++) {
             if ("absent".equals(mode)) request.removeParameter(names[i]);
             else request.setParameter(names[i], "blank".equals(mode) ? "" : values[i]);
@@ -325,19 +321,18 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(200);
         Integer[] expected = switch (mode) {
-            case "blank" -> new Integer[4];
-            case "numeric" -> new Integer[]{2, 17, 1, 29};
-            default -> new Integer[]{5, 6, 7, 8};
+            case "blank" -> new Integer[2];
+            case "numeric" -> new Integer[]{2, 17};
+            default -> new Integer[]{5, 6};
         };
-        assertThat(java.util.Arrays.asList(note.getHourOfEncounterTime(), note.getMinuteOfEncounterTime(),
-                note.getHourOfEncTransportationTime(), note.getMinuteOfEncTransportationTime())).containsExactly(expected);
+        assertThat(java.util.Arrays.asList(note.getHourOfEncounterTime(), note.getMinuteOfEncounterTime()))
+                .containsExactly(expected);
         assertThat(note.getObservation_date()).isEqualTo(STORED_DATE);
         if (!"absent".equals(mode)) assertThat(request.getAttribute("caseManagementEntryForm")).isSameAs(form);
     }
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"issueAdd,hourOfEncounterTime,not-a-duration", "makeIssue,minuteOfEncounterTime,not-a-duration",
-            "issueAdd,hourOfEncTransportationTime,not-a-duration", "makeIssue,minuteOfEncTransportationTime,not-a-duration",
             "issueAdd,hourOfEncounterTime,' '", "makeIssue,minuteOfEncounterTime,' 2'"})
     void shouldRefuseBadInlineDurations_beforeDateTypeOrPendingIssuesChange(String operation, String field, String value) throws Exception {
         seedDurationFields();
@@ -361,8 +356,6 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         assertThat(note.getEncounter_type()).isEqualTo("office");
         assertThat(note.getHourOfEncounterTime()).isEqualTo(5);
         assertThat(note.getMinuteOfEncounterTime()).isEqualTo(6);
-        assertThat(note.getHourOfEncTransportationTime()).isEqualTo(7);
-        assertThat(note.getMinuteOfEncTransportationTime()).isEqualTo(8);
         verifyNoInteractions(manager);
         verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
@@ -370,8 +363,6 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
     private void seedDurationFields() {
         note.setHourOfEncounterTime(5);
         note.setMinuteOfEncounterTime(6);
-        note.setHourOfEncTransportationTime(7);
-        note.setMinuteOfEncTransportationTime(8);
     }
 
     @ParameterizedTest
@@ -423,10 +414,8 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "issueChange,hourOfEncounterTime,not-a-duration", "issueChange,minuteOfEncounterTime,not-a-duration",
-            "issueChange,hourOfEncTransportationTime,not-a-duration", "issueChange,minuteOfEncTransportationTime,not-a-duration",
             "issueChange,hourOfEncounterTime,' '", "issueChange,minuteOfEncounterTime,' 2'",
             "issueDelete,hourOfEncounterTime,not-a-duration", "issueDelete,minuteOfEncounterTime,not-a-duration",
-            "issueDelete,hourOfEncTransportationTime,not-a-duration", "issueDelete,minuteOfEncTransportationTime,not-a-duration",
             "issueDelete,hourOfEncounterTime,' '", "issueDelete,minuteOfEncounterTime,' 2'"})
     void shouldRefuseBadDurations_beforeIssueStatusDeletionCppOrEditorMutation(String operation, String field, String value) throws Exception {
         seedDurationFields();
@@ -492,8 +481,8 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
     }
 
     private void postDurationMode(String mode) {
-        String[] names = {"hourOfEncounterTime", "minuteOfEncounterTime", "hourOfEncTransportationTime", "minuteOfEncTransportationTime"};
-        String[] values = {"2", "17", "1", "29"};
+        String[] names = {"hourOfEncounterTime", "minuteOfEncounterTime"};
+        String[] values = {"2", "17"};
         for (int i = 0; i < names.length; i++) {
             if ("absent".equals(mode)) request.removeParameter(names[i]);
             else request.setParameter(names[i], "blank".equals(mode) ? "" : values[i]);
@@ -502,12 +491,12 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
 
     private void assertDurationMode(String mode) {
         Integer[] expected = switch (mode) {
-            case "blank" -> new Integer[4];
-            case "numeric" -> new Integer[]{2, 17, 1, 29};
-            default -> new Integer[]{5, 6, 7, 8};
+            case "blank" -> new Integer[2];
+            case "numeric" -> new Integer[]{2, 17};
+            default -> new Integer[]{5, 6};
         };
-        assertThat(java.util.Arrays.asList(note.getHourOfEncounterTime(), note.getMinuteOfEncounterTime(),
-                note.getHourOfEncTransportationTime(), note.getMinuteOfEncTransportationTime())).containsExactly(expected);
+        assertThat(java.util.Arrays.asList(note.getHourOfEncounterTime(), note.getMinuteOfEncounterTime()))
+                .containsExactly(expected);
     }
 
     private void stubPatientDisplay() {

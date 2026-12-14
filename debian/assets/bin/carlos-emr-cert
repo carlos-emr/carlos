@@ -113,9 +113,73 @@ EOS
     chmod 0644 "${STAPLING}"
 }
 
+# Strip optional brackets from an IPv6 literal ([fd00::1] -> fd00::1).
+strip_ip_brackets() {
+    local v="$1"
+    case "${v}" in
+        '['*']')
+            v="${v#'['}"
+            v="${v%']'}"
+            ;;
+    esac
+    printf '%s' "${v}"
+}
+
+# Succeed when $1 (with optional IPv6 brackets) is a valid IPv4 or IPv6 literal.
+is_ip_literal() {
+    local raw
+    raw="$(strip_ip_brackets "$1")"
+    [ -n "${raw}" ] || return 1
+    if printf '%s\n' "${raw}" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; then
+        printf '%s\n' "${raw}" | awk -F. 'NF != 4 { exit 1 } { for (i = 1; i <= 4; i++) { if ($i + 0 > 255) exit 1 } }' && return 0
+        return 1
+    fi
+    case "${raw}" in
+        *:*)
+            if printf '%s\n' "${raw}" | grep -Eq '^[0-9A-Fa-f:.]+$'; then
+                if command -v python3 >/dev/null 2>&1; then
+                    python3 -c 'import ipaddress, sys; ipaddress.IPv6Address(sys.argv[1])' "${raw}" >/dev/null 2>&1
+                    return $?
+                fi
+                return 0
+            fi
+            ;;
+    esac
+    return 1
+}
+
+# Build the RFC 5280 subjectAltName extension for $1: IP literals go into IP:
+# SAN entries (never DNS:), DNS hostnames go into DNS:, and localhost / 127.0.0.1
+# / ::1 loopback entries are always included without duplicates.
+build_selfsigned_san() {
+    local raw="$1" bare
+    bare="$(strip_ip_brackets "${raw}")"
+    if is_ip_literal "${raw}"; then
+        case "${bare}" in
+            127.0.0.1|::1|0:0:0:0:0:0:0:1)
+                printf 'DNS:localhost,IP:127.0.0.1,IP:::1'
+                ;;
+            *)
+                printf 'IP:%s,DNS:localhost,IP:127.0.0.1,IP:::1' "${bare}"
+                ;;
+        esac
+    else
+        if [ "${raw}" = localhost ]; then
+            printf 'DNS:localhost,IP:127.0.0.1,IP:::1'
+        else
+            printf 'DNS:%s,DNS:localhost,IP:127.0.0.1,IP:::1' "${raw}"
+        fi
+    fi
+}
+
 cmd_selfsigned() {
-    local name expiring=0
+    local name bare_name is_ip=0 san expiring=0
     name="$(server_name)"
+    bare_name="$(strip_ip_brackets "${name}")"
+    if is_ip_literal "${name}"; then
+        is_ip=1
+    fi
+    san="$(build_selfsigned_san "${name}")"
     install -d -m 0750 -o root -g www-data "${TLS_DIR}"
 
     # Exactly one of the pair present is a half-placed operator certificate —
@@ -144,20 +208,30 @@ cmd_selfsigned() {
         # Two reasons to regenerate, both guarded so an operator-placed
         # certificate is never clobbered:
         #   1. it is about to expire, or
-        #   2. the configured host name changed and the certificate still
-        #      names the old one — but ONLY when the certificate is provably
-        #      ours (self-issued: subject == issuer). Without this, editing
-        #      CARLOS_SERVER_NAME and re-running init-config left the front
-        #      door serving a certificate for the old name.
+        #   2. the configured host name changed (or a legacy self-issued IP
+        #      certificate put the IP in DNS: SAN instead of IP: SAN) — ONLY
+        #      when the certificate is provably ours (self-issued: subject ==
+        #      issuer). Without this, editing CARLOS_SERVER_NAME and re-running
+        #      init-config left the front door serving a certificate for the
+        #      old name.
         # Otherwise a routine timer run is a no-op and does not churn the
         # certificate clinicians have accepted.
         local cur_subject cur_issuer name_changed=0
         cur_subject="$(openssl x509 -noout -subject -nameopt RFC2253 -in "${FULLCHAIN}" 2>/dev/null || true)"
         cur_issuer="$(openssl x509 -noout -issuer -nameopt RFC2253 -in "${FULLCHAIN}" 2>/dev/null || true)"
-        if [ "${cur_subject#subject=}" = "${cur_issuer#issuer=}" ] && \
-           ! printf '%s' "${cur_subject}" | grep -q "CN=${name}\(,\|\$\)"; then
-            name_changed=1
-            log "host name changed (certificate is for '${cur_subject#subject=}', configuration says '${name}'); regenerating"
+        if [ "${cur_subject#subject=}" = "${cur_issuer#issuer=}" ]; then
+            local cn_match=0
+            case ",${cur_subject#subject=}," in
+                *",CN=${bare_name},"*) cn_match=1 ;;
+            esac
+            if [ "${cn_match}" = 0 ]; then
+                name_changed=1
+                log "host name changed (certificate is for '${cur_subject#subject=}', configuration says '${bare_name}'); regenerating"
+            elif [ "${is_ip}" = 1 ] && \
+                 ! openssl x509 -noout -checkip "${bare_name}" -in "${FULLCHAIN}" 2>/dev/null | grep -q "does match certificate"; then
+                name_changed=1
+                log "certificate for '${bare_name}' is missing an IP SAN; regenerating"
+            fi
         fi
         # A crash between the two mv's below can leave a NEW certificate
         # paired with the OLD key — a pair nginx refuses to load. The
@@ -173,7 +247,7 @@ cmd_selfsigned() {
         if [ "${name_changed}" = 0 ] && [ "${pair_ok}" = 1 ] && \
            openssl x509 -checkend $((30 * 86400)) -noout -in "${FULLCHAIN}" >/dev/null 2>&1; then
             if [ "${FORCE:-0}" != 1 ]; then
-                log "self-signed certificate for ${name} is still valid for more than 30 days; nothing to do"
+                log "self-signed certificate for ${bare_name} is still valid for more than 30 days; nothing to do"
                 CERT_CHANGED=0
                 return 0
             fi
@@ -183,7 +257,7 @@ cmd_selfsigned() {
     fi
 
     [ "${expiring}" = 1 ] && log "self-signed certificate is expiring; regenerating"
-    log "generating a ${SELF_SIGNED_DAYS}-day self-signed certificate for ${name}"
+    log "generating a ${SELF_SIGNED_DAYS}-day self-signed certificate for ${bare_name}"
     # RSA 2048 rather than an EC key: every browser, every fax/lab integration
     # client and every ancient Java HTTP stack that a clinic still has on the
     # network can validate it. This certificate is a placeholder for a real
@@ -191,8 +265,8 @@ cmd_selfsigned() {
     umask 0077
     openssl req -x509 -newkey rsa:2048 -sha256 -nodes \
         -days "${SELF_SIGNED_DAYS}" \
-        -subj "/CN=${name}" \
-        -addext "subjectAltName=DNS:${name},DNS:localhost,IP:127.0.0.1" \
+        -subj "/CN=${bare_name}" \
+        -addext "subjectAltName=${san}" \
         -addext "keyUsage=critical,digitalSignature,keyEncipherment" \
         -addext "extendedKeyUsage=serverAuth" \
         -keyout "${PRIVKEY}.new" -out "${FULLCHAIN}.new" >/dev/null 2>&1 \

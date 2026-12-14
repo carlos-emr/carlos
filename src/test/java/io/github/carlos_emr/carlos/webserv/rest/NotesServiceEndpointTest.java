@@ -148,8 +148,6 @@ class NotesServiceEndpointTest extends CarlosRestTestBase {
             // Client is NOT in the program domain
             when(mockCaseManagementMgr.isClientInProgramDomain("100", "123"))
                 .thenReturn(false);
-            when(mockCaseManagementMgr.isClientReferredInProgramDomain("100", "123"))
-                .thenReturn(false);
 
             ObjectNode body = objectMapper.createObjectNode();
 

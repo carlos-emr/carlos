@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.EFormTo1;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
+import io.github.carlos_emr.carlos.eform.EFormPdfPages;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -84,6 +85,9 @@ import org.apache.commons.lang3.StringUtils;
 @Path("/eform")
 @Component("EFormService")
 public class EFormService extends AbstractServiceImpl {
+	private static final String PDF_PAGES = "pdfPages";
+	private static final String UPDATE_FAILED = "Failed to update EForm";
+
 	Logger logger = MiscUtils.getLogger();
 
 	private final ObjectMapper objectMapper = new ObjectMapper();
@@ -197,6 +201,19 @@ public class EFormService extends AbstractServiceImpl {
 	@Consumes("application/json")
 	@Produces(MediaType.APPLICATION_JSON)
 	public RestResponse<EFormTo1> saveEForm(String jsonString) {
+		return saveTemplate(jsonString, false);
+	}
+
+	/** A distinct route prevents older servers from silently dropping the PNG batch. */
+	@POST
+	@Path("/pdf-pages")
+	@Consumes(MediaType.APPLICATION_JSON)
+	@Produces(MediaType.APPLICATION_JSON)
+	public RestResponse<EFormTo1> saveWithPdfPages(String jsonString) {
+		return saveTemplate(jsonString, true);
+	}
+
+	private RestResponse<EFormTo1> saveTemplate(String jsonString, boolean withPages) {
 		if (!EFormLibraryAccess.canWrite(securityInfoManager, getLoggedInInfo())) {
 			return RestResponse.errorResponse("Access Denied");
 		}
@@ -216,6 +233,9 @@ public class EFormService extends AbstractServiceImpl {
 		String formName = jsonObject.path("formName").asText();
 		String formSubject = jsonObject.path("formSubject").asText();
 		String formHtml = jsonObject.path("formHtml").asText();
+		if (withPages != jsonObject.has(PDF_PAGES)) {
+			return RestResponse.errorResponse("Invalid PDF page request");
+		}
 
 		JsonNode roleTypeNode = jsonObject.path("roleType");
 		String roleType = (!roleTypeNode.isMissingNode() && !roleTypeNode.isNull()) ? roleTypeNode.asText() : null;
@@ -223,10 +243,12 @@ public class EFormService extends AbstractServiceImpl {
 		boolean patientIndependent = jsonObject.path("patientIndependent").asBoolean(false);
 
 
-		EForm nameMatch = eFormDao.findByName(formName);
-		if (nameMatch != null) {
-			logger.warn("EForm Name Already in Use. Save Aborted");
-			return RestResponse.errorResponse("EForm Name Already in Use");
+		if (!withPages) {
+			EForm nameMatch = eFormDao.findByName(formName);
+			if (nameMatch != null) {
+				logger.warn("EForm Name Already in Use. Save Aborted");
+				return RestResponse.errorResponse("EForm Name Already in Use");
+			}
 		}
 
 		EForm eForm = new EForm();
@@ -243,19 +265,39 @@ public class EFormService extends AbstractServiceImpl {
 		eForm.setRoleType(roleType);
 
 		if (isValidEformData(eForm)) {
+			EForm persisted = eForm;
 			try {
-				eFormDao.persist(eForm);
-			} catch (PersistenceException e) {
+				if (withPages) {
+					var saved = new java.util.concurrent.atomic.AtomicReference<EForm>();
+					EFormPdfPages.save(jsonObject.get(PDF_PAGES), formHtml, () -> {
+						EForm created = eFormDao.createActiveTemplate(eForm, true);
+						if (created == null) {
+							throw new DuplicateTemplateNameException();
+						}
+						saved.set(created);
+					});
+					persisted = saved.get();
+				} else {
+					eFormDao.persist(eForm);
+				}
+			} catch (DuplicateTemplateNameException e) {
+				logger.warn("EForm Name Already in Use. Save Aborted");
+				return RestResponse.errorResponse("EForm Name Already in Use");
+			} catch (IOException | SecurityException | PersistenceException | org.springframework.dao.DataAccessException e) {
 				logger.error("Failed to persist eForm from JSON", e);
 				return RestResponse.errorResponse("Failed to save EForm");
 			}
 			LogAction.addLog(getLoggedInInfo().getLoggedInProviderNo(), LogConst.ADD,
-					LogConst.CON_FORM, String.valueOf(eForm.getId()), getLoggedInInfo().getIp());
+					LogConst.CON_FORM, String.valueOf(persisted.getId()), getLoggedInInfo().getIp());
 
-			EFormTo1 transferObj = new EFormConverter(true).getAsTransferObject(getLoggedInInfo(), eForm);
+			EFormTo1 transferObj = new EFormConverter(true).getAsTransferObject(getLoggedInInfo(), persisted);
 			return RestResponse.successResponse(transferObj);
 		}
 		return RestResponse.errorResponse("Invalid Eform Data");
+	}
+
+	private static final class DuplicateTemplateNameException extends RuntimeException {
+		private static final long serialVersionUID = 1L;
 	}
 
 	/**
@@ -293,7 +335,7 @@ public class EFormService extends AbstractServiceImpl {
 				eFormDao.merge(eForm);
 			} catch (PersistenceException e) {
 				logger.error("Failed to merge eForm id={}", dataId, e);
-				return RestResponse.errorResponse("Failed to update EForm");
+				return RestResponse.errorResponse(UPDATE_FAILED);
 			}
 			LogAction.addLog(getLoggedInInfo().getLoggedInProviderNo(), LogConst.UPDATE,
 					LogConst.CON_FORM, String.valueOf(eForm.getId()), getLoggedInInfo().getIp());
@@ -329,6 +371,19 @@ public class EFormService extends AbstractServiceImpl {
 	@Consumes("application/json")
 	@Produces(MediaType.APPLICATION_JSON)
 	public RestResponse<EFormTo1> updateEFormJson(@PathParam("dataId") Integer dataId, String jsonString) {
+		return updateTemplate(dataId, jsonString, false);
+	}
+
+	/** Updates template HTML and publishes the imported PNGs together. */
+	@PUT
+	@Path("/{dataId}/pdf-pages")
+	@Consumes(MediaType.APPLICATION_JSON)
+	@Produces(MediaType.APPLICATION_JSON)
+	public RestResponse<EFormTo1> updateWithPdfPages(@PathParam("dataId") Integer dataId, String jsonString) {
+		return updateTemplate(dataId, jsonString, true);
+	}
+
+	private RestResponse<EFormTo1> updateTemplate(Integer dataId, String jsonString, boolean withPages) {
 
 		if (!EFormLibraryAccess.canWrite(securityInfoManager, getLoggedInInfo())) {
 			return RestResponse.errorResponse("Access Denied");
@@ -348,6 +403,14 @@ public class EFormService extends AbstractServiceImpl {
 
 		String formName = jsonObject.path("formName").asText();
 		String formHtml = jsonObject.path("formHtml").asText();
+		if (withPages != jsonObject.has(PDF_PAGES)) {
+			return RestResponse.errorResponse("Invalid PDF page request");
+		}
+
+		// Use the same concurrency check for subsequent visual edits without new pages.
+		if (withPages || jsonObject.has("baseFingerprint")) {
+			return updateVisualTemplate(dataId, jsonObject, formName, formHtml);
+		}
 
 		EForm eForm = eFormDao.findById(dataId);
 
@@ -376,7 +439,7 @@ public class EFormService extends AbstractServiceImpl {
 					eFormDao.merge(eForm);
 				} catch (PersistenceException e) {
 					logger.error("Failed to merge eForm id={}", dataId, e);
-					return RestResponse.errorResponse("Failed to update EForm");
+					return RestResponse.errorResponse(UPDATE_FAILED);
 				}
 				LogAction.addLog(getLoggedInInfo().getLoggedInProviderNo(), LogConst.UPDATE,
 						LogConst.CON_FORM, String.valueOf(eForm.getId()), getLoggedInInfo().getIp());
@@ -385,6 +448,30 @@ public class EFormService extends AbstractServiceImpl {
 			}
 		}
 		return RestResponse.errorResponse("Invalid Eform Data");
+	}
+
+	private RestResponse<EFormTo1> updateVisualTemplate(Integer dataId, JsonNode jsonObject, String formName, String formHtml) {
+		if (formName.isBlank() || formHtml.isBlank()) {
+			return RestResponse.errorResponse("Invalid Eform Data");
+		}
+		try {
+			String base = jsonObject.path("baseFingerprint").asText();
+			String baseName = jsonObject.path("baseFormName").asText();
+			EFormPdfPages.save(jsonObject.get(PDF_PAGES), formHtml, () -> {
+				if (!eFormDao.updateActiveTemplate(dataId, baseName, base, formName, formHtml)) {
+					throw new PersistenceException("Template changed or retired during visual editing");
+				}
+			});
+		} catch (IOException | SecurityException | PersistenceException | org.springframework.dao.DataAccessException e) {
+			logger.error("Failed to update visual eForm id={}", dataId, e);
+			return RestResponse.errorResponse(UPDATE_FAILED);
+		}
+		LogAction.addLog(getLoggedInInfo().getLoggedInProviderNo(), LogConst.UPDATE,
+				LogConst.CON_FORM, String.valueOf(dataId), getLoggedInInfo().getIp());
+		EFormTo1 saved = new EFormTo1();
+		saved.setId(dataId);
+		saved.setFormName(formName);
+		return RestResponse.successResponse(saved);
 	}
 
 	// ─── Saved instances (eform_data) ──────────────────────────────────────────

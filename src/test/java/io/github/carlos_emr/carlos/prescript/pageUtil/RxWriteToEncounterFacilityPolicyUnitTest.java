@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManagerImpl;
 import io.github.carlos_emr.carlos.commn.dao.CaisiAccessTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
@@ -100,7 +99,6 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         settings = mock(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(settings);
         when(settings.isProgramsEnabled()).thenReturn(true);
-        when(settings.isFacilityFilteringEnabled()).thenReturn(true);
 
         request = new MockHttpServletRequest("POST", "/rx/WriteToEncounter");
         response = new MockHttpServletResponse();
@@ -113,9 +111,6 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         RxSessionBeanResolver.register(request.getSession(), rx);
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
-        var currentFacility = new Facility();
-        currentFacility.setId(10);
-        when(login.getCurrentFacility()).thenReturn(currentFacility);
 
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(login), anyString(), eq("w"), nullable(String.class))).thenReturn(true);
@@ -183,33 +178,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldCreateFreshOwnedNote_whenAutomaticCandidateIsHiddenByCurrentFacility() throws Exception {
-        // The real legacy candidate selector deliberately omits facility filtering.
-        assertThat(manager.getLastSaved("7", PATIENT, PROVIDER)).isSameAs(original);
-        assertThat(manager.filterNotes(login, PROVIDER, List.of(original), "7")).isEmpty();
-
-        new RxWriteToEncounter2Action().execute();
-
-        verify(manager, never()).saveNoteRevisionSimple(any());
-        assertFreshNote();
-        assertOriginalUnchanged();
-        verifyNoInteractions(drafts);
-        assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("written");
-    }
-
-    @Test
-    void shouldReuseVisibleAutomaticNote_whenCurrentFacilityMatches() throws Exception {
-        login.getCurrentFacility().setId(20);
-        assertThat(manager.filterNotes(login, PROVIDER, List.of(original), "7")).containsExactly(original);
-
-        new RxWriteToEncounter2Action().execute();
-
-        assertAppendedRevision();
-    }
-
-    @Test
-    void shouldReuseAutomaticNote_whenFacilityFilteringIsDisabled() throws Exception {
-        when(settings.isFacilityFilteringEnabled()).thenReturn(false);
+    void shouldReuseAutomaticNote_whenCandidateIsVisible() throws Exception {
         assertThat(manager.filterNotes(login, PROVIDER, List.of(original), "7")).containsExactly(original);
 
         new RxWriteToEncounter2Action().execute();
@@ -230,7 +199,6 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldPreserveLegacyZeroProgramReuse_withoutProgramMembership() throws Exception {
-        when(settings.isFacilityFilteringEnabled()).thenReturn(false);
         reset(memberships);
         when(memberships.getProgramProviderByProviderProgramId(anyString(), anyLong())).thenReturn(List.of());
         ChartProgramContext.remember(request, "0");
@@ -244,25 +212,6 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         new RxWriteToEncounter2Action().execute();
 
         assertAppendedRevision();
-    }
-
-    @Test
-    void shouldRejectExplicitDraftWithoutConsumingIt_whenReferencedNoteIsFacilityHidden() throws Exception {
-        var draft = new CaseManagementTmpSave();
-        draft.setId(9);
-        draft.setNoteId(77);
-        draft.setNote("captured draft");
-        draft.setUpdateDate(new Date(1));
-        doReturn(draft).when(manager).getTmpSave(PROVIDER, PATIENT, "7");
-
-        new RxWriteToEncounter2Action().execute();
-
-        assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
-        verify(manager, never()).saveNoteRevisionSimple(any());
-        verify(manager, never()).saveNoteSimple(any());
-        verifyNoInteractions(drafts);
-        assertOriginalUnchanged();
     }
 
     private Map<String, Object> rawNote() {

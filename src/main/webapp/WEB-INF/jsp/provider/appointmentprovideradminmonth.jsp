@@ -75,7 +75,6 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -672,9 +671,7 @@
                                     <td width="14.2%"><font SIZE="2" color="green"><fmt:message key="provider.appointmentprovideradminmonth.msgSat"/></font></td>
                                 </tr>
                                 <% String caisi = "";%>
-                                <caisi:isModuleLoad moduleName="caisi">
-                                    <% caisi = "infirmaryView_isOscar=true&GoToCaisiViewFromOscarView=fals&viewall=1&";%>
-                                </caisi:isModuleLoad>
+
                                 <%
                                     String[] param = new String[2];
                                     boolean bFistEntry = true;

@@ -117,7 +117,7 @@ public final class EFormEditorResolver {
      * @param markup the template markup with the marker tag removed
      * @return eight lower-case hexadecimal digits
      */
-    static String fingerprint(String markup) {
+    public static String fingerprint(String markup) {
         int hash = 0x811c9dc5;
         for (int i = 0; i < markup.length(); i++) {
             hash ^= markup.charAt(i);

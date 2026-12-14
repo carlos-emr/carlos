@@ -435,7 +435,7 @@
             }
 
             DemographicContact demographicContact = new DemographicContact();
-            demographicContact.setFacilityId(loggedInInfo.getCurrentFacility().getId());
+            demographicContact.setFacilityId(io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId());
             demographicContact.setCreator(loggedInInfo.getLoggedInProviderNo());
             demographicContact.setCreated(new Date(System.currentTimeMillis()));
             demographicContact.setUpdateDate(new Date(System.currentTimeMillis()));

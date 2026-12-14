@@ -30,7 +30,8 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -76,7 +77,7 @@ class GroupNoteSelectionPersistenceIntegrationTest extends CaseManagementNoteDao
         ChartProgramContext.remember(request,"7");request.setParameter("chartContext",ChartProgramContext.token(request));
         var response = new MockHttpServletResponse();
         var login = mock(LoggedInInfo.class);when(login.getLoggedInProviderNo()).thenReturn("999998");
-        Facility facility=new Facility();facility.setEnableGroupNotes(true);when(login.getCurrentFacility()).thenReturn(facility);
+        var sysPrefs=mock(SystemPreferencesDao.class);when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
         var form = new CaseManagementEntryFormBean();form.setCaseNote(source);
         request.getSession().setAttribute(ChartProgramContext.formKey(request,"1"),form);
@@ -95,7 +96,8 @@ class GroupNoteSelectionPersistenceIntegrationTest extends CaseManagementNoteDao
             beans.when(()->SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             beans.when(()->SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
             beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);
-            beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
+            beans.when(()->SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
+                beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
             servlet.when(ServletActionContext::getRequest).thenReturn(request);servlet.when(ServletActionContext::getResponse).thenReturn(response);
             // Legacy static dependencies can have been initialized by another test; restore them exactly afterwards.
             Object oldGroups=ReflectionTestUtils.getField(GroupNoteAction.class,"groupNoteDao");
