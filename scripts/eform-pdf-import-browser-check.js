@@ -73,6 +73,10 @@ function pdf(objects) {
 }
 
 async function reopenSavedForm(page) {
+    // The editor refuses a load while a save is in flight. Wait for the create
+    // callback and confirm it attached this canvas to the stored form first.
+    await page.waitForFunction(() => !eformSavePending);
+    assert.equal(await page.evaluate(() => eFormFid), 42);
     await page.evaluate(() => loadEformById(42));
     await page.waitForFunction(() => !eformLoadPending);
     assert.equal(await page.inputValue('#eformNameInput'), 'Renamed in library');
