@@ -858,7 +858,8 @@ public final class Login2Action extends ActionSupport {
      * <p>The account keeps its own count of wrong codes as well
      * ({@link SecurityDao#recordMfaAttempt}), whatever address they come from. The two counts are
      * independent: a wrong code, or a code whose time step the account already used, adds to
-     * both. A code that matches but is refused because the account changed or has reached its
+     * both, also when that attempt is the one that reaches the account's limit. A code that
+     * matches an unused time step but is refused because the account changed or has reached its
      * own limit ends the challenge without adding to the address lockout.</p>
      *
      * @param cl this request's lockout check, as the password step uses it
@@ -992,12 +993,20 @@ public final class Login2Action extends ActionSupport {
                 attempt = securityDao.recordMfaAttempt(security, step);
                 terminalChallenge = attempt == SecurityDao.MfaAttempt.ACCEPTED ? cache.consume(challengeToken) : null;
             }
-            if (step == null || attempt == SecurityDao.MfaAttempt.INVALID) {
+            if (!security.canUseTotpStep(step) || attempt == SecurityDao.MfaAttempt.INVALID) {
                 // Commits the reserved slot as a failed sign-in, exactly as a wrong password does:
                 // the code matched no time step, or it matched one this account already used.
-                // The account's own failure count (recordMfaAttempt) is separate and stays as it
-                // is. A matching code refused only because the account changed or is already at
-                // its limit is not a wrong guess, and the slot is freed below.
+                // The account record loaded for this request decides that, so a replayed step is
+                // counted even when recordMfaAttempt answers BLOCKED because that attempt reached
+                // the account's own limit; INVALID covers a step used since the record was loaded.
+                // One window remains: `security` is the copy securityDao.find read before the
+                // check, not the row recordMfaAttempt locks. If another session's sign-in accepts
+                // the same step in between, a replay that also reaches the account's limit still
+                // comes back BLOCKED and is not counted here. Closing that would need the DAO to
+                // say whether it counted the attempt.
+                // The account's own failure count is separate and stays as it is. A fresh matching
+                // code refused only because the account changed or is already at its limit is not
+                // a wrong guess, and the slot is freed below.
                 cl.updateLoginList(ip, lockoutUserName);
             }
         } catch (InvalidKeyException | RuntimeException e) {

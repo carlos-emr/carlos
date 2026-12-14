@@ -1279,6 +1279,38 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should count a replayed MFA step toward the address lockout when it reaches the account's own limit")
+    void shouldCountReplayedMfaStep_whenThatAttemptReachesTheAccountLimit() throws Exception {
+        // recordMfaAttempt answers BLOCKED, not INVALID, for the failure that reaches the account's
+        // limit. A code whose time step the account already used is still a wrong guess: the
+        // address slot is counted, and the challenge ends as for any BLOCKED answer.
+        request.setRemoteAddr(WAN_ADDRESS);
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        org.springframework.test.util.ReflectionTestUtils.setField(security, "lastUsedTotpStep", Long.MAX_VALUE);
+        stagePendingMfa(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        when(securityDao.recordMfaAttempt(org.mockito.ArgumentMatchers.eq(security),
+                org.mockito.ArgumentMatchers.notNull(Long.class))).thenReturn(SecurityDao.MfaAttempt.BLOCKED);
+
+        try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class);
+             MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo("error");
+            assertPendingMfaCleared();
+            assertThat(mockedLoginChecks.constructed()).as("the step asked for a slot").hasSize(1);
+            LoginCheckLogin check = mockedLoginChecks.constructed().getFirst();
+            verify(check).isBlockAndReserve(WAN_ADDRESS, security.getUserName());
+            verify(check).updateLoginList(WAN_ADDRESS, security.getUserName());
+            verify(check).releaseReservedAttempt();
+        }
+    }
+
+    @Test
     @DisplayName("should keep counting wrong MFA codes across a new password sign-in")
     void shouldKeepCountingWrongMfaCodes_whenPasswordSignInStartsNewChallenge() throws Exception {
         request.setRemoteAddr(WAN_ADDRESS);
