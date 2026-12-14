@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const {parseFragment} = require('parse5');
 const {completeEncounterForm, encounterTarget} = require('../src/main/webapp/form/form-completion');
 
 function fixture({globalId = '123', query = '?demographicNo=123', hidden = ['123'], legacy = false} = {}) {
@@ -169,7 +170,15 @@ test('the completion JSP encodes each request attribute once in JavaScript conte
   for (const name of ['demographicNo', 'diagnosisVT']) {
     assert.equal(jsp.split(`\u0024{carlos:forJavaScript(requestScope.${name})}`).length - 1, 1);
   }
-  const script = jsp.match(/<script>([\s\S]*?)<\/script>/)[1]
+  function inlineScripts(node) {
+    if (node.tagName === 'script') {
+      return node.attrs.some(attr => attr.name === 'src') ? [] : [node.childNodes.map(child => child.value).join('')];
+    }
+    return (node.childNodes || []).flatMap(inlineScripts);
+  }
+  const scripts = inlineScripts(parseFragment(jsp));
+  assert.equal(scripts.length, 1, 'expected one inline completion script');
+  const script = scripts[0]
     .replace('${carlos:forJavaScript(requestScope.demographicNo)}', '123')
     .replace('${carlos:forJavaScript(requestScope.diagnosisVT)}', 'Saved');
   for (const change of ['none', 'navigation', 'editor', 'note']) {
