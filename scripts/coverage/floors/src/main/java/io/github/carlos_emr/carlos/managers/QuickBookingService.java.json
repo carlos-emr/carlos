@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/QuickBookingService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.19626168224299,
+    "branches": 73.52941176470588,
+    "missedLines": [],
+    "missedBranchLines": [
+      54,
+      57,
+      59,
+      77,
+      89
+    ],
+    "executableLines": 31,
+    "sourceBlob": "3f3b39ff1c61a0831aef14a8dfc9b07a4976913b"
+  },
+  "evidenceSha256": "0d907ea27bc96c5e8cae4a5bf60fb979e13c43e45bdb3ccb1237e6295ea33a80"
+}
