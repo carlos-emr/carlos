@@ -111,6 +111,20 @@ class WaitingListAvailabilityServiceIntegrationTest extends CarlosTestBase {
         assertThat(writes.get()).isOne();
     }
 
+    /** The patient page offers Remove on every list it shows, including another group's and retired ones. */
+    @Test
+    void shouldRunRemoval_forAnyExistingListWhateverItsGroupOrHistory() {
+        var otherGroup = persistList("Physio", OTHER_GROUP, "N");
+        var retired = persistList("Old", GROUP, "Y");
+        var writes = new java.util.concurrent.atomic.AtomicInteger();
+        assertThat(service.removeIfListExists(otherGroup.getId(), writes::incrementAndGet)).isTrue();
+        assertThat(service.removeIfListExists(retired.getId(), writes::incrementAndGet)).isTrue();
+        assertThat(service.removeIfListExists(Integer.MAX_VALUE, writes::incrementAndGet)).isFalse();
+        CarlosProperties.getInstance().setProperty(WaitingListAvailabilityService.FEATURE_PROPERTY, "false");
+        assertThat(service.removeIfListExists(otherGroup.getId(), writes::incrementAndGet)).isFalse();
+        assertThat(writes.get()).isEqualTo(2);
+    }
+
     @Test
     @DisplayName("should offer only current lists of the provider's group, ordered by name")
     void shouldOfferCurrentGroupLists_withPersistedRows() {

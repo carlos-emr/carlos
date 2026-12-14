@@ -28,8 +28,6 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
-import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
-import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -80,10 +78,10 @@ public final class WLRemoveFromWaitingList2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }
-        ProviderPreference preference = (ProviderPreference) request.getSession()
-                .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
+        // Any list the patient page shows may be left, including another group's or a retired
+        // one; only adding is limited to the provider's own current lists.
         if (!SpringUtils.getBean(WaitingListAvailabilityService.class)
-                .mutateIfSelectable(preference, Integer.parseInt(waitingListId),
+                .removeIfListExists(Integer.parseInt(waitingListId),
                         () -> WLWaitingListUtil.removeFromWaitingList(waitingListId, demographicNo))) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;

@@ -351,7 +351,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldRefuseRemovalWhenListIsNoLongerAvailable() throws Exception {
+        void shouldRefuseRemoval_whenListNoLongerExists() throws Exception {
             mockRequest.setMethod("POST");
             mockRequest.setParameter("listId", "9");
             mockRequest.setParameter("demographicNo", "42");
@@ -368,9 +368,9 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("listId", "9");
             mockRequest.setParameter("demographicNo", "321");
             grantRowWrite(321, true);
-            mockRequest.getSession().setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, providerPreference);
-            when(mockWaitingListAvailability.mutateIfSelectable(eq(providerPreference), eq(9), any())).thenAnswer(call -> {
-                call.<Runnable>getArgument(2).run();
+            // No schedule-group preference: leaving another group's list needs none.
+            when(mockWaitingListAvailability.removeIfListExists(eq(9), any())).thenAnswer(call -> {
+                call.<Runnable>getArgument(1).run();
                 return true;
             });
 

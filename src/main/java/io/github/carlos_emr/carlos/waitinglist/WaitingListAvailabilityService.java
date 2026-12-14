@@ -132,4 +132,26 @@ public class WaitingListAvailabilityService {
         return true;
     }
 
+    /**
+     * Removes under the same list lock as {@link #mutateIfSelectable}, without its group and
+     * current-list conditions.
+     *
+     * <p>The patient's waiting-list page lists entries on every list, whatever group owns it and
+     * whether or not it has been retired, and offers Remove on each (see
+     * {@link #hasCurrentLists}). Taking a patient off a list adds nothing to another group's
+     * list, so the caller's patient write check decides; the lock still orders the removal
+     * against concurrent adds and position changes on that list.</p>
+     *
+     * @param listId   the submitted {@code waitingListName.ID}
+     * @param mutation the removal, run while the list row is locked
+     * @return {@code false}, with nothing run, when the feature is off or the list does not exist
+     */
+    @org.springframework.transaction.annotation.Transactional
+    public boolean removeIfListExists(int listId, Runnable mutation) {
+        if (listId <= 0 || !isFeatureEnabled()) return false;
+        if (waitingListNameDao.lockForMembershipChange(listId) == null) return false;
+        mutation.run();
+        return true;
+    }
+
 }
