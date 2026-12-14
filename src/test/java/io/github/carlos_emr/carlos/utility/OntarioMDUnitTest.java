@@ -23,17 +23,19 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class OntarioMDUnitTest {
     @Test
-    void shouldRoundTripSoapValuesAndRefuseMissingConfiguration() throws Exception {
+    void shouldRoundTripSoapValuesAndRefuseLogin_whenConfigurationIsIncomplete() throws Exception {
         String text = " Côté <One> & 'two' ";
-        var xml = XmlUtils.createSecureSAXBuilder().build(new StringReader(OntarioMD.envelope(text, text, text)));
+        var xml = XmlUtils.createSecureSAXBuilder().build(new StringReader(OntarioMD.envelope("user" + text, "secret" + text, "clinic" + text)));
         var session = xml.getRootElement().getChildren().getFirst().getChildren().getFirst();
-        assertThat(session.getChildren()).extracting(org.jdom2.Element::getText).containsExactly(text, text, text);
+        assertThat(session.getChildText("username")).isEqualTo("user" + text);
+        assertThat(session.getChildText("password")).isEqualTo("secret" + text);
+        assertThat(session.getChildText("incomingRequestor")).isEqualTo("clinic" + text);
         assertThat(new OntarioMD().loginToOntarioMD("user", "", "clinic")).isNull();
         assertThat(new OntarioMD().loginToOntarioMD("user", "example", null)).isNull();
     }
 
     @Test
-    void shouldStopOnTimeoutWithoutSendingCredentialsAgain() throws Exception {
+    void shouldStopWithoutSendingCredentialsAgain_whenRequestTimesOut() throws Exception {
         var client = mock(HttpClient.class);
         when(client.send(any(), any())).thenThrow(new HttpTimeoutException("timeout"));
         assertThat(OntarioMD.authenticate(client, "user", "example", "clinic")).isNull();
@@ -44,7 +46,7 @@ class OntarioMDUnitTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void shouldAcceptCompleteSessionsAndRecognizeExplicitRefusals() throws Exception {
+    void shouldAcceptCompleteSessionsAndRecognizeRefusals_whenResponsesArrive() throws Exception {
         var client = mock(HttpClient.class);
         HttpResponse<byte[]> response = mock(HttpResponse.class);
         when(client.send(any(), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<byte[]>>any())).thenReturn(response);
@@ -57,6 +59,7 @@ class OntarioMDUnitTest {
         assertThat(OntarioMD.authenticate(client, "user", "example", "clinic")).containsEntry("returnCode", "-1");
         when(response.body()).thenReturn(("<r><returnCode>0</returnCode><jsessionID>one</jsessionID>"
                 + "<ptLoginToken>two</ptLoginToken></r>").getBytes(StandardCharsets.UTF_8));
-        assertThat(OntarioMD.authenticate(client, "user", "example", "clinic")).hasSize(3);
+        assertThat(OntarioMD.authenticate(client, "user", "example", "clinic"))
+                .containsEntry("returnCode", "0").containsEntry("jsessionID", "one").containsEntry("ptLoginToken", "two");
     }
 }

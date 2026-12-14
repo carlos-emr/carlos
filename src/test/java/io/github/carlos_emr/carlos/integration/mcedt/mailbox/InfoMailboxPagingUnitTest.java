@@ -30,7 +30,7 @@ class InfoMailboxPagingUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({",UPLOADED,5,1", "UPLOADED,uploaded,4,4", "UPLOADED,DOWNLOADABLE,3,1",
             "UPLOADED,UPLOADED,0,1", "UPLOADED,'',2,1", "'','',2,2", "UPLOADED,UPLOADED,,1"})
-    void shouldRequestTheRightPageWhenStatusChanges(String previous, String submitted, Integer page, int expected)
+    void shouldRequestTheRightPage_whenStatusChanges(String previous, String submitted, Integer page, int expected)
             throws Exception {
         createAndRegisterMock(UserPropertyDAO.class);
         var request = new MockHttpServletRequest();
@@ -44,8 +44,10 @@ class InfoMailboxPagingUnitTest extends CarlosUnitTestBase {
         var reply = new Detail();
         reply.setResultSize(BigInteger.TEN);
         when(delegate.list(null, status, BigInteger.valueOf(expected))).thenReturn(reply);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var utils = mockStatic(ActionUtils.class);
+             var servlet = mockStatic(ServletActionContext.class);
              var factory = mockStatic(DelegateFactory.class)) {
+            utils.when(ActionUtils::getDefaultServiceId).thenReturn("sent");
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             factory.when(() -> DelegateFactory.getEDTDelegateInstance("sent")).thenReturn(delegate);
             var action = new Info2Action();
@@ -58,6 +60,51 @@ class InfoMailboxPagingUnitTest extends CarlosUnitTestBase {
             assertThat(session.getAttribute("resourceStatus")).isEqualTo(status == null ? "" : status.name());
             assertThat(session.getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST)).isSameAs(other);
             assertThat(session.getAttribute("resultSize")).isEqualTo(BigInteger.TEN);
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldResetPageAndKeepRequestResults_whenServiceOrTypeChangesInAnotherTab() throws Exception {
+        createAndRegisterMock(UserPropertyDAO.class);
+        var first = new MockHttpServletRequest();
+        var second = new MockHttpServletRequest();
+        second.setSession(first.getSession());
+        first.getSession().setAttribute("resourceStatus", "UPLOADED");
+        first.getSession().setAttribute("resourceTypeList", new TypeListResult());
+        var initial = mock(EDTDelegate.class);
+        var next = mock(EDTDelegate.class);
+        var reply = new Detail();
+        reply.setResultSize(BigInteger.TEN);
+        var later = new Detail();
+        later.setResultSize(BigInteger.TWO);
+        when(initial.list("X", ResourceStatus.UPLOADED, BigInteger.ONE)).thenReturn(reply);
+        when(next.list("X", ResourceStatus.UPLOADED, BigInteger.ONE)).thenReturn(later);
+        try (var utils = mockStatic(ActionUtils.class);
+             var servlet = mockStatic(ServletActionContext.class);
+             var factory = mockStatic(DelegateFactory.class)) {
+            utils.when(ActionUtils::getDefaultServiceId).thenReturn("sent");
+            factory.when(() -> DelegateFactory.getEDTDelegateInstance("sent")).thenReturn(initial);
+            factory.when(() -> DelegateFactory.getEDTDelegateInstance("other")).thenReturn(next);
+            servlet.when(ServletActionContext::getRequest).thenReturn(first);
+            var byType = new Info2Action();
+            byType.setPageNo(4);
+            byType.setServiceIdSent("sent");
+            byType.setResourceType("X");
+            byType.setStatus("UPLOADED");
+            byType.changeDisplay();
+            servlet.when(ServletActionContext::getRequest).thenReturn(second);
+            var byService = new Info2Action();
+            byService.setPageNo(4);
+            byService.setServiceIdSent("other");
+            byService.setResourceType("X");
+            byService.setStatus("UPLOADED");
+            byService.changeDisplay();
+            verify(initial).list("X", ResourceStatus.UPLOADED, BigInteger.ONE);
+            verify(next).list("X", ResourceStatus.UPLOADED, BigInteger.ONE);
+            assertThat(first.getAttribute("mcedtSentPages")).isEqualTo(BigInteger.TEN);
+            assertThat(second.getAttribute("mcedtSentPages")).isEqualTo(BigInteger.TWO);
+            assertThat(first.getAttribute("mcedtSentRows")).isNotNull()
+                    .isNotSameAs(second.getAttribute("mcedtSentRows"));
         }
     }
 }

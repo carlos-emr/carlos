@@ -36,7 +36,7 @@ import static org.mockito.Mockito.when;
 @Isolated("MCEDT delegate cache and application encryption key")
 class DelegateFactoryUnitTest extends CarlosUnitTestBase {
     @Test
-    void shouldUseNewEncryptedAccountAfterSavingAndKeepLegacyReadsCompatible() throws Exception {
+    void shouldRetryInFlightCreationAndReadLegacyValues_whenAccountChanges() throws Exception {
         var dao = createAndRegisterMock(UserPropertyDAO.class);
         var original = DelegateFactory.getUserPropertyDAO();
         Object previousKey = ReflectionTestUtils.getField(EncryptionUtils.class, "SECRET_KEY_SPEC");
@@ -48,11 +48,16 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
         row.setName(UserProperty.MCEDT_ACCOUNT_PASSWORD);
         row.setValue("synthetic legacy");
         when(dao.getProp(UserProperty.MCEDT_ACCOUNT_PASSWORD)).thenReturn(row);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            row.setValue(invocation.getArgument(0));
+            return null;
+        }).when(dao).replaceMcedtPassword(any(String.class));
         var configs = new ArrayList<EdtClientBuilderConfig>();
         try (var servlet = mockStatic(ServletActionContext.class);
              var properties = mockStatic(CarlosProperties.class);
              var clients = mockConstruction(EdtClientBuilder.class, (builder, context) -> {
                  configs.add((EdtClientBuilderConfig) context.arguments().getFirst());
+                 if (configs.size() == 1) DelegateFactory.refreshDelegates();
                  when(builder.build(EDTDelegate.class)).thenReturn(mock(EDTDelegate.class));
              })) {
             properties.when(CarlosProperties::getInstance).thenReturn(props);
@@ -66,13 +71,15 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
             var action = new User2Action();
             action.setPassword("synthetic replacement");
             action.changePassword();
-            verify(dao).saveProp(row);
+            verify(dao).replaceMcedtPassword(row.getValue());
             assertThat(request.getSession().getAttribute("isPassChange")).isEqualTo("true");
-            assertThat(row.getValue()).startsWith("{ENC}").doesNotContain("synthetic replacement");
+            assertThat(row.getValue()).startsWith(UserProperty.MCEDT_PASSWORD_PREFIX + "{ENC}").doesNotContain("synthetic replacement");
             assertThat(DelegateFactory.getEDTDelegateInstance()).isNotSameAs(initial);
-            assertThat(clients.constructed()).hasSize(2);
+            assertThat(clients.constructed()).hasSize(3);
             assertThat(configs.getLast().getUserNameTokenPassword()).isEqualTo("synthetic replacement");
-            row.setValue("{ENC}invalid");
+            row.setValue("{ENC}legacy");
+            assertThat(DelegateFactory.accountPassword(row, props)).isEqualTo("{ENC}legacy");
+            row.setValue(UserProperty.MCEDT_PASSWORD_PREFIX + "{ENC}invalid");
             assertThatThrownBy(() -> DelegateFactory.accountPassword(row, props))
                     .isInstanceOf(IllegalStateException.class);
         } finally {
@@ -82,7 +89,7 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldLeaveStorageAndCacheAloneWhenEncryptionIsUnavailable() throws Exception {
+    void shouldLeaveStorageAndCacheAlone_whenEncryptionIsUnavailable() throws Exception {
         var dao = createAndRegisterMock(UserPropertyDAO.class);
         var request = new MockHttpServletRequest();
         try (var servlet = mockStatic(ServletActionContext.class);
@@ -94,7 +101,7 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
             action.setPassword("example");
             action.changePassword();
             assertThat(request.getSession().getAttribute("isPassChange")).isEqualTo("false");
-            verify(dao, never()).saveProp(any(UserProperty.class));
+            verify(dao, never()).replaceMcedtPassword(any(String.class));
             factory.verifyNoInteractions();
         }
     }

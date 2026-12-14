@@ -101,7 +101,7 @@ class HL7A04DataSaveUnitTest {
 
     @Test
     @DisplayName("same-second A04 records preserve names and 24-hour times in distinct UTF-8 files")
-    void shouldEmitDistinctFilesForSimultaneousVisits() throws Exception {
+    void shouldEmitDistinctFiles_whenVisitsAreSimultaneous() throws Exception {
         try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
             CarlosProperties props = mock(CarlosProperties.class);
             properties.when(CarlosProperties::getInstance).thenReturn(props);
@@ -148,6 +148,18 @@ class HL7A04DataSaveUnitTest {
 
             assertThat(data.save()).isTrue();
             assertThat(tempDir.resolve("20260601120000.123+0000.txt")).exists();
+        }
+    }
+
+    @Test
+    void shouldReportWriteOutcome_whenGeneratingAVisit() {
+        var generator = new io.github.carlos_emr.carlos.integration.hl7.generators.HL7A04Generator();
+        for (boolean saved : new boolean[]{false, true}) {
+            try (var records = org.mockito.Mockito.mockConstruction(HL7A04Data.class,
+                    (data, context) -> when(data.save()).thenReturn(saved))) {
+                assertThat(generator.generateHL7A04(null)).isEqualTo(saved);
+                assertThat(records.constructed()).hasSize(1);
+            }
         }
     }
 }

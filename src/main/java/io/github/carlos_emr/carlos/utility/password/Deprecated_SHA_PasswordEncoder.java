@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.security.MessageDigest;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
 
@@ -71,15 +72,20 @@ public class Deprecated_SHA_PasswordEncoder implements PasswordEncoder {
     @Override
     public boolean matches(CharSequence rawPassword, String encodedPassword) {
         return rawPassword != null && encodedPassword != null
-                && this.validateShaPassword(rawPassword.toString(), encodedPassword);
+                && this.validateShaPassword(rawPassword.toString(), encodedPassword, Charset.defaultCharset());
     }
 
-    private boolean validateShaPassword(String newPassword, String existingPassword) {
+    boolean validateShaPassword(String newPassword, String existingPassword, Charset legacy) {
 
         try {
-            String p1 = this.encodeShaPassword(newPassword);
-            return MessageDigest.isEqual(p1.getBytes(StandardCharsets.UTF_8),
-                    existingPassword.getBytes(StandardCharsets.UTF_8));
+            byte[] expected = existingPassword.getBytes(StandardCharsets.UTF_8);
+            boolean matched = MessageDigest.isEqual(encodeShaPassword(newPassword, StandardCharsets.UTF_8), expected);
+            // A pre-UTF-8 installation can still be running with its legacy default charset.
+            // Never try a lossy conversion that substitutes unrepresentable characters.
+            if (!StandardCharsets.UTF_8.equals(legacy) && legacy.newEncoder().canEncode(newPassword)) {
+                matched |= MessageDigest.isEqual(encodeShaPassword(newPassword, legacy), expected);
+            }
+            return matched;
         } catch (java.security.NoSuchAlgorithmException e) {
             MiscUtils.getLogger().error("Error", e);
         }
@@ -93,15 +99,15 @@ public class Deprecated_SHA_PasswordEncoder implements PasswordEncoder {
             justification = "SHA-1 retained only to verify legacy unprefixed password rows; "
                     + "encode() rejects SHA-1 creation and new hashes use BCrypt")
     @SuppressWarnings("java:S4790") // Sonar: legacy SHA-1 verifier only; new hashes use BCrypt.
-    private String encodeShaPassword(String password) throws java.security.NoSuchAlgorithmException {
+    private byte[] encodeShaPassword(String password, Charset charset) throws java.security.NoSuchAlgorithmException {
 
         MessageDigest md = MessageDigest.getInstance("SHA-1"); // nosemgrep: java.lang.security.audit.crypto.use-of-sha1.use-of-sha1 -- legacy prefixless password rows require SHA-1 verification; new hashes use BCrypt
 
         StringBuilder sbTemp = new StringBuilder();
-        byte[] btNewPasswd = md.digest(password.getBytes(StandardCharsets.UTF_8));
+        byte[] btNewPasswd = md.digest(password.getBytes(charset));
         for (int i = 0; i < btNewPasswd.length; i++) sbTemp = sbTemp.append(btNewPasswd[i]);
 
-        return sbTemp.toString();
+        return sbTemp.toString().getBytes(StandardCharsets.UTF_8);
 
     }
 }

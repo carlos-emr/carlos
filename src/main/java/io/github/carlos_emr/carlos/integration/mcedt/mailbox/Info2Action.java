@@ -126,11 +126,39 @@ public class Info2Action extends ActionSupport {
                 addActionMessage(getText("resourceAction.delete.success", new String[]{McedtMessageCreator.responseResultToString(r)}));
             }
         }
-        //get the updated list from mcedt and save to session
-        List<DetailDataCustom> resourceList = getResourceList(request);
-        request.getSession().setAttribute("resourceListSent", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
+        loadSentPage(filter());
         return SUCCESS;
     }
+
+    private static final String SENT_FILTER = "mcedtSentFilter";
+
+    private record SentFilter(String service, String type, String status) implements java.io.Serializable { }
+
+    private SentFilter filter() {
+        ResourceStatus selected = getStatusAsResourceStatus();
+        String service = getServiceIdSent();
+        if (service == null || service.isBlank()) service = getDefaultServiceId();
+        String type = getResourceType();
+        return new SentFilter(service, type == null || type.isBlank() ? "" : type,
+                selected == null ? "" : selected.name());
+    }
+
+    private void loadSentPage(SentFilter selected) {
+        resultSize = BigInteger.ZERO;
+        List<DetailDataCustom> rows = getResourceList(request);
+        // The JSP renders this request's page even when another tab completes concurrently.
+        request.setAttribute("mcedtSentRows", rows);
+        request.setAttribute("mcedtSentPages", resultSize);
+        var session = request.getSession();
+        synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
+            session.setAttribute(SENT_FILTER, selected);
+            session.setAttribute("resourceStatus", selected.status());
+            session.setAttribute("resultSize", resultSize);
+            session.setAttribute("resourceListSent", rows);
+        }
+    }
+
+    private BigInteger resultSize;
 
     private List<DetailDataCustom> getResourceList(HttpServletRequest request) {
         // Sent-page requests must not reuse a result cached for another mailbox.
@@ -141,15 +169,10 @@ public class Info2Action extends ActionSupport {
                 resourceType = null;
             }
 
-            BigInteger resultSize = null;
-
             EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(this.getServiceIdSent());
             Detail result = delegate.list(resourceType, this.getStatusAsResourceStatus(), this.getPageNoAsBigInt());
 
-            if (result != null) {
-                resultSize = result.getResultSize();
-            }
-            request.getSession().setAttribute("resultSize", resultSize); // nosemgrep: tainted-session-from-http-request -- computed list size, not from user input
+            if (result != null && result.getResultSize() != null) resultSize = result.getResultSize();
 
             if (request.getSession().getAttribute("resourceTypeList") == null) {
                 this.setTypeListResult(ActionUtils.getTypeList(request, delegate));
@@ -180,18 +203,17 @@ public class Info2Action extends ActionSupport {
 
     public String changeDisplay() throws Exception {
         var session = request.getSession();
-        ResourceStatus selected = getStatusAsResourceStatus();
-        String current = selected == null ? "" : selected.name();
-        if (!current.equals(session.getAttribute("resourceStatus")) || pageNo == null || pageNo < 1) {
-            setPageNo(1);
+        SentFilter current = filter();
+        SentFilter previous;
+        synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
+            previous = (SentFilter) session.getAttribute(SENT_FILTER);
+            if (previous == null && session.getAttribute("resourceStatus") instanceof String prior) {
+                previous = new SentFilter(getDefaultServiceId(), "", prior);
+            }
         }
-        setStatus(current);
-        session.setAttribute("resourceStatus", current);
-
-        List<DetailDataCustom> resourceList = getResourceList(request);
-
-        request.getSession().setAttribute("resourceListSent", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
-
+        if (!current.equals(previous) || pageNo == null || pageNo < 1) setPageNo(1);
+        setStatus(current.status());
+        loadSentPage(current);
         return SUCCESS;
     }
 

@@ -25,7 +25,7 @@ class OscarJobUtilsUnitTest {
     }
 
     @Test
-    void shouldDiscoverInheritedJobsWithoutInitialization() {
+    void shouldDiscoverInheritedJobs_whenClassesAreUninitialized() {
         var type = new OscarJobType();
         type.setClassName(InheritedJob.class.getName());
         assertThat(OscarJobUtils.isJobTypeCurrentlyValid(type)).isTrue();
@@ -39,11 +39,20 @@ class OscarJobUtilsUnitTest {
     }
 
     @Test
-    void shouldReleaseThreadResourcesAfterEachJobEvenOnFailure() {
+    void shouldReleaseThreadResourcesAfterEachJob_evenOnFailure() {
         try (var database = mockStatic(DbConnectionFilter.class)) {
-            OscarJobUtils.withDatabaseCleanup(() -> {}).run();
-            Runnable failed = OscarJobUtils.withDatabaseCleanup(() -> { throw new IllegalStateException("failed"); });
+            var events = new java.util.ArrayList<String>();
+            database.when(DbConnectionFilter::releaseAllThreadDbResources).thenAnswer(ignored -> {
+                events.add("release");
+                return null;
+            });
+            OscarJobUtils.withDatabaseCleanup(() -> events.add("done")).run();
+            Runnable failed = OscarJobUtils.withDatabaseCleanup(() -> {
+                events.add("failed");
+                throw new IllegalStateException("failed");
+            });
             assertThatThrownBy(failed::run).isInstanceOf(IllegalStateException.class);
+            assertThat(events).containsExactly("done", "release", "failed", "release");
             database.verify(DbConnectionFilter::releaseAllThreadDbResources, times(2));
         }
     }

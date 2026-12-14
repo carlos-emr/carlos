@@ -74,14 +74,7 @@ public class User2Action extends ActionSupport {
     public String changePassword() throws Exception {
         try {
             if (password == null || password.isBlank()) throw new IllegalArgumentException("Missing MCEDT password");
-            String encrypted = EncryptionUtils.encrypt(password);
-            UserProperty prop = userPropertyDAO.getProp(UserProperty.MCEDT_ACCOUNT_PASSWORD);
-            if (prop == null) {
-                prop = new UserProperty();
-                prop.setName(UserProperty.MCEDT_ACCOUNT_PASSWORD);
-            }
-            prop.setValue(encrypted);
-            userPropertyDAO.saveProp(prop);
+            userPropertyDAO.replaceMcedtPassword(UserProperty.MCEDT_PASSWORD_PREFIX + EncryptionUtils.encrypt(password));
             DelegateFactory.refreshDelegates();
             request.getSession().setAttribute("isPassChange", "true"); // nosemgrep: tainted-session-from-http-request -- hardcoded literal
         } catch (Exception e) {

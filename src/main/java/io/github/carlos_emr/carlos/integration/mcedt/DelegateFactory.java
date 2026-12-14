@@ -61,7 +61,12 @@ public class DelegateFactory {
         String effective = serviceId == null || serviceId.isBlank()
                 ? CarlosProperties.getInstance().getProperty("mcedt.service.id") : serviceId;
         if (effective == null || effective.isBlank()) throw new IllegalStateException("MCEDT service ID is missing");
-        return edtDelegates.computeIfAbsent(effective, DelegateFactory::newDelegate);
+        while (true) {
+            var generation = edtDelegates;
+            EDTDelegate delegate = generation.computeIfAbsent(effective, DelegateFactory::newDelegate);
+            // If the account changed during construction, retry against the new cache.
+            if (edtDelegates == generation) return delegate;
+        }
     }
 
     public static EDTDelegate getEDTDelegateInstance() {
@@ -70,10 +75,15 @@ public class DelegateFactory {
 
     static String accountPassword(UserProperty property, CarlosProperties properties) {
         String stored = property == null ? null : property.getValue();
-        if (stored == null || stored.isBlank()) stored = properties.getProperty("mcedt.service.pass");
+        if (stored == null || stored.isBlank()) return properties.getProperty("mcedt.service.pass");
+        // The historic column accepted arbitrary text, including a literal {ENC} prefix.
+        if (!stored.startsWith(UserProperty.MCEDT_PASSWORD_PREFIX)) return stored;
+        String ciphertext = stored.substring(UserProperty.MCEDT_PASSWORD_PREFIX.length());
+        if (ciphertext.isBlank() || !EncryptionUtils.isEncrypted(ciphertext)) {
+            throw new IllegalStateException("Invalid MCEDT account encoding");
+        }
         try {
-            // EncryptionUtils accepts legacy plaintext and authenticates encrypted values.
-            return EncryptionUtils.decrypt(stored);
+            return EncryptionUtils.decrypt(ciphertext);
         } catch (Exception failure) {
             throw new IllegalStateException("MCEDT account password could not be decrypted", failure);
         }
