@@ -111,9 +111,19 @@
                 return;
             }
 
-            String programId_forCME = request.getParameter("case_program_id");
-            if (programId_forCME != null && programId_forCME.matches("\\d+")) {
-                request.getSession().setAttribute("case_program_id", programId_forCME);
+            if (request.getParameterValues("case_program_id") != null) {
+                if (!"POST".equals(request.getMethod())) {
+                    response.setHeader("Allow", "POST");
+                    response.sendError(405);
+                    return;
+                }
+                try {
+                    new io.github.carlos_emr.carlos.encounter.data.EctProgram(session).savePreference(
+                            loggedInInfo.getLoggedInProviderNo(), request.getParameterValues("case_program_id"));
+                } catch (SecurityException denied) {
+                    response.sendError(403);
+                    return;
+                }
             }
 
             String selected_site = (String) request.getParameter("site");

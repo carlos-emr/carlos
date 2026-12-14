@@ -41,10 +41,35 @@ import org.springframework.web.context.support.WebApplicationContextUtils;
  * @author rjonasz
  */
 public class EctProgram {
-    private HttpSession se;
+    private static final String PROGRAM_CHOICE = "case_program_id";
+    private final HttpSession se;
     /** Creates a new instance of EctProgram */
     public EctProgram(HttpSession se) {
         this.se = se;
+    }
+
+    /** Preserve a preference only when its single submitted ID is still selectable by this provider. */
+    public void savePreference(String providerNo, String[] submitted) {
+        if (submitted == null) return;
+        if (providerNo == null || providerNo.isBlank() || submitted.length != 1 || !available(providerNo, submitted[0])) {
+            throw new SecurityException("Unavailable program");
+        }
+        se.setAttribute(PROGRAM_CHOICE, submitted[0]);
+    }
+
+    /** Recheck the saved choice on reads, including after a program or membership is retired. */
+    public String prescriptionProgram(String providerNo) {
+        if (providerNo == null || providerNo.isBlank()) throw new SecurityException("Missing provider");
+        Object choice = se.getAttribute(PROGRAM_CHOICE);
+        if (choice instanceof String id && available(providerNo, id)) return id;
+        return getProgram(providerNo);
+    }
+
+    private boolean available(String providerNo, String id) {
+        if (id == null || !id.matches("0|[1-9][0-9]{0,9}")) return false;
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) return "0".equals(id);
+        var active = getEctProgramManager().getProgramBeans(providerNo, null);
+        return "0".equals(id) ? active.isEmpty() : active.stream().anyMatch(program -> id.equals(program.getValue()));
     }
 
     public String getProgram(String providerNo) {

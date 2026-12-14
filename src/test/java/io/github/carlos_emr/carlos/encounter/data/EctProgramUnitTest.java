@@ -70,4 +70,44 @@ class EctProgramUnitTest {
             assertThat(EctProgram.programFor(manager, "other")).isEqualTo("0");
         }
     }
+
+    @Test
+    void shouldRestrictSavedChoicesToActiveMembership_atSaveAndReadTime() {
+        var session = new org.springframework.mock.web.MockHttpSession();
+        var manager = mock(EctProgramManager.class);
+        var chart = new EctProgram(session) {
+            @Override
+            public EctProgramManager getEctProgramManager() {
+                return manager;
+            }
+        };
+        var config = mock(CarlosProperties.class);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            chart.savePreference("provider", null);
+            chart.savePreference("provider", new String[]{"0"});
+            assertThat(chart.prescriptionProgram("provider")).isEqualTo("0");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                    chart.savePreference("provider", new String[]{"42"})).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(manager);
+
+            when(config.isProgramsEnabled()).thenReturn(true);
+            when(manager.getProgramBeans("provider", null)).thenReturn(List.of(
+                    new LabelValueBean("First", "21"), new LabelValueBean("Second", "42")));
+            chart.savePreference("provider", new String[]{"42"});
+            assertThat(chart.prescriptionProgram("provider")).isEqualTo("42");
+            for (String[] invalid : List.of(new String[]{"99"}, new String[]{"0"}, new String[]{"0042"},
+                    new String[]{"21", "42"}, new String[]{"-1"}, new String[]{"x"})) {
+                org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        chart.savePreference("provider", invalid)).isInstanceOf(SecurityException.class);
+                assertThat(session.getAttribute("case_program_id")).isEqualTo("42");
+            }
+
+            when(manager.getProgramBeans("provider", null)).thenReturn(List.of(new LabelValueBean("First", "21")));
+            assertThat(chart.prescriptionProgram("provider")).isEqualTo("21");
+            when(manager.getProgramBeans("provider", null)).thenReturn(List.of());
+            chart.savePreference("provider", new String[]{"0"});
+            assertThat(chart.prescriptionProgram("provider")).isEqualTo("0");
+        }
+    }
 }
