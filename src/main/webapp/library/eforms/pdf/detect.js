@@ -48,12 +48,15 @@ const TAG_FOR = {
     copy: {}, // ("Copy to", "cc": someone sent a copy; OSCAR 12 has no tags for them)
     consultant: {}, // ("Referred to", "Sleep disorder physician / facility": whom the patient is sent to)
 };
-// What a field asks for, from the whole words of its label (lowercase, joined by "_").
+const CARD_DATE = /\b(date|exp|expiry|expiration|expires?|issued?|renewal|valid (until|through|to)|mm|yyyy)\d*\b/;
+
+// What a field asks for, from the whole words of its normalized label.
 // A date is today's only when it is the form's ( "Date signed", "Date of referral", "Date sent":
 // the day the clinician fills in, signs and sends it);
 // any other is the date of something else ("Date of loss", "LMP (date)", "Date seen"), and an
 // age is the patient's only when it is just "Age" ("Age at diagnosis", "Menopause (age)").
-function askedFor(words) {
+function askedFor(phrase) {
+    let words = phrase.replaceAll(' ', '_');
     // (an abbreviation spelled with dots is one word: "D.O.B" -> "dob", "G.P" -> "gp")
     words = words.replace(
         /(^|_)((?:[a-z]_)+[a-z])(?=_|$)/g,
@@ -92,11 +95,7 @@ function askedFor(words) {
     if (hasWord('fax')) return 'fax';
     const healthNumber = hasWord('phn|hin|personal_health_number|health_number|health_card|care_card|carecard');
     // A card's validity dates must not receive the identifier or its version code.
-    if (
-        (healthNumber || hasWord('msp|ohip')) &&
-        hasWord('date|exp|expiry|expiration|expires?|issued?|renewal|valid_until|valid_through|valid_to|mm|yyyy')
-    )
-        return '';
+    if ((healthNumber || hasWord('msp|ohip|version_code')) && CARD_DATE.test(phrase)) return '';
     if (healthNumber) return hasWord('version') ? 'hinVersion' : 'hin';
     if (hasWord('version_code')) return 'hinVersion';
     if (hasWord('billing')) return 'billing';
@@ -220,17 +219,23 @@ export function phraseFor(label) {
     return label
         .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
         .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replace(/(\d)([a-zA-Z])/g, '$1 $2') // Child1DOB, Dependent2PHN
         .replace(/['’]s\b/gi, '')
         .replace(/['’]/g, '')
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, ' ')
         .replace(/\bd o b\b/g, 'dob')
+        .replace(/\bdob(year|month|day|yyyy|yy|mm|dd)(?=\d*\b)/g, 'dob $1')
         .trim();
 }
 
-// A complete date can use the normal date picker. A partial date cannot, even
-// when this clinic has no matching component tag or the box asks for two parts.
+// Return null for a full date, a component tag for a single part or an empty
+// string when neither a tag nor the full-date picker can supply the format.
 function partialDob(phrase) {
+    // All three full-date tags insert slashes, which do not fit a digits-only mask.
+    if (/\b(ddmmyyyy|mmddyyyy|yyyymmdd|ddmmyy|mmddyy|yymmdd)\b/.test(phrase)) return '';
+    // A repeated widget can have an index immediately after its component, e.g. DOBYear2.
+    phrase = phrase.replace(/([a-z])\d+\b/g, '$1');
     const parts = [];
     if (/\b(year|yyyy|yy)\b/.test(phrase)) parts.push('dob_year');
     if (/\b(month|mm?)\b/.test(phrase)) parts.push('dob_month');
@@ -242,7 +247,7 @@ function partialDob(phrase) {
 
 function dateControlType(label) {
     const phrase = phraseFor(label);
-    return partialDob(phrase) !== null && askedFor(phrase.replaceAll(' ', '_')) === 'dob' ? 'text' : 'date';
+    return partialDob(phrase) !== null && askedFor(phrase) === 'dob' ? 'text' : 'date';
 }
 
 // Return a suggestion only. The reviewer explicitly applies the selected tags.
@@ -251,7 +256,7 @@ export function suggest(label, tags, type = 'text') {
     const phrase = phraseFor(label);
     const owner = ownerCue(phrase);
     if (MANUAL_OWNERS.has(owner)) return '';
-    const kind = askedFor(phrase.replaceAll(' ', '_'));
+    const kind = askedFor(phrase);
     if (!kind || ['sin', 'billing', 'history', 'meds', 'allergies'].includes(kind)) return '';
     if (!owner && !['today', 'sex', 'age', 'dob', 'hin', 'hinVersion'].includes(kind)) return '';
     if (owner === 'clinician' && !/\b(clinic|current user|office)\b/.test(phrase)) return '';
@@ -267,17 +272,42 @@ export function suggest(label, tags, type = 'text') {
     return tags.has(tag) ? tag : '';
 }
 
+// PDF tooltips often repeat the same generic prompt for several different boxes.
+// Keep meaningful qualifiers in both the review label and the name used for re-tagging.
+function widgetLabel({ fieldName, alternativeText }) {
+    const path = (fieldName || '').split('.');
+    const label = alternativeText || path.at(-1);
+    if (!fieldName || fieldName === label) return label;
+    const phrase = phraseFor(label);
+    const kind = askedFor(phrase);
+    const owner = ownerCue(phrase);
+    const component = partialDob(phrase);
+    // A shared full-date prompt (even one with MM/DD/YYYY) must not turn a
+    // specific DOBYear or Patient.DOB.Month back into a complete date.
+    const fullDob = kind === 'dob' && owner === 'patient' && component === null;
+    if ((fullDob && !label.includes('?')) || (!alternativeText && component !== null)) {
+        const name = phraseFor(fieldName);
+        if (partialDob(name) !== null && askedFor(name) === 'dob') return fieldName;
+    }
+    const context = path.filter((part) => {
+        const text = phraseFor(part);
+        if (!text || text === phrase) return false;
+        if (MANUAL_OWNERS.has(ownerCue(text)) && !MANUAL_OWNERS.has(owner)) return true;
+        if (kind === 'dob') {
+            const partTag = partialDob(text);
+            return partTag !== null && partTag !== component;
+        }
+        return ['hin', 'hinVersion', 'number'].includes(kind) && CARD_DATE.test(text);
+    });
+    return [...context, label].join(' ');
+}
+
 // Convert the PDF rectangle through the same rotated/cropped viewport as the raster.
 export function widgets(annotations, viewport) {
     const fields = [];
     for (const a of annotations) {
         if (a.subtype !== 'Widget' || a.hidden || a.noView || a.pushButton) continue;
-        const path = (a.fieldName || '').split('.');
-        let label = a.alternativeText || path.at(-1);
-        // A leaf or tooltip like "DOB" loses the context of OfficeUseOnly.DOB.
-        // Carry the section into both the review label and the saved field name.
-        const section = path.find((part) => MANUAL_OWNERS.has(ownerCue(phraseFor(part))));
-        if (section && !MANUAL_OWNERS.has(ownerCue(phraseFor(label)))) label = section + ' ' + label;
+        const label = widgetLabel(a);
         const field = { label, type: 'text' };
         switch (a.fieldType) {
             case 'Tx':

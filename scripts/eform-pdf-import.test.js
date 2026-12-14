@@ -38,6 +38,9 @@ test('tag suggestions use the installed catalogue and respect subject and date f
         'Date of injury': '',
         Signature: '',
         'Emergency Contact Phone': '',
+        Child1DOB: '',
+        Dependent2PHN: '',
+        EmergencyContact1dob: '',
         'Family Doctor Phone': '',
         'Social Insurance Number': '',
         'Office Use Only Name': '',
@@ -80,6 +83,45 @@ test('PDF paths preserve manual-only sections and relatives even with field tool
         );
         assert.equal(field.label, label, fieldName);
         assert.equal(suggest(field.label, tags), tag, fieldName);
+    }
+});
+
+test('PDF tooltips cannot hide the subject, card validity dates or separate DOB boxes', async () => {
+    const { widgets, suggest, phraseFor } = await detector;
+    const tags = new Set(['hin', 'hinversion', 'dobc2', 'dob_year', 'dob_month', 'dob_day']);
+    const viewport = { width: 100, height: 100, convertToViewportPoint: (x, y) => [x, y] };
+    for (const [fieldName, alternativeText, tag, type] of [
+        ['Child1DOB', 'Date of Birth', '', 'date'],
+        ['Dependent2PHN', 'Health Number', '', 'text'],
+        ['Page1.EmergencyContact1DOB', 'DOB', '', 'text'],
+        ['HealthCardExpiryDate', 'Health Card', '', 'text'],
+        ['Patient.HealthCardExpiry1', 'PHN', '', 'text'],
+        ['Patient.HealthCard.IssueDate', 'PHN', '', 'text'],
+        ['Patient.Expiration.VersionCode', 'Version Code', '', 'text'],
+        ['Patient.ValidUntil', 'Patient OHIP number', '', 'text'],
+        ['DOBYear', 'Date of Birth', 'dob_year', 'text'],
+        ['DOBYear2', 'Date of Birth DD/MM/YYYY', 'dob_year', 'text'],
+        ['DOBMM', 'Date of Birth', 'dob_month', 'text'],
+        ['DOBDD', 'Date of Birth', 'dob_day', 'text'],
+        ['DOBYear', 'Mother Date of Birth', '', 'text'],
+        ['Patient.DOB.Month', undefined, 'dob_month', 'text'],
+        ['Patient.DOB.Month', 'Date of Birth', 'dob_month', 'text'],
+        ['DOBDay', 'Patient DOB', 'dob_day', 'text'],
+        ['Guardian1.DOBMonth', 'Date of Birth', '', 'text'],
+        ['DOB_YY', 'Date of Birth', '', 'text'],
+        ['DOB_MM_DD', 'Date of Birth', '', 'text'],
+        ['Text01', 'Date of Birth', 'dobc2', 'date'],
+        ['Patient1PHN', 'Health Card', 'hin', 'text'],
+        ['Patient.HealthCard.VersionCode', 'Version Code', 'hinversion', 'text'],
+    ]) {
+        const [field] = widgets(
+            [{ subtype: 'Widget', fieldType: 'Tx', rect: [1, 2, 40, 20], fieldName, alternativeText }],
+            viewport
+        );
+        assert.equal(suggest(field.label, tags), tag, fieldName);
+        assert.equal(suggest(phraseFor(field.label), tags), tag, fieldName + ' after normalization');
+        assert.equal(field.type, type, fieldName);
+        if (tag.startsWith('dob_')) assert.equal(suggest(field.label, new Set(['dobc2'])), '', fieldName);
     }
 });
 
@@ -368,6 +410,7 @@ test('initPdfEditor binds solely through the explicit host adapter and guards bu
         querySelectorAll: () => [fakeImg],
         cloneNode: () => ({
             querySelector: (sel) => (sel === '#img1' ? clonedImg : null),
+            querySelectorAll: () => [],
             innerHTML: '<serialized/>',
         }),
         innerHTML: '<raw/>',
