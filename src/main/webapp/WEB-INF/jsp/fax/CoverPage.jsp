@@ -274,6 +274,13 @@
 			<c:if test="${not empty faxCorrection}">
                 <div class="alert alert-danger" role="alert">${carlos:forHtml(faxCorrection)}</div>
             </c:if>
+            <%-- "Submit And Fax" / "Update And Fax" forward here in the same request, so the save's
+                 signature failure is still a request attribute. Say it before Send: the letter about to
+                 be faxed is unsigned, or still carries the signature the provider meant to replace. --%>
+            <c:if test="${signatureNotApplied eq true}">
+                <fmt:message key="encounter.oscarConsultationRequest.ConfirmConsultationRequest.signatureNotApplied" var="signatureNotAppliedWarning"/>
+                <div id="signatureNotAppliedWarning" class="alert alert-warning" role="alert"><carlos:encode value="${signatureNotAppliedWarning}"/></div>
+            </c:if>
             <form id="coverPageForm" class="d-flex flex-wrap align-items-center gap-2" action='${ formAction }' onsubmit="return submitForm(event)" method="post" novalidate>
 			
 				<input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>

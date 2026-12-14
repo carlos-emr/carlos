@@ -1381,6 +1381,49 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("signatureNotApplied")).isNull();
     }
 
+    @Test
+    @DisplayName("hands the signature warning to the fax cover page when Update And Fax loses the replacement capture")
+    void shouldCarrySignatureWarningToFaxCover_whenUpdateAndFaxLosesTheCapture() throws Exception {
+        ConsultationRequest existing = consultationRequest(1, "123");
+        openEditForm(existing);
+        action.setSubmission("Update And Fax");
+        action.setRequestId("9");
+        action.setService("1");
+        action.setSpecialist("7");
+        action.setSignatureImg("lost-capture-marker");
+        request.setParameter("newSignature", "true");
+        when(consultationSignatureService.resolveManualSignatureRequestId("lost-capture-marker", "sig-request"))
+                .thenReturn("lost-capture-marker");
+        when(digitalSignatureManager.processAndSaveDigitalSignature(
+                loggedInInfo, "lost-capture-marker", 1, ModuleType.CONSULTATION))
+                .thenReturn(null);
+        PatientLabRoutingDao patientLabRoutingDao = mock(PatientLabRoutingDao.class);
+        registerMock(AttachmentOwnershipService.class, new AttachmentOwnershipService(mock(CtlDocumentDao.class),
+                patientLabRoutingDao, mock(EFormDataDao.class), mock(HRMDocumentToDemographicDao.class), consultationRequestDao));
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.isConsultationFaxEnabled()).thenReturn(true);
+
+        String result;
+        try (MockedStatic<CarlosProperties> propertiesMock = mockStatic(CarlosProperties.class);
+             MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class);
+             var _ = mockConstruction(CommonLabResultData.class,
+                     (labData, context) -> when(labData.populateLabResultsData(any(), eq("1"), eq("9"), anyBoolean()))
+                             .thenReturn(new ArrayList<>()))) {
+            propertiesMock.when(CarlosProperties::getInstance).thenReturn(properties);
+            eDocUtilMock.when(() -> EDocUtil.listDocs(any(), eq("1"), eq("9"), anyBoolean())).thenReturn(new ArrayList<>());
+
+            result = action.execute();
+        }
+
+        // The fax result forwards to the cover page in this same request, so the flag must still be
+        // on the request for that page to warn before Send; no redirect carries it here.
+        assertThat(result).isEqualTo("fax");
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(request.getAttribute("signatureNotApplied")).isEqualTo(Boolean.TRUE);
+        assertThat(existing.getSignatureImg()).isEqualTo("123");
+        verify(consultationRequestDao).merge(existing);
+    }
+
     private ConsultationRequest consultationRequest(Integer demographicId) {
         ConsultationRequest consult = new ConsultationRequest();
         ReflectionTestUtils.setField(consult, "id", 9);
