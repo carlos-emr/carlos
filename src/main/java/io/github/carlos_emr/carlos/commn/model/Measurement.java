@@ -189,18 +189,26 @@ public class Measurement extends AbstractModel<Integer> implements Serializable 
     /** Builds an identified detached compatibility view; does not persist or attach it. */
     public Measurement(Integer id) { this.id = id; }
 
-    /** Copy a persisted reading without normalizing the stored provider, type or text. */
-    public Measurement withRestoredDates(Date observed, Date entered) {
-        Measurement copy = new Measurement(getId());
-        copy.demographicId = getDemographicId();
-        copy.type = getType();
-        copy.providerNo = getProviderNo();
-        copy.measuringInstruction = getMeasuringInstruction();
-        copy.dataField = getDataField();
-        copy.comments = getComments();
-        copy.appointmentNo = getAppointmentNo();
-        copy.dateObserved = observed == null ? null : new Date(observed.getTime());
-        copy.createDate = entered == null ? null : new Date(entered.getTime());
+    /**
+     * Returns a detached view of a persisted reading with its exact instants restored.
+     * Copy stored fields verbatim, including null and empty source-provider references.
+     *
+     * @param source persisted measurement
+     * @param observed restored observation time, if known
+     * @param entered restored entry time
+     * @return an identified, detached measurement
+     */
+    public static Measurement withRestoredTimestamps(Measurement source, Date observed, Date entered) {
+        Measurement copy = new Measurement(source.getId());
+        copy.demographicId = source.getDemographicId();
+        copy.type = source.getType();
+        copy.providerNo = source.getProviderNo();
+        copy.measuringInstruction = source.getMeasuringInstruction();
+        copy.dataField = source.getDataField();
+        copy.comments = source.getComments();
+        copy.appointmentNo = source.getAppointmentNo();
+        copy.dateObserved = observed;
+        copy.createDate = entered;
         return copy;
     }
 

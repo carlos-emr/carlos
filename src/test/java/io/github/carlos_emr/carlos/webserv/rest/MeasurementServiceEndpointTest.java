@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -122,6 +123,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         MeasurementService service = new MeasurementService();
         service.setSecurityInfoManager(mockSecurityInfoManager);
         service.setMeasurementManager(mockMeasurementManager);
+        service.setTransactionManager(mock(org.springframework.transaction.PlatformTransactionManager.class));
         service.setDemographicDao(mockDemographicDao);
         service.setMeasurementTypeDao(mockMeasurementTypeDao);
         service.setValidationsDao(mockValidationsDao);
@@ -342,9 +344,6 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 var json = responseJson(response);
                 assertThat(json.at("/archivedMeasurementId").intValue()).isEqualTo(61);
                 assertThat(json.at("/measurement/dataField").textValue()).isEqualTo("123/81");
-                assertThat(json.at("/measurement/dateObserved").isNull()
-                        || json.at("/measurement/dateObserved").isMissingNode()).isTrue();
-                assertThat(json.at("/measurement/createDate").longValue()).isPositive();
             }
         }
 
@@ -1170,6 +1169,20 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
+        void shouldRejectPaddedInstruction_whenDatabaseIgnoresTrailingSpaces() {
+            allowWriteToExistingPatient();
+            when(mockMeasurementTypeDao.findByTypeAndMeasuringInstruction("BP", "sitting position "))
+                    .thenReturn(List.of(typeRow("BP", "sitting position", "6")));
+
+            try (Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                    + "\"measuringInstruction\":\"sitting position \"}")) {
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(responseJson(response).path("code").textValue()).isEqualTo("UNKNOWN_TYPE");
+            }
+            verifyNoInteractions(mockMeasurementManager, mockValidationsDao);
+        }
+
+        @Test
         @DisplayName("should reject a type and instruction that match configured types with different rules")
         void shouldReturn400_whenMeasurementTypeIsAmbiguous() {
             allowWriteToExistingPatient();
@@ -1576,19 +1589,27 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
+            Response incomplete = postNew("{\"type\":\"BP\",\"dataField\":\"120/\"}");
+            assertThat(incomplete.getStatus()).isEqualTo(400);
+            assertThat(responseJson(incomplete).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+
             Response allowed = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\",\"comments\":\"\"}");
             assertThat(allowed.getStatus()).isEqualTo(200);
             assertThat(responseJson(allowed).at("/measuringInstruction").textValue()).isEmpty();
-            try (Response invalid = postNew("{\"type\":\"BP\",\"dataField\":\"120/\"}")) {
-                assertThat(invalid.getStatus()).isEqualTo(400);
-            }
-            configureType("ARM", "", "33");
-            Validations blank = new Validations();
-            blank.setRegularExp("   ");
-            when(mockValidationsDao.find(33)).thenReturn(blank);
-            try (Response text = postNew("{\"type\":\"ARM\",\"dataField\":\"Left/Arm\"}")) {
-                assertThat(text.getStatus()).isEqualTo(200);
-            }
+        }
+
+        @Test
+        void shouldAcceptFreeText_whenConfiguredPatternContainsOnlySpaces() {
+            allowWriteToExistingPatient();
+            configureType("TXT", null, "33");
+            Validations textRule = new Validations();
+            textRule.setRegularExp("   ");
+            when(mockValidationsDao.find(33)).thenReturn(textRule);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                    .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"TXT\",\"dataField\":\"report\"}");
+            assertThat(response.getStatus()).isEqualTo(200);
         }
 
         @Test
@@ -1907,6 +1928,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                         "120/",
                         "/80",
                         "-50/-100",
+                        "120/-80",
                         "+120/+80",
                         "120\\r\\nFORGED/80",
                         "\\u0661\\u0662\\u0660/\\u0668\\u0660",

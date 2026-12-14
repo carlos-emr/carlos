@@ -41,7 +41,7 @@ const WAF_DIR = path.join(ROOT, 'debian', 'assets', 'modsecurity');
 const CLASSES_DIR = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'classes');
 const WEB_XML = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'web.xml');
 
-const { CONTEXT, TERMINATOR, wafRouteRules } = require('./lib/waf-exclusion-rules');
+const { CONTEXT, TERMINATOR, exemptArguments, wafRouteRules } = require('./lib/waf-exclusion-rules');
 
 // ---------------------------------------------------------------------------------------------
 // Route pattern -> concrete routes
@@ -702,9 +702,6 @@ function jaxrsRoutes(busesByFqcn = registeredCxfTopology().busesByFqcn) {
   return routes;
 }
 
-// Constrain both route catalogues to the verb served by each method-specific rule.
-const ruleMethods = { 1069: 'POST', 1070: 'PUT', 1076: 'PUT' };
-
 /** Where a candidate route (e.g. /eform/addEForm) is served, or null. */
 function resolveRoute(candidate, { actions = [], servlets = [], jaxrs = [], jaxws = new Set() }, method) {
   if (candidate === '/ws' || candidate.startsWith('/ws/')) {
@@ -750,8 +747,7 @@ function unresolvedRoutes(rules, routes) {
       continue;
     }
     for (const candidate of expandRoutePattern(rule.route).filter((route) => !route.optional)) {
-      const method = ruleMethods[rule.id];
-      if (!resolveRoute(`/${candidate.text}`, routes, method)) {
+      if (!resolvesRuleRoute(rule, candidate.text, routes)) {
         problems.push(`${where}: route /carlos/${candidate.text} (from "${rule.route}") is neither a Struts action, `
           + 'a JAX-RS/JAX-WS endpoint, nor a servlet mapping; the exclusion no longer protects anything');
       }
@@ -762,7 +758,22 @@ function unresolvedRoutes(rules, routes) {
 
 function allRules() {
   return fs.readdirSync(WAF_DIR).filter((name) => name.endsWith('.conf')).sort()
-    .flatMap((name) => wafRouteRules(path.join(WAF_DIR, name)));
+    .flatMap((name) => {
+      const file = path.join(WAF_DIR, name);
+      const rules = wafRouteRules(file);
+      if (!rules.some((rule) => rule.route.startsWith('ws/'))) return rules;
+      const policy = exemptArguments(file);
+      for (const rule of rules.filter((entry) => entry.route.startsWith('ws/'))) {
+        const chain = policy.get(rule.id);
+        if (chain?.hasMethodLink) rule.methods = [...chain.methods];
+      }
+      return rules;
+    });
+}
+
+function resolvesRuleRoute(rule, candidate, routes) {
+  // A single policy can cover both the create and update paths, each with its own verb.
+  return (rule.methods ?? [undefined]).some((method) => resolveRoute(`/${candidate}`, routes, method));
 }
 
 function loadedRoutes() {
@@ -818,17 +829,10 @@ test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
   assert.ok(problems.length === 0, `${problems.length} WAF exclusion route(s) resolve to nothing:\n${problems.join('\n')}\n`);
   for (const wsRule of allRules().filter((rule) => rule.route.startsWith('ws/'))) {
     for (const candidate of expandRoutePattern(wsRule.route)) {
-      assert.ok(resolveRoute(`/${candidate.text}`, routes, ruleMethods[wsRule.id]),
+      assert.ok(resolvesRuleRoute(wsRule, candidate.text, routes),
         `WAF rule ${wsRule.id}: JAX-RS route /carlos/${candidate.text} did not resolve`);
     }
   }
-  const instance = allRules().find(rule => rule.id === '1076');
-  const getOnly = { jaxrs: routes.jaxrs.filter(route => route.method === 'GET') };
-  for (const mount of ['rs', 'services']) {
-    assert.ok(resolveRoute(`/ws/${mount}/eform/instance/1`, getOnly));
-    assert.equal(resolveRoute(`/ws/${mount}/eform/instance/1`, getOnly, ruleMethods[instance.id]), null);
-  }
-  assert.ok(unresolvedRoutes([instance], getOnly).length >= 2);
   assert.equal(resolveRoute('/ws/services/efrom/json', routes), null,
     'a misspelled /ws/services/* route must not resolve via CXFServlet /ws/*');
   assert.ok(resolveRoute('/ws/services/schedule/2026-01-01/999998/09:00/09:30/checkProvAvali', routes),
@@ -1005,4 +1009,17 @@ test('shouldRequireMatchingVerb_whenResolvingMethodScopedEformRoutes', () => {
     assert.ok(resolveRoute(route, { jaxrs }, 'PATCH'));
     assert.equal(resolveRoute(route, { jaxrs }, 'POST'), null);
   }
+
+  const instance = allRules().find((rule) => rule.id === '1076');
+  const getOnly = extractJaxrsRoutesFromJavaSource(
+    '@Path("/eform") public class Instance { @GET @Path("/instance/{fdid}") public void read() {} '
+    + '@PUT @Path("/moved/{fdid}") public void reviseEFormInstance() {} }',
+    ['/ws/rs', '/ws/services'], 'Instance.java',
+  );
+  for (const bus of ['ws/rs', 'ws/services']) {
+    const candidate = `${bus}/eform/instance/42`;
+    assert.ok(resolveRoute(`/${candidate}`, { jaxrs: getOnly }, 'GET'));
+    assert.equal(resolvesRuleRoute(instance, candidate, { jaxrs: getOnly }), false);
+  }
+  assert.equal(unresolvedRoutes([instance], { jaxrs: getOnly }).length, 2);
 });

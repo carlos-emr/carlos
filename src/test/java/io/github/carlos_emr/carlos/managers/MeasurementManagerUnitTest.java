@@ -83,6 +83,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
 
     @Test
     void shouldReturnOnlyReadableRecords_fromAnOrderedSyncBatch() {
+        measurementManager.setTransactionManager(mock(org.springframework.transaction.PlatformTransactionManager.class));
         Date after = new Date(1000);
         Measurement first = mock(Measurement.class);
         Measurement second = mock(Measurement.class);
@@ -181,6 +182,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             var original = new Measurement(61);
             original.setDemographicId(123);
             original.setType("BP");
+            original.setImportedSourceProviderNo("");
             original.setDataField("120/80");
             original.setDateObserved(new Date(estOverlap));
             when(mockMeasurementDao.findForCorrection(123, 61)).thenReturn(original);
@@ -201,6 +203,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
 
             Measurement saved = measurementManager.correctMeasurement(mockLoggedInInfo, 123, 61, prior -> {
                 assertThat(prior.getDateObserved().getTime()).isEqualTo(edtOverlap);
+                assertThat(prior.getProviderNo()).isEmpty();
                 Measurement replacement = new Measurement();
                 replacement.setDemographicId(123);
                 replacement.setType("BP");
@@ -215,6 +218,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             verify(deleted).persist(argThat((io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted archive) ->
                     archive != null
                             && Integer.valueOf(61).equals(archive.getOriginalId())
+                            && "".equals(archive.getProviderNo())
                             && archive.getDateObserved() != null
                             && archive.getDateObserved().getTime() == edtOverlap));
             verify(mockMeasurementsExtDao, never()).remove(any());
@@ -329,6 +333,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
                     .withLaterOffsetAtOverlap().toInstant().toEpochMilli();
 
             Measurement stored = createTestMeasurementWithId(88);
+            stored.setProviderNo(null);
             stored.setDateObserved(new Date(estOverlap));
             when(mockMeasurementDao.find(Integer.valueOf(88))).thenReturn(stored);
 
@@ -342,6 +347,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
                     .thenReturn(List.of(first, duplicate));
 
             Measurement result = measurementManager.getMeasurement(mockLoggedInInfo, 88);
+            assertThat(result.getProviderNo()).isNull();
             assertThat(result.getDateObserved().getTime()).isEqualTo(edtOverlap);
         }
 
@@ -769,39 +775,22 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
     class PatientMeasurementAccess {
         @Test
         void shouldReturnLatestMeasurements_whenChartIsReadable() {
-            Date observed = new Date();
-            List<Measurement> expected = List.of(createTestMeasurementWithId(1), createTestMeasurementWithId(2));
-
-            when(mockMeasurementDao.findLatestByDemographicObservedAfterDate(TEST_DEMO_NO, observed)).thenReturn(expected);
+            Date observed = new Date(1000);
+            Measurement first = createTestMeasurementWithId(1);
+            first.setType("HT");
+            first.setDateObserved(new Date(2000));
+            Measurement second = createTestMeasurementWithId(2);
+            second.setType("WT");
+            second.setDateObserved(new Date(3000));
+            Measurement tie = createTestMeasurementWithId(3);
+            tie.setType("HT");
+            tie.setDateObserved(new Date(2000));
+            when(mockMeasurementDao.findObservedSince(TEST_DEMO_NO, observed)).thenReturn(List.of(first, second, tie));
 
             assertThat(measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
-                    mockLoggedInInfo, TEST_DEMO_NO, observed)).containsExactlyElementsOf(expected);
-        }
-
-        @Test
-        void shouldCompareActualInstants_whenLatestWallTimeFallsInRepeatedHour() {
-            when(mockMeasurementDao.getDatabaseTimeZone()).thenReturn(TimeZone.getTimeZone("America/Toronto"));
-            Measurement earlier = createTestMeasurementWithId(81);
-            Measurement later = createTestMeasurementWithId(82);
-            later.setType(earlier.getType());
-            earlier.setImportedSourceProviderNo("");
-            earlier.setDateObserved(Date.from(java.time.Instant.parse("2026-11-01T06:50:00Z")));
-            later.setDateObserved(Date.from(java.time.Instant.parse("2026-11-01T06:10:00Z")));
-            MeasurementsExt offset = new MeasurementsExt(81);
-            offset.setKeyVal(MeasurementManagerImpl.OBSERVED_OFFSET);
-            offset.setVal("-04:00");
-            when(mockMeasurementDao.findLatestByDemographicObservedAfterDate(eq(TEST_DEMO_NO), any()))
-                    .thenReturn(List.of(earlier));
-            when(mockMeasurementDao.findMeasurementByTypeAndDate(eq(TEST_DEMO_NO), eq(earlier.getType()), any(), any()))
-                    .thenReturn(List.of(earlier, later));
-            when(mockMeasurementsExtDao.findByMeasurementIdsAndKey(List.of(81, 82), MeasurementManagerImpl.OBSERVED_OFFSET))
-                    .thenReturn(List.of(offset));
-            Date cutoff = Date.from(java.time.Instant.parse("2026-11-01T05:40:00Z"));
+                    mockLoggedInInfo, TEST_DEMO_NO, observed)).containsExactly(second, tie);
             assertThat(measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
-                    mockLoggedInInfo, TEST_DEMO_NO, cutoff)).containsExactly(later);
-            assertThat(earlier.withRestoredDates(null, null).getProviderNo()).isEmpty();
-            earlier.setProviderNo(null);
-            assertThat(earlier.withRestoredDates(null, null).getProviderNo()).isNull();
+                    mockLoggedInInfo, TEST_DEMO_NO, new Date(4000))).isEmpty();
         }
 
         @Test
@@ -1210,6 +1199,23 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
                 assertThat(candidate.getProviderNo()).isEmpty();
                 assertThat(candidate.getMeasuringInstruction()).isEmpty();
                 assertThat(candidate.getDateObserved().getTime()).isEqualTo(summerOverlap);
+
+                stored.setImportedSourceProviderNo("");
+                MeasurementsExt offset = new MeasurementsExt(71);
+                offset.setKeyVal(MeasurementManagerImpl.OBSERVED_OFFSET);
+                offset.setVal("-04:00");
+                when(mockMeasurementsExtDao.findByMeasurementIdsAndKey(List.of(71), MeasurementManagerImpl.OBSERVED_OFFSET))
+                        .thenReturn(List.of(offset));
+                Measurement retry = createTestMeasurement();
+                retry.setDemographicId(4321);
+                retry.setProviderNo(null);
+                retry.setMeasuringInstruction(null);
+                retry.setDateObserved(new Date(summerOverlap));
+                when(mockMeasurementDao.findForDeduplication(same(retry))).thenReturn(List.of(stored));
+                Measurement match = measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, retry);
+                assertThat(match.getId()).isEqualTo(71);
+                assertThat(match.getProviderNo()).isEmpty();
+                verify(mockMeasurementDao, never()).persist(same(retry));
 
                 // Non-deduplicating addMeasurement truncates milliseconds without shifting earlier-offset overlap hours:
                 Measurement direct = createTestMeasurement();

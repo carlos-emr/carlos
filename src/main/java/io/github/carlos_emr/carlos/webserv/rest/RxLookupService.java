@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.managers.DrugLookUp;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.RestErrorDiagnostics;
 import io.github.carlos_emr.carlos.webserv.rest.to.DrugLookupResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.DrugResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugSearchTo1;
@@ -103,7 +104,7 @@ public class RxLookupService extends AbstractServiceImpl {
             }
 
         } catch (Exception e) {
-            logger.error("Drug lookup search failed", e);
+            logger.error("Drug lookup search failed", RestErrorDiagnostics.redacted(e));
             resp.setSuccess(false);
             resp.setMessage("Failed to complete lookup!");
         }
@@ -155,7 +156,7 @@ public class RxLookupService extends AbstractServiceImpl {
             }
 
         } catch (Exception e) {
-            logger.error("Drug lookup details failed", e);
+            logger.error("Drug lookup details failed", RestErrorDiagnostics.redacted(e));
             resp.setSuccess(false);
             resp.setMessage("Failed to complete lookup!");
         }

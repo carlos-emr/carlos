@@ -1285,3 +1285,11 @@ floor record to its new blob without lowering any floor or adding any
 zero-floor waiver. This focused measurement does not qualify full release
 coverage.
 [Measured evidence](../../scripts/coverage/evidence/56d6140bdc65add6055232fcdd70f4aff887e4e68a850ad14fc4afcbc4b5a03c.json)
+
+At `de230dbdc6`, all 937 tests in the 40 selected classes passed on OpenJDK 25
+with no skips. The ten Java sources changed during review have 100% changed-line
+coverage. The measurement manager and both DAO implementations also have
+100% instruction and branch coverage on changed lines. The import preserved or
+raised every existing threshold. This focused run covers the reviewed changes
+and leaves full release qualification to the combined suite.
+[Measured evidence](../../scripts/coverage/evidence/eb2f158c945eb9a27ecaf1857eafd2ebf41daf12868776f36c50815001dd2116.json)

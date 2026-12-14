@@ -392,9 +392,16 @@ class MeasurementDaoImplDeduplicationUnitTest {
     @DisplayName("CDS export reads")
     class CdsExportReads {
 
-        @Test
-        @DisplayName("should read the current measurement table through the shared CDS export support")
-        void shouldDelegateToReadSupport_withMeasurementPlan() {
+        @ParameterizedTest
+        @CsvSource({"MEASUREMENTS_CURRENT,dataField", "MEASUREMENT_TYPES,typeDescription"})
+        @DisplayName("should read measurements and their configured types through the corresponding CDS plan")
+        void shouldDelegateToReadSupport_withMeasurementPlan(CdsExportPatientTableReadSupport.Plan plan, String field) {
+            var types = new MeasurementTypeDaoImpl(mock(org.springframework.cache.CacheManager.class));
+            ReflectionTestUtils.setField(types, "entityManager", entityManager);
+            boolean readings = plan == CdsExportPatientTableReadSupport.Plan.MEASUREMENTS_CURRENT;
+            CdsExportPatientTableReadDao source = readings ? dao : types;
+            var table = readings ? CdsExportNativeMetadataReadSupport.Table.MEASUREMENTS_CURRENT
+                    : CdsExportNativeMetadataReadSupport.Table.MEASUREMENT_TYPES;
             List<io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column> columns =
                     List.of(new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column(
                             "id", "int", 10, 0));
@@ -405,29 +412,29 @@ class MeasurementDaoImplDeduplicationUnitTest {
             List<io.github.carlos_emr.carlos.commn.dto.CdsExportUnlinkedLaboratoryReadingDto> unlinked =
                     List.of(new io.github.carlos_emr.carlos.commn.dto.CdsExportUnlinkedLaboratoryReadingDto(
                             "FAKE-test", "2026-01-01", 2L));
-            CdsExportPatientTableReadSupport.Plan plan = CdsExportPatientTableReadSupport.Plan.MEASUREMENTS_CURRENT;
             try (org.mockito.MockedStatic<CdsExportNativeMetadataReadSupport> metadata =
                          org.mockito.Mockito.mockStatic(CdsExportNativeMetadataReadSupport.class);
                  org.mockito.MockedStatic<CdsExportPatientTableReadSupport> support =
                          org.mockito.Mockito.mockStatic(CdsExportPatientTableReadSupport.class)) {
-                metadata.when(() -> CdsExportNativeMetadataReadSupport.read(entityManager,
-                        CdsExportNativeMetadataReadSupport.Table.MEASUREMENTS_CURRENT)).thenReturn(columns);
+                metadata.when(() -> CdsExportNativeMetadataReadSupport.read(entityManager, table)).thenReturn(columns);
                 support.when(() -> CdsExportPatientTableReadSupport.schema(entityManager, plan)).thenReturn(schema);
                 support.when(() -> CdsExportPatientTableReadSupport.count(entityManager, plan, DEMOGRAPHIC))
                         .thenReturn(7L);
                 support.when(() -> CdsExportPatientTableReadSupport.page(entityManager, plan, DEMOGRAPHIC, 4L, 50))
                         .thenReturn(rows);
                 support.when(() -> CdsExportPatientTableReadSupport.chunk(
-                        entityManager, plan, DEMOGRAPHIC, 5L, "dataField", 0L, 3)).thenReturn(chunk);
+                        entityManager, plan, DEMOGRAPHIC, 5L, field, 0L, 3)).thenReturn(chunk);
                 support.when(() -> CdsExportPatientTableReadSupport.unlinkedLaboratoryReadings(
                         entityManager, DEMOGRAPHIC)).thenReturn(unlinked);
 
-                assertThat(dao.readCdsExportReceiptColumns()).isSameAs(columns);
-                assertThat(dao.readCdsExportSourceSchema()).isSameAs(schema);
-                assertThat(dao.countCdsExportRows(DEMOGRAPHIC)).isEqualTo(7L);
-                assertThat(dao.findCdsExportRowsAfter(DEMOGRAPHIC, 4L, 50)).isSameAs(rows);
-                assertThat(dao.readCdsExportValueChunk(DEMOGRAPHIC, 5L, "dataField", 0L, 3)).isSameAs(chunk);
-                assertThat(dao.findCdsExportUnlinkedLaboratoryReadings(DEMOGRAPHIC)).isSameAs(unlinked);
+                assertThat(source.readCdsExportReceiptColumns()).isSameAs(columns);
+                assertThat(source.readCdsExportSourceSchema()).isSameAs(schema);
+                assertThat(source.countCdsExportRows(DEMOGRAPHIC)).isEqualTo(7L);
+                assertThat(source.findCdsExportRowsAfter(DEMOGRAPHIC, 4L, 50)).isSameAs(rows);
+                assertThat(source.readCdsExportValueChunk(DEMOGRAPHIC, 5L, field, 0L, 3)).isSameAs(chunk);
+                if (readings) {
+                    assertThat(dao.findCdsExportUnlinkedLaboratoryReadings(DEMOGRAPHIC)).isSameAs(unlinked);
+                }
 
                 // Each patient-row read first refuses a patient whose readings link to another patient's labs.
                 support.verify(() -> CdsExportPatientTableReadSupport.requireLocalMeasurementAssociations(

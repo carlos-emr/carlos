@@ -40,6 +40,10 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.core.JsonParser;
@@ -155,6 +159,15 @@ public class MeasurementService extends AbstractServiceImpl {
     private CdsLegacyProjectionService projections;
     private final EctValidation ectValidation = new EctValidation();
     java.util.function.LongSupplier currentTimeMillis = System::currentTimeMillis;
+    private TransactionOperations entryTransaction;
+
+    /** Begin after request checks, so validation time never becomes part of an entry timestamp. */
+    @Autowired
+    public void setTransactionManager(PlatformTransactionManager transactions) {
+        var template = new TransactionTemplate(transactions);
+        template.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        entryTransaction = template;
+    }
 
     /** Maximum UTF-8 JSON payload size accepted on measurement write and correction endpoints. */
     private static final int MAX_REQUEST_BYTES = 524_288;
@@ -424,24 +437,18 @@ public class MeasurementService extends AbstractServiceImpl {
         measurement.setDataField(value);
         measurement.setComments(comments == null ? "" : comments);
         measurement.setMeasuringInstruction(Objects.toString(configured.getMeasuringInstruction(), ""));
-        // measurements.dateObserved is DATETIME, which keeps whole seconds in the persistence wall clock.
-        // The manager stores the offset of ambiguous local times alongside the wall clock.
-        if (canonicalObservedMillis == null) {
-            MeasurementManagerImpl.populateWriteTimestamps(
-                    measurement, null, currentTimeMillis.getAsLong(), measurementManager);
-        } else {
-            measurement.setDateObserved(new Date(canonicalObservedMillis));
-            // Assign entry time only when the manager has acquired the lock and excluded a retry.
-            measurement.setCreateDate(null);
-        }
-        // A retry of a request whose response was lost repeats its dateObserved, so only a dated
-        // request can be a repeat. The manager checks and inserts under the patient's row lock, so two
-        // overlapping identical requests still store one reading.
         Measurement saved;
         try {
-            saved = canonicalObservedMillis == null
-                    ? measurementManager.addMeasurement(loggedInInfo, measurement)
-                    : measurementManager.addMeasurementUnlessStored(loggedInInfo, measurement);
+            saved = entryTransaction.execute(status -> {
+                // Take the type lock before sampling time. SOAP cannot advance through this
+                // second while this transaction is waiting for a patient lock or committing.
+                measurementTypeDao.lockForMeasurementEntry(configured.getId());
+                MeasurementManagerImpl.populateWriteTimestamps(
+                        measurement, canonicalObservedMillis, currentTimeMillis.getAsLong(), measurementManager);
+                return canonicalObservedMillis == null
+                        ? measurementManager.addMeasurement(loggedInInfo, measurement)
+                        : measurementManager.addMeasurementUnlessStored(loggedInInfo, measurement);
+            });
         } catch (MeasurementManager.ArchivedReadingConflict conflict) {
             throw new WebApplicationException(Response.status(Response.Status.CONFLICT)
                     .type(MediaType.APPLICATION_JSON).entity(java.util.Map.of("code", "MEASUREMENT_ARCHIVED",
@@ -514,9 +521,9 @@ public class MeasurementService extends AbstractServiceImpl {
                         instruction == null ? original.getMeasuringInstruction() : instruction,
                         comments == null ? original.getComments() : comments,
                         canonicalObserved == null ? original.getDateObserved() : new Date(canonicalObserved));
-                // An unknown observation time stays unknown. Only the correction is new.
-                replacement.setCreateDate(new Date(MeasurementManagerImpl.canonicalDatabaseEpochMillis(
-                        currentTimeMillis.getAsLong(), measurementManager)));
+                // The manager truncates both timestamps. Only new readings default an unknown
+                // observation time to the entry time. Corrections must preserve that distinction.
+                replacement.setCreateDate(new Date(currentTimeMillis.getAsLong()));
                 return replacement;
             });
         } catch (MeasurementManager.CorrectionConflict conflict) {
@@ -609,6 +616,7 @@ public class MeasurementService extends AbstractServiceImpl {
                                      String instruction, String comments, Date observed) {
         MeasurementType configured = resolveType(type, instruction);
         validateMeasurementValue(configured, value);
+        measurementTypeDao.lockForMeasurementEntry(configured.getId());
         Measurement measurement = new Measurement();
         measurement.setType(configured.getType());
         measurement.setDemographicId(demoId);

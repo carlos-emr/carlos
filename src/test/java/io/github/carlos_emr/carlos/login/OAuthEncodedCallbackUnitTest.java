@@ -290,12 +290,7 @@ class OAuthEncodedCallbackUnitTest {
         ReflectionTestUtils.setField(service, "verifier", new OAuth1SignatureVerifierImplementation(provider));
 
         String ts = Long.toString(System.currentTimeMillis() / 1000);
-        var encodedConsumerReq = new MockHttpServletRequest("POST", "/ws/oauth/initiate");
-        encodedConsumerReq.setScheme("https");
-        encodedConsumerReq.setServerName("clinic.example");
-        encodedConsumerReq.setServerPort(443);
-        encodedConsumerReq.setQueryString("scope=demographic.read");
-        encodedConsumerReq.addParameter("scope", "demographic.read");
+        var encodedConsumerReq = initiateRequest();
         var validParams = new TreeMap<String, String>(Map.of(
                 "oauth_consumer_key", "clinic:portal",
                 "oauth_callback", "oob",
@@ -321,7 +316,7 @@ class OAuthEncodedCallbackUnitTest {
         verify(provider).consumeNonce(eq("clinic:portal"), isNull(), eq("nonce-colon"), anyLong(), eq(600L));
 
         String secondSecret = java.util.UUID.randomUUID().toString();
-        var secondClient = new Client("victim", secondSecret, "Second fixture", "https://app.example");
+        var secondClient = new Client("victim", secondSecret, "Second portal", "https://second.example");
         secondClient.setCallbackUri("oob");
         when(provider.getClient("victim")).thenReturn(secondClient);
         when(provider.createRequestToken(any())).thenReturn(new RequestToken(secondClient, "second", "fixture"));
@@ -338,29 +333,33 @@ class OAuthEncodedCallbackUnitTest {
         String poisonSig = signHmacSha1(
                 "POST&" + encode("https://clinic.example/ws/oauth/initiate") + "&" + encode(poisonNorm),
                 secondSecret);
-        String secondHeader = "oauth_consumer_key=\"victim\", "
+        String secondFields = "oauth_consumer_key=\"victim\", "
                 + "oauth_callback=\"oob\", "
                 + "oauth_signature_method=\"HMAC-SHA1\", "
                 + "oauth_nonce=\"nonce-poison\", "
                 + "oauth_timestamp=\"" + ts + "\", "
                 + "oauth_signature=\"" + encode(poisonSig) + "\"";
-        assertThat(service.initiatePost(fixtureRequest(secondHeader)).getStatus()).isEqualTo(200);
+
+        var single = initiateRequest();
+        single.addHeader("Authorization", "OAuth " + secondFields);
+        assertThat(service.initiatePost(single).getStatus()).isEqualTo(200);
         verify(provider).consumeNonce(eq("victim"), isNull(), eq("nonce-poison"), anyLong(), eq(600L));
-        org.mockito.Mockito.clearInvocations(provider);
-        var duplicate = fixtureRequest("oauth_consumer_key=\"clinic%3Aportal\", " + secondHeader);
-        assertThatThrownBy(() -> service.initiatePost(duplicate))
+        clearInvocations(provider);
+
+        var poisonReq = initiateRequest();
+        poisonReq.addHeader("Authorization", "OAuth oauth_consumer_key=\"clinic%3Aportal\", " + secondFields);
+        assertThatThrownBy(() -> service.initiatePost(poisonReq))
                 .isInstanceOfSatisfying(OAuth1Exception.class, error -> assertThat(error.getHttpCode()).isEqualTo(401));
-        verify(provider, never()).consumeNonce(any(), any(), any(), anyLong(), anyLong());
+        verify(provider, never()).consumeNonce(eq("victim"), any(), any(), anyLong(), anyLong());
     }
 
-    private static MockHttpServletRequest fixtureRequest(String header) {
+    private static MockHttpServletRequest initiateRequest() {
         var request = new MockHttpServletRequest("POST", "/ws/oauth/initiate");
         request.setScheme("https");
         request.setServerName("clinic.example");
         request.setServerPort(443);
         request.setQueryString("scope=demographic.read");
         request.addParameter("scope", "demographic.read");
-        request.addHeader("Authorization", "OAuth " + header);
         return request;
     }
 

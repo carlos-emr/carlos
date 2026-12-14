@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import static io.github.carlos_emr.carlos.test.MeasurementLockWait.awaitBlockedWrite;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
@@ -14,9 +15,7 @@ import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
 
-import org.hibernate.Session;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -157,6 +156,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         ReflectionTestUtils.setField(manager, "measurementDao", measurementDao);
         ReflectionTestUtils.setField(manager, "securityInfoManager", security);
         manager.setDemographicDao(demographicDao);
+        manager.setTransactionManager(transactionManager);
         ReflectionTestUtils.setField(manager, "measurementsDeletedDao", getBean(MeasurementsDeletedDao.class));
         ReflectionTestUtils.setField(manager, "measurementsExtDao", getBean(MeasurementsExtDao.class));
         targetManager = org.mockito.Mockito.spy(manager);
@@ -170,6 +170,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
             }
         };
         service.setSecurityInfoManager(security);
+        service.setTransactionManager(transactionManager);
         // Apply the production @Transactional advice to the manager, including on the retry thread.
         var beans = applicationContext.getAutowireCapableBeanFactory();
         service.setMeasurementManager((MeasurementManager) beans.initializeBean(targetManager, "measurementWriteManager"));
@@ -238,13 +239,51 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
                 EmbeddedMeasurementTo1 first = service.addMeasurement(body.deepCopy(), patient);
                 entityManager.flush();
                 Future<EmbeddedMeasurementTo1> retry = executor.submit(() -> service.addMeasurement(body.deepCopy(), patient));
-                awaitPatientLock(retry);
+                awaitBlockedWrite(entityManager, retry);
                 return new Attempts(first, retry);
             });
             EmbeddedMeasurementTo1 retried = attempts.retry().get(15, TimeUnit.SECONDS);
             assertThat(retried.getId()).isNotNull().isEqualTo(attempts.first().getId());
             List<Measurement> rows = tx.execute(status -> measurementDao.findByType(patient, List.of(type)));
             assertThat(rows).extracting(Measurement::getId).containsExactly(retried.getId());
+        } finally {
+            cleanup(tx);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldWaitForUncommittedReading_whenSoapAdvancesPastItsEntrySecond() throws Exception {
+        var tx = new TransactionTemplate(transactionManager);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        tx.executeWithoutResult(status -> prepareReading("Q743"));
+        long entered = 1_790_000_000_000L;
+        var clock = new java.util.concurrent.atomic.AtomicLong(entered + 2000L);
+        ReflectionTestUtils.setField(targetManager, "currentTimeMillis",
+                (java.util.function.LongSupplier) clock::get);
+        LoggedInInfo caller = service.getLoggedInInfo();
+        var after = new java.util.Date(entered - 1000L);
+        java.util.function.Function<List<Measurement>, List<Measurement>> visible =
+                rows -> rows.stream().filter(row -> Integer.valueOf(patient).equals(row.getDemographicId())).toList();
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            // A later timestamp is already visible while an earlier entry is still uncommitted.
+            service.currentTimeMillis = () -> entered + 1000L;
+            int fast = createReading("Q743");
+            service.currentTimeMillis = () -> entered;
+            record Poll(int slow, Future<List<Measurement>> rows) { }
+            Poll pending = tx.execute(status -> {
+                int slow = service.addMeasurement(mapper.createObjectNode().put("type", "Q743")
+                        .put("dataField", "118/76").put("measuringInstruction", "sitting position"), patient).getId();
+                entityManager.flush();
+                var poll = executor.submit(() -> targetManager.getCreatedAfterDateForSync(caller, after, 10, visible));
+                awaitBlockedWrite(entityManager, poll);
+                return new Poll(slow, poll);
+            });
+            assertThat(pending.rows().get(15, TimeUnit.SECONDS)).extracting(Measurement::getId)
+                    .containsExactly(pending.slow(), fast);
+            clock.set(entered + 1500L);
+            assertThat(targetManager.getCreatedAfterDateForSync(caller, after, 10, visible))
+                    .extracting(Measurement::getId).containsExactly(pending.slow());
         } finally {
             cleanup(tx);
         }
@@ -283,6 +322,31 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         return entityManager.createQuery("select d from MeasurementsDeleted d where d.originalId=:id "
                         + "and d.demographicNo=:patient", MeasurementsDeleted.class)
                 .setParameter("id", id).setParameter("patient", patient).getResultList();
+    }
+
+    @Test
+    void shouldPreserveUnknownObservationDate_whenCorrectingAnUndatedReading() {
+        prepareReading("BP");
+        Measurement original = new Measurement();
+        original.setDemographicId(patient);
+        original.setProviderNo(PROVIDER_NO);
+        original.setType("BP");
+        original.setMeasuringInstruction("sitting position");
+        original.setDataField("122/80");
+        measurementDao.persist(original);
+        entityManager.flush();
+        entityManager.clear();
+
+        long correctedAt = 1_770_000_000_456L;
+        service.currentTimeMillis = () -> correctedAt;
+        var replacement = service.correctMeasurement(correction(original.getId()), patient).measurement();
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(replacement.getDateObserved()).isNull();
+        assertThat(replacement.getCreateDate().getTime()).isEqualTo(1_770_000_000_000L);
+        assertThat(measurementDao.find(replacement.getId()).getDateObserved()).isNull();
+        assertThat(archived(original.getId())).singleElement().satisfies(row -> assertThat(row.getDateObserved()).isNull());
     }
 
     @Test
@@ -503,7 +567,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
                 entityManager.flush();
                 var second = executor.submit(() -> catchThrowableOfType(
                         () -> service.correctMeasurement(correction(id), patient), WebApplicationException.class));
-                awaitPatientLock(second);
+                awaitBlockedWrite(entityManager, second);
                 return second;
             });
             assertThat(retry.get(15, TimeUnit.SECONDS).getResponse().getStatus()).isEqualTo(409);
@@ -515,25 +579,6 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         } finally {
             cleanup(tx);
         }
-    }
-
-    /** Observe a wait blocked by this connection, so a slow worker alone cannot pass the test. */
-    private void awaitPatientLock(Future<?> retry) {
-        boolean h2 = entityManager.unwrap(Session.class).doReturningWork(
-                connection -> "H2".equals(connection.getMetaData().getDatabaseProductName()));
-        String probe = h2
-                ? "select count(*) from information_schema.sessions where blocker_id = session_id()"
-                : "select count(*) from information_schema.innodb_lock_waits w join information_schema.innodb_trx t "
-                        + "on w.blocking_trx_id = t.trx_id where t.trx_mysql_thread_id = connection_id()";
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (!retry.isDone() && System.nanoTime() < deadline) {
-            Number blocked = (Number) entityManager.createNativeQuery(probe).getSingleResult();
-            if (blocked.longValue() > 0) return;
-            // InnoDB caches lock metadata for 100 ms. H2 has a much shorter lock timeout.
-            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(h2 ? 10 : 200));
-        }
-        if (retry.state() == Future.State.FAILED) throw new AssertionError("Retry failed", retry.exceptionNow());
-        throw new AssertionError("The retry did not wait for the first measurement transaction");
     }
 
     @Test
@@ -612,6 +657,32 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         BadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(tooLong, patient),
                 BadRequestException.class);
         assertThat(refused).isNotNull();
+    }
+
+    @Test
+    void shouldSelectLatestByInstant_whenRepeatedHourReversesWallClockOrder() {
+        prepareReading("BP");
+        org.mockito.Mockito.doReturn(java.util.TimeZone.getTimeZone("America/Toronto"))
+                .when(targetManager).getDatabaseTimeZone();
+        long first = java.time.Instant.parse("2026-11-01T05:50:00Z").toEpochMilli();
+        long second = java.time.Instant.parse("2026-11-01T06:10:00Z").toEpochMilli();
+        service.currentTimeMillis = () -> second + 1000;
+        var request = mapper.createObjectNode().put("type", "BP").put("dataField", "122/80");
+        service.addMeasurement(request.put("dateObserved", first), patient);
+        var latest = service.addMeasurement(request.put("dateObserved", second), patient);
+        entityManager.flush();
+        entityManager.clear();
+
+        for (long cutoff : List.of(first - 7_200_000L, first)) {
+            assertThat(targetManager.getLatestMeasurementsByDemographicIdObservedAfter(
+                    service.getLoggedInInfo(), patient, new java.util.Date(cutoff)))
+                    .singleElement().satisfies(row -> {
+                        assertThat(row.getId()).isEqualTo(latest.getId());
+                        assertThat(row.getDateObserved().getTime()).isEqualTo(second);
+                    });
+        }
+        assertThat(targetManager.getLatestMeasurementsByDemographicIdObservedAfter(
+                service.getLoggedInInfo(), patient, new java.util.Date(second))).isEmpty();
     }
 
     @Test

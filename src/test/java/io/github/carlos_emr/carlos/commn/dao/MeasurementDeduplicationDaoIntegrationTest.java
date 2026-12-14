@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import static io.github.carlos_emr.carlos.test.MeasurementLockWait.awaitBlockedWrite;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -172,46 +173,17 @@ class MeasurementDeduplicationDaoIntegrationTest extends CarlosTestBase {
     void shouldBlockReassignment_untilTheMatchingRetryCommits() throws Exception {
         Measurement chartA = newReading(patientANo, "BP", "120/80", "sitting position", "rematch", new Date(OBSERVED_MILLIS));
         transactionTemplate.executeWithoutResult(status -> measurementDao.persist(chartA));
-        CountDownLatch matched = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            Future<?> reading = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            Future<Integer> moving = transactionTemplate.execute(status -> {
                 assertThat(measurementDao.findForDeduplication(chartA)).extracting(Measurement::getId)
                         .containsExactly(chartA.getId());
-                matched.countDown();
-                try {
-                    assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
-                } catch (InterruptedException error) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException(error);
-                }
-            }));
-            assertThat(matched.await(10, TimeUnit.SECONDS)).isTrue();
-            // A Future timeout alone does not establish that the database saw the UPDATE.
-            // Bound the wait on the second connection and require a database lock timeout.
-            try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
-                String timeout = isH2Database ? "SET LOCK_TIMEOUT " : "SET SESSION innodb_lock_wait_timeout = ";
-                int previous;
-                try (var result = statement.executeQuery(isH2Database
-                        ? "CALL LOCK_TIMEOUT()" : "SELECT @@session.innodb_lock_wait_timeout")) {
-                    assertThat(result.next()).isTrue();
-                    previous = result.getInt(1);
-                }
-                try (var move = connection.prepareStatement("UPDATE measurements SET demographicNo = ? WHERE id = ?")) {
-                    statement.execute(timeout + (isH2Database ? 500 : 1));
-                    move.setInt(1, patientBNo);
-                    move.setInt(2, chartA.getId());
-                    assertThatThrownBy(move::executeUpdate).isInstanceOfSatisfying(java.sql.SQLException.class,
-                            error -> assertThat(error.getErrorCode()).isEqualTo(isH2Database ? 50200 : 1205));
-                } finally {
-                    statement.execute(timeout + previous);
-                }
-            } finally {
-                release.countDown();
-            }
-            reading.get(10, TimeUnit.SECONDS);
-            assertThat(new JdbcTemplate(dataSource).update(
-                    "UPDATE measurements SET demographicNo = ? WHERE id = ?", patientBNo, chartA.getId())).isEqualTo(1);
+                Future<Integer> worker = executor.submit(() -> transactionTemplate.execute(write ->
+                        new JdbcTemplate(dataSource).update(
+                                "UPDATE measurements SET demographicNo = ? WHERE id = ?", patientBNo, chartA.getId())));
+                awaitBlockedWrite(entityManager, worker);
+                return worker;
+            });
+            assertThat(moving.get(10, TimeUnit.SECONDS)).isEqualTo(1);
         }
     }
 

@@ -1543,3 +1543,14 @@ OAuth JSON date properties now use declared calendar/clock semantics even on the
 Demographic name/attribute SOAP searches and REST search pages/totals now respect per-patient read restrictions. Offsets count permitted patients, and blocked raw pages do not terminate an authorized search. Name/attribute request sizes are retained while internal scans use bounded batches.
 
 Measurement write (`POST /ws/services/measurements/{demographicNo}/new`) and correction (`PUT /ws/services/measurements/{demographicNo}`, `POST /ws/services/measurements/{demographicNo}/{measurementId}/correct`) routes enforce strict JSON parsing (rejecting unknown or duplicate fields and trailing tokens) with a 512 KiB request size cap, verify provider identity before patient lookup, retain UTC offsets for repeated autumn DST local times without blocking clinician corrections, and record a distinct retry audit action (`MeasurementManager.addMeasurementUnlessStored.existing`) when a provider replays a dated write. OAuth 1.0a token exchange binds request and access tokens to the authenticated consumer key and reports scope refusals with `insufficient_scope`.
+
+During a rolling upgrade, route measurement writes, corrections and retries to
+upgraded nodes together. Older nodes can misinterpret repeated local times.
+Corrections retain the original reading’s `carlos.obsOffset` and `carlos.entryOffset`
+in `measurementsExt` under `MeasurementsDeleted.originalId` so a retry can identify
+the archived instant. The replacement stores its own offsets under its new ID.
+
+The SOAP measurement feed publishes complete entry seconds. Poll from the
+last returned timestamp, including after an empty page. A poll waits for
+in-flight REST entries before opening its read snapshot. Keep application
+clocks synchronized across nodes.

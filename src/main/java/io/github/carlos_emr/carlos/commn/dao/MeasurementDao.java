@@ -84,6 +84,9 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
  */
 public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatientTableReadDao {
 
+    /** Wait for REST entries timestamped before the SOAP feed cutoff to finish. */
+    void awaitMeasurementEntries();
+
     /** Lock an active reading on this patient for the duration of a correction. */
     default Measurement findForCorrection(int patient, int id) {
         throw new UnsupportedOperationException("This DAO cannot lock readings for correction");
@@ -399,8 +402,8 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
     public List<Measurement> findByDemographicLastUpdateAfterDate(Integer demographicId,
                                                                   Date updatedAfterThisDateExclusive);
 
-    public List<Measurement> findLatestByDemographicObservedAfterDate(Integer demographicId,
-                                                                      Date observedAfterDateExclusive);
+    /** Retrieves candidates including the cutoff second for offset-aware latest-per-type selection. */
+    List<Measurement> findObservedSince(Integer demographicId, Date sinceInclusive);
 
     public List<Integer> findNewMeasurementsSinceDemoKey(String keyName);
 
