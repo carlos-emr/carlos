@@ -45,6 +45,14 @@
     if (!authed) {
         return;
     }
+    io.github.carlos_emr.carlos.utility.LoggedInInfo prescriber = io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
+    if (prescriber == null || prescriber.getLoggedInProviderNo() == null || prescriber.getLoggedInProviderNo().isBlank()) {
+        response.sendError(403);
+        return;
+    }
+    request.setAttribute("prescriptionViewer", prescriber.getLoggedInProviderNo());
+    request.setAttribute("prescriptionProgram", new io.github.carlos_emr.carlos.encounter.data.EctProgram(session)
+            .prescriptionProgram(prescriber.getLoggedInProviderNo()));
 %>
 
 
@@ -79,9 +87,9 @@ Prescriptions
             </c:if>
             <td bgcolor="white">
                 <caisirole:SecurityAccess accessName="prescription Write" accessType="access"
-                                          providerNo="${carlos:forHtmlAttribute(param.providerNo)}"
+                                          providerNo="${carlos:forHtmlAttribute(requestScope.prescriptionViewer)}"
                                           demoNo="${carlos:forHtmlAttribute(param.demographicNo)}"
-                                          programId="${carlos:forHtmlAttribute(sessionScope.case_program_id)}">
+                                          programId="${carlos:forHtmlAttribute(requestScope.prescriptionProgram)}">
                     <a <%= styleColor%> target="_blank"
                                         href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}&cn=${carlos:forUriComponent(prescription.customName)}">
                         ${carlos:forHtml(prescription.special)}
@@ -89,9 +97,9 @@ Prescriptions
                 </caisirole:SecurityAccess>
 
                 <caisirole:SecurityAccess accessName="prescription Write" accessType="access"
-                                          providerNo="${carlos:forHtmlAttribute(param.providerNo)}"
+                                          providerNo="${carlos:forHtmlAttribute(requestScope.prescriptionViewer)}"
                                           demoNo="${carlos:forHtmlAttribute(param.demographicNo)}"
-                                          programId="${carlos:forHtmlAttribute(sessionScope.case_program_id)}"
+                                          programId="${carlos:forHtmlAttribute(requestScope.prescriptionProgram)}"
                                           reverse="true">
                     <span <%= styleColor%> >${carlos:forHtml(prescription.special)}</span>
                 </caisirole:SecurityAccess>
