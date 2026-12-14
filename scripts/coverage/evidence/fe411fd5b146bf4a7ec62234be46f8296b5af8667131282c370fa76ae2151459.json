@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "34a65d6ef224eadf4d7f12e7c55c54b755d67329",
+  "comparisonSha256": "654e52cc0b521eb4f7dcccac957a0576499a1e544b5a29cbe02cf359775fceaa",
+  "baselineCommit": "b2e743f654861de75acc45eeaf7299e7ed32e31b",
+  "baselineSourceTree": "34a65d6ef224eadf4d7f12e7c55c54b755d67329",
+  "baselineReportSha256": "5111d3ecb2278a4bf8e40aa1a97b878eed0230275c9e80a31d7ae16f1eee4d62",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 programs. 361 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/data/EctProgram.java": {
+      "lines": 100.0,
+      "instructions": 99.33774834437087,
+      "branches": 81.57894736842105,
+      "missedLines": [],
+      "missedBranchLines": [
+        61,
+        77,
+        79,
+        84,
+        124,
+        126
+      ],
+      "executableLines": 20,
+      "sourceBlob": "df605083337f5d1f5da5a75701250c5f147f9ed9"
+    }
+  }
+}
