@@ -300,12 +300,23 @@ async function assertLiteralLookups(page) {
       const form = target?.form, data = form ? new FormData(form) : null;
       const provider = form?.querySelector('[name="apcache_provider"]');
       const today = form?.querySelector('[name="apcache_today"]');
+      // The installed toolbar carries multi-word provider names in the prose list.
+      // Check the exact reference and value in this submission, before the saved-row check.
+      function submitsProvider() {
+        const posted = data?.getAll('apcache_provider');
+        if (!provider?.value || posted?.length !== 1) return false;
+        if (posted[0] === provider.value) return true;
+        const nonces = data.getAll('carlos-eform-prose-nonce');
+        return nonces.length === 1 && /^[0-9a-f]{32}$/.test(nonces[0])
+          && data.getAll('carlos-eform-prose').some((value, index) =>
+            value === provider.value && posted[0] === `carlos-eform-prose:${nonces[0]}:${index}`);
+      }
       return {responseCount:fields.length,responseValue:fields[0]?.value,
         projectionReadOnly:target?.readOnly === true && target?.disabled === false,
         projectionUnnamed:target && !target.hasAttribute('name'),
         projectionSubmitted:!data || data.has(id) || data.has(key),
-        ordinaryFieldsSubmitted:Boolean(provider?.value && today?.value
-          && data?.get('apcache_provider') === provider.value && data?.get('apcache_today') === today.value),
+        ordinaryFieldsSubmitted:Boolean(submitsProvider() && today?.value
+          && data.getAll('apcache_today').length === 1 && data.get('apcache_today') === today.value),
         cacheValue:apCache.get(key),fieldValue:document.getElementById(id)?.value,
         injectedNodes:document.querySelectorAll('#apInjected').length + parsed.querySelectorAll('script,img').length};
     }, {key:literal.key,id:literal.id,html:response.html});
