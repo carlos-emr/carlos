@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FollowupManagement.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 0,
+    "sourceBlob": "d66a30a7ddbb8f7e3d898ad7cb60bf9e4ffb112c"
+  },
+  "evidenceSha256": "a6567e74d7f1b2ea03521d76278ade8b5387290c594bf55f391653c1cc61bd06"
+}
