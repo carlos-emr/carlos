@@ -14,31 +14,33 @@
 
 ## Implementation status
 
-Except for the #7221 regression branch, these changes target `release/2026.08` at [`c991fbe6fa`](https://github.com/carlos-emr/carlos/commit/c991fbe6fa). The table records local checks on the corresponding branches. Counts overlap. Follow each PR for the current CI results. Keep the findings open until the integrated changes pass their acceptance checks.
+The target is `release/2026.08` except for the regression PR on #7221. Work began at [`c991fbe6fa`](https://github.com/carlos-emr/carlos/commit/c991fbe6fa). [#7238](https://github.com/carlos-emr/carlos/pull/7238) landed in [`e795043c7f4f`](https://github.com/carlos-emr/carlos/commit/e795043c7f4f). The table records local checks on the corresponding branches. Counts overlap. Follow each PR for the current CI results. Keep the findings open until the integrated changes pass their acceptance checks.
 
 | Workstream | Pull request | Reviewed revision | Focused checks passed |
 | --- | --- | --- | --- |
-| 1 · Consent and scopes | [#7242](https://github.com/carlos-emr/carlos/pull/7242) | [`a71bc76dc9`](https://github.com/carlos-emr/carlos/commit/a71bc76dc97b86277bd9dcdadd2a8e42d182cd6c) | 1,040 Java tests |
+| 1 · Consent and scopes | [#7242](https://github.com/carlos-emr/carlos/pull/7242) | [`46a397a694`](https://github.com/carlos-emr/carlos/commit/46a397a69484bb8e217a35d2bf52e185cd50cd9b) | 988 Java tests and 25 CDS checks |
 | 2 · Clinical decisions | [#7243](https://github.com/carlos-emr/carlos/pull/7243) | [`bc624129d4`](https://github.com/carlos-emr/carlos/commit/bc624129d4f186d3d328b6679b643d53a121dcb9) | 571 Java tests, then 24 targeted tests and JSP compilation |
-| 3 · Chart and print visibility | [#7244](https://github.com/carlos-emr/carlos/pull/7244) | [`c9e59cef84`](https://github.com/carlos-emr/carlos/commit/c9e59cef8478fa0afb41055636f2687073bdcb7f) | 2,191 Java tests |
+| 3 · Chart and print visibility | [#7244](https://github.com/carlos-emr/carlos/pull/7244) | [`bafe5713f8`](https://github.com/carlos-emr/carlos/commit/bafe5713f855b5f09548b307d6c802d9ba69f4ae) | 2,157 Java tests, 94 additional encounter tests and JSP compilation |
 | 4 · Inbox and encounters | [#7248](https://github.com/carlos-emr/carlos/pull/7248) | [`a0b2e37e59`](https://github.com/carlos-emr/carlos/commit/a0b2e37e594ad0bbeb9d28b91cdd54ab0121e637) | 717 Java tests |
-| 5.1 · Patient APIs | [#7250](https://github.com/carlos-emr/carlos/pull/7250) | [`be36787c57`](https://github.com/carlos-emr/carlos/commit/be36787c573e55292523af8f6ef3af20faadf351) | 720 Java tests, then 192 tests covering CDS and prescription endpoints |
-| 5.2 · Patient web workflows | [#7251](https://github.com/carlos-emr/carlos/pull/7251) | [`61a491a162`](https://github.com/carlos-emr/carlos/commit/61a491a162e2bc65744fab3bd4be121d624e78de) | 1,356 Java tests |
+| 5.1 · Patient APIs | [#7250](https://github.com/carlos-emr/carlos/pull/7250) | [`f31ec425ab`](https://github.com/carlos-emr/carlos/commit/f31ec425abcab13bfadb3e3e8f23a2abd81ffa95) | 724 Java tests and 25 CDS checks |
+| 5.2 · Patient web workflows | [#7251](https://github.com/carlos-emr/carlos/pull/7251) | [`f14f37f6f9`](https://github.com/carlos-emr/carlos/commit/f14f37f6f9e7d32b9602feb5a471a03844e04abb) | 1,333 Java tests and JSP compilation |
 | 5.3 · Scheduling and billing | [#7252](https://github.com/carlos-emr/carlos/pull/7252) | [`63a5e58f55`](https://github.com/carlos-emr/carlos/commit/63a5e58f559329b03fdab53fed12b104c65a58ed) | 589 Java tests, JSP compilation and BDD naming checks |
-| 5.4 · Email and prescriptions | [#7253](https://github.com/carlos-emr/carlos/pull/7253) | [`f25b6ec316`](https://github.com/carlos-emr/carlos/commit/f25b6ec3162c3d4bdbf426a71093c5c3fd515628) | 3,194 Java tests, 25 CDS checks and JSP compilation |
-| 6.1 · MFA | [#7255](https://github.com/carlos-emr/carlos/pull/7255) | [`2ec6c9a3e2`](https://github.com/carlos-emr/carlos/commit/2ec6c9a3e2d7a4825cc30855fdc6c121cda4bb03) | 621 Java tests, MariaDB concurrency and fresh ON/BC installation and upgrade |
-| 6.2 · PINs | [#7256](https://github.com/carlos-emr/carlos/pull/7256) | [`0780f5aeae`](https://github.com/carlos-emr/carlos/commit/0780f5aeae35036cb4e875e551281ea21ac40cfd) | 509 Java tests and JSP compilation |
+| 5.4 · Email and prescriptions | [#7253](https://github.com/carlos-emr/carlos/pull/7253) | [`61d268a540`](https://github.com/carlos-emr/carlos/commit/61d268a540a1a8548a62c8a9bce0ab48450918bf) | 3,194 Java tests, 25 CDS checks and JSP compilation |
+| 6.1 · MFA | [#7255](https://github.com/carlos-emr/carlos/pull/7255) | [`bd4df48f5f`](https://github.com/carlos-emr/carlos/commit/bd4df48f5f39981b7fe854a8d0c816aa633a6c89) | 569 Java tests, 15 Flyway checks and fresh ON/BC installations and upgrades |
+| 6.2 · PINs | [#7256](https://github.com/carlos-emr/carlos/pull/7256) | [`427d896a35`](https://github.com/carlos-emr/carlos/commit/427d896a350349e4f9a2938be5f0e053f8c369d9) | 496 Java tests and JSP compilation |
 | 6.3 · Proxy headers | [#7254](https://github.com/carlos-emr/carlos/pull/7254) | [`97b668d8cf`](https://github.com/carlos-emr/carlos/commit/97b668d8cff3a2954aabd7ece935096b47877bb1) | 81 Java tests, then the repeated-header regression |
 | 6.4 · Booking configuration | [#7257](https://github.com/carlos-emr/carlos/pull/7257) | [`258dd8e5bf`](https://github.com/carlos-emr/carlos/commit/258dd8e5bfcd92c505c04c988089f2884ef712c6) | 300 tests, including configuration readback and locking |
-| 6.4 · Concurrent confirmations | [#7258](https://github.com/carlos-emr/carlos/pull/7258) | [`0e57731964`](https://github.com/carlos-emr/carlos/commit/0e577319640e746fdb85fedad9bdb3106d3e8824) | 94 tests on #7221 plus the MariaDB concurrency test |
-| 6.5 · Signature captures | [#7259](https://github.com/carlos-emr/carlos/pull/7259) | [`b4fc4e8250`](https://github.com/carlos-emr/carlos/commit/b4fc4e8250a284799fb9df8e3d0cfab7524e82e4) | 2,197 Java tests passed, 3 opt-in browser tests skipped, 31 Node tests and JSP compilation |
-| 7 · Clinical display and tooltips | [#7260](https://github.com/carlos-emr/carlos/pull/7260) | [`e6db05e9b8`](https://github.com/carlos-emr/carlos/commit/e6db05e9b874dd28839c11e915e0492a3a2a9eea) | 499 Java tests, three Node tests, Chromium and JSP compilation |
-| 8 · Request methods and attribution | [#7261](https://github.com/carlos-emr/carlos/pull/7261) | [`53a87e297e`](https://github.com/carlos-emr/carlos/commit/53a87e297eb8b5c9a1826c166e8fbbf3019a3f7d) | 852 Java tests, 12 MariaDB cases, 11 mailbox tests and JSP compilation |
+| 6.4 · Concurrent confirmations | [#7258](https://github.com/carlos-emr/carlos/pull/7258) | [`bb46760c16`](https://github.com/carlos-emr/carlos/commit/bb46760c161f8bc1e6bda5f81e53105eb9f52cf3) | 94 tests on #7221, a MariaDB concurrency case and seven package lifecycle checks |
+| 6.5 · Signature captures | [#7259](https://github.com/carlos-emr/carlos/pull/7259) | [`582e598a5e`](https://github.com/carlos-emr/carlos/commit/582e598a5e57bb1894fc6b1d14f1c72ff33fac80) | 2,218 Java tests passed, 3 optional browser tests skipped, 31 Node tests and JSP compilation |
+| 7 · Clinical display and tooltips | [#7260](https://github.com/carlos-emr/carlos/pull/7260) | [`830465bf39`](https://github.com/carlos-emr/carlos/commit/830465bf39c4dfc7f9ef5fac566cc866b704ec54) | 499 Java tests, three Node tests, Chromium and JSP compilation |
+| 8 · Request methods and attribution | [#7261](https://github.com/carlos-emr/carlos/pull/7261) | [`ba18f17a79`](https://github.com/carlos-emr/carlos/commit/ba18f17a79f5293c6880c8bdb79a9afaf5197514) | 906 Java tests and JSP compilation after #7238, 12 Node tests and 12 earlier MariaDB cases |
+| 9 · Transport, imports and documents | [#7265](https://github.com/carlos-emr/carlos/pull/7265) | [`e8c22c8220`](https://github.com/carlos-emr/carlos/commit/e8c22c8220f384d9746afc10fbb9ea710f5e176c) | 888 Java tests, 54 additional lab tests and JSP compilation |
+| 13 · Clinical program retirement | [#7266](https://github.com/carlos-emr/carlos/pull/7266) | [`7b3af45e35`](https://github.com/carlos-emr/carlos/commit/7b3af45e350bd5ed219f3301fb7e215b94d019a5) | 361 Java tests and JSP compilation |
 
 ### Integration checks
 
 - Reconcile shared patient access code across workstreams 1, 3, 4 and 5. Check the two patient lab routing implementations together and verify the combined CDS mapping and coverage evidence after integration.
-- Confirm the shared migration order with #7219 and #7238 before release. Apply the MFA migration before enabling the updated login nodes. Preserve the installation’s legacy PIN format until conversion is complete.
+- The MFA migration follows #7238 at `V1.0.59.81`. Fresh ON and BC installs and upgrades from `.80` passed locally. Recheck the next available version against #7219 at integration. Apply the MFA migration before enabling the updated login nodes. Preserve the installation’s legacy PIN format until conversion is complete.
 - Check #7221 alongside the booking and scheduling changes before accepting H24 or M18.
 - Drain older SOAP booking nodes during cutover and repeat outstanding availability searches. The [rollout notes](https://github.com/carlos-emr/carlos/blob/codex/7239-booking/docs/booking-offer-deployment.md) cover key rotation and rollback. Retest the configuration lock together with the provider lock in #7221.
 - Keep in-progress signature captures on the issuing node. Verify the eForm, prescription and consultation flows after integration, including expired captures and legacy stored images.
@@ -53,9 +55,9 @@ The 14 workstreams keep the `PR 1`–`PR 14` labels from #7239. Each label ident
 
 | Related work | Workstreams | Decision |
 | --- | --- | --- |
-| [#7211](https://github.com/carlos-emr/carlos/issues/7211) and [#7238](https://github.com/carlos-emr/carlos/pull/7238) | 1, 3, 13 | #7211 covers the `caisi` preference. #7238 changes facility selection, chart code and PMmodule. Keep active release paths covered until removal is verified. Recheck retained preferences independently. |
+| [#7211](https://github.com/carlos-emr/carlos/issues/7211) and [#7238](https://github.com/carlos-emr/carlos/pull/7238) | 1, 3, 13 | #7211 covers the `caisi` preference. #7238 retired the legacy facility selector and PMmodule. Test the replacement clinic fallback and retained program preference in #7242, #7244 and #7266. |
 | [#7221](https://github.com/carlos-emr/carlos/pull/7221) | 5, 6, 10 | Coordinate `H14`, `H24` and `M18` on booking rules and provider locking. Reuse the scheduling implementation that lands. Track recurring appointment permissions, booking configuration and quick-booking independently. |
-| [#7219](https://github.com/carlos-emr/carlos/pull/7219) and #7238 | 1, 6, 13 | Recheck login flows and allocate any new Flyway version against the integrated branch. Both reviewed PRs proposed `V1.0.59.78`. Resolve ordering and run schema checks before merging. |
+| [#7219](https://github.com/carlos-emr/carlos/pull/7219) and #7238 | 1, 6, 13 | Recheck login flows and allocate any new Flyway version against the integrated branch. #7238 now uses migrations through `V1.0.59.80`. Verify ordering with #7219 before merging. |
 
 ## Verification and reporting
 
@@ -280,7 +282,7 @@ Submit 6.1–6.5 as separate changes. Keep migrations with their consumers and d
 ### PR 9 · Transport, File/ZIP/Cache/HL7 Security & Backup Hygiene (`H28.1`, `H28.2`, `H28.6`, `H28.7`, `H28.8`, `M7`, `M9`, `M10`, `M11`, `L1`, `L2`)
 
 - **Task 9.1 (`H28.1`, `H28.2`) — SMTP TLS hostname check & `dhir/submit` Struts stack restoration**
-  - **Files** — `SMTPEmailSender.java` (L246–264 — add `mail.smtp.ssl.checkserveridentity=true`, `TLSv1.2 TLSv1.3`, and 30s timeouts), `struts-integration.xml` (L130–136 — remove standalone `<interceptor-ref name="httpMethod">` so `carlosDefaultStack` applies), `SubmitImmunization2Action.java` (`@PostOnly`), `dhirSubmission.jsp` (L111–521 — move outbound HTTP to action/service with try-with-resources, HTTPS validation, null guards, real client keystore if mTLS required).
+  - **Files** — `SMTPEmailSender.java` (L246–264 — add `mail.smtp.ssl.checkserveridentity=true`, `TLSv1.2 TLSv1.3`, and 30s timeouts), `struts-integration.xml` (L130–136 — remove standalone `<interceptor-ref name="httpMethod">` so `carlosDefaultStack` applies), `SubmitImmunization2Action.java` (`@HttpPost`), `dhirSubmission.jsp` (L111–521 — move outbound HTTP to action/service with try-with-resources, HTTPS validation, null guards, real client keystore if mTLS required).
   - **Acceptance** — Use local test doubles for email and DHIR. Verify valid configuration succeeds, transport failure and timeouts produce safe errors, connections close and a refused submission makes no outbound call.
 
 - **Task 9.2 (`H28.6`, `H28.7`, `H28.8`) — HL7 PHS/STAR fail-closed & PHI logs, zip bomb limits & `QueueCache` thread safety**
@@ -344,7 +346,8 @@ Schedule the High items below with P1. Track the remaining items with P2 and ver
 
 ### PR 13 · PMmodule and CAISI retirement checks (`H16`, `H17`, `M8`, `M23` PMmodule)
 
-[#7211](https://github.com/carlos-emr/carlos/issues/7211) is limited to the effective `caisi` preference. Keep its reload, override, fresh install and upgrade checks separate. [#7238 at `72b849fd30`](https://github.com/carlos-emr/carlos/commit/72b849fd30a190f1221a652dc0ab041cc658a5d3) removes the legacy action classes and changes both login and chart code. Repeat the comparison on the actual target before closing anything. If retirement is deferred, address `H16` and `H17` promptly on the supported line.
+[#7211](https://github.com/carlos-emr/carlos/issues/7211) is limited to the effective `caisi` preference. Keep its reload, override, fresh install and upgrade checks separate. [#7238](https://github.com/carlos-emr/carlos/pull/7238) landed. [The retirement record](https://github.com/carlos-emr/carlos/blob/codex/7239-programs/docs/clinical-program-retirement-checks.md) covers the six removed classes and the retained choice. Verify the remaining supported flows on the integrated release.
+
 - **`H16`** — If `StaffManager2Action.java:130–180,330–405` remains, require administrative write permission, `UserAdminTargetValidator` and facility scoping for staff and role changes.
 - **`H17`** — If `ClientManager2Action.java:127–174,379–488` remains, require POST and verify the actual referral, patient and program against the signed-in clinician. Test the default `program=off` configuration as well as supported program-enabled configurations.
 - **`M8`** — Check `ProgramManager2Action`, `ProgramManagerView2Action` and both provider preferences separately. The reviewed PR removes the `CURRENT_PROGRAM_ID` update in `providercontrol.jsp` but retains [`case_program_id` in `providerupdatepreference.jsp`](https://github.com/carlos-emr/carlos/blob/72b849fd30a190f1221a652dc0ab041cc658a5d3/src/main/webapp/WEB-INF/jsp/provider/providerupdatepreference.jsp#L114-L116). Validate a retained choice against the provider’s active programs or document removal of the preference and its consumers.
