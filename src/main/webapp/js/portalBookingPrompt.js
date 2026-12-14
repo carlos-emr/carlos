@@ -557,6 +557,9 @@
             offerProvider.addEventListener('change', update);
             [offerAfter, offerWithin].forEach(input => input.addEventListener('input', () => {
                 clearTimeout(windowTimer);
+                // A lookup still in flight asked about an earlier window: its answer is ignored, so it
+                // cannot restore the choice during the typing pause.
+                providersRequest++;
                 // The list on screen belongs to the previous window. Its choice is set aside at once, and
                 // comes back only if the new list has it, so nothing is sent from a stale list while the
                 // new window waits out the typing and the lookup.

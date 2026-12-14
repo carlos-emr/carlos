@@ -59,6 +59,8 @@ async function main() {
   let offering = null, providersList = [], providersOutage = false, offerRefusal = null;
   let prompts = [], notifications = 0, calls = [];
   const operations = new Map();
+  // Provider lookups for these window lengths are answered only once the scenario releases them.
+  const providersHeld = new Map();
   const server = http.createServer(async (req, res) => {
     if (req.url === '/panel.js' || req.url === '/panel.css') {
       const type = req.url.endsWith('.js') ? 'js' : 'css';
@@ -83,6 +85,7 @@ async function main() {
       if (malformed) { delete body.accountActive; }
     } else if (params.method === 'providers') {
       if (providersOutage) { res.writeHead(503).end('{"ok":false}'); return; }
+      await providersHeld.get(params.offerWithinDays);
       // A one-day window has no bookable time for anyone: the list is empty.
       body = { ok: true, codesConfigured: !!offering && offering.codesConfigured,
         providers: params.offerWithinDays === '1' ? [] : providersList };
@@ -517,6 +520,25 @@ async function main() {
     await until(() => providerCalls().at(-1).offerWithinDays === '8'); await listed(3);
     assert.equal(await offerProvider.inputValue(), '101');
     console.log('PASS changing the window sets the chosen provider aside until the new list has it');
+    // The lookup for an earlier window can answer while the next change is still waiting out the typing
+    // pause. That answer must not bring its provider back or enable Send.
+    const hold = within => {
+      let release; providersHeld.set(within, new Promise(resolve => { release = resolve; })); return release;
+    };
+    offering = mayOffer; await fresh(); await offerToggle.check(); await listed(3); await offerProvider.selectOption('101');
+    const releaseEarlier = hold('6'), releaseLatest = hold('5');
+    await page.fill('[data-role="offerWithin"]', '6');
+    await until(() => providerCalls().at(-1).offerWithinDays === '6');
+    const earlierAnswer = page.waitForResponse(response => (response.request().postData() || '').includes('offerWithinDays=6'));
+    await page.fill('[data-role="offerWithin"]', '5'); releaseEarlier();
+    await (await earlierAnswer).finished();
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 50)));
+    assert.equal(await offerProvider.inputValue(), ''); assert.equal(await send.isDisabled(), true);
+    releaseLatest(); await until(() => providerCalls().at(-1).offerWithinDays === '5');
+    await page.waitForFunction(() => !document.querySelector('[data-role="send"]').disabled);
+    assert.equal(await offerProvider.inputValue(), '101');
+    providersHeld.clear();
+    console.log('PASS a late answer for an earlier window brings no provider back');
     // A kept request that carried times is shown from what was saved with it, even when the clinic has
     // cleared its template codes since: not hidden, and not told it can be sent without times.
     loseCreate = true; offering = mayOffer; await fresh(); await offerToggle.check(); await listed(3);
