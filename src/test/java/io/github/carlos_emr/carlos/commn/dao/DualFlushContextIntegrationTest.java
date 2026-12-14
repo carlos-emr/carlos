@@ -22,7 +22,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.DisplayName;
@@ -89,20 +89,20 @@ public class DualFlushContextIntegrationTest extends CarlosTestBase {
         @DisplayName("should see JPA-persisted entity via Hibernate Session after JPA flush")
         void shouldSeeJpaPersistedEntity_viaHibernateSessionAfterJpaFlush() {
             // Given — persist via JPA EntityManager
-            Facility facility = new Facility();
-            facility.setName("JPA Persisted Facility");
+            ClinicalProgram facility = new ClinicalProgram();
+            facility.setName("JPA Persisted ClinicalProgram");
             facility.setDescription("Testing cross-context visibility");
             entityManager.persist(facility);
             entityManager.flush();
 
             // When — query via Hibernate Session (native SQL through HibernateTemplate)
             @SuppressWarnings("unchecked")
-            List<Facility> results = (List<Facility>) hibernateTemplate.find(
-                    "FROM Facility f WHERE f.name = ?1", "JPA Persisted Facility");
+            List<ClinicalProgram> results = (List<ClinicalProgram>) hibernateTemplate.find(
+                    "FROM ClinicalProgram f WHERE f.name = ?1", "JPA Persisted ClinicalProgram");
 
             // Then — Hibernate Session should see the JPA-written data
             assertThat(results).isNotEmpty();
-            assertThat(results.get(0).getName()).isEqualTo("JPA Persisted Facility");
+            assertThat(results.get(0).getName()).isEqualTo("JPA Persisted ClinicalProgram");
         }
 
         @Test
@@ -111,7 +111,7 @@ public class DualFlushContextIntegrationTest extends CarlosTestBase {
         @DisplayName("should see JPA-updated entity via Hibernate Session after JPA flush")
         void shouldSeeJpaUpdatedEntity_viaHibernateSessionAfterJpaFlush() {
             // Given — persist and flush initial state
-            Facility facility = new Facility();
+            ClinicalProgram facility = new ClinicalProgram();
             facility.setName("Original Name");
             entityManager.persist(facility);
             entityManager.flush();
@@ -122,8 +122,8 @@ public class DualFlushContextIntegrationTest extends CarlosTestBase {
 
             // When — query via Hibernate Session
             @SuppressWarnings("unchecked")
-            List<Facility> results = (List<Facility>) hibernateTemplate.find(
-                    "FROM Facility f WHERE f.name = ?1", "Updated Via JPA");
+            List<ClinicalProgram> results = (List<ClinicalProgram>) hibernateTemplate.find(
+                    "FROM ClinicalProgram f WHERE f.name = ?1", "Updated Via JPA");
 
             // Then
             assertThat(results).hasSize(1);
@@ -247,7 +247,7 @@ public class DualFlushContextIntegrationTest extends CarlosTestBase {
         @DisplayName("should handle JPA persist followed by Hibernate query in same transaction")
         void shouldHandleJpaPersistFollowedByHibernateQuery_inSameTransaction() {
             // Given — persist via JPA
-            Facility facility = new Facility();
+            ClinicalProgram facility = new ClinicalProgram();
             facility.setName("Mixed Ops Test");
             facility.setDescription("JPA then Hibernate");
             entityManager.persist(facility);
@@ -256,7 +256,7 @@ public class DualFlushContextIntegrationTest extends CarlosTestBase {
             // When — count via Hibernate
             @SuppressWarnings("unchecked")
             List<Long> counts = (List<Long>) hibernateTemplate.find(
-                    "SELECT COUNT(f) FROM Facility f WHERE f.name = ?1", "Mixed Ops Test");
+                    "SELECT COUNT(f) FROM ClinicalProgram f WHERE f.name = ?1", "Mixed Ops Test");
 
             // Then
             assertThat(counts).isNotEmpty();
@@ -298,7 +298,7 @@ public class DualFlushContextIntegrationTest extends CarlosTestBase {
         @DisplayName("should handle interleaved JPA and Hibernate operations")
         void shouldHandleInterleavedJpaAndHibernateOperations() {
             // Given — JPA persist
-            Facility f1 = new Facility();
+            ClinicalProgram f1 = new ClinicalProgram();
             f1.setName("Interleaved 1");
             entityManager.persist(f1);
             entityManager.flush();
@@ -316,13 +316,13 @@ public class DualFlushContextIntegrationTest extends CarlosTestBase {
             hibernateTemplate.flush();
 
             // More JPA operations
-            Facility f2 = new Facility();
+            ClinicalProgram f2 = new ClinicalProgram();
             f2.setName("Interleaved 2");
             entityManager.persist(f2);
             entityManager.flush();
 
             // When — verify both contexts wrote successfully
-            Query facilityQuery = entityManager.createQuery("SELECT COUNT(f) FROM Facility f WHERE f.name LIKE :pattern");
+            Query facilityQuery = entityManager.createQuery("SELECT COUNT(f) FROM ClinicalProgram f WHERE f.name LIKE :pattern");
             facilityQuery.setParameter("pattern", "Interleaved%");
             Long facilityCount = (Long) facilityQuery.getSingleResult();
 

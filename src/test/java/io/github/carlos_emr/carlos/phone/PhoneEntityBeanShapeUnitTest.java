@@ -9,7 +9,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
-import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.phone.PhoneField.Store;
 import java.beans.IntrospectionException;
@@ -241,58 +240,7 @@ class PhoneEntityBeanShapeUnitTest {
                 // JSON fields (Jackson, a filled instance)
                 List.of(
                 "address", "annotation", "city", "country", "email", "fax", "id", "name", "persistent",
-                "phone", "postal", "province", "website")),
-        shape("io.github.carlos_emr.carlos.commn.model.Facility",
-                // bean properties (java.beans.Introspector)
-                List.of(
-                "assignNewVacancyTicklerDemographic", "assignNewVacancyTicklerProvider",
-                "assignRejectedVacancyApplicant", "class", "contactEmail", "contactName", "contactPhone",
-                "description", "disabled", "displayAllVacancies", "enableAnonymous",
-                "enableDigitalSignatures", "enableEncounterTime", "enableEncounterTransportationTime",
-                "enableGroupNotes", "enableHealthNumberRegistry", "enablePhoneEncounter", "hic", "id",
-                "lastUpdated", "name", "nameJs", "orgId", "persistent", "registrationIntake",
-                "rxInteractionWarningLevel", "sectorId", "vacancyWithdrawnTicklerDemographic",
-                "vacancyWithdrawnTicklerProvider"),
-                // JSON fields (Jackson, a filled instance)
-                List.of(
-                "assignNewVacancyTicklerDemographic", "assignNewVacancyTicklerProvider",
-                "assignRejectedVacancyApplicant", "contactEmail", "contactName", "contactPhone",
-                "description", "disabled", "displayAllVacancies", "enableAnonymous",
-                "enableDigitalSignatures", "enableEncounterTime", "enableEncounterTransportationTime",
-                "enableGroupNotes", "enableHealthNumberRegistry", "enablePhoneEncounter", "hic", "id",
-                "lastUpdated", "name", "nameJs", "orgId", "persistent", "registrationIntake",
-                "rxInteractionWarningLevel", "sectorId", "vacancyWithdrawnTicklerDemographic",
-                "vacancyWithdrawnTicklerProvider")),
-        shape("io.github.carlos_emr.carlos.PMmodule.model.Program",
-                // bean properties (java.beans.Introspector)
-                List.of(
-                "abstinenceSupport", "active", "address", "ageMax", "ageMin", "alcohol",
-                "allowBatchAdmission", "allowBatchDischarge", "capacity_actual", "capacity_funding",
-                "capacity_space", "class", "community", "dateCreated", "defaultServiceRestrictionDays",
-                "description", "email", "emailNotificationAddressesCsv", "emergencyNumber",
-                "enableEncounterTime", "enableEncounterTransportationTime", "exclusiveView", "external",
-                "facilityDesc", "facilityId", "fax", "firstNation", "full", "functionalCentreId",
-                "genderDesc", "hashCode", "hic", "holdingTank", "housing", "id", "intakeProgram",
-                "lastReferralNotification", "lastUpdateDate", "lastUpdateUser", "location", "manOrWoman",
-                "matches", "maxAllowed", "maximumServiceRestrictionDays", "mentalHealth", "name", "nameJs",
-                "noOfVacancy", "numOfIntakes", "numOfMembers", "orgCd", "persistent", "phone",
-                "physicalHealth", "programStatus", "queueSize", "service", "shelter", "shelterId",
-                "siteSpecificField", "transgender", "type", "url", "userDefined", "vacancyId", "vacancyName",
-                "vacancyTemplateName"),
-                // JSON fields (Jackson, a filled instance)
-                List.of(
-                "abstinenceSupport", "active", "address", "ageMax", "ageMin", "alcohol",
-                "allowBatchAdmission", "allowBatchDischarge", "capacity_actual", "capacity_funding",
-                "capacity_space", "community", "dateCreated", "defaultServiceRestrictionDays", "description",
-                "email", "emailNotificationAddressesCsv", "emergencyNumber", "enableEncounterTime",
-                "enableEncounterTransportationTime", "exclusiveView", "external", "facilityDesc",
-                "facilityId", "fax", "firstNation", "full", "functionalCentreId", "genderDesc", "hashCode",
-                "hic", "holdingTank", "housing", "id", "intakeProgram", "lastReferralNotification",
-                "lastUpdateDate", "lastUpdateUser", "location", "manOrWoman", "matches", "maxAllowed",
-                "maximumServiceRestrictionDays", "mentalHealth", "name", "nameJs", "noOfVacancy",
-                "numOfIntakes", "numOfMembers", "orgCd", "persistent", "phone", "physicalHealth",
-                "programStatus", "queueSize", "service", "shelter", "shelterId", "siteSpecificField",
-                "transgender", "type", "url", "userDefined", "vacancyId", "vacancyName", "vacancyTemplateName")));
+                "phone", "postal", "province", "website")));
 
     @Test
     @DisplayName("every mapped entity keeps the same bean properties and JSON fields")
@@ -374,10 +322,6 @@ class PhoneEntityBeanShapeUnitTest {
         if (instance instanceof Demographic demographic) {
             demographic.setLastName("FAKE-Last");
             demographic.setFirstName("FAKE-First");
-        }
-        if (instance instanceof Program program) {
-            program.setNumOfMembers(0);
-            program.setMaxAllowed(10);
         }
         for (PhoneField field : PhoneFields.contact()) {
             if (field.store() != Store.COLUMN || !field.entityClasses().contains(type.getName())) {

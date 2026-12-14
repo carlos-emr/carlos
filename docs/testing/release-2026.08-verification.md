@@ -300,22 +300,21 @@ The full case/acceptance text and required checks are in the JSON matrix.
 | T39 | Patient merge and refusal contracts |
 | T40 | Production JSP and executed JavaScript |
 
-The required `fixture-ci-browser` check reconciles all 18 direct browser fixture
-commands in `script-regressions.yml` with a source-hashed contract. It requires
+The required `fixture-ci-browser` check compares every browser fixture command
+in `script-regressions.yml` with a source-hashed contract. It requires
 qualified Python/Node/npm, checkout-local locked Playwright, `CARLOS_FIXTURE_CHROMIUM`
 pointing to the locked executable, and `PLAYWRIGHT_BROWSERS_PATH` pointing to its
-installed cache. The cache must also contain the default headless executable:
-`job-types-datatable-browser-check.js` launches Playwright's default browser.
+installed cache. The cache must also contain the default headless executable
+used by `job-types-datatable-browser-check.js`.
 
 Run it through `verify-release-evidence.py run --check fixture-ci-browser` with the
 same `--evidence` root as the other checks. Each run creates a fresh UUID directory
 under that root, outside the checkout or under `target/`. Both the configured
 Chromium executable and Playwright's selected default headless executable are
 hashed before the run and checked for changes afterward.
-Real provider observations require the locked Chromium
-version and disconnected browsers; the committed
-[fixture contract](release-2026.08-ci-browser-fixtures.json) defines 22 fixtures
-whose `minimumAssertions` sum to 4,825. Recompute these totals from the contract
+The observer verifies that each browser uses the locked Chromium version
+and disconnects after the check. The [fixture contract](release-2026.08-ci-browser-fixtures.json)
+defines 23 fixtures whose `minimumAssertions` sum to 4,980. Recompute these totals from the contract
 when updating the workflow. The navigation, job-save and facility-disable fixtures
 require six, sixteen and four exact Node engine cases, respectively, with no skips,
 TODOs or cancellations. The observer delegates original

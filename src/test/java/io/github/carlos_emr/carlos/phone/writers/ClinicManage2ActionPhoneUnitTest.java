@@ -5,9 +5,12 @@
 package io.github.carlos_emr.carlos.phone.writers;
 
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.web.ClinicManage2Action;
 import java.util.List;
+import java.util.Map;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
@@ -55,12 +58,64 @@ class ClinicManage2ActionPhoneUnitTest extends DirectoryPhoneWriterTestBase {
     }
 
     @Test
+    void shouldPreserveClinicSettings_whenPartialUpdateOmitsSettingsMarker() throws Exception {
+        var stored = new Clinic();
+        stored.setId(37);
+        when(bean(ClinicDAO.class).getClinic()).thenReturn(stored);
+        var prefsDao = bean(SystemPreferencesDao.class);
+        when(prefsDao.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures))
+                .thenReturn(true);
+        when(prefsDao.getReadIntPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.rx_interaction_warning_level, 0, 0, 4))
+                .thenReturn(3);
+
+        var action = new ClinicManage2Action();
+        request.setParameter("method", "update");
+        request.setParameter("clinic.id", "37");
+        action.getClinic().setClinicName("CARLOS Clinic");
+
+        assertThat(action.execute()).isEqualTo("success");
+        verify(prefsDao, never()).upsertPreferences(any());
+        assertThat(action.getClinic().isEnableDigitalSignatures()).isTrue();
+        assertThat(action.getClinic().getRxInteractionWarningLevel()).isEqualTo(3);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldUpsertMigratedClinicSettings_whenSettingsMarkerSubmitted() throws Exception {
+        var stored = new Clinic();
+        stored.setId(37);
+        when(bean(ClinicDAO.class).getClinic()).thenReturn(stored);
+        var prefsDao = bean(SystemPreferencesDao.class);
+
+        var action = new ClinicManage2Action();
+        request.setParameter("method", "update");
+        request.setParameter("clinic.id", "37");
+        action.setClinicSettingsSubmitted(true);
+        action.getClinic().setClinicName("CARLOS Clinic");
+        action.getClinic().setEnableDigitalSignatures(true);
+        action.getClinic().setRxInteractionWarningLevel(2);
+        action.getClinic().setEnableGroupNotes(true);
+        action.getClinic().setEnableEncounterTime(false);
+
+        assertThat(action.execute()).isEqualTo("success");
+        ArgumentCaptor<Map<SystemPreferences.CLINIC_SETTINGS_KEYS, String>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(prefsDao).upsertPreferences(captor.capture());
+        assertThat(captor.getValue())
+                .containsEntry(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures, "true")
+                .containsEntry(SystemPreferences.CLINIC_SETTINGS_KEYS.rx_interaction_warning_level, "2")
+                .containsEntry(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes, "true")
+                .containsEntry(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_encounter_time, "false");
+    }
+
+    @Test
     void shouldRejectStaleClinicLinksAndWritesEvenIfAnotherClinicIsNowManaged() throws Exception {
         var dao = bean(ClinicDAO.class);
         var current = new Clinic();
         current.setId(10);
         when(dao.getClinic()).thenReturn(current);
         var action = new ClinicManage2Action();
+        when(bean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class)
+                .hasPrivilege(any(), eq("_admin"), eq("r"), isNull())).thenReturn(true);
         request.setMethod("GET");
         request.setParameter("expectedClinicId", "9");
         assertThat(action.execute()).isEqualTo("none");

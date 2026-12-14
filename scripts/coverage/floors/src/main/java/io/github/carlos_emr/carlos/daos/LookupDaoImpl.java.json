@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/daos/LookupDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 46.15384615384615,
+    "instructions": 36.93181818181818,
+    "branches": 70.0,
+    "sourceBlob": "03c8198001d53f8b8c7cb6f0f09ccd26fa3907d5"
+  },
+  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+}

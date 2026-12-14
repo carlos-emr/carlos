@@ -75,10 +75,17 @@ public class CdsImportViewModelAssembler {
         }
         Integer selectedProgram = programs.defaultProgramId(actor.getLoggedInProviderNo());
         String program = selectedProgram == null ? "" : selectedProgram.toString();
-        String facility =
-                actor.getCurrentFacility() == null
-                        ? ""
-                        : String.valueOf(actor.getCurrentFacility().getId());
+        Integer selectedFacilityId = null;
+        if (selectedProgram != null) {
+            var meta = programs.metadata(selectedProgram);
+            if (meta != null && meta.facilityId() != null) {
+                selectedFacilityId = meta.facilityId();
+            }
+        }
+        if (selectedFacilityId == null) {
+            selectedFacilityId = io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId();
+        }
+        String facility = String.valueOf(selectedFacilityId);
         return new CdsImportViewModel(
                 configuration.enabled(),
                 io.github.carlos_emr.carlos.utility.CdsImportKeys.asciiKeyword(

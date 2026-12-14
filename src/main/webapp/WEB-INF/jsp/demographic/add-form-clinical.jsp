@@ -630,9 +630,7 @@
                             <div class="col-12">
                                 <div>
                                     <%
-                                        Facility facility = loggedInInfo.getCurrentFacility();
                                         Integer fid = null;
-                                        if (facility != null) fid = facility.getRegistrationIntake();
                                         if (fid == null || fid < 0) {
                                             List<EForm> eforms = eformDao.getEfromInGroupByGroupName("Registration Intake");
                                             if (eforms != null && eforms.size() == 1) fid = eforms.get(0).getId();

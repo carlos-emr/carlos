@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicalProgramStaffDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 4.761904761904762,
+    "instructions": 2.1621621621621623,
+    "branches": 0.0,
+    "sourceBlob": "64ef4e7b912b334616d09d68d2859e4b955d03c3"
+  },
+  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+}
