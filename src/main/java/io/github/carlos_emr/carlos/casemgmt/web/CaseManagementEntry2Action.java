@@ -4605,7 +4605,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     public static boolean determineNoteRole(CaseManagementNote note, String providerNo, String demographicNo) {
-        if (!CarlosProperties.getInstance().isProgramsEnabled()) return false;
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) {
+            // Clinic notes still require a reporter role, even without a program assignment.
+            note.setReporter_caisi_role("0");
+            return false;
+        }
         // Determines what program & role to assign the note to
         ProgramProviderDAO programProviderDao = (ProgramProviderDAO) SpringUtils.getBean(ProgramProviderDAO.class);
         ProviderDefaultProgramDao defaultProgramDao = (ProviderDefaultProgramDao) SpringUtils.getBean(ProviderDefaultProgramDao.class);
