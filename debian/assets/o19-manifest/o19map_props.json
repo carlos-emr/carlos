@@ -2,7 +2,7 @@
  "format": 1,
  "kind": "o19map-props",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "PROPS_MAP_VERSION": "o19map-9+667b59ad",
+ "PROPS_MAP_VERSION": "o19map-9+5682abc1",
  "O19_DEFAULTS": {
   "ALLOW_UPDATE_DOCUMENT_CONTENT": "false",
   "ALT_DISCHARGE_REASON": "no",
@@ -473,8 +473,12 @@
   "consultation_fax_enabled": "true",
   "displayAlertsOnScheduleScreen": "true",
   "displayNotesOnScheduleScreen": "true",
+  "eform_generator_indivica_fax_enabled": "true",
+  "eform_generator_indivica_print_enabled": "true",
+  "eform_generator_indivica_signature_enabled": "true",
   "eform_signature_enabled": "true",
   "faxPollInterval": "60000",
+  "health_tracker": "true",
   "lab_req_include_chartno": "true",
   "label.top": "24",
   "login_local_ip": "",
@@ -711,13 +715,13 @@
    "d": "dropped-flag"
   },
   "PGP_BIN": {
-   "d": "carry"
+   "d": "deploy-owned"
   },
   "PGP_CMD": {
-   "d": "carry"
+   "d": "deploy-owned"
   },
   "PGP_ENV": {
-   "d": "carry"
+   "d": "deploy-owned"
   },
   "PGP_KEY": {
    "d": "carry-secret"
@@ -880,6 +884,9 @@
   "consultation_fax_enabled": {
    "d": "carry"
   },
+  "consultation_indivica_attachment_enabled": {
+   "d": "carry"
+  },
   "consultation_signature_enabled": {
    "d": "carry"
   },
@@ -962,6 +969,15 @@
   "eform_fax_enabled": {
    "d": "carry"
   },
+  "eform_generator_indivica_fax_enabled": {
+   "d": "carry"
+  },
+  "eform_generator_indivica_print_enabled": {
+   "d": "carry"
+  },
+  "eform_generator_indivica_signature_enabled": {
+   "d": "carry"
+  },
   "eform_image": {
    "d": "translate",
    "t": "docpath",
@@ -1019,6 +1035,9 @@
   },
   "groupModuleEnabled": {
    "d": "dropped-flag"
+  },
+  "health_tracker": {
+   "d": "carry"
   },
   "hl7_a04_build_dir": {
    "d": "translate",
@@ -1396,18 +1415,6 @@
    }
   ],
   [
-   "consultation_indivica",
-   {
-    "d": "dropped-flag"
-   }
-  ],
-  [
-   "eform_generator_indivica",
-   {
-    "d": "dropped-flag"
-   }
-  ],
-  [
    "spire_",
    {
     "d": "dropped-flag"
@@ -1457,12 +1464,6 @@
   ],
   [
    "eaaps.",
-   {
-    "d": "dropped-flag"
-   }
-  ],
-  [
-   "health_tracker",
    {
     "d": "dropped-flag"
    }
