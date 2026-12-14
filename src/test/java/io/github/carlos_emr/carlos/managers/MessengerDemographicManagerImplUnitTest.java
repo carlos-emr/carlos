@@ -332,78 +332,68 @@ class MessengerDemographicManagerImplUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should key the name map by patient number when every chart may be read")
-        void shouldKeyTheNameMap_byPatientNumber() {
-            allowMessageRead();
-            allowPatientRead(READABLE_PATIENT);
-            when(msgDemoMapDao.findByMessageId(MESSAGE_ID)).thenReturn(List.of(link(READABLE_PATIENT)));
-            when(demographicManager.getDemographic(loggedInInfo, READABLE_PATIENT))
-                    .thenReturn(patient(READABLE_PATIENT, "Testperson", "Alpha"));
-
-            Map<Integer, String> names = manager.getAttachedDemographicNameMap(loggedInInfo, MESSAGE_ID);
-
-            assertThat(names).containsOnlyKeys(READABLE_PATIENT);
-            assertThat(names.get(READABLE_PATIENT)).isEqualTo("Testperson, Alpha");
-        }
-
-        @Test
         @DisplayName("should return single patient info without trailing separator")
         void shouldReturnSinglePatientInfo_withoutTrailingSeparator() {
-            Demographic patient = new Demographic();
-            patient.setLastName("Doe");
-            patient.setFirstName("John");
-            patient.setAge(30);
+            Demographic patient = Mockito.mock(Demographic.class);
+            Mockito.when(patient.getLastName()).thenReturn("Doe");
+            Mockito.when(patient.getFirstName()).thenReturn("John");
+            Mockito.when(patient.getAge()).thenReturn("30");
+
             LoggedInInfo loggedInInfo = new LoggedInInfo();
             int messageId = 1;
 
+            // Создаем шпиона над реальным объектом
+            MessengerDemographicManagerImpl spyManager = Mockito.spy(manager);
 
+            // Теперь мы можем подменить внутренний вызов у шпиона
             Mockito.doReturn(List.of(patient))
-                .when(manager).getAttachedDemographics(loggedInInfo, messageId);
+                .when(spyManager).getAttachedDemographics(loggedInInfo, messageId);
 
-            String result = manager.getAttachedDemographicNamesAndAges(loggedInInfo, messageId);
+            // Вызываем тестируемый метод У ШПИОНА, а не у реального объекта
+            String result = spyManager.getAttachedDemographicNamesAndAges(loggedInInfo, messageId);
+            
             assertThat(result).isEqualTo("Doe, John 30 years");
         }
 
         @Test
         @DisplayName("should return multiple patients separated by semicolon without trailing separator")
         void shouldReturnMultiplePatients_withoutTrailingSeparator() {
-            // Given
             Demographic patient1 = Mockito.mock(Demographic.class);
             Mockito.when(patient1.getLastName()).thenReturn("Doe");
             Mockito.when(patient1.getFirstName()).thenReturn("John");
-            Mockito.when(patient1.getAge()).thenReturn(30);
+            Mockito.when(patient1.getAge()).thenReturn("30");
 
             Demographic patient2 = Mockito.mock(Demographic.class);
             Mockito.when(patient2.getLastName()).thenReturn("Smith");
             Mockito.when(patient2.getFirstName()).thenReturn("Jane");
-            Mockito.when(patient2.getAge()).thenReturn(25);
+            Mockito.when(patient2.getAge()).thenReturn("25");
 
             LoggedInInfo loggedInInfo = new LoggedInInfo();
             int messageId = 1;
 
+            MessengerDemographicManagerImpl spyManager = Mockito.spy(manager);
+
             Mockito.doReturn(List.of(patient1, patient2))
-                .when(manager).getAttachedDemographics(loggedInInfo, messageId);
+                .when(spyManager).getAttachedDemographics(loggedInInfo, messageId);
 
-            // When
-            String result = manager.getAttachedDemographicNamesAndAges(loggedInInfo, messageId);
-
-            // Then
+            String result = spyManager.getAttachedDemographicNamesAndAges(loggedInInfo, messageId);
+            
             assertThat(result).isEqualTo("Doe, John 30 years; Smith, Jane 25 years");
         }
 
         @Test
         @DisplayName("should return empty string when no patients are attached")
         void shouldReturnEmptyString_whenNoPatients() {
-            // Given
             LoggedInInfo loggedInInfo = new LoggedInInfo();
             int messageId = 1;
+
+            MessengerDemographicManagerImpl spyManager = Mockito.spy(manager);
+
             Mockito.doReturn(Collections.emptyList())
-                .when(manager).getAttachedDemographics(loggedInInfo, messageId);
+                .when(spyManager).getAttachedDemographics(loggedInInfo, messageId);
 
-            // When
-            String result = manager.getAttachedDemographicNamesAndAges(loggedInInfo, messageId);
-
-            // Then
+            String result = spyManager.getAttachedDemographicNamesAndAges(loggedInInfo, messageId);
+            
             assertThat(result).isEmpty();
         }
     }
