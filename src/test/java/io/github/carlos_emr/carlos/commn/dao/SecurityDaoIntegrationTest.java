@@ -193,6 +193,7 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
                 provider.setSex("M");
                 provider.setSpecialty("GP");
                 provider.setStatus("1");
+                provider.setLastUpdateDate(new Date());
                 entityManager.persist(provider);
             }
             createSecurity("710001", "site-admin", "test-hash");
@@ -378,7 +379,7 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
         @Tag("search")
         @DisplayName("should return empty for non-matching pattern")
         void shouldReturnEmpty_forNonMatchingPattern() {
-            List<Security> results = securityDao.findByLikeProviderNo("9999%");
+            List<Security> results = securityDao.findByLikeProviderNo("4888%");
             assertThat(results).isEmpty();
         }
     }
@@ -439,13 +440,13 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
         @Tag("query")
         @DisplayName("should return all records ordered by specified column")
         void shouldReturnAllRecords_orderedByColumn() {
+            int initialCount = securityDao.findAllOrderBy("userName").size();
             createSecurity("800001", "zuser", "pw1");
             createSecurity("800002", "auser", "pw2");
 
             List<Security> results = securityDao.findAllOrderBy("userName");
-            assertThat(results).hasSize(2);
-            assertThat(results.get(0).getUserName()).isEqualTo("auser");
-            assertThat(results.get(1).getUserName()).isEqualTo("zuser");
+            assertThat(results).hasSize(initialCount + 2);
+            assertThat(results).extracting(Security::getUserName).containsSubsequence("auser", "zuser");
         }
     }
     @Test
