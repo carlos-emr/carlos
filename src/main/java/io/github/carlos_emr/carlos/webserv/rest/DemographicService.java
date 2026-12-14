@@ -88,6 +88,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjec
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.AllergyConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.ConversionException;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicContactFewConverter;
@@ -314,6 +315,13 @@ public class DemographicService extends AbstractServiceImpl {
     @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
     public DemographicTo1 getDemographicData(@PathParam("dataId") Integer id, @QueryParam("includes[]") List<String> include) throws PatientDirectiveException {
         LoggedInInfo loggedInInfo = requireDemographicPrivilege("r", id);
+        // CXF binds query parameters independently of the servlet parameter map.
+        if (getHttpServletRequest().getAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS) instanceof OAuthScopes.DemographicAccess access) {
+            String denial = access.denialReason(include);
+            if (denial != null) {
+                throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).entity(denial).build());
+            }
+        }
         Set<String> categories = authorizeIncludedClinicalCategories(loggedInInfo, id, include);
         Demographic demo = demographicManager.getDemographic(loggedInInfo, id);
         if (demo == null) {

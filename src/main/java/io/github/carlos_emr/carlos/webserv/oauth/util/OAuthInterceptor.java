@@ -526,6 +526,9 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             if (!OAuthScopes.isLegacyRestrictedAllowed(method, path, matrixParameters)) {
                 throw new OAuth1Exception(403, "restricted_endpoint");
             }
+            if ("demographic.read".equals(OAuthScopes.requiredScope(method, path, matrixParameters))) {
+                checkDemographicIncludes(req, new OAuthScopes.DemographicAccess(true, List.of()));
+            }
             return;
         }
         String requiredScope = OAuthScopes.requiredScope(method, path, matrixParameters);
@@ -539,10 +542,25 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             }
             throw new OAuth1Exception(403, "insufficient_scope");
         }
+        if ("demographic.read".equals(requiredScope)) {
+            checkDemographicIncludes(req, new OAuthScopes.DemographicAccess(false, granted));
+        }
         if ("eform.write".equals(requiredScope)) {
             // Only the transaction can tell whether the saved instance has active consultation links.
             req.setAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED, OAuthScopes.isSatisfiedBy("consultation.write", granted));
         }
+    }
+
+    private static void checkDemographicIncludes(HttpServletRequest request, OAuthScopes.DemographicAccess access)
+            throws OAuth1Exception {
+        String[] includes = request.getParameterValues("includes[]");
+        if (includes != null) {
+            String denial = access.denialReason(List.of(includes));
+            if (denial != null) {
+                throw new OAuth1Exception(403, denial);
+            }
+        }
+        request.setAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS, access);
     }
 
     /**

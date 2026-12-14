@@ -491,6 +491,48 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isInstanceOf(LoggedInInfo.class);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "allergies,allergy.read", "measurements,measurement.read", "notes,note.read", "medications,rx.read"
+    })
+    void shouldRequireEachClinicalGrant_whenReadingDemographicDetails(String include, String scope) {
+        legacyMode("restricted");
+        assertIncludeRefused("demographic.read " + scope, "restricted_endpoint", include);
+        enableEnforcement();
+        assertIncludeRefused("demographic.read", "insufficient_scope", include);
+
+        var request = servletRequest("GET", "/services/demographics/42");
+        request.addParameter("includes[]", include);
+        interceptorWith(authenticatedTokenGranting("demographic.read " + scope)).handleMessage(messageWith(request));
+        var access = (OAuthScopes.DemographicAccess) request.getAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS);
+        assertThat(access.denialReason(java.util.List.of(include))).isNull();
+        assertThat(access.granted()).containsExactlyInAnyOrder("demographic.read", scope);
+    }
+
+    @Test
+    void shouldRequireAllClinicalGrants_whenReadingMixedCategories() {
+        enableEnforcement();
+        assertIncludeRefused("demographic.read note.read", "insufficient_scope", "notes", "medications");
+        var request = servletRequest("GET", "/services/demographics/42");
+        request.addParameter("includes[]", "contacts", "notes", "medications");
+        interceptorWith(authenticatedTokenGranting("demographic.write note.write rx.read")).handleMessage(messageWith(request));
+        var access = (OAuthScopes.DemographicAccess) request.getAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS);
+        assertThat(access.denialReason(java.util.List.of("contacts", "notes", "medications"))).isNull();
+        assertThat(access.denialReason(java.util.List.of("allergies"))).isEqualTo("insufficient_scope");
+        assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isInstanceOf(LoggedInInfo.class);
+    }
+
+    private void assertIncludeRefused(String grants, String reason, String... includes) {
+        var request = servletRequest("GET", "/services/demographics/42");
+        request.addParameter("includes[]", includes);
+        var interceptor = interceptorWith(authenticatedTokenGranting(grants));
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        assertThat(fault).isNotNull();
+        assertThat(fault.getStatusCode()).isEqualTo(403);
+        assertThat(fault.getCause()).hasMessage(reason);
+        assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isNull();
+    }
+
     @Test
     @DisplayName("should admit the legacy integration calls to a scopeless token under restricted legacy access")
     void shouldAdmitLegacyIntegrationCalls_underRestrictedLegacyAccess() {

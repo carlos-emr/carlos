@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.decisionSupport.service.DSService;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -1739,16 +1738,14 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should persist oauth token provider during ordinary login with Programs off")
-    void shouldPersistOauthTokenProvider_whenProgramsAreDisabled() throws Exception {
+    @DisplayName("should leave the OAuth request untouched during ordinary login with Programs off")
+    void shouldLeaveOauthTokenUnbound_whenProgramsAreDisabled() throws Exception {
         String originalUseProgramLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
-        ServiceRequestToken token = new ServiceRequestToken();
         request.setParameter("oauth_token", "oauth-123");
         stagePendingMfa(security);
         stubSuccessfulProviderLogin();
-        when(serviceRequestTokenDao.findByTokenId("oauth-123")).thenReturn(token);
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
 
         try {
@@ -1760,8 +1757,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 String result = action.execute();
 
                 assertThat(result).isEqualTo("none");
-                assertThat(token.getProviderNo()).isEqualTo("999998");
-                verify(serviceRequestTokenDao).merge(token);
+                verifyNoInteractions(serviceRequestTokenDao);
             }
         } finally {
             restoreProperty("useProgramLocation", originalUseProgramLocation);

@@ -235,7 +235,6 @@ public final class Login2Action extends ActionSupport {
     private final transient UserPropertyDAO propDao;
 
     /** DAO for OAuth service request token management */
-    private final transient ServiceRequestTokenDao serviceRequestTokenDao;
 
     /** Security manager for password encoding and validation */
     private final transient SecurityManager securityManager;
@@ -263,7 +262,6 @@ public final class Login2Action extends ActionSupport {
                 SpringUtils.getBean(ProviderPreferenceDao.class),
                 SpringUtils.getBean(ProviderDao.class),
                 SpringUtils.getBean(UserPropertyDAO.class),
-                SpringUtils.getBean(ServiceRequestTokenDao.class),
                 SpringUtils.getBean(SecurityManager.class),
                 SpringUtils.getBean(SecurityDao.class),
                 SpringUtils.getBean(UserSessionManager.class),
@@ -278,7 +276,6 @@ public final class Login2Action extends ActionSupport {
      * @param providerPreferenceDao ProviderPreferenceDao for provider preferences
      * @param providerDao ProviderDao for provider records
      * @param propDao UserPropertyDAO for user properties
-     * @param serviceRequestTokenDao ServiceRequestTokenDao for OAuth request tokens
      * @param securityManager SecurityManager for authentication and encoding
      * @param securityDao SecurityDao for user credentials and security records
      * @param userSessionManager UserSessionManager for active session tracking
@@ -290,7 +287,6 @@ public final class Login2Action extends ActionSupport {
             ProviderPreferenceDao providerPreferenceDao,
             ProviderDao providerDao,
             UserPropertyDAO propDao,
-            ServiceRequestTokenDao serviceRequestTokenDao,
             SecurityManager securityManager,
             SecurityDao securityDao,
             UserSessionManager userSessionManager,
@@ -300,7 +296,6 @@ public final class Login2Action extends ActionSupport {
         this.providerPreferenceDao = providerPreferenceDao;
         this.providerDao = providerDao;
         this.propDao = propDao;
-        this.serviceRequestTokenDao = serviceRequestTokenDao;
         this.securityManager = securityManager;
         this.securityDao = securityDao;
         this.userSessionManager = userSessionManager;
@@ -1373,9 +1368,12 @@ public final class Login2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInUserFilter.generateLoggedInInfoFromSession(request);
         LoggedInInfo.setLoggedInInfoIntoSession(session, loggedInInfo);
 
-        String oauthBindingResult = bindOauthTokenForAuthenticatedSession(provider, ajaxResponse, where, providerNo, ip);
-        if (oauthBindingResult != null) {
-            return oauthBindingResult;
+        String oauthToken = request.getParameter("oauth_token");
+        if (oauthToken != null && !isValidOauthTokenId(oauthToken)) {
+            logger.warn("Rejected malformed oauth_token during login completion: providerNo={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(providerNo), LogSafe.sanitize(ip));
+            LogAction.addLog(providerNo, LogConst.LOGIN, LogConst.CON_LOGIN, "invalid_oauth_token", ip);
+            return buildPostAuthenticationResponse(provider, ajaxResponse, where);
         }
 
         if ("provider".equals(where) && !ajaxResponse) {
@@ -1384,28 +1382,6 @@ public final class Login2Action extends ActionSupport {
         }
 
         return buildPostAuthenticationResponse(provider, ajaxResponse, where);
-    }
-
-    private String bindOauthTokenForAuthenticatedSession(Provider provider, boolean ajaxResponse,
-                                                        String where, String providerNo, String ip)
-            throws IOException {
-        String oauthToken = request.getParameter("oauth_token");
-        if (oauthToken == null) {
-            return null;
-        }
-        if (!isValidOauthTokenId(oauthToken)) {
-            logger.warn("Rejected malformed oauth_token during login completion: providerNo={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(providerNo), LogSafe.sanitize(ip));
-            LogAction.addLog(providerNo, LogConst.LOGIN, LogConst.CON_LOGIN, "invalid_oauth_token", ip);
-            return buildPostAuthenticationResponse(provider, ajaxResponse, where);
-        }
-        logger.debug("checking oauth_token");
-        ServiceRequestToken srt = serviceRequestTokenDao.findByTokenId(oauthToken);
-        if (srt != null) {
-            srt.setProviderNo(providerNo);
-            serviceRequestTokenDao.merge(srt);
-        }
-        return null;
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
