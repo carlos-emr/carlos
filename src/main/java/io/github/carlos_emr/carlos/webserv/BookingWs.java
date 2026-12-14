@@ -41,6 +41,7 @@ import jakarta.jws.WebService;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.appointment.search.AppointmentType;
+import io.github.carlos_emr.carlos.appointment.search.FilterDefinition;
 import io.github.carlos_emr.carlos.appointment.search.SearchConfig;
 import io.github.carlos_emr.carlos.appointment.search.TimeSlot;
 import io.github.carlos_emr.carlos.appointment.search.BookingError;
@@ -204,7 +205,14 @@ public class BookingWs extends AbstractWs {
             String reason = apptType.getName();
 
             String appointmentLocation = config.getAppointmentLocation();
-            Calendar endTime = calculateEndTime(config, mrp, timeslot);
+            Integer duration = config.getAppointmentDuration(mrp, timeslot.getProviderNo(),
+                    timeslot.getAppointmentType(), timeslot.getCode());
+            if (duration == null || duration < 1 || duration > 24 * 60) {
+                throw new IllegalArgumentException("Invalid appointment duration");
+            }
+            if (!duration.equals(timeslot.getDurationMinutes())) return bookingConflict();
+            Calendar endTime = (Calendar) timeslot.getAvailableApptTime().clone();
+            endTime.add(Calendar.MINUTE, duration);
             Appointment appointment = new Appointment();
             appointment.setReasonCode(apptType.getMappingOscarApptType());
             //appointmentTransfer.copyTo(appointment);
@@ -227,7 +235,7 @@ public class BookingWs extends AbstractWs {
             }
 
             if (!scheduleManager.bookIfUnoccupied(getLoggedInInfo(), getLoggedInSecurity(), appointment,
-                    timeslot.getCode(), allowedCodes)) {
+                    timeslot.getCode(), allowedCodes, () -> FilterDefinition.allowsConfirmation(config, selected, timeslot))) {
                 return bookingConflict();
             }
 
@@ -243,19 +251,6 @@ public class BookingWs extends AbstractWs {
     private static AppointmentConfirmationTransfer bookingConflict() {
         return new AppointmentConfirmationTransfer(new BookingError("DOUBLE_BOOKED", "This time slot is no longer available."));
     }
-
-    private static Calendar calculateEndTime(SearchConfig clinic, String mrp, TimeSlot slot) {
-        int durationMinutes = clinic.getAppointmentDuration(mrp, slot.getProviderNo(), slot.getAppointmentType(), slot.getCode());
-
-        if (durationMinutes < 1 || durationMinutes > 24 * 60) {
-            throw new IllegalArgumentException("Invalid appointment duration");
-        }
-        Calendar endTime = (Calendar) slot.getAvailableApptTime().clone();
-        endTime.add(Calendar.MINUTE, durationMinutes);
-        endTime.getTimeInMillis();
-        return endTime;
-    }
-
 
     private static String getTimeDisplayHtmlEscaped(Locale locale, Calendar date) {
         SimpleDateFormat simpleDateFormat = new SimpleDateFormat("hh:mm a", locale);

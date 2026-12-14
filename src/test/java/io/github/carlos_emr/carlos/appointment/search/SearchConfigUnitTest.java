@@ -156,4 +156,21 @@ class SearchConfigUnitTest {
         assertThatThrownBy(() -> reload("777111", key, XML.replace("code=\"A\"", "code=\"B\"")))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void shouldKeepTheOfferedDurationAndLocalStart_whenRoundTrippingAnAppointment() throws Exception {
+        var start = new java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("GMT-04:00"));
+        start.set(2026, java.util.Calendar.AUGUST, 12, 9, 0, 0);
+        start.set(java.util.Calendar.MILLISECOND, 0);
+        var slot = new TimeSlot("222", "Clinic", start, 'A');
+        slot.setAppointmentType(1L);
+        slot.setDemographicNo(7);
+        assertThat(config.decryptTimeSlot(config.encrypt(slot)).getDurationMinutes()).isNull();
+        slot.setDurationMinutes(30);
+        var read = config.decryptTimeSlot(config.encrypt(slot));
+        assertThat(read.getDurationMinutes()).isEqualTo(30);
+        assertThat(read.getDemographicNo()).isEqualTo(7);
+        assertThat(read.getAvailableApptTime().getTime()).isEqualTo(start.getTime());
+        assertThat(read.getAvailableApptTime().getTimeZone()).isEqualTo(start.getTimeZone());
+    }
 }

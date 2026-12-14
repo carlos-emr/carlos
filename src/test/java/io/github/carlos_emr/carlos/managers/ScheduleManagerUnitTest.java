@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.appointment.search.FilterDefinition;
 import io.github.carlos_emr.carlos.appointment.search.SearchConfig;
 import io.github.carlos_emr.carlos.appointment.search.TimeSlot;
 import io.github.carlos_emr.carlos.appointment.search.filters.ExistingAppointmentFilter;
@@ -1098,6 +1099,43 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             order.verify(mockScheduleTemplateDao).find(key);
             template.setTimecode(codes.replace('1', 'B'));
             assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, new Security(), request, '1')).isFalse();
+            verify(mockOscarAppointmentDao, never()).persist(any());
+        }
+
+        @Test
+        void shouldRecheckTheClinicOrProviderCutoff_whenWaitingForTheBookingLock() {
+            var request = new Appointment();
+            request.setProviderNo(TEST_PROVIDER);
+            request.setAppointmentDate(date);
+            request.setStartTime(java.sql.Time.valueOf("09:00:00"));
+            request.setEndTime(java.sql.Time.valueOf("09:29:00"));
+            var slot = new TimeSlot(TEST_PROVIDER, null, new java.util.GregorianCalendar(2026, 7, 12, 9, 0), '1');
+            var clinic = mock(SearchConfig.class);
+            var provider = mock(io.github.carlos_emr.carlos.appointment.search.Provider.class);
+            var future = new FilterDefinition();
+            future.setFilterClassName("FutureAppt");
+            future.getParams().put("buffer", "60");
+            when(clinic.getFilter()).thenReturn(List.of(future));
+            var override = new FilterDefinition();
+            override.setFilterClassName("OpenAccess");
+            override.setParams(Map.of("codes", "1", "nowDate", "2026-08-10 09:00:00"));
+            when(provider.getFilter()).thenReturn(List.of(override));
+            assertThat(FilterDefinition.allowsConfirmation(clinic, provider, slot)).isFalse();
+
+            for (boolean useOverride : List.of(false, true)) {
+                when(provider.getFilter()).thenReturn(useOverride ? List.of(future) : List.of());
+                when(clinic.getFilter()).thenReturn(useOverride ? List.of() : List.of(future));
+                for (String confirmation : List.of("08:00:00", "08:01:00", "09:05:00")) {
+                    future.getParams().put("nowDate", "2026-08-12 07:00:00");
+                    assertThat(FilterDefinition.allowsConfirmation(clinic, provider, slot)).isTrue();
+                    org.mockito.Mockito.doAnswer(call -> {
+                        future.getParams().put("nowDate", "2026-08-12 " + confirmation);
+                        return true;
+                    }).when(mockScheduleDateDao).lockProviderForScheduleChange(TEST_PROVIDER);
+                    assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, new Security(), request, '1',
+                            Set.of('1'), () -> FilterDefinition.allowsConfirmation(clinic, provider, slot))).isFalse();
+                }
+            }
             verify(mockOscarAppointmentDao, never()).persist(any());
         }
 

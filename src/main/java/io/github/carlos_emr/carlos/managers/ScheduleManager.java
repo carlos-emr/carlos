@@ -73,6 +73,13 @@ public interface ScheduleManager {
     /** Recheck the offered start and every required slot under the selected provider lock. */
     default boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment,
                                      char offeredCode, Set<Character> allowedCodes) {
+        return bookIfUnoccupied(caller, security, appointment, offeredCode, allowedCodes, () -> true);
+    }
+
+    /** Check time-sensitive booking rules after waiting for any concurrent schedule change. */
+    default boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment,
+                                     char offeredCode, Set<Character> allowedCodes,
+                                     java.util.function.BooleanSupplier withinBookingWindow) {
         throw new UnsupportedOperationException("This manager cannot reserve appointments");
     }
 

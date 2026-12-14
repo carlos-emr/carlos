@@ -42,6 +42,16 @@ public class TimeSlot {
     Calendar availableApptTime = null;
     Character code = null;
     Long appointmentType = null;
+    private Integer durationMinutes;
+
+    /** Elapsed minutes offered by the selected provider on this patient's care team. */
+    public Integer getDurationMinutes() {
+        return durationMinutes;
+    }
+
+    public void setDurationMinutes(Integer durationMinutes) {
+        this.durationMinutes = durationMinutes;
+    }
 
     public TimeSlot() {
     }

@@ -768,6 +768,9 @@ public class SearchConfig {
         SimpleDateFormat formatter = new SimpleDateFormat("yyyyMMddHHmmssZ");
         formatter.setTimeZone(toEncyrpt.getAvailableApptTime().getTimeZone());
         String combinedString = formatter.format(toEncyrpt.getAvailableApptTime().getTime()) + ":" + toEncyrpt.getProviderNo() + ":" + toEncyrpt.getAppointmentType() + ":" + toEncyrpt.getCode() + ":" + toEncyrpt.getAvailableApptTime().getTimeZone().getID() + ":" + toEncyrpt.getDemographicNo();
+        if (toEncyrpt.getDurationMinutes() != null) {
+            combinedString += ":minutes=" + toEncyrpt.getDurationMinutes();
+        }
         return encrypt(combinedString);
     }
 
@@ -781,7 +784,15 @@ public class SearchConfig {
         Date date = formatter.parse(combined[0]);
         Calendar cal = new GregorianCalendar();
         cal.setTime(date);
-        cal.setTimeZone(TimeZone.getTimeZone(combined[4]));
+        // Legacy offers do not bind a duration. Require a fresh search for those.
+        int patientIndex = combined.length - 1;
+        if (combined[patientIndex].startsWith("minutes=")) {
+            timeslot.setDurationMinutes(Integer.valueOf(combined[patientIndex].substring("minutes=".length())));
+            patientIndex--;
+        }
+        // A fixed-offset zone ID (for example GMT-04:00) can itself contain a colon.
+        String zone = String.join(":", java.util.Arrays.copyOfRange(combined, 4, patientIndex));
+        cal.setTimeZone(TimeZone.getTimeZone(zone));
 
         String providerId = combined[1];
         Long appointmentTypeId = Long.parseLong(combined[2]);
@@ -793,13 +804,8 @@ public class SearchConfig {
             Character code = combined[3].charAt(0);
             timeslot.setCode(code);
         }
-        try {
-            timeslot.setDemographicNo(Integer.parseInt(combined[5]));
-        } catch (Exception e) {
-            logger.error("Error parsing demo", e);
-        }
+        timeslot.setDemographicNo(Integer.valueOf(combined[patientIndex]));
         return timeslot;
-
     }
 
     public AppointmentType getAppointmentType(Long appointmentTypeId) {

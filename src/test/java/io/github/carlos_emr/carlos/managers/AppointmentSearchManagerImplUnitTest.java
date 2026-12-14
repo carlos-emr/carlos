@@ -318,6 +318,7 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
         assertThat(offers).singleElement().satisfies(slot -> {
             assertThat(slot.getAvailableApptTime()).isEqualTo(start);
             assertThat(slot.getProviderNo()).isEqualTo("200");
+            assertThat(slot.getDurationMinutes()).isEqualTo(30);
         });
         logActionMock.verify(() -> LogAction.addLogSynchronous(loggedInInfo,
                 "AppointmentSearchManager.findAppointment", "providerNo=200, date=" + day.getTime()));

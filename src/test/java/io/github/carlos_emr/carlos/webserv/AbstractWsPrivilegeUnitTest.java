@@ -481,6 +481,7 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
             when(demographics.getDemographic(caller, 7)).thenReturn(patient);
             slot.setAppointmentType(1L);
             slot.setDemographicNo(7);
+            slot.setDurationMinutes(30);
             when(search.withBookingConfig(eq("101"), any()))
                     .thenAnswer(call -> call.<Function<SearchConfig, Object>>getArgument(1).apply(config));
             when(config.decryptTimeSlot("slot")).thenReturn(slot);
@@ -509,13 +510,14 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
             return;
         }
 
-        when(offer.schedule.bookIfUnoccupied(eq(offer.caller), any(), any(), eq('A'), eq(Set.of('A', 'B')))).thenReturn(reserved);
+        when(offer.schedule.bookIfUnoccupied(eq(offer.caller), any(), any(), eq('A'), eq(Set.of('A', 'B')), any()))
+                .thenAnswer(call -> call.<java.util.function.BooleanSupplier>getArgument(5).getAsBoolean() && reserved);
         try (var labels = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.EDocUtil.class)) {
             labels.when(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.getProviderName("222"))
                     .thenReturn("FAKE Provider");
             var result = offer.service.bookAppointment("slot", "notes");
             var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Appointment.class);
-            verify(offer.schedule).bookIfUnoccupied(eq(offer.caller), any(), saved.capture(), eq('A'), eq(Set.of('A', 'B')));
+            verify(offer.schedule).bookIfUnoccupied(eq(offer.caller), any(), saved.capture(), eq('A'), eq(Set.of('A', 'B')), any());
             assertThat(saved.getValue().getProviderNo()).isEqualTo("222");
             assertThat(saved.getValue().getEndTime())
                     .isEqualTo(new java.util.GregorianCalendar(2026, 7, 12, 9, 29).getTime());
@@ -528,6 +530,20 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
                 assertThat(result.getBookingError().getCode()).isEqualTo("DOUBLE_BOOKED");
             }
         }
+    }
+
+    @Test
+    void shouldRequireANewSearch_whenTheCurrentCareTeamChangesTheVisitDuration() throws Exception {
+        var offer = new BookingOffer();
+        var member = mock(io.github.carlos_emr.carlos.appointment.search.Provider.class);
+        when(offer.config.getProvider("333", "222")).thenReturn(member);
+        when(member.getAppointmentTypes()).thenReturn(Map.of("1", new Character[]{'A'}));
+        when(offer.config.getAppointmentType(1L)).thenReturn(new io.github.carlos_emr.carlos.appointment.search.AppointmentType());
+        when(offer.config.getAppointmentDuration("333", "222", 1L, 'A')).thenReturn(15, 45, 30);
+        offer.assertStale();
+        offer.assertStale();
+        offer.slot.setDurationMinutes(null);
+        offer.assertStale();
     }
 
     @Test

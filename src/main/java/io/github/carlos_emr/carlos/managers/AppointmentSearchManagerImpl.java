@@ -175,10 +175,7 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
                         dayWorkSchedule, providerMap.get(provider), provider.getProviderNo());
                 List<TimeSlot> providerAppointments = eligible;
                 BitSet occupied = null;
-                List<FilterDefinition> filterClassNames = provider.getFilter();
-                if (filterClassNames == null || filterClassNames.isEmpty()) {
-                    filterClassNames = config.getFilter();
-                }
+                List<FilterDefinition> filterClassNames = FilterDefinition.effectiveFor(config, provider);
                 if (filterClassNames != null) {
                     for (FilterDefinition className : filterClassNames) {
                         String filterClassName = className.getFilterClassName();
@@ -216,6 +213,7 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
                 for (TimeSlot slot : providerAppointments) {
                     Integer duration = config.getAppointmentDuration(mrp, provider.getProviderNo(), appointmentTypeId, slot.getCode());
                     if (fits(slot, duration, free)) {
+                        slot.setDurationMinutes(duration);
                         appointments.add(slot);
                     }
                 }

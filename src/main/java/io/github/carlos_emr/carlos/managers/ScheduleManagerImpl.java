@@ -343,6 +343,14 @@ public class ScheduleManagerImpl implements ScheduleManager {
     @Transactional
     public boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment,
                                     char offeredCode, Set<Character> allowedCodes) {
+        return ScheduleManager.super.bookIfUnoccupied(caller, security, appointment, offeredCode, allowedCodes);
+    }
+
+    @Override
+    @Transactional
+    public boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment,
+                                    char offeredCode, Set<Character> allowedCodes,
+                                    java.util.function.BooleanSupplier withinBookingWindow) {
         String provider = appointment.getProviderNo();
         // Serialize SOAP bookings for the selected provider. Check before inserting anything,
         // so a failed conflict read cannot leave a successful or orphaned booking.
@@ -356,7 +364,8 @@ public class ScheduleManagerImpl implements ScheduleManager {
         LocalDate day = new java.sql.Date(appointment.getAppointmentDate().getTime()).toLocalDate();
         LocalTime end = through.equals(LocalTime.of(23, 59)) ? LocalTime.MAX : through.plusMinutes(1);
         if (through.isBefore(start) || !hasWorkingWindow(provider, day, start, end, offeredCode, allowedCodes)
-                || !isUnoccupied(provider, java.sql.Date.valueOf(day), start, through)) {
+                || !isUnoccupied(provider, java.sql.Date.valueOf(day), start, through)
+                || !withinBookingWindow.getAsBoolean()) {
             return false;
         }
         addAppointment(caller, security, appointment);
