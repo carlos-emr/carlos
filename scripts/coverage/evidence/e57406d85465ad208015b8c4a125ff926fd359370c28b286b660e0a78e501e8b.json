@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "817e058521d56c9516bcf56c0e35adcb2e06a865",
+  "comparisonSha256": "cd9fc8ae31affd366b40983a138a151533976e10a675166553ec4eb86c464856",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "3281c935101e056fc7dddc80604586f1091392d6",
+  "baselineSourceTree": "817e058521d56c9516bcf56c0e35adcb2e06a865",
+  "baselineReportSha256": "84afe51872548e2585f8c5f2270eb31a0edad30c3e4eb3b1e288e33e5fb7da8e",
+  "baselineLane": "PR #7219 focused OpenJDK 25 H2 run with JaCoCo 0.8.16. All 30 Java test classes modified relative to release/2026.08 at e795043c7f4. Full release coverage remains separate.",
+  "baselineTestCounts": {
+    "tests": 1070,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "f63054536d3fcee7a8661ac0fed4d1d77e54fbf0927dd905ec3f0c475e91af5d",
+  "baselineTestReportsHashFormat": "SHA-256 of lexically sorted Surefire XML report sha256sum lines, basename only, LF terminated.",
+  "baselineTestRunCommit": "5489f5f4f836f9a4b5160278229ebf817d64d819",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPatientTableReadSupport.java": {
+      "lines": 16.167664670658684,
+      "instructions": 49.48688711516534,
+      "branches": 0.0,
+      "sourceBlob": "3c576c09b66adce818935353de6f52a2efe3e236"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 69.54022988505747,
+      "instructions": 69.77459016393442,
+      "branches": 60.0,
+      "sourceBlob": "5896b96d7a17c3799040cbcff72478765c7dcec4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileAdministrationService.java": {
+      "lines": 86.06060606060606,
+      "instructions": 87.5,
+      "branches": 70.0,
+      "sourceBlob": "b50426ea76cc2cdfdbfd334b3cffc5d71d37cd1b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileClinicalService.java": {
+      "lines": 93.88646288209607,
+      "instructions": 90.94028826355525,
+      "branches": 72.53886010362694,
+      "sourceBlob": "97966b448169b25f20568c7d399e70e5597532c7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileDao.java": {
+      "lines": 99.1304347826087,
+      "instructions": 98.41605068637804,
+      "branches": 81.48148148148148,
+      "sourceBlob": "6c7f50b8cdf1882b3a5593aeae67204d7acd5203"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileGrantsService.java": {
+      "lines": 86.25592417061611,
+      "instructions": 81.58473954512105,
+      "branches": 57.95454545454545,
+      "sourceBlob": "23424054fd85a6601c3515a70798bc70182ce66b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileOAuthEndpoint.java": {
+      "lines": 71.05263157894737,
+      "instructions": 72.31503579952268,
+      "branches": 61.53846153846154,
+      "sourceBlob": "e28f6b95947feb7d480e0278d687e4c2e421591e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileRedirect.java": {
+      "lines": 96.29629629629629,
+      "instructions": 94.53125,
+      "branches": 68.18181818181819,
+      "sourceBlob": "7b404fd4403d1d68dbf8437b025f829dfd841cb3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileStaff.java": {
+      "lines": 73.98373983739837,
+      "instructions": 64.41176470588235,
+      "branches": 58.53658536585366,
+      "sourceBlob": "af904cdb1b3f40c3d96faa1f1aad3b729b8dd790"
+    }
+  }
+}
