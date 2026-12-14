@@ -57,6 +57,11 @@ for action in actions:
         os.chmod(tmp, st.st_mode & 0o7777)
         os.chown(tmp, st.st_uid, st.st_gid)
         os.replace(tmp, path)
+    elif action.startswith("repair:"):
+        # carlos-ctl 1.5.1's init-config, after its settings: chmod 0640 and chown root:carlos.
+        uid, gid = (int(part) for part in action[7:].split(":"))
+        os.chmod(path, 0o640)
+        os.chown(path, uid, gid)
     elif action.startswith("append:"):
         target, text = action[7:].split("=", 1)
         with open(target, "a", encoding="latin-1") as fh:
@@ -235,6 +240,32 @@ class KeeperTest(unittest.TestCase):
         if xattr:
             self.assertEqual(os.getxattr(self.properties, "user.carlos-test"), b"kept")
         self.assert_no_record()
+
+    def test_a_drifted_file_ends_with_the_mode_and_owner_init_config_set(self):
+        # root:carlos on a host; here any other group this account may give a file (its own if it has none).
+        uid = os.getuid()
+        others = [4321] if uid == 0 else [g for g in os.getgroups() if g != os.getgid()]
+        gid = others[0] if others else os.getgid()
+        repair = ("set:db_type=mysql", f"repair:{uid}:{gid}")
+        for kind in ("managed link", "regular file"):
+            with self.subTest(kind):
+                if kind == "managed link":
+                    ino = self.managed_link()
+                    real = self.target
+                else:
+                    self.properties.unlink()
+                    self.properties.write_text("db_name = carlos\n", encoding="latin-1")
+                    ino = os.stat(self.properties).st_ino
+                    real = self.properties
+                os.chmod(real, 0o644)
+                result = self.ctl(*repair)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.properties.is_symlink(), kind == "managed link")
+                now = os.stat(self.properties)
+                self.assertEqual(now.st_ino, ino)
+                self.assertEqual((now.st_mode & 0o7777, now.st_uid, now.st_gid), (0o640, uid, gid))
+                self.assertIn("db_type = mysql", real.read_text())
+                self.assert_no_record()
 
     # ---- a stop part-way is finished by the next run
 

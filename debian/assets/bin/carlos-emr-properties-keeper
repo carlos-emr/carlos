@@ -19,6 +19,8 @@ regular file's inode, which a hard link beside the file keeps reachable) and the
 After the command, when the path was replaced, the new bytes are written into the original file IN
 PLACE (under the POSIX record lock that CARLOS's configuration preflight takes), and the
 original is put back at the path: the link, or the original inode by renaming the hard link over it.
+The original takes the mode and owner of the file the command wrote, so a repair the command made
+(init-config's 0640 root:carlos) holds; they are not part of what is kept.
 
 Crash safety: the path always names a complete file. Until the original is put back, the path is the
 regular file the command wrote. The in-place write is not atomic, so the record says "copying" before
@@ -195,6 +197,21 @@ class Keeper:
             os.rename(self.inode, self.path)
         sync_directory(self.path)
 
+    def take_permissions(self, fd, original):
+        """Give the original the mode and owner of the file the command wrote. init-config sets 0640
+        root:carlos there to repair a file that drifted; the original's own would undo that repair."""
+        wrote, now = os.lstat(self.path), os.fstat(fd)
+        mode = stat.S_IMODE(wrote.st_mode)
+        try:
+            # The owner first: changing it can clear mode bits.
+            if (now.st_uid, now.st_gid) != (wrote.st_uid, wrote.st_gid):
+                os.fchown(fd, wrote.st_uid, wrote.st_gid)
+            if stat.S_IMODE(os.fstat(fd).st_mode) != mode:
+                os.fchmod(fd, mode)
+        except OSError as error:
+            warn(f"{original} could not be given mode {mode:04o}, owner {wrote.st_uid}:{wrote.st_gid} ({error.strerror}).",
+                 "It keeps its own; check who can read it, since it holds passwords and keys.")
+
     def settle(self):
         """Finish a recorded run. Returns True when the record is gone without a conflict."""
         try:
@@ -251,6 +268,8 @@ class Keeper:
                     return False
                 record["phase"] = "copying"
                 self.save(record)
+            # Before the new bytes go in, so they never sit in a file that more accounts can read.
+            self.take_permissions(stream.fileno(), original)
             stream.seek(0)
             stream.write(written)
             stream.truncate(len(written))

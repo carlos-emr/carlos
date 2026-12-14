@@ -1387,7 +1387,9 @@ commands it calls that write settings through `carlos-emr-properties-keeper`: `i
 and `db-users` in the configure, and `finish-install --boot` in `carlos-emr-provision.service`.
 The keeper records what `carlos.properties` was, writes the new settings into that original
 file in place, and puts it back, so a link stays a link and a regular file keeps its inode,
-other hard links, ACLs and extended attributes. If the command or the keeper is stopped
+other hard links, ACLs and extended attributes. The file takes the mode and owner `carlos-ctl`
+set, so `init-config` still repairs a `carlos.properties` whose permissions drifted, including a
+managed link's target (`0640 root:carlos`). If the command or the keeper is stopped
 part-way, the next configure or boot finishes the job. If the managed file (or another hard
 link) is changed while `carlos-ctl` runs, nothing is overwritten: `carlos.properties` stays a
 regular file with the settings `carlos-ctl` wrote, a warning names both files and the command
