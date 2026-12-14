@@ -37,7 +37,6 @@ import java.nio.file.Files;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.commons.io.FilenameUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
@@ -87,23 +86,16 @@ public class DelImage2Action extends ActionSupport {
             return NONE;
         }
         
-        // Use FilenameUtils.getName to extract just the filename, removing any path components
-        String sanitizedFilename = FilenameUtils.getName(imgname);
-        
-        String imgpath = CarlosProperties.getInstance().getEformImageDirectory();
-        
-        // Construct the file using the base directory and sanitized filename only
-        File imageDir = new File(imgpath);
-        // the basename is containment-checked by validateExistingPath below, before Files.delete.
-        // nosemgrep: carlos.httpservlet-path-traversal
-        File image = new File(imageDir, sanitizedFilename);
-        
-        String pdfPage = EFormPdfPages.canonicalPageName(sanitizedFilename);
         try {
-            // Validate using PathValidationUtils to ensure the path is within the expected directory
-            image = PathValidationUtils.validateExistingPath(image, imageDir);
+            String sanitizedFilename = PathValidationUtils.validatePathComponent(imgname, "image name");
+            File imageDir = PathValidationUtils.resolveConfiguredDirectory(
+                    CarlosProperties.getInstance().getEformImageDirectory(), "eForm images");
+            File image = PathValidationUtils.validateGeneratedChildPath(sanitizedFilename, imageDir);
+            String pdfPage = EFormPdfPages.canonicalPageName(sanitizedFilename);
             if (pdfPage == null) {
-                Files.delete(image.toPath());
+                try (var _ = EFormImagePublicationLock.acquire(imageDir)) {
+                    deleteRegularImage(image, imageDir);
+                }
                 return SUCCESS;
             }
 
@@ -128,7 +120,7 @@ public class DelImage2Action extends ActionSupport {
                 image = PathValidationUtils.validateExistingPath(image, imageDir);
                 inUse = eFormDao.referencesTemplateImage(pdfPage);
                 if (!inUse) {
-                    Files.delete(image.toPath());
+                    deleteRegularImage(image, imageDir);
                 }
             }
             if (inUse) {
@@ -141,12 +133,20 @@ public class DelImage2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid image name");
             return NONE;
         } catch (IOException e) {
-            MiscUtils.getLogger().error("Error deleting the image file: " + imgpath, e);
+            MiscUtils.getLogger().error("Image deletion failed ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "the image could not be deleted");
             return NONE;
         }
         
         return SUCCESS;
+    }
+
+    private static void deleteRegularImage(File image, File directory) throws IOException {
+        var validated = PathValidationUtils.validateExistingPath(image, directory).toPath();
+        if (!Files.isRegularFile(validated, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw new SecurityException("Expected a regular image file");
+        }
+        Files.delete(validated);
     }
 
     /**

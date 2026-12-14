@@ -314,7 +314,7 @@ Chromium executable and Playwright's selected default headless executable are
 hashed before the run and checked for changes afterward.
 The observer verifies that each browser uses the locked Chromium version
 and disconnects after the check. The [fixture contract](release-2026.08-ci-browser-fixtures.json)
-defines 23 fixtures whose `minimumAssertions` sum to 4,980. Recompute these totals from the contract
+defines 23 fixtures whose `minimumAssertions` sum to 5,024. Recompute these totals from the contract
 when updating the workflow. The navigation, job-save and facility-disable fixtures
 require six, sixteen and four exact Node engine cases, respectively, with no skips,
 TODOs or cancellations. The observer delegates original

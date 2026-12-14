@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/PrintLabs2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 40.0,
+    "instructions": 33.333333333333336,
+    "branches": 100.0,
+    "missedLines": [
+      120,
+      125,
+      129
+    ],
+    "missedBranchLines": [],
+    "executableLines": 5,
+    "sourceBlob": "766e13c902027acd8caa039484f723067e90fc1d"
+  },
+  "evidenceSha256": "51b87908912c3ee157ecbfa20e9bd086db8a86bae0990805255d8893a0ac34dd"
+}

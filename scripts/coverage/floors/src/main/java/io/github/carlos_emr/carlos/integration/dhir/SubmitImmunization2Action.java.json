@@ -3,10 +3,34 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhir/SubmitImmunization2Action.java",
   "kind": "floor",
   "floor": {
-    "sourceBlob": "287bae3a5fa758efd666e8d62988816bad1b3965",
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "missedLines": [
+      87,
+      88,
+      89,
+      90
+    ],
+    "missedBranchLines": [
+      86,
+      113,
+      114,
+      119,
+      125,
+      127,
+      129,
+      134,
+      135,
+      141,
+      143,
+      144,
+      165,
+      167,
+      178
+    ],
+    "executableLines": 99,
+    "sourceBlob": "b2675cdc7eb3cf70a627b39efaee61f97d8a43ad"
   },
-  "evidenceSha256": "e2ae86e0170dd6b0015340769510204cc0d9f22ef57df159d42fdbaff53c9774"
+  "evidenceSha256": "fe65f4f4993afd56721ad195e049088f82803eb3dd4dce03a3305c19873afd2c"
 }

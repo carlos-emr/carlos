@@ -157,6 +157,24 @@ class FlowSheetCustomizationServiceUnitTest {
         }
     }
 
+    @Test
+    void shouldRequireTheStoredScopePatientAndProviderOwner_forArchive() {
+        assertThat(service.checkCanArchive(customization("1", "42"), "patient", "1", "42").isBlocked()).isFalse();
+        assertThat(service.checkCanArchive(customization("1", "42"), "patient", "1", "43").isBlocked()).isTrue();
+        assertThat(service.checkCanArchive(customization("1", "0"), "provider", "1", null).isBlocked()).isFalse();
+        assertThat(service.checkCanArchive(customization("1", "0"), "provider", "2", null).isBlocked()).isTrue();
+        assertThat(service.checkCanArchive(customization("1", "0"), "clinic", "", null).isBlocked()).isTrue();
+        assertThat(service.checkCanArchive(customization("", "0"), "clinic", "", null).isBlocked()).isFalse();
+    }
+
+    /** A patient row stores its creator; the chart, not the creator, decides who may undo it. */
+    @Test
+    void shouldAllowAnotherProviderToArchive_forPatientLevelRow() {
+        assertThat(service.checkCanArchive(customization("1", "42"), "patient", "2", "42").isBlocked()).isFalse();
+        assertThat(service.checkCanArchive(customization("1", "42"), "provider", "2", "42").isBlocked()).isFalse();
+        assertThat(service.checkCanArchive(customization("1", "42"), "patient", "2", "43").isBlocked()).isTrue();
+    }
+
     @Nested
     @DisplayName("cascade blocking with unset fields")
     class CascadeBlocking {

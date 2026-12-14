@@ -72,6 +72,7 @@ class DemographicIdentifierPreservationMariaDbIntegrationTest {
         var actor = new LoggedInInfo();
         var policy = mock(SecurityInfoManager.class);
         when(policy.hasPrivilege(actor, "_demographic", "u", patientId)).thenReturn(true);
+        when(policy.isAllowedAccessToPatientRecord(actor, patientId)).thenReturn(true);
         var manager = mock(DemographicManager.class);
         doAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();

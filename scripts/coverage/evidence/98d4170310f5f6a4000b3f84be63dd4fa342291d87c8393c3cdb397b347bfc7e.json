@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "21d2fe3d44a79329eceb5137f6006e4a39530775",
+  "comparisonSha256": "917e06a36dd922c50876ee5d42c85597ede6634352ce9ae98d978a54648a354e",
+  "baselineCommit": "1cbcfbbdef8232832643b3d9c75fc24e35184b72",
+  "baselineSourceTree": "21d2fe3d44a79329eceb5137f6006e4a39530775",
+  "baselineReportSha256": "464d1d2863d71fa8a2b1d68bb73ec8cb947884441651743500aef0344cbad9b9",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 booking. 300 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appointment/search/SearchConfig.java": {
+      "lines": 95.23809523809524,
+      "instructions": 96.47887323943662,
+      "branches": 69.35483870967742,
+      "missedLines": [
+        671,
+        678
+      ],
+      "missedBranchLines": [
+        637,
+        641,
+        656,
+        658,
+        670,
+        673,
+        677
+      ],
+      "executableLines": 42,
+      "sourceBlob": "42fc794fdc12a1ff1aa26218753c77dca3b828cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppointmentSearchDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "141beaf488f32feb6bd1ad9ca8e3d40ae7c7fee1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppointmentSearchDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 6,
+      "sourceBlob": "3c7dfc99b547d884c044d1cc723044007ff0ac0c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentSearchManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "dfe47ba3a3907c08bc9604977add3546eb11caf3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentSearchManagerImpl.java": {
+      "lines": 86.66666666666667,
+      "instructions": 82.85714285714286,
+      "branches": 75.0,
+      "missedLines": [
+        134,
+        135
+      ],
+      "missedBranchLines": [
+        106,
+        130
+      ],
+      "executableLines": 15,
+      "sourceBlob": "077ee4e56d165e0d910c40ca8d40ae1a2e5a7a64"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/BookingWs.java": {
+      "lines": 19.047619047619047,
+      "instructions": 15.625,
+      "branches": 25.0,
+      "missedLines": [
+        119,
+        120,
+        124,
+        172,
+        175,
+        176,
+        177,
+        178,
+        179,
+        180,
+        181,
+        189,
+        228,
+        229,
+        230,
+        231,
+        232
+      ],
+      "missedBranchLines": [
+        89,
+        124
+      ],
+      "executableLines": 21,
+      "sourceBlob": "f0b7b00e6b5a089e4d27e2567bc7949f3019096e"
+    }
+  }
+}

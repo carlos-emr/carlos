@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "39b8722ac5eaf8b528dadbb84bd70434d4219f8b",
+  "comparisonSha256": "3da78898140265547379bd16acbf12c4b84a85bd131bebd6bebd9b158b961f5d",
+  "baselineCommit": "a0f9faea628ff5a582f4899dcb63a87cc8aaa223",
+  "baselineSourceTree": "39b8722ac5eaf8b528dadbb84bd70434d4219f8b",
+  "baselineReportSha256": "163317af2554c16b617d5a18964f730efd84022717b1b692e89af59f0f667ea6",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 co5. 665 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "lines": 93.91304347826087,
+      "instructions": 92.89617486338798,
+      "branches": 75.5813953488372,
+      "missedLines": [
+        308,
+        309,
+        320,
+        321,
+        523,
+        535,
+        542
+      ],
+      "missedBranchLines": [
+        240,
+        276,
+        279,
+        282,
+        288,
+        316,
+        320,
+        430,
+        458,
+        488,
+        497,
+        520,
+        521,
+        522,
+        534,
+        541,
+        544
+      ],
+      "executableLines": 115,
+      "sourceBlob": "2cd6b6fb26396182924c179fa6e234a81cf6fba0"
+    }
+  }
+}

@@ -30,6 +30,9 @@
 
 package io.github.carlos_emr.carlos.decision;
 
+import io.github.carlos_emr.carlos.utility.SafeEncode;
+
+import java.util.Map;
 import java.util.Properties;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -63,6 +66,16 @@ import org.xml.sax.helpers.DefaultHandler;
  * @since July 2003
  */
 public class DesAnnualReviewPlannerRiskHandler extends DefaultHandler {
+
+    private final Map<String, String> savedFields;
+
+    public DesAnnualReviewPlannerRiskHandler() {
+        this(Map.of());
+    }
+
+    DesAnnualReviewPlannerRiskHandler(Map<String, String> savedFields) {
+        this.savedFields = Map.copyOf(savedFields);
+    }
 
     /** XML document locator for tracking parsing position */
     private Locator locator;
@@ -215,16 +228,15 @@ public class DesAnnualReviewPlannerRiskHandler extends DefaultHandler {
             results += "<tr><td align='center'><font size=-2><b>\n";
         }
 
-        // Process element attributes for name and href properties
-        for (int i = 0; i < atts.getLength(); i++) {
-            if ("name".equals(atts.getQName(i))) {
-                riskName = atts.getValue(i);
-                riskNameObj.setProperty(riskName, "risk_" + riskName);
-            }
-            if ("href".equals(atts.getQName(i))) {
-                results += "<a href=# onClick=\"popupPage(400,500,'" + atts.getValue(i) + "');return false;\">";
-                href = 1;
-            }
+        String name = atts.getValue("name");
+        if (name != null) {
+            riskName = name;
+            riskNameObj.setProperty(name, "risk_" + name);
+        }
+        String link = atts.getValue("href");
+        if (link != null) {
+            results += PlannerMarkup.link(link);
+            href = 1;
         }
     }
 
@@ -258,14 +270,15 @@ public class DesAnnualReviewPlannerRiskHandler extends DefaultHandler {
         }
         // Generate checkbox input for risk assessment
         else if (rawName.equals("risk")) {
-            results += "</font></td><td><input type=checkbox name=\"xml_" + riskName
-                    + "\" value='checked' id='xml_" + riskName + "'>";
+            results += "</font></td><td><input type=checkbox name=\"risk_" + SafeEncode.forHtmlAttribute(riskName)
+                    + "\" value='checked' id='risk_" + SafeEncode.forHtmlAttribute(riskName) + "'>";
             riskName = "";
         }
         // Generate text input for quantitative risk data entry
         else if (rawName.equals("entry")) {
-            results += "</font></td><td><input type=text size=6 name=\"xml_" + riskName + "\" id='xml_"
-                    + riskName + "'>";
+            results += "</font></td><td><input type=text size=6 name=\"risk_" + SafeEncode.forHtmlAttribute(riskName) + "\" id='risk_"
+                    + SafeEncode.forHtmlAttribute(riskName) + "' value='"
+                    + SafeEncode.forHtmlAttribute(savedFields.getOrDefault("risk_" + riskName, "")) + "'>";
             riskName = "";
         }
     }
@@ -284,7 +297,7 @@ public class DesAnnualReviewPlannerRiskHandler extends DefaultHandler {
      */
     public void characters(char[] ch, int start, int length) throws SAXException {
         String s = new String(ch, start, length);
-        results += s;
+        results += SafeEncode.forHtmlContent(s);
     }
 
     /**

@@ -50,6 +50,9 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.model.Document;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
@@ -80,7 +83,9 @@ class CombinePDF2ActionUnitTest extends CarlosUnitTestBase {
     private MockedStatic<LoggedInInfo> loggedInInfo;
     private MockedStatic<CarlosProperties> carlosProperties;
     private MockedStatic<ConcatPDF> concatPdf;
+    private MockedStatic<io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse> access;
     private MockedConstruction<EDocUtil> eDocUtil;
+    private final DocumentDao documents = mock(DocumentDao.class);
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -100,6 +105,13 @@ class CombinePDF2ActionUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull())).thenReturn(true);
         registerMock(SecurityInfoManager.class, security);
+        registerMock(org.springframework.transaction.PlatformTransactionManager.class,
+                new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager());
+        registerMock(DocumentDao.class, documents);
+        when(documents.findForPageMutation(org.mockito.ArgumentMatchers.anyInt())).thenReturn(new Document());
+        access = mockStatic(io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.class);
+        access.when(() -> io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.positiveId(
+                org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
 
         Files.write(documentDir.resolve("a.pdf"), PDF);
         Files.write(documentDir.resolve("b.pdf"), PDF);
@@ -114,6 +126,7 @@ class CombinePDF2ActionUnitTest extends CarlosUnitTestBase {
         });
         concatPdf = mockStatic(ConcatPDF.class);
         concatPdf.when(() -> ConcatPDF.concat(anyList(), any(OutputStream.class))).thenAnswer(invocation -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
             invocation.getArgument(1, OutputStream.class).write(PDF);
             return 0;
         });
@@ -121,6 +134,7 @@ class CombinePDF2ActionUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDown() {
+        access.close();
         concatPdf.close();
         eDocUtil.close();
         carlosProperties.close();
@@ -158,5 +172,46 @@ class CombinePDF2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("Content-Disposition")).startsWith("attachment;");
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getContentAsByteArray()).isEqualTo(PDF);
+    }
+
+    @Test
+    void shouldNotStartMerging_whenAnyDocumentIsRestricted() {
+        request.setParameter("docNo", "1", "2");
+        access.when(() -> io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                .requireStoredDocumentReadAccess(any(), any(), eq(2))).thenThrow(new SecurityException());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new CombinePDF2Action().execute())
+                .isInstanceOf(SecurityException.class);
+        concatPdf.verifyNoInteractions();
+        assertThat(response.getContentType()).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    void shouldRejectInvalidDocumentNumbers_beforeLookingUpPaths() {
+        request.setParameter("docNo", "x");
+        assertThat(new CombinePDF2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        concatPdf.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldLockInNumericOrder_whenSelectionIsReversed() {
+        request.setParameter("docNo", "2", "1");
+        new CombinePDF2Action().execute();
+        var ordered = org.mockito.Mockito.inOrder(documents);
+        ordered.verify(documents).findForPageMutation(1);
+        ordered.verify(documents).findForPageMutation(2);
+        concatPdf.verify(() -> ConcatPDF.concat(eq(java.util.List.of(
+                documentDir.resolve("b.pdf").toString(), documentDir.resolve("a.pdf").toString())), any(OutputStream.class)));
+        assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+    }
+
+    @Test
+    void shouldReturnNotFound_whenSelectedDocumentNoLongerExists() {
+        when(documents.findForPageMutation(2)).thenReturn(null);
+        request.setParameter("docNo", "1", "2");
+        new CombinePDF2Action().execute();
+        assertThat(response.getStatus()).isEqualTo(404);
+        concatPdf.verifyNoInteractions();
     }
 }

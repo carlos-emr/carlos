@@ -592,15 +592,10 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
 
         @Test
         @DisplayName("getActiveAllergies should handle null demographic number")
-        void shouldHandleNullDemographicNo_whenGettingActiveAllergies() {
-            // Given
-            when(mockAllergyDao.findActiveAllergiesOrderByDescription(isNull())).thenReturn(null);
-
-            // When
-            List<Allergy> result = allergyManager.getActiveAllergies(mockLoggedInInfo, null);
-
-            // Then
-            assertThat(result).isNull();
+        void shouldRefuseNullDemographicNo_whenGettingActiveAllergies() {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> allergyManager.getActiveAllergies(mockLoggedInInfo, null))
+                    .isInstanceOf(IllegalArgumentException.class);
+            verify(mockAllergyDao, never()).findActiveAllergiesOrderByDescription(any());
         }
 
         @Test

@@ -2168,4 +2168,16 @@ class RxManagerUnitTest extends RxManagerImpl {
             mergedDrug = (Drug) o;
         }
     }
+
+    @Test
+    void shouldPropagateDaoFailure_whenDrugStatusIsValid() {
+        var info = new LoggedInInfo();
+        var dao = org.mockito.Mockito.mock(DrugDao.class);
+        this.drugDao = dao;
+        var cause = new IllegalStateException("query failed");
+        org.mockito.Mockito.when(dao.findByDemographicId(1)).thenThrow(cause);
+        assertThatThrownBy(() -> getDrugs(info, 1, "all")).isSameAs(cause);
+        assertThatThrownBy(() -> getDrugs(info, 1, (String) null)).isInstanceOf(UnsupportedOperationException.class);
+    }
+
 }

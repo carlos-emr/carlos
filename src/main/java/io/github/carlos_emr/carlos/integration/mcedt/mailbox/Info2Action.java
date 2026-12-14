@@ -126,93 +126,94 @@ public class Info2Action extends ActionSupport {
                 addActionMessage(getText("resourceAction.delete.success", new String[]{McedtMessageCreator.responseResultToString(r)}));
             }
         }
-        //get the updated list from mcedt and save to session
-        List<DetailDataCustom> resourceList = getResourceList(request);
-        request.getSession().setAttribute("resourceListSent", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
+        loadSentPage(filter());
         return SUCCESS;
     }
 
+    private static final String SENT_FILTER = "mcedtSentFilter";
+
+    private record SentFilter(String service, String type, String status) implements java.io.Serializable { }
+
+    private SentFilter filter() {
+        ResourceStatus selected = getStatusAsResourceStatus();
+        String service = getServiceIdSent();
+        if (service == null || service.isBlank()) service = getDefaultServiceId();
+        String type = getResourceType();
+        return new SentFilter(service, type == null || type.isBlank() ? "" : type,
+                selected == null ? "" : selected.name());
+    }
+
+    private void loadSentPage(SentFilter selected) {
+        resultSize = BigInteger.ZERO;
+        List<DetailDataCustom> rows = getResourceList(request);
+        // The JSP renders this request's page even when another tab completes concurrently.
+        request.setAttribute("mcedtSentRows", rows);
+        request.setAttribute("mcedtSentPages", resultSize);
+        var session = request.getSession();
+        synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
+            session.setAttribute(SENT_FILTER, selected);
+            session.setAttribute("resourceStatus", selected.status());
+            session.setAttribute("resultSize", resultSize);
+            session.setAttribute("resourceListSent", rows);
+        }
+    }
+
+    private BigInteger resultSize;
+
     private List<DetailDataCustom> getResourceList(HttpServletRequest request) {
-        Detail result = ActionUtils.getDetails(request);
-        List<DetailDataCustom> resourceList = new ArrayList<DetailDataCustom>();
-        //ResourceForm resourceForm = (ResourceForm) form;
-
-        if (result == null) {
-            try {
-                String resourceType = this.getResourceType();
-                if (resourceType != null && resourceType.trim().isEmpty()) {
-                    resourceType = null;
-                }
-
-                BigInteger resultSize = null;
-
-                EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(this.getServiceIdSent());
-                result = delegate.list(resourceType, this.getStatusAsResourceStatus(), this.getPageNoAsBigInt());
-
-                if (result != null) {
-                    resultSize = result.getResultSize();
-                }
-                request.getSession().setAttribute("resultSize", resultSize); // nosemgrep: tainted-session-from-http-request -- computed list size, not from user input
-
-                if (request.getSession().getAttribute("resourceTypeList") == null) {
-                    this.setTypeListResult(ActionUtils.getTypeList(request, delegate));
-                    request.getSession().setAttribute("resourceTypeList", this.getTypeListResult()); // nosemgrep: tainted-session-from-http-request -- MCEDT type list from EDT service response
-                } else {
-                    this.setTypeListResult((TypeListResult) request.getSession().getAttribute("resourceTypeList"));
-                }
-
-                if (result != null && result.getData() != null && result.getResultSize() != null) {
-
-                    DetailDataCustom detailDataK;
-                    for (DetailData detailData : result.getData()) {
-
-                        //add to list if only of certain status
-                        //if(ActionUtils.filterResourceStatus(detailData)){
-                        detailDataK = new DetailDataCustom();
-                        detailDataK = Action2Utils.mapDetailData(detailDataK, detailData, this.getTypeListResult().getData(), this.getServiceIdSent());
-                        resourceList.add(detailDataK);
-                        //}
-                    }
-
-                    if (resourceList.size() > 0) {
-                        //Collections.sort(resourceList, DetailDataCustom.ResourceIdComparator);
-                        request.getSession().setAttribute("resourceListDL", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
-                    }
-                } else if (result == null) {
-                    // No documents found
-                } else if (result.getResultSize() == null) {
-                    // if a result is returned with no size, meaning you are accessing a list that is not permitted, one response will be returned holding the error message
-                    String errorMessage = result.getData().get(0).getResult().getMsg();
-                    addActionError(getText("resourceAction.getResourceList.fault", new String[]{errorMessage}));
-                }
-
-            } catch (Exception e) {
-                logger.error("Unable to load resource list ", e);
-                String errorMessage = McedtMessageCreator.exceptionToString(e);
-                addActionError(getText("resourceAction.getResourceList.fault", new String[]{errorMessage}));
-
+        // Sent-page requests must not reuse a result cached for another mailbox.
+        List<DetailDataCustom> resourceList = new ArrayList<>();
+        try {
+            String resourceType = this.getResourceType();
+            if (resourceType != null && resourceType.trim().isEmpty()) {
+                resourceType = null;
             }
+
+            EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(this.getServiceIdSent());
+            Detail result = delegate.list(resourceType, this.getStatusAsResourceStatus(), this.getPageNoAsBigInt());
+
+            if (result != null && result.getResultSize() != null) resultSize = result.getResultSize();
+
+            if (request.getSession().getAttribute("resourceTypeList") == null) {
+                this.setTypeListResult(ActionUtils.getTypeList(request, delegate));
+                request.getSession().setAttribute("resourceTypeList", this.getTypeListResult()); // nosemgrep: tainted-session-from-http-request -- MCEDT type list from EDT service response
+            } else {
+                this.setTypeListResult((TypeListResult) request.getSession().getAttribute("resourceTypeList"));
+            }
+
+            if (result != null && result.getData() != null && result.getResultSize() != null) {
+
+                for (DetailData detailData : result.getData()) {
+                    resourceList.add(Action2Utils.mapDetailData(new DetailDataCustom(), detailData,
+                            this.getTypeListResult().getData(), this.getServiceIdSent()));
+                }
+            } else if (result != null && result.getData() != null && !result.getData().isEmpty()
+                    && result.getData().getFirst().getResult() != null) {
+                String errorMessage = result.getData().getFirst().getResult().getMsg();
+                addActionError(getText("resourceAction.getResourceList.fault", new String[]{errorMessage}));
+            }
+        } catch (Exception e) {
+            logger.error("Unable to load resource list ", e);
+            String errorMessage = McedtMessageCreator.exceptionToString(e);
+            addActionError(getText("resourceAction.getResourceList.fault", new String[]{errorMessage}));
+
         }
         return resourceList;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String changeDisplay() throws Exception {
-
-        //ResourceForm resourceForm = (ResourceForm) form;
-        String prvStatus = (String) request.getSession().getAttribute("resourceStatus");
-        String currStatus = this.getStatus();
-        if (prvStatus.equalsIgnoreCase(currStatus)) {
-            this.setPageNo(1);
-            // nosemgrep: tainted-session-from-http-request -- currStatus from Struts @StrutsParameter, validated via getStatusAsResourceStatus() enum match in caller; only stored when matching previous session value
-            request.getSession().setAttribute("resourceStatus", currStatus);
+        var session = request.getSession();
+        SentFilter current = filter();
+        SentFilter previous;
+        synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
+            previous = (SentFilter) session.getAttribute(SENT_FILTER);
+            if (previous == null && session.getAttribute("resourceStatus") instanceof String prior) {
+                previous = new SentFilter(getDefaultServiceId(), "", prior);
+            }
         }
-
-        List<DetailDataCustom> resourceList = getResourceList(request);
-
-        request.getSession().setAttribute("resourceListSent", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
-
+        if (!current.equals(previous) || pageNo == null || pageNo < 1) setPageNo(1);
+        setStatus(current.status());
+        loadSentPage(current);
         return SUCCESS;
     }
 

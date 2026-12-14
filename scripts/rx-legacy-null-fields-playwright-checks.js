@@ -53,7 +53,7 @@ async function workflow(s) {
       h.assert(response.ok(), 'Saving the legacy favorite failed');
     }, { promptText: s.marker });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'prompt', 'Favorite naming prompt was not shown');
-    await expectValue(s.sql, `SELECT COUNT(*) FROM favorites WHERE provider_no=${h.sqlString(s.provider)} AND favoritename=${h.sqlString(s.marker)} AND \`repeat\`=0 AND special='One tablet daily'`, '1', 'Legacy favorite did not preserve instructions and default repeats');
+    await expectValue(s.sql, `SELECT COUNT(*) FROM favorites WHERE provider_no=${h.sqlString(s.provider)} AND favoritename=${h.sqlString(s.marker)} AND \`repeat\` IS NULL AND special='One tablet daily'`, '1', 'Legacy favorite did not preserve instructions and NULL repeats');
     h.assert(s.sql.value(`SELECT COUNT(*) FROM drugs WHERE drugid=${drug} AND demographic_no=${s.patient} AND \`repeat\` IS NULL AND quantity IS NULL`) === '1', 'Reading the legacy drug rewrote its nullable fields');
   });
   await s.step('favorite edits retain their row identity and week/month duration units', async () => {

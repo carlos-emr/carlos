@@ -349,7 +349,9 @@ public class EmailCompose2Action extends ActionSupport {
         // window sends.
         EmailAttachmentStaging.Staged stagedAttachments;
         try {
-            stagedAttachments = EmailAttachmentStaging.stage(session, demographicNo, emailAttachmentList);
+            Integer savedForm = parseDemographicNo(staged.fdid());
+            stagedAttachments = EmailAttachmentStaging.stage(session, demographicNo, emailAttachmentList,
+                    savedForm, staged.deleteEFormAfterEmail());
         } catch (RuntimeException e) {
             // Nothing was staged (for example, the session ended meanwhile), so no window can send
             // these files. Discard them and let a live compose window retry from its original draft.

@@ -369,4 +369,28 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
         assertThat(UserProperty.displayedValues(List.of(second, first, unrelated)))
                 .containsEntry("rxPhone", "legacy desk").containsEntry("RXPHONE", "other setting");
     }
+
+    @Test
+    void shouldReplaceAllAccountRows_whenMcedtPasswordChanges() throws Exception {
+        entityManager.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
+                .executeUpdate();
+        String name = UserProperty.MCEDT_ACCOUNT_PASSWORD;
+        String prefix = UserProperty.MCEDT_PASSWORD_PREFIX + "{ENC}";
+        userPropertyDAO.replaceMcedtPassword(prefix + "first");
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(userPropertyDAO.getProp(name).getValue()).isEqualTo(prefix + "first");
+        createProperty(null, name, "duplicate");
+        userPropertyDAO.replaceMcedtPassword(prefix + "second");
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(entityManager.createQuery("SELECT p.value FROM UserProperty p WHERE p.name = :name", String.class)
+                .setParameter("name", name).getResultList()).containsExactly(prefix + "second", prefix + "second");
+    }
+
+    @Test
+    void shouldRefusePlaintext_whenReplacingMcedtPassword() {
+        assertThatThrownBy(() -> userPropertyDAO.replaceMcedtPassword("plaintext"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

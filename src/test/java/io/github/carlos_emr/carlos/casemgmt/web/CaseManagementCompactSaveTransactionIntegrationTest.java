@@ -1327,8 +1327,104 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(storedLockRows(selected.getId())).as("requested own-session lock must be released").isEmpty();
         assertThat(storedLockRows(otherLock.getId(), foreignSession.getId(), foreignProvider.getId())).isEqualTo(controlsBefore);
         assertThat(snapshot()).isEqualTo(before);
-        assertThat(request.getSession().getAttribute("casemgmtNoteLock1"))
-                .isSameAs("matching".equals(cache) ? null : cached);
+        Object cachedAfter = request.getSession().getAttribute("casemgmtNoteLock1");
+        if ("matching".equals(cache)) {
+            // The session still holds otherLock on this patient (another editor of this login), so
+            // the chart's cache moves to that row instead of going empty.
+            assertThat(cachedAfter).isInstanceOf(CasemgmtNoteLock.class);
+            assertThat(((CasemgmtNoteLock) cachedAfter).getId()).isEqualTo(otherLock.getId());
+        } else {
+            assertThat(cachedAfter).isSameAs(cached);
+        }
+    }
+
+    @Test
+    void shouldClearDeletedLockAndSignalFailure_whenReplacementLookupFails() {
+        var session = request.getSession();
+        request.setParameter("noteId", originalId.toString());
+        when(locks.removeForSession("999998", 1, originalId, session.getId())).thenReturn(1);
+        when(locks.findBySession(session.getId())).thenThrow(new IllegalStateException("lookup failed"));
+
+        assertThat(action.releaseNoteLock()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(session.getAttribute("casemgmtNoteLock1")).isNull();
+    }
+
+    @Test
+    void shouldRetainConcurrentEditor_whenAnotherLockIsFoundDuringRelease() {
+        var session = request.getSession();
+        request.setParameter("noteId", originalId.toString());
+        var newEditor = new CasemgmtNoteLock();
+        var remaining = new CasemgmtNoteLock();
+        remaining.setProviderNo("999998");
+        remaining.setSessionId(session.getId());
+        remaining.setDemographicNo(1);
+        remaining.setNoteId(0L);
+        when(locks.removeForSession("999998", 1, originalId, session.getId())).thenReturn(1);
+        when(locks.findBySession(session.getId())).thenAnswer(invocation -> {
+            assertThat(Thread.holdsLock(org.springframework.web.util.WebUtils.getSessionMutex(session))).isFalse();
+            assertThat(session.getAttribute("casemgmtNoteLock1")).isNull();
+            session.setAttribute("casemgmtNoteLock1", newEditor);
+            return List.of(remaining);
+        });
+
+        assertThat(action.releaseNoteLock()).isNull();
+        assertThat(session.getAttribute("casemgmtNoteLock1")).isSameAs(newEditor);
+    }
+
+    @Test
+    void shouldKeepTheOpenNotesLockCached_whenAnAbandonedSwitchReleasesTheNoteItTook() {
+        CaseManagementNote other = anotherStoredNote();
+        long now = System.currentTimeMillis();
+        String session = request.getSession().getId();
+        CasemgmtNoteLock olderOpen = storeLock(1, other.getId(), "999998", session, new Date(now - 120_000));
+        CasemgmtNoteLock open = storeLock(1, 0L, "999998", session, new Date(now - 60_000));
+        CasemgmtNoteLock taken = storeLock(1, originalId, "999998", session, new Date(now));
+        // Newer rows this login holds for another patient or as another provider are not the chart's.
+        storeLock(2, originalId, "999998", session, new Date(now + 60_000));
+        storeLock(1, other.getId(), "999997", session, new Date(now + 60_000));
+        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        request.getSession().setAttribute("casemgmtNoteLock1", taken);
+        request.setParameter("noteId", originalId.toString());
+        List<List<String>> openBefore = storedLockRows(olderOpen.getId(), open.getId());
+
+        String result = tx().execute(status -> action.releaseNoteLock());
+
+        assertThat(result).isNull();
+        assertThat(storedLockRows(taken.getId())).isEmpty();
+        assertThat(storedLockRows(olderOpen.getId(), open.getId())).isEqualTo(openBefore);
+        CasemgmtNoteLock cachedAfter = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock1");
+        assertThat(cachedAfter.getId()).isEqualTo(open.getId());
+        // CPP saves and issue deletes find the chart's lock through this cache.
+        Boolean held = tx().execute(status -> ReflectionTestUtils.invokeMethod(action, "hasNoteLock", "1"));
+        assertThat(held).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"none", "another-patient", "another-provider", "another-session"})
+    void shouldClearTheChartCache_whenThisLoginHoldsNoOtherLockOnThePatient(String remaining) {
+        String session = request.getSession().getId();
+        CasemgmtNoteLock taken = storeLock(originalId, "999998", session);
+        Date later = new Date(System.currentTimeMillis() + 60_000);
+        CasemgmtNoteLock control = switch (remaining) {
+            case "another-patient" -> storeLock(2, 0L, "999998", session, later);
+            case "another-provider" -> storeLock(1, 0L, "999997", session, later);
+            case "another-session" -> storeLock(1, 0L, "999998", "foreign-login-session", later);
+            default -> null;
+        };
+        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        request.getSession().setAttribute("casemgmtNoteLock1", taken);
+        request.setParameter("noteId", originalId.toString());
+        List<List<String>> controlBefore = control == null ? List.of() : storedLockRows(control.getId());
+
+        String result = tx().execute(status -> action.releaseNoteLock());
+
+        assertThat(result).isNull();
+        assertThat(storedLockRows(taken.getId())).isEmpty();
+        if (control != null) assertThat(storedLockRows(control.getId())).isEqualTo(controlBefore);
+        assertThat(request.getSession().getAttribute("casemgmtNoteLock1")).isNull();
     }
 
     @ParameterizedTest
@@ -1968,9 +2064,13 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     }
 
     private CasemgmtNoteLock storeLock(Long noteId, String provider, String sessionId, Date renewed) {
+        return storeLock(1, noteId, provider, sessionId, renewed);
+    }
+
+    private CasemgmtNoteLock storeLock(int demographicNo, Long noteId, String provider, String sessionId, Date renewed) {
         return tx().execute(status -> {
             CasemgmtNoteLock owned = new CasemgmtNoteLock();
-            owned.setDemographicNo(1);
+            owned.setDemographicNo(demographicNo);
             owned.setNoteId(noteId);
             owned.setProviderNo(provider);
             owned.setSessionId(sessionId);

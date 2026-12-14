@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "730bf6f964d0a37693158953185e4754814936fb",
+  "comparisonSha256": "18c7dd0305a3b20b595573d7f180472aebd1d9ffba96bf6a36e43881891f6aef",
+  "baselineCommit": "0dd1b3bbc7dd51a20727b8d0e859c0b8692ef122",
+  "baselineSourceTree": "730bf6f964d0a37693158953185e4754814936fb",
+  "baselineReportSha256": "dbf7dedd4f79afeacca62f128d991e758411075d6dc9f0b3b9e3b8e6442401d0",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 utilities. 217 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAO.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "f37179480261f3a4ab29f62a06e83a63209703b7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAOImpl.java": {
+      "lines": 59.57446808510638,
+      "instructions": 61.83574879227053,
+      "branches": 63.333333333333336,
+      "missedLines": [
+        95,
+        96,
+        102,
+        104,
+        105,
+        106,
+        114,
+        115,
+        116,
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        124,
+        125,
+        126,
+        128
+      ],
+      "missedBranchLines": [
+        65,
+        95,
+        96,
+        115,
+        119,
+        125
+      ],
+      "executableLines": 47,
+      "sourceBlob": "5c7c1dd7142b06cef935ac8304c7aa253ffa8ef2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/HL7A04Data.java": {
+      "lines": 83.33333333333333,
+      "instructions": 89.1891891891892,
+      "branches": 50.0,
+      "missedLines": [
+        224,
+        225
+      ],
+      "missedBranchLines": [
+        324,
+        325
+      ],
+      "executableLines": 12,
+      "sourceBlob": "0422593e661f2e31fa24e304375c45abfc5d7792"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/jobs/OscarJobUtils.java": {
+      "lines": 84.61538461538461,
+      "instructions": 82.58064516129032,
+      "branches": 61.111111111111114,
+      "missedLines": [
+        113,
+        149,
+        159,
+        178,
+        179,
+        188
+      ],
+      "missedBranchLines": [
+        62,
+        75,
+        82,
+        148
+      ],
+      "executableLines": 39,
+      "sourceBlob": "3472d8cd6699fb329c79d17f464e96dc3c6ae1c4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/UserProperty.java": {
+      "lines": 90.9090909090909,
+      "instructions": 89.38053097345133,
+      "branches": 91.66666666666667,
+      "missedLines": [
+        241,
+        245
+      ],
+      "missedBranchLines": [
+        255
+      ],
+      "executableLines": 22,
+      "sourceBlob": "0a7ca8b3d80dda7418b8029ec942c69b2b0a0e54"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/generators/HL7A04Generator.java": {
+      "lines": 50.0,
+      "instructions": 50.0,
+      "branches": 100.0,
+      "missedLines": [
+        59
+      ],
+      "missedBranchLines": [],
+      "executableLines": 2,
+      "sourceBlob": "24fef3b373f8997b5d0ca960715998d296cef831"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/DelegateFactory.java": {
+      "lines": 92.0,
+      "instructions": 87.17948717948718,
+      "branches": 72.72727272727273,
+      "missedLines": [
+        83,
+        153
+      ],
+      "missedBranchLines": [
+        61,
+        63,
+        78,
+        82
+      ],
+      "executableLines": 25,
+      "sourceBlob": "72d116c5b040c188e858f66b3c6994271e2501d9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Info2Action.java": {
+      "lines": 74.50980392156863,
+      "instructions": 73.37883959044369,
+      "branches": 58.69565217391305,
+      "missedLines": [
+        129,
+        169,
+        178,
+        179,
+        187,
+        188,
+        190,
+        191,
+        192,
+        195,
+        196,
+        197,
+        198
+      ],
+      "missedBranchLines": [
+        140,
+        142,
+        168,
+        175,
+        177,
+        184,
+        186,
+        190,
+        191
+      ],
+      "executableLines": 51,
+      "sourceBlob": "85af79d5bae23c3347c9b142ef874a0985e1f6a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/User2Action.java": {
+      "lines": 100.0,
+      "instructions": 82.75862068965517,
+      "branches": 50.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        76
+      ],
+      "executableLines": 5,
+      "sourceBlob": "af0bf153ba2bd2344b9429820782b6c3f6c8cb22"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/Doc2PDF.java": {
+      "lines": 33.333333333333336,
+      "instructions": 37.5,
+      "branches": 100.0,
+      "missedLines": [
+        96,
+        196,
+        260,
+        299,
+        341,
+        360
+      ],
+      "missedBranchLines": [],
+      "executableLines": 9,
+      "sourceBlob": "35030f21cddc11d6f95af7a454c5cadbcc3524b6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/JDBCUtil.java": {
+      "lines": 100.0,
+      "instructions": 97.39583333333333,
+      "branches": 88.88888888888889,
+      "missedLines": [],
+      "missedBranchLines": [
+        102,
+        185,
+        203
+      ],
+      "executableLines": 36,
+      "sourceBlob": "f284ff2d1a9c7cd9c67bb5117ba606aeeadd895e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/OntarioMD.java": {
+      "lines": 83.33333333333333,
+      "instructions": 89.03508771929825,
+      "branches": 65.625,
+      "missedLines": [
+        73,
+        76,
+        77,
+        78,
+        115,
+        116,
+        130
+      ],
+      "missedBranchLines": [
+        72,
+        73,
+        102,
+        109,
+        113,
+        114
+      ],
+      "executableLines": 42,
+      "sourceBlob": "72f9e59d40fe7b6460e7d8b533c9a022a09eaf59"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/password/Deprecated_SHA_PasswordEncoder.java": {
+      "lines": 90.0,
+      "instructions": 98.27586206896552,
+      "branches": 90.0,
+      "missedLines": [
+        89
+      ],
+      "missedBranchLines": [
+        85
+      ],
+      "executableLines": 10,
+      "sourceBlob": "5314fafdd5569c519be72e5364aaa2a54b72ec0a"
+    }
+  }
+}

@@ -284,8 +284,8 @@
     <title>Sent</title>
 </head>
 <body>
-<c:set var="resourceListSent" value="${sessionScope.resourceListSent}"/>
-<c:set var="resultSize" value="${sessionScope.resultSize}"/>
+<c:set var="resourceListSent" value="${requestScope.mcedtSentRows ne null ? requestScope.mcedtSentRows : sessionScope.resourceListSent}"/>
+<c:set var="resultSize" value="${requestScope.mcedtSentPages ne null ? requestScope.mcedtSentPages : sessionScope.resultSize}"/>
 
 <form action="${pageContext.request.contextPath}/mcedt/resourceInfo" method="post" id="formSent">
     <jsp:include page="/WEB-INF/jsp/mcedt/messages.jsp"/>

@@ -51,6 +51,14 @@ public final class DayWorkSchedule {
         return (timeSlotDurationMin);
     }
 
+    /** Require a usable grid before dividing a visit across template slots. */
+    public int requireTimeSlotDurationMin() {
+        if (timeSlotDurationMin == null || timeSlotDurationMin < 1 || timeSlotDurationMin > 24 * 60) {
+            throw new AppointmentSearchManager.AppointmentSearchException("Invalid schedule grid");
+        }
+        return timeSlotDurationMin;
+    }
+
     public void setTimeSlotDurationMin(Integer timeSlotDurationMin) {
         this.timeSlotDurationMin = timeSlotDurationMin;
     }

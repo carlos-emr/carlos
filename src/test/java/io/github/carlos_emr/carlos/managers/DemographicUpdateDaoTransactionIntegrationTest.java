@@ -855,6 +855,21 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     }
 
     @Test
+    @DisplayName("should refuse all REST writes when the chart is restricted despite module access")
+    void shouldWriteNothing_whenTheActorCannotOpenTheChart() {
+        long auditsBefore = audits(UPDATE_AUDIT);
+        long customFieldAuditsBefore = audits(CUSTOM_FIELD_AUDIT);
+        when(privileges.isAllowedAccessToPatientRecord(actor, patientId)).thenReturn(false);
+        DemographicTo1 data = restPayload("Changed");
+        data.getExtras().add(extensionPayload(extensionId, "demo_cell", "416-555-0199"));
+
+        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(WebApplicationException.class,
+                refusal -> assertThat(refusal.getResponse().getStatus()).isEqualTo(403));
+        assertNothingOfTheUpdateRemains(auditsBefore);
+        assertNoCompanionWriteRemains(customFieldAuditsBefore);
+    }
+
+    @Test
     @DisplayName("should keep requiring read access before the REST update saves custom fields")
     void shouldWriteNothing_whenTheActorMayNotReadDemographics() {
         long auditsBefore = audits(UPDATE_AUDIT);
@@ -876,6 +891,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         long customFieldAuditsBefore = audits(CUSTOM_FIELD_AUDIT);
         int missing = mergedChildId + 1_000_000;
         when(privileges.hasPrivilege(actor, "_demographic", "u", missing)).thenReturn(true);
+        when(privileges.isAllowedAccessToPatientRecord(actor, missing)).thenReturn(true);
         DemographicTo1 data = restPayload("Changed");
         data.setDemographicNo(missing);
 
@@ -1039,6 +1055,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
             when(privileges.hasPrivilege(actor, "_demographic", right, (String) null)).thenReturn(true);
         }
         when(privileges.hasPrivilege(actor, "_demographic", "u", demographicNo)).thenReturn(true);
+        when(privileges.isAllowedAccessToPatientRecord(actor, demographicNo)).thenReturn(true);
     }
 
     private static LoggedInInfo signedIn(String providerNo) {

@@ -92,6 +92,15 @@
     if (request.getParameter("groupappt") != null) {
         boolean bSucc = false;
         if (request.getParameter("groupappt").equals("Add Group Appointment")) {
+            try {
+                io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentGroupAccess.requireSelection(
+                        request, io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
+                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), appointmentDao,
+                        SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao.class));
+            } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+                response.sendError(403);
+                return;
+            }
             String[] param = new String[20];
             int rowsAffected = 0, datano = 0;
             StringBuffer strbuf = null;
@@ -195,7 +204,7 @@
                 request.getParameter("groupappt").equals("Group Delete")) {
             // The three group edits write the fields of the Edit Appointment form this page was opened from
             // (Group Update removes each ticked appointment and books it again from them). They run in one
-            // transaction that first locks the appointments the form and this page were rendered from and
+            // transaction that locks target providers before the selected appointments and
             // refuses the whole action (HTTP 409, nothing written) when one of them was changed or removed by
             // someone else in the meantime; see AppointmentEditConflict.
             org.springframework.transaction.PlatformTransactionManager groupTxManager =
@@ -207,7 +216,19 @@
             // turned into audit rows only once the whole group action has committed.
             java.util.List<String[]> groupAudit = new java.util.ArrayList<String[]>();
             try {
-            if (AppointmentEditConflict.staleUnderLock(appointmentDao, request)) {
+            boolean selectionPresent;
+            try {
+                selectionPresent = io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentGroupAccess.requireSelection(
+                        request, io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
+                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), appointmentDao,
+                        SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao.class));
+            } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+                groupTxManager.rollback(groupTx);
+                groupTxEnded = true;
+                response.sendError(403);
+                return;
+            }
+            if (!selectionPresent || AppointmentEditConflict.staleUnderLock(appointmentDao, request)) {
                 groupTxManager.rollback(groupTx);
                 groupTxEnded = true;
                 AppointmentEditConflict.refuse(request, response);
@@ -226,8 +247,8 @@
 
                 if (request.getParameter("groupappt").equals("Group Cancel")) {
                     Appointment appt = appointmentDao.find(Integer.parseInt(request.getParameter("appointment_no" + datano)));
-                    appointmentArchiveDao.archiveAppointment(appt);
                     if (appt != null) {
+                        appointmentArchiveDao.archiveAppointment(appt);
                         appt.setStatus("C");
                         // appointment.lastupdateuser is varchar(6) and holds a provider number everywhere else. The display
                         // name used to go here: a permissive sql_mode cut it to six characters of "Last, First", and a strict
@@ -368,8 +389,7 @@
 %>
 <h1><fmt:message key="appointment.appointmentgrouprecords.msgAddSuccess"/></h1>
 <script LANGUAGE="JavaScript">
-    self.opener.refresh();
-    self.close();
+    <%@ include file="refreshScheduleAndClose.jspf" %>
 </script>
 <%
 } else {

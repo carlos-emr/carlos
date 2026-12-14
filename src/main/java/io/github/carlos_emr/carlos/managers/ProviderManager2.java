@@ -510,6 +510,10 @@ public class ProviderManager2 {
     @SuppressWarnings("java:S1172")
     @Transactional
     public void updateProviderSettings(LoggedInInfo loggedInInfo, String providerNo, ProviderSettings settings) {
+        if (settings == null || !io.github.carlos_emr.carlos.utility.AppointmentQuickLinks.valid(
+                settings.getAppointmentScreenQuickLinks())) {
+            throw new IllegalArgumentException("Invalid appointment quick link");
+        }
         String warningPeriod = io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod
                 .normalized(settings.getConsultationTimePeriodWarning());
 
