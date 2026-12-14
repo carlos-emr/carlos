@@ -36,7 +36,9 @@ class InstalledO19ManifestTest(unittest.TestCase):
             with self.subTest(name=name, key=key, value=value), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 for source in ASSETS.glob('*.json'): shutil.copy2(source, root / source.name)
-                path = root / name; document = json.loads(path.read_text()); document[key] = value
+                path = root / name
+                document = json.loads(path.read_text())
+                document[key] = value
                 path.write_text(json.dumps(document))
                 result = manifests.verify(root)
                 self.assertFalse(result['ready'])

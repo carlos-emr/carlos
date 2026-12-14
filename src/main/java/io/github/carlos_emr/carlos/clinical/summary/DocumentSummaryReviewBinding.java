@@ -501,7 +501,10 @@ public final class DocumentSummaryReviewBinding {
     }
 
     private static void update(MessageDigest digest, String value) {
-        if (value == null) { digest.update(ByteBuffer.allocate(4).putInt(-1).array()); return; }
+        if (value == null) {
+            digest.update(ByteBuffer.allocate(4).putInt(-1).array());
+            return;
+        }
         try {
             ByteBuffer encoded = StandardCharsets.UTF_8.newEncoder().encode(java.nio.CharBuffer.wrap(value));
             digest.update(ByteBuffer.allocate(4).putInt(encoded.remaining()).array());

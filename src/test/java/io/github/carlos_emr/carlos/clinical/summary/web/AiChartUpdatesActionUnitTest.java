@@ -82,7 +82,11 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("proposalKey", proposal.key());
         action = new AiChartUpdates2Action(context, writer, providers, generator);
     }
-    @AfterEach void tearDown() { settings.close(); sessions.close(); servlet.close(); }
+    @AfterEach void tearDown() {
+        settings.close();
+        sessions.close();
+        servlet.close();
+    }
 
     @Test void shouldRetainTheSignedProgramOnRedirectAfterGeneration() throws Exception {
         var chart = new MockHttpServletRequest();
