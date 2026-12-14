@@ -2,6 +2,8 @@
 
 [Single tracking issue #7277](https://github.com/carlos-emr/carlos/issues/7277) · 14 December 2026
 
+[Second pass and case ledger](beta11-extended-7277.md) · 72 more cases covering billing, manual lab results, appointments, patient search, prescribing, Vitals and language preservation. Combined results across both passes are 57 passes and 32 failing assertions in 89 cases, grouped into 13 findings. The rest of this page describes the first pass.
+
 ## Build and test selection
 
 The tested source is [main at 44efa2e3159](https://github.com/carlos-emr/carlos/commit/44efa2e31597663769ee6704e8d1003e469b00db). Its Maven version is 2026.08.0-beta11. The comparison starts at [2026.08.0-beta10](https://github.com/carlos-emr/carlos/compare/e82bfe3876f40800581c57d28b88adc8f1498d55...44efa2e31597663769ee6704e8d1003e469b00db). The test branch starts at release/2026.08 e795043c7f4. The two branch tips differ, including in ChartSpace and demographic scripts. Recheck on the maintenance line before backporting any fix.
@@ -111,7 +113,8 @@ Use Node 24 and the repository's Playwright installation. Set the browser and lo
 export CHROME_PATH=/usr/bin/chromium
 export BASE_URL=http://127.0.0.1:19081/carlos
 export QA_QUEUE_DAY=2026-12-13
-node --test --test-concurrency=1 scripts/exploratory/*.js
+node --test --test-concurrency=1 scripts/exploratory/note-selection.js scripts/exploratory/province-order.js \
+  scripts/exploratory/clinical-transitions.js scripts/exploratory/adjacent-workflows.js
 ```
 
 | Opt-in script | Pass | Fail | What was verified on beta11 |
