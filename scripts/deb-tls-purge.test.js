@@ -96,6 +96,8 @@ test('operator adoption during configure, existing files and upgrades preclude l
 FRESH_ENV=1
 CHOICE=acme
 ${local(configure)}
+test -n "$ACME_PLACEHOLDER"
+test "$(current_mode)" = selfsigned
 cmd_manual
 ${local(issue)}
 ${local(configure + issue)}
