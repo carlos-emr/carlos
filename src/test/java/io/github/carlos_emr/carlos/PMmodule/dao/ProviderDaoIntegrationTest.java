@@ -24,10 +24,7 @@ package io.github.carlos_emr.carlos.PMmodule.dao;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.ProviderFacility;
-import io.github.carlos_emr.carlos.commn.model.ProviderFacilityPK;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import org.junit.jupiter.api.BeforeEach;
@@ -638,13 +635,8 @@ public class ProviderDaoIntegrationTest extends CarlosTestBase {
         @Tag("query")
         @DisplayName("should return active providers for specific facility")
         void shouldReturnActiveProviders_forSpecificFacility() {
-            // Given - create a Facility, Program linked to it, and a ProgramProvider
-            Facility facility = new Facility();
-            facility.setName("Test Facility");
-            facility.setDisabled(false);
-            entityManager.persist(facility);
-            entityManager.flush();
-            Integer facilityId = facility.getId();
+            // Given - Program linked to seeded default facility id 1 and a ProgramProvider
+            Integer facilityId = 1;
 
             io.github.carlos_emr.carlos.PMmodule.model.Program program =
                 new io.github.carlos_emr.carlos.PMmodule.model.Program();
@@ -1595,113 +1587,6 @@ public class ProviderDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("query")
-        @DisplayName("should return facility IDs for a provider via native SQL")
-        void shouldReturnFacilityIds_forProviderViaNativeSql() {
-            // Given - create a Facility and a ProviderFacility link
-            Facility facility = new Facility();
-            facility.setName("SQL Test Facility");
-            facility.setDisabled(false);
-            entityManager.persist(facility);
-            entityManager.flush();
-
-            ProviderFacility pf = new ProviderFacility();
-            ProviderFacilityPK pk = new ProviderFacilityPK();
-            pk.setProviderNo("T001");
-            pk.setFacilityId(facility.getId());
-            pf.setId(pk);
-            entityManager.persist(pf);
-            entityManager.flush();
-
-            // When
-            List<Integer> facilityIds = providerDao.getFacilityIds("T001");
-
-            // Then
-            assertThat(facilityIds).contains(facility.getId());
-        }
-
-        @Test
-        @Tag("query")
-        @DisplayName("should return empty when provider has no facilities")
-        void shouldReturnEmpty_whenProviderHasNoFacilities() {
-            // When
-            List<Integer> facilityIds = providerDao.getFacilityIds("T001");
-
-            // Then
-            assertThat(facilityIds).isEmpty();
-        }
-
-        @Test
-        @Tag("query")
-        @DisplayName("should exclude disabled facilities from getFacilityIds")
-        void shouldExcludeDisabledFacilities_fromGetFacilityIds() {
-            // Given - create a disabled facility and link it
-            Facility disabledFac = new Facility();
-            disabledFac.setName("Disabled Facility");
-            disabledFac.setDisabled(true);
-            entityManager.persist(disabledFac);
-            entityManager.flush();
-
-            ProviderFacility pf = new ProviderFacility();
-            ProviderFacilityPK pk = new ProviderFacilityPK();
-            pk.setProviderNo("T001");
-            pk.setFacilityId(disabledFac.getId());
-            pf.setId(pk);
-            entityManager.persist(pf);
-            entityManager.flush();
-
-            // When
-            List<Integer> facilityIds = providerDao.getFacilityIds("T001");
-
-            // Then - disabled facility should be excluded
-            assertThat(facilityIds).doesNotContain(disabledFac.getId());
-        }
-
-        @Test
-        @Tag("query")
-        @DisplayName("should return provider numbers for a facility via native SQL")
-        void shouldReturnProviderNumbers_forFacilityViaNativeSql() {
-            // Given - create a Facility and link two providers
-            Facility facility = new Facility();
-            facility.setName("Multi Provider Facility");
-            facility.setDisabled(false);
-            entityManager.persist(facility);
-            entityManager.flush();
-
-            ProviderFacility pf1 = new ProviderFacility();
-            ProviderFacilityPK pk1 = new ProviderFacilityPK();
-            pk1.setProviderNo("T001");
-            pk1.setFacilityId(facility.getId());
-            pf1.setId(pk1);
-            entityManager.persist(pf1);
-
-            ProviderFacility pf2 = new ProviderFacility();
-            ProviderFacilityPK pk2 = new ProviderFacilityPK();
-            pk2.setProviderNo("T002");
-            pk2.setFacilityId(facility.getId());
-            pf2.setId(pk2);
-            entityManager.persist(pf2);
-            entityManager.flush();
-
-            // When
-            List<String> providerIds = providerDao.getProviderIds(facility.getId());
-
-            // Then
-            assertThat(providerIds).contains("T001", "T002");
-        }
-
-        @Test
-        @Tag("query")
-        @DisplayName("should return empty when facility has no providers")
-        void shouldReturnEmpty_whenFacilityHasNoProviders() {
-            // When - using a non-existent facility ID
-            List<String> providerIds = providerDao.getProviderIds(999999);
-
-            // Then
-            assertThat(providerIds).isEmpty();
-        }
-
-        @Test
-        @Tag("query")
         @DisplayName("should return provider numbers with appointments on date via native SQL")
         void shouldReturnProviderNumbers_withAppointmentsOnDate() {
             // Given - create an appointment for today linked to an active provider
@@ -1982,6 +1867,27 @@ public class ProviderDaoIntegrationTest extends CarlosTestBase {
             hibernateTemplate.flush();
 
             assertThat(providerDao.searchFaxRecipients("smith", 10)).isEmpty();
+        }
+
+        @Test
+        void shouldOfferOneLine_whenRowsHaveDifferentExtensionsOnTheSameBase() {
+            persistFaxNumber("T001", "+16045550123;ext=12");
+            persistFaxNumber("T001", "604-555-0123 ext. 13");
+            hibernateTemplate.flush();
+            List<Object[]> result = providerDao.searchFaxRecipients("smith", 1);
+            assertThat(result).hasSize(1);
+            assertThat(result.get(0)[1]).isEqualTo("604-555-0123 ext. 12");
+        }
+
+        @Test
+        void shouldRejectAmbiguousProvider_beforeCountingTowardTheResultLimit() {
+            persistFaxNumber("T002", "6045550123");
+            persistFaxNumber("T002", "+16045550123");
+            persistFaxNumber("T002", "+6045550123");
+            persistFaxNumber("T001", "416-555-0100");
+            hibernateTemplate.flush();
+            assertThat(providerDao.searchFaxRecipients("john", 1))
+                    .extracting(row -> ((Provider) row[0]).getProviderNo()).containsExactly("T001");
         }
 
         @Test

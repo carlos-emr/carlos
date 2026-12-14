@@ -169,32 +169,52 @@ public class FixedDaySheetReportService {
         Optional<Set<String>> allowedSites = accessResolver.resolveAllowedSiteNames(loggedInInfo);
 
         List<Integer> demographicIds = new ArrayList<>();
+        List<Integer> sitelessDemographicIds = new ArrayList<>();
         for (FixedJasperReportDao.DaySheetRow row : rows) {
-            if (row.demographicNo() != null && row.demographicNo() > 0) {
+            if (namesPatient(row)) {
                 demographicIds.add(row.demographicNo());
+                if (!namesSite(row)) {
+                    sitelessDemographicIds.add(row.demographicNo());
+                }
             }
         }
+        // The rows are appointments, kept to the caller's providers and sites below by their own
+        // provider and location, so each patient is checked for lockout and read access only: a
+        // patient booked at the caller's site stays on the day sheet whoever their MRP is.
         Set<Integer> allowedDemographics = demographicIds.isEmpty()
                 ? Set.of()
-                : accessResolver.filterAllowedDemographics(loggedInInfo, demographicIds);
+                : accessResolver.filterReadableDemographics(loggedInInfo, demographicIds);
+        // An appointment with no recorded site cannot be placed at one of a site-scoped caller's
+        // sites, so its patient is held to the most-responsible-provider scope instead.
+        Set<Integer> sitelessInScope = allowedSites.isPresent() && !sitelessDemographicIds.isEmpty()
+                ? accessResolver.filterAllowedDemographics(loggedInInfo, sitelessDemographicIds)
+                : Set.of();
 
         List<FixedJasperReportDao.DaySheetRow> permitted = new ArrayList<>(rows.size());
         for (FixedJasperReportDao.DaySheetRow row : rows) {
-            if (row.demographicNo() != null && row.demographicNo() > 0
-                    && !allowedDemographics.contains(row.demographicNo())) {
+            if (namesPatient(row) && !allowedDemographics.contains(row.demographicNo())) {
                 continue;
             }
             if (allowedProviders.isPresent()
                     && (row.providerNo() == null || !allowedProviders.get().contains(row.providerNo()))) {
                 continue;
             }
-            if (allowedSites.isPresent() && row.location() != null && !row.location().isBlank()
-                    && !allowedSites.get().contains(row.location())) {
+            if (allowedSites.isPresent() && (namesSite(row)
+                    ? !allowedSites.get().contains(row.location())
+                    : namesPatient(row) && !sitelessInScope.contains(row.demographicNo()))) {
                 continue;
             }
             permitted.add(row);
         }
         return permitted;
+    }
+
+    private static boolean namesPatient(FixedJasperReportDao.DaySheetRow row) {
+        return row.demographicNo() != null && row.demographicNo() > 0;
+    }
+
+    private static boolean namesSite(FixedJasperReportDao.DaySheetRow row) {
+        return row.location() != null && !row.location().isBlank();
     }
 
     /** A blank or malformed bundled-report date; the action maps this to HTTP 400. */

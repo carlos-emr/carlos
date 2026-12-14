@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bffddcb3b328344b3fb05ac4cddb17c777416d18",
+  "comparisonSha256": "5184adcf87b830e7e941067ba4d06039b13e9ba2698aa762aaabe079343b836e",
+  "baselineCommit": "0ae46636bc137d087354643afff2cf686d914adb",
+  "baselineSourceTree": "bffddcb3b328344b3fb05ac4cddb17c777416d18",
+  "baselineReportSha256": "5ed9f0f281e9abd1ef080a7bace23e7e899a345f9a335b0e2df338d148ee86e8",
+  "baselineLane": "Local JDK 25, Maven 3.9.11 and JaCoCo 0.8.16 measurement of the revised eForm chart and attachment paths on 0ae46636bc1. Maven compiled the production and test sources, ran the eForm, measurement, audit, OAuth, and related chart suites, and generated a fresh JaCoCo report. The selection lists 330 test classes. The per-source measurements cover the comparison to the release plan's currentMain commit. Existing higher thresholds are retained. Full release acceptance uses the repository's native-lane union.",
+  "baselineTestCounts": {
+    "tests": 5587,
+    "skipped": 35,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "f74e80b61fa012fa7349dab81227ea4efc80f38f536c1ef53d6b40ad0485cfcb",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "0ae46636bc137d087354643afff2cf686d914adb",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDataDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4b4edfb6330e69903bfa648dbc2a76fd8e6fa961"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDocsDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f20593119fdafe8c20b6792be28ae47725119209"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDocsDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3dbbaea5253aab0cd9054b22a64439cf0c7294f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java": {
+      "lines": 97.42489270386267,
+      "instructions": 97.27272727272727,
+      "branches": 84.63687150837988,
+      "sourceBlob": "1c5cde68fcf1c33ae1fb2d1688d68c40eb8e58e5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "lines": 81.11888111888112,
+      "instructions": 80.52434456928839,
+      "branches": 67.5,
+      "sourceBlob": "5b1cc35f8a2dc27bec5ed86b1f30321cd2f7868c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "lines": 100.0,
+      "instructions": 99.38712972420838,
+      "branches": 96.42857142857143,
+      "sourceBlob": "6dbfffd0585192ad85aacdb04ace7ecb3f92b628"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EFormSelectMarkup.java": {
+      "lines": 100.0,
+      "instructions": 98.57912787849094,
+      "branches": 89.03743315508021,
+      "sourceBlob": "cbd0f1c2d996a121694036eadc0d19b312d1bce3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/log/LogAction.java": {
+      "lines": 94.73684210526316,
+      "instructions": 95.91836734693878,
+      "branches": 100.0,
+      "sourceBlob": "3f6266e71c4acaa5392f341dfd6436eeb5676140"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

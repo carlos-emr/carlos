@@ -320,6 +320,62 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("consultant editor")
     class ConsultantEditor {
 
+        private EctConAddSpecialist2Action newForm() {
+            var form = new EctConAddSpecialist2Action();
+            form.setWhichType(1);
+            form.setInstitution("0");
+            form.setDepartment("0");
+            form.setHideFromView(false);
+            return form;
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({"6045550100,+16045550100", "(604) 555-0100,+16045550100", "1-604-555-0100 x22,+16045550100;ext=22"})
+        void shouldSaveTheStoredForm_forEachUsualStyle(String posted, String stored) throws Exception {
+            createAndRegisterMock(ProfessionalSpecialistDao.class);
+            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            request.setParameter("phone", posted);
+            var action = newForm();
+            action.setPhone(posted);
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            var specialist = ArgumentCaptor.forClass(ProfessionalSpecialist.class);
+            verify(manager).saveProfessionalSpecialist(any(), specialist.capture());
+            assertThat(specialist.getValue().phoneNumberAsNumber().stored()).isEqualTo(stored);
+        }
+
+        @Test
+        void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() throws Exception {
+            var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
+            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            var action = newForm();
+            request.setParameter("fax", "604-555-0100 (mom)");
+            request.setParameter("firstName", "FAKE-Posted");
+            action.setFax(request.getParameter("fax"));
+            assertThat(action.execute()).isEqualTo("phoneError");
+            assertThat(request.getAttribute("phoneFormErrors").toString()).contains("fax");
+            assertThat(request.getParameter("firstName")).isEqualTo("FAKE-Posted");
+            org.mockito.Mockito.verifyNoInteractions(manager, dao);
+        }
+
+        @Test
+        void shouldWriteNoContactField_whenNoneWasChanged() throws Exception {
+            var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
+            createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            var existing = org.mockito.Mockito.spy(new ProfessionalSpecialist());
+            org.springframework.test.util.ReflectionTestUtils.setField(existing, "phoneNumber", "legacy");
+            when(dao.find(Integer.valueOf(7))).thenReturn(existing);
+            request.setParameter("phone", "legacy");
+            request.setParameter("fax", "");
+            var action = newForm();
+            action.setPhone("legacy");
+            action.setWhichType(2);
+            action.setSpecId("7");
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(existing.getFaxNumber()).isNull();
+            verify(existing, never()).setPhoneNumber(any());
+            verify(existing, never()).setFaxNumber(any());
+        }
+
         @Test
         @DisplayName("opening a consultant only reads it and attempts no script file")
         void shouldOnlyReadTheConsultant_whenOpenedForEditing() throws Exception {
@@ -374,7 +430,8 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             action.setSpecId("7");
             action.setFirstName("Ann");
             action.setLastName("FAKE-Consultant");
-            action.setPhone("555-0152");
+            request.setParameter("phone", "604-555-0152");
+            action.setPhone("604-555-0152");
             action.setInstitution("0");
             action.setDepartment("0");
             // AddSpecialist.jsp always posts these selects; the action unboxes hideFromView.
@@ -386,7 +443,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             verify(specialists).detach(consultant);
             verify(manager).saveProfessionalSpecialist(any(LoggedInInfo.class), eq(consultant));
             verifyNoMoreInteractions(specialists, manager);
-            assertThat(consultant.getPhoneNumber()).isEqualTo("555-0152");
+            assertThat(consultant.getPhoneNumber()).isEqualTo("604-555-0152");
             assertThat(request.getAttribute("Added")).isEqualTo("Ann FAKE-Consultant");
         }
     }

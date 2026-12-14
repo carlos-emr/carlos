@@ -74,6 +74,30 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldBuildLinksForEveryResult_whenHrmReportHasNoResultStatus() {
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        LabResultData withoutStatus = new LabResultData(LabResultData.HRM);
+        withoutStatus.setSegmentID("42");
+        withoutStatus.patientName = "Patient A";
+        withoutStatus.resultStatus = null;
+        LabResultData withStatus = new LabResultData(LabResultData.HRM);
+        withStatus.setSegmentID("43");
+        withStatus.patientName = "Patient B";
+        withStatus.resultStatus = "F";
+
+        List<String> links = new LabDataController().getLabLink(
+                new ArrayList<>(List.of(withoutStatus, withStatus)),
+                new InboxhubQuery(), "/carlos", "999998");
+
+        assertThat(links).hasSize(2);
+        assertThat(links.get(0)).contains("&id=42", "&status=&demoName=").doesNotContain("null");
+        assertThat(links.get(1)).contains("&id=43", "&status=F&demoName=");
+    }
+
+    @Test
     void shouldOpenSelectedReport_whenLinkingHistoricalLabVersion() {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
@@ -87,13 +111,50 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
                 .singleElement().asString().contains("segmentID=10", "showLatest=false");
     }
 
+    @Test
+    void shouldExcludeReportWhenOneStoredPatientIsLockedOrTheDisplayedPatientIsMissing() {
+        var links = createAndRegisterMock(PatientLabRoutingDao.class);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        var actor = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        when(security.hasPrivilegeReadOnly(actor, "_lab", "r", null)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(actor, "_lab", "r", "42")).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(actor, "_lab", "r", "43")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
+        var ids = List.of(10, 11, 12, 13, 14);
+        when(links.findRoutesByLabNos(ids)).thenReturn(List.of(
+                route(10, 42), route(10, 43), route(11, 42), route(13, 0), route(14, 0), route(14, 43)));
+        var filter = new InboxPatientFilter(security, actor, links::findRoutesByLabNos, ignored -> List.of());
+        filter.prepareLabs(ids);
+        assertThat(filter.lab(10, "HL7", 42)).isFalse();
+        assertThat(filter.lab(10, "HL7", null)).isFalse();
+        assertThat(filter.lab(11, "HL7", 42)).isTrue();
+        assertThat(filter.lab(12, "HL7", 42)).isFalse();
+        assertThat(filter.lab(13, "HL7", 0)).isTrue();
+        assertThat(filter.lab(13, "HL7", null)).isTrue();
+        assertThat(filter.lab(13, "HL7", 42)).isFalse();
+        assertThat(filter.lab(14, "HL7", 0)).isFalse();
+        verify(links).findRoutesByLabNos(ids);
+        org.mockito.Mockito.verifyNoMoreInteractions(links);
+        assertThat(filter.document(40)).isFalse();
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.PatientLabRouting route(int id, int patient) {
+        var link = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        link.setLabNo(id);
+        link.setLabType("HL7");
+        link.setDemographicNo(patient);
+        return link;
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "N", "A", "F"})
     void shouldPreserveEverySelectedReport_withSharedAccessionNumbers(String status) {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
-        createAndRegisterMock(SecurityInfoManager.class);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        var actor = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        when(security.hasPrivilegeReadOnly(actor, "_lab", "r", null)).thenReturn(true);
         LabResultData first = report("10", "Patient A", "N");
         LabResultData second = report("11", "Patient A", "F");
         LabResultData unrelated = report("12", "Patient B", "N");
@@ -110,7 +171,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
             query.setPage(1);
             query.setPageSize(20);
             query.setStatus(status);
-            assertThat(new LabDataController().getLabData(null, query)).containsExactlyElementsOf(selected);
+            assertThat(new LabDataController().getLabData(actor, query)).containsExactlyElementsOf(selected);
         }
     }
 
@@ -201,12 +262,51 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         return query;
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPreservePaginationOnFullyFilteredDocumentOrLabPage(boolean documentsOnly) {
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        var documents = mock(InboxResultsDao.class);
+        var hidden = report("99", "Patient A", "N");
+        if (documentsOnly) {
+            when(documents.readDocumentResults(anyString(), any(), anyString(), anyString(), anyString(),
+                    anyString(), anyBoolean(), anyInt(), anyInt(), anyBoolean(), any(), any(), any(), any()))
+                    .thenReturn(new io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults(
+                            new ArrayList<>(List.of(hidden)), 0));
+        }
+        springUtilsMock.when(() -> SpringUtils.getBean("inboxResultsDao")).thenReturn(documents);
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        try (var servlet = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class);
+             var labs = mockConstruction(CommonLabResultData.class, (mock, context) -> {
+                 if (!documentsOnly) {
+                     when(mock.populateLabResultsData(any(), anyString(), any(), anyString(), anyString(),
+                             anyString(), anyString(), anyBoolean(), anyInt(), anyInt(), anyBoolean(),
+                             any(), any(), any(), any())).thenReturn(new ArrayList<>(List.of(hidden)));
+                 }
+             })) {
+            servlet.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
+            var query = allTypesQuery("N");
+            query.setDoc(documentsOnly);
+            query.setLab(!documentsOnly);
+            assertThat(new LabDataController().getLabData(null, query)).isEmpty();
+            assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(Boolean.TRUE);
+            assertThat(request.getAttribute("inboxDocumentsIncomplete")).isNull();
+        }
+    }
+
     @Test
     void shouldMarkInboxDocumentsIncomplete_whenDocumentResultsOmitRows() {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
-        createAndRegisterMock(SecurityInfoManager.class);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilegeReadOnly(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
+        var reader = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class);
+        var stored = new io.github.carlos_emr.carlos.commn.model.Document(99);
+        when(reader.findInboxDocuments(List.of(99))).thenReturn(List.of(stored));
         InboxResultsDao documents = mock(InboxResultsDao.class);
         LabResultData doc = report("99", "Patient A", "N");
         when(documents.readDocumentResults(anyString(), any(), anyString(), anyString(), anyString(),
@@ -217,7 +317,10 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
 
         org.springframework.mock.web.MockHttpServletRequest request =
                 new org.springframework.mock.web.MockHttpServletRequest();
-        try (var servletContext = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class)) {
+        try (var servletContext = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class);
+             var permission = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.DocumentListAccess.class)) {
+            permission.when(() -> io.github.carlos_emr.carlos.documentManager.DocumentListAccess
+                    .readableStoredDocuments(any(), eq(security), eq(List.of(stored)))).thenReturn(List.of(stored));
             servletContext.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
 
             InboxhubQuery query = new InboxhubQuery();
@@ -226,7 +329,8 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
             query.setPage(1);
             query.setPageSize(20);
 
-            ArrayList<LabResultData> result = new LabDataController().getLabData(null, query);
+            ArrayList<LabResultData> result = new LabDataController().getLabData(
+                    mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class), query);
             assertThat(result).containsExactly(doc);
             assertThat(request.getAttribute("inboxDocumentsIncomplete")).isEqualTo(Boolean.TRUE);
         }

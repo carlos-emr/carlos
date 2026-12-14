@@ -178,6 +178,8 @@ public class MeasurementMapDaoImpl extends AbstractDaoImpl<MeasurementMap> imple
 
     @Override
     public List<Object[]> findOntarioFlowsheet(String identifier, String observationName, boolean sharedLoinc) {
+        boolean loinc = identifier.matches("[0-9]{1,7}-[0-9]")
+                && LuhnCheckDigit.LUHN_CHECK_DIGIT.isValid(identifier.replace("-", ""));
         // A clinic's Ontario code always owns the decision, even if it is unmapped to a
         // flowsheet or its observation name differs. PATHL7 also holds the stock LOINC dictionary.
         List<String> codes = entityManager.createQuery("""
@@ -189,9 +191,24 @@ public class MeasurementMapDaoImpl extends AbstractDaoImpl<MeasurementMap> imple
                                     where x.labType = 'ExcellerisON' and x.identCode = :code)))
                 order by m.loincCode
                 """, String.class).setParameter("code", identifier).setParameter("name", observationName)
-                .setParameter("shared", sharedLoinc && identifier.matches("[0-9]{1,7}-[0-9]")
-                        && LuhnCheckDigit.LUHN_CHECK_DIGIT.isValid(identifier.replace("-", "")))
+                .setParameter("shared", sharedLoinc && loinc)
                 .setMaxResults(2).getResultList();
+        if (codes.isEmpty() && !loinc) {
+            // Before ExcellerisON had its own type the mapping page saved every lab's codes as
+            // PATHL7, so an Ontario clinic's mapping of a local code made then is a PATHL7 row.
+            // Without this an upgrade silently stopped filing those results to flowsheets. Only
+            // the clinic's own mappings qualify (the stock dictionary maps LOINC codes to
+            // themselves), never over an Ontario mapping, and only to one LOINC code.
+            codes = entityManager.createQuery("""
+                    select distinct m.loincCode from MeasurementMap m
+                    where m.identCode = :code and (:name is null or m.name = :name)
+                      and m.labType = 'PATHL7' and m.loincCode <> m.identCode
+                      and not exists (select x.id from MeasurementMap x
+                                      where x.labType = 'ExcellerisON' and x.identCode = :code)
+                    order by m.loincCode
+                    """, String.class).setParameter("code", identifier).setParameter("name", observationName)
+                    .setMaxResults(2).getResultList();
+        }
         if (codes.size() != 1 || codes.getFirst() == null) return List.of();
         List<Object[]> destinations = entityManager.createQuery("""
                 select distinct t.type, t.measuringInstruction from MeasurementMap m, MeasurementType t

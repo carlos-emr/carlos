@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/dao/BillingInrDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "8d330a29e7cdb8bcb0d14eb1a4ff7939f95c98fe"
+  },
+  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+}

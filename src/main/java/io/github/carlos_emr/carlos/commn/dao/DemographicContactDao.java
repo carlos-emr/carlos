@@ -38,6 +38,9 @@ import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 
 public interface DemographicContactDao extends AbstractDao<DemographicContact>, CdsExportPatientTableReadDao {
 
+    /** Locks the association whose patient endpoints are about to be authorized for a write. */
+    DemographicContact findForUpdate(int associationId);
+
     public List<DemographicContact> findByDemographicNo(int demographicNo);
 
     public List<DemographicContact> findActiveByDemographicNo(int demographicNo);
@@ -63,4 +66,7 @@ public interface DemographicContactDao extends AbstractDao<DemographicContact>, 
                                                                              int type);
 
     public List<DemographicContact> findSDMByDemographicNo(int demographicNo);
+
+    /** Update only the role of an existing professional association, preserving patient decisions. */
+    void updateTeamRole(int id, int patient, String contactId, int type, String role);
 }

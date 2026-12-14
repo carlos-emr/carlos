@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5932a515df968909c9ad3477231ef36998f4b064",
+  "comparisonSha256": "408c3e6867918122e25758b876570fee52849fc6dc6d5392d964d7ac6068fd60",
+  "baselineSourceTree": "5932a515df968909c9ad3477231ef36998f4b064",
+  "baselineCommit": "04b33e94efb70b1280376e1c5ae1ccea65dec41c",
+  "baselineLane": "Focused Java 25 Maven Surefire run with H2, two forks and JaCoCo 0.8.16. This measures the release audit changes only. Full release coverage requires the native test lanes.",
+  "baselineTestSelection": "ReceivePayment2ActionUnitTest,FormSubmissionGuardUnitTest,StrutsBillingConfigTest,FaxJobDaoIntegrationTest,FaxJobLockUnitTest,FaxSenderTest,ManageFaxes2ActionUnitTest,BillingOnHeaderCreationServiceUnitTest,BillingOnHeaderCreationServiceIntegrationTest,BatchBillingSubmissionTransactionIntegrationTest,BatchBillingSubmissionServiceUnitTest,TeleplanCorrectionActionWCB2ActionUnitTest,WcbSbHtmlUnitTest,HtmlTeleplanHelperUnitTest,BillingServiceDaoIntegrationTest,BillingServiceDaoRuleProjectionUnitTest,CaseManagementEntryRequestIsolationUnitTest,CaseManagementAutosaveContextUnitTest,CaseManagementEntryPatientIsolationUnitTest,CaseManagementNoteRevisionConflictUnitTest,ChartNotesAjaxPatientIsolationUnitTest,SearchDemographicAutoComplete2ActionTest,SearchDemographicNextAppointmentUnitTest,AppointmentStaleEditFormUnitTest,GenericLabVersionFilingIntegrationTest,CommonLabResultDataAcknowledgeUnitTest,LabAcknowledgementAuditIntegrationTest,LabFilingServiceUnitTest,LabFilingServiceIntegrationTest,LabVersionChainUnitTest,Hl7textResultsDataUnitTest,CommonLabResultDataFilingUnitTest,CmlVersionFilingIntegrationTest,ExcellerisOntarioCorrectionFilingIntegrationTest,LabMeasurementFilingServiceUnitTest,LabMeasurementFilingServiceIntegrationTest,CmlCorrectedVersionUnitTest,DtapIpvPreventionRulesDroolsUnitTest,PreventionDaoIntegrationTest,MamPreventionRulesDroolsUnitTest,InfPreventionRulesDroolsUnitTest,TdPreventionRulesDroolsUnitTest,CdsClinicalNormalizationServiceUnitTest,RxUtil*UnitTest,RxWriteScript2Action*Test,RxRePrescribe2ActionUnitTest,RxPrescriptionDataRenewalDefaultsUnitTest,CdsClinicalPersisterUnitTest,CdsClinicalSyntheticDatesUnitTest,CdsCoreProjectionUnitTest,CdsMedicationResidualReaderUnitTest,CdsSourceContextRestorationUnitTest,CdsContractCorpusUnitTest,CdsImmunizationProjectionIntegrationTest,CdsHistoryProjectionIntegrationTest,DrugDaoIntegrationTest",
+  "baselineTestCounts": {
+    "tests": 3077,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineReportSha256": "d53c3d8e6d227b6c8a23412bed52aefa497a07e0c0597c3e3d4e732911848166",
+  "baselineTestReportsSha256": "82aca4c8d191b0ad62a0994d80ca317997f5b209dd2f65948e95ef94b1156a5f",
+  "baselineTestReportsHashFormat": "SHA-256 of name-to-SHA-256 JSON for TEST-*.xml, sorted keys, compact separators and final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.22222222222223,
+      "branches": 85.71428571428571,
+      "sourceBlob": "4636a410dfd0246b53a375239538880a62cf1090"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ReceivePayment2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cd9b59ff2efb7f8c2e19d03fe0120d10c953e46e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnHeaderCreationService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.44444444444444,
+      "sourceBlob": "8999fc9fcb25f465c527fed9d435a7c93c4d41df"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PreventionMergedDemographicDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 97.10144927536231,
+      "branches": 75.0,
+      "sourceBlob": "6e22fb1fb4b073f9c801ec963cc3b4bf7a1a70dd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxSender.java": {
+      "lines": 81.48148148148148,
+      "instructions": 83.94160583941606,
+      "branches": 100.0,
+      "sourceBlob": "880aa37ac12b283878759922808912058b7d5575"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 98.8,
+      "instructions": 96.92513368983957,
+      "branches": 82.93650793650794,
+      "sourceBlob": "6fa369bf513e1efb8f0d627b0858209ea6d055a0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/service/LabFilingService.java": {
+      "lines": 50.0,
+      "instructions": 75.0,
+      "branches": 100.0,
+      "sourceBlob": "b8f63c6adb9f7c0196b5bb403297ff9d810980f3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "lines": 96.08433734939759,
+      "instructions": 96.11581920903954,
+      "branches": 85.91022443890274,
+      "sourceBlob": "0829bd874a165247670008fc360f43374afc596a"
+    }
+  }
+}

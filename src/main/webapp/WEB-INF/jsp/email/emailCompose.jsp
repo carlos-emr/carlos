@@ -248,6 +248,11 @@
                 </c:when>
             </c:choose>
 
+            <c:if test="${requestScope.recipientCheckUnavailable}">
+                <div class="alert alert-warning" role="alert">
+                    Email was not sent. Patient addresses are temporarily unavailable. Please retry.
+                </div>
+            </c:if>
             <c:if test="${ not empty emailLengthViolations }">
                 <%-- EmailSend2Action rejected the submission before persisting or sending it
                      because a field would not fit the emailLog table (issue #3905). It re-renders
@@ -375,14 +380,14 @@
                                         <p>${emailComposeNoValidEmail}
                                             ${emailComposeUpdateDemographic} (<a href="#"
                                                                                 onclick="openDemographicPage(event)"
-                                                                                class="alert-link">${ receiverName }</a>)
+                                                                                class="alert-link">${carlos:forHtmlContent(receiverName)}</a>)
                                             ${emailComposeAndTryAgain}</p>
                                     </c:when>
                                     <c:when test="${empty receiverEmailList && not empty invalidReceiverEmailList}">
                                         <p>${emailComposeNoValidEmail}
                                             ${emailComposeAdditionalSnippets} <a
                                                     href="#" onclick="openDemographicPage(event)"
-                                                    class="alert-link">${ receiverName }</a></p>
+                                                    class="alert-link">${carlos:forHtmlContent(receiverName)}</a></p>
                                         <ul>
                                             <c:forEach items="${ invalidReceiverEmailList }" var="invalidEmail">
                                                 <li>${carlos:forHtml(invalidEmail)}</li>
@@ -392,7 +397,7 @@
                                     <c:when test="${not empty invalidReceiverEmailList}">
                                         <p><strong>${emailComposeWarning}:</strong> ${emailComposeWarningAdditionalSnippets}
                                             <a href="#" onclick="openDemographicPage(event)"
-                                                                class="alert-link">${ receiverName }</a></p>
+                                                                class="alert-link">${carlos:forHtmlContent(receiverName)}</a></p>
                                         <ul>
                                             <c:forEach items="${ invalidReceiverEmailList }" var="invalidEmail">
                                                 <li>${carlos:forHtml(invalidEmail)}</li>

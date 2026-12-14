@@ -87,6 +87,7 @@ class FormSubmissionGuardWiringRegressionTest {
             "struts-scheduling.xml, appointment/AddRecord",
             "struts-scheduling.xml, appointment/appointmentgrouprecords",
             "struts-billing.xml, billing/CA/ON/BillingONSave",
+            "struts-billing.xml, billing/CA/ON/Add3rdPartyPayment",
             "struts-demographic.xml, demographic/DemographicAddRecord",
             "struts-encounter.xml, encounter/AddService",
             "struts-clinical.xml, Pregnancy"
@@ -125,12 +126,16 @@ class FormSubmissionGuardWiringRegressionTest {
     void shouldEndOnTheFirstSavesResultPage_forARepeatedGroupAction() throws IOException {
         String page = read(JSP.resolve(Path.of("appointment", "appointmentgrouprecords.jsp")));
         String saved = read(JSP.resolve(Path.of("appointment", "appointmentGroupSaved.jsp")));
+        String close = read(JSP.resolve(Path.of("appointment", "refreshScheduleAndClose.jspf")));
+        String include = "<%@ include file=\"refreshScheduleAndClose.jspf\" %>";
         String success = "<h1><fmt:message key=\"appointment.appointmentgrouprecords.msgAddSuccess\"/></h1>";
 
-        assertThat(page).contains(success);
-        assertThat(saved).contains(success, "self.opener.refresh();", "self.close();");
+        assertThat(page).contains(success, include);
+        assertThat(saved).contains(success, include);
+        assertThat(close).containsSubsequence("document.addEventListener('DOMContentLoaded'",
+                "self.opener.refresh();", "self.close();", "once: true");
         // The answer to a repeat echoes nothing the repeat posted, and writes nothing.
-        assertThat(saved).doesNotContain("<%=", "request.getParameter", "Dao");
+        assertThat(saved + close).doesNotContain("<%=", "request.getParameter", "Dao");
     }
 
     @Test

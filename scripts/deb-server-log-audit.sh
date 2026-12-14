@@ -227,8 +227,8 @@ awk -v show="$SHOW_MESSAGES" -v include_warn="$INCLUDE_WARN" -v verified="$work/
     # thrown anywhere else.
     # Servlet filters wrap every request, so a doFilter frame says nothing
     # about where the failure came from; take the first frame past them.
-    if (frame == "" && match(line, /^[ \t]+at io\.github\.carlos_emr\.[a-zA-Z0-9_.$]+\(/)) {
-      f = substr(line, RSTART, RLENGTH - 1); sub(/^[ \t]+at /, "", f)
+    if (frame == "" && match(line, /^[ \t]+at io\.github\.carlos_emr\.[a-zA-Z0-9_.$]+(\(|:-?[0-9]+$)/)) {
+      f = substr(line, RSTART, RLENGTH); sub(/^[ \t]+at /, "", f); sub(/(\(|:-?[0-9]+)$/, "", f)
       n = split(f, parts, ".")
       if (parts[n] != "doFilter") {
         frame = parts[n - 1] "." parts[n]

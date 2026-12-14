@@ -135,7 +135,7 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> rejectedMutationMethods() {
-        return java.util.stream.Stream.of("CancelFax", "ResendFax", "SetCompleted")
+        return java.util.stream.Stream.of("CancelFax", "ResendFax", "SetCompleted", "VerifyDelivery")
                 .flatMap(mutator -> java.util.stream.Stream.of("GET", "HEAD", "PUT", "PATCH", "DELETE",
                         "OPTIONS", "TRACE", "post", "PoSt", "POſT")
                         .map(verb -> org.junit.jupiter.params.provider.Arguments.of(mutator, verb)));
@@ -163,6 +163,59 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
             // The verb gate must fire before any DAO lookup or provider call.
             verifyNoInteractions(faxJobDao, faxConfigDao, faxClientLogDao, faxManager,
                     faxProviderClientFactory, securityInfoManager, documentAttachmentManager);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"delivered", "notDelivered", "unknown"})
+    void shouldRequireExplicitOutcome_whenVerifyingFax(String outcome) throws Exception {
+        setUpCommonMocks();
+        request.setMethod("POST");
+        request.setParameter("method", "VerifyDelivery");
+        request.setParameter("outcome", outcome);
+        request.setParameter("jobId", "5");
+        try (var context = mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(response);
+            var action = new ManageFaxes2Action();
+            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(faxManager);
+            grantAdminFaxWrite(true);
+            if ("unknown".equals(outcome)) {
+                action.execute();
+                assertThat(response.getStatus()).isEqualTo(400);
+                verifyNoInteractions(faxManager);
+            } else {
+                boolean delivered = "delivered".equals(outcome);
+                when(faxManager.verifyOutboundFax(any(), eq(5), eq(delivered))).thenReturn(true);
+                action.execute();
+                verify(faxManager).verifyOutboundFax(any(), eq(5), eq(delivered));
+                assertThat(response.getContentAsString()).contains("success", "true");
+            }
+        }
+    }
+
+    @Test
+    void shouldReturnLocalisedReason_whenResendRejectsTypedNumber() throws Exception {
+        setUpCommonMocks();
+        grantAdminFaxWrite(true);
+        request.setMethod("POST");
+        request.setParameter("method", "ResendFax");
+        request.setParameter("jobId", "123");
+        request.setParameter("faxNumber", "604-555-010");
+        request.addHeader("Accept-Language", "en");
+        try (var servlet = mockStatic(ServletActionContext.class); var service = mockStatic(FaxManager.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            service.when(FaxManager::isEnabled).thenReturn(true);
+            when(faxManager.resendFax(any(), eq("123"), eq("604-555-010"))).thenAnswer(invocation ->
+                    io.github.carlos_emr.carlos.fax.provider.FaxDestination.readTyped(invocation.getArgument(2)));
+            new ManageFaxes2Action().execute();
+            var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+            assertThat(json.path("success").asBoolean()).isFalse();
+            assertThat(json.path("messageKey").asText()).isEqualTo("phone.error.digitCount");
+            assertThat(json.path("message").asText()).contains("9").doesNotContain("604");
+            verifyNoInteractions(faxJobDao, faxProviderClientFactory);
         }
     }
 
@@ -318,9 +371,56 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    @DisplayName("should cancel locally without a provider call when the job never reached the provider")
-    void shouldCancelLocally_whenJobIdNullAndStatusWaiting() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(longs = 123L)
+    void shouldRequireManualCancellation_whenLineIsRetired(Long remoteId) throws Exception {
+        setUpCommonMocks();
+        grantAdminFaxWrite(true);
+        FaxJob job = waitingFaxJob(7, remoteId);
+        if (remoteId != null) job.setStatus(FaxJob.STATUS.SENT);
+        FaxConfig retired = activeSrfaxConfig();
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        when(faxJobDao.find((Object) Integer.valueOf(7))).thenReturn(job);
+        when(faxConfigDao.getConfigByNumber("4165550100")).thenReturn(retired);
+        request.setMethod("POST");
+        request.setParameter("method", "CancelFax");
+        request.setParameter("jobId", "7");
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ManageFaxes2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":false", "manually");
+            assertThat(job.getStatus()).isEqualTo(remoteId == null ? FaxJob.STATUS.WAITING : FaxJob.STATUS.SENT);
+            verifyNoInteractions(faxProviderClientFactory);
+            verify(faxJobDao, never()).merge(any());
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldNeverContactProvider_whenLocalOnlyRequestSucceedsOrBecomesStale(boolean cancelled) throws Exception {
+        setUpCommonMocks();
+        grantAdminFaxWrite(true);
+        request.setMethod("POST");
+        request.setParameter("method", "CancelFax");
+        request.setParameter("jobId", "7");
+        request.setParameter("localOnly", "true");
+        when(faxJobDao.cancelBlockedWaitingJob(7)).thenReturn(cancelled);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ManageFaxes2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":" + cancelled);
+            verify(faxJobDao).cancelBlockedWaitingJob(7);
+            verifyNoInteractions(faxProviderClientFactory, faxConfigDao);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should confirm cancellation only if the waiting fax was still available under lock")
+    void shouldConfirmOnlyLocalCancellation_whenJobWasWaitingAtLookup(boolean cancelled) throws Exception {
         setUpCommonMocks();
         grantAdminFaxWrite(true);
 
@@ -328,6 +428,7 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
         FaxConfig faxConfig = activeSrfaxConfig();
         // CancelFax passes an Integer, binding the find(Object) overload.
         when(faxJobDao.find((Object) Integer.valueOf(7))).thenReturn(faxJob);
+        when(faxJobDao.cancelWaiting(7, "4165550100")).thenReturn(cancelled);
         when(faxConfigDao.getConfigByNumber("4165550100")).thenReturn(faxConfig);
 
         request.setMethod("POST");
@@ -340,12 +441,11 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
 
             new ManageFaxes2Action().execute();
 
-            // A WAITING job with no provider job id must never reach the provider.
+            // A local cancellation that lost to the sender must never merge the stale row.
             verifyNoInteractions(faxProviderClientFactory);
-            ArgumentCaptor<FaxJob> mergedCaptor = ArgumentCaptor.forClass(FaxJob.class);
-            verify(faxJobDao).merge(mergedCaptor.capture());
-            assertThat(mergedCaptor.getValue().getStatus()).isEqualTo(FaxJob.STATUS.CANCELLED);
-            assertThat(response.getContentAsString()).contains("\"success\":true");
+            verify(faxJobDao).cancelWaiting(7, "4165550100");
+            verify(faxJobDao, never()).merge(any());
+            assertThat(response.getContentAsString()).contains("\"success\":" + cancelled);
         }
     }
 
@@ -574,6 +674,76 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             verify(faxJobDao, never()).merge(any());
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"false,false", "true,false", "true,true"})
+    void shouldAcknowledgeResend_onlyWhenEnabledAndQueued(boolean enabled, boolean queued) throws Exception {
+        setUpCommonMocks();
+        grantAdminFaxWrite(true);
+        request.setMethod("POST");
+        request.setParameter("method", "ResendFax");
+        request.setParameter("jobId", "123");
+        request.setParameter("faxNumber", "4165550100");
+        try (var servlet = mockStatic(ServletActionContext.class); var service = mockStatic(FaxManager.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            service.when(FaxManager::isEnabled).thenReturn(enabled);
+            if (enabled) when(faxManager.resendFax(any(), eq("123"), eq("4165550100"))).thenReturn(queued);
+            new ManageFaxes2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":" + queued);
+            if (!enabled) verifyNoInteractions(faxManager);
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldRejectCancellation_whenLocalFlagIsMalformedOrJobAlreadyComplete(boolean malformed) throws Exception {
+        setUpCommonMocks();
+        grantAdminFaxWrite(true);
+        request.setMethod("POST");
+        request.setParameter("method", "CancelFax");
+        request.setParameter("jobId", "7");
+        if (malformed) {
+            request.setParameter("localOnly", "false");
+        } else {
+            FaxJob job = waitingFaxJob(7, 75L);
+            job.setStatus(FaxJob.STATUS.COMPLETE);
+            when(faxJobDao.find((Object) Integer.valueOf(7))).thenReturn(job);
+            when(faxConfigDao.getConfigByNumber("4165550100")).thenReturn(activeSrfaxConfig());
+        }
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ManageFaxes2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":false");
+            verifyNoInteractions(faxProviderClientFactory);
+            if (malformed) verifyNoInteractions(faxJobDao, faxConfigDao);
+            verify(faxJobDao, never()).merge(any());
+        }
+    }
+
+    @Test
+    void shouldIncludeTheLastMillisecond_whenFilteringASingleFaxDay() {
+        setUpCommonMocks();
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.fax"), eq("r"), isNull()))
+                .thenReturn(true);
+        request.setMethod("POST");
+        request.setParameter("method", "fetchFaxStatus");
+        request.setParameter("dateBegin", "2026-03-08");
+        request.setParameter("dateEnd", "2026-03-08");
+        try (var actions = mockStatic(ServletActionContext.class)) {
+            actions.when(ServletActionContext::getRequest).thenReturn(request);
+            actions.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new ManageFaxes2Action().execute()).isEqualTo("faxstatus");
+            var start = org.mockito.ArgumentCaptor.forClass(java.util.Date.class);
+            var end = org.mockito.ArgumentCaptor.forClass(java.util.Date.class);
+            verify(faxJobDao).getFaxStatusByDateDemographicProviderStatusTeam(
+                    isNull(), isNull(), isNull(), isNull(), start.capture(), end.capture());
+            var format = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
+            assertThat(format.format(start.getValue())).isEqualTo("2026-03-08 00:00:00.000");
+            assertThat(format.format(end.getValue())).isEqualTo("2026-03-08 23:59:59.999");
         }
     }
 }

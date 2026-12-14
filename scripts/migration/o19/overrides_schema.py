@@ -522,6 +522,27 @@ BY_PROVINCE = {
             # that table's seed is deleted would leave 14209 rows
             # pointing at specIds that no longer exist.
             "serviceSpecialists",
+            # The BC billing reference lists V1.0.59.70 seeds for a fresh
+            # install (#6997): bill statuses and types, the fee-item time,
+            # age and chronic-disease rules, and the Teleplan adjustment
+            # and explanatory codes. Until that migration these tables
+            # were empty on a Flyway-built target and the clinic's rows
+            # were simply copied in. The clinic's rows still win, whole:
+            # the lists are what its billing has been validated against,
+            # and OSCAR 19's own seed differs from CARLOS's (10 time rules
+            # against 47, 126 age rules against 149, and 281 explanatory
+            # codes worded differently), so a merge would change how an
+            # imported clinic's claims validate. An id-intact copy on top
+            # of the seed would collide on every primary key; deleting the
+            # seed first keeps the import's result what it was.
+            #
+            # A dump without one of these tables leaves the CARLOS seed
+            # in place (absent_table_disposition: "CARLOS defaults stand").
+            "billingstatus_types", "billingtypes",
+            "billing_msp_servicecode_times",
+            "billing_service_code_conditions", "billing_cdm_service_codes",
+            "ctl_billingservice_age_rules",
+            "teleplan_adj_codes", "teleplan_refusal_code",
         },
         # P0 requires a copy-class table to hold EXACTLY the manifest's
         # seed count, and serviceSpecialists' seed is produced by an
@@ -830,13 +851,14 @@ NOT_RENAMES = {
     ("ProviderPreference", "encryptedMyOscarPassword"): (
         "removed MyOscar integration", _PROVIDER_PREFERENCE_ADDITIONS),
 
-    # CARLOS's oneId*/mfa* columns are the modern auth additions; O19's
-    # storageVersion belonged to a storage scheme CARLOS does not use.
+    # O19's storage scheme marker carries no sign-in history. Imported
+    # accounts start with the defaults for the consumed step and backoff.
     ("security", "storageVersion"): (
-        "O19 storage-scheme marker; CARLOS's oneId*/usingMfa/mfaSecret "
-        "are additions",
+        "O19 storage-scheme marker; CARLOS added ONE ID, MFA settings, "
+        "the consumed TOTP step and MFA failure tracking",
         ("oneIdKey", "oneIdEmail", "delegateOneIdEmail", "usingMfa",
-         "mfaSecret")),
+         "mfaSecret", "last_used_totp_step", "mfa_failure_count",
+         "mfa_last_failure_ms")),
     # The archive mirrors `security`, so the same pair recurs one table
     # over. CARLOS's archived usingMfa (V1.0.59, #5120) is the MFA on/off
     # setting O19 never had; an imported O19 archive row keeps NULL there
@@ -945,6 +967,9 @@ CARLOSDOC_SEED_DELETES = [
 # synthesizes for them (SQL over the staging row alias `s`). The ETL
 # pre-check aborts naming any such column that lacks an entry here.
 VALUE_EXPRS = {
+    # Every imported patient belongs to CARLOS (program index zero).
+    # Historical program references in notes and admissions are separate.
+    "demographic": {"program_id": "0"},
     "billing_on_diskname": {
         "ohipfilename": "(SELECT f.`imported_filename` FROM {archive}.`billing_on_diskname__filenames` f WHERE f.`row_id` = s.`id`)",
     },

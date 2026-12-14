@@ -234,7 +234,7 @@ class ReportActionDependencyInjectionUnitTest {
         assertThat(new ViewGenGroupReport2Action(securityInfoManager, service).execute())
                 .isEqualTo(ActionSupport.SUCCESS);
 
-        verify(service).generateReport(request, OhipReportGenerationService.Mode.GROUP_REPORT);
+        verify(service).generateReport(loggedInInfo, request, OhipReportGenerationService.Mode.GROUP_REPORT);
     }
 
     @ParameterizedTest
@@ -249,8 +249,8 @@ class ReportActionDependencyInjectionUnitTest {
         var groupFailure = new OhipReportGenerationService.FailedProvider("803602", "654321", "BillingFileWriteException",
                 "The billing file could not be written.");
         when(service.isHybridBilling()).thenReturn(true);
-        when(service.generateReport(request, OhipReportGenerationService.Mode.SOLO_REPORT)).thenReturn(List.of(soloFailure));
-        when(service.generateReport(request, OhipReportGenerationService.Mode.GROUP_REPORT))
+        when(service.generateReport(loggedInInfo, request, OhipReportGenerationService.Mode.SOLO_REPORT)).thenReturn(List.of(soloFailure));
+        when(service.generateReport(loggedInInfo, request, OhipReportGenerationService.Mode.GROUP_REPORT))
                 .thenReturn(groupAlsoFailed ? List.of(groupFailure) : List.of());
 
         assertThat(new ViewGenReport2Action(securityInfoManager, service).execute()).isEqualTo("groupReport");

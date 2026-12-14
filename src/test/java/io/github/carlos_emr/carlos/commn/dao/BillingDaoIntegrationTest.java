@@ -34,6 +34,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import java.util.Arrays;
 import java.util.Calendar;
@@ -171,6 +172,38 @@ public class BillingDaoIntegrationTest extends CarlosTestBase {
 
             // Then
             assertThat(result).isEmpty();
+        }
+    }
+
+    // ========================================================================
+    // findForUpdate
+    // ========================================================================
+
+    @Nested
+    @DisplayName("findForUpdate")
+    @Tag("read")
+    class FindForUpdate {
+
+        @Test
+        @DisplayName("should read the invoice under a write lock held until the transaction ends")
+        void shouldReadTheInvoiceUnderAWriteLock_whenItExists() {
+            // Given: an invoice the persistence context has not loaded yet
+            Billing b = createAndPersist(DEMO_NO, PROVIDER_NO, "O", today);
+            entityManager.clear();
+
+            // When (issue #7114: the BC correction locks the invoice before comparing its state)
+            Billing locked = billingDao.findForUpdate(b.getId());
+
+            // Then
+            assertThat(locked).isNotNull();
+            assertThat(locked.getId()).isEqualTo(b.getId());
+            assertThat(entityManager.getLockMode(locked)).isEqualTo(LockModeType.PESSIMISTIC_WRITE);
+        }
+
+        @Test
+        @DisplayName("should return null when no invoice has the number")
+        void shouldReturnNull_forNonExistentId() {
+            assertThat(billingDao.findForUpdate(99999)).isNull();
         }
     }
 

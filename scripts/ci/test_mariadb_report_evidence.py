@@ -61,7 +61,7 @@ TOKEN_REQUIRED_CASES = {
 }
 SCHEDULE_REQUIRED_CASES = {
     "shouldApplyProgramProviderPatientFilters_whilePagingNativeTies",
-    "shouldContinuePastConsentBlockedRows_withoutReturningAFalseEmptyNativePage",
+    "shouldContinuePastRestrictedCharts_withoutReturningAFalseEmptyNativePage",
     "shouldExtendLegacyTiePages_toCompleteNativeTimestampGroups",
     "shouldKeepASingleRepeatableReadSnapshot_acrossNativeBatchQueries",
     "shouldPageArchiveTiesWithoutLoss_onTheNativeSchema",
@@ -76,13 +76,6 @@ REPORTING_REQUIRED_CASES = {
     'shouldCommitPatientNameAudit_withAnUnassignedOrMissingProvider(String)[2]',
     'shouldRollbackEarlierNameAudits_whenLaterCheckedFailureEscapes',
     'shouldRollbackEarlierNameAudits_whenLaterPatientEnrichmentFails',
-}
-
-ADMISSION_REQUIRED_CASES = {
-    "shouldRollbackReadAudits_whenALaterCheckedFailureEscapes",
-
-    "shouldCommitSynchronousAdmissionAudits_withThePatientFilteredResponse",
-    "shouldRollbackEarlierReadAudits_whenLaterPatientPolicyAbortsTheResponse",
 }
 
 APPOINTMENT_REQUIRED_CASES = {
@@ -263,6 +256,50 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     # A method filter in these multi-class runs causes Surefire to omit nested JUnit tests.
                     self.assertFalse(any('#' in selector for selector in selectors))
 
+    def test_flyway_requires_the_dated_retry_and_original_form_regressions(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/maven-project.yml").read_text()
+        block = next(step for step in workflow.split("      - name: ")
+                     if step.startswith("Verify critical DAO paths against the Flyway schema\n"))
+        hosted = re.search(r"-Dtest=([^\s'\"\\]+)", block).group(1).split(",")
+        plan = json.loads((root / "docs/testing/release-2026.08-verification.json").read_text())
+        check = next(item for item in plan["checks"] if item["id"] == "java-native-flyway")
+        release = next(arg.removeprefix("-Dtest=") for arg in check["command"] if arg.startswith("-Dtest="))
+        self.seed()
+        for family, count, method in (
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldStoreOneReading_whenDatedRequestsOverlap"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldArchiveAndAuditOriginal_whenCorrected"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldPreserveOriginal_whenReplacementInvalid"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldHideReadingsForOtherPatients_whenCorrecting"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldPreserveLabProvenance_whenExtensionsPresent"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldRollbackCorrection_whenAuditFails"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldReplaceOnlyOnce_whenCorrectionsOverlap"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldKeepOnlyReplacementActive_whenOriginalDatedPostIsRetriedAfterCorrection"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldAcceptDistinctComments_whenArchivedReadingHasSameValueAndTime"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldPersist4000CharFreeText_whenTypeHasNoValidationRule"),
+                ("ConsultDocsDaoIntegrationTest", 9, "shouldFindActiveConsultAttachments_ofDocumentAcrossRequests"),
+                ("ConsultDocsDaoIntegrationTest", 9, "shouldFindActiveEFormAttachments_ofDocumentAcrossEForms"),
+                ("EFormInstanceServiceIntegrationTest", 8,
+                 "shouldKeepTheSuccessorLink_whenABrowserDeleteFollowsACommittedRevision"),
+                ("EFormInstanceServiceIntegrationTest", 8,
+                 "shouldKeepTheOwnerRetiredAndLinksIntact_whenASuccessorChainIsInvalid"),
+                ("EFormInstanceServiceIntegrationTest", 8,
+                 "shouldRefreshTheLockedForm_whenAttachmentPreflightSawThePredecessor"),
+                ("EFormInstanceServiceIntegrationTest", 8,
+                 "shouldLeaveOriginalAndItsValueIntact_whenTemplateDropsTheSavedChoice")):
+            with self.subTest(family=family):
+                self.assertIn(family, hosted)
+                self.assertIn(family, release.split(","))
+                self.assertEqual(check["requiredFamilies"][family], count)
+                self.assertEqual(MODULE.REQUIRED["flyway"][family], count)
+                report = self.reports / f"TEST-{self.suite(family)}-flyway.xml"
+                original = report.read_text()
+                try:
+                    report.write_text(original.replace(method, "otherPassingCase"))
+                    self.assert_refused(self.invoke(), "Required MariaDB flyway cases missing: " + family)
+                finally:
+                    report.write_text(original)
+
     def test_schedule_template_query_case_is_required_in_every_native_lane(self):
         family = "ScheduleTemplateLoaderIntegrationTest"
         method = "shouldQueryOncePerColumn_whenPublicAndProviderTemplatesShareAName"
@@ -403,14 +440,46 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     finally:
                         report.write_text(original)
 
+    def test_invoice_balance_requires_every_recorded_case_on_the_ontario_flyway_schema(self):
+        # The H2 lane skips every case of this family (it needs the Ontario Flyway schema), so each
+        # one must be routed from java-all and required here, or the H2 gate refuses the skip.
+        family = 'BillingOnInvoiceBalanceMariaDbIntegrationTest'
+        names = {
+            'shouldPrintTheNetBalanceWithSeparatorsAfterCalculatingInCents',
+            'shouldReadInvoiceLevelRowOnce_whenInvoiceCreatedInCarlosIsPaidAgain',
+            'shouldSumLinkedRows_whenInvoiceHasNoInvoiceLevelRow',
+        }
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'src/test/java/io/github/carlos_emr/carlos/commn/dao' / f'{family}.java').read_text()
+        self.assertEqual(set(re.findall(r'@Test\s+void (\w+)\(', source)), names)
+        plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
+        checks = {check['id']: check for check in plan['checks']}
+        route = checks['java-all']['routedSkips'][MODULE.BOUND_FAMILIES[family]]
+        self.assertEqual(route['check'], 'java-native-flyway')
+        self.assertEqual({(case['name'], case['container']) for case in route['cases']}, {(name, '') for name in names})
+        self.assertEqual(checks['java-native-flyway']['requiredFamilies'][family], len(names))
+        self.assertEqual(MODULE.REQUIRED_CASES[family], names)
+        self.assertEqual(MODULE.REQUIRED['flyway'][family], len(names))
+        self.seed()
+        report = self.reports / f'TEST-{self.suite(family)}-flyway.xml'
+        original = report.read_text()
+        for name in sorted(names):
+            with self.subTest(name=name):
+                report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                try:
+                    self.assert_refused(self.invoke(), f'Required MariaDB flyway cases missing: {family}')
+                finally:
+                    report.write_text(original)
+
     def test_both_provincial_schemas_require_the_stored_message_correction(self):
         family = "StoredLabUploadIntegrationTest"
-        case = "shouldFileOnlyTheCorrection_whenTwoStoredMessagesCommitConcurrently"
+        cases = ("shouldFileOnlyTheCorrection_whenTwoStoredMessagesCommitConcurrently",
+                 "shouldReconcileAfterLockWait_whenCorrectionCommitsDuringOriginalFiling")
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/maven-project.yml").read_text()
         plan = json.loads((root / "docs/testing/release-2026.08-verification.json").read_text())
         checks = {check["id"]: check for check in plan["checks"]}
-        self.assertEqual(checks["java-all"]["requiredFamilies"][family], 1)
+        self.assertEqual(checks["java-all"]["requiredFamilies"][family], len(cases))
         self.assertEqual(checks["java-all"]["requiredFamilies"]["LabMeasurementFilingConcurrencyIntegrationTest"], 5)
         self.seed()
         for mode, title in (("flyway", "Verify critical DAO paths against the Flyway schema"),
@@ -421,15 +490,16 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 self.assertIn(family, re.search(r"-Dtest=([^\s]+)", block).group(1).split(","))
                 selection = next(arg.removeprefix("-Dtest=") for arg in lane["command"] if arg.startswith("-Dtest="))
                 self.assertIn(family, selection.split(","))
-                self.assertEqual(lane["requiredFamilies"][family], 1)
+                self.assertEqual(lane["requiredFamilies"][family], len(cases))
                 report = self.reports / f"TEST-{self.suite(family)}-{mode}.xml"
                 original = report.read_text()
-                self.assertIn(f'name="{case}"', original)
-                report.write_text(original.replace(f'name="{case}"', 'name="unrelatedCase"'))
-                try:
-                    self.assert_refused(self.invoke(), f"Required MariaDB {mode} cases missing: {family}")
-                finally:
-                    report.write_text(original)
+                for case in cases:
+                    self.assertIn(f'name="{case}"', original)
+                    report.write_text(original.replace(f'name="{case}"', 'name="unrelatedCase"'))
+                    try:
+                        self.assert_refused(self.invoke(), f"Required MariaDB {mode} cases missing: {family}")
+                    finally:
+                        report.write_text(original)
 
     def test_both_provinces_require_the_named_queue_and_schedule_regressions(self):
         root = Path(__file__).resolve().parents[2]
@@ -645,7 +715,6 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     "AppointmentUpdateDaoIntegrationTest": APPOINTMENT_REQUIRED_CASES,
                     "AppointmentFieldAuditTransactionIntegrationTest": APPOINTMENT_FIELD_AUDIT_REQUIRED_CASES,
                     "JdbcConnectorMariaDbIntegrationTest": JDBC_REQUIRED_CASES,
-                    "ProgramAdmissionAuditMariaDbIntegrationTest": ADMISSION_REQUIRED_CASES,
                     "ReportingPatientListAuditMariaDbIntegrationTest": REPORTING_REQUIRED_CASES,
                 }.get(family, set()) | MODULE.REQUIRED_CASES.get(family, set()))
                 if family in NATIVE_REQUIRED_CASES:
@@ -784,7 +853,6 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                                   ("ScheduleSyncMariaDbIntegrationTest", SCHEDULE_REQUIRED_CASES),
                                   ("RxPrescribeMariaDbIntegrationTest", RX_REQUIRED_CASES),
                                   ("TicklerPatientAccessMariaDbIntegrationTest", TICKLER_REQUIRED_CASES),
-                                  ("ProgramAdmissionAuditMariaDbIntegrationTest", ADMISSION_REQUIRED_CASES),
                                   ("ReportingPatientListAuditMariaDbIntegrationTest", REPORTING_REQUIRED_CASES)]:
                 report = self.reports / ("TEST-" + self.suite(family) + suffix + ".xml")
                 original = report.read_text()

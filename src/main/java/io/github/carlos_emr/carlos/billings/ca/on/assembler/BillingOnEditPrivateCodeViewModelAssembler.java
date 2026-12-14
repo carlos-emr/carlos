@@ -133,7 +133,7 @@ public class BillingOnEditPrivateCodeViewModelAssembler {
             formFields.put("value", attr.value());
             formFields.put("percentage", attr.percentage());
             formFields.put("billingservice_date", attr.billingServiceDate());
-            formFields.put("gstFlag", attr.gstFlag());
+            formFields.put("gstFlag", "true".equals(attr.gstFlag()) ? "1" : "0");
             return new FormResult("You can edit the service code.",
                     "edit" + serviceCode, "info");
         }

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceIssuedWidgets.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "ee7f6602ffddf940ac4f889716683614f2ca3f9a"
+  },
+  "evidenceSha256": "ca8f9f3ff95a1429bb917f356ae1f4a4c1a77f3ae5adac80db38d0bde1034c5b"
+}

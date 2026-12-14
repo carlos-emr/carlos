@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/DiseaseRegistryBlockLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 80.0,
+    "instructions": 80.0,
+    "branches": 75.0,
+    "sourceBlob": "2f4aa7008c023918becf6b084a877802d122df33"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}

@@ -4,27 +4,56 @@
  * puts the "B" link on the day sheet, the bill form opened through that link, the review page and
  * its Save buttons, and the cleanup of every claim the browser created for the owned patient.
  */
+const { randomBytes } = require('node:crypto');
 const h = require('./playwright-harness');
 
 /**
  * An appointment today for the operator, owned by the run, so the day sheet offers its "B" link.
- * Cleanup is registered before the INSERT and asserts the row is gone. Returns the appointment id.
+ * Cleanup is registered before the INSERT and covers the live row and its archived versions.
  */
 function seedAppointment(s, { time = '14:15:00', tag = 'Billing' } = {}) {
   const { sql, patient, marker, provider } = s;
+  h.assert(/^FAKE-PW[a-f0-9]{16}$/.test(marker) && /^[1-9]\d*$/.test(patient), 'The appointment requires an owned FAKE chart');
   const name = `${marker},Workflow`;
+  const reason = `${tag} workflow`;
+  // Some billing flows open several forms with the same synthetic appointment time.
+  // The archive copies remarks, so this identifies one insertion without changing the day sheet label.
+  const remarks = `${marker}-${randomBytes(8).toString('hex')}`;
+  const date = sql.value('SELECT CURDATE()');
+  const end = sql.value("SELECT ADDTIME(?, '00:14:00')", [time]);
+  const owner = 'demographic_no=? AND BINARY provider_no=BINARY ? AND BINARY creator=BINARY ?'
+    + ' AND appointment_date=? AND start_time=? AND end_time=? AND BINARY name=BINARY ? AND BINARY reason=BINARY ?'
+    + ' AND BINARY remarks=BINARY ?';
+  const parameters = [patient, provider, provider, date, time, end, name, reason, remarks];
+  const findOwned = () => sql.rows(`SELECT appointment_no FROM appointment WHERE ${owner}
+    UNION SELECT appointment_no FROM appointmentArchive WHERE ${owner}`, [...parameters, ...parameters]).flat();
+  const countVersions = (where, values) => sql.value(`SELECT
+    (SELECT COUNT(*) FROM appointment WHERE ${where}) + (SELECT COUNT(*) FROM appointmentArchive WHERE ${where})`,
+  [...values, ...values]);
+  h.assert(findOwned().length === 0, 'The appointment fixture marker is already in use');
+  let id;
   s.cleanup(() => {
-    sql.execute(`DELETE FROM appointment WHERE demographic_no=${patient} AND name=${h.sqlString(name)}`);
-    h.assert(sql.value(`SELECT COUNT(*) FROM appointment WHERE demographic_no=${patient}`) === '0',
-      'The owned appointment was not removed');
+    h.assert(s.context.browser().isConnected() === false, 'Appointment cleanup retained: browser close is unconfirmed');
+    const candidates = findOwned();
+    // The exact fixture identity can recover an INSERT whose generated key was lost.
+    const appointment = id || candidates[0];
+    h.assert(candidates.length <= 1 && candidates.every(candidate => candidate === appointment),
+      'Ambiguous appointment fixture; retaining live rows and archives');
+    if (!appointment) return;
+    h.assert(/^[1-9]\d*$/.test(appointment) && countVersions(`appointment_no=? AND (${owner}) IS NOT TRUE`,
+      [appointment, ...parameters]) === '0', 'Unowned appointment version; retaining live rows and archives');
+    sql.transaction([
+      { query: `DELETE FROM appointmentArchive WHERE appointment_no=? AND ${owner}`, parameters: [appointment, ...parameters] },
+      { query: `DELETE FROM appointment WHERE appointment_no=? AND ${owner}`, parameters: [appointment, ...parameters] },
+    ]);
+    h.assert(countVersions('appointment_no=?', [appointment]) === '0' && findOwned().length === 0,
+      'The owned appointment or its archive remains after cleanup');
   });
-  const end = sql.value(`SELECT ADDTIME(${h.sqlString(time)}, '00:14:00')`);
-  const id = sql.value(`INSERT INTO appointment (provider_no, appointment_date, start_time, end_time, name,
+  id = sql.insertId(`INSERT INTO appointment (provider_no, appointment_date, start_time, end_time, name,
       demographic_no, program_id, notes, reason, location, resources, type, style, billing, status, createdatetime,
       updatedatetime, creator, remarks, urgency)
-    VALUES (${h.sqlString(provider)}, CURDATE(), ${h.sqlString(time)}, ${h.sqlString(end)}, ${h.sqlString(name)}, ${patient},
-      0, '', ${h.sqlString(`${tag} workflow`)}, '', '', '', '', '', 't', NOW(), NOW(), ${h.sqlString(provider)}, '', '');
-    SELECT LAST_INSERT_ID()`);
+    VALUES (?, ?, ?, ?, ?, ?, 0, '', ?, '', '', '', '', '', 't', NOW(), NOW(), ?, ?, '')`,
+  [provider, date, time, end, name, patient, reason, provider, remarks]);
   h.assert(/^[1-9]\d*$/.test(id), 'The appointment fixture was not created');
   return id;
 }

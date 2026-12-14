@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE struts PUBLIC "-//Apache Software Foundation//DTD Struts Configuration 6.5//EN" "https://struts.apache.org/dtds/struts-6.5.dtd">
+<!--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 2
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+  CARLOS EMR Project
+  https://github.com/carlos-emr/carlos
+-->
+<!--
+    CARLOS EMR - Clinical Programs, Referrals, Waitlist & Reports Actions
+-->
+<struts>
+    <package name="programs" namespace="/" extends="carlos-default" strict-method-invocation="true">
+
+        <global-results>
+            <result name="securityError">/WEB-INF/jsp/error/securityError.jsp</result>
+            <result name="input" type="httpheader">
+                <param name="status">400</param>
+            </result>
+        </global-results>
+
+        <global-exception-mappings>
+            <exception-mapping exception="org.springframework.security.access.AccessDeniedException" result="securityError"/>
+            <exception-mapping exception="java.lang.SecurityException" result="securityError"/>
+        </global-exception-mappings>
+
+        <action name="programs/ProgramAdmin" class="io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action" method="execute">
+            <result name="list">/WEB-INF/jsp/programs/programAdminList.jsp</result>
+            <result name="edit">/WEB-INF/jsp/programs/programAdminForm.jsp</result>
+        </action>
+
+        <action name="programs/ProgramReferral" class="io.github.carlos_emr.carlos.programs.web.ProgramReferral2Action" method="execute">
+            <result name="form">/WEB-INF/jsp/programs/programReferralForm.jsp</result>
+            <result name="success">/WEB-INF/jsp/programs/programReferralForm.jsp</result>
+        </action>
+
+        <action name="programs/ProgramWaitlist" class="io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action" method="execute">
+            <result name="list">/WEB-INF/jsp/programs/programWaitlist.jsp</result>
+        </action>
+
+        <action name="programs/ProgramReport" class="io.github.carlos_emr.carlos.programs.web.ProgramReport2Action" method="execute">
+            <result name="report">/WEB-INF/jsp/programs/programReport.jsp</result>
+        </action>
+
+    </package>
+</struts>

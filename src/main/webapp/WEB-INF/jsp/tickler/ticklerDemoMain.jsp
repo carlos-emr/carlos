@@ -219,8 +219,10 @@
                     success: function (data) {
                         jQuery("#note-form").dialog("close");
                     },
-                    error: function (jqXHR, textStatus, errorThrown) {
-                        alert('${carlos:forJavaScriptBlock(ticklerNoteSaveFailed)}');
+                    error: function (jqXHR) {
+                        const showFailure = () => alert('${carlos:forJavaScriptBlock(ticklerNoteSaveFailed)}');
+                        if (jqXHR.status === 409) reloadTicklerNoteAfterConflict('<%=request.getContextPath()%>', showFailure);
+                        else showFailure();
                     }
                 });
             }
@@ -969,10 +971,10 @@
                             </TD>
                             <TD ROWSPAN="1" class="<%=cellColour%>"><a
                                     href=#
-                                    onClick="popupPage(600,800,'<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<%=t.getDemographicNo()%>')"><%=d.getLastName()%>
-                                ,<%=d.getFirstName()%>
+                                    onClick="popupPage(600,800,'<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<%=t.getDemographicNo()%>')"><%= SafeEncode.forHtmlContent(d.getLastName()) %>
+                                ,<%= SafeEncode.forHtmlContent(d.getFirstName()) %>
                             </a></TD>
-                            <TD ROWSPAN="1" class="<%=cellColour%>"><%=provider%>
+                            <TD ROWSPAN="1" class="<%=cellColour%>"><%= SafeEncode.forHtmlContent(provider) %>
                             </TD>
                             <TD ROWSPAN="1" class="<%=cellColour%>">
                                 <%
@@ -992,7 +994,7 @@
                             </TD>
                             <TD ROWSPAN="1" class="<%=cellColour%>"><%=t.getPriority()%>
                             </TD>
-                            <TD ROWSPAN="1" class="<%=cellColour%>"><%=taskAssignedTo%>
+                            <TD ROWSPAN="1" class="<%=cellColour%>"><%= SafeEncode.forHtmlContent(taskAssignedTo) %>
                             </TD>
                             <TD ROWSPAN="1"
                                 class="<%=cellColour%>"><%=String.valueOf(t.getStatus()).equals("A") ? "Active" : String.valueOf(t.getStatus()).equals("C") ? "Completed" : String.valueOf(t.getStatus()).equals("D") ? "Deleted" : String.valueOf(t.getStatus())%>
@@ -1157,6 +1159,7 @@
                 <input type="hidden" name="tickler_note_noteId" id="tickler_note_noteId" value=""/>
                 </tbody>
             </table>
+            <%@ include file="ticklerNoteConflict.jspf" %>
             <br/>
             <table>
                 <tr>

@@ -451,21 +451,25 @@ class TestDroppedPrefixesTrackTheFileRules(unittest.TestCase):
     matching rows survive in the table."""
 
     def test_every_dropped_flag_prefix_is_embedded(self):
-        from carlos_ctl import o19_preflight
+        # Import mode and standalone export both overlay the CLI's fallback data
+        # with the CARLOS package's manifest. Check the same data as the named keys below.
+        installed = o19manifest.load("o19-preflight")
         derived = sorted(
             p for p, spec in o19map_props.PREFIX_RULES
             if spec.get("d") == "dropped-flag")
-        self.assertEqual(sorted(o19_preflight.DROPPED_PROP_PREFIXES),
+        self.assertEqual(sorted(installed["DROPPED_PROP_PREFIXES"]),
                          derived)
 
     def test_every_dropped_flag_key_is_embedded(self):
         # a key classified by NAME rather than by prefix has the same
         # problem one level down: dropped from oscar.properties while
         # its `property` table row survives and CARLOS reads it back
-        from carlos_ctl import o19_preflight
+        # Import mode loads the installed CARLOS manifest over the CLI's embedded fallback.
+        installed = o19manifest.load("o19-preflight")
         derived = sorted(k for k, spec in o19map_props.KEYS.items()
                          if spec.get("d") == "dropped-flag")
-        self.assertEqual(sorted(o19_preflight.DROPPED_PROP_KEYS), derived)
+        self.assertEqual(sorted(installed["DROPPED_PROP_KEYS"]), derived)
+        self.assertIn("NEW_BC_TELEPLAN", derived)
         self.assertTrue(derived)
 
 
@@ -517,6 +521,8 @@ class TestPreflightDriftLock(unittest.TestCase):
                          if generator.EQUIVALENT_PREVENTION_CODES.get(old) == new})
 
     def _assert_all_profiles(self, pf, schema):
+        self.assertEqual(sorted(pf.DROPPED_PROP_KEYS), sorted(
+            key for key, rule in o19map_props.KEYS.items() if rule.get("d") == "dropped-flag"))
         default = schema["O19_PROFILE"]
         # Returning to the default must restore installed ON data after BC,
         # rather than the older snapshot embedded in the CLI release.
@@ -611,6 +617,48 @@ class TestPreflightDriftLock(unittest.TestCase):
 class TestPropsManifest(unittest.TestCase):
 
     """The shipped properties manifest, checked as data."""
+
+    def test_clinical_switches_survive_file_and_table_migration_without_copying_pgp_commands(self):
+        deployed = ("PGP_BIN", "PGP_CMD", "PGP_ENV")
+        carried = ("consultation_indivica_attachment_enabled", "health_tracker",
+                   "eform_generator_indivica_print_enabled", "eform_generator_indivica_fax_enabled",
+                   "eform_generator_indivica_signature_enabled")
+        installed = o19manifest.load("o19-preflight")
+        for key in deployed:
+            self.assertEqual(o19props.disposition(key)["d"], "deploy-owned")
+        self.assertEqual(o19props.disposition("PGP_KEY")["d"], "carry-secret")
+        for key in carried:
+            self.assertEqual(o19props.disposition(key)["d"], "carry")
+            self.assertNotIn(key, installed["DROPPED_PROP_KEYS"])
+            self.assertFalse(key.startswith(tuple(installed["DROPPED_PROP_PREFIXES"])), key)
+        self.assertEqual(o19props.disposition("eform_generator_indivica_unknown")["d"], "unknown")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "oscar.properties"
+            target = root / "carlos.properties"
+            target.write_text("billregion=ON\n")
+            switches = {key: "true" if o19map_props.O19_DEFAULTS.get(key) != "true" else "false" for key in carried}
+            source.write_text("".join(k + "=" + v + "\n" for k, v in switches.items())
+                              + "".join(k + "=synthetic\n" for k in deployed))
+            ctx = {"properties": str(source), "deploy_properties": str(target),
+                   "state_dir": tmp, "state": {}, "province": "on", "dry_run": False}
+            with contextlib.redirect_stdout(io.StringIO()):
+                o19props.run_props(ctx)
+            output = dict(o19props.load_clinic_properties(str(root / "o19-derived-carlos.properties")))
+            self.assertEqual({k: output.get(k) for k in carried}, switches)
+            self.assertFalse(set(deployed).intersection(output))
+
+    def test_explicit_clinical_switches_reach_review_even_at_the_stock_off_value(self):
+        keys = ("health_tracker", "eform_generator_indivica_print_enabled",
+                "eform_generator_indivica_fax_enabled", "eform_generator_indivica_signature_enabled")
+        for value in ("false", "true"):
+            entries = [(key, value) for key in keys]
+            translated = o19props.translate_all(entries, documents_root="/tmp/example")
+            self.assertEqual(dict(translated["fragment"]), dict(entries))
+            self.assertEqual({k: d for k, d, _ in translated["rows"]},
+                             {key: "carry" for key in keys})
+        self.assertEqual(o19props.translate_all([], documents_root="/tmp/example")["fragment"], [])
+
     def test_key_dispositions_are_valid(self):
         for key, spec in o19map_props.KEYS.items():
             self.assertIn(spec["d"], VALID_DISPOSITIONS, key)
@@ -1222,6 +1270,48 @@ class TestTheBritishColumbiaProfile(unittest.TestCase):
         for table in ("billingreferral", "pharmacyInfo",
                       "professionalSpecialists"):
             self.assertTrue(self.tables[table].get("replace_seed"), table)
+
+    def test_the_bc_billing_reference_seed_gives_way_to_the_clinics_rows(self):
+        """The eight lists bc/V1.0.59.70 seeds for a fresh install (#6997).
+
+        They used to be empty on a Flyway-built target, so a plain copy
+        carried the clinic's rows in. Seeded and still plain `copy`, P0
+        would refuse every BC host ("16 row(s), expected 0") and an
+        id-intact copy would collide on the primary key. Counted and
+        replace_seed keeps both the gate and the import's result: the
+        clinic's own lists, whole. A merge is deliberately not used:
+        OSCAR 19's seed differs (fewer time and age rules, 281
+        explanatory codes worded differently), so merging would change
+        how an imported clinic's claims validate.
+
+        The counts are the rows the migration writes as literal VALUES,
+        which is what a fresh BC install holds."""
+        seeded = {
+            "billingstatus_types": 16,
+            "billingtypes": 4,
+            "billing_msp_servicecode_times": 47,
+            "billing_service_code_conditions": 8,
+            "billing_cdm_service_codes": 3,
+            "ctl_billingservice_age_rules": 149,
+            "teleplan_adj_codes": 70,
+            "teleplan_refusal_code": 698,
+        }
+        tolerated = self.data["PRISTINE_TOLERATED_TABLES"]
+        for table, rows in seeded.items():
+            with self.subTest(table=table):
+                self.assertEqual(self.tables[table]["class"], "copy")
+                self.assertTrue(self.tables[table].get("replace_seed"))
+                self.assertEqual(self.data["SEED_ROW_COUNTS"].get(table), rows)
+                # counted exactly, so P0 still tells a used table from a
+                # fresh one, and a dump without the table keeps the seed
+                self.assertNotIn(table, tolerated)
+        # Ontario has no such tables to seed: the ruling is BC's alone.
+        on = profile_data("on")
+        for table in seeded:
+            with self.subTest(table=table, province="on"):
+                self.assertNotIn(table, on["SEED_ROW_COUNTS"])
+                self.assertFalse(
+                    on["TABLES"].get(table, {}).get("replace_seed"))
 
     def test_privilege_seed_floor_is_counted_from_the_bc_migrations(self):
         # The release BC baseline seeds two more grants and one more object.

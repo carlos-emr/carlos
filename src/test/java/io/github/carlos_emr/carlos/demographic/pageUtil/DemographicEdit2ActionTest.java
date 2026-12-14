@@ -39,7 +39,9 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.WaitingListName;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -102,12 +104,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = new DemographicEdit2Action();
-
-        // Inject mocks via reflection (fields initialized at declaration time)
-        java.lang.reflect.Field secField = DemographicEdit2Action.class.getDeclaredField("securityInfoManager");
-        secField.setAccessible(true);
-        secField.set(action, mockSecurityInfoManager);
+        action = new DemographicEdit2Action(mockSecurityInfoManager, mock(MasterRecordViewModelAssembler.class));
     }
 
     @Nested
@@ -465,7 +462,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
             replaceSpringUtilsBean(DemographicExtArchiveDao.class, mockExtArchiveDao);
             replaceSpringUtilsBean(AdmissionManager.class, mockAdmissionManager);
             replaceSpringUtilsBean(ProviderDao.class, mockProviderDao);
-            replaceSpringUtilsBean(CountryCodeDao.class, mockCountryCodeDao);
+            replaceSpringUtilsBean(MasterRecordCountries.class, new MasterRecordCountries(mockCountryCodeDao));
             replaceSpringUtilsBean(CaseManagementManager.class, mockCaseManagementManager);
             replaceSpringUtilsBean(ProgramManager2.class, mockProgramManager2);
             replaceSpringUtilsBean(PatientConsentManager.class, mockPatientConsentManager);
@@ -509,6 +506,26 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         }
 
         @Test
+        void shouldOpenRecordUsingDefaultWindow_whenEncounterPreferenceIsUnavailable() throws Exception {
+            when(mockUserPropertyDAO.getProp(TEST_PROVIDER, UserProperty.ENCOUNTER_OPEN_IN_TAB))
+                    .thenThrow(new org.springframework.dao.DataRetrievalFailureException("preference unavailable"));
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            MasterRecordScriptOptions options = (MasterRecordScriptOptions) mockRequest.getAttribute("recordScripts");
+            assertThat(options.openEncounterInTab()).isFalse();
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"YES", "no"})
+        void shouldRenderTheCurrentEncounterPreference(String preference) throws Exception {
+            UserProperty property = new UserProperty();
+            property.setValue(preference);
+            when(mockUserPropertyDAO.getProp(TEST_PROVIDER, UserProperty.ENCOUNTER_OPEN_IN_TAB)).thenReturn(property);
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            MasterRecordScriptOptions options = (MasterRecordScriptOptions) mockRequest.getAttribute("recordScripts");
+            assertThat(options.openEncounterInTab()).isEqualTo("yes".equalsIgnoreCase(preference));
+        }
+
+        @Test
         @DisplayName("should return SUCCESS when valid demographic record exists")
         void shouldReturnSuccess_whenDemographicExists() throws Exception {
             String result = executeAction(action);
@@ -517,12 +534,77 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         }
 
         @Test
+        @DisplayName("should refuse a chart with cyclic merge links without rendering the form")
+        void shouldReturnConflict_whenThereIsNoPrimaryChart() throws Exception {
+            var pages = mock(MasterRecordViewModelAssembler.class);
+            when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any()))
+                    .thenThrow(new MasterRecordViewModelAssembler.UnresolvedChartException());
+            action = new DemographicEdit2Action(mockSecurityInfoManager, pages);
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(409);
+            assertThat(mockRequest.getAttribute("masterRecord")).isNull();
+        }
+
+        @Test
         @DisplayName("should set demographic and demographic_no request attributes on success")
         void shouldSetKeyRequestAttributes_onSuccess() throws Exception {
+            var pages = mock(MasterRecordViewModelAssembler.class);
+            var model = mock(MasterRecordViewModel.class);
+            when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any())).thenReturn(model);
+            replaceSpringUtilsBean(MasterRecordViewModelAssembler.class, pages);
+            action = new DemographicEdit2Action(mockSecurityInfoManager, null);
             executeAction(action);
+
+            assertThat(mockRequest.getAttribute("masterRecord")).isSameAs(model);
 
             assertThat(mockRequest.getAttribute("demographic")).isEqualTo(testDemographic);
             assertThat(mockRequest.getAttribute("demographic_no")).isEqualTo(DEMO_NO);
+        }
+
+        @Test
+        @DisplayName("should offer the assigned provider in each care-team list when that provider is no longer active (issue #7003)")
+        @SuppressWarnings("unchecked")
+        void shouldOfferAssignedProviderInEachCareTeamList_whenThatProviderIsInactive() throws Exception {
+            // A physician who left the clinic: no longer in any active list, still on the patient.
+            Provider departed = careTeamProvider("100", "Departed", "Dana", "0");
+            Provider current = careTeamProvider("200", "Current", "Casey", "1");
+            when(mockProviderDao.getActiveProvidersByRole(anyString())).thenReturn(List.of(current));
+            when(mockProviderDao.getProvider("100")).thenReturn(departed);
+            testDemographic.setProviderNo("100");
+            testDemographic.setRosterEnrolledTo("100");
+            io.github.carlos_emr.carlos.commn.model.DemographicCust cust =
+                    new io.github.carlos_emr.carlos.commn.model.DemographicCust();
+            cust.setNurse("100");
+            cust.setMidwife("100");
+            cust.setResident("100");
+            when(mockCustDao.find(12345)).thenReturn(cust);
+
+            executeAction(action);
+
+            for (String list : List.of("mrpOptions", "nurseOptions", "midwifeOptions", "residentOptions",
+                    "enrolledToOptions")) {
+                List<CareTeamProviderOptions.Option> options =
+                        (List<CareTeamProviderOptions.Option>) mockRequest.getAttribute(list);
+                assertThat(options).as(list).containsExactly(
+                        new CareTeamProviderOptions.Option("100", "Departed,Dana", true, true),
+                        new CareTeamProviderOptions.Option("200", "Current,Casey", false, false));
+            }
+        }
+
+        @Test
+        @DisplayName("should offer only the active providers when the patient has no care team (issue #7003)")
+        @SuppressWarnings("unchecked")
+        void shouldOfferOnlyActiveProviders_whenPatientHasNoCareTeam() throws Exception {
+            when(mockProviderDao.getActiveProvidersByRole(anyString()))
+                    .thenReturn(List.of(careTeamProvider("200", "Current", "Casey", "1")));
+
+            executeAction(action);
+
+            for (String list : List.of("mrpOptions", "nurseOptions", "midwifeOptions", "residentOptions",
+                    "enrolledToOptions")) {
+                assertThat((List<CareTeamProviderOptions.Option>) mockRequest.getAttribute(list)).as(list)
+                        .containsExactly(new CareTeamProviderOptions.Option("200", "Current,Casey", false, false));
+            }
         }
 
         @Test
@@ -628,6 +710,23 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         }
 
         @Test
+        void rejectedPhoneRetainsOriginalVersionForConcurrentEditDetection() throws Exception {
+            String submitted = "a".repeat(64);
+            addRequestParameter(DemographicEditVersion.PARAMETER, submitted);
+            mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
+            assertThat(executeAction(action)).isEqualTo("phonePostback");
+            assertThat(mockRequest.getAttribute("patientPhoneEdit")).isEqualTo(true);
+            assertThat(mockRequest.getAttribute("demographicEditVersion")).isEqualTo(submitted);
+        }
+
+        @Test
+        void rejectedPhoneWithoutSubmittedVersionUsesTheLoadedVersion() throws Exception {
+            mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
+            assertThat(executeAction(action)).isEqualTo("phonePostback");
+            assertThat(mockRequest.getAttribute("demographicEditVersion").toString()).matches("[0-9a-f]{64}");
+        }
+
+        @Test
         @DisplayName("should resolve current program name when CURRENT_PROGRAM_ID is in session")
         void shouldResolveCurrentProgramName_whenProgramIdInSession() throws Exception {
             setSessionAttribute(SessionConstants.CURRENT_PROGRAM_ID, "42");
@@ -687,5 +786,15 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
             List<?> serviceAdmissions = (List<?>) mockRequest.getAttribute("serviceAdmissions");
             assertThat(serviceAdmissions).isNotNull().isEmpty();
         }
+    }
+
+    /** A synthetic provider with the status {@code provider.status} holds ("1" is active). */
+    private static Provider careTeamProvider(String providerNo, String lastName, String firstName, String status) {
+        Provider provider = new Provider();
+        provider.setProviderNo(providerNo);
+        provider.setLastName(lastName);
+        provider.setFirstName(firstName);
+        provider.setStatus(status);
+        return provider;
     }
 }

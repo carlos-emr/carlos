@@ -115,6 +115,41 @@ public class Security extends AbstractModel<Integer> {
 
 	private String mfaSecret;
 
+    // Only SecurityDao may change these columns. Ordinary account
+    // edits can merge a detached Security and must never restore an earlier step.
+    @Column(name = "last_used_totp_step", insertable = false, updatable = false)
+    private Long lastUsedTotpStep;
+
+    @Column(name = "mfa_failure_count", insertable = false, updatable = false)
+    private Integer mfaFailureCount;
+
+    @Column(name = "mfa_last_failure_ms", insertable = false, updatable = false)
+    private Long mfaLastFailureMs;
+
+    public static final int MFA_ATTEMPT_LIMIT = 5;
+    private static final long MFA_BACKOFF_MS = java.time.Duration.ofMinutes(5).toMillis();
+
+    /**
+     * Whether this counter is newer than every accepted step for this account.
+     * A change of secret does not allow a second acceptance in the same step.
+     * @param step matching time step, or null for no match
+     * @return true only for a first or strictly advancing match
+     */
+    public boolean canUseTotpStep(Long step) {
+        return step != null && (lastUsedTotpStep == null || step > lastUsedTotpStep);
+    }
+
+    /**
+     * @param now wall clock in milliseconds since the Unix epoch
+     * @return failed submissions since success or five minutes of inactivity
+     */
+    public int recentMfaFailures(long now) {
+        if (mfaLastFailureMs == null || now - mfaLastFailureMs >= MFA_BACKOFF_MS) {
+            return 0;
+        }
+        return java.util.Objects.requireNonNullElse(mfaFailureCount, 0);
+    }
+
 
     /**
      * default constructor
@@ -296,6 +331,24 @@ public class Security extends AbstractModel<Integer> {
 
     public void setLastUpdateDate(Date lastUpdateDate) {
         this.lastUpdateDate = lastUpdateDate;
+    }
+
+    /**
+     * Mirrors on this copy the transparent password-hash upgrade that
+     * {@code SecurityDao#upgradePasswordHashIfUnchanged} wrote to the row: the new hash, and the
+     * upgrade time in both {@code passwordUpdateDate} and {@code lastUpdateDate}.
+     *
+     * <p>A credential version computed from this copy later in the same sign-in (the first MFA
+     * enrolment compares one against the locked row) must match the row, so the copy has to carry
+     * every value the upgrade changed. Pass a whole-second time: the columns store seconds.</p>
+     *
+     * @param newPasswordHash the hash the row now holds
+     * @param upgradedAt the time the upgrade wrote to both change-time columns
+     */
+    public void recordPasswordHashUpgrade(String newPasswordHash, Date upgradedAt) {
+        setPassword(newPasswordHash);
+        setPasswordUpdateDate(upgradedAt);
+        setLastUpdateDate(upgradedAt);
     }
 
     public String getLastUpdateUser() {

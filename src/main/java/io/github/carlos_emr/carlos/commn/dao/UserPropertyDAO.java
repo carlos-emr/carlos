@@ -30,6 +30,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -51,6 +52,9 @@ public interface UserPropertyDAO extends AbstractDao<UserProperty> {
     /** Atomically replaces the owner's tickler assignee, or removes all copies for Default. */
     void replaceTicklerTaskAssignee(String providerNo, String value);
 
+    /** Serializes the first save and replaces all existing copies of the clinic account. */
+    void replaceMcedtPassword(String encrypted);
+
     void saveProp(String provider, String userPropertyName, String value);
 
     void saveProp(UserProperty prop);
@@ -63,6 +67,11 @@ public interface UserPropertyDAO extends AbstractDao<UserProperty> {
 
     List<UserProperty> getPropValues(String name, String value);
 
+    /**
+     * @return the provider's property row with that name, or {@code null}; when legacy data holds
+     *         duplicate rows, the one with the lowest id (the row {@link #getProviderPropertiesByNames}
+     *         reads, and the row {@link #saveProp(String, String, String)} updates)
+     */
     UserProperty getProp(String prov, String name);
 
     UserProperty getProp(String name);
@@ -70,6 +79,20 @@ public interface UserPropertyDAO extends AbstractDao<UserProperty> {
     List<UserProperty> getDemographicProperties(String providerNo);
 
     Map<String, String> getProviderPropertiesAsMap(String providerNo);
+
+    /**
+     * Reads only the named properties of one provider, in a single query.
+     *
+     * <p>For callers that render on every chart open and need a handful of settings, where
+     * {@link #getProviderPropertiesAsMap(String)} would load every row the provider owns.</p>
+     *
+     * @param providerNo the provider whose rows to read
+     * @param names      the {@code property.name} values wanted; {@code null} or empty reads nothing
+     * @return name to value for the rows that exist; a name with no row is absent from the map. If
+     *         duplicate rows exist for one name, the one with the lowest id wins
+     * @since 2026-10-16
+     */
+    Map<String, String> getProviderPropertiesByNames(String providerNo, Collection<String> names);
 
     void saveProperties(String providerNo, Map<String, String> props);
 

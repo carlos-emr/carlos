@@ -191,6 +191,13 @@ public class BillingOnSave2Action extends ActionSupport {
                         if (claim != null) {
                             claim.storageStarted();
                         }
+                        boolean forAppointment = apptNo != null && apptNo.length() > 0 && !apptNo.equals("0");
+                        if (forAppointment) {
+                            // Lock the appointment before its claim is inserted, as the schedule
+                            // unbill does before it reads the appointment's claims: an unbill can
+                            // then no longer miss this claim and reopen the appointment it bills.
+                            claimSubmissionService.lockAppointment(apptNo);
+                        }
                         BillingClaimSubmissionService.SaveResult result =
                                 claimSubmissionService.saveBillingWithExtAndPayee(submission, request, xmlBillType, payeeValue);
                         if (result == null || !result.saved()) {
@@ -201,7 +208,7 @@ public class BillingOnSave2Action extends ActionSupport {
                         }
                         // The saved token describes the whole operation. Appointment/archive and
                         // corrected-bill writes must commit with the claim, or all roll back.
-                        if (apptNo != null && apptNo.length() > 0 && !apptNo.equals("0")) {
+                        if (forAppointment) {
                             String apptCurStatus = claimSubmissionService.getApptStatus(apptNo);
                             ApptStatusData as = new ApptStatusData();
                             String billStatus = as.billStatus(apptCurStatus);

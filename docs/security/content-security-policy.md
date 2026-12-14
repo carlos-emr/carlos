@@ -4,7 +4,7 @@ This document tracks the enforcing Content Security Policy baseline across stand
 
 ## 1. Enforcing Baseline Policy
 
-Both the application layer (`io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter`, mapped to `/*` on `REQUEST` and `ERROR` dispatches ahead of Struts) and the packaged Nginx front door (`debian/assets/nginx/snippets/carlos-emr-headers.conf` with `$carlos_enforcing_csp` in `debian/assets/nginx/conf.d/carlos-emr-limits.conf`) enforce the same baseline header:
+Both the application layer (`io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter`, mapped to `/*` on `REQUEST` and `ERROR` dispatches ahead of Struts) and the packaged Nginx front door (`debian/assets/nginx/snippets/carlos-emr-headers.conf` with `$carlos_enforcing_csp` in `debian/assets/nginx/conf.d/carlos-emr-site-http.conf`) enforce the same baseline header:
 
 ```http
 Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'
@@ -30,7 +30,7 @@ Only two documented workflows legitimately submit or redirect a browser form to 
    - Packaged Nginx omits `form-action` on this exact route while retaining `frame-ancestors 'self'; base-uri 'self'; object-src 'none'`, so the application's exact-origin policy applies without intersection conflict.
 2. **`/common/OntarioMDRedirect`** (`ViewOntarioMDRedirect2Action` -> `/WEB-INF/jsp/common/OntarioMDRedirect.jsp`):
    - Auto-submits an SSO handoff form to `https://www.ontariomd.ca/AutoAuthentication/redirect.jsp`.
-   - Both `ResponseDefaultsFilter` and packaged Nginx (`$carlos_enforcing_csp` in `carlos-emr-limits.conf`) directly enforce `frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https://www.ontariomd.ca`.
+   - Both `ResponseDefaultsFilter` and packaged Nginx (`$carlos_enforcing_csp` in `carlos-emr-site-http.conf`) directly enforce `frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https://www.ontariomd.ca`.
 
 ## 2. Stricter Per-View Enforcing Policies
 
@@ -47,6 +47,8 @@ Views that render untrusted attachments, clinic-authored documents, or modernize
 | Raw image / CDS downloads | `DisplayImage2Action`, `EFormImageViewForPdfGenerationServlet`, `CdsSourceFieldContent2Action`, `CdsImportReport2Action` | `sandbox` (intersected with `ResponseDefaultsFilter` baseline) |
 
 ## 3. Staged Transition to Enforcing Nonce-Based `script-src`
+
+New and migrated MVC views follow the [linked script and integrity requirements](../architecture/mvc.md#linked-scripts-and-content-security-policy). The nonce pattern below supports legacy bootstrap code during migration.
 
 Enabling an enforcing nonce-based `script-src` globally today would break legacy OSCAR-lineage JSP views that still contain inline `<script>` blocks and inline `on*` event attributes. The transition is therefore staged per view:
 

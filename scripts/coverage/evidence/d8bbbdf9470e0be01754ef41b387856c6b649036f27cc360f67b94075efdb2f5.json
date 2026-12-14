@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2cb5c2fa94b401209a47a662a8283807dbf20723",
+  "comparisonSha256": "081a2044c9d8b1e9d7b60de2cd295e2f7a9f524a3c7a2cb594e460a0a1b0df0b",
+  "baselineCommit": "b5d02f5e3801a16a15f8a5783bb753cf40a1fb49",
+  "baselineSourceTree": "2cb5c2fa94b401209a47a662a8283807dbf20723",
+  "baselineReportSha256": "9da26ddefff18aef014ff0c0ef56971759907bc7d6f5173ac7f01350658793cd",
+  "baselineLane": "Ubuntu 24.04 and OpenJDK 25, focused Maven run of the eForm print action, eForm PDF servlet and eForm JSP migration tests with a fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 66,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.eform.EFormJspMigrationRegressionTest",
+    "io.github.carlos_emr.carlos.eform.actions.PrintPDF2ActionTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormPDFServletUnitTest"
+  ],
+  "baselineTestReportsSha256": "7b9eecb84f04f02310deba4b34c017eac50702971aea7fc7cf806c91674fd1d2",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/PrintPDF2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c9c18aba797e5f50f6a23a31afe2ff99d7805449"
+    }
+  }
+}

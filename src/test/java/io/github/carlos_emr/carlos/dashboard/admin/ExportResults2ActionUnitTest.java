@@ -6,7 +6,10 @@ import java.nio.charset.StandardCharsets;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
+import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +58,40 @@ class ExportResults2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentLength()).isEqualTo(csv.getBytes(StandardCharsets.UTF_8).length);
         assertThat(response.getCharacterEncoding()).isEqualTo("UTF-8");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+    }
+
+    @Test
+    void shouldSendTheReportLimitNotice_whenTheExportQueryIsStoppedByALimit() throws Exception {
+        var response = new MockHttpServletResponse();
+        var action = action(null, response);
+        DashboardManager dashboard = SpringUtils.getBean(DashboardManager.class);
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession((MockHttpServletRequest) action.request);
+        when(dashboard.exportDrilldownQueryResultsToCSV(user, 4174)).thenThrow(new RuntimeException(
+                "Dashboard query exceeded its time limit",
+                new ConfiguredReportQuery.LimitExceededException(ConfiguredReportQuery.Limit.TIME, 30)));
+
+        // Nothing has been written, so the container's error page can name the limit.
+        assertThat(action.execute()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        assertThat(action.request.getAttribute(ReportLimitNotice.KEY_ATTRIBUTE))
+                .isEqualTo(ConfiguredReportQuery.Limit.TIME.messageKey());
+        assertThat(action.request.getAttribute(ReportLimitNotice.VALUE_ATTRIBUTE)).isEqualTo(30);
+        assertThat(action.request.getAttribute(ReportLimitNotice.SETTING_ATTRIBUTE))
+                .isEqualTo("configured_report.timeout_seconds");
+    }
+
+    @Test
+    void shouldPropagateOtherExportFailures_toTheErrorMapping() throws Exception {
+        var response = new MockHttpServletResponse();
+        var action = action(null, response);
+        DashboardManager dashboard = SpringUtils.getBean(DashboardManager.class);
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession((MockHttpServletRequest) action.request);
+        when(dashboard.exportDrilldownQueryResultsToCSV(user, 4174)).thenThrow(new IllegalStateException("FAKE-broken"));
+
+        assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
+        assertThat(action.request.getAttribute(ReportLimitNotice.KEY_ATTRIBUTE)).isNull();
     }
 
     @Test

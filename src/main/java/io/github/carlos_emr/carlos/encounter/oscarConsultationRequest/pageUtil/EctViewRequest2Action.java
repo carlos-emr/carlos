@@ -62,7 +62,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.owasp.encoder.Encode;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
@@ -123,14 +122,14 @@ public class EctViewRequest2Action extends ActionSupport {
     public static void fillFormValues(LoggedInInfo loggedInInfo, EctConsultationFormRequest2Form thisForm, Integer requestId) {
         checkPrivilege(loggedInInfo);
 
-        ConsultationManager consultationManager = SpringUtils.getBean(ConsultationManager.class);
-        ConsultationRequestExtDao consultationRequestExtDao = SpringUtils.getBean(ConsultationRequestExtDao.class);
-        List<ConsultationRequestExt> extras = consultationRequestExtDao.getConsultationRequestExts(requestId);
-        Map<String, String> extraMap = consultationManager.getExtValuesAsMap(extras);
+        ConsultationRequest consult = SpringUtils.getBean(ConsultationRequestDao.class).find(requestId);
+        List<ConsultationRequestExt> extras = SpringUtils.getBean(ConsultationRequestExtDao.class).getConsultationRequestExts(requestId);
+        fillStoredValues(loggedInInfo, thisForm, consult, extras);
+    }
 
-        ConsultationRequestDao consultDao = (ConsultationRequestDao) SpringUtils.getBean(ConsultationRequestDao.class);
-        ConsultationRequest consult = consultDao.find(requestId);
-
+    static void fillStoredValues(LoggedInInfo loggedInInfo, EctConsultationFormRequest2Form thisForm,
+            ConsultationRequest consult, List<ConsultationRequestExt> extras) {
+        Map<String, String> extraMap = SpringUtils.getBean(ConsultationManager.class).getExtValuesAsMap(extras);
         thisForm.setAllergies(consult.getAllergies());
         thisForm.setReasonForConsultation(consult.getReasonForReferral());
         thisForm.setClinicalInformation(consult.getClinicalInfo());
@@ -164,11 +163,15 @@ public class EctViewRequest2Action extends ActionSupport {
         if (demographicExt != null) {
             demographicCellPhone = demographicExt.getValue();
         }
+        // Plain text, one line per part, as EctConsultationFormRequestUtil builds it for a new request.
+        // ConsultationFormRequest.jsp encodes the whole value and then breaks its lines. Encoding the
+        // parts here as well showed each apostrophe as its HTML entity on a saved consultation (#6946).
+        // No markup is built here, so nothing in the patient's address can become markup on the page.
         StringBuilder demoAddress = new StringBuilder();
-        if (demo.getAddress() != null) demoAddress.append(Encode.forHtml(demo.getAddress())).append("<br />");
-        if (demo.getCity() != null) demoAddress.append(Encode.forHtml(demo.getCity())).append(", ");
-        if (demo.getProvince() != null) demoAddress.append(Encode.forHtml(demo.getProvince()));
-        if (demo.getPostal() != null) demoAddress.append("<br />").append(Encode.forHtml(demo.getPostal()));
+        if (demo.getAddress() != null) demoAddress.append(demo.getAddress()).append('\n');
+        if (demo.getCity() != null) demoAddress.append(demo.getCity()).append(", ");
+        if (demo.getProvince() != null) demoAddress.append(demo.getProvince());
+        if (demo.getPostal() != null) demoAddress.append('\n').append(demo.getPostal());
         thisForm.setPatientAddress(demoAddress.toString());
         thisForm.setPatientDOB(demo.getFormattedDob());
         thisForm.setPatientHealthNum(demo.getHin());

@@ -63,6 +63,7 @@
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">
@@ -84,9 +85,9 @@
                     <br/>
                     <fmt:message key="provider.appointmentCardPrefs.labelName"/> <input type="text" name="appointmentCardName.value" value="${carlos:forHtmlAttribute(name.value)}" size="50" />
                     <br/>
-                    <fmt:message key="provider.appointmentCardPrefs.labelPhone"/> <input type="text" name="appointmentCardPhone.value" value="${carlos:forHtmlAttribute(phone.value)}" size="50" />
+                    <label for="appointmentCardPhoneValue"><fmt:message key="provider.appointmentCardPrefs.labelPhone"/></label> <input data-carlos-phone="phone" type="text" name="appointmentCardPhone.value" id="appointmentCardPhoneValue" value="${carlos:forHtmlAttribute(cardPhoneShown)}" size="50" />
                     <br/>
-                    <fmt:message key="provider.appointmentCardPrefs.labelFax"/> <input type="text" name="appointmentCardFax.value" value="${carlos:forHtmlAttribute(fax.value)}" size="50" />
+                    <label for="appointmentCardFaxValue"><fmt:message key="provider.appointmentCardPrefs.labelFax"/></label> <input data-carlos-phone="fax" type="text" name="appointmentCardFax.value" id="appointmentCardFaxValue" value="${carlos:forHtmlAttribute(cardFaxShown)}" size="50" />
                     <br/>
                     <input type="submit" name="btnApply" value="<fmt:message key='provider.setShowPatientDOB.btnApply'/>" />
                 </form>

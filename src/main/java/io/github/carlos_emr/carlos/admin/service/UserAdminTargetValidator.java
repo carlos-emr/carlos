@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.admin.support.AssignableRoles;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
+import io.github.carlos_emr.carlos.commn.SuperRootRole;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
@@ -74,7 +75,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *   <li><strong>Multisite boundary ({@code multisites=on} and {@code _site_access_privacy r}):</strong>
  *       a site-scoped administrator may act only on providers, logins, site assignments, and group
  *       memberships sharing at least one active site with the actor, and may never administer or
- *       assign the configured super-root role ({@code multioffice.admin.role.name}).</li>
+ *       assign the configured super-root role ({@code multioffice.admin.role.name}). A full
+ *       administrator holding that role is the installation's unrestricted administrator and is
+ *       never site-scoped ({@link #isSiteScoped}).</li>
  * </ul>
  *
  * @since 2026-12-06
@@ -105,7 +108,7 @@ public class UserAdminTargetValidator {
     public static final String TEAM_ACCESS_PRIVACY = "_team_access_privacy";
 
     /** Configuration property naming the multisite super-root role. */
-    public static final String MULTIOFFICE_ADMIN_ROLE_PROP = "multioffice.admin.role.name";
+    public static final String MULTIOFFICE_ADMIN_ROLE_PROP = SuperRootRole.PROPERTY;
 
     /** The delegation object itself; a role granting it is never assignable by a delegated administrator. */
     public static final String USER_ADMIN_SECURITY_OBJECT = "_admin.userAdmin";
@@ -165,13 +168,26 @@ public class UserAdminTargetValidator {
     /**
      * Checks whether multisite site-access privacy restricts the actor.
      *
+     * <p>A full administrator ({@code _admin w}) who holds the configured super-root role
+     * ({@code multioffice.admin.role.name}, "the real admin role", see {@link SuperRootRole}) is
+     * never site-scoped: that role names the installation's unrestricted administrators, whom
+     * site-scoped administrators may neither administer nor assign. The seed data grants the {@code admin} role
+     * {@code _site_access_privacy} and the shipped configuration names {@code admin} as the
+     * super-root role, so without this exemption a multisite installation would have no
+     * unrestricted administrator after upgrading, and nobody could repair that from the UI.</p>
+     *
      * @param actor LoggedInInfo the acting administrator
-     * @return boolean {@code true} when multisites is enabled and {@code actor} holds {@code _site_access_privacy r}
+     * @return boolean {@code true} when multisites is enabled, {@code actor} holds
+     *         {@code _site_access_privacy r}, and {@code actor} is not a full administrator holding
+     *         the super-root role
      */
     public boolean isSiteScoped(LoggedInInfo actor) {
-        return actor != null
-                && IsPropertiesOn.isMultisitesEnable()
-                && securityInfoManager.hasPrivilegeOrThrow(actor, SITE_ACCESS_PRIVACY, SecurityInfoManager.READ, null);
+        if (actor == null
+                || !IsPropertiesOn.isMultisitesEnable()
+                || !securityInfoManager.hasPrivilegeOrThrow(actor, SITE_ACCESS_PRIVACY, SecurityInfoManager.READ, null)) {
+            return false;
+        }
+        return !SuperRootRole.isHeldByFullAdministrator(securityInfoManager, actor);
     }
 
     /**
@@ -499,8 +515,8 @@ public class UserAdminTargetValidator {
     /**
      * Returns the configured role names the actor is permitted to assign.
      *
-     * <p>Only unrestricted super-administrators ({@code _admin w} without multisite
-     * {@code _site_access_privacy}) may assign {@code admin}, the configured super-root role,
+     * <p>Only unrestricted super-administrators ({@code _admin w} and not site-scoped, see
+     * {@link #isSiteScoped}) may assign {@code admin}, the configured super-root role,
      * or any role granting {@code _admin} or {@code _all}. An administrator without full
      * {@code _admin w} is further limited to roles whose grants on protected objects
      * ({@code _admin.*}, {@code _site_access_privacy}, {@code _team_access_privacy}) they hold
@@ -784,8 +800,7 @@ public class UserAdminTargetValidator {
     }
 
     private static String superRootRoleName() {
-        return StringUtils.trimToNull(
-                CarlosProperties.getInstance().getProperty(MULTIOFFICE_ADMIN_ROLE_PROP, ""));
+        return SuperRootRole.configuredName();
     }
 
     private static String baseObjectName(String objectName) {

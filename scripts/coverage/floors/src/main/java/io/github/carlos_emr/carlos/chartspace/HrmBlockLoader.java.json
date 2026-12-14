@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/HrmBlockLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 84.375,
+    "instructions": 82.58706467661692,
+    "branches": 77.77777777777777,
+    "sourceBlob": "0fc9fd8a40219e4b3f4321de9df89db3bc2e2ffc"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}

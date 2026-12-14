@@ -182,15 +182,55 @@ public class ConsultationManagerImpl implements ConsultationManager {
     public final String CON_RESPONSE_ENABLED = "consultResponseEnabled";
     public final String ENABLED_YES = "Y";
 
+    private boolean readableChart(LoggedInInfo actor, Integer patient) {
+        return patient != null && patient > 0 && securityInfoManager.hasPrivilege(actor, "_con", "r", patient.toString())
+                && securityInfoManager.isAllowedAccessToPatientRecord(actor, patient);
+    }
+
+    private record Visibility(int total, List<Integer> excluded) { }
+
+    private Visibility visibility(LoggedInInfo actor, List<Object[]> counts) {
+        int total = 0;
+        var excluded = new ArrayList<Integer>();
+        for (var row : counts) {
+            var patient = (Integer) row[0];
+            if (readableChart(actor, patient)) {
+                total = Math.addExact(total, Math.toIntExact(((Number) row[1]).longValue()));
+            } else {
+                excluded.add(patient);
+            }
+        }
+        return new Visibility(total, excluded);
+    }
+
     @Override
     public List<ConsultationRequestSearchResult> search(LoggedInInfo loggedInInfo, ConsultationRequestSearchFilter filter) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
 
-        List<ConsultationRequestSearchResult> r = new ArrayList<ConsultationRequestSearchResult>();
-        List<Object[]> result = consultationRequestDao.search(filter);
+        return convertRequestPage(loggedInInfo, consultationRequestDao.search(filter));
+    }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public VisiblePage<ConsultationRequestSearchResult> searchPage(LoggedInInfo actor, ConsultationRequestSearchFilter filter) {
+        checkPrivilege(actor, SecurityInfoManager.READ);
+        var visible = visibility(actor, consultationRequestDao.countsByPatient(filter));
+        if (visible.total() <= filter.getStartIndex() || filter.getNumToReturn() <= 0) {
+            return new VisiblePage<>(List.of(), visible.total());
+        }
+        var rows = consultationRequestDao.search(filter, visible.excluded());
+        return new VisiblePage<>(convertRequestPage(actor, rows), visible.total());
+    }
+
+    private List<ConsultationRequestSearchResult> convertRequestPage(LoggedInInfo loggedInInfo, List<Object[]> result) {
+        var r = new ArrayList<ConsultationRequestSearchResult>();
         for (Object[] items : result) {
             ConsultationRequest consultRequest = (ConsultationRequest) items[0];
+            Integer patient = consultRequest.getDemographicId();
+            if (!readableChart(loggedInInfo, patient)) {
+                continue;
+            }
             LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.searchRequest", "id=" + consultRequest.getId());
             r.add(convertToRequestSearchResult(loggedInInfo, items));
         }
@@ -201,11 +241,30 @@ public class ConsultationManagerImpl implements ConsultationManager {
     public List<ConsultationResponseSearchResult> search(LoggedInInfo loggedInInfo, ConsultationResponseSearchFilter filter) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
 
-        List<ConsultationResponseSearchResult> r = new ArrayList<ConsultationResponseSearchResult>();
-        List<Object[]> result = consultationResponseDao.search(filter);
+        return convertResponsePage(loggedInInfo, consultationResponseDao.search(filter));
+    }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public VisiblePage<ConsultationResponseSearchResult> searchPage(LoggedInInfo actor, ConsultationResponseSearchFilter filter) {
+        checkPrivilege(actor, SecurityInfoManager.READ);
+        var visible = visibility(actor, consultationResponseDao.countsByPatient(filter));
+        if (visible.total() <= filter.getStartIndex() || filter.getNumToReturn() <= 0) {
+            return new VisiblePage<>(List.of(), visible.total());
+        }
+        var rows = consultationResponseDao.search(filter, visible.excluded());
+        return new VisiblePage<>(convertResponsePage(actor, rows), visible.total());
+    }
+
+    private List<ConsultationResponseSearchResult> convertResponsePage(LoggedInInfo loggedInInfo, List<Object[]> result) {
+        var r = new ArrayList<ConsultationResponseSearchResult>();
         for (Object[] items : result) {
             ConsultationResponse consultResponse = (ConsultationResponse) items[0];
+            Integer patient = consultResponse.getDemographicNo();
+            if (!readableChart(loggedInInfo, patient)) {
+                continue;
+            }
             LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.searchResponse", "id=" + consultResponse.getId());
             r.add(convertToResponseSearchResult(loggedInInfo, items));
         }
@@ -416,6 +475,8 @@ public class ConsultationManagerImpl implements ConsultationManager {
     public void importEconsult(LoggedInInfo loggedInInfo, OtnEconsult otnEconsult) throws Exception {
         checkPrivilege(loggedInInfo, SecurityInfoManager.WRITE);
 
+        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
+                loggedInInfo, securityInfoManager, "_con", "w", otnEconsult.getDemographicNo());
         // convert to a CARLOS Document
         OtnEconsultConverter otnEconsultConverter = new OtnEconsultConverter();
         Document document = otnEconsultConverter.getAsDomainObject(loggedInInfo, otnEconsult);
@@ -453,6 +514,18 @@ public class ConsultationManagerImpl implements ConsultationManager {
      */
     @Override
     public List<ConsultationAttachment> getEReferAttachments(LoggedInInfo loggedInInfo, HttpServletRequest request, HttpServletResponse response, Integer demographicNo) throws PDFGenerationException {
+        return renderEReferAttachments(loggedInInfo, demographicNo, false);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = PDFGenerationException.class)
+    public List<ConsultationAttachment> consumeEReferAttachments(LoggedInInfo actor, Integer demographicNo)
+            throws PDFGenerationException {
+        return renderEReferAttachments(actor, demographicNo, true);
+    }
+
+    private List<ConsultationAttachment> renderEReferAttachments(LoggedInInfo loggedInInfo, Integer demographicNo, boolean consume)
+            throws PDFGenerationException {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
         // The patient number comes from the REST caller, so the role-level check above is not
         // enough: the caller must also be allowed to read this patient's consultations and chart
@@ -465,7 +538,12 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
         Calendar calendar = Calendar.getInstance();
         calendar.add(Calendar.HOUR_OF_DAY, -1);
-        EReferAttachment eReferAttachment = eReferAttachmentDao.getRecentByDemographic(demographicNo, calendar.getTime());
+        if (consume && !securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, demographicNo)) {
+            throw new SecurityException("Missing consultation write access");
+        }
+        EReferAttachment eReferAttachment = consume
+                ? eReferAttachmentDao.lockRecentByDemographic(demographicNo, calendar.getTime())
+                : eReferAttachmentDao.getRecentByDemographic(demographicNo, calendar.getTime());
         if (eReferAttachment == null) {
             return Collections.emptyList();
         }
@@ -525,10 +603,13 @@ public class ConsultationManagerImpl implements ConsultationManager {
             logger.warn("Dropped {} Ocean eReferral attachment(s) not owned by the requested patient", droppedAttachments);
         }
 
-        // Archives the retrieved attachments so they can't be retrieved again
-        eReferAttachment.setArchived(true);
-        eReferAttachmentDao.merge(eReferAttachment);
-
+        if (consume && !consultationAttachments.isEmpty() && droppedAttachments == 0
+                && consultationAttachments.size() == eReferAttachment.getAttachments().size()) {
+            eReferAttachment.setArchived(true);
+            eReferAttachmentDao.merge(eReferAttachment);
+        } else if (consume && !eReferAttachment.getAttachments().isEmpty()) {
+            throw new SecurityException("Incomplete referral batch");
+        }
         return consultationAttachments;
     }
 

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/ui/servlet/ImageRenderingServlet.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 75.0,
+    "instructions": 67.94871794871794,
+    "branches": 100.0,
+    "missedLines": [
+      242,
+      267,
+      268,
+      273,
+      393
+    ],
+    "missedBranchLines": [
+      252,
+      258,
+      266,
+      337
+    ],
+    "executableLines": 20,
+    "sourceBlob": "a20f2cef16e35f38e2a06823b3bd569a09986bcc"
+  },
+  "evidenceSha256": "0bdf077f9127e6cb897aefac9c552dc15cad084bdd7d40a59baa154911cf5915"
+}

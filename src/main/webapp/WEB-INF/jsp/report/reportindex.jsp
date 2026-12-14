@@ -423,6 +423,20 @@
             </tr>
             <% } %>
             </security:oscarSec>
+            <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_program,_admin,_admin.programs,_admin.reporting" rights="r" reverse="false">
+            <% pageContext.setAttribute("programReportRowNum", j++); %>
+            <tr>
+                <td style="width: 30px;">${programReportRowNum}</td>
+                <td style="width: 10px;"></td>
+                <td style="width: 300px;">
+                  <a href="${pageContext.request.contextPath}/programs/ProgramReport"
+                     onclick="popupPageNew(700, 1000, this.href); return false;">Program Activity &amp; Waitlist Report</a></td>
+                <td></td>
+                <td></td>
+                <td></td>
+                <td></td>
+            </tr>
+            </security:oscarSec>
         </table>
     </form>
     </div>

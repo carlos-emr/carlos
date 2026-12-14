@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
@@ -189,6 +190,8 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
     private Document prepareMetadata() {
         authorizeEdocWrite();
+        when(incomingDemographicDao.lockForMerge(anyInt())).thenReturn(true);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class);
         request.setMethod("POST"); request.setParameter("documentId", "42"); request.setParameter("demog", "10");
         request.setParameter("documentDescription", "Updated description"); request.setParameter("docType", "Lab");
         request.setParameter("observationDate", "2026-09-28");
@@ -277,7 +280,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     void repeatedMetadataClassificationSaveDoesNotDuplicateDocRouting(String route) throws Exception {
         Document document = prepareMetadata();
         var routes = new java.util.ArrayList<io.github.carlos_emr.carlos.commn.model.PatientLabRouting>();
-        when(patientLabRoutingDao.findByLabNoAndLabType(42, "DOC")).thenReturn(routes);
+        when(patientLabRoutingDao.findByLabNoAndLabTypeForUpdate(42, "DOC")).thenReturn(routes);
         Mockito.doAnswer(invocation -> {routes.add(invocation.getArgument(0)); return null;}).when(patientLabRoutingDao).persist(any());
         metadata(route); response.reset(); request.setParameter("docType", "Consult"); metadata(route);
         assertThat(response.getStatus()).isEqualTo(200); assertThat(document.getDoctype()).isEqualTo("Consult");
@@ -291,6 +294,98 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
             assertThat(data.path("success").asBoolean()).isTrue(); assertThat(data.path("accepted").asBoolean()).isTrue();
             assertThat(data.path("document").asInt()).isEqualTo(42); assertThat(data.path("patientId").asText()).isEqualTo("10");
         }
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
+    void movesOnlyTheSelectedDocumentAndReplaysWithoutDuplicatingItsHistory(String entry) {
+        Document document = prepareMetadata();
+        var history = createAndRegisterMock(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class);
+        var old = patientLink(10);
+        var ownership = new java.util.ArrayList<>(List.of(old));
+        var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        route.setLabNo(42); route.setLabType("DOC"); route.setDemographicNo(10);
+        var routes = new java.util.ArrayList<>(List.of(route));
+        when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenAnswer(call -> List.copyOf(ownership));
+        when(ctlDocumentDao.getCtrlDocument(42)).thenAnswer(call -> ownership.getFirst());
+        Mockito.doAnswer(call -> { ownership.add(call.getArgument(0)); return null; }).when(ctlDocumentDao).persist(any());
+        when(ctlDocumentDao.remove(old.getId())).thenAnswer(call -> ownership.remove(old));
+        when(patientLabRoutingDao.findByLabNoAndLabTypeForUpdate(42, "DOC")).thenAnswer(call -> List.copyOf(routes));
+        Mockito.doAnswer(call -> { routes.remove(route); return null; }).when(patientLabRoutingDao).remove(route);
+        Mockito.doAnswer(call -> { routes.add(call.getArgument(0)); return null; }).when(patientLabRoutingDao).persist(any());
+
+        request.setParameter("demog", "20");
+        request.setParameter("filedPatient", "10");
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(200);
+        response.reset();
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(ownership).singleElement().satisfies(link -> assertThat(link.getId().getModuleId()).isEqualTo(20));
+        assertThat(routes).singleElement().satisfies(link -> assertThat(link.getDemographicNo()).isEqualTo(20));
+        verify(history).record(any(), eq(document), eq(java.util.Set.of(10)), eq(20), eq(true));
+        Mockito.verifyNoMoreInteractions(history);
+        assertThat(metadataTransactions.commits).isEqualTo(2);
+    }
+
+    @ParameterizedTest @CsvSource({"ajax,30", "legacy,30", "ajax,0", "legacy,0"})
+    void staleFiledPatientDoesNotMoveTheDocumentAgain(String entry, String originalPatient) {
+        prepareMetadata();
+        request.setParameter("filedPatient", originalPatient);
+        request.setParameter("demog", "20");
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertNoMetadataWrites();
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
+    void originalUnassignedViewerCanRetryTheSameDestination(String entry) {
+        prepareMetadata();
+        request.setParameter("filedPatient", "0");
+        request.setParameter("demog", "10");
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @ParameterizedTest @CsvSource({"ajax,missing", "legacy,missing", "ajax,merged", "legacy,merged"})
+    void unavailableDestinationPreservesTheFormerChartRoutingAndHistory(String entry, String reason) {
+        Document document = prepareMetadata();
+        document.setDocdesc("Original description");
+        var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        route.setDemographicNo(10);
+        when(patientLabRoutingDao.findDocByDemographic(42)).thenReturn(List.of(route));
+        var history = createAndRegisterMock(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class);
+        if ("missing".equals(reason)) {
+            when(incomingDemographicDao.lockForMerge(20)).thenReturn(false);
+        } else {
+            var retired = new io.github.carlos_emr.carlos.commn.model.DemographicMerged();
+            when(SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class)
+                    .findCurrentByDemographicNo(20)).thenReturn(List.of(retired));
+        }
+        request.setParameter("filedPatient", "10");
+        request.setParameter("demog", "20");
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(document.getDocdesc()).isEqualTo("Original description");
+        assertThat(route.getDemographicNo()).isEqualTo(10);
+        assertThat(metadataTransactions.rollbacks).isOne();
+        assertNoMetadataWrites();
+        verify(patientLabRoutingDao, Mockito.never()).remove(any());
+        verifyNoInteractions(history);
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
+    void chartHistoryFailureRollsBackTheDocumentMove(String entry) throws Exception {
+        Document document = prepareMetadata();
+        var history = createAndRegisterMock(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class);
+        when(ctlDocumentDao.remove(any(CtlDocumentPK.class))).thenReturn(true);
+        doThrow(new IllegalStateException("failed note")).when(history).record(any(), eq(document),
+                eq(java.util.Set.of(10)), eq(20), eq(true));
+        request.setParameter("demog", "20");
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(metadataTransactions.rollbacks).isEqualTo(1);
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString())
+                .path("accepted").booleanValue()).isFalse();
     }
 
     @ParameterizedTest @CsvSource({"ajax,0", "legacy,0", "ajax,-1", "legacy,-1", "ajax,provider", "legacy,provider"})
@@ -2467,6 +2562,61 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
                 .isEqualTo(Boolean.TRUE);
     }
 
+
+    @Test
+    @DisplayName("should open the https address of a former link the old action prefixed with http://")
+    void shouldRedirectToTheHttpsAddress_whenAFormerLinkCarriesTheAddedHttpPrefix() throws Exception {
+        prepareDisplayDocument("20261207161206link", "text/html",
+                "<script type=\"text/javascript\" language=\"Javascript\">\n"
+                        + "window.location='http://https://example.org/Shared Documents/a.pdf'\n</script>");
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy"))
+                .isEqualTo(io.github.carlos_emr.carlos.documentManager.DocumentLink.LINK_REDIRECT_CSP);
+        assertThat(response.getContentAsString()).isEqualTo(io.github.carlos_emr.carlos.documentManager.DocumentLink
+                .toRedirectHtml("https://example.org/Shared%20Documents/a.pdf"));
+    }
+
+    @Test
+    @DisplayName("should name the saved address of a former link that cannot be opened instead of a blank page")
+    void shouldShowTheSavedAddress_whenAFormerLinkCannotBeOpened() throws Exception {
+        prepareDisplayDocument("20261207161206link", "text/html",
+                "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='http://exa mple.org/x'\n</script>");
+
+        action.display();
+
+        String notice = java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH)
+                .getString("dms.link.legacyUnopenable");
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+        assertThat(response.getContentAsString())
+                .contains("sandbox=\"allow-same-origin\"", "srcdoc=\"")
+                .contains(io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(
+                        "<p>" + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(notice) + "</p>"))
+                .contains(io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute("<code>http://exa mple.org/x</code>"))
+                .doesNotContain("window.location");
+        assertThat(request.getAttribute(
+                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                .isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"fr-CA, fr", "'de-DE,fr;q=0.8', fr", "de-DE, en"})
+    @DisplayName("should explain an unopenable former link in the browser's language, else English")
+    void shouldExplainAnUnopenableFormerLink_inTheFirstLanguageTheBrowserAsksForThatHasABundle(
+            String acceptLanguage, String expectedLanguage) throws Exception {
+        prepareDisplayDocument("20261207161206link", "text/html",
+                "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='http://exa mple.org/x'\n</script>");
+        request.addHeader("Accept-Language", acceptLanguage);
+
+        action.display();
+
+        // Never the server's locale: an unsupported first preference tries the next one, then English.
+        String notice = java.util.ResourceBundle.getBundle("oscarResources",
+                java.util.Locale.forLanguageTag(expectedLanguage)).getString("dms.link.legacyUnopenable");
+        assertThat(response.getContentAsString()).contains(io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(
+                "<p>" + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(notice) + "</p>"));
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"20261207161206html", "html", "20261207161206link.html", "x20261207161206link", "2026120716link"})

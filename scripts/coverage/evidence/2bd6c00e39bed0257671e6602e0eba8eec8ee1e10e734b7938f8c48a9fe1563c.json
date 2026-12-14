@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "000fd56565d5bf9e64a4c9b7eaf60fef81b5b80f",
+  "comparisonSha256": "d58f96dc282cd5badb76a71ed5a1104c6cb33c36818a2cfdf940bf1ad6c7abcd",
+  "baselineSourceTree": "000fd56565d5bf9e64a4c9b7eaf60fef81b5b80f",
+  "baselineCommit": "4f97705fc04dd65487802170b95635fd660086d1",
+  "baselineLane": "Focused Java 25 Maven Surefire run with H2, two forks and JaCoCo 0.8.16 for prescription parsing, calculation, issue and renewal. Full release coverage requires the native test lanes.",
+  "baselineTestSelection": "RxUtil*UnitTest,RxWriteScript2Action*Test,RxRePrescribe2ActionUnitTest,RxPrescriptionDataRenewalDefaultsUnitTest",
+  "baselineTestCounts": {
+    "tests": 1783,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineReportSha256": "689f08114601e1ac9a5193a8d0c33a860753455cc0baffa1843e5cf4a1b88eb5",
+  "baselineTestReportsSha256": "8764d159b12b59a1929633ba075c8b96d0c58a5c4d9c9f2c401c2d2460583e41",
+  "baselineTestReportsHashFormat": "SHA-256 of name-to-SHA-256 JSON for TEST-*.xml, sorted keys, compact separators and final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "lines": 96.40957446808511,
+      "instructions": 96.32446134347275,
+      "branches": 86.93693693693693,
+      "sourceBlob": "c2cddea608a36296528840178a00a379661909bd"
+    }
+  }
+}

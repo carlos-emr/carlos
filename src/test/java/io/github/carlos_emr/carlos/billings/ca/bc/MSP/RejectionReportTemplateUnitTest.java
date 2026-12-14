@@ -89,7 +89,7 @@ class RejectionReportTemplateUnitTest {
     }
 
     /** The report's text with whitespace removed, filled and exported through OscarDocumentCreator as the action does. */
-    private static String render(String format, MSPBill bill) throws Exception {
+    static String render(String format, MSPBill bill) throws Exception {
         byte[] bytes = renderBytes(format, bill);
         String text;
         if (OscarDocumentCreator.PDF.equals(format)) {

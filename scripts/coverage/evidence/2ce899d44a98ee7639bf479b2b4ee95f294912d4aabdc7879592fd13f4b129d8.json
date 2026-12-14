@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8fc29c8a42643d9c096d3a64b3b5d2969fef7f0d",
+  "comparisonSha256": "b8098abe63925f00b7b9b9ae386edffd5e6f625dd592796196aba85a841de188",
+  "baselineCommit": "041e22b00cdb4641c50178f17bc674c74dc787c1",
+  "baselineSourceTree": "8fc29c8a42643d9c096d3a64b3b5d2969fef7f0d",
+  "baselineReportSha256": "f0e714a3420d26c5afd62742c0b659dfc18ec850aac683ea42594f5e1ea77188",
+  "baselineLane": "Local focused JaCoCo run at 041e22b00cd (OpenJDK 25) for #7237 using mvn -B -ntp -Dcheckstyle.skip=true -Dtest.forkCount=1 '-Dtest=MessengerDemographicManagerImplUnitTest,IHAPOIUploadHandlerUnitTest,RxWriteScript2ActionWriteIsolationUnitTest,DemographicContactCreator*Test,SpecialistContactEditPersister*Test' -Dmaven.compiler.useIncrementalCompilation=false compiler:testCompile jacoco:prepare-agent surefire:test jacoco:report. Includes the H2 specialist contact integration suite. Release lane union remains pending.",
+  "baselineTestCounts": {
+    "tests": 205,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "DemographicContactCreator.byLastName collation",
+    "IHAPOI upload handler unit tests",
+    "RxWriteScript2Action write isolation",
+    "io.github.carlos_emr.carlos.managers.MessengerDemographicManagerImplUnitTest",
+    "io.github.carlos_emr.carlos.utility.DemographicContactCreatorHealthCareTeamUnitTest",
+    "io.github.carlos_emr.carlos.utility.DemographicContactCreatorSpecialistConversionUnitTest",
+    "io.github.carlos_emr.carlos.utility.SpecialistContactEditPersisterIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.SpecialistContactEditPersisterUnitTest"
+  ],
+  "baselineTestReportsSha256": "d9509f273aafc0bb145f1049c3a80d09a83f8cf02daea160895a1c622b54e641",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/IHAPOIHandler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0cafd3f5c8786024625d5eb3b9eae440312a4dd1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MessengerDemographicManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1d91a212bcad7f406b295751e47583d1e264f388"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/DemographicContactCreator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "77bb4583d363058d9c16ec61da7bcfc80d924ee7"
+    }
+  }
+}

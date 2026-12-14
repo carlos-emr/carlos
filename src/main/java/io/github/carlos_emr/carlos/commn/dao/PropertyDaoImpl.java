@@ -35,7 +35,6 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
 
-import jakarta.persistence.NoResultException;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -121,16 +120,16 @@ public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements Proper
     @Override
     public Property checkByName(String name) {
 
-        String sql = " select x from " + modelClass.getSimpleName() + " x where x.name=?1";
+        // property.name is not unique (per-provider rows share names), so two overlapping first
+        // saves of a clinic setting can leave two rows. Take the oldest: every checkByName read
+        // and save then agrees on it, instead of every read failing (#6738).
+        String sql = " select x from " + modelClass.getSimpleName() + " x where x.name=?1 order by x.id";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, name);
+        query.setMaxResults(1);
 
-        try {
-            return (Property) query.getSingleResult();
-        } catch (NoResultException ex) {
-            return null;
-        }
-
+        List<?> rows = query.getResultList();
+        return rows.isEmpty() ? null : (Property) rows.get(0);
     }
 
     @Override

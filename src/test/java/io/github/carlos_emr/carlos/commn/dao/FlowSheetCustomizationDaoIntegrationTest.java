@@ -101,8 +101,8 @@ public class FlowSheetCustomizationDaoIntegrationTest extends CarlosTestBase {
         @DisplayName("should return only clinic customizations for the clinic editor")
         void shouldReturnClinicCustomizations_whenClinicScopeRequested() {
             FlowSheetCustomization clinic = persistCustomization("issue3400", "", "0", false);
-            persistCustomization("issue3400", "provider-1", "0", false);
-            persistCustomization("issue3400", "provider-1", "42", false);
+            persistCustomization("issue3400", "971391", "0", false);
+            persistCustomization("issue3400", "971391", "42", false);
             persistCustomization("issue3400", "", "0", true);
             persistCustomization("other-flowsheet", "", "0", false);
 
@@ -117,14 +117,14 @@ public class FlowSheetCustomizationDaoIntegrationTest extends CarlosTestBase {
         @DisplayName("should return clinic and matching provider customizations for the provider editor")
         void shouldReturnClinicAndProviderCustomizations_whenProviderScopeRequested() {
             FlowSheetCustomization clinic = persistCustomization("issue3400", "", "0", false);
-            FlowSheetCustomization provider = persistCustomization("issue3400", "provider-1", "0", false);
-            persistCustomization("issue3400", "provider-2", "0", false);
-            persistCustomization("issue3400", "provider-1", "42", false);
-            persistCustomization("issue3400", "provider-1", "0", true);
-            persistCustomization("other-flowsheet", "provider-1", "0", false);
+            FlowSheetCustomization provider = persistCustomization("issue3400", "971391", "0", false);
+            persistCustomization("issue3400", "971392", "0", false);
+            persistCustomization("issue3400", "971391", "42", false);
+            persistCustomization("issue3400", "971391", "0", true);
+            persistCustomization("other-flowsheet", "971391", "0", false);
 
             List<FlowSheetCustomization> result =
-                    flowSheetCustomizationDao.getFlowSheetCustomizations("issue3400", "provider-1");
+                    flowSheetCustomizationDao.getFlowSheetCustomizations("issue3400", "971391");
 
             assertThat(result).containsExactly(clinic, provider);
         }
@@ -139,20 +139,20 @@ public class FlowSheetCustomizationDaoIntegrationTest extends CarlosTestBase {
                 String clinicProvider, String clinicDemographic, String providerDemographic) {
             String sheet = "legacy-unset-scope";
             FlowSheetCustomization clinic = persistCustomization(sheet, clinicProvider, clinicDemographic, false);
-            FlowSheetCustomization provider = persistCustomization(sheet, "provider-1", providerDemographic, false);
-            FlowSheetCustomization patient = persistCustomization(sheet, "provider-2", "42", false);
-            persistCustomization(sheet, "provider-2", null, false);
+            FlowSheetCustomization provider = persistCustomization(sheet, "971391", providerDemographic, false);
+            FlowSheetCustomization patient = persistCustomization(sheet, "971392", "42", false);
+            persistCustomization(sheet, "971392", null, false);
             persistCustomization(sheet, null, "43", false);
             persistCustomization(sheet, null, null, true);
             persistCustomization("other-sheet", null, null, false);
 
             assertThat(flowSheetCustomizationDao.getFlowSheetCustomizations(sheet)).containsExactly(clinic);
             assertThat(flowSheetCustomizationDao.getClinicLevelCustomizations(sheet)).containsExactly(clinic);
-            assertThat(flowSheetCustomizationDao.getFlowSheetCustomizations(sheet, "provider-1"))
+            assertThat(flowSheetCustomizationDao.getFlowSheetCustomizations(sheet, "971391"))
                     .containsExactly(clinic, provider);
-            assertThat(flowSheetCustomizationDao.getProviderLevelCustomizations(sheet, "provider-1"))
+            assertThat(flowSheetCustomizationDao.getProviderLevelCustomizations(sheet, "971391"))
                     .containsExactly(provider);
-            assertThat(flowSheetCustomizationDao.getFlowSheetCustomizations(sheet, "provider-1", 42))
+            assertThat(flowSheetCustomizationDao.getFlowSheetCustomizations(sheet, "971391", 42))
                     .containsExactly(clinic, provider, patient);
             assertThat(flowSheetCustomizationDao.getPatientLevelCustomizations(sheet, "42"))
                     .containsExactly(patient);
@@ -160,9 +160,9 @@ public class FlowSheetCustomizationDaoIntegrationTest extends CarlosTestBase {
                 assertThat(flowSheetCustomizationDao.getPatientLevelCustomizations(sheet, unsetPatient)).isEmpty();
             }
             // A missing/zero patient must never match every provider row whose demographic is also unset.
-            assertThat(flowSheetCustomizationDao.getFlowSheetCustomizations(sheet, "provider-1", 0))
+            assertThat(flowSheetCustomizationDao.getFlowSheetCustomizations(sheet, "971391", 0))
                     .containsExactly(clinic, provider);
-            assertThat(flowSheetCustomizationDao.getFlowSheetCustomizations(sheet, "provider-1", null))
+            assertThat(flowSheetCustomizationDao.getFlowSheetCustomizations(sheet, "971391", null))
                     .containsExactly(clinic, provider);
         }
 
@@ -170,31 +170,31 @@ public class FlowSheetCustomizationDaoIntegrationTest extends CarlosTestBase {
         void shouldBlockByClinicBeforeProvider_withoutIncludingOtherOwners() {
             String sheet = "legacy-cascade-scope";
             // Insert the provider first so insertion order cannot accidentally give clinic precedence.
-            FlowSheetCustomization provider = persistCustomization(sheet, "provider-1", null, false);
+            FlowSheetCustomization provider = persistCustomization(sheet, "971391", null, false);
             FlowSheetCustomization clinic = persistCustomization(sheet, null, null, false);
-            persistCustomization(sheet, "provider-2", null, false);
+            persistCustomization(sheet, "971392", null, false);
             persistCustomization(sheet, null, "42", false);
             persistCustomization(sheet, null, null, true);
             persistCustomization("other-sheet", null, null, false);
 
-            assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "A1C", "add", "provider-1", "42"))
+            assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "A1C", "add", "971391", "42"))
                     .isSameAs(clinic);
-            assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "A1C", "add", "provider-1", "   "))
+            assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "A1C", "add", "971391", "   "))
                     .isSameAs(clinic);
             assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "A1C", "add", "   ", null))
                     .isNull();
-            assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "OTHER", "add", "provider-1", "42"))
+            assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "OTHER", "add", "971391", "42"))
                     .isNull();
-            assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "A1C", "delete", "provider-1", "42"))
+            assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "A1C", "delete", "971391", "42"))
                     .isNull();
 
             clinic.setArchived(true);
             flowSheetCustomizationDao.merge(clinic);
-            assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "A1C", "add", "provider-1", "42"))
+            assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "A1C", "add", "971391", "42"))
                     .isSameAs(provider);
-            assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "A1C", "add", "provider-1", "0"))
+            assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "A1C", "add", "971391", "0"))
                     .isNull();
-            assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "A1C", "add", "provider-3", "42"))
+            assertThat(flowSheetCustomizationDao.findHigherLevelCustomization(sheet, "A1C", "add", "971393", "42"))
                     .isNull();
         }
     }

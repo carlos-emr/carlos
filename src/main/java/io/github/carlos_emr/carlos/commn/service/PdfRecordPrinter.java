@@ -64,6 +64,7 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
 
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.eform.util.GraphicalCanvasToImage;
@@ -85,6 +86,7 @@ import org.openpdf.text.pdf.PdfWriter;
 
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
+import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JRParameter;
 import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperCompileManager;
@@ -99,6 +101,7 @@ import java.io.IOException;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -327,6 +330,68 @@ public class PdfRecordPrinter {
     }
 
     /**
+     * The last billing invoice template compiled, with what it was compiled from.
+     *
+     * @param source "classpath:" and the bundled resource, or the clinic template file's canonical path
+     * @param lastModified the clinic file's modification time, or 0 for the bundled template
+     * @param length the clinic file's length, or 0 for the bundled template
+     * @param report the compiled template
+     */
+    private record CompiledInvoiceTemplate(String source, long lastModified, long length, JasperReport report) {
+    }
+
+    /** One entry: a clinic uses one invoice template at a time. Guarded by the class lock. */
+    private static CompiledInvoiceTemplate compiledInvoiceTemplate;
+
+    /**
+     * The compiled billing invoice template: the clinic's {@code billing_template_file}, or the
+     * bundled default when that setting is empty.
+     *
+     * <p>A list print rendered each invoice by compiling the template again (#7154 F6). The last
+     * successful compile is kept and reused while the setting names the same template and, for a
+     * clinic file, its modification time and length are unchanged, so an edited file is picked up
+     * on the next print. A failed compile is never kept. Compiling holds the class lock, so
+     * concurrent prints compile once.</p>
+     *
+     * @return the compiled template
+     * @throws JRException if the template does not compile
+     * @throws IOException if the clinic template file is missing or cannot be read
+     */
+    // FindSecBugs PATH_TRAVERSAL_IN: billing_template_file is trusted server configuration, not request input
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "billing_template_file is trusted server configuration, not request input")
+    static synchronized JasperReport billingInvoiceTemplate() throws JRException, IOException {
+        String templateFilepath = CarlosProperties.getInstance().getProperty("billing_template_file", "");
+        File templateFile = null;
+        String source;
+        long lastModified = 0;
+        long length = 0;
+        if (templateFilepath.isEmpty()) {
+            source = "classpath:" + BILLING_INVOICE_TEMPLATE_FILE;
+        } else {
+            templateFile = PathValidationUtils.resolveTrustedPath(new File(templateFilepath));
+            if (!templateFile.isFile()) {
+                throw new FileNotFoundException("Billing invoice template file not found");
+            }
+            source = templateFile.getPath();
+            lastModified = templateFile.lastModified();
+            length = templateFile.length();
+        }
+        CompiledInvoiceTemplate cached = compiledInvoiceTemplate;
+        if (cached != null && cached.source().equals(source)
+                && cached.lastModified() == lastModified && cached.length() == length) {
+            return cached.report();
+        }
+        JasperReport report;
+        try (InputStream in = templateFile == null
+                ? PdfRecordPrinter.class.getClassLoader().getResourceAsStream(BILLING_INVOICE_TEMPLATE_FILE)
+                : new FileInputStream(templateFile)) {
+            report = JasperCompileManager.compileReport(in);
+        }
+        compiledInvoiceTemplate = new CompiledInvoiceTemplate(source, lastModified, length, report);
+        return report;
+    }
+
+    /**
      * Generates an Ontario billing invoice PDF using a JasperReports template.
      *
      * <p>Loads the billing template (custom or default), populates parameters from the
@@ -340,18 +405,9 @@ public class PdfRecordPrinter {
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
     public void printBillingInvoice(Integer invoiceNo, Locale locale) {
         CarlosProperties props = CarlosProperties.getInstance();
-        InputStream is = null;
         InputStream imageIS = null;
         try {
-            String templateFilepath = props.getProperty("billing_template_file", "");
-            //look for custom billing template file, otherwise use default.
-            if (templateFilepath.isEmpty())
-                is = this.getClass().getClassLoader().getResourceAsStream(BILLING_INVOICE_TEMPLATE_FILE);
-            else
-                is = new FileInputStream(PathValidationUtils.resolveTrustedPath(new File(templateFilepath)));
-            //get Jasper Report
-
-            JasperReport jasperReport = JasperCompileManager.compileReport(is);
+            JasperReport jasperReport = billingInvoiceTemplate();
 
             if (jasperReport != null) {
 
@@ -370,6 +426,9 @@ public class PdfRecordPrinter {
 
                             if (paramName.equals("invoice_no")) {
                                 parameters.put(paramName, invoiceNo);
+                            } else if (paramName.equals("balance_owing")) {
+                                var balance = SpringUtils.getBean(BillingOnInvoiceTotalsService.class).calculateBalanceOwing(invoiceNo);
+                                parameters.put(paramName, balance == null ? "" : balance.toPlainString());
                             } else if (paramName.equals("clinic_logo")) {
                                 String imagePath = props.getProperty("clinic_logo", "");
                                 if (imagePath.isEmpty()) {
@@ -439,13 +498,12 @@ public class PdfRecordPrinter {
                 }
             }
 
-        } catch (net.sf.jasperreports.engine.JRException e) {
+        } catch (JRException e) {
             MiscUtils.getLogger().error("An unexpected jasper exception occurred:", e);
-        } catch (java.io.FileNotFoundException e) {
-            MiscUtils.getLogger().error("Cannot file billing template file:", e);
+        } catch (IOException e) {
+            MiscUtils.getLogger().error("Cannot read billing template or clinic logo file:", e);
         } finally {
             try {
-                if (is != null) is.close();
                 if (imageIS != null) imageIS.close();
             } catch (java.io.IOException e) {
                 MiscUtils.getLogger().error("Cannot close InputStream:", e);

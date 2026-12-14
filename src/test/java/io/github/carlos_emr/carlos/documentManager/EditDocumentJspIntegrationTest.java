@@ -119,7 +119,7 @@ class EditDocumentJspIntegrationTest {
         assertThat(page.document().select("font")).isEmpty();
         // reviewed() sets review intent only for a submit that validates, and clears it otherwise.
         assertThat(page.body())
-                .contains("if (submitUpload(thisForm) && thisForm.reportValidity()) {")
+                .contains("if (submitUpload(thisForm, {reviewing: true}) && thisForm.reportValidity()) {")
                 .contains("thisForm.reviewDoc.value = false;");
         verify(REVIEWS).baseline(any(), eq(READABLE));
     }

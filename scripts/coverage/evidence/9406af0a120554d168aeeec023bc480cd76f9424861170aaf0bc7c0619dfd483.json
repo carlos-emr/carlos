@@ -1,0 +1,520 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ed7139f771e2329155314232657ba479c4922215",
+  "comparisonSha256": "7d308f3a89bb013fff25f7fa3368ed408df39fb44aafbff91f0d564ff3348a4d",
+  "baselineCommit": "b5a1b7842adab7ba549970e6c8f8b2021d7849b4",
+  "baselineSourceTree": "ed7139f771e2329155314232657ba479c4922215",
+  "baselineReportSha256": "7406546ff91420733b071c5bcba0173f0f903359331ea71d067eff3b46c6eedb",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 web-access. 1272 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxCategoryDao.java": {
+      "lines": 89.36170212765957,
+      "instructions": 91.14551083591331,
+      "branches": 85.42713567839196,
+      "missedLines": [
+        196,
+        317,
+        318,
+        320,
+        321,
+        331,
+        478,
+        479,
+        483,
+        484,
+        485,
+        486,
+        487,
+        488,
+        489,
+        490,
+        492,
+        493,
+        495,
+        498,
+        499,
+        503,
+        505,
+        506,
+        507,
+        508,
+        510,
+        511,
+        514,
+        639
+      ],
+      "missedBranchLines": [
+        190,
+        281,
+        298,
+        315,
+        316,
+        319,
+        325,
+        330,
+        361,
+        403,
+        410,
+        478,
+        492,
+        498,
+        507,
+        510,
+        561,
+        563,
+        584,
+        625,
+        638
+      ],
+      "executableLines": 282,
+      "sourceBlob": "f605c5dae6dc0723d8b39f8e1e85d47515b9bcdc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 44,
+      "sourceBlob": "0d5d071fe4212d73433f4de9bdf8558c8b0fa4d0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decisionSupport/web/DSGuideline2Action.java": {
+      "lines": 100.0,
+      "instructions": 93.61702127659575,
+      "branches": 78.57142857142857,
+      "missedLines": [],
+      "missedBranchLines": [
+        131
+      ],
+      "executableLines": 7,
+      "sourceBlob": "624d9dd264c49e7f1bd7acb34a7a44cab113d75b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewDemographicAudit2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "e3455c2f7da8ece29a34fea0d70eb460063f0c7f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewDisplayFirstNationsModule2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "29a72f12e126931d1b80bc33e7e35fb9ffa28ebd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewDisplayHealthCareTeam2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "b1e0b81721c82d380afbd6d202d4d693a38c8ebc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewManageFirstNationsModule2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "fe4c3e5ed04c7f14a3348371b2ddd32555c463b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewManageHealthCareTeam2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "2f3b99fe8d41f8c6bcf78e3d2799fa01a63cb64a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.52941176470588,
+      "missedLines": [],
+      "missedBranchLines": [
+        204
+      ],
+      "executableLines": 93,
+      "sourceBlob": "7d6f7d46262d0d73f7e0253cf9f56e919752a262"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/TicklerAttachmentService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        378,
+        379,
+        454,
+        455
+      ],
+      "executableLines": 4,
+      "sourceBlob": "f9f59f9d6ed95a76133da70af9f7816b7aafc974"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2Action.java": {
+      "lines": 74.68354430379746,
+      "instructions": 65.45454545454545,
+      "branches": 47.5,
+      "missedLines": [
+        995,
+        996,
+        1002,
+        1003,
+        1006,
+        1007,
+        1010,
+        1011,
+        1012,
+        1013,
+        1014,
+        1015,
+        1017,
+        1020,
+        1021,
+        1027,
+        1028,
+        1029,
+        1030,
+        1031
+      ],
+      "missedBranchLines": [
+        1001,
+        1005,
+        1010,
+        1011,
+        1014,
+        1019,
+        1029,
+        1030,
+        1031
+      ],
+      "executableLines": 79,
+      "sourceBlob": "d779a41bb85f98fe391eefcc527e8474b94a33e4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dxresearch/gate/ViewDxResearch2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 66.66666666666667,
+      "missedLines": [],
+      "missedBranchLines": [
+        57
+      ],
+      "executableLines": 4,
+      "sourceBlob": "1bec96ed4447c120c01c84353c638a4baa9dc843"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/dxResearchUpdate2Action.java": {
+      "lines": 38.888888888888886,
+      "instructions": 38.888888888888886,
+      "branches": 14.285714285714286,
+      "missedLines": [
+        104,
+        109,
+        110,
+        112,
+        113,
+        115,
+        116,
+        117,
+        122,
+        124,
+        133
+      ],
+      "missedBranchLines": [
+        100,
+        109,
+        112,
+        113
+      ],
+      "executableLines": 18,
+      "sourceBlob": "5746c043868c6e4966d0faeab12cae4454a2aaa0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.3076923076923,
+      "missedLines": [],
+      "missedBranchLines": [
+        353,
+        360
+      ],
+      "executableLines": 37,
+      "sourceBlob": "04b0c50b05cbf1beeea32229647e00d5f997892c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/gate/ViewEFormAddData2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 2,
+      "sourceBlob": "7257a10447f1811a9ef9cd1ecedf159207270769"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/gate/ViewEFormShowData2Action.java": {
+      "lines": 66.66666666666667,
+      "instructions": 64.56692913385827,
+      "branches": 46.666666666666664,
+      "missedLines": [
+        43,
+        44,
+        49,
+        50,
+        60,
+        61,
+        64,
+        65
+      ],
+      "missedBranchLines": [
+        40,
+        41,
+        42,
+        48,
+        59,
+        60,
+        63
+      ],
+      "executableLines": 24,
+      "sourceBlob": "d1f1698a3b62428ef4568561e8c3d521113ec04f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/Frm2Action.java": {
+      "lines": 66.66666666666667,
+      "instructions": 70.17543859649123,
+      "branches": 50.0,
+      "missedLines": [
+        251,
+        252,
+        304
+      ],
+      "missedBranchLines": [
+        251
+      ],
+      "executableLines": 9,
+      "sourceBlob": "c906617c7c19ad70ffd53e06f5ca67e5a5eed3d2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/gate/ViewForm2Action.java": {
+      "lines": 95.0,
+      "instructions": 87.23404255319149,
+      "branches": 68.75,
+      "missedLines": [
+        57
+      ],
+      "missedBranchLines": [
+        56
+      ],
+      "executableLines": 20,
+      "sourceBlob": "7be50e561d9768564d35e01e662a5c5d3429e0ec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMModifyDocument2Action.java": {
+      "lines": 100.0,
+      "instructions": 96.25,
+      "branches": 81.57894736842105,
+      "missedLines": [],
+      "missedBranchLines": [
+        209,
+        210,
+        213,
+        214,
+        603
+      ],
+      "executableLines": 43,
+      "sourceBlob": "e7a544a45e17d8faeb5c98205efde14351e12caa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhub2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 4,
+      "sourceBlob": "aaaf777d7dcb632e0bc99e773c7689840e630e79"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/InboxPatientFilter.java": {
+      "lines": 92.5925925925926,
+      "instructions": 96.64804469273743,
+      "branches": 77.27272727272727,
+      "missedLines": [
+        32,
+        33
+      ],
+      "missedBranchLines": [
+        27,
+        40,
+        41,
+        42,
+        43,
+        50,
+        57,
+        58
+      ],
+      "executableLines": 27,
+      "sourceBlob": "ec36789cc246d16852ea59ee261c2de075d97174"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/LabDataController.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        377,
+        394,
+        481
+      ],
+      "executableLines": 34,
+      "sourceBlob": "aad383e3c5db986d07ebbd619b3c2d7f88eaabcf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewCumulativeLabValues2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "eeaca1752ae227d341abdd72ed307fb40920139f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewDisplayLabValue2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "70ddf62f1dd791a068c42556e15c9bb3b3ccac32"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewLabBcReport2Action.java": {
+      "lines": 60.0,
+      "instructions": 74.35897435897436,
+      "branches": 50.0,
+      "missedLines": [
+        72,
+        73,
+        78,
+        79
+      ],
+      "missedBranchLines": [
+        71,
+        77
+      ],
+      "executableLines": 10,
+      "sourceBlob": "d025d310e433bd77be292f807161b211866b9127"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EformDataManagerImpl.java": {
+      "lines": 57.142857142857146,
+      "instructions": 63.1578947368421,
+      "branches": 41.666666666666664,
+      "missedLines": [
+        120,
+        125,
+        126,
+        127,
+        129,
+        130
+      ],
+      "missedBranchLines": [
+        117,
+        119,
+        120
+      ],
+      "executableLines": 14,
+      "sourceBlob": "e6acf05b8f3f9b72a34bfa21ef5ecca90eb4508d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/data/CategoryData.java": {
+      "lines": 97.67441860465117,
+      "instructions": 91.29464285714286,
+      "branches": 88.23529411764706,
+      "missedLines": [
+        241,
+        243
+      ],
+      "missedBranchLines": [
+        240,
+        242
+      ],
+      "executableLines": 86,
+      "sourceBlob": "06b2f840f27afd39a35794c1b98b731ba635805b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPrevention2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 35,
+      "sourceBlob": "b72b385f90f0d6e3d9ef76e0a7ec96cad7d1b741"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/gate/SaveDemographicAccessory2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 3,
+      "sourceBlob": "b604cae5c3175e97487b48c275a646ebce7796ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/PrintAppointmentReceipt2Action.java": {
+      "lines": 100.0,
+      "instructions": 92.7927927927928,
+      "branches": 70.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        112,
+        160,
+        207
+      ],
+      "executableLines": 28,
+      "sourceBlob": "c556eb0d735eb947376b7216bfc91ab980ac3808"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/gate/ViewTicklerEdit2Action.java": {
+      "lines": 92.3076923076923,
+      "instructions": 83.05084745762711,
+      "branches": 50.0,
+      "missedLines": [
+        78
+      ],
+      "missedBranchLines": [
+        74,
+        77
+      ],
+      "executableLines": 13,
+      "sourceBlob": "62bee15e543964395e3af9b36f6c1d20846e5e8c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/AddTickler2Action.java": {
+      "lines": 96.15384615384616,
+      "instructions": 96.15384615384616,
+      "branches": 90.0,
+      "missedLines": [
+        139
+      ],
+      "missedBranchLines": [
+        138
+      ],
+      "executableLines": 26,
+      "sourceBlob": "ef80cb9fa4852a76a30170b22c4b6c9ace9c7e5f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/EditTickler2Action.java": {
+      "lines": 87.17948717948718,
+      "instructions": 89.44099378881988,
+      "branches": 90.0,
+      "missedLines": [
+        140,
+        345,
+        346,
+        367,
+        383
+      ],
+      "missedBranchLines": [
+        127,
+        128
+      ],
+      "executableLines": 39,
+      "sourceBlob": "1cad1029067dbbad95bd194cbad8f163e5c4a2d4"
+    }
+  }
+}

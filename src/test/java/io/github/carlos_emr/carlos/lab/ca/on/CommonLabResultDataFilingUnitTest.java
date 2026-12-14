@@ -33,6 +33,7 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
     final SecurityInfoManager security = mock(SecurityInfoManager.class);
     final QueueDocumentLinkDao queues = mock(QueueDocumentLinkDao.class);
     final DocumentDao documents = mock(DocumentDao.class);
+    final PatientLabRoutingDao patientRoutingDao = mock(PatientLabRoutingDao.class);
     final ProviderLabRoutingDao routingDao = mock(ProviderLabRoutingDao.class);
     final LoggedInInfo info = mock(LoggedInInfo.class);
     final Map<String, Object> originals = new LinkedHashMap<>();
@@ -44,13 +45,14 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach void fixture() {
         registerMock(SecurityInfoManager.class, security);
-        registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
+        registerMock(PatientLabRoutingDao.class, patientRoutingDao);
         registerMock(ProviderLabRoutingDao.class, routingDao);
         registerMock(QueueDocumentLinkDao.class, queues);
         registerMock(DocumentDao.class, documents);
-        for (String field : new String[]{"securityInfoManager", "queueDocumentLinkDao", "providerLabRoutingDao"}) {
+        for (String field : new String[]{"securityInfoManager", "queueDocumentLinkDao", "patientLabRoutingDao", "providerLabRoutingDao"}) {
             originals.put(field, ReflectionTestUtils.getField(CommonLabResultData.class, field));
         }
+        ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", patientRoutingDao);
         ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", routingDao);
         ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", security);
         ReflectionTestUtils.setField(CommonLabResultData.class, "queueDocumentLinkDao", queues);
@@ -91,6 +93,9 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
                     afterProviderWrite.run();
                     return changed;
                 });
+        // Stubbing a CALLS_REAL_METHODS static runs the real method once, which writes a
+        // routing row through the mock. Tests count only their own writes.
+        clearInvocations(routingDao);
     }
 
     @AfterEach void release() {
@@ -131,7 +136,9 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"HL7", "HRM", "Spire", "ALPHA", "TRUENORTH"})
+    // A hospital report is not filed through lab routing at all (issue #6990); its cases, the
+    // shared-number one included, are in CommonLabResultDataHospitalReportUnitTest.
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"HL7", "Spire", "ALPHA", "TRUENORTH"})
     void labWithSameNumericIdCannotDeactivateOrDeleteDocumentQueueLinks(String type) {
         ArrayList<String[]> selected = new ArrayList<>(); selected.add(new String[]{"42", type});
         try (var construction = mockConstruction(CommonLabResultData.class,
@@ -234,7 +241,12 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void shouldCommitOrRollbackWholeForward_whenLaterVersionFails(boolean fail) {
+        when(patientRoutingDao.findByLabNoAndLabTypeForUpdate(anyInt(), eq("CML"))).thenAnswer(inv ->
+                java.util.List.of(new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(inv.getArgument(0), "CML", 101)));
+        when(security.hasPrivilege(info, "_lab", "w", "101")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(info, 101)).thenReturn(true);
         jdbc.execute("CREATE TABLE forwarded(id INT PRIMARY KEY)");
+        var attemptedVersions = new ArrayList<Integer>();
         ArrayList<String[]> selected = new ArrayList<>(); selected.add(new String[]{"42", "CML"});
         try (var lookup = mockConstruction(CommonLabResultData.class,
                 (bean, context) -> when(bean.getMatchingLabsForMutation("42", "CML")).thenReturn("41,42"));
@@ -242,11 +254,13 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
                 (bean, context) -> doAnswer(call -> {
                     int id = call.getArgument(0);
                     jdbc.update("INSERT INTO forwarded VALUES(?)", id);
+                    attemptedVersions.add(id);
                     if (fail && id == 42) throw new IllegalStateException("injected failure");
                     return null;
                 }).when(bean).routeMagic(anyInt(), anyString(), eq("CML")))) {
-            assertThat(CommonLabResultData.updateLabRouting(selected, new String[]{"991002"})).isEqualTo(!fail);
+            assertThat(CommonLabResultData.updateLabRouting(selected, new String[]{"991002"}, info)).isEqualTo(!fail);
         }
+        assertThat(attemptedVersions).containsExactly(41, 42);
         assertThat(jdbc.queryForList("SELECT id FROM forwarded ORDER BY id", Integer.class))
                 .containsExactlyElementsOf(fail ? java.util.List.of() : java.util.List.of(41, 42));
     }
@@ -259,9 +273,93 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
                 when(bean.getMatchingLabsForMutation("99", "CML")).thenThrow(new IllegalStateException("ambiguous chain"));
              });
              var routing = mockConstruction(io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting.class)) {
-            assertThat(CommonLabResultData.updateLabRouting(selected, new String[]{"991002"})).isFalse();
+            assertThat(CommonLabResultData.updateLabRouting(selected, new String[]{"991002"}, info)).isFalse();
             assertThat(routing.constructed()).isEmpty();
         }
     }
 
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"CML", "MDS", "BCP", "Spire", "HL7", "ALPHA", "TRUENORTH"})
+    void shouldRefuseAComment_whenAnyLockedPatientIsRestricted(String type) {
+        var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(42, type, 101);
+        when(patientRoutingDao.findByLabNoAndLabTypeForUpdate(42, type)).thenReturn(java.util.List.of(route));
+        when(security.hasPrivilege(info, "_lab", "w", "101")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(info, 101)).thenReturn(false);
+        assertThatThrownBy(() -> CommonLabResultData.commentOnReviewedReport(42, info, 'A', "synthetic", type))
+                .isInstanceOf(SecurityException.class);
+        verify(routingDao).lockRoutingReport(42);
+        verify(patientRoutingDao).findByLabNoAndLabTypeForUpdate(42, type);
+    }
+
+    /**
+     * An unmatched lab (never matched, or unlinked to the UNMATCHED sentinel) has no chart to
+     * check. labDisplay offers acknowledge and comment on it, and the inbox offers File, under
+     * role-level _lab write; none of them may ask for a patient-specific privilege.
+     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldAcknowledgeAndCommentOnUnmatchedLab_withRoleLevelLabWrite(boolean unlinked) {
+        when(patientRoutingDao.findByLabNoAndLabTypeForUpdate(42, "MDS")).thenReturn(unlinked
+                ? java.util.List.of(new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(
+                        42, "MDS", PatientLabRoutingDao.UNMATCHED))
+                : java.util.List.of());
+        try (var lookup = mockConstruction(CommonLabResultData.class)) {
+            CommonLabResultData.updateReviewedReportStatus(42, info, 'A', "", "MDS", false, null);
+        }
+        assertThat(CommonLabResultData.commentOnReviewedReport(42, info, 'A', "synthetic", "MDS")).isTrue();
+
+        verify(routingDao, times(2)).persist(any(io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel.class));
+        verify(security, atLeastOnce()).hasPrivilege(info, "_lab", "w", (String) null);
+        verify(security, never()).hasPrivilege(eq(info), eq("_lab"), anyString(), argThat((String chart) -> chart != null));
+        verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
+    }
+
+    @Test
+    void shouldFileUnmatchedLab_withRoleLevelLabWrite() {
+        ArrayList<String[]> selected = new ArrayList<>();
+        selected.add(new String[]{"42", "HL7"});
+        try (var lookup = mockConstruction(CommonLabResultData.class)) {
+            assertThat(CommonLabResultData.fileLabs(selected, info)).isTrue();
+        }
+        assertThat(routing(42, "HL7")).isEqualTo("F");
+    }
+
+    @Test
+    void shouldRefuseUnmatchedLabReview_withoutRoleLevelLabWrite() {
+        when(security.hasPrivilege(info, "_lab", "w", (String) null)).thenReturn(false);
+        assertThatThrownBy(() -> CommonLabResultData.commentOnReviewedReport(42, info, 'A', "synthetic", "MDS"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_lab)");
+        verify(routingDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldRefuseComment_whenUnmatchedRowSitsBesideStoredPatient() {
+        when(patientRoutingDao.findByLabNoAndLabTypeForUpdate(42, "MDS")).thenReturn(java.util.List.of(
+                new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(42, "MDS", PatientLabRoutingDao.UNMATCHED),
+                new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(42, "MDS", 101)));
+        assertThatThrownBy(() -> CommonLabResultData.commentOnReviewedReport(42, info, 'A', "synthetic", "MDS"))
+                .isInstanceOf(SecurityException.class);
+        verify(routingDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldReportNotAccepted_whenOwnershipChangesAfterPreflight() {
+        var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(42, "HL7", 101);
+        // Reassigned to a chart the filer cannot open while the batch waited for its locks.
+        when(patientRoutingDao.findByLabNoAndLabTypeForUpdate(42, "HL7")).thenReturn(java.util.List.of(route))
+                .thenReturn(java.util.List.of(new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(42, "HL7", 202)));
+        when(security.hasPrivilege(info, "_lab", "w", "101")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(info, 101)).thenReturn(true);
+        ArrayList<String[]> selected = new ArrayList<>();
+        selected.add(new String[]{"42", "HL7"});
+        try (var lookup = mockConstruction(CommonLabResultData.class,
+                (bean, context) -> when(bean.getMatchingLabs("42", "HL7")).thenReturn("42"))) {
+            assertThatThrownBy(() -> CommonLabResultData.fileLabs(selected, info))
+                    .isInstanceOfSatisfying(CommonLabResultData.FilingFailure.class,
+                            failure -> assertThat(failure.accepted()).isFalse());
+        }
+        assertThat(routing(42, "HL7")).isEqualTo("N");
+    }
 }

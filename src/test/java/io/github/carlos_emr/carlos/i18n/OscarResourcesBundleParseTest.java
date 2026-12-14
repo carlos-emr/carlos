@@ -74,6 +74,7 @@ class OscarResourcesBundleParseTest {
     private static final String[] LOGIN_ERROR_KEYS = {
             "login.errorApplicationError",
             "login.errorAccountLocked",
+            "login.errorSignInBusy",
             "login.errorUnableToProcess",
             "login.errorSecurityRecordMissing",
             "login.errorAccountInactive",
@@ -150,6 +151,29 @@ class OscarResourcesBundleParseTest {
                 assertThat(formatter.format(date)).as("%s: %s", localeName, key).isEqualTo(expected);
             }
         }
+    }
+
+    /**
+     * {@code Properties.load} knows only Java's backslash-u escapes. It reads a C-style
+     * backslash-x escape such as the one for "é" as the plain letters {@code xe9}, so the user
+     * sees "envoyxe9" instead of "envoyé". Every line of every shipped bundle must use the Java form.
+     */
+    @Test
+    @DisplayName("should never carry a C-style hex escape in any shipped bundle")
+    void shouldUseJavaUnicodeEscapes_inEveryBundle() throws Exception {
+        var hexEscape = java.util.regex.Pattern.compile("(?<!\\\\)\\\\x\\p{XDigit}{2}");
+        List<String> offenders = new ArrayList<>();
+        try (var files = Files.newDirectoryStream(RESOURCE_DIR, "oscarResources*.properties")) {
+            for (Path file : files) {
+                List<String> lines = Files.readAllLines(file, StandardCharsets.ISO_8859_1);
+                for (int i = 0; i < lines.size(); i++) {
+                    if (hexEscape.matcher(lines.get(i)).find()) {
+                        offenders.add(file.getFileName() + ":" + (i + 1));
+                    }
+                }
+            }
+        }
+        assertThat(offenders).isEmpty();
     }
 
     @Test

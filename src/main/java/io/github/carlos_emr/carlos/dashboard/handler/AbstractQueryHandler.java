@@ -225,10 +225,14 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
             throw new RuntimeException("Dashboard reporting database account is unavailable", e);
         } catch (SQLTimeoutException e) {
             logger.warn("Dashboard query exceeded timeout of {} seconds", timeoutSeconds);
-            throw new RuntimeException("Dashboard query exceeded its time limit", e);
+            // Carried as the TIME limit refusal, as ConfiguredReportQuery does, so the drilldown and
+            // export pages can name configured_report.timeout_seconds instead of a bare server error.
+            throw new RuntimeException("Dashboard query exceeded its time limit",
+                    new ConfiguredReportQuery.LimitExceededException(
+                            ConfiguredReportQuery.Limit.TIME, timeoutSeconds, e));
         } catch (ConfiguredReportQuery.LimitExceededException e) {
             logger.warn("Dashboard query exceeded {} limit of {}", e.limit().setting(), e.value());
-            throw new RuntimeException("Dashboard query exceeded its row limit", e);
+            throw new RuntimeException("Dashboard query exceeded its " + e.limit().setting() + " limit", e);
         } catch (SQLException e) {
             if (QueryByExampleAccessDeniedException.isAccessDenied(e)) {
                 logger.warn("Dashboard query refused by reporting account privileges (errorCode={})", e.getErrorCode());
@@ -293,11 +297,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
         }
         ReportCohortAccessResolver resolver = cohortAccessSupplier.get();
         if (result.patientIds().getFirst().isEmpty()) {
-            SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
-            boolean restricted = !security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
-                    || resolver.resolveAllowedProviderNos(loggedInInfo).isPresent()
-                    || !PatientReadAccess.deniedPatients(security, loggedInInfo, "_demographic", SecurityInfoManager.READ).isEmpty();
-            if (restricted) {
+            if (isPatientRestricted(resolver)) {
                 throw new SecurityException("Dashboard drilldown/export cannot verify patient access without a demographic identifier column");
             }
             return rows;
@@ -305,14 +305,34 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
 
         List<Integer> candidateIds = result.patientIds().stream().flatMap(List::stream)
                 .filter(Objects::nonNull).toList();
-        Set<Integer> allowedIds = resolver.filterAllowedDemographics(loggedInInfo, candidateIds);
+        Set<Integer> allowedIds = candidateIds.isEmpty()
+                ? Set.of()
+                : resolver.filterAllowedDemographics(loggedInInfo, candidateIds);
+        // A patient column that is NULL or holds no patient number (an appointment booked for no
+        // patient, an unmatched outer join) names no one the caller could be locked out of. As in
+        // Query by Example, such a row stays for a caller with no patient restriction and is left
+        // out for a restricted one; the restriction lookup runs only when such a row exists.
+        boolean keepUnnamedRows = result.patientIds().stream().anyMatch(ids -> ids.contains(null))
+                && !isPatientRestricted(resolver);
         List<Map<String, Object>> filtered = new ArrayList<>(rows.size());
         for (int i = 0; i < rows.size(); i++) {
-            if (result.patientIds().get(i).stream().allMatch(id -> id != null && allowedIds.contains(id))) {
+            if (result.patientIds().get(i).stream()
+                    .allMatch(id -> id == null ? keepUnnamedRows : allowedIds.contains(id))) {
                 filtered.add(rows.get(i));
             }
         }
         return filtered;
+    }
+
+    /**
+     * Whether the caller's patient access is narrower than the whole clinic: no general
+     * {@code _demographic} read, a site or team privacy scope, or a patient lockout.
+     */
+    private boolean isPatientRestricted(ReportCohortAccessResolver resolver) {
+        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+        return !security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
+                || resolver.resolveAllowedProviderNos(loggedInInfo).isPresent()
+                || !PatientReadAccess.deniedPatients(security, loggedInInfo, "_demographic", SecurityInfoManager.READ).isEmpty();
     }
 
     private static Integer parseDemographicId(Object value) {

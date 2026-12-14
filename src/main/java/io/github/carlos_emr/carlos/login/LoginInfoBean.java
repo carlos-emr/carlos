@@ -167,6 +167,21 @@ public final class LoginInfoBean {
     }
 
     /**
+     * Reports whether only attempts still in flight keep this entry at its limit: no committed
+     * failure has locked it, and settling one in-flight attempt either frees a slot (it
+     * succeeded) or decides the lockout (it failed).
+     *
+     * <p>A caller refused in this state has not been locked out. Correct sign-ins arriving
+     * together from one address (staff behind one NAT address at opening time) reach it as soon
+     * as more of them overlap than {@code login_max_failed_times} allows in flight.</p>
+     *
+     * @return boolean {@code true} when the entry is full only because of in-flight attempts
+     */
+    boolean isHeldOnlyByPendingAttempts() {
+        return status == 1 && times <= maxtimes && pending > 0;
+    }
+
+    /**
      * Reserves one in-flight attempt slot if the budget permits. Must be invoked while holding
      * the shared {@link LoginList} monitor.
      *

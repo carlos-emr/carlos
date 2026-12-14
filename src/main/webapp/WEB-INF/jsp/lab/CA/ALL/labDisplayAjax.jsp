@@ -161,6 +161,14 @@
     boolean cmlVersionChainUnavailable = !displayVersions.reliable();
 
     MessageHandler handler = Factory.getHandler(segmentID);
+    if (handler == null) {
+        // As in labDisplay.jsp: a stored report its parser cannot read has no handler, and the
+        // inbox preview would otherwise fail with a NullPointerException.
+%>
+<div class="alert alert-warning" role="alert" data-testid="lab-unreadable"><fmt:message key="oscarMDS.segmentDisplay.msgUnreadable"/></div>
+<%
+        return;
+    }
     // Inline preview of PDFs embedded in HL7 ED results (#3977): read the lab display
     // preferences once per page; lab-embedded-pdf-preview.jspf counts the preview rows.
     LabPdfPreviewSettings labPdfPreviewSettings = SpringUtils.getBean(LabPdfPreviewSettingsService.class).load();

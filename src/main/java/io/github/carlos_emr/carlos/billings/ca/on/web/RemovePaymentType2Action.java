@@ -28,6 +28,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -40,9 +41,9 @@ import org.apache.struts2.ServletActionContext;
 /**
  * Removes a {@link io.github.carlos_emr.carlos.commn.model.BillingPaymentType}
  * by id, refusing the delete when the type is still referenced by an existing
- * payment row. Returns {@code application/json}: {@code {ret: 0}} on success
- * or {@code {ret: 1, reason: ...}} on parse failure / in-use guard.
- * Returns {@code null} from execute() so Struts skips result rendering.
+ * payment row or recorded as a bill's {@code payMethod} ext row. Returns
+ * {@code application/json}: {@code {ret: 0}} on success or {@code {ret: 1, reason: ...}} on parse failure / in-use guard.
+ * Returns {@code NONE} from execute() so Struts skips result rendering.
  *
  * <p>Split out of the legacy {@code PaymentType2Action#removeType} multi-method
  * dispatcher so each URL has a single responsibility.</p>
@@ -56,13 +57,16 @@ public class RemovePaymentType2Action extends ActionSupport {
     private final SecurityInfoManager securityInfoManager;
     private final BillingPaymentTypeDao billingPaymentTypeDao;
     private final BillingONPaymentDao billPaymentDao;
+    private final BillingONExtDao billingONExtDao;
 
     public RemovePaymentType2Action(SecurityInfoManager securityInfoManager,
                                     BillingPaymentTypeDao billingPaymentTypeDao,
-                                    BillingONPaymentDao billPaymentDao) {
+                                    BillingONPaymentDao billPaymentDao,
+                                    BillingONExtDao billingONExtDao) {
         this.securityInfoManager = securityInfoManager;
         this.billingPaymentTypeDao = billingPaymentTypeDao;
         this.billPaymentDao = billPaymentDao;
+        this.billingONExtDao = billingONExtDao;
     }
 
     @Override
@@ -86,7 +90,7 @@ public class RemovePaymentType2Action extends ActionSupport {
             ret.put("ret", 1);
             ret.put("reason", "Invalid paymentTypeId");
             writeJsonResponse(response, ret);
-            return null;
+            return NONE;
         }
 
         if (paymentTypeId == 0) {
@@ -100,7 +104,12 @@ public class RemovePaymentType2Action extends ActionSupport {
             ret.put("reason", "Invalid paymentTypeId");
         } else {
             int count = billPaymentDao.getCountOfPaymentByPaymentTypeId(paymentTypeId);
-            if (count == 0) {
+            if (count == 0 && billingONExtDao.existsByKeyAndValue(
+                    BillingONExtDao.KEY_PAY_METHOD, String.valueOf(paymentTypeId))) {
+                // A bill's payMethod still names the type; removing it would break that invoice page.
+                ret.put("ret", 1);
+                ret.put("reason", "This payment type is recorded on some bills!");
+            } else if (count == 0) {
                 billingPaymentTypeDao.remove(paymentTypeId);
                 ret.put("ret", 0);
             } else {
@@ -110,7 +119,7 @@ public class RemovePaymentType2Action extends ActionSupport {
         }
 
         writeJsonResponse(response, ret);
-        return null;
+        return NONE;
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.

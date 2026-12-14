@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramQueueDao;
 import io.github.carlos_emr.carlos.PMmodule.model.AccessType;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
@@ -142,6 +141,8 @@ public interface CaseManagementManager {
     public List<CaseManagementIssue> getIssuesByNote(int noteId);
 
     public List<CaseManagementIssue> getIssues(int demographic_no, Boolean resolved);
+
+    boolean canWriteIssue(LoggedInInfo actor, CaseManagementIssue issue, Integer programId);
 
     public List<CaseManagementIssue> getIssues(String demographic_no, List accessRight);
 
@@ -294,11 +295,44 @@ public interface CaseManagementManager {
     /**
      * Replaces a web editor's draft while holding its validated note lease.
      *
-     * @return whether the observed lease was still owned and the draft was replaced
+     * @return the replaced draft's ID, or null if the observed lease was lost
      */
-    boolean replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note);
+    Integer replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note);
+
+    /** Replace the draft this editor opened. Zero means a new editor without a draft. */
+    Integer replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note,
+            Integer openedDraftId);
+
+    /**
+     * Runs a web editor's full save only while the editor still holds the note lock it was
+     * authorized under, inside the save's own transaction.
+     *
+     * <p>The editor's lock is checked before a save is called, but in a transaction of its own.
+     * An idle lock is handed to whoever asks for the note next
+     * ({@code CasemgmtNoteLockDao.claimIdle}), so a save that stalls for longer than the lease
+     * between that check and its commit could otherwise be stored after the note has gone to
+     * another editor. Here the lock row is read for update first: a takeover that came first
+     * refuses the save, and one that comes later waits until the save has committed. The lock is
+     * then pointed at the revision the save stored, in the same transaction, without writing any
+     * other column of it.</p>
+     *
+     * @param observed the lock as it was found for this editor: its id, patient, note, provider
+     *        and session
+     * @param save the save to run; it joins this transaction
+     * @param savedNoteId reads the stored revision's id from what {@code save} returned
+     * @param <T> what the save returns
+     * @return what {@code save} returned
+     * @throws NoteLockLostException when the lock no longer belongs to that provider and session;
+     *         the save is not run
+     * @throws Exception whatever {@code save} throws; the transaction is rolled back
+     * @since 2026-12-08
+     */
+    <T> T saveWithOwnedNoteLock(CasemgmtNoteLock observed, java.util.concurrent.Callable<T> save,
+                                java.util.function.Function<T, Long> savedNoteId) throws Exception;
 
     public void deleteTmpSave(String providerNo, String demographicNo, String programId);
+
+    void discardTmpSave(String providerNo, String demographicNo, String programId, int draftId);
 
     public CaseManagementTmpSave getTmpSave(String providerNo, String demographicNo, String programId);
 
@@ -313,7 +347,12 @@ public interface CaseManagementManager {
     public List<CaseManagementNote> filterNotes(LoggedInInfo loggedInInfo, String providerNo,
                                                 Collection<CaseManagementNote> notes, String programId);
 
-    public List<EChartNoteEntry> filterNotes1(String providerNo, Collection<EChartNoteEntry> notes, String programId);
+    /** @deprecated Use the actor-aware overload for chart timelines and clinical note visibility. */
+    @Deprecated
+    List<EChartNoteEntry> filterNotes1(String providerNo, Collection<EChartNoteEntry> notes, String programId);
+
+    /** Applies role and facility visibility before a clinical timeline is counted or paginated. */
+    List<EChartNoteEntry> filterNotes1(LoggedInInfo actor, Collection<EChartNoteEntry> notes, String programId);
 
     public boolean isRoleIncludedInAccess(ProgramAccess pa, Secrole role);
 
@@ -368,7 +407,14 @@ public interface CaseManagementManager {
     CompactSaveResult saveCompactNoteRevision(LoggedInInfo login, CaseManagementNote note,
             List<CaseManagementIssue> issues, String originatingProgram);
 
+    /** Save the compact editor's revision with its exact draft selection. Zero leaves other drafts intact. */
+    CompactSaveResult saveCompactNoteRevision(LoggedInInfo login, CaseManagementNote note,
+            List<CaseManagementIssue> issues, String originatingProgram, Integer openedDraftId);
+
     public void saveNoteSimple(CaseManagementNote note);
+
+    /** Save the new note revision and its Tickler link in the same transaction. */
+    void saveTicklerNote(CaseManagementNote note, long ticklerId);
 
     public Long saveNoteSimpleReturnID(CaseManagementNote note);
 
@@ -379,8 +425,6 @@ public interface CaseManagementManager {
     public List<Admission> getAdmission(Integer demographicNo);
 
     public boolean isClientInProgramDomain(List<ProgramProvider> providerPrograms, List<Admission> allAdmissions);
-
-    public boolean isClientReferredInProgramDomain(String providerNo, String demographicNo);
 
     public void updateIssue(String demographicNo, Long originalIssueId, Long newIssueId);
 
@@ -401,8 +445,6 @@ public interface CaseManagementManager {
     public void setCaseManagementCPPDAO(CaseManagementCPPDAO dao);
 
     public void setProgramProviderDao(ProgramProviderDAO programProviderDao);
-
-    public void setProgramQueueDao(ProgramQueueDao programQueueDao);
 
     public void setRolesManager(RolesManager mgr);
 
@@ -502,6 +544,12 @@ public interface CaseManagementManager {
                                                      List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
                                                      Date now, String userName, String user, String remoteAddr,
                                                      String lastSavedNoteString, String draftProgram, CaseManagementIssue removedIssue) throws Exception;
+
+    /** Save the full editor's revision and optional issue removal with the draft it opened, or zero for none. */
+    CaseManagementNote saveCaseManagementNote(LoggedInInfo loggedInInfo, CaseManagementNote note,
+            List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
+            Date now, String userName, String user, String remoteAddr, String lastSavedNoteString,
+            String draftProgram, CaseManagementIssue removedIssue, Integer openedDraftId) throws Exception;
 
     public void setCPPMedicalHistory(CaseManagementCPP cpp, String providerNo, List accessRight);
 

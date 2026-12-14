@@ -44,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
@@ -82,6 +83,31 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         when(mockFlowSheetCustomizationService.checkCascadingBlocked(
                 anyString(), anyString(), anyString(), nullable(String.class), anyString()))
                 .thenReturn(CascadeCheckResult.allowed());
+    }
+
+    @Test
+    void shouldCheckTheStoredChartBeforeArchivingAPatientCustomization() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
+                .thenReturn(true);
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        addRequestParameters(Map.of("method", "archiveMod", "flowsheet", "synthetic", "id", "7",
+                "scope", "patient", "demographic", "42"));
+        var row = new FlowSheetCustomization();
+        row.setFlowsheet("synthetic");
+        row.setProviderNo("999998");
+        row.setDemographicNo("42");
+        when(mockFlowSheetCustomizationDao.getFlowSheetCustomization(7)).thenReturn(row);
+        when(mockFlowSheetCustomizationService.checkCanArchive(row, "patient", "999998", "42"))
+                .thenReturn(CascadeCheckResult.allowed());
+        when(mockFlowSheetCustomizationService.getScopeLevelName(row)).thenReturn("patient");
+        var action = new FlowSheetCustom2Action();
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, action::archiveMod);
+        verify(mockFlowSheetCustomizationDao, never()).merge(any());
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, action::revertUpdate);
+        verify(mockFlowSheetCustomizationDao, never()).getPatientLevelCustomizations("synthetic", "42");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
+        assertThat(action.archiveMod()).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockFlowSheetCustomizationDao).merge(row);
     }
 
     @ParameterizedTest
@@ -276,6 +302,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         addRequestParameter("method", "save");
         addRequestParameter("flowsheet", "diabetes");
         addRequestParameter("demographic", "1");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 1)).thenReturn(true);
 
         String result = executeAction(new FlowSheetCustom2Action());
 
@@ -309,6 +336,75 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"hide,0,", "hide,0,clinic", "hide,'',"})
+    @DisplayName("clinic and provider scope should ask the general _demographic write question, not patient 0")
+    void shouldCheckDemographicWriteWithoutPatient_whenScopeIsNotPatient(String method, String demographic,
+            String scope) throws Exception {
+        allowPrivilege("_flowsheet", "w");
+        // Mirror the unified evaluator: the placeholder "0" is not a patient and is refused, while the
+        // general (null) check is granted. Before the fix the action passed "0" and was refused.
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("0")))
+                .thenReturn(false);
+        addRequestParameter("method", method);
+        addRequestParameter("flowsheet", "hyptension");
+        addRequestParameter("measurement", "DRPW");
+        addRequestParameter("demographic", demographic);
+        if (scope != null) {
+            addRequestParameter("scope", scope);
+        }
+
+        MeasurementTemplateFlowSheetConfig config = mock(MeasurementTemplateFlowSheetConfig.class);
+        when(config.getFlowSheet("hyptension")).thenReturn(mock(MeasurementFlowSheet.class));
+        try (var templates = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+            templates.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+
+            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), isNull());
+        verify(mockSecurityInfoManager, never())
+                .hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("0"));
+    }
+
+    @Test
+    @DisplayName("patient scope should be refused when _demographic write is denied for that patient")
+    void shouldRefusePatientCustomization_whenDemographicWriteDeniedForPatient() {
+        allowPrivilege("_flowsheet", "w");
+        // General _demographic write is granted, but not for this patient: the patient-scoped
+        // question must be the one asked, and its refusal must stop the save.
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("42")))
+                .thenReturn(false);
+        addRequestParameter("method", "hide");
+        addRequestParameter("flowsheet", "hyptension");
+        addRequestParameter("measurement", "DRPW");
+        addRequestParameter("demographic", "42");
+
+        assertThatThrownBy(() -> executeAction(new FlowSheetCustom2Action()))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("(_demographic)");
+        verify(mockFlowSheetCustomizationService, never()).validateScopePermission(any(LoggedInInfo.class), any());
+        verify(mockFlowSheetCustomizationDao, never()).persist(any(FlowSheetCustomization.class));
+    }
+
+    @Test
+    @DisplayName("only a real patient id should scope the _demographic write check")
+    void shouldKeepOnlyRealPatientIds_forDemographicCheck() {
+        assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull("42")).isEqualTo("42");
+        assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull("0")).isNull();
+        assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull(" ")).isNull();
+        assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull(null)).isNull();
+        // A malformed id is not mapped away: the evaluator must still see (and refuse) it.
+        assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull("abc")).isEqualTo("abc");
+        // A padded placeholder is treated as a patient scope by parseScopeContext, so it must not
+        // be mapped to the general check either.
+        assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull(" 0 ")).isEqualTo(" 0 ");
+    }
+
     @Test
     @DisplayName("should deny createNewFlowSheet when admin flowsheet write is missing")
     void shouldDenyCreateNewFlowSheet_whenAdminFlowsheetWriteMissing() {
@@ -338,6 +434,8 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         own.setProviderNo("999998");
         own.setMeasurement("WT");
         own.setAction("restore".equals(method) ? FlowSheetCustomization.DELETE : FlowSheetCustomization.UPDATE);
+        when(mockFlowSheetCustomizationService.checkCanArchive(own, null, "999998", "0"))
+                .thenReturn(CascadeCheckResult.allowed());
         when(mockFlowSheetCustomizationDao.getProviderLevelCustomizations("tracker", "999998"))
                 .thenReturn(java.util.List.of(own));
 
@@ -353,6 +451,40 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
             verify(mockFlowSheetCustomizationDao).merge(own);
             assertThat(own.isArchived()).isTrue();
         }
+    }
+
+    /** An undo that cannot change every matching row reports it and changes none of them. */
+    @ParameterizedTest
+    @CsvSource({"restore", "revertUpdate"})
+    void shouldReportErrorAndChangeNothing_whenAnyMatchingRowIsNotArchivable(String method) throws Exception {
+        allowPrivilege("_flowsheet", "w");
+        allowPrivilege("_demographic", "w");
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        addRequestParameters(Map.of("method", method, "flowsheet", "tracker", "measurement", "WT"));
+        String action = "restore".equals(method) ? FlowSheetCustomization.DELETE : FlowSheetCustomization.UPDATE;
+        FlowSheetCustomization allowed = new FlowSheetCustomization();
+        allowed.setId(7);
+        allowed.setProviderNo("999998");
+        allowed.setMeasurement("WT");
+        allowed.setAction(action);
+        FlowSheetCustomization refused = new FlowSheetCustomization();
+        refused.setId(8);
+        refused.setProviderNo("999998");
+        refused.setMeasurement("WT");
+        refused.setAction(action);
+        when(mockFlowSheetCustomizationDao.getProviderLevelCustomizations("tracker", "999998"))
+                .thenReturn(java.util.List.of(allowed, refused));
+        when(mockFlowSheetCustomizationService.checkCanArchive(allowed, null, "999998", "0"))
+                .thenReturn(CascadeCheckResult.allowed());
+        when(mockFlowSheetCustomizationService.checkCanArchive(refused, null, "999998", "0"))
+                .thenReturn(CascadeCheckResult.blocked(FlowSheetCustomizationService.ScopeLevel.CLINIC, refused));
+
+        assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.ERROR);
+
+        assertThat(mockRequest.getAttribute("errorMessage")).isNotNull();
+        verify(mockFlowSheetCustomizationDao, never()).remove(any(Object.class));
+        verify(mockFlowSheetCustomizationDao, never()).merge(any());
+        assertThat(allowed.isArchived()).isFalse();
     }
 
     @Test

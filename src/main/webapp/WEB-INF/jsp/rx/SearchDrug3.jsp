@@ -3184,7 +3184,7 @@ function requestRxCalculation(element, action, deferPrice, finishBeforeSave = fa
             const isSuperseded = name => field(name)?._rxUnsentDose || card._rxTypingProperties?.has(name + '_' + rand) || hasPendingEdit(name)
                 || hasFailedEdit(name)
                 || (card._rxPropertyVersions?.[name] || 0) !== (propertyVersions[name] || 0);
-            const updateQuantity = !instructions || (!['', '0'].includes(result.calQuantity)
+            const updateQuantity = !instructions || ((result.clearCalculatedQuantity === true || !['', '0'].includes(result.calQuantity))
                 && (quantityAtSubmit === undefined || field('quantity')?.value === quantityAtSubmit) && !isSuperseded('quantity'));
             for (const [property, name] of Object.entries({
                 method: 'method', route: 'route', frequency: 'frequency', takeMin: 'minimum', takeMax: 'maximum',
@@ -3870,6 +3870,8 @@ function retryRxCalculation(button) {
             if (badPickup.length) badPickup.focus();
         } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DOSE_RANGE') {
             alert(jsMsg.doseRangeInvalid);
+        } else if (transport?.responseJSON?.error === 'AMBIGUOUS_RX_DIRECTIONS') {
+            alert(transport.responseJSON.message);
         } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DRAFT') {
             alert(jsMsg.invalidDraft);
         } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_FAVORITE_END_DATE') {

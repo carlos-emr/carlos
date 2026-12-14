@@ -77,8 +77,16 @@
                 //     document.invoiceForm.method.value="sendListEmail";
                 // } else
 
-                // PDF download uses a dedicated direct-response Struts action.
-                document.invoiceForm.submit();
+                // PDF download uses a dedicated direct-response Struts action. It is POST-only, since
+                // each print stamps a "Printed" note on the bill (#7154 F8), and takes at most
+                // data-max-invoices invoices; the server refuses a longer list too (F6).
+                var form = document.invoiceForm;
+                var selected = form.querySelectorAll('input[name="invoiceAction"]:checked').length;
+                if (selected > Number(form.dataset.maxInvoices)) {
+                    alert(form.dataset.tooManyMessage);
+                    return;
+                }
+                form.submit();
             }
 
             function fillEndDate(d) {
@@ -191,8 +199,10 @@
             var isChecked = false;
 
             function checkAll(group) {
-                for (i = 0; i < group.length; i++)
-                    group[i].checked = !isChecked;
+                // A one-invoice list gives a single element, not a collection, and an empty list gives none.
+                var boxes = !group ? [] : (group.length === undefined ? [group] : group);
+                for (var i = 0; i < boxes.length; i++)
+                    boxes[i].checked = !isChecked;
                 isChecked = !isChecked;
             }
 
@@ -272,7 +282,7 @@
                 <div class="row">
                     <div class="col-md-12">
                         <div class="form-check form-check-inline"><input type="checkbox" class="form-check-input" name="billTypeAll" id="ALL" value="ALL"
-                                                              checked onclick="changeStatus();"><label class="form-check-label" for="ALL">ALL</label></div>
+                                                              ${statusModel.allBillTypesSelected ? 'checked' : ''} onclick="changeStatus();"><label class="form-check-label" for="ALL">ALL</label></div>
                         <div class="form-check form-check-inline"><input type="checkbox" class="form-check-input" name="billType" id="billType_HCP"
                                                               value="HCP" ${fn:contains(statusModel.billTypes, 'HCP') ? 'checked' : ''}><label class="form-check-label" for="billType_HCP">Bill
                             OHIP</label></div>
@@ -540,7 +550,10 @@
             </div>
             <!-- end card card-body bg-body-tertiary -->
         </form>
-        <form name="invoiceForm" action="${pageContext.request.contextPath}/BillingInvoiceListPrint">
+        <fmt:message key="error.refusal.billingInvoiceListTooLarge" var="tooManyInvoicesMessage"/>
+        <form name="invoiceForm" action="${pageContext.request.contextPath}/BillingInvoiceListPrint" method="post"
+              data-max-invoices="${statusModel.maxInvoicesPerListPrint}"
+              data-too-many-message="<carlos:encode value='${tooManyInvoicesMessage}' context='htmlAttribute'/>">
             <c:choose>
                 <c:when test="${statusModel.statusType eq '_'}">
                     <table class="table" id="rejectTbl">

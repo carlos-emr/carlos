@@ -783,7 +783,7 @@ div.recommendations ul{
 <div class="preventionSection" id="<%=measure%>"  style="overflow: auto;<%=hidden%>" >
     <div class="headPrevention">
 
-        <p class="noborder" <%=extraColour%> title="fade=[on] header=[<%= SafeEncode.forTooltipText((String) h2.get("display_name")) %>] body=[<%=wrapWithSpanIfNotNull(mi.getWarning(measure),"red")%><%=wrapWithSpanIfNotNull(mi.getRecommendation(measure),"red")%><%= SafeEncode.forTooltipText((String) h2.get("guideline")) %>]"   >
+        <p class="noborder" <%=extraColour%> data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText((String) h2.get("display_name")) %>] body=[<%=wrapWithSpanIfNotNull(mi.getWarning(measure),"red")%><%=wrapWithSpanIfNotNull(mi.getRecommendation(measure),"red")%><%= SafeEncode.forTooltipText((String) h2.get("guideline")) %>]"   >
         <%
             String safeMeasureUri = SafeEncode.forUriComponent(io.github.carlos_emr.carlos.util.StringUtils.noNull(measure));
             String safeGraphMeasurementUrl = SafeEncode.forJavaScriptAttribute(
@@ -868,7 +868,7 @@ value="<%= h.get("name")%>"/>
     <div class="preventionProcedure" <%=hider%>
     onclick="javascript:fsPopup(760,670,'<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewAddMeasurementData?measurement=<carlos:encode value='${__enc_3}' context="javaScriptAttribute"/>&amp;id=<carlos:encode value='<%= String.valueOf(hdata.get("id")) %>' context="javaScriptAttribute"/>&amp;demographic_no=<%= safeDemoNoJsUri %>&amp;template=<%= safeTempJsUri %>','addMeasurementData')"
     >
-        <p <%=indColour%> title="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("prevention_date"))) %>] body=[<%= SafeEncode.forTooltipText(com) %>&lt;br/&gt;Entered By:<%= SafeEncode.forTooltipText(mdb.getProviderFirstName()) %> <%= SafeEncode.forTooltipText(mdb.getProviderLastName()) %>]"><carlos:encode value='<%= String.valueOf(h2.get("value_name")) %>' context="html"/>: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
+        <p <%=indColour%> data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("prevention_date"))) %>] body=[<%= SafeEncode.forTooltipText(com) %>&lt;br/&gt;Entered By:<%= SafeEncode.forTooltipText(mdb.getProviderFirstName()) %> <%= SafeEncode.forTooltipText(mdb.getProviderLastName()) %>]"><carlos:encode value='<%= String.valueOf(h2.get("value_name")) %>' context="html"/>: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
             <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>&nbsp;<%=mdb.getNumMonthSinceObserved()%>M
             <%if (comb) {%>
             <span class="footnote"><%=comments.size()%></span>
@@ -914,8 +914,8 @@ value="<%= h.get("name")%>"/>
 <div class="preventionSection" style="<%=hidden%>" >
     <div class="headPrevention">
         <c:set var="__enc_4"><carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(prevType) %>' context="uriComponent"/></c:set>
-        <p title="fade=[on] header=[<%= SafeEncode.forTooltipText((String) h2.get("display_name")) %>] body=[<%=wrapWithSpanIfNotNull(mi.getWarning(measure),"red")%><%=wrapWithSpanIfNotNull(mi.getRecommendation(measure),"red")%><%= SafeEncode.forTooltipText((String) h2.get("guideline")) %>]">
-            <a href="javascript: function myFunction() {return false; }"  onclick="javascript:fsPopup(465,635,'${ pageContext.request.contextPath }/prevention/AddPrevention?prevention=<carlos:encode value='${__enc_4}' context="javaScriptAttribute"/>&amp;demographic_no=<%= safeDemoNoJsUri %>','addPreventionData<%=Math.abs( prevType.hashCode() ) %>')">
+        <p data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText((String) h2.get("display_name")) %>] body=[<%=wrapWithSpanIfNotNull(mi.getWarning(measure),"red")%><%=wrapWithSpanIfNotNull(mi.getRecommendation(measure),"red")%><%= SafeEncode.forTooltipText((String) h2.get("guideline")) %>]">
+            <a href="javascript: function myFunction() {return false; }"  onclick="javascript:fsPopup(465,635,'${ pageContext.request.contextPath }/prevention/ViewAddPreventionData?prevention=<carlos:encode value='${__enc_4}' context="javaScriptAttribute"/>&amp;demographic_no=<%= safeDemoNoJsUri %>','addPreventionData<%=Math.abs( prevType.hashCode() ) %>')">
                 <span title="<carlos:encode value='<%= (String) h2.get("guideline") %>' context="htmlAttribute"/>" style="font-weight:bold;"><carlos:encode value='<%= (String) h2.get("display_name") %>' context="html"/></span>
             </a>
             &nbsp;
@@ -972,8 +972,8 @@ value="<%= h.get("name")%>"/>
                 hider = ""; // Uncertain timing cannot be excluded by a date range or a latest-only limit.
             }
     %>
-    <div class="preventionProcedure" <%=hider%> onclick="javascript:fsPopup(465,635,'${ pageContext.request.contextPath }/prevention/AddPrevention?id=<carlos:encode value='<%= String.valueOf(hdata.get("id")) %>' context="javaScriptAttribute"/>&amp;demographic_no=<%= safeDemoNoJsUri %>','addPreventionData')" >
-        <p <%=r(hdata.get("refused"))%> title="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("prevention_date"))) %>] body=[<%= SafeEncode.forTooltipText(com) %>]" >Age: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
+    <div class="preventionProcedure" <%=hider%> onclick="javascript:fsPopup(465,635,'${ pageContext.request.contextPath }/prevention/ViewAddPreventionData?id=<carlos:encode value='<%= String.valueOf(hdata.get("id")) %>' context="javaScriptAttribute"/>&amp;demographic_no=<%= safeDemoNoJsUri %>','addPreventionData')" >
+        <p <%=r(hdata.get("refused"))%> data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("prevention_date"))) %>] body=[<%= SafeEncode.forTooltipText(com) %>]" >Age: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
             <!--<%=refused(hdata.get("refused"))%>-->Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
             <%if (comb) {%>
             <span class="footnote"><%=comments.size()%></span>
@@ -1017,29 +1017,21 @@ function createAddAll(d,t,h){
     List<FlowSheetDrug> atcCodes = flowSheetDrugDao.getFlowSheetDrugs(temp,Integer.parseInt(demographic_no));
     for(FlowSheetDrug fsd : atcCodes){
             arr = prescriptData.getPrescriptionScriptsByPatientATC(Integer.parseInt(demographic_no),fsd.getAtcCode());
+            if (arr == null || arr.length == 0) continue;
 
 %>
 
 <div class="preventionSection"  >
     <div class="headPrevention">
-        <p title="fade=[on] header=[ddddd] body=[ddddddddsdfsdf]">
-            <!-- a href="javascript: function myFunction() {return false; }"  -->
-                <span title="dd" style="font-weight:bold;"><%=arr[0].getGenericName()%></span>
-            <!-- /a -->
-            &nbsp;
-            <br/>
-        </p>
+        <p><strong><%=SafeEncode.forHtmlContent(arr[0].getGenericName())%></strong></p>
     </div>
     <%
         out.flush();
         for (RxPrescriptionData.Prescription pres : arr){
     %>
     <div class="preventionProcedure"  onclick="javascript:fsPopup(465,635,'','addPreventionData')" >
-        <p <%=""/*r(hdata.get("refused"))*/%> title="fade=[on] header=[<%=""/*hdata.get("age")*/%> -- Date:<%=""/*hdata.get("prevention_date")*/%>] body=[<%=""/*com*/%>]" ><%=pres.getBrandName()%> <br/>
-            Date: <%=pres.getRxDate()%>
-            <%-- if (comb) {%>
-            <span class="footnote"><%=comments.size()%></span>
-            <%} --%>
+        <p><%=SafeEncode.forHtmlContent(pres.getBrandName())%> <br/>
+            Date: <%=SafeEncode.forHtmlContent(java.util.Objects.toString(pres.getRxDate(), ""))%>
         </p>
     </div>
     <%}%>
@@ -1181,9 +1173,8 @@ if(idExists("WT") && idExists("HT" ) && idExists("BMI")){
     }
     String wrapWithSpanIfNotNull(String s,String colour){
         String ret = "";
-        String q = "\"";
         if (s != null){
-            ret = "<span style='color:"+colour+"'>"+SafeEncode.forHtml(s)+"</span> </br>";
+            ret = "<span style='color:"+colour+"'>"+SafeEncode.forTooltipText(s)+"</span><br/>";
         }
         return ret;
     }

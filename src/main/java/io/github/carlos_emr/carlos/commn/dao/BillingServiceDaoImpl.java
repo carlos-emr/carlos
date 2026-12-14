@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.sql.Connection;
 import java.text.DateFormat;
 import java.text.ParseException;
 
@@ -34,10 +35,12 @@ import java.util.List;
 import jakarta.persistence.Query;
 import jakarta.persistence.LockModeType;
 
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.SecObjectName;
+import org.hibernate.Session;
 import org.springframework.stereotype.Repository;
 
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -156,9 +159,7 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         }
         // This seeded object is a stable coordination row even before the first private code exists.
         // Its database lock spans the lookup, insert and commit, including on other application servers.
-        if (entityManager.find(SecObjectName.class, "_admin.billing", LockModeType.PESSIMISTIC_WRITE) == null) {
-            throw new IllegalStateException("Private billing code coordination row is missing");
-        }
+        lockBillingAdministration("Private billing code coordination row is missing");
         // Use a current locking read. A stale-snapshot refusal propagates for rollback and HTTP 409.
         boolean exists = !entityManager.createQuery(
                         "SELECT b FROM BillingService b WHERE b.serviceCode = :code", BillingService.class)
@@ -167,6 +168,24 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         if (exists) return false;
         persist(code);
         return true;
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockForDatedFeeWrite() {
+        int isolation = entityManager.unwrap(Session.class).doReturningWork(Connection::getTransactionIsolation);
+        if (isolation != Connection.TRANSACTION_READ_COMMITTED) {
+            throw new BillingValidationException(
+                    "The fee change could not obtain a current view of the service code. Nothing was saved.");
+        }
+        lockBillingAdministration("Dated billing code coordination row is missing");
+    }
+
+    private void lockBillingAdministration(String missingMessage) {
+        if (entityManager.find(SecObjectName.class, "_admin.billing", LockModeType.PESSIMISTIC_WRITE) == null) {
+            throw new IllegalStateException(missingMessage);
+        }
     }
 
     public List<BillingService> findByServiceCodeAndDate(String code, Date date) {
@@ -267,6 +286,18 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         }
 
         return list.get(list.size() - 1);
+    }
+
+    @Override
+    public BillingService findLatestFee(String code, String region, Date serviceDate) {
+        return entityManager.createQuery("select bs from BillingService bs"
+                        + " where bs.serviceCode = :code and bs.region = :region and bs.billingserviceDate <= :day"
+                        + " order by bs.billingserviceDate desc, bs.billingserviceNo desc", BillingService.class)
+                .setParameter("code", code)
+                .setParameter("region", region)
+                .setParameter("day", serviceDate)
+                .setMaxResults(1)
+                .getSingleResultOrNull();
     }
 
     public BillingService searchPrivateBillingCode(String privateCode, Date billingDate) {
@@ -398,22 +429,6 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         query.setParameter(1, billingNo);
         return query.getResultList();
 
-    }
-
-    @Override
-    public List<io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb> findOpenWcbFormsByBillingId(Integer billingNo) {
-        // New forms link from the claim. Keep the historic invoice-side link only when
-        // no pending claim specifies a form; a broken explicit link must never be guessed.
-        String sql = "SELECT w FROM Wcb w WHERE w.status IN ('O','W') "
-                + "AND (EXISTS (SELECT 1 FROM Billingmaster bm WHERE bm.billingNo=?1 AND bm.wcbId=w.id "
-                + "AND bm.billingstatus IN ('O','W')) OR (w.billingNo=?1 "
-                + "AND EXISTS (SELECT 1 FROM Billingmaster bm WHERE bm.billingNo=?1 AND bm.billingstatus IN ('O','W')) "
-                + "AND NOT EXISTS (SELECT 1 FROM Billingmaster bm WHERE bm.billingNo=?1 AND bm.billingstatus IN ('O','W') "
-                + "AND bm.wcbId IS NOT NULL AND bm.wcbId<>0))) "
-                + "AND EXISTS (SELECT 1 FROM Billing b WHERE b.id=?1 AND b.status IN ('O','W')) "
-                + "AND EXISTS (SELECT 1 FROM BillingService bs WHERE bs.serviceCode=w.feeItem) ORDER BY w.id";
-        return entityManager.createQuery(sql, io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb.class)
-                .setParameter(1, billingNo).getResultList();
     }
 
     public List<BillingService> findGst(String code, Date date) {

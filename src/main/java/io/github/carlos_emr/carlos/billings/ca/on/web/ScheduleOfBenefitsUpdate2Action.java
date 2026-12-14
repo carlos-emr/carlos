@@ -22,9 +22,11 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -83,34 +85,60 @@ public class ScheduleOfBenefitsUpdate2Action extends ActionSupport {
             FeeScheduleApplyResult result = feeScheduleImportService.applyAll(feeScheduleChanges(request));
             request.setAttribute("changes", result.viewMaps());
             request.setAttribute("validationErrors", result.validationErrors());
+            request.setAttribute("skippedChanges", result.validationErrors());
             request.setAttribute("warnings", null);
         } else {
             String[] changes = request.getParameterValues("change");
             if (changes != null) {
                 List<FeeScheduleSelectedChange> selectedChanges = new ArrayList<>();
                 List<String> parseErrors = new ArrayList<>();
+                List<Map<String, String>> invalidChanges = new ArrayList<>();
                 MiscUtils.getLogger().debug("changes #" + changes.length);
 
+                LocalDate today = feeScheduleImportService.importDate();
                 for (int i = 0; i < changes.length; i++) {
                     try {
-                        selectedChanges.add(FeeScheduleSelectedChange.fromSubmittedValue(changes[i]));
+                        selectedChanges.add(FeeScheduleSelectedChange.fromSubmittedValue(changes[i], today));
                     } catch (IllegalArgumentException e) {
                         String error = "Invalid selected fee schedule change at row " + (i + 1);
                         parseErrors.add(error);
+                        invalidChanges.add(invalidChangeView(changes[i], i + 1));
                         MiscUtils.getLogger().warn(error, e);
                     }
                 }
                 if (!parseErrors.isEmpty()) {
+                    // Nothing is applied when any selected row cannot be read (malformed price,
+                    // effective date or termination date). The page names each refused row
+                    // from invalidChanges, so the refusal is never a blank result.
                     request.setAttribute("changes", List.of());
                     request.setAttribute("validationErrors", parseErrors);
+                    request.setAttribute("invalidChanges", invalidChanges);
                     return SUCCESS;
                 }
                 FeeScheduleApplyResult result = feeScheduleImportService.applySelected(selectedChanges);
                 request.setAttribute("changes", result.viewMaps());
                 request.setAttribute("validationErrors", result.validationErrors());
+                request.setAttribute("skippedChanges", result.validationErrors());
             }
         }
         return SUCCESS;
+    }
+
+    /** What a posted fee code may look like before the page shows it (still HTML-encoded). */
+    private static final Pattern FEE_CODE = Pattern.compile("[A-Za-z0-9_]{1,12}");
+
+    /**
+     * How the page names a refused selected change. The result page no longer shows the preview
+     * table, so a position among the ticked boxes would name nothing the user can find: the
+     * change's fee code is used when the posted text starts with one (a fee code is not PHI),
+     * otherwise its position among the selected changes. Both are text, so the message format
+     * never groups a number as "1,186".
+     */
+    static Map<String, String> invalidChangeView(String submittedValue, int position) {
+        // Request parameter values are never null.
+        String code = submittedValue.split("\\|", 2)[0].trim();
+        return Map.of("code", FEE_CODE.matcher(code).matches() ? code : "",
+                "position", String.valueOf(position));
     }
 
     private List<FeeScheduleChange> feeScheduleChanges(HttpServletRequest request) {

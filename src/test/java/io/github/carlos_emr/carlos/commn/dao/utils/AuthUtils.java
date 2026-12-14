@@ -27,7 +27,6 @@ import java.util.Locale;
 
 import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -38,7 +37,6 @@ public class AuthUtils {
 
     public static LoggedInInfo initLoginContext() {
         HttpSession session = null;
-        Facility currentFacility = new Facility("Test Facility", "Test Facility Desription");
         Provider loggedInProvider = new Provider("-1", "Test Provider Last Name", "String Provider Type", "M", "Speciality", "T");
         String initiatingCode = "INIT_CODE";
         Security security = new Security();
@@ -54,7 +52,6 @@ public class AuthUtils {
         Locale locale = Locale.getDefault();
 
         LoggedInInfo info = new LoggedInInfo();
-        info.setCurrentFacility(currentFacility);
         info.setLoggedInProvider(loggedInProvider);
         info.setInitiatingCode(initiatingCode);
         info.setLoggedInSecurity(security);

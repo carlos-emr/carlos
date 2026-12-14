@@ -26,14 +26,19 @@
 package io.github.carlos_emr.carlos.fax.core;
 
 
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -41,6 +46,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.lang3.time.DateFormatUtils;
@@ -250,7 +256,7 @@ public class FaxImporter {
         log.info("CHECKING REMOTE FOR INCOMING FAXES");
 
         long pollCheckpoint = pollBackoff.checkpoint();
-        List<FaxConfig> faxConfigList = faxConfigDao.findAll(null, null);
+        List<FaxConfig> faxConfigList = FaxRouting.supportedAccounts(faxConfigDao.findAll(null, null));
         pollBackoff.retainAccounts(faxConfigList.stream()
                 .filter(fc -> fc.isActive() && fc.isDownload())
                 .map(FaxConfig::getId).collect(java.util.stream.Collectors.toSet()));
@@ -330,17 +336,6 @@ public class FaxImporter {
                             log.warn("Failed to mark already-imported fax as read - will retry next poll (HTTP {}, type={})",
                                     e.getHttpStatus(), e.getClass().getSimpleName());
                         }
-                        // Acknowledge per provider policy, mirroring the main import path: SRFax
-                        // acknowledges via mark-as-read (deleteFax is its no-op) while the middleware
-                        // relay acknowledges via delete (markFaxAsRead is ITS no-op). Retrying only
-                        // mark-as-read here would leave a middleware fax whose relay delete once
-                        // failed re-listed - and skipped - forever.
-                        try {
-                            providerClient.deleteFax(faxConfig, receivedFax);
-                        } catch (FaxProviderException e) {
-                            log.warn("Failed to acknowledge already-imported fax at provider - will retry next poll (HTTP {}, type={})",
-                                    e.getHttpStatus(), e.getClass().getSimpleName());
-                        }
                         continue;
                     }
 
@@ -403,21 +398,11 @@ public class FaxImporter {
                                     e.getClass().getSimpleName());
                             receivedFax.setStatus(FaxJob.STATUS.ERROR);
                             receivedFax.setStatusString("Imported but routing failed - manual assignment required");
-                            // Fall through to deleteFax - content is imported, routing is a separate concern
                         } catch (RuntimeException e) {
                             log.error("Provider routing failed - document exists but not in provider inbox ({})",
                                     e.getClass().getSimpleName());
                             receivedFax.setStatus(FaxJob.STATUS.ERROR);
                             receivedFax.setStatusString("IMPORTED BUT ROUTING FAILED - NEEDS MANUAL ASSIGNMENT");
-                            // Fall through to deleteFax
-                        }
-
-                        // Acknowledge remote fax per provider policy
-                        try {
-                            providerClient.deleteFax(faxConfig, receivedFax);
-                        } catch (FaxProviderException e) {
-                            log.error("Failed to delete remote fax - duplicate may occur on next poll (HTTP {}, type={})",
-                                    e.getHttpStatus(), e.getClass().getSimpleName());
                         }
                     } else {
                         // Import failed but file is safe in incoming directory for retry
@@ -828,7 +813,7 @@ public class FaxImporter {
 
                 FaxConfig faxConfig = configMap.get(configId);
                 if (faxConfig == null) {
-                    log.warn("Pending fax files in incoming/{} but no matching FaxConfig - skipping", configId);
+                    log.warn("Pending fax files in incoming/{} but no eligible SRFax configuration - manual review required", configId);
                     continue;
                 }
 
@@ -893,27 +878,82 @@ public class FaxImporter {
         }
     }
 
-    /**
-     * Returns a list of pending (not yet imported) fax files in the incoming directory.
-     *
-     * <p>Used by the admin GUI to show visibility into faxes that have been downloaded
-     * from the provider but not yet fully imported into the EMR document system.</p>
-     *
-     * @return list of maps with keys: fileName, sizeBytes, lastModifiedMs, configId
-     */
-    public List<Map<String, Object>> listPendingIncomingFaxes() {
-        List<Map<String, Object>> pending = new ArrayList<>();
+    /** Local evidence only. A retired remote inbox must be checked separately by its operator. */
+    public record BlockedAccount(int accountId, FaxJobDao.BlockedWork work, Long pendingFiles) {}
 
-        if (faxIncomingDir == null || !Files.exists(faxIncomingDir)) {
-            return pending;
+    public List<BlockedAccount> blockedAccounts(List<FaxConfig> accounts) {
+        List<FaxConfig> supported = FaxRouting.supportedAccounts(accounts);
+        List<BlockedAccount> blocked = new ArrayList<>();
+        for (FaxConfig account : accounts) {
+            if (supported.contains(account)) continue;
+            Long pending = pendingFileCount(account.getId());
+            String line = account.getFaxNumber();
+            // Fresh installations include a blank, inactive seed row. Never reuse its ID.
+            if (!account.isActive() && blank(line) && blank(account.getFaxUser()) && blank(account.getUrl())
+                    && Long.valueOf(0).equals(pending)) continue;
+            blocked.add(new BlockedAccount(account.getId(), faxJobDao.countBlockedWork(line), pending));
         }
+        return blocked;
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private Long pendingFileCount(int accountId) {
+        if (faxIncomingDir == null || !Files.isDirectory(faxIncomingDir)) return null;
+        Path directory = faxIncomingDir.resolve(Integer.toString(accountId));
+        if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) return 0L;
+        try {
+            return scanPendingFiles(directory, (file, attributes) -> {});
+        } catch (IOException | DirectoryIteratorException | SecurityException failure) {
+            log.warn("Could not count pending faxes for disabled account {} ({})", accountId,
+                    failure.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /**
+     * Enumerate completed local downloads once per view. Never follow an account or PDF link.
+     * Keep readable entries when an individual file is unavailable, but withhold the total.
+     */
+    private Long scanPendingFiles(Path directory, BiConsumer<Path, BasicFileAttributes> visitor)
+            throws IOException {
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) return null;
+        long count = 0;
+        boolean complete = true;
+        try (var files = Files.newDirectoryStream(directory, "*.pdf")) {
+            for (Path file : files) {
+                if (file.getFileName().toString().startsWith("fax-tmp-")) continue;
+                BasicFileAttributes attributes;
+                try {
+                    attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                } catch (IOException | SecurityException failure) {
+                    complete = false;
+                    log.warn("Cannot inspect pending fax metadata ({})", failure.getClass().getSimpleName());
+                    continue;
+                }
+                if (!attributes.isRegularFile()) {
+                    complete = false;
+                    continue;
+                }
+                visitor.accept(file, attributes);
+                count++;
+            }
+        }
+        return complete ? count : null;
+    }
+
+    /** Only a complete scan establishes the total. Keep readable files available for review. */
+    public record PendingInbox(List<Map<String, Object>> files, boolean complete) {}
+
+    public PendingInbox listPendingIncomingFaxes() {
+        List<Map<String, Object>> pending = new ArrayList<>();
+        if (faxIncomingDir == null) return new PendingInbox(List.of(), false);
+        boolean complete = true;
 
         try (DirectoryStream<Path> configDirs = Files.newDirectoryStream(faxIncomingDir)) {
             for (Path configDir : configDirs) {
-                if (!Files.isDirectory(configDir)) {
-                    continue;
-                }
-
                 String configIdStr = configDir.getFileName().toString();
                 try {
                     Integer.parseInt(configIdStr);
@@ -921,32 +961,24 @@ public class FaxImporter {
                     continue;
                 }
 
-                try (DirectoryStream<Path> pdfFiles = Files.newDirectoryStream(configDir, "*.pdf")) {
-                    for (Path pdfFile : pdfFiles) {
-                        if (pdfFile.getFileName().toString().startsWith("fax-tmp-")) {
-                            continue;
-                        }
-
-                        Map<String, Object> entry = new HashMap<>();
-                        entry.put("fileName", pdfFile.getFileName().toString());
-                        entry.put("configId", configIdStr);
-                        try {
-                            entry.put("sizeBytes", Files.size(pdfFile));
-                            entry.put("lastModifiedMs", Files.getLastModifiedTime(pdfFile).toMillis());
-                        } catch (IOException e) {
-                            log.debug("Cannot read file metadata for pending fax ({})", e.getClass().getSimpleName());
-                            entry.put("sizeBytes", 0L);
-                            entry.put("lastModifiedMs", 0L);
-                        }
-                        pending.add(entry);
-                    }
+                try {
+                    Long count = scanPendingFiles(configDir, (file, attributes) -> pending.add(Map.of(
+                            "fileName", file.getFileName().toString(),
+                            "configId", configIdStr,
+                            "sizeBytes", attributes.size(),
+                            "lastModifiedMs", attributes.lastModifiedTime().toMillis())));
+                    if (count == null) complete = false;
+                } catch (IOException | DirectoryIteratorException | SecurityException e) {
+                    complete = false;
+                    log.warn("Could not list an incoming fax folder ({})", e.getClass().getSimpleName());
                 }
             }
-        } catch (IOException e) {
-            log.error("Error listing pending incoming faxes ({})", e.getClass().getSimpleName());
+        } catch (IOException | DirectoryIteratorException | SecurityException e) {
+            complete = false;
+            log.warn("Could not list the incoming fax directory ({})", e.getClass().getSimpleName());
         }
 
-        return pending;
+        return new PendingInbox(pending, complete);
     }
 
     /**
@@ -1112,33 +1144,10 @@ public class FaxImporter {
         return false;
     }
 
-    /**
-     * True when two fax-line values denote the same account, compared on
-     * their last 10 significant digits so a provider-supplied 11-digit line
-     * matches a 10-digit configured number (ConfigureFax2Action stores 10).
-     * A null/blank {@code accountFaxLine} matches nothing (the account has no
-     * line to scope by, so another account's row cannot be confirmed ours).
-     */
+    /** Only North American protocol lines can scope the same received document. */
     private static boolean sameFaxLine(String a, String b) {
-        String da = digitsTail(a);
-        String db = digitsTail(b);
-        return !da.isEmpty() && da.equals(db);
+        return FaxDestination.sameAccount(a, b);
     }
-
-    private static String digitsTail(String v) {
-        if (v == null) {
-            return "";
-        }
-        String digits = v.replaceAll("\\D", "");
-        // A usable fax line needs at least 10 digits; anything shorter is a
-        // malformed/partial value and is treated as no line (never matches),
-        // so it can neither falsely scope to nor away from a real account.
-        if (digits.length() < 10) {
-            return "";
-        }
-        return digits.substring(digits.length() - 10);
-    }
-
 
     /**
      * Marks the original "Downloaded but import failed - pending retry" rows as imported once

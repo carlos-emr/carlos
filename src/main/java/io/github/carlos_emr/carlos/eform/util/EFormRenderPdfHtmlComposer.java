@@ -195,6 +195,9 @@ public final class EFormRenderPdfHtmlComposer {
         // reference resolves to the origin ROOT and 404s, leaving date-picker forms unstyled and
         // failing the render gates. Anchor it to the context explicitly.
         html = html.replace("../share/", contextPath + "/share/");
+        // Same leading-slash fold the viewer applies in EFormBase.setImagePath (#7050), and before
+        // the attribute expansion, which would otherwise ask the render servlet for "/name".
+        html = EFormAssetReferences.foldMarkerLeadingSlash(html);
         html = replaceImagePathMarkerInAttributes(html, imageViewServletImagePrefix(projectHome, contextPath));
         html = html.replace("<div class=\"DoNotPrint\" style=\"", "<div class=\"DoNotPrint\" style=\"display:none;");
         eForm.setFormHtml(html);
@@ -941,7 +944,7 @@ public final class EFormRenderPdfHtmlComposer {
      * safe to place in an {@code src} attribute (after {@link #buildSignatureImageMarkup} applies
      * HTML-attribute encoding).</p>
      */
-    static String normalizePdfSignatureUrl(String rawUrl, String contextPath) {
+    public static String normalizePdfSignatureUrl(String rawUrl, String contextPath) {
         if (rawUrl == null) {
             return null;
         }

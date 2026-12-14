@@ -157,15 +157,15 @@
   ],
   "candidateCli": {
     "mode": "source-built",
-    "tag": "1.3.9",
-    "version": "1.3.9",
-    "name": "carlos-ctl_1.3.9_all.deb",
-    "bytes": 400246,
-    "sha256": "d305b2e4569bd17c3a4b26d1d37de00c36c6b17458d1403b3a40193b82009f92",
+    "tag": "1.5.1",
+    "version": "1.5.1",
+    "name": "carlos-ctl_1.5.1_all.deb",
+    "bytes": 444482,
+    "sha256": "61ca75ae056cf7c6dc1bb878e2babc2a9307bdadac900b668bd4afd2e1f1e810",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "4dd81079b63ff892dda18638e3569de3a8769d66"
+    "sourceCommit": "445f11d2a45ed9b7ee2cb09123eb6a5b4f7d09de"
   },
   "candidateCliEvidence": {
-    "scope": "An Ubuntu 26.04 source build of carlos-ctl 4dd81079b63ff892dda18638e3569de3a8769d66 produced the candidate Debian package. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
+    "scope": "Published Ubuntu 26.04 release build of carlos-ctl 1.5.1 (445f11d2a45ed9b7ee2cb09123eb6a5b4f7d09de) with phone conversion, format-5 OSCAR 19 import support, and resume/lock hardening. CARLOS verifies these exact bytes when rebuilding the candidate and attaching the published CLI to a release."
   }
 }

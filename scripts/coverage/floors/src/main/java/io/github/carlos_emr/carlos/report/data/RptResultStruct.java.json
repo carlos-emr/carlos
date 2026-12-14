@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/RptResultStruct.java",
   "kind": "floor",
   "floor": {
-    "lines": 86.36,
-    "instructions": 94.38,
-    "branches": 81.81,
-    "sourceBlob": "a31ec4eb37d0fb96d68c889748eb68aadbc73ff8"
+    "lines": 93.85964912280701,
+    "instructions": 95.80952380952381,
+    "branches": 86.04651162790698,
+    "sourceBlob": "1fbf42be6984cd2da17605d84c8712edd6eb87bd"
   },
-  "evidenceSha256": "a284e2f0823f4fa501bfc6d866692f49cd1c69d7e2a94270b16d5a3cb96b7d7d"
+  "evidenceSha256": "9615d38ec2db1515adb809e19457e06260cef28a530f72ca287cac4cb4dabce0"
 }

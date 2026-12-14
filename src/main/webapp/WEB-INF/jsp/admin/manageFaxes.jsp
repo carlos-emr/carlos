@@ -72,244 +72,39 @@
     <link rel="stylesheet"
           href="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.css"/>
 
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js"></script>
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.js"></script>
+    <script type="text/javascript" src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" integrity="sha384-S6UozSaJNgQ3D6xkw7/BaHA8K8HtFnBVZZTHl7/szX4B0hR+NL+oxT2aUWIHRvWY"></script>
+    <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
+    <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
+    <script type="text/javascript" src="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.js" integrity="sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6"></script>
 
-    <script type="text/javascript">
-        <fmt:message key="admin.manageFaxes.resendPrompt" var="manageFaxesResendPromptText"/>
-        const manageFaxesResendPrompt = "${carlos:forJavaScript(manageFaxesResendPromptText)}";
-        <fmt:message key="admin.manageFaxes.resendFailed" var="manageFaxesResendFailedText"/>
-        const manageFaxesResendFailed = "${carlos:forJavaScript(manageFaxesResendFailedText)}";
-        <fmt:message key="admin.manageFaxes.faxNumbersInvalid" var="manageFaxesFaxNumbersInvalidText"/>
-        const manageFaxesFaxNumbersInvalid = "${carlos:forJavaScript(manageFaxesFaxNumbersInvalidText)}";
-        <fmt:message key="admin.manageFaxes.cancelConfirm" var="manageFaxesCancelConfirmText"/>
-        const manageFaxesCancelConfirm = "${carlos:forJavaScript(manageFaxesCancelConfirmText)}";
-        <fmt:message key="admin.manageFaxes.cancelFailed" var="manageFaxesCancelFailedText"/>
-        const manageFaxesCancelFailed = "${carlos:forJavaScript(manageFaxesCancelFailedText)}";
-        <fmt:message key="admin.manageFaxes.completeConfirm" var="manageFaxesCompleteConfirmText"/>
-        const manageFaxesCompleteConfirm = "${carlos:forJavaScript(manageFaxesCompleteConfirmText)}";
-        <fmt:message key="admin.manageFaxes.resentLabel" var="manageFaxesResentLabelText"/>
-        const manageFaxesResentLabel = "${carlos:forJavaScript(manageFaxesResentLabelText)}";
-        <fmt:message key="admin.manageFaxes.errorLabel" var="manageFaxesErrorLabelText"/>
-        const manageFaxesErrorLabel = "${carlos:forJavaScript(manageFaxesErrorLabelText)}";
-        <fmt:message key="admin.manageFaxes.status.RESENT" var="manageFaxesResentStatusLabelText"/>
-        const manageFaxesResentStatusLabel = "${carlos:forJavaScript(manageFaxesResentStatusLabelText)}";
-        <fmt:message key="admin.manageFaxes.status.CANCELLED" var="manageFaxesCancelledStatusLabelText"/>
-        const manageFaxesCancelledStatusLabel = "${carlos:forJavaScript(manageFaxesCancelledStatusLabelText)}";
-        <fmt:message key="admin.manageFaxes.status.RESOLVED" var="manageFaxesResolvedStatusLabelText"/>
-        const manageFaxesResolvedStatusLabel = "${carlos:forJavaScript(manageFaxesResolvedStatusLabelText)}";
-
-        $(document).ready(function () {
-
-            var searchDemoUrl = "<%= request.getContextPath() %>/demographic/SearchDemographic";
-
-            $("#autocompletedemo").autocomplete({
-                source: function (req, res) {
-                    $.ajax({
-                        url: searchDemoUrl,
-                        type: 'POST',
-                        data: { jqueryJSON: 'true', activeOnly: 'true', term: req.term },
-                        success: function (data) { res(data); },
-                        error: function () { res([]); }
-                    });
-                },
-                minLength: 2,
-
-                focus: function (event, ui) {
-                    $("#autocompletedemo").val(ui.item.label);
-                    return false;
-                },
-                select: function (event, ui) {
-                    $("#autocompletedemo").val(ui.item.label);
-                    $("#demographic_no").val(ui.item.value);
-                    return false;
-                }
-            });
-
-            $("#reportForm").submit(function (event) {
-                // Stop form from submitting normally
-                event.preventDefault();
-                // Get some values from elements on the page:
-                var data = $(this).serialize();
-                var url = $(this).attr("action");
-
-                var post = $.post(url, data);
-
-                post.done(function (resultdata) {
-                    $("#results").empty().append(resultdata);
-                });
-
-                return false;
-            });
-        });
-
-        function getPageCount(id, callback) {
-            var url = "<%=request.getContextPath()%>/admin/ManageFaxes?method=getPageCount&jobId=" + id;
-            var post = $.post(url, function (resultdata) {
-                if (id == resultdata.jobId && typeof callback == "function") {
-                    callback(resultdata.pageCount);
-                }
-            });
-        }
-
-        function view(id) {
-
-            getPageCount(id, function (pageCount) {
-
-                var url = "<%=request.getContextPath()%>/admin/ManageFaxes?method=viewFax&showAs=image&jobId=" + id;
-                var imageContainer = $("<ul />")
-                    .css("list-style-type", "none")
-                    .css("padding", "0px")
-                    .css("margin", "0px");
-
-                // run loop for number of pages in PDF
-                for (var i = 0; i < pageCount; i++) {
-                    var imageItem = $("<li />");
-                    var image = $("<img />")
-                        .attr("src", url + "&pageNumber=" + (i + 1))
-                        .css("background-image", "url('<%=request.getContextPath()%>/images/loader.gif')")
-                        .css("background-position", "50% 50%")
-                        .css("background-repeat", "no-repeat");
-
-                    image.appendTo(imageItem);
-                    imageItem.appendTo(imageContainer);
-                }
-
-                var modal = $("<div />")
-                    .attr("id", "viewFaxModal")
-                    .html(imageContainer);
-
-                const documentTitle = $("#faxType_" + id).text() + ": " + $("#patientName_" + id).text();
-
-                modal.dialog({
-                    title: documentTitle,
-                    height: 600,
-                    modal: true,
-                    draggable: false,
-                    resizable: false,
-                    width: 750
-                });
-
-                modal.dialog("open");
-
-            });
-        }
-
-        function resend(id, faxNumber, status) {
-
-            var answer = prompt(manageFaxesResendPrompt, faxNumber);
-
-            if (answer == null) {
-                return false;
-            }
-
-            answer = answer.trim().replace(/[()\s.-]/g, '');
-            if (/^\+?\d{7,15}$/.test(answer)) {
-
-                var url = $("#reportForm").attr("action");
-                // Let jQuery encode '+' as %2B; concatenating a form body turns it into a space.
-                var data = { method: 'ResendFax', jobId: id, faxNumber: answer };
-
-                // disable the action buttons
-                $(".btn-link").prop("disabled", true);
-
-                $.ajax({
-                    url: url,
-                    method: 'POST',
-                    data: data,
-                    dataType: "json",
-                    success: function (data) {
-                        $(".btn-link").prop("disabled", false);
-                        if (data.success) {
-                            $("#resend_" + id).prop("disabled", true).css("color", "green").css("font-weight", "bold").text(manageFaxesResentLabel);
-                            $("#cancel_" + id).remove();
-                            $("#complete_" + id).remove();
-                            $('#' + status).text(manageFaxesResentStatusLabel);
-                        } else {
-                            $("#resend_" + id).prop("disabled", true).css("color", "red").css("font-weight", "bold").text(manageFaxesErrorLabel);
-                            alert(manageFaxesResendFailed);
-                        }
-                    }
-                });
-            } else {
-                alert(manageFaxesFaxNumbersInvalid);
-
-            }
-
-            return false;
-
-        }
-
-        function cancel(jobId, status) {
-
-            var answer = confirm(manageFaxesCancelConfirm);
-
-            if (answer == null || !answer) {
-                return false;
-            }
-
-            // disable the action buttons
-            $(".btn-link").prop("disabled", true);
-
-            var url = $("#reportForm").attr("action");
-            var data = "method=CancelFax&jobId=" + jobId;
-
-            $.ajax({
-                url: url,
-                method: 'POST',
-                data: data,
-                dataType: "json",
-                success: function (data) {
-                    $(".btn-link").prop("disabled", false);
-                    if (data.success) {
-                        $("#cancel_" + jobId).remove();
-                        $('#' + status).text(manageFaxesCancelledStatusLabel);
-                    } else {
-                        $("#cancel_" + jobId).prop("disabled", true).css("color", "red").css("font-weight", "bold").text(manageFaxesErrorLabel);
-                        alert(manageFaxesCancelFailed);
-                    }
-                }
-            });
-
-            return false;
-        }
-
-        function complete(id, status) {
-
-            var answer = confirm(manageFaxesCompleteConfirm);
-
-            if (answer == null || !answer) {
-                return false;
-            }
-
-            // disable the action buttons
-            $(".btn-link").prop("disabled", true);
-
-            var url = $("#reportForm").attr("action");
-            var data = "method=SetCompleted&jobId=" + id;
-
-            $.ajax({
-                url: url,
-                method: 'POST',
-                data: data,
-                success: function (data) {
-                    $(".btn-link").prop("disabled", false);
-                    $("#complete_" + id).remove();
-                    $('#' + status).text(manageFaxesResolvedStatusLabel);
-                }
-            });
-        }
-
-        function resetForm() {
-            $("#demographic_no").val("");
-            $("#reportForm").trigger("reset");
-            $("#results").empty();
-            return false;
-        }
-
-    </script>
+    <fmt:message key="admin.manageFaxes.resendPrompt" var="manageFaxesResendPromptText"/>
+    <fmt:message key="phone.faxExtensionNotDialled" var="manageFaxesExtensionText"/>
+    <fmt:message key="admin.manageFaxes.resendFailed" var="manageFaxesResendFailedText"/>
+    <fmt:message key="admin.manageFaxes.faxNumbersInvalid" var="manageFaxesFaxNumbersInvalidText"/>
+    <fmt:message key="admin.manageFaxes.cancelConfirm" var="manageFaxesCancelConfirmText"/>
+    <fmt:message key="admin.manageFaxes.localCancelConfirm" var="manageFaxesLocalCancelConfirmText"/>
+    <fmt:message key="admin.manageFaxes.cancelFailed" var="manageFaxesCancelFailedText"/>
+    <fmt:message key="admin.manageFaxes.completeConfirm" var="manageFaxesCompleteConfirmText"/>
+    <fmt:message key="admin.manageFaxes.resentLabel" var="manageFaxesResentLabelText"/>
+    <fmt:message key="admin.manageFaxes.errorLabel" var="manageFaxesErrorLabelText"/>
+    <fmt:message key="admin.manageFaxes.status.RESENT" var="manageFaxesResentStatusLabelText"/>
+    <fmt:message key="admin.manageFaxes.status.CANCELLED" var="manageFaxesCancelledStatusLabelText"/>
+    <fmt:message key="admin.manageFaxes.status.RESOLVED" var="manageFaxesResolvedStatusLabelText"/>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/manageFaxes.js" integrity="sha384-TkXT+Sh7TOXhUn5tyKI2sWMHjr968zl0HgsyUeuBNQKCmKt4KefJts1p5EnykrkC"
+            data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
+            data-extension-notice="${carlos:forHtmlAttribute(manageFaxesExtensionText)}"
+            data-resend-prompt="${carlos:forHtmlAttribute(manageFaxesResendPromptText)}"
+            data-resend-failed="${carlos:forHtmlAttribute(manageFaxesResendFailedText)}"
+            data-fax-numbers-invalid="${carlos:forHtmlAttribute(manageFaxesFaxNumbersInvalidText)}"
+            data-cancel-confirm="${carlos:forHtmlAttribute(manageFaxesCancelConfirmText)}"
+            data-local-cancel-confirm="${carlos:forHtmlAttribute(manageFaxesLocalCancelConfirmText)}"
+            data-cancel-failed="${carlos:forHtmlAttribute(manageFaxesCancelFailedText)}"
+            data-complete-confirm="${carlos:forHtmlAttribute(manageFaxesCompleteConfirmText)}"
+            data-resent-label="${carlos:forHtmlAttribute(manageFaxesResentLabelText)}"
+            data-error-label="${carlos:forHtmlAttribute(manageFaxesErrorLabelText)}"
+            data-resent-status-label="${carlos:forHtmlAttribute(manageFaxesResentStatusLabelText)}"
+            data-cancelled-status-label="${carlos:forHtmlAttribute(manageFaxesCancelledStatusLabelText)}"
+            data-resolved-status-label="${carlos:forHtmlAttribute(manageFaxesResolvedStatusLabelText)}"></script>
     <style type="text/css">
         form {
             border: none;
@@ -320,13 +115,14 @@
 
 </head>
 <body>
+<%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 
 <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
 
 <div id="bodyrow" class="container-fluid">
     <div id="bodycolumn">
 
-        <form id="reportForm" action="<%=request.getContextPath()%>/admin/ManageFaxes" onsubmit="ShowSpin(true);">
+        <form id="reportForm" action="<%=request.getContextPath()%>/admin/ManageFaxes">
 
             <input type="hidden" name="method" value="fetchFaxStatus"/>
 
@@ -412,7 +208,7 @@
             <div class="row">
                 <div class="col-md-12">
                     <input class="btn btn-secondary" type="submit" value="<fmt:message key='admin.manageFaxes.fetch'/>"/>
-                    <input class="btn btn-secondary" type="button" value="<fmt:message key='global.reset'/>" onclick="return resetForm();"/>
+                    <input class="btn btn-secondary" type="button" value="<fmt:message key='global.reset'/>" id="resetFaxes"/>
                 </div>
             </div>
 
@@ -451,11 +247,6 @@
 
     </div>    <!-- body column -->
 </div> <!-- body row -->
-
-<script language="javascript">
-    flatpickr("#dateBegin", {dateFormat: "Y-m-d", allowInput: true});
-    flatpickr("#dateEnd", {dateFormat: "Y-m-d", allowInput: true});
-</script>
 
 </body>
 </html>

@@ -440,14 +440,14 @@ class Scratch2ActionUnitTest extends CarlosUnitTestBase {
         HttpServletResponse response = mock(HttpServletResponse.class);
         StringWriter json = new StringWriter();
         when(request.getParameter("id")).thenReturn("7");
-        // 22,000 3-byte UTF-8 chars = 66,000 bytes > 65,535 MAX_TEXT_UTF8_BYTES
-        when(request.getParameter("scratchpad")).thenReturn("\u65e5".repeat(22_000));
+        // 5,592,406 3-byte UTF-8 chars = 16,777,218 bytes > 16,777,215 MAX_TEXT_UTF8_BYTES
+        when(request.getParameter("scratchpad")).thenReturn("\u65e5".repeat(5_592_406));
         when(response.getWriter()).thenReturn(new PrintWriter(json));
 
         assertThat(createAction(request, response).execute()).isEqualTo("none");
         verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(scratchPadDao);
-        assertThat(json.toString()).contains("\"success\":false", "65535");
+        assertThat(json.toString()).contains("\"success\":false", "16777215");
     }
 
     @Test

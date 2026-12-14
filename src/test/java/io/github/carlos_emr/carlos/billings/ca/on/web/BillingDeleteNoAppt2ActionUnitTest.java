@@ -190,6 +190,16 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("a repeated Unbill of a claim already unbilled shows success, as the first one did")
+        void shouldReturnSuccess_whenTheClaimIsAlreadyUnbilled() {
+            when(mockCorrectionRecordService.unbillClaim(42, PROVIDER_NO)).thenReturn(UnbillOutcome.ALREADY_DELETED);
+            mockRequest.setParameter("billing_no", "42");
+
+            assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
+        }
+
+        @Test
         void shouldReturnError_whenNoClaimHasTheId() {
             when(mockCorrectionRecordService.unbillClaim(42, PROVIDER_NO)).thenReturn(UnbillOutcome.NOT_FOUND);
             mockRequest.setParameter("billing_no", "42");

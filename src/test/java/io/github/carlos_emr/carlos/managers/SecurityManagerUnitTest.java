@@ -29,11 +29,13 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.security.PinCredentials;
 
 import java.util.*;
 
@@ -605,9 +607,14 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
             assertThat(upgraded).isTrue();
             assertThat(sec.getPassword()).startsWith("{bcrypt}");
             assertThat(sec.getPasswordUpdateDate()).isNotNull();
+            ArgumentCaptor<Date> upgradedAt = ArgumentCaptor.forClass(Date.class);
             verify(mockSecurityDao).upgradePasswordHashIfUnchanged(
-                    eq(41), eq("LEGACY-SHA-VALUE"), eq(sec.getPassword()), any(Date.class));
+                    eq(41), eq("LEGACY-SHA-VALUE"), eq(sec.getPassword()), upgradedAt.capture());
             verify(mockSecurityDao, never()).merge(any(Security.class));
+            // Whole seconds, mirrored in both change-time columns, as the row stores them.
+            assertThat(upgradedAt.getValue().getTime() % 1000).isZero();
+            assertThat(sec.getPasswordUpdateDate()).isEqualTo(upgradedAt.getValue());
+            assertThat(sec.getLastUpdateDate()).isEqualTo(upgradedAt.getValue());
         }
 
         @Test
@@ -644,5 +651,56 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
             assertThat(spied.upgradeSavePasswordHash("ValidPass123!", sec)).isFalse();
             verifyNoInteractions(mockSecurityDao);
         }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    @SuppressWarnings("deprecation")
+    void shouldUpgradeVerifiedPin_andReadItAfterSwitchingLegacySettings(boolean encoded) {
+        Security account = new Security();
+        account.setId(144);
+        account.setProviderNo("999998");
+        account.setPassword("unchanged");
+        account.setPin(encoded ? io.github.carlos_emr.Misc.encryptPIN("527640") : "527640");
+        when(mockSecurityDao.findForUpdate(144)).thenReturn(account);
+        try (var config = mockStatic(CarlosProperties.class)) {
+            var properties = mock(CarlosProperties.class);
+            config.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.isPINEncripted()).thenReturn(encoded, !encoded);
+            assertThat(manager.upgradeVerifiedPin(account, "527640")).isTrue();
+            assertThat(account.getPin()).startsWith("{bcrypt}");
+            assertThat(account.getPassword()).isEqualTo("unchanged");
+            assertThat(account.getPinUpdateDate()).isNull();
+            assertThat(PinCredentials.matches(manager, "527640", account.getPin())).isTrue();
+            assertThat(PinCredentials.matches(manager, "427640", account.getPin())).isFalse();
+            assertThat(manager.upgradeVerifiedPin(account, "527640")).isTrue();
+            verify(properties, times(1)).isPINEncripted();
+        }
+    }
+
+    @Test
+    void shouldPreserveRotatedPin_whenLoginHoldsAStaleAccount() {
+        Security account = new Security();
+        account.setId(144);
+        account.setPin("615437");
+        Security rotated = new Security();
+        rotated.setPin("administrative-update");
+        when(mockSecurityDao.findForUpdate(144)).thenReturn(rotated);
+        assertThat(manager.upgradeVerifiedPin(account, "615437")).isFalse();
+        assertThat(rotated.getPin()).isEqualTo("administrative-update");
+    }
+
+    @Test
+    void shouldPreserveAllMultibyteCharacters_whenMigratingOverTheBcryptInputLimit() {
+        String shared = "八".repeat(24);
+        Security account = new Security();
+        account.setId(145);
+        account.setPin(shared + "五");
+        when(mockSecurityDao.findForUpdate(145)).thenReturn(account);
+        assertThat(manager.upgradeVerifiedPin(account, shared + "五")).isTrue();
+        assertThat(PinCredentials.isHashed(account.getPin())).isTrue();
+        assertThat(PinCredentials.matches(manager, shared + "五", account.getPin())).isTrue();
+        assertThat(PinCredentials.matches(manager, shared + "六", account.getPin())).isFalse();
+        assertThat(PinCredentials.matches(manager, shared, account.getPin())).isFalse();
     }
 }

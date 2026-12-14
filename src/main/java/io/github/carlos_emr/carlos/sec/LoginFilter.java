@@ -54,7 +54,6 @@ import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -221,6 +220,11 @@ public class LoginFilter implements Filter {
             "/share/calendar/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
+            // Not /share/javascript/prototype-compat.js: legacy eForms that load
+            // ../share/javascript/prototype.js are aliased to it by EForm in a static <script src>,
+            // which the session-less browser-PDF renderer's per-render grant already covers
+            // (EFormRendererRequestAuthorization.authorizeReferencedStaticResources). Unlike
+            // flatpickr above, nothing injects it at run time, so it needs no global exemption.
             "/login",
             "/logoutPage",
             LOGOUT_PATH,
@@ -253,29 +257,6 @@ public class LoginFilter implements Filter {
 		"/status/SessionHeartbeat"
     };
 
-    private static final String[] PENDING_FACILITY_SELECTION_URLS = {
-            "/select_facility",
-            LOGOUT_PATH,
-            "/logoutPage",
-            "/images/Oscar.ico",
-            "/images/Logo.png",
-            "/images/favicon.ico",
-            "/images/OSCAR-LOGO.gif",
-            "/images/cloud-bg.svg",
-            "/library/bootstrap/",
-            "/library/jquery/",
-            "/library/flatpickr/",
-            "/share/css/",
-            "/share/calendar/",
-            "/share/javascript/carlos-ajax.js",
-            "/share/javascript/Oscar.js",
-            "/css/fontawesome-all.min.css",
-            "/css/Roboto.css",
-            "/css/font/Roboto",
-            "/csrfguard",
-            "/status/SessionHeartbeat"
-    };
-
     /**
      * URLs exempt from inactivity timeout timer reset.
      *
@@ -301,6 +282,7 @@ public class LoginFilter implements Filter {
             "/share/css/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
+            "/share/javascript/prototype-compat.js",
             "/login",
             "/logoutPage",
             LOGOUT_PATH,
@@ -322,8 +304,6 @@ public class LoginFilter implements Filter {
             "/EFormApCacheForPdfGenerationServlet",
             "/provider/providercontrol",
             "/provider/ViewTabAlertsRefresh",
-            "/SystemMessage",
-            "/FacilityMessage",
             "/js/global.js",
             "/css/fontawesome-all.min.css",
             "/css/Roboto.css",
@@ -538,6 +518,13 @@ public class LoginFilter implements Filter {
                     session.setAttribute("last_request_time", thisRequestDate);
                 }
             } catch (Exception e) {
+                // Parameters the container could not decode are a fault of this request, not of
+                // the inactivity check: answer the request and leave the session signed in (#6991).
+                var malformed = io.github.carlos_emr.carlos.app.MalformedRequestParameters.in(e);
+                if (malformed != null) {
+                    io.github.carlos_emr.carlos.app.MalformedRequestParameters.refuse(malformed, httpRequest, httpResponse);
+                    return;
+                }
                 if (inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)) {
                     logger.warn("ERROR checking for last activity on timeout-redirect-exempt public page; "
                                     + "skipping redirect to avoid loop. Limit Activity: {} uri={}",
@@ -561,15 +548,6 @@ public class LoginFilter implements Filter {
                 }
             }
         }
-
-        if (requiresFacilitySelection(session) && !isFacilitySelectionAllowed(requestURI, contextPath)) {
-            logger.warn("Rejected authenticated route before facility selection: uri={}, user={}",
-                    LogSafe.sanitizeUri(httpRequest.getRequestURI()),
-                    LogSafe.sanitize(String.valueOf(session.getAttribute("user"))));
-            httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/select_facility"));
-            return;
-        }
-
 
         // Continue filter chain processing
         logger.debug("LoginFilter chainning");
@@ -763,8 +741,8 @@ public class LoginFilter implements Filter {
      * session is still live.
      *
      * @param session HttpSession non-null authenticated session
-     * @return {@code Boolean.TRUE} when live, {@code Boolean.FALSE} when dead, invalidated, or
-     *         missing its security code, or {@code null} when the lookup failed with an exception
+     * @return LivenessStatus {@code LIVE} when live; {@code DEAD} when dead, invalidated, or missing
+     *         its security code; {@code UNAVAILABLE} when the lookup failed with an exception
      */
     private LivenessStatus checkLoginLiveness(HttpSession session) {
         Object code;
@@ -795,22 +773,6 @@ public class LoginFilter implements Filter {
         }
         logger.warn("Rejecting authenticated session without security code");
         return LivenessStatus.DEAD;
-    }
-
-    private boolean requiresFacilitySelection(HttpSession session) {
-        return session != null
-                && hasAuthenticatedUser(session)
-                && Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_FACILITY_SELECTION));
-    }
-
-    private boolean isFacilitySelectionAllowed(String requestURI, String contextPath) {
-        String normalizedUri = normalizeUri(requestURI);
-        // The chooser's own files need exact matches, without the route matcher's PATH_INFO allowance.
-        if (normalizedUri.equals(contextPath + "/css/caisi_css.css")
-                || normalizedUri.equals(contextPath + "/js/global.js")) {
-            return true;
-        }
-        return inListOfExemptions(normalizedUri, contextPath, PENDING_FACILITY_SELECTION_URLS);
     }
 
     /**

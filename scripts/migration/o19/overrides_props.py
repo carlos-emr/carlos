@@ -146,11 +146,19 @@ KEYS = {
     "login_max_failed_times": {"d": "carry"},
     "seconds_till_considered_stale": {"d": "carry"},
     "dxResearch_coding_sys": {"d": "carry"},
+    # These exact switches still control supported clinical features.
+    "consultation_indivica_attachment_enabled": {"d": "carry"},
+    # O19 ships these off and CARLOS ships them on. Keep a written false
+    # in the review fragment so cutover cannot turn a feature on silently.
+    "health_tracker": {"d": "carry", "preserve_explicit": True},
+    "eform_generator_indivica_print_enabled": {"d": "carry", "preserve_explicit": True},
+    "eform_generator_indivica_fax_enabled": {"d": "carry", "preserve_explicit": True},
+    "eform_generator_indivica_signature_enabled": {"d": "carry", "preserve_explicit": True},
     # --- integration credentials (carry-secret) ---------------------------
     "PGP_KEY": {"d": "carry-secret"},
-    "PGP_BIN": {"d": "carry"},
-    "PGP_CMD": {"d": "carry"},
-    "PGP_ENV": {"d": "carry"},
+    "PGP_BIN": {"d": "deploy-owned"},
+    "PGP_CMD": {"d": "deploy-owned"},
+    "PGP_ENV": {"d": "deploy-owned"},
     # --- path/value translations ------------------------------------------
     "ONEDT_INBOX": {"d": "translate", "t": "docpath"},
     "ONEDT_OUTBOX": {"d": "translate", "t": "docpath"},
@@ -269,9 +277,9 @@ KEYS = {
     "COMMUNITY_ISSUE_CODETYPE": {"d": "carry"},
     "CONSULTATION_APPOINTMENT_INSTRUCTIONS_LOOKUP": {"d": "carry"},
     "ENABLE_CONFORMANCE_ONLY_FEATURES": {"d": "carry"},
-    "FILTER_ON_FACILITY": {"d": "carry"},
+    "FILTER_ON_FACILITY": {"d": "deploy-owned"},
     "FIRST_NATIONS_MODULE": {"d": "carry"},
-    "NEW_BC_TELEPLAN": {"d": "carry"},
+    "NEW_BC_TELEPLAN": {"d": "dropped-flag", "advisory": "misc"},
     "NEW_USER_PIN_CONTROL": {"d": "carry"},
     "PREVENTION_CLASSIC_VIEW": {"d": "carry"},
     "RX_INTERACTION_LOCAL_DRUGREF_REGIONAL_IDENTIFIER": {"d": "carry"},
@@ -290,7 +298,7 @@ KEYS = {
     "rma_enabled": {"d": "carry"},
     "save_as_xml": {"d": "carry"},
     # the CAISI program-module switch (isPropertyActive("program"))
-    "program": {"d": "carry"},
+    "program": {"d": "deploy-owned"},
     # HL7 A04 (ADT) generation: only the switch has a CARLOS reader; the
     # transport address and port are not consulted, so a clinic that set
     # them is told rather than shown them as carried
@@ -382,8 +390,6 @@ PREFIX_RULES = [
     ("CBI_", {"d": "dropped-flag"}),
     ("clinicaid", {"d": "dropped-flag"}),
     ("indivica", {"d": "dropped-flag"}),
-    ("consultation_indivica", {"d": "dropped-flag"}),
-    ("eform_generator_indivica", {"d": "dropped-flag"}),
     ("spire_", {"d": "dropped-flag"}),
     ("redirectstudysite_", {"d": "dropped-flag"}),
     ("sharingcenter", {"d": "dropped-flag"}),
@@ -393,7 +399,6 @@ PREFIX_RULES = [
     ("logintext", {"d": "dropped-flag"}),
     ("logintitle", {"d": "dropped-flag"}),
     ("eaaps.", {"d": "dropped-flag"}),
-    ("health_tracker", {"d": "dropped-flag"}),
     ("streethealth", {"d": "dropped-flag"}),
     ("hsfo", {"d": "dropped-flag"}),
     ("osp.", {"d": "dropped-flag"}),

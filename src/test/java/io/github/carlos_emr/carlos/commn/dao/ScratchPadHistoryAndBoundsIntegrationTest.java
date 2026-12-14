@@ -135,8 +135,8 @@ class ScratchPadHistoryAndBoundsIntegrationTest extends CarlosTestBase {
     void shouldRejectOversizedUtf8Payloads_beforeDatabaseLockOrInsert() {
         String exactAscii = "a".repeat(ScratchPad.MAX_TEXT_UTF8_BYTES);
         String overAscii = "a".repeat(ScratchPad.MAX_TEXT_UTF8_BYTES + 1);
-        // 22,000 3-byte UTF-8 characters = 66,000 UTF-8 bytes (> 65,535) even though char length < 65,535
-        String overMultibyte = "\u65e5".repeat(22_000);
+        // 5,592,406 3-byte UTF-8 characters = 16,777,218 UTF-8 bytes (> 16,777,215) though far fewer chars
+        String overMultibyte = "\u65e5".repeat(5_592_406);
 
         assertThat(ScratchPad.exceedsMaxTextBytes(exactAscii)).isFalse();
         assertThat(ScratchPad.exceedsMaxTextBytes(overAscii)).isTrue();
@@ -144,9 +144,9 @@ class ScratchPadHistoryAndBoundsIntegrationTest extends CarlosTestBase {
 
         assertThatThrownBy(() -> scratchPadDao.saveIfCurrent("900001", 0, overAscii))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("65535");
+                .hasMessageContaining("16777215");
         assertThatThrownBy(() -> scratchPadDao.saveIfCurrent("900001", 0, overMultibyte))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("65535");
+                .hasMessageContaining("16777215");
     }
 }

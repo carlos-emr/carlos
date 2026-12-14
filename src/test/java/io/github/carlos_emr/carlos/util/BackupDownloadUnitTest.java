@@ -62,6 +62,8 @@ class BackupDownloadUnitTest extends CarlosUnitTestBase {
         }
     }
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
+    private MockedStatic<io.github.carlos_emr.CarlosProperties> config;
+    private io.github.carlos_emr.CarlosProperties settings;
     @TempDir private Path tempDir;
 
     @BeforeEach
@@ -69,10 +71,15 @@ class BackupDownloadUnitTest extends CarlosUnitTestBase {
         securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
+        settings = mock(io.github.carlos_emr.CarlosProperties.class);
+        config = mockStatic(io.github.carlos_emr.CarlosProperties.class);
+        config.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(settings);
+        when(settings.getProperty("backup_path")).thenReturn(tempDir.toString());
     }
 
     @AfterEach
     void tearDown() {
+        if (config != null) config.close();
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
@@ -223,6 +230,9 @@ class BackupDownloadUnitTest extends CarlosUnitTestBase {
         assertThat(servlet.downloadCalled).isTrue();
         assertThat(servlet.bDownloadValue).isTrue();
         assertThat(servlet.downloadDir).isEqualTo(tempDir.toString());
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                loggedInInfo, "BackupDownload", "Authorized download requested"));
         assertThat(servlet.downloadFilename).isEqualTo("backup.sql");
         verify(securityInfoManager).hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("r"), isNull());
         verify(securityInfoManager, never()).hasPrivilege(eq(loggedInInfo), eq("_admin.backup"), eq("r"), isNull());
@@ -232,7 +242,7 @@ class BackupDownloadUnitTest extends CarlosUnitTestBase {
     @DisplayName("should use normalized filename when filename contains spaces")
     void shouldUseNormalizedFilename_whenFilenameContainsSpaces() throws Exception {
         MockHttpServletRequest request = requestWithFilenameAndSession("backup final.sql");
-        request.getSession().setAttribute("backupfilepath", tempDir.toString());
+        request.getSession().setAttribute("backupfilepath", tempDir.resolve("other").toString());
         MockHttpServletResponse response = new MockHttpServletResponse();
         RecordingBackupDownload servlet = new RecordingBackupDownload();
         LoggedInInfo loggedInInfo = mockLoggedInInfo(request);
@@ -247,8 +257,9 @@ class BackupDownloadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should download from default directory when backup filepath is missing")
-    void shouldDownload_fromDefaultDirectoryWhenBackupFilepathIsMissing() throws Exception {
+    @DisplayName("should refuse an absent backup path even with a session directory")
+    void shouldRefuseDownload_whenBackupPathIsMissing() throws Exception {
+        when(settings.getProperty("backup_path")).thenReturn("  ");
         MockHttpServletRequest request = requestWithFilenameAndSession();
         MockHttpServletResponse response = new MockHttpServletResponse();
         RecordingBackupDownload servlet = new RecordingBackupDownload();
@@ -258,10 +269,9 @@ class BackupDownloadUnitTest extends CarlosUnitTestBase {
 
         servlet.service(request, response);
 
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(servlet.downloadCalled).isTrue();
-        assertThat(servlet.downloadDir).isEqualTo("/home/mysql/");
-        assertThat(servlet.downloadFilename).isEqualTo("backup.sql");
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(servlet.downloadCalled).isFalse();
+        logActionMock.verifyNoInteractions();
     }
 
     @Test
@@ -282,6 +292,9 @@ class BackupDownloadUnitTest extends CarlosUnitTestBase {
         assertThat(servlet.downloadCalled).isTrue();
         assertThat(servlet.bDownloadValue).isTrue();
         assertThat(servlet.downloadDir).isEqualTo(tempDir.toString());
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                loggedInInfo, "BackupDownload", "Authorized download requested"));
         assertThat(servlet.downloadFilename).isEqualTo("backup.sql");
         verify(securityInfoManager).hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("r"), isNull());
         verify(securityInfoManager).hasPrivilege(eq(loggedInInfo), eq("_admin.backup"), eq("r"), isNull());
@@ -289,7 +302,7 @@ class BackupDownloadUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest authorizedRequest() {
         MockHttpServletRequest request = requestWithFilenameAndSession();
-        request.getSession().setAttribute("backupfilepath", tempDir.toString());
+        request.getSession().setAttribute("backupfilepath", tempDir.resolve("other").toString());
         return request;
     }
 

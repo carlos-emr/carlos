@@ -42,7 +42,11 @@ function verifyShippedSources() {
   const maxBytesMatch = scratchModel.match(/MAX_TEXT_UTF8_BYTES\s*=\s*([0-9_]+)/);
   assert.ok(maxBytesMatch, 'ScratchPad.java must define MAX_TEXT_UTF8_BYTES');
   const maxUtf8Bytes = Number(maxBytesMatch[1].replaceAll('_', ''));
-  assert.equal(maxUtf8Bytes, 65535, 'ScratchPad.MAX_TEXT_UTF8_BYTES must equal 65535');
+  // scratch_text is MEDIUMTEXT (V1.0.59.27); a smaller ceiling refused every edit of a larger
+  // OSCAR 19 import or earlier save, so the ceiling is the column's capacity.
+  assert.equal(maxUtf8Bytes, 16777215, 'ScratchPad.MAX_TEXT_UTF8_BYTES must equal the MEDIUMTEXT capacity, 16777215');
+  assert.ok(scratchJsp.includes('data-max-bytes="<carlos:encode value=\'<%= Integer.toString(ScratchPad.MAX_TEXT_UTF8_BYTES) %>\''),
+    'scratch/index.jsp must publish ScratchPad.MAX_TEXT_UTF8_BYTES as data-max-bytes');
 
   assert.ok(scratchJsp.includes('function measureUtf8Bytes('), 'scratch/index.jsp must define measureUtf8Bytes()');
   assert.ok(scratchJsp.includes('function loadOlderVersions('), 'scratch/index.jsp must define loadOlderVersions()');
@@ -73,6 +77,11 @@ function verifyShippedSources() {
 
   return { maxUtf8Bytes };
 }
+
+// The page reads its ceiling from data-max-bytes, so the browser fixture can publish a small one:
+// the counter, refusal and kept-text behaviour are the same at any size, and filling a textarea
+// with more than 16 MiB would only make the check slow. The real ceiling is pinned above.
+const FIXTURE_MAX_UTF8_BYTES = 65535;
 
 function listenServer(handler) {
   return new Promise((resolve, reject) => {
@@ -111,7 +120,8 @@ let server;
 h.runCheck({
   name: 'report-dashboard-scratch-security',
   async run({ cancellation }) {
-    const { maxUtf8Bytes } = verifyShippedSources();
+    verifyShippedSources();
+    const maxUtf8Bytes = FIXTURE_MAX_UTF8_BYTES;
     const screenshotDir = process.env.REPORT_SECURITY_SCREENSHOT_DIR || '';
     const listVersionsRequests = [];
     const initialHistoryDay = '2026-08-01';
@@ -281,7 +291,7 @@ h.runCheck({
     assert.equal(await page.locator('#thetext').inputValue(), 'unsaved note through midnight');
     assert.equal(await page.locator('#savebutton').isDisabled(), false);
 
-    // Fill 22,000 3-byte UTF-8 chars (66,000 bytes > 65,535) and trigger save -> 400 keeps text
+    // Fill 22,000 3-byte UTF-8 chars (66,000 bytes > the fixture's 65,535) and trigger save -> 400 keeps text
     const oversizedUtf8 = '\u65e5'.repeat(22000);
     await page.fill('#thetext', oversizedUtf8);
     const counterText = await page.locator('#byteCounter').textContent();

@@ -75,8 +75,7 @@ import static org.mockito.Mockito.*;
 @Tag("integration")
 @Tag("casemgmt")
 class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBase {
-    private static final List<String> FIELDS = List.of("hourOfEncounterTime", "minuteOfEncounterTime",
-            "hourOfEncTransportationTime", "minuteOfEncTransportationTime");
+    private static final List<String> FIELDS = List.of("hourOfEncounterTime", "minuteOfEncounterTime");
     private static final String DRAFT = "Typed FAKE note\n  Exact Unicode café & spacing  ";
     private CaseManagementManager manager;
     private CasemgmtNoteLockDao locks;
@@ -88,6 +87,7 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
     void prepareFullSave() throws Exception {
         manager = mock(CaseManagementManager.class);
         locks = mock(CasemgmtNoteLockDao.class);
+        OwnedNoteLockSaves.runWhileHeld(manager, locks);
         // These are resolved by field initializers before Struts can inject the action.
         // Register all collaborators first; the full save itself uses only manager/locks.
         replaceSpringUtilsBean(CaseManagementNoteDAO.class, mock(CaseManagementNoteDAO.class));
@@ -125,8 +125,6 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         note.setHistory("Original history");
         note.setHourOfEncounterTime(5);
         note.setMinuteOfEncounterTime(6);
-        note.setHourOfEncTransportationTime(7);
-        note.setMinuteOfEncTransportationTime(8);
         form = new CaseManagementEntryFormBean();
         form.setCaseNote(note);
         form.setIssueCheckList(new ArrayList<>());
@@ -137,6 +135,7 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         lock.setDemographicNo(101);
         lock.setProviderNo("999998");
         lock.setSessionId(mockSession.getId());
+        lock.setLockAcquired(new java.util.Date());
         mockSession.setAttribute("casemgmtNoteLock101", lock);
         when(locks.find(10L)).thenReturn(lock);
         when(manager.saveCaseManagementNote(any(), any(), anyList(), any(), any(), anyBoolean(),
@@ -188,7 +187,7 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         FIELDS.forEach(field -> assertThat(duration(form.getCaseNote(), field)).isNull());
         assertThat(form.getCaseNote().getId()).isEqualTo(600L);
-        verify(locks).merge(lock);
+        verify(locks).pointAtRevision(lock.getId(), lock.getProviderNo(), lock.getSessionId(), 600L);
         assertActualResultExists(result.code());
     }
 
@@ -219,11 +218,11 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         assertThat(form.getCaseNote()).isSameAs(note);
         assertThat(note.getNote()).isEqualTo("Original FAKE note");
         assertThat(note.getHistory()).isEqualTo("Original history");
-        assertThat(FIELDS.stream().map(name -> duration(note, name)).toList()).containsExactly(5, 6, 7, 8);
+        assertThat(FIELDS.stream().map(name -> duration(note, name)).toList()).containsExactly(5, 6);
         assertThat(lock.getNoteId()).isEqualTo(501L);
         verify(manager, never()).saveCaseManagementNote(any(), any(), anyList(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         assertActualResultExists(result.code());
     }
 
@@ -283,10 +282,10 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         assertThat(form.getCaseNote()).isSameAs(note);
         assertThat(note.getNote()).isEqualTo("Original FAKE note");
         assertThat(note.getHistory()).isEqualTo("Original history");
-        assertThat(FIELDS.stream().map(name -> duration(note, name)).toList()).containsExactly(5, 6, 7, 8);
+        assertThat(FIELDS.stream().map(name -> duration(note, name)).toList()).containsExactly(5, 6);
         assertThat(lock.getNoteId()).isEqualTo(501L);
         verifyNoInteractions(manager);
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     private void setPatientParameters(String[] camelCase, String[] legacy) {
@@ -334,8 +333,6 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         return switch (field) {
             case "hourOfEncounterTime" -> value.getHourOfEncounterTime();
             case "minuteOfEncounterTime" -> value.getMinuteOfEncounterTime();
-            case "hourOfEncTransportationTime" -> value.getHourOfEncTransportationTime();
-            case "minuteOfEncTransportationTime" -> value.getMinuteOfEncTransportationTime();
             default -> throw new IllegalArgumentException(field);
         };
     }

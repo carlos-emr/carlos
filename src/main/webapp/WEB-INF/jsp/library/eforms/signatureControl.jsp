@@ -31,9 +31,6 @@
 
     <%
     CarlosProperties props = CarlosProperties.getInstance();
-    // The deployed context path, for the signature address check below (read through EL, and encoded
-    // for the JavaScript string it lands in).
-    request.setAttribute("signatureContextPath", request.getContextPath());
     if (props.isEFormSignatureEnabled()) {
     %>
 
@@ -41,64 +38,68 @@
         alert("The signatureControl library requires jQuery. Please ensure that it is loaded first");
     }
 
-    var signaturePadIFrameStart = "Signature:<br/><iframe style=\"width:500px; height:132px;\"id=\"signatureFrame\" src=\"";
-    var signaturePadIFrameEnd = "\" ></iframe>";
-    // The stored-signature address CARLOS gives a signature (tabletSignature.jsp, EForm.setSignatureCode),
-    // with the refresh number the pad adds: this deployment's own context path (exactly as the server
-    // reports it, so a context such as /clinic+east is accepted) followed by /imageRenderingServlet, the
-    // stored source and a numeric id. A saved value of any other shape, including one under another
-    // context path, is not shown.
-    var signatureContextPath = "${carlos:forJavaScript(signatureContextPath)}";
-    // The text of this context path as a regular expression, every special character taken literally.
-    function signatureRegExpText(text) {
-        return text.replace(/[.*+?^()|[\]\\{}$]/g, "\\$&");
-    }
-    var storedSignatureAddress = new RegExp("^" + signatureRegExpText(signatureContextPath)
-        + "/imageRenderingServlet\\?source=signature_stored&digitalSignatureId=[0-9]+(?:&r=[0-9]+)?$");
-    // Older eForms saved the same address HTML-escaped ("&amp;" for each "&"), which the old page
-    // decoded by writing it into markup; the PDF path reads that form too
-    // (EFormSignatureViewForPdfGenerationServlet). Only this exact shape is accepted, and only its
-    // "&amp;" separators are turned back into "&" before the check above; nothing else is decoded.
-    var escapedStoredSignatureAddress = new RegExp("^(" + signatureRegExpText(signatureContextPath)
-        + "/imageRenderingServlet\\?source=signature_stored)&amp;(digitalSignatureId=[0-9]+)(?:&amp;(r=[0-9]+))?$");
+    var signatureContext = "<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(request.getContextPath())%>";
     var signatureNotShownNote = "${carlos:forJavaScript(signatureNotShownNote)}";
     var signatureNotAddedNote = "${carlos:forJavaScript(signatureNotAddedNote)}";
-    // The stored-signature address a saved value stands for, or null when it is not one.
-    function storedSignatureAddressOf(value) {
-        if (typeof value !== "string") {
+
+    function signatureUrl(raw, path) {
+        if (typeof raw !== "string" || !raw.trim()) return null;
+        try {
+            var url = new URL(raw, window.location.href);
+            if (url.origin !== window.location.origin || !/^https?:$/.test(url.protocol) ||
+                url.username || url.password || url.hash ||
+                (url.pathname !== signatureContext + path && url.pathname !== path)) return null;
+            url.pathname = signatureContext + path;
+            return url;
+        } catch (invalid) {
             return null;
         }
-        if (storedSignatureAddress.test(value)) {
-            return value;
-        }
-        var escaped = escapedStoredSignatureAddress.exec(value);
-        if (escaped == null) {
-            return null;
-        }
-        var address = escaped[1] + "&" + escaped[2] + (escaped[3] ? "&" + escaped[3] : "");
-        // The pieces can only rebuild a canonical address; checked again so this never depends on that.
-        return storedSignatureAddress.test(address) ? address : null;
     }
-    // An image size option: a whole number of pixels, or a percentage.
-    var signatureImageSize = /^[0-9]+%?$/;
+
+    // Older eForms saved a stored-signature address HTML-escaped ("&amp;" for each "&"), which the PDF
+    // path reads too. Only that exact shape is unescaped, and the result is checked like any other
+    // address; nothing else is decoded.
+    function unescapedSignatureAddress(raw) {
+        var escaped = typeof raw === "string" &&
+            /^([^&]*\?source=signature_stored)&amp;(digitalSignatureId=[0-9]+)(?:&amp;(r=[0-9]+))?$/.exec(raw);
+        return escaped ? escaped[1] + "&" + escaped[2] + (escaped[3] ? "&" + escaped[3] : "") : raw;
+    }
+
+    function storedSignatureUrl(raw) {
+        var parsed = signatureUrl(unescapedSignatureAddress(raw), "/imageRenderingServlet");
+        if (!parsed || parsed.searchParams.get("source") !== "signature_stored") return null;
+        var id = parsed.searchParams.get("digitalSignatureId");
+        if (!/^[1-9][0-9]*$/.test(id) || parsed.searchParams.getAll("digitalSignatureId").length !== 1) return null;
+        parsed.search = new URLSearchParams({source: "signature_stored", digitalSignatureId: id, r: Date.now()});
+        return parsed.pathname + parsed.search;
+    }
+
+    // An image size option: a percentage, or a whole number of pixels up to 4096.
+    function signatureImageSize(option) {
+        var size = String(option);
+        if (/^[0-9]+%$/.test(size)) return size;
+        return /^[0-9]+$/.test(size) && Number(size) > 0 && Number(size) <= 4096 ? size : null;
+    }
+
     var signatureControl = {
         initialize: function (options) {
             var element = this;
+            var noteNotAdded = null;
             // Generating an eform configuration.
             if (typeof options == "undefined" || options == null || options.eform) {
-                options = typeof options == "undefined" ? {} : options;
-                element.sigHTML = "${carlos:forJavaScript(signatureContextPath)}/signature_pad/tabletSignature?inWindow=true&saveToDB=true&demographicNo=";
+                options = options || {};
+                element.sigHTML = signatureContext + "/signature_pad/tabletSignature?inWindow=true&saveToDB=true";
                 element.signatureDisplay = "#signatureDisplay";
                 element.signatureInput = "#signatureInput";
                 element.signatureValue = "#signatureValue"
-                element.demographicNo = 0; //TODO: Keep on trucking
-                element.imgWidth = null;
-                element.imgHeight = null;
+                element.demographicNo = options.demographicNo || jQuery("[name='efmdemographic_no']").val()
+                    || new URL(window.location.href).searchParams.get("demographic_no");
 
                 var placeholder = jQuery(element.signatureInput);
-                if (!placeholder) {
-                    if (jQuery(".DoNotPrint")) {
-                        placeholder = jQuery("<div id='signatureInput'>&nbsp;</div>");
+                if (!placeholder.length) {
+                    if (jQuery(".DoNotPrint").length) {
+                        placeholder = document.createElement("div");
+                        placeholder.id = "signatureInput";
                         jQuery(".DoNotPrint").append(placeholder);
                     } else {
                         alert("Missing placeholder please ensure a div with the id signatureInput or a div with class DoNotPrint exists on the page .");
@@ -122,56 +123,41 @@
                     jQuery(element.signatureDisplay).css("position", "absolute");
                     jQuery(element.signatureDisplay).css("bottom", options.bottom);
                 }
-                if (options.width != null && signatureImageSize.test(String(options.width))) {
-                    element.imgWidth = String(options.width);
-                }
-                if (options.height != null && signatureImageSize.test(String(options.height))) {
-                    element.imgHeight = String(options.height);
-                }
-
-                // Shows the signature at a stored-signature address as an image, its address set as the
-                // image source only. Any other value shows a short note instead, so a value that cannot
-                // be shown is not mistaken for an unsigned form. Returns the address shown, or null.
-                element.showSignature = function (value) {
-                    var display = jQuery(element.signatureDisplay);
-                    display.empty();
-                    var address = storedSignatureAddressOf(value);
-                    if (address == null) {
-                        display.append(jQuery("<span>").text(signatureNotShownNote));
-                        return null;
-                    }
-                    var image = jQuery("<img>").attr({src: address, alt: "signature"});
-                    if (element.imgWidth != null) {
-                        image.attr("width", element.imgWidth);
-                    }
-                    if (element.imgHeight != null) {
-                        image.attr("height", element.imgHeight);
-                    }
-                    display.append(image);
-                    return address;
+                // A short note in the signature area, so that a signature which cannot be shown is not
+                // mistaken for an unsigned form.
+                var addNote = function (text) {
+                    var display = document.querySelector(element.signatureDisplay);
+                    if (!display) return;
+                    var note = document.createElement("span");
+                    note.textContent = text;
+                    display.appendChild(note);
                 };
-
+                // Shows the signature at a stored-signature address as an image, its address set as the
+                // image source only, and keeps that address in the form. Any other value is left as it is.
+                element.refreshImage = function (event) {
+                    var url = storedSignatureUrl(event.storedImageUrl);
+                    var display = document.querySelector(element.signatureDisplay);
+                    if (!url || !display) return false;
+                    var image = document.createElement("img");
+                    image.src = url;
+                    image.alt = "signature";
+                    ["width", "height"].forEach(function (dimension) {
+                        var size = signatureImageSize(options[dimension]);
+                        if (size !== null) image.setAttribute(dimension, size);
+                    });
+                    display.replaceChildren(image);
+                    jQuery(element.signatureValue).val(url);
+                    return true;
+                };
                 var savedSignature = jQuery(element.signatureValue).val();
-                if (savedSignature != null && "" != savedSignature) {
-                    element.showSignature(savedSignature);
+                if (savedSignature && !element.refreshImage({storedImageUrl: savedSignature})) {
+                    addNote(signatureNotShownNote);
                 }
-
-                element.refreshImage =
-                    function (e) {
-                        // The form keeps only an address the check accepts. Otherwise the form's value
-                        // and its image stay as they were, and a note says the new signature was not added.
-                        var address = storedSignatureAddressOf(e.storedImageUrl + "&r=" + Math.floor(Math.random() * 1001));
-                        if (address == null) {
-                            jQuery(element.signatureDisplay).append(jQuery("<span>").text(signatureNotAddedNote));
-                            return;
-                        }
-                        element.showSignature(address);
-                        jQuery(element.signatureValue).val(address);
-                    };
-
-            }
-            // Configuring signature pad with user provided settings.
-            else {
+                // After a pad save the check refuses, the earlier value and image stay as they were.
+                noteNotAdded = function () {
+                    addNote(signatureNotAddedNote);
+                };
+            } else {
                 if (options.sigHTML == null) {
                     alert("Error, missing url for tabletSignature.jsp");
                     return;
@@ -189,7 +175,8 @@
                 element.refreshImage = options.refreshImage == null
                     ? function (e) {
                         if (jQuery(element.signatureDisplay)) {
-                            jQuery(element.signatureDisplay).attr("src", e.storedImageUrl + "&r=" + Math.floor(Math.random() * 1001));
+                            var source = storedSignatureUrl(e.storedImageUrl);
+                            if (source) jQuery(element.signatureDisplay).attr("src", source);
                         }
                     } : options.refreshImage;
             }
@@ -201,12 +188,27 @@
                     element.isSignatureDirty = e.isDirty;
                     element.isSignatureSaved = e.isSave;
                     if (e.isSave) {
-                        element.refreshImage(e);
+                        var url = storedSignatureUrl(e.storedImageUrl);
+                        if (url) element.refreshImage(Object.assign({}, e, {storedImageUrl: url}));
+                        else if (noteNotAdded) noteNotAdded();
                     }
                 }
                 : options.signatureHandler;
-            if ($(element.signatureInput)) {
-                $(element.signatureInput).html(signaturePadIFrameStart + element.sigHTML + signaturePadIFrameEnd);
+            var target = document.querySelector(element.signatureInput);
+            var pad = signatureUrl(element.sigHTML, "/signature_pad/tabletSignature");
+            if (target && pad) {
+                if (/^[1-9][0-9]*$/.test(element.demographicNo)) {
+                    pad.searchParams.set("demographicNo", element.demographicNo);
+                } else if (!pad.searchParams.has("signatureRequestId")) {
+                    return element;
+                }
+                var frame = document.createElement("iframe");
+                frame.id = "signatureFrame";
+                frame.title = "Signature";
+                frame.width = 500;
+                frame.height = 132;
+                frame.src = pad.href;
+                target.replaceChildren(document.createTextNode("Signature:"), document.createElement("br"), frame);
             }
             return element;
         }

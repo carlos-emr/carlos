@@ -263,8 +263,10 @@
                             });
 
                         json.submit = 'Search';
-                        // servlet looks for "jsonData" request parameter
-                        param = "jsonData=" + JSON.stringify(json);
+                        // servlet looks for "jsonData" request parameter. The typed search text is
+                        // inside it, so it is encoded: a bare "%", "&" or "+" would otherwise change
+                        // or break the request (#6991).
+                        param = "jsonData=" + encodeURIComponent(JSON.stringify(json));
 
                         // thinking action
                         $('#searchString').addClass('ajax-loader');
@@ -342,8 +344,8 @@
                 if (raw.indexOf(paramNKDA) >= 0) {
                     return true;
                 }
-                // Only decode when the payload actually looks URL-encoded; other requests
-                // (e.g., jsonData=...) may legitimately contain a literal '%'.
+                // Only decode when the payload actually looks URL-encoded; a payload written
+                // without escapes is matched as it stands.
                 if (!/%[0-9A-Fa-f]{2}|\+/.test(raw)) {
                     return false;
                 }
@@ -688,7 +690,10 @@
                                                     }
 
                                                     strSOR = allergy.getSeverityOfReaction();
-                                                    intSOR = Integer.parseInt(strSOR);
+                                                    // An allergy entered or imported elsewhere can carry no severity, a letter or a
+                                                    // number outside 1-5. It is shown as Unknown, as its description already reads,
+                                                    // instead of failing the whole allergy page (#6915).
+                                                    intSOR = strSOR != null && strSOR.matches("[1-5]") ? Integer.parseInt(strSOR) : 4;
                                                     String sevColour;
 
                                                     if (intArchived == 1) {

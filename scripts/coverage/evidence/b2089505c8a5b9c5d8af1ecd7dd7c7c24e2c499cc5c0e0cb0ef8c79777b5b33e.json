@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "be26e669d3b06b4fd5ebea36e802b8bd9d37dd88",
+  "comparisonSha256": "0b6139a2c6e2d17358a9ea5667192594daaca4206c1b10f34aeb8b02274be2cb",
+  "baselineCommit": "e360d8b658f1151a0170e8348036dc71bdb36e35",
+  "baselineSourceTree": "be26e669d3b06b4fd5ebea36e802b8bd9d37dd88",
+  "baselineReportSha256": "fbdd4dbf71e560583b2cc7c2fbfb37bb515f46fd29b08ab8a4591a731270daae",
+  "baselineLane": "Local JaCoCo run of this branch at e360d8b658 (OpenJDK 25, Maven 3.9.11): mvn test jacoco:report -Dtest='io.github.carlos_emr.carlos.sec.SessionEndedDuringRequestUnitTest,io.github.carlos_emr.carlos.web.ErrorPageHttpStatusRegressionTest,io.github.carlos_emr.carlos.provider.ScheduleSessionEndedRegressionTest,io.github.carlos_emr.carlos.provider.SchedulePageStatusUpdateRegressionTest,io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolverUnitTest,io.github.carlos_emr.carlos.utility.ErrorPageLoggerUnitTest,io.github.carlos_emr.carlos.utility.RefusalNoticeUnitTest,io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachmentRefusalIntegrationTest,io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest' -Dtest.forkCount=1 -Dsurefire.failIfNoSpecifiedTests=false, 93 tests run, 0 failures, 0 errors, 0 skipped. The run's working tree held this commit's src/ tree exactly. Measures the one source this commit adds: SessionEndedDuringRequest.java; no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 93,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachmentRefusalIntegrationTest",
+    "io.github.carlos_emr.carlos.provider.SchedulePageStatusUpdateRegressionTest",
+    "io.github.carlos_emr.carlos.provider.ScheduleSessionEndedRegressionTest",
+    "io.github.carlos_emr.carlos.sec.SessionEndedDuringRequestUnitTest",
+    "io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolverUnitTest",
+    "io.github.carlos_emr.carlos.utility.ErrorPageLoggerUnitTest",
+    "io.github.carlos_emr.carlos.utility.RefusalNoticeUnitTest",
+    "io.github.carlos_emr.carlos.web.ErrorPageHttpStatusRegressionTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "baselineTestReportsSha256": "7983cda08e2d29cd99e20bd1b821f9582abf409125e39c83d6d3a97cab2108cd",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/sec/SessionEndedDuringRequest.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "906c4c2eb2abbc379a901aa44eacb5c9150893fb"
+    }
+  }
+}

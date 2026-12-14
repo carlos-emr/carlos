@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/web/admin/ProviderPreferencesUIBean.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 27,
+    "sourceBlob": "c34bf8513c1ddb88b00cd6e7576a3ffaedf2fe71"
+  },
+  "evidenceSha256": "e03836b8c350d4fed640df5bc858dc9a3401e6a73dbdb4c944333c1fcfa66273"
+}

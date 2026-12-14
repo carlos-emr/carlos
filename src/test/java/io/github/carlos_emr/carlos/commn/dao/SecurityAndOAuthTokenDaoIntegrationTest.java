@@ -19,6 +19,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,7 +67,7 @@ public class SecurityAndOAuthTokenDaoIntegrationTest extends CarlosTestBase {
         // back its transaction after this callback, while it still holds locks.
         requiresNewTx().executeWithoutResult(status -> {
             entityManager.createQuery(
-                    "DELETE FROM Security s WHERE s.providerNo IN ('720001', '720002')").executeUpdate();
+                    "DELETE FROM Security s WHERE s.providerNo IN ('720001', '720002', '720003')").executeUpdate();
         });
     }
 
@@ -110,6 +114,39 @@ public class SecurityAndOAuthTokenDaoIntegrationTest extends CarlosTestBase {
         assertThat(reloaded.isUsingMfa()).isTrue();
         assertThat(reloaded.isForcePasswordReset()).isTrue();
         assertThat(reloaded.getBExpireset()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("should leave a copy that mirrors the hash upgrade with the stored row's credential version")
+    void shouldMatchStoredCredentialVersion_whenCopyMirrorsHashUpgrade() {
+        String legacyDigest = syntheticDigest("mirror-legacy");
+        String upgradedDigest = syntheticDigest("mirror-upgraded");
+        TransactionTemplate tx = requiresNewTx();
+        Integer securityId = tx.execute(status -> {
+            Security sec = new Security();
+            sec.setUserName("mirrorfixture");
+            sec.setProviderNo("720003");
+            sec.setPassword(legacyDigest);
+            sec.setLastUpdateDate(Date.from(Instant.parse("2026-01-02T03:04:05Z")));
+            securityDao.persist(sec);
+            entityManager.flush();
+            return sec.getId();
+        });
+        // The copy the MFA step loads before the code is checked, as Login2Action does.
+        Security copy = tx.execute(status -> securityDao.find(securityId));
+        Date upgradedAt = Date.from(Instant.now().truncatedTo(ChronoUnit.SECONDS));
+
+        assertThat(securityDao.upgradePasswordHashIfUnchanged(securityId, legacyDigest, upgradedDigest, upgradedAt))
+                .isEqualTo(1);
+        copy.recordPasswordHashUpgrade(upgradedDigest, upgradedAt);
+
+        Security reloaded = tx.execute(status -> securityDao.find(securityId));
+        // Written explicitly, so MariaDB's ON UPDATE CURRENT_TIMESTAMP cannot stamp its own time.
+        assertThat(reloaded.getLastUpdateDate().getTime()).isEqualTo(upgradedAt.getTime());
+        assertThat(reloaded.getPasswordUpdateDate().getTime()).isEqualTo(upgradedAt.getTime());
+        // The first MFA enrolment compares exactly this (SecurityManager#enrollMfaSecretIfUnregistered).
+        assertThat(SecurityEditVersion.forPasswordReset(copy))
+                .isEqualTo(SecurityEditVersion.forPasswordReset(reloaded));
     }
 
     @Test

@@ -26,6 +26,8 @@
 package io.github.carlos_emr.carlos.oscarLab.ca.all.upload.handlers;
 
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
@@ -43,13 +45,21 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.model.PendingLabMeasurementFiling;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.utils.AuthUtils;
@@ -199,6 +209,115 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
             assertThat(uploader.getRejectionReason()).isEqualTo("ExcellerisON message 2 could not be imported.");
         } finally {
             if (documentDir == null) props.remove("DOCUMENT_DIR"); else props.setProperty("DOCUMENT_DIR", documentDir);
+        }
+    }
+
+    private static String pathMessage(String hin, String accession) {
+        return String.join("\r",
+                "MSH|^~\\&|PATHL7|TEST|CARLOS|TEST|20260310080000||ORU^R01|" + accession + "|P|2.3",
+                "PID||" + hin + "|" + accession + "||FAKE-BATCH^SYNTHETIC||19800102|F",
+                "ORC|RE||" + accession + "-01-00",
+                "OBR|1||" + accession + "|CHEM^Synthetic panel||20260310080000|20260310080000",
+                "OBX|1|NM|QT^Synthetic result||5|mmol/L|3-8|N|||F|||20260310080000", "");
+    }
+
+    private int chart(String hin) {
+        Demographic patient = new Demographic();
+        patient.setFirstName("SYNTHETIC");
+        patient.setLastName("FAKE-BATCH");
+        patient.setHin(hin);
+        patient.setSex("F");
+        patient.setYearOfBirth("1980");
+        patient.setMonthOfBirth("01");
+        patient.setDateOfBirth("02");
+        patient.setPatientStatus("AC");
+        patient.setProviderNo("999998");
+        applicationContext.getBean(DemographicDao.class).save(patient);
+        return patient.getDemographicNo();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRouteBothPathReportsToTheirOwnCharts_whenTheEnvelopeContainsFormatting(boolean formatted, @TempDir Path dir)
+            throws Exception {
+        int first = chart("9971871001");
+        int second = chart("9971871002");
+        hibernateTemplate.flush();
+        var props = CarlosProperties.getInstance();
+        String savedDirectory = props.getProperty("DOCUMENT_DIR");
+        String service = "PATH7181";
+        try {
+            props.setProperty("DOCUMENT_DIR", dir.toString());
+            Path file = dir.resolve("batch.xml");
+            String separator = formatted ? "\n  " : "";
+            String preamble = formatted ? "<!-- report batch -->\n<?source synthetic?>\n" : "";
+            Files.writeString(file, preamble + "<HL7Messages>" + separator
+                    + "<Message><![CDATA[" + pathMessage("9971871001", "QAPATHA") + "]]></Message>" + separator
+                    + "<Message><![CDATA[" + pathMessage("9971871002", "QAPATHB") + "]]></Message>" + separator + "</HL7Messages>");
+            var handler = new io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.PATHL7Handler();
+            assertThat(handler.parse(AuthUtils.initLoginContext(), service, file.toString(), 7181, "")).isEqualTo("success");
+            assertThat(handler.getRejectionReason()).isNull();
+            var routes = em.createQuery("""
+                    select h.accessionNumber, p.demographicNo, m.id from Hl7TextMessage m
+                    join Hl7TextInfo h on h.labNumber=m.id join PatientLabRouting p on p.labNo=m.id and p.labType='HL7'
+                    where m.serviceName=:service order by m.id
+                    """, Object[].class).setParameter("service", service).getResultList();
+            assertThat(routes).hasSize(2);
+            assertThat(routes.getFirst()[0]).isEqualTo("QAPATHA");
+            assertThat(routes.getFirst()[1]).isEqualTo(first);
+            assertThat(routes.getLast()).containsExactly("QAPATHB", second, handler.getLastLabNo());
+        } finally {
+            if (savedDirectory == null) props.remove("DOCUMENT_DIR"); else props.setProperty("DOCUMENT_DIR", savedDirectory);
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldReleaseChecksumAndRollBackEarlierPathReports_whenARetryableBatchFails(@TempDir Path dir) throws Exception {
+        var props = CarlosProperties.getInstance();
+        String savedDirectory = props.getProperty("DOCUMENT_DIR");
+        try {
+            props.setProperty("DOCUMENT_DIR", dir.toString());
+            var handler = new io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.PATHL7Handler();
+            Path file = dir.resolve("invalid-batch.xml");
+            for (String empty : List.of("<Wrong/>", "<HL7Messages/>", "unreadable XML")) {
+                Files.writeString(file, empty);
+                assertThat(handler.parse(AuthUtils.initLoginContext(), "PATH7181fail", file.toString(), 7181, "")).isNull();
+                assertThat(handler.getRejectionReason()).isEqualTo("Invalid PATHL7 message envelope.");
+            }
+            String report = "<Message><![CDATA[" + pathMessage("9971871009", "QAPATHFAIL") + "]]></Message>";
+            Files.writeString(file, "<HL7Messages>" + report + "<Message/></HL7Messages>");
+            var patients = applicationContext.getBean(PatientLabRoutingDao.class);
+            record RoutedPart(int lab, int chart) {}
+            var rejectedParts = new ArrayList<RoutedPart>();
+            for (int attempt = 0; attempt < 2; attempt++) {
+                var result = FileUploadCheck.storeIfNew("invalid-batch.xml", () -> Files.newInputStream(file), "999998",
+                        id -> {
+                            // The store owns a new transaction. Create the chart there so the uploader can see it.
+                            int patient = chart("9971871009");
+                            boolean accepted = handler.parse(AuthUtils.initLoginContext(), "PATH7181fail", file.toString(), id, "") != null;
+                            int lab = em.createQuery("select h.labNumber from Hl7TextInfo h where h.accessionNumber='QAPATHFAIL'",
+                                    Integer.class).getSingleResult();
+                            assertThat(patients.findByLabNoAndLabType(lab, "HL7")).singleElement()
+                                    .satisfies(row -> assertThat(row.getDemographicNo()).isEqualTo(patient));
+                            assertThat(routes.findAllLabRoutingByIdandType(lab, "HL7")).isNotEmpty();
+                            assertThat(em.find(PendingLabMeasurementFiling.class, lab)).isNotNull();
+                            rejectedParts.add(new RoutedPart(lab, patient));
+                            return accepted;
+                        });
+                assertThat(result).isEqualTo(FileUploadCheck.StoreOutcome.REJECTED);
+                assertThat(handler.getRejectionReason()).isEqualTo("PATHL7 message 2 could not be imported.");
+                assertThat(handler.getLastLabNo()).isNull();
+                assertThat(em.createQuery("select m from Hl7TextMessage m where m.serviceName='PATH7181fail'").getResultList()).isEmpty();
+                RoutedPart part = rejectedParts.get(attempt);
+                assertThat(infos.findLabId(part.lab())).isNull();
+                assertThat(patients.findByLabNoAndLabType(part.lab(), "HL7")).isEmpty();
+                assertThat(routes.findAllLabRoutingByIdandType(part.lab(), "HL7")).isEmpty();
+                assertThat(em.find(PendingLabMeasurementFiling.class, part.lab())).isNull();
+                assertThat(em.createQuery("select m.id from Measurement m where m.demographicId=?1", Integer.class)
+                        .setParameter(1, part.chart()).getResultList()).isEmpty();
+            }
+        } finally {
+            if (savedDirectory == null) props.remove("DOCUMENT_DIR"); else props.setProperty("DOCUMENT_DIR", savedDirectory);
         }
     }
 

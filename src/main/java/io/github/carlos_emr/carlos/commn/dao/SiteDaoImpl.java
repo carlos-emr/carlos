@@ -109,8 +109,11 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
 
         if (s.getSiteLogoId() != null && s.getSiteLogoId().intValue() == 0)
             s.setSiteLogoId(null);
-        merge(s);
-
+        Site saved = entityManager.merge(s);
+        if (!isUpdate) {
+            // merge assigns the new identity to its managed copy.
+            s.setSiteId(saved.getSiteId());
+        }
     }
 
     @Override

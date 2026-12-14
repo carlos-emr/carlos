@@ -2,7 +2,7 @@
 # Verify that the CARLOS Flyway baseline applies cleanly for one province.
 #
 # Body of the "Migrate the V1 baseline and smoke-check the result" step of
-# .github/workflows/db-schema-verify.yml, moved here unchanged so it can be
+# .github/workflows/db-schema-verify.yml, moved here so it can be
 # linted with shellcheck and run locally against a disposable MariaDB. Two paths are
 # exercised: a fresh `flyway migrate` (common + province) with content
 # assertions, and the existing-install adoption path (genesis SQL loaded
@@ -11,8 +11,8 @@
 # Required environment (the workflow passes them via `env:`):
 #   PROV             province location: on | bc
 #   MYSQL_PWD        root password for the mariadb client (kept off argv)
-#   FLYWAY_PASSWORD  same password for the Flyway CLI (kept off argv)
-# Requires `mariadb` and `flyway` on PATH and a server on 127.0.0.1:3306 that
+#   FLYWAY_PASSWORD  same password for the packaged Flyway runner (kept off argv)
+# Requires `mariadb`, JDK 25 and `curl` on PATH and a server on 127.0.0.1:3306 that
 # was started with the CARLOS my.cnf (innodb_page_size=32K).
 #
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
@@ -66,23 +66,31 @@ unique_single_column_index_count() {
     ) AS exact_index"
 }
 
-# jdbc:mariadb — the MariaDB driver bundled in the pinned Flyway CLI, matching the
-# jdbc:mariadb URLs release/postinst and carlos-ctl use against the same server.
-JDBC="jdbc:mariadb://127.0.0.1:3306/carlos_${PROV}?allowPublicKeyRetrieval=true&useSSL=false"
+# The BC billing reference lists bc/V1.0.59.70 seeds, in one row: status types, bill
+# types, MSP start-time codes, service code conditions, CDM service codes, age rules,
+# Teleplan adjustment codes, Teleplan explanatory codes.
+BC_BILLING_LIST_COUNTS="SELECT CONCAT_WS(',',
+  (SELECT COUNT(*) FROM billingstatus_types), (SELECT COUNT(*) FROM billingtypes),
+  (SELECT COUNT(*) FROM billing_msp_servicecode_times), (SELECT COUNT(*) FROM billing_service_code_conditions),
+  (SELECT COUNT(*) FROM billing_cdm_service_codes), (SELECT COUNT(*) FROM ctl_billingservice_age_rules),
+  (SELECT COUNT(*) FROM teleplan_adj_codes), (SELECT COUNT(*) FROM teleplan_refusal_code))"
+BC_BILLING_LIST_EXPECTED="16,4,47,8,3,149,70,698"
 
-# Fresh install path: exactly what production runs via `carlos-ctl db migrate` and the
-# .deb postinst — common + province locations, baselineOnMigrate for the empty schema.
+# Build the same runner and Java migration that the Debian package uses.
+# The standalone SQL CLI cannot discover migrations in the CARLOS classpath.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+python3 ../../scripts/ci/prepare-flyway-runner.py "$work/runner"
+run_flyway() {
+  FLYWAY_URL="jdbc:mariadb://127.0.0.1:3306/$1" FLYWAY_USER=root \
+    timeout 30m java -cp "$work/runner/classes:$work/runner/lib/*" \
+    io.github.carlos_emr.carlos.deb.FlywayRunner "$2" \
+    "classpath:db/migration/common,classpath:db/migration/${PROV}"
+}
+
 $MYSQL -e "CREATE DATABASE carlos_${PROV};"
-timeout 30m flyway -url="$JDBC" -user=root \
-  -locations="filesystem:migration/common,filesystem:migration/${PROV}" \
-  -baselineOnMigrate=true migrate
-
-# validate confirms the applied history is consistent with the files. NOTE: on a fresh
-# DB this is NOT an independent proof against a hand-edited baseline (migrate computed
-# the checksums from these same files moments ago) — the explicit history + content
-# assertions below carry that weight.
-timeout 10m flyway -url="$JDBC" -user=root \
-  -locations="filesystem:migration/common,filesystem:migration/${PROV}" validate
+run_flyway "carlos_${PROV}" migrate
+run_flyway "carlos_${PROV}" validate
 
 # History validation cannot detect physical index/collation drift.
 python3 ../../scripts/schema-contract.py --check \
@@ -96,10 +104,11 @@ MYSQL_HOST=127.0.0.1 MYSQL_USER=root SCHEMA_POLICY_REFERENCE="carlos_${PROV}" \
 # expected version list from the shipped migration files (common + this province) so a
 # newly added forward migration is asserted automatically instead of needing this list
 # hand-updated (mirrors populate_db.sh's dynamic discovery).
-EXPECTED=$(find migration/common migration/${PROV} -maxdepth 1 -name 'V*.sql' -printf '%f\n' \
-  | sed -n 's/^V\([0-9][0-9.]*\)__.*$/\1/p' | sort -u -V)
+EXPECTED=$(find migration/common migration/${PROV} ../../src/main/java/db/migration/common \
+  -maxdepth 1 \( -name 'V*.sql' -o -name 'V*__*.java' \) -printf '%f\n' \
+  | sed -n 's/^V\([0-9][0-9._]*\)__.*$/\1/p' | tr '_' '.' | sort -u -V)
 if [ -z "${EXPECTED}" ]; then
-  echo "::error::no V*.sql migrations found for ${PROV} — cannot verify applied history"
+  echo "::error::no versioned migrations found for ${PROV} — cannot verify applied history"
   exit 1
 fi
 for v in ${EXPECTED}; do
@@ -226,6 +235,18 @@ if [ "${PROV}" = "bc" ]; then
     exit 1
   fi
 
+  # A fresh BC install must hold the eight billing reference lists (#6997): they were
+  # created empty, which left the claim status and bill type pickers, the MSP age and
+  # start-time rules and the Teleplan explanatory codes with nothing to read. The row
+  # counts are the legacy lists'; the migration test checks every row against them.
+  BC_BILLING_LISTS=$($MYSQL -N carlos_bc -e "${BC_BILLING_LIST_COUNTS}")
+  if [ "${BC_BILLING_LISTS}" != "${BC_BILLING_LIST_EXPECTED}" ]; then
+    echo "::error::BC billing reference lists differ from the seed after migrate (found ${BC_BILLING_LISTS}, expected ${BC_BILLING_LIST_EXPECTED})"
+    exit 1
+  fi
+  # Empty, partly filled and clinic-edited lists, on disposable schemas of this server.
+  MYSQL_HOST=127.0.0.1 MYSQL_USER=root python3 ../../scripts/test-bc-billing-reference-migration.py
+
   # formBCNewBorn2008 is a 649-column legacy form. Its free-text fields must stay
   # off-row-capable under utf8mb4 or MariaDB rejects the definition with error 1118.
   BC_TABLE_OPTIONS=$($MYSQL -N -e "SELECT LOWER(CONCAT(engine, '|', row_format, '|', table_collation)) FROM information_schema.tables WHERE table_schema='carlos_bc' AND table_name='formBCNewBorn2008'")
@@ -270,7 +291,6 @@ fi
 # baseline it at the operator-approved V1.0.2 cutover point, then migrate forward.
 # This catches installer regressions that a fresh baselineOnMigrate-only check misses.
 ADOPT_DB="carlos_${PROV}_adopt"
-ADOPT_JDBC="jdbc:mariadb://127.0.0.1:3306/${ADOPT_DB}?allowPublicKeyRetrieval=true&useSSL=false"
 $MYSQL -e "CREATE DATABASE ${ADOPT_DB};"
 {
   echo "SET FOREIGN_KEY_CHECKS=0;"
@@ -290,19 +310,14 @@ if [ "${PROV}" = "bc" ]; then
   $MYSQL "${ADOPT_DB}" -e "CREATE TABLE formBCNewBorn2008 (ID int NOT NULL AUTO_INCREMENT, demographic_no int NOT NULL DEFAULT 0, Section16Text varchar(255) DEFAULT NULL, PRIMARY KEY (ID)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4; INSERT INTO formBCNewBorn2008 (demographic_no, Section16Text) VALUES (-2008, 'legacy-sentinel');"
 fi
 
-timeout 10m flyway -url="$ADOPT_JDBC" -user=root \
-  -locations="filesystem:migration/common,filesystem:migration/${PROV}" \
-  -baselineVersion=1.0.2 \
-  -baselineDescription="CARLOS full genesis (V1 + province V1.0.1/V1.0.2)" baseline
+run_flyway "$ADOPT_DB" baseline
 BASELINE_OK=$($MYSQL -N "${ADOPT_DB}" -e "SELECT COUNT(*) FROM flyway_schema_history WHERE version='1.0.2' AND type='BASELINE' AND success=1")
 if [ "${BASELINE_OK}" != "1" ]; then
   echo "::error::adoption baseline V1.0.2 missing for ${PROV}"
   exit 1
 fi
-timeout 30m flyway -url="$ADOPT_JDBC" -user=root \
-  -locations="filesystem:migration/common,filesystem:migration/${PROV}" migrate
-timeout 10m flyway -url="$ADOPT_JDBC" -user=root \
-  -locations="filesystem:migration/common,filesystem:migration/${PROV}" validate
+run_flyway "$ADOPT_DB" migrate
+run_flyway "$ADOPT_DB" validate
 
 for v in ${EXPECTED}; do
   case "${v}" in
@@ -350,6 +365,12 @@ if [ "${PROV}" = "bc" ]; then
   ADOPT_BC_SENTINEL=$($MYSQL -N "${ADOPT_DB}" -e "SELECT COUNT(*) FROM formBCNewBorn2008 WHERE demographic_no=-2008 AND Section16Text='legacy-sentinel'")
   if [ "${ADOPT_BC_TYPE}" != "1" ] || [ "${ADOPT_BC_SENTINEL}" != "1" ]; then
     echo "::error::BC adopted formBCNewBorn2008 was altered or its sentinel data was lost"
+    exit 1
+  fi
+  # An adopted install gets the same lists: bc/V1.0.6 creates the tables, V1.0.59.70 fills them.
+  ADOPT_BC_BILLING_LISTS=$($MYSQL -N "${ADOPT_DB}" -e "${BC_BILLING_LIST_COUNTS}")
+  if [ "${ADOPT_BC_BILLING_LISTS}" != "${BC_BILLING_LIST_EXPECTED}" ]; then
+    echo "::error::adopted BC billing reference lists differ from the seed (found ${ADOPT_BC_BILLING_LISTS}, expected ${BC_BILLING_LIST_EXPECTED})"
     exit 1
   fi
 fi

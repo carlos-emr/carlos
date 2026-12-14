@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.support;
 
+import com.google.common.base.Ascii;
+
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -63,6 +65,13 @@ public final class BillingOnConstants {
     public static final String BILLINGACTION_UPDATE = "update";
 
     public static final String BILLINGMATCHSTRING_3RDPARTY = "PAT|OCF|ODS|CPP|STD|IFH";
+    /** Bill-type prefixes whose service units are sent to the Ministry (OHIP, WCB, bonus). */
+    public static final String BILLTYPE_MINISTRY_PREFIXES = "ODP|WCB|BON";
+
+    /** Matches the billing database's Ontario region code, including legacy ASCII casing. */
+    public static boolean isOntarioRegion(String region) {
+        return region != null && Ascii.equalsIgnoreCase("ON", region);
+    }
 
     // UH: update billing_on_cheader1, refer to issue#233 https://github.com/oscaremr/oscar/issues/233
     public enum ACTION_TYPE {C, R, U, D, UH}

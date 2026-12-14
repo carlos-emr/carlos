@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/programs/dto/ProgramReferralFormDto.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 80.76923076923077,
+    "instructions": 82.25806451612904,
+    "branches": 100.0,
+    "sourceBlob": "9c4fc3674d34232b2da88b721b5a5e2a537b2e44"
+  },
+  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+}

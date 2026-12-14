@@ -106,6 +106,19 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         CarlosProperties.getInstance().setProperty(LEGACY_ACCESS_PROPERTY, access);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "eform.write,false", "eform.write consultation.read,false", "eform.write consultation.write,true"
+    })
+    void shouldRecordDelegatedConsultationAuthority_whenRevisingAnEform(String grants, boolean permitted) {
+        enableEnforcement();
+        var interceptor = interceptorWith(authenticatedTokenGranting(grants));
+        var request = servletRequest("PUT", "/services/eform/instance/5");
+        interceptor.handleMessage(messageWith(request));
+        assertThat(request.getAttribute(io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.CONSULTATION_WRITE_GRANTED))
+                .isEqualTo(permitted);
+    }
+
     @Test
     @DisplayName("should raise fault with HTTP 403 when token scope does not cover the endpoint")
     void shouldRaiseFault_withHttp403WhenScopeInsufficient() {
@@ -302,14 +315,75 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} {1} with {2} -> allowed={3}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        "POST,/services/measurements/123/456/correct,measurement.read,false",
+        "POST,/services/measurements/123/456/correct,measurement.write,true",
+        "PUT,/services/measurements/123,measurement.read,false",
+        "PUT,/services/measurements/123,measurement.write,true",
+        "GET,/services/schedule/2026-08-01/999998/09:00/09:30/checkProvAvali,schedule.read,true",
+        "GET,/services/schedule/2026-08-01/999998/09:00/09:30/checkProvAvali,demographic.read,false",
+        "POST,/services/measurements/123,measurement.read,true",
+        "POST,/services/measurements/123,measurement.write,true",
+        "POST,/services/measurements/123.json,measurement.read,true",
+        "POST,/services/measurements/123/new,measurement.read,false",
+        "POST,/services/measurements/123/new.json,measurement.read,false",
+        "POST,/services/measurements/123/new/,measurement.read,false",
+        "POST,/services/measurements/123/NEW,measurement.read,false",
+        "POST,/services/measurements/update,measurement.read,false",
+        "POST,/services/measurements/123/new,measurement.write,true",
+        "POST,/services/measurements/123/new,demographic.write,false"
+    })
+    @DisplayName("should enforce separate scopes for measurement reads, writes and schedule availability")
+    void shouldEnforceMeasurementScopes_whenMeasurementEndpointRequested(String method, String pathInfo, String scope,
+            boolean allowed) {
+        enableEnforcement();
+        OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting(scope));
+        MockHttpServletRequest request = servletRequest(method, pathInfo);
+
+        Message message = messageWith(request);
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+
+        if (allowed) {
+            assertThat(fault).isNull();
+            Object attached = request.getAttribute(new LoggedInInfo().getLoggedInInfoKey());
+            assertThat(attached).isInstanceOfSatisfying(LoggedInInfo.class,
+                    info -> assertThat(info.getIp()).isEqualTo(request.getRemoteAddr()));
+        } else {
+            assertThat(fault).isNotNull();
+            assertThat(fault.getStatusCode()).isEqualTo(403);
+            assertThat(fault.getCause()).hasMessage("insufficient_scope");
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "POST {0}")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "/services/measurements/123",
+        "/services/measurements/123/new"
+    })
+    @DisplayName("should refuse measurement reads and writes under restricted legacy access even with measurement.write")
+    void shouldRaiseFault_withHttp403ForNewMeasurementUnderRestrictedLegacyAccess(String pathInfo) {
+        legacyMode("restricted");
+        OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting("measurement.write"));
+        MockHttpServletRequest request = servletRequest("POST", pathInfo);
+
+        Message message = messageWith(request);
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+
+        assertThat(fault).isNotNull();
+        assertThat(fault.getStatusCode()).isEqualTo(403);
+        assertThat(fault.getCause()).hasMessage("restricted_endpoint");
+    }
+
     /**
      * Builds an interceptor whose collaborators authenticate {@link #TOKEN} successfully (valid client,
      * good signature, resolvable provider) and return the supplied access token from the single token load.
      */
     private OAuthInterceptor interceptorWith(ServiceAccessToken accessToken) {
         OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
-        when(dataProvider.getClient(CONSUMER_KEY))
-                .thenReturn(new Client(CONSUMER_KEY, "consumer-secret", "test-app", "http://localhost"));
+        Client client = new Client(CONSUMER_KEY, "consumer-secret", "test-app", "http://localhost");
+        client.setId(1);
+        when(dataProvider.getClient(CONSUMER_KEY)).thenReturn(client);
         when(dataProvider.findUnexpiredAccessToken(TOKEN, CONSUMER_KEY)).thenReturn(accessToken);
 
         ProviderDao providerDao = mock(ProviderDao.class);
@@ -339,6 +413,7 @@ class OAuthInterceptorScopeEnforcementUnitTest {
     /** A persisted access token bound to {@link #PROVIDER_NO} with the given space-delimited scopes. */
     private static ServiceAccessToken accessToken(String scopes) {
         ServiceAccessToken sat = new ServiceAccessToken();
+        sat.setClientId(1);
         sat.setProviderNo(PROVIDER_NO);
         sat.setScopes(scopes);
         return sat;
@@ -426,6 +501,48 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isInstanceOf(LoggedInInfo.class);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "allergies,allergy.read", "measurements,measurement.read", "notes,note.read", "medications,rx.read"
+    })
+    void shouldRequireEachClinicalGrant_whenReadingDemographicDetails(String include, String scope) {
+        legacyMode("restricted");
+        assertIncludeRefused("demographic.read " + scope, "restricted_endpoint", include);
+        enableEnforcement();
+        assertIncludeRefused("demographic.read", "insufficient_scope", include);
+
+        var request = servletRequest("GET", "/services/demographics/42");
+        request.addParameter("includes[]", include);
+        interceptorWith(authenticatedTokenGranting("demographic.read " + scope)).handleMessage(messageWith(request));
+        var access = (OAuthScopes.DemographicAccess) request.getAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS);
+        assertThat(access.denialReason(java.util.List.of(include))).isNull();
+        assertThat(access.granted()).containsExactlyInAnyOrder("demographic.read", scope);
+    }
+
+    @Test
+    void shouldRequireAllClinicalGrants_whenReadingMixedCategories() {
+        enableEnforcement();
+        assertIncludeRefused("demographic.read note.read", "insufficient_scope", "notes", "medications");
+        var request = servletRequest("GET", "/services/demographics/42");
+        request.addParameter("includes[]", "contacts", "notes", "medications");
+        interceptorWith(authenticatedTokenGranting("demographic.write note.write rx.read")).handleMessage(messageWith(request));
+        var access = (OAuthScopes.DemographicAccess) request.getAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS);
+        assertThat(access.denialReason(java.util.List.of("contacts", "notes", "medications"))).isNull();
+        assertThat(access.denialReason(java.util.List.of("allergies"))).isEqualTo("insufficient_scope");
+        assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isInstanceOf(LoggedInInfo.class);
+    }
+
+    private void assertIncludeRefused(String grants, String reason, String... includes) {
+        var request = servletRequest("GET", "/services/demographics/42");
+        request.addParameter("includes[]", includes);
+        var interceptor = interceptorWith(authenticatedTokenGranting(grants));
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        assertThat(fault).isNotNull();
+        assertThat(fault.getStatusCode()).isEqualTo(403);
+        assertThat(fault.getCause()).hasMessage(reason);
+        assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isNull();
+    }
+
     @Test
     @DisplayName("should admit the legacy integration calls to a scopeless token under restricted legacy access")
     void shouldAdmitLegacyIntegrationCalls_underRestrictedLegacyAccess() {
@@ -479,5 +596,40 @@ class OAuthInterceptorScopeEnforcementUnitTest {
 
         assertThat(fault).isNotNull();
         assertThat(fault.getCause()).hasMessage("restricted_endpoint");
+    }
+
+    @Test
+    @DisplayName("should reject an access token whose clientId belongs to a different ServiceClient")
+    void shouldRaiseFaultWithHttp401_whenAccessTokenClientIdMismatchesAuthenticatedClient() {
+        OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
+        OAuth1SignatureVerifier verifier = mock(OAuth1SignatureVerifier.class);
+        ProviderDao providerDao = mock(ProviderDao.class);
+
+        Client clientA = new Client(CONSUMER_KEY, "secret-a", "Client A", "https://example.test");
+        clientA.setId(101);
+        when(dataProvider.getClient(CONSUMER_KEY)).thenReturn(clientA);
+        when(verifier.verifySignature(any(), any(), eq(OAuth1Leg.RESOURCE))).thenReturn(TOKEN);
+
+        for (Integer mismatchedClientId : java.util.Arrays.asList(202, null)) {
+            ServiceAccessToken foreignToken = accessToken("demographic.read");
+            foreignToken.setClientId(mismatchedClientId);
+            when(dataProvider.findUnexpiredAccessToken(TOKEN, CONSUMER_KEY)).thenReturn(foreignToken);
+
+            OAuthInterceptor interceptor = new OAuthInterceptor();
+            ReflectionTestUtils.setField(interceptor, "oauthDataProvider", dataProvider);
+            ReflectionTestUtils.setField(interceptor, "verifier", verifier);
+            ReflectionTestUtils.setField(interceptor, "providerDao", providerDao);
+
+            MockHttpServletRequest request = servletRequest("GET", "/services/demographics/1");
+            var message = messageWith(request);
+            Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+
+            assertThat(fault).as("clientId=%s", mismatchedClientId).isNotNull();
+            assertThat(fault.getStatusCode()).as("clientId=%s", mismatchedClientId).isEqualTo(401);
+            assertThat(fault.getCause()).as("clientId=%s", mismatchedClientId).hasMessage("invalid_signature");
+        }
+
+        // A token with no clientId at all is refused one step earlier, by findUnexpiredAccessToken's
+        // consumer binding (OscarOAuthDataProvider#isIssuedTo); see OscarOAuthDataProviderUnitTest.
     }
 }

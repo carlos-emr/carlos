@@ -217,6 +217,23 @@ class CdsExportDemographicArchiveMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheExportReceiptCompatible_whenPatientHasLocalProgramIndex() {
+        read.executeWithoutResult(status -> {
+            var factory = context.getBean(jakarta.persistence.EntityManagerFactory.class);
+            var entityManager = org.springframework.orm.jpa.EntityManagerFactoryUtils
+                    .getTransactionalEntityManager(factory);
+            var columns = new java.util.HashSet<>(
+                    io.github.carlos_emr.carlos.commn.dto.CdsExportDemographicRowDto.COLUMNS);
+            columns.add("demographic_no");
+            var recipe = io.github.carlos_emr.carlos.commn.dao.CdsExportNativeMetadataReadSupport
+                    .read(entityManager, io.github.carlos_emr.carlos.commn.dao
+                            .CdsExportNativeMetadataReadSupport.Table.DEMOGRAPHIC);
+            assertThat(recipe).extracting(io.github.carlos_emr.carlos.demographic.cds.contract
+                    .CdsNativeRowDigest.Column::name).containsExactlyInAnyOrderElementsOf(columns);
+        });
+    }
+
+    @Test
     void shouldVerifyVerifiesFullPhysicalSchemaAndActualDriverMetadata_forDemographicArchiveContract() {
         var dao = context.getBean(DemographicArchiveDaoImpl.class);
         read.executeWithoutResult(

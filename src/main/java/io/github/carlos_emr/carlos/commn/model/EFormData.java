@@ -91,6 +91,10 @@ public class EFormData extends AbstractModel<Integer> implements Serializable {
     @Column(name = "status")
     private boolean current;
 
+    /** Only PUT predecessors have a successor. Ordinary soft deletes are reversible. */
+    @Column(name = "replaced_by_fdid")
+    private Integer replacedByFdid;
+
     @Column(name = "form_date")
     @Temporal(TemporalType.DATE)
     private Date formDate = new Date();
@@ -151,6 +155,18 @@ public class EFormData extends AbstractModel<Integer> implements Serializable {
 
     public void setDemographicId(Integer demographicId) {
         this.demographicId = demographicId;
+    }
+
+    /** @return the replacement id, or null if this row was never superseded */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public Integer getReplacedByFdid() {
+        return replacedByFdid;
+    }
+
+    /** @param successorId id of the saved revision receiving this form's active links */
+    public void retireForRevision(int successorId) {
+        current = false;
+        replacedByFdid = successorId;
     }
 
     public boolean isCurrent() {

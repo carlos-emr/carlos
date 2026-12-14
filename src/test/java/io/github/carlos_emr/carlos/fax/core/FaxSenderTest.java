@@ -21,13 +21,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.ConnectException;
@@ -50,6 +53,7 @@ import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderClient;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderClientFactory;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderException;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,7 +62,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -123,10 +126,12 @@ class FaxSenderTest extends CarlosUnitTestBase {
      * Creates an active FaxConfig with a fax number and sender email.
      */
     private FaxConfig createActiveFaxConfig(String faxNumber) {
-        FaxConfig config = new FaxConfig();
+        FaxConfig config = spy(new FaxConfig());
+        doReturn("test-fax").when(config).getFaxPasswd();
+        config.setProviderType(FaxConfig.ProviderType.SRFAX);
+        config.setFaxUser("fixture");
         config.setActive(true);
         config.setFaxNumber(faxNumber);
-        config.setSiteUser("testuser");
         config.setSenderEmail("test@example.com");
         return config;
     }
@@ -141,6 +146,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
         job.setFax_line("5551234567");
         job.setDestination("5559876543");
         job.setStatus(FaxJob.STATUS.WAITING);
+        when(faxJobDao.claimForSending(eq(id), any(String.class))).thenReturn(job);
         return job;
     }
 
@@ -191,6 +197,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
         void shouldSkipInactiveAccounts_withoutQueryingFaxJobs() {
             // Given
             FaxConfig inactiveConfig = new FaxConfig();
+            inactiveConfig.setProviderType(FaxConfig.ProviderType.SRFAX);
             inactiveConfig.setActive(false);
             inactiveConfig.setFaxNumber("5550001111");
             when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(inactiveConfig));
@@ -208,6 +215,11 @@ class FaxSenderTest extends CarlosUnitTestBase {
             // Given
             FaxConfig config = createActiveFaxConfig("5551112222");
             FaxJob waitingJob = createWaitingFaxJob(1, "fax_document.pdf");
+            // The queue scan can be stale. Only the claimed row supplies the destination.
+            FaxJob scanned = new FaxJob();
+            scanned.setId(waitingJob.getId());
+            scanned.setDestination("6045550101");
+            waitingJob.setDestination("+442079460100");
             FaxClientLog clientLog = createFaxClientLog(1);
 
             FaxJob sentResponse = new FaxJob();
@@ -216,10 +228,11 @@ class FaxSenderTest extends CarlosUnitTestBase {
             sentResponse.setStatusString("Queued");
 
             when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(config));
-            when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
+            when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(scanned));
             when(faxClientLogDao.findClientLogbyFaxId(1)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenReturn(sentResponse);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class),
+                    eq(PhoneNumber.fromStored("+442079460100")))).thenReturn(sentResponse);
 
             // When
             faxSender.send();
@@ -236,8 +249,38 @@ class FaxSenderTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should skip a queued fax cancelled while the previous fax was being sent")
+        void shouldSkipCancelledFax_whenQueueSnapshotIsStale() throws Exception {
+            String line = "5551112222";
+            FaxConfig config = createActiveFaxConfig(line);
+            FaxJob first = createWaitingFaxJob(1, "first.pdf");
+            FaxJob second = createWaitingFaxJob(2, "second.pdf");
+            FaxClientLog secondLog = createFaxClientLog(2);
+            when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(config));
+            when(faxJobDao.getReadyToSendFaxes(line)).thenReturn(Arrays.asList(first, second));
+            when(faxClientLogDao.findClientLogbyFaxId(2)).thenReturn(secondLog);
+            when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
+            when(faxProviderClient.sendFax(eq(config), eq(first), any(Path.class), any(PhoneNumber.class))).thenAnswer(call -> {
+                // Local cancellation commits after the scan. The scanned object is still WAITING.
+                when(faxJobDao.claimForSending(2, line)).thenReturn(null);
+                FaxJob sent = new FaxJob();
+                sent.setStatus(FaxJob.STATUS.SENT);
+                sent.setJobId(123L);
+                return sent;
+            });
+
+            faxSender.send();
+
+            assertThat(first.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
+            verify(faxJobDao).claimForSending(2, line);
+            verify(faxProviderClient, never()).sendFax(eq(config), eq(second), any(Path.class), any(PhoneNumber.class));
+            verify(faxJobDao, never()).merge(second);
+            verify(faxClientLogDao, never()).merge(secondLog);
+        }
+
+        @Test
         @DisplayName("should mark fax as ERROR when path validation fails with IllegalArgumentException")
-        void shouldMarkFaxAsError_whenPathValidationFailsWithIllegalArgument() throws Exception {
+        void shouldMarkFaxAsError_whenPathValidationFailsWithIllegalArgument() {
             // Given
             FaxConfig config = createActiveFaxConfig("5551112222");
             FaxJob waitingJob = createWaitingFaxJob(2, ""); // empty filename triggers IllegalArgumentException
@@ -274,7 +317,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(3)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(networkException);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(PhoneNumber.class))).thenThrow(networkException);
 
             // When
             faxSender.send();
@@ -283,6 +326,100 @@ class FaxSenderTest extends CarlosUnitTestBase {
             assertThat(waitingJob.getStatus()).isEqualTo(FaxJob.STATUS.WAITING);
             verify(faxJobDao).merge(waitingJob);
             verify(faxClientLogDao).merge(clientLog);
+            assertThat(clientLog.getResult()).isEqualTo("WAITING");
+        }
+
+        @Test
+        @DisplayName("should keep an unconfirmed fax UNKNOWN when the fax service does not answer in time")
+        void shouldPreserveUnknownOutcome_whenTheServiceDoesNotAnswerInTime() throws Exception {
+            // Given - the request went out and the answer timed out, wrapped as the SRFax client
+            // wraps every I/O failure (flagged transient by isTransientNetworkCause)
+            FaxConfig config = createActiveFaxConfig("5551112222");
+            FaxJob waitingJob = createWaitingFaxJob(5, "fax_document.pdf");
+            FaxClientLog clientLog = createFaxClientLog(5);
+            SocketTimeoutException readTimeout = new SocketTimeoutException("Read timed out");
+            FaxProviderException noAnswer = new FaxProviderException(
+                    "SRFax API communication failure", readTimeout, FaxProviderException.isTransientNetworkCause(readTimeout));
+
+            when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(config));
+            when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
+            when(faxClientLogDao.findClientLogbyFaxId(5)).thenReturn(clientLog);
+            when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(PhoneNumber.class))).thenThrow(noAnswer);
+
+            // When
+            faxSender.send();
+
+            assertThat(waitingJob.getStatus()).isEqualTo(FaxJob.STATUS.UNKNOWN);
+            assertThat(waitingJob.getStatusString())
+                    .isEqualTo("No answer from fax service - check whether it was received before resending");
+            verify(faxJobDao).merge(waitingJob);
+            assertThat(clientLog.getResult()).isEqualTo("UNKNOWN");
+        }
+
+        @Test
+        void shouldKeepUnconfirmedJobsUnknownAndContinue_whenProviderResponsesAreUnreadable() throws Exception {
+            FaxConfig config = createActiveFaxConfig("5551112222");
+            FaxJob unreadable = createWaitingFaxJob(11, "first.pdf");
+            FaxJob missing = createWaitingFaxJob(12, "second.pdf");
+            FaxJob incomplete = createWaitingFaxJob(13, "third.pdf");
+            FaxJob wrapped = createWaitingFaxJob(15, "wrapped.pdf");
+            FaxJob untrackable = createWaitingFaxJob(16, "untrackable.pdf");
+            FaxJob missingId = new FaxJob();
+            missingId.setStatus(FaxJob.STATUS.SENT);
+            FaxJob accepted = createWaitingFaxJob(14, "fourth.pdf");
+            FaxJob sent = new FaxJob();
+            sent.setStatus(FaxJob.STATUS.SENT);
+            sent.setJobId(456L);
+            FaxClientLog clientLog = createFaxClientLog(11);
+            when(faxConfigDao.findAll(null, null)).thenReturn(List.of(config));
+            when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(List.of(unreadable, missing, incomplete, untrackable, wrapped, accepted));
+            when(faxClientLogDao.findClientLogbyFaxId(11)).thenReturn(clientLog);
+            when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
+            when(faxProviderClient.sendFax(eq(config), any(FaxJob.class), any(Path.class), any(PhoneNumber.class)))
+                    .thenThrow(new IllegalArgumentException("unreadable provider reply"))
+                    .thenReturn(null, new FaxJob(), missingId)
+                    .thenThrow(FaxProviderException.unconfirmedSend("empty reply", null))
+                    .thenReturn(sent);
+
+            faxSender.send();
+
+            for (FaxJob job : List.of(unreadable, missing, incomplete, untrackable)) {
+                assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.UNKNOWN);
+                assertThat(job.getStatusString()).contains("check before resending");
+                verify(faxJobDao).merge(job);
+            }
+            assertThat(clientLog.getResult()).isEqualTo("UNKNOWN");
+            assertThat(wrapped.getStatus()).isEqualTo(FaxJob.STATUS.UNKNOWN);
+            assertThat(wrapped.getStatusString()).contains("check whether it was received");
+            verify(faxJobDao).merge(wrapped);
+            assertThat(accepted.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
+        }
+
+        @Test
+        @DisplayName("should revert fax to WAITING when the connection to the fax service times out")
+        void shouldRevertFaxToWaiting_whenTheConnectionTimesOut() throws Exception {
+            // Given - HttpClient's connect timeout extends SocketTimeoutException, but nothing was sent
+            FaxConfig config = createActiveFaxConfig("5551112222");
+            FaxJob waitingJob = createWaitingFaxJob(6, "fax_document.pdf");
+            FaxClientLog clientLog = createFaxClientLog(6);
+            IOException connectTimeout = new IOException("connect failed",
+                    new org.apache.hc.client5.http.ConnectTimeoutException("Connect timed out"));
+            FaxProviderException notConnected = new FaxProviderException(
+                    "SRFax API communication failure", connectTimeout, FaxProviderException.isTransientNetworkCause(connectTimeout));
+
+            when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(config));
+            when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
+            when(faxClientLogDao.findClientLogbyFaxId(6)).thenReturn(clientLog);
+            when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(PhoneNumber.class))).thenThrow(notConnected);
+
+            // When
+            faxSender.send();
+
+            // Then - a failure before sending is still retried on the next run
+            assertThat(waitingJob.getStatus()).isEqualTo(FaxJob.STATUS.WAITING);
+            assertThat(waitingJob.getStatusString()).isEqualTo("Problem communicating with fax service");
             assertThat(clientLog.getResult()).isEqualTo("WAITING");
         }
 
@@ -300,7 +437,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(4)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(permanentError);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(PhoneNumber.class))).thenThrow(permanentError);
 
             // When
             faxSender.send();
@@ -335,7 +472,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxClientLogDao.findClientLogbyFaxId(5)).thenReturn(failLog);
             when(faxClientLogDao.findClientLogbyFaxId(6)).thenReturn(successLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(successJob), any(Path.class))).thenReturn(sentResponse);
+            when(faxProviderClient.sendFax(eq(config), eq(successJob), any(Path.class), any(PhoneNumber.class))).thenReturn(sentResponse);
 
             // When
             faxSender.send();
@@ -364,7 +501,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(7)).thenReturn(null); // no audit log entry
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenReturn(sentResponse);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(PhoneNumber.class))).thenReturn(sentResponse);
 
             // When
             faxSender.send();
@@ -390,7 +527,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(8)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(nullMessageException);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(PhoneNumber.class))).thenThrow(nullMessageException);
 
             // When
             faxSender.send();
@@ -406,13 +543,10 @@ class FaxSenderTest extends CarlosUnitTestBase {
     /**
      * Tests for credential decryption failure isolation (IllegalStateException catch).
      *
-     * <p>When FaxConfig.getPasswd() or getFaxPasswd() throws IllegalStateException due to
+     * <p>When FaxConfig.getFaxPasswd() throws IllegalStateException due to
      * encryption key rotation or data corruption, the affected account should be skipped
      * with a clear log message, and remaining accounts should continue processing.</p>
      *
-     * <p>Note: In FaxSender.send(), getReadyToSendFaxes() is called before getClient(),
-     * so the IllegalStateException occurs inside the per-fax loop when getClient() is called.
-     * It bubbles up to the outer catch block since the inner catches don't handle it.</p>
      */
     @Nested
     @DisplayName("Credential Decryption Failure Isolation")
@@ -420,13 +554,31 @@ class FaxSenderTest extends CarlosUnitTestBase {
     class CredentialDecryptionFailureTests {
 
         @Test
+        void shouldLeaveQueued_whenCredentialsOrProviderAreMissing() throws Exception {
+            var noUser = createActiveFaxConfig("5550001111");
+            var noFax = createActiveFaxConfig("5550002222");
+            var unavailable = createActiveFaxConfig("5550003333");
+            noUser.setFaxUser(" ");
+            doReturn(" ").when(noFax).getFaxPasswd();
+            when(faxConfigDao.findAll(null, null)).thenReturn(List.of(noUser, noFax, unavailable));
+            FaxJob job = createWaitingFaxJob(30, "unsent.pdf");
+            when(faxJobDao.getReadyToSendFaxes(any())).thenReturn(List.of(job));
+            when(faxProviderClientFactory.getClient(unavailable)).thenThrow(new FaxProviderException("no client"));
+
+            faxSender.send();
+
+            verify(faxJobDao, never()).claimForSending(eq(30), any());
+            assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.WAITING);
+        }
+
+        @Test
         @DisplayName("should skip account and continue with next when IllegalStateException occurs")
         void shouldSkipAccountAndContinue_whenIllegalStateExceptionOccurs() throws Exception {
-            // Given: Two accounts - first throws IllegalStateException during getClient (credential decrypt)
             FaxConfig badConfig = createActiveFaxConfig("5550001111");
             FaxConfig goodConfig = createActiveFaxConfig("5550002222");
 
-            // Need a fax job for the bad config so the inner loop runs and hits getClient()
+            badConfig.setProviderType(FaxConfig.ProviderType.SRFAX);
+            doThrow(new IllegalStateException("Cannot decrypt")).when(badConfig).getFaxPasswd();
             FaxJob badJob = createWaitingFaxJob(19, "bad_fax.pdf");
             FaxJob goodJob = createWaitingFaxJob(20, "good_fax.pdf");
             FaxClientLog goodLog = createFaxClientLog(20);
@@ -436,23 +588,18 @@ class FaxSenderTest extends CarlosUnitTestBase {
             sentResponse.setJobId(999L);
 
             when(faxConfigDao.findAll(null, null)).thenReturn(Arrays.asList(badConfig, goodConfig));
-            // First account: has faxes queued but getClient() will fail on credential decrypt
-            when(faxJobDao.getReadyToSendFaxes("5550001111")).thenReturn(Collections.singletonList(badJob));
-            when(faxProviderClientFactory.getClient(any())).thenAnswer(invocation -> {
-                FaxConfig config = invocation.getArgument(0);
-                if ("5550001111".equals(config.getFaxNumber())) {
-                    throw new IllegalStateException("Failed to decrypt faxPasswd");
-                }
-                return faxProviderClient;
-            });
+            FaxJob another = createWaitingFaxJob(21, "other.pdf");
+            when(faxJobDao.getReadyToSendFaxes("5550001111")).thenReturn(List.of(badJob, another));
+            when(faxProviderClientFactory.getClient(goodConfig)).thenReturn(faxProviderClient);
             // Second account: normal processing
             when(faxJobDao.getReadyToSendFaxes("5550002222")).thenReturn(Collections.singletonList(goodJob));
             when(faxClientLogDao.findClientLogbyFaxId(20)).thenReturn(goodLog);
-            when(faxProviderClient.sendFax(eq(goodConfig), eq(goodJob), any(Path.class))).thenReturn(sentResponse);
+            when(faxProviderClient.sendFax(eq(goodConfig), eq(goodJob), any(Path.class), any(PhoneNumber.class))).thenReturn(sentResponse);
 
             // When
             faxSender.send();
 
+            verify(faxJobDao, never()).claimForSending(org.mockito.ArgumentMatchers.anyInt(), eq("5550001111"));
             // Then: Second account processed normally despite first failing
             assertThat(goodJob.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
             assertThat(goodJob.getJobId()).isEqualTo(999L);
@@ -468,14 +615,11 @@ class FaxSenderTest extends CarlosUnitTestBase {
 
             when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(badConfig));
             when(faxJobDao.getReadyToSendFaxes("5550001111")).thenReturn(Collections.singletonList(badJob));
-            when(faxProviderClientFactory.getClient(any()))
-                    .thenThrow(new IllegalStateException("Failed to decrypt faxPasswd"));
+            doThrow(new IllegalStateException("Cannot decrypt")).when(badConfig).getFaxPasswd();
 
-            // When/Then: Should not throw - exception is caught and logged
             faxSender.send();
 
-            // Verify the fax jobs were queried (happens before getClient) but no fax was merged
-            // (IllegalStateException prevents the finally block from running for that fax)
+            verify(faxJobDao, never()).claimForSending(19, "5550001111");
             verify(faxJobDao).getReadyToSendFaxes("5550001111");
         }
     }
@@ -646,7 +790,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
 
             // Then: Path traversal is neutralized - result is safely under document dir
             assertThat(resolved).isNotNull();
-            assertThat(resolved.getFileName().toString()).isEqualTo("passwd");
+            assertThat(resolved.getFileName()).hasToString("passwd");
             assertThat(resolved.toFile().getCanonicalPath())
                     .startsWith(tempDocumentDir.toFile().getCanonicalPath());
         }
@@ -693,5 +837,17 @@ class FaxSenderTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> invokeResolveFilePath(absolutePath, documentDir))
                     .isInstanceOf(SecurityException.class);
         }
+    }
+
+    @Test
+    void shouldLeaveQueueUntouched_whenAnActiveAccountSharesARetiredLine() {
+        FaxConfig retired = createActiveFaxConfig("4165550100");
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        FaxConfig duplicate = createActiveFaxConfig("4165550100");
+        when(faxConfigDao.findAll(null, null)).thenReturn(java.util.List.of(retired, duplicate));
+
+        faxSender.send();
+
+        org.mockito.Mockito.verifyNoInteractions(faxJobDao, faxProviderClientFactory, faxClientLogDao);
     }
 }

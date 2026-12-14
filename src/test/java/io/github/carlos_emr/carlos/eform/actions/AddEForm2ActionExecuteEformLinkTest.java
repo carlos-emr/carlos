@@ -125,8 +125,9 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
 
         // Mock EFormLoader for getOpenerNames() — with empty formHtml the loop body is unreachable,
         // but getInstance() is still called
+        EFormLoader eFormLoader = mock(EFormLoader.class);
         eFormLoaderMock = mockStatic(EFormLoader.class);
-        eFormLoaderMock.when(EFormLoader::getInstance).thenReturn(mock(EFormLoader.class));
+        eFormLoaderMock.when(EFormLoader::getInstance).thenReturn(eFormLoader);
         eFormLoaderMock.when(EFormLoader::getOpener).thenReturn("oscarOPEN=");
 
         // Allow eform write privilege
@@ -140,6 +141,8 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
         // Set required request parameters — minimal set for a clean execute() path
         mockRequest.setParameter("efmfid", "1");
         mockRequest.setParameter("efmdemographic_no", "123");
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), eq("123"))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(Integer.valueOf("123")))).thenReturn(true);
         mockRequest.setParameter(io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.PARAMETER,
                 io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.issue(mockRequest.getSession(),
                         mockRequest.getParameter("efmfid"), "123"));
@@ -157,6 +160,21 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
         if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoMocks != null) mockitoMocks.close();
+    }
+
+    @Test
+    @DisplayName("should refuse the save without a signed-in user before saving")
+    void shouldRefuseTheSave_withoutASignedInUser() {
+        mockRequest.setMethod("POST");
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+            .thenReturn(null);
+
+        AddEForm2Action action = new AddEForm2Action();
+
+        assertThatThrownBy(action::execute)
+            .isInstanceOf(SecurityException.class)
+            .hasMessage("missing required sec object (_eform)");
+        verify(mockEformDataManager, never()).saveEformData(any(), any());
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -323,6 +341,8 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectCrossPatientIdentity_beforeSaving() {
         mockRequest.setParameter("efmdemographic_no", "456");
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), eq("456"))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(456))).thenReturn(true);
         assertThat(submissionAction().execute()).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         verifyNoInteractions(mockEformDataManager, mockDocumentAttachmentManager);
@@ -471,7 +491,7 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepImageFailuresAndRejectedLinkValuesOutOfDiagnostics() throws Exception {
+    void shouldKeepImageFailuresAndRejectedLinkValuesOutOfDiagnostics() {
         mockRequest.setParameter("carlos-image-link", "PRIVATE_IMAGE_CONTENT");
         mockRequest.setParameter("eform_link", "PRIVATE_LINK_VALUE");
         var failure = new IllegalArgumentException("PRIVATE_IMAGE_MESSAGE",
@@ -550,5 +570,12 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
         assertThat(session.getAttribute(poisonKey))
             .as("Session attribute '%s' should NOT be overwritten by eform_link injection", poisonKey)
             .isNull();
+    }
+
+    @Test
+    void shouldRefuseSubmission_whenTheChartIsRestricted() {
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> submissionAction().execute()).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(mockEformDataManager, mockDocumentAttachmentManager);
     }
 }

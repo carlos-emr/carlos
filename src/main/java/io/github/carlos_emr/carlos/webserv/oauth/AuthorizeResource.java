@@ -33,7 +33,6 @@
 
 package io.github.carlos_emr.carlos.webserv.oauth;
 
-import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.inject.Inject;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
@@ -69,7 +68,12 @@ import java.util.regex.Pattern;
 @Produces(MediaType.TEXT_HTML)
 public class AuthorizeResource {
 
-    private static final String ACTIVE_PROVIDER_STATUS = "1";
+    /**
+     * The one provider status that means inactive. Sign-in, SOAP, REST and the liveness cache treat
+     * every other value, NULL included, as active; consent must agree, or a provider who can sign
+     * in would be refused here.
+     */
+    private static final String INACTIVE_PROVIDER_STATUS = "0";
 
     @Context private HttpServletRequest  request;
     @Context private HttpServletResponse response;
@@ -98,8 +102,8 @@ public class AuthorizeResource {
 
     /**
      * Re-verifies against persisted state that the authorizing session belongs to an active
-     * provider ({@code status == "1"}) backed by an existing, unexpired, matching {@link Security}
-     * record that does not have a mandatory forced password reset pending.
+     * provider (any status but {@code "0"}, as at sign-in) backed by an existing, unexpired,
+     * matching {@link Security} record that does not have a mandatory forced password reset pending.
      */
     private boolean isAuthorizingAccountActive(HttpSession session, String providerNo) {
         if (providerDao == null || securityDao == null) {
@@ -110,7 +114,7 @@ public class AuthorizeResource {
             return false;
         }
         Provider persistedProvider = providerDao.getProvider(providerNo);
-        if (persistedProvider == null || !ACTIVE_PROVIDER_STATUS.equals(persistedProvider.getStatus())) {
+        if (persistedProvider == null || INACTIVE_PROVIDER_STATUS.equals(persistedProvider.getStatus())) {
             return false;
         }
         Security persistedSecurity = securityDao.find(securityNo);
@@ -133,10 +137,8 @@ public class AuthorizeResource {
             return;
         }
 
-        // Use YOUR RequestToken type
         RequestToken rt = provider.getRequestToken(tokenId);
-        if (rt == null) {
-            response.sendError(400, "Invalid oauth_token");
+        if (!canShowConsent(rt)) {
             return;
         }
 
@@ -144,7 +146,6 @@ public class AuthorizeResource {
         OAuthData od = new OAuthData();
         od.setOauthToken(tokenId);
         od.setReplyTo(ContainerRequestPath.localPath(request, "/ws/oauth/authorize"));
-        od.setAuthenticityToken(OAuthAuthorizationSessionState.stageNonce(request.getSession(), tokenId));
         if (c != null) {
             od.setApplicationName(c.getName());
             od.setApplicationURI(c.getUri());
@@ -158,8 +159,6 @@ public class AuthorizeResource {
         OAuthScopeEnforcement.Mode mode = OAuthScopeEnforcement.mode();
         od.setScopesEnforced(mode == OAuthScopeEnforcement.Mode.SCOPED);
         od.setLegacyRestricted(mode == OAuthScopeEnforcement.Mode.LEGACY_RESTRICTED);
-
-        request.setAttribute("oauthData", od);
 
         // Chromium enforces CSP form-action across 303 redirects following a form POST.
         // Scope form-action to the request token's exact registered callback origin (scheme,
@@ -176,8 +175,27 @@ public class AuthorizeResource {
         // the tail-interactive migration; RequestDispatcher can still reach
         // it via internal dispatch (see follow-up validation ticket #1731).
         RequestDispatcher rd = request.getRequestDispatcher("/WEB-INF/jsp/login/3rdpartyLogin.jsp");
+        // Another tab may have completed consent while this page was being prepared.
+        // Only stage a nonce for a still-pending request. The final write also checks under lock.
+        if (!canShowConsent(provider.getRequestToken(tokenId))) {
+            return;
+        }
+        od.setAuthenticityToken(OAuthAuthorizationSessionState.stageNonce(request.getSession(), tokenId));
+        request.setAttribute("oauthData", od);
         rd.forward(request, response);
         markResponseWritten();
+    }
+
+    private boolean canShowConsent(RequestToken token) throws java.io.IOException {
+        if (token == null) {
+            response.sendError(400, "Invalid oauth_token");
+            return false;
+        }
+        if (token.getVerifier() != null && !token.getVerifier().isBlank()) {
+            response.sendError(409, "request_token_already_authorized");
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -222,17 +240,11 @@ public class AuthorizeResource {
         if (!"allow".equals(oauthDecision)) {
             return textResponse(403, "authorization_denied");
         }
-        // LoginFilter's pending-facility gate already redirects this POST to /select_facility; refuse
-        // here as well so approval never depends on that filter's mapping or exemption lists. The
-        // nonce is not consumed: the consent page resumes after the provider chooses a facility.
-        if (Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_FACILITY_SELECTION))) {
-            return textResponse(409, "facility_selection_required");
+        if (rt.getVerifier() != null && !rt.getVerifier().isBlank()) {
+            return textResponse(409, "request_token_already_authorized");
         }
         if (!OAuthAuthorizationSessionState.consumeNonce(session, tokenId, submittedNonce)) {
             return textResponse(403, "invalid_authorization_nonce");
-        }
-        if (rt.getVerifier() != null && !rt.getVerifier().isBlank()) {
-            return textResponse(409, "request_token_already_authorized");
         }
         if (!isAuthorizingAccountActive(session, providerNo)) {
             return textResponse(403, "account_inactive");

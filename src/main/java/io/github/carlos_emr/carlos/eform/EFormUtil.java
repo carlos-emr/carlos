@@ -32,8 +32,13 @@ package io.github.carlos_emr.carlos.eform;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
+import com.google.common.base.Ascii;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
@@ -52,6 +57,8 @@ import io.github.carlos_emr.carlos.documentManager.DocumentDescription;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
+import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
+import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -191,23 +198,20 @@ public class EFormUtil {
 
         // sends back a list of forms that were uploaded (those that can be added to the patient)
 
-        List<io.github.carlos_emr.carlos.commn.model.EForm> eforms = null;
-        Boolean status = null;
-        if (deleted.equals("deleted")) {
-            status = false;
-        } else if (deleted.equals("current")) {
-            status = true;
-        } else if (deleted.equals("all")) {
-            status = null;
-        }
-
         EFormSortOrder sortOrder = null;
         if (NAME.equals(sortBy)) sortOrder = EFormSortOrder.NAME;
         else if (SUBJECT.equals(sortBy)) sortOrder = EFormSortOrder.SUBJECT;
         else if (FILE_NAME.equals(sortBy)) sortOrder = EFormSortOrder.FILE_NAME;
         else if (DATE.equals(sortBy)) sortOrder = EFormSortOrder.DATE;
 
-        eforms = eformDao().findByStatus(status, sortOrder);
+        List<io.github.carlos_emr.carlos.commn.model.EForm> eforms;
+        if ("all".equals(deleted)) {
+            eforms = eformDao().findAll(null, sortOrder);
+        } else if (CURRENT.equals(deleted) || DELETED.equals(deleted)) {
+            eforms = eformDao().findByStatus(CURRENT.equals(deleted), sortOrder);
+        } else {
+            throw new IllegalArgumentException("Unknown eForm listing status");
+        }
 
         ArrayList<HashMap<String, ? extends Object>> results = new ArrayList<HashMap<String, ? extends Object>>();
         for (io.github.carlos_emr.carlos.commn.model.EForm eform : eforms) {
@@ -379,6 +383,9 @@ public class EFormUtil {
                 curht.put("formDateAsDate", eFormData.getFormDate());
                 curht.put("roleType", eFormData.getRoleType());
                 curht.put("providerNo", eFormData.getProviderNo());
+                if (eFormData.getReplacedByFdid() != null) {
+                    curht.put("replaced", true);
+                }
                 results.add(curht);
             }
         } catch (Exception sqe) {
@@ -649,6 +656,77 @@ public class EFormUtil {
         return readApValues(names, sql, false);
     }
 
+    /** A single legacy edge mark can supply a preference only when no setting exists. */
+    private static String patientPhone(String raw) {
+        String value = raw.strip();
+        int mark = value.indexOf('*');
+        if (mark >= 0 && mark == value.lastIndexOf('*') && (mark == 0 || mark == value.length() - 1)) {
+            return value.replace("*", "").strip();
+        }
+        return raw;
+    }
+
+    private static String preferredPhone(String json) {
+        try {
+            var row = objectMapper.readTree(json);
+            if (!row.isObject()) throw new IllegalArgumentException("Invalid preferred phone result");
+            String preference = row.path("preference").asText(null);
+            String first = "";
+            String marked = "";
+            int marks = 0;
+            for (String key : List.of("home", "cell", "work")) {
+                String raw = row.path(key).asText("");
+                String value = patientPhone(raw);
+                if (value.isBlank()) continue;
+                if (key.equals(preference)) return PhoneColumn.shown(value);
+                if (first.isEmpty()) first = value;
+                if (!value.equals(raw)) {
+                    marked = value;
+                    marks++;
+                }
+            }
+            return PhoneColumn.shown(preference == null && marks == 1 ? marked : first);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
+            throw new IllegalArgumentException("Invalid preferred phone result", failure);
+        }
+    }
+
+    /** Bundled phone projections carry raw values until display formatting. */
+    private static String readApValue(ClinicalDataRow row, String name) {
+        String text = java.util.Objects.toString(row.raw(name), "");
+        if ("carlos_preferred_phone_json".equals(name)) return preferredPhone(text);
+        if ("carlos_patient_phone".equals(name) || "carlos_label_home_phone".equals(name)
+                || "carlos_label_work_phone".equals(name)) {
+            return PhoneColumn.shown(patientPhone(text));
+        }
+        if ("carlos_contact_phone".equals(name) || "carlos_contact_fax".equals(name)) {
+            return PhoneColumn.shown(text);
+        }
+        if ("carlos_delimited_phone".equals(name) || "carlos_delimited_fax".equals(name)) {
+            var values = new java.util.StringJoiner("|");
+            for (String value : text.split("\\|", -1)) {
+                values.add(PhoneColumn.shown(value));
+            }
+            return values.toString();
+        }
+        if (!"carlos_phone_list_json".equals(name) && !"carlos_fax_list_json".equals(name)) return row.text(name);
+        if (text.isBlank()) return "";
+        try {
+            var entries = objectMapper.readTree(text);
+            if (entries.isNull()) return "";
+            if (!entries.isArray()) throw new IllegalArgumentException("Invalid site phone list");
+            var values = new java.util.StringJoiner(";");
+            for (var entry : entries) {
+                if (entry.isNull()) continue;
+                if (!entry.isTextual()) throw new IllegalArgumentException("Invalid site phone");
+                values.add(PhoneColumn.shown(entry.asText()).replace(";ext=", " ext. ").replace(";", ""));
+            }
+            return values.toString();
+        } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
+            throw new IllegalArgumentException("Invalid site phone list", failure);
+        }
+    }
+
     private static ArrayList<String> readApValues(List<String> names, ParameterizedSql sql, boolean strict) {
         ArrayList<String> values = new ArrayList<>();
         try {
@@ -656,7 +734,7 @@ public class EFormUtil {
                 values = new ArrayList<>();
                 for (String name : names) {
                     try {
-                        values.add(row.text(name));
+                        values.add(readApValue(row, name));
                     } catch (IllegalArgumentException e) {
                         if (strict) return null;
                         values.add("<(" + name + ")NotFound>");
@@ -710,7 +788,7 @@ public class EFormUtil {
                 ObjectNode value = objectMapper.createObjectNode();
                 for (String name : names) {
                     try {
-                        value.put(name, row.text(name));
+                        value.put(name, readApValue(row, name));
                     } catch (IllegalArgumentException e) {
                         if (strict) return null;
                         value.put(name, "<(" + name + ")NotFound>");
@@ -905,15 +983,72 @@ public class EFormUtil {
         return results;
     }
 
+    public static void writeEformTemplate(LoggedInInfo loggedInInfo, ArrayList<String> paramNames, ArrayList<String> paramValues, EForm eForm, String fdid, String programNo, String context_path) {
+        writeTemplate(loggedInInfo, paramNames, paramValues, eForm, fdid, programNo, context_path, false);
+    }
+
+    /**
+     * Files declared chart entries in the REST instance's write transaction.
+     * @param caller authenticated provider
+     * @param names submitted chart field names in form order
+     * @param values parallel values for those names
+     * @param form rendered instance and authored template
+     * @param fdid saved instance id
+     * @param programNo chart program for notes
+     * @param applicationUrl application URL including the servlet context used in chart links
+     * @throws EFormInstanceService.EFormInstanceException when a declared entry cannot be filed
+     */
+    public static void writeInstanceTemplate(LoggedInInfo caller, List<String> names, List<String> values,
+            EForm form, String fdid, String programNo, String applicationUrl) {
+        writeTemplate(caller, names, values, form, fdid, programNo, applicationUrl, true);
+    }
+
+    private static void requireMessageRecipients(LoggedInInfo caller, String[] recipients) {
+        MessengerGroupManager contacts = SpringUtils.getBean(MessengerGroupManager.class);
+        for (String recipient : recipients) {
+            ContactIdentifier contact;
+            try {
+                contact = new ContactIdentifier(recipient);
+            } catch (NumberFormatException | IndexOutOfBoundsException invalid) {
+                throw new EFormInstanceService.EFormInstanceException(
+                        EFormInstanceService.EFormInstanceException.Reason.CHART_WRITE_FAILED);
+            }
+            requireChartWrite(true, contacts.getMemberData(caller, contact) != null);
+        }
+    }
+
+    private static void requireChartWrite(boolean strict, boolean valid) {
+        if (strict && !valid) {
+            throw new EFormInstanceService.EFormInstanceException(EFormInstanceService.EFormInstanceException.Reason.CHART_WRITE_FAILED);
+        }
+    }
+
+    /** Resolve the provider credited by an instance template before filing its chart entry. */
+    private static String chartProvider(String value, String submittingProvider) {
+        String provider = StringUtils.trimToEmpty(value);
+        requireChartWrite(true, !provider.isEmpty()
+                && (provider.equals(submittingProvider) || providerDao().getProvider(provider) != null));
+        return provider;
+    }
+
+    private static Date strictChartDate(String value) {
+        try {
+            return io.github.carlos_emr.carlos.utility.IsoDates.parseStrictDate(value);
+        } catch (ParseException invalid) {
+            throw new EFormInstanceService.EFormInstanceException(EFormInstanceService.EFormInstanceException.Reason.CHART_WRITE_FAILED);
+        }
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public static void writeEformTemplate(LoggedInInfo loggedInInfo, ArrayList<String> paramNames, ArrayList<String> paramValues, EForm eForm, String fdid, String programNo, String context_path) {
+    private static void writeTemplate(LoggedInInfo loggedInInfo, List<String> paramNames, List<String> paramValues,
+            EForm eForm, String fdid, String programNo, String context_path, boolean strict) {
         String text = eForm != null ? eForm.getTemplate() : null;
         if (StringUtils.isBlank(text)) return;
 
-        text = putTemplateValues(paramNames, paramValues, text);
-        text = putTemplateEformValues(eForm, fdid, context_path, text);
-        String[] template_echart = {"EncounterNote", "SocialHistory", "FamilyHistory", "MedicalHistory", "OngoingConcerns", "RiskFactors", "Reminders", "OtherMeds"};
+        // Parse chart-write directives from the authored template BEFORE binding field values so
+        // untrusted instance values cannot inject or close directive tags (CWE-74).
+        TemplateBinder binder = new TemplateBinder(paramNames, paramValues, eForm, fdid, context_path);
         String[] code = {"", "SocHistory", "FamHistory", "MedHistory", "Concerns", "RiskFactors", "Reminders", "OMeds"};
         ArrayList<String> templates = new ArrayList<String>();
 
@@ -922,13 +1057,13 @@ public class EFormUtil {
          * 		content to write to echart
          * </EncounterNote>
          */
-        for (int i = 0; i < template_echart.length; i++) {
-            templates = getWithin(template_echart[i], text);
+        for (int i = 0; i < NOTE_TAGS.size(); i++) {
+            templates = getWithin(NOTE_TAGS.get(i), text);
             for (String template : templates) {
-                if (StringUtils.isBlank(template)) continue;
+                String resolved = binder.bind(template, true);
+                if (StringUtils.isBlank(resolved)) continue;
 
-                template = putTemplateEformHtml(eForm.getFormHtml(), template);
-                saveCMNote(eForm, fdid, programNo, code[i], template);
+                saveCMNote(eForm, fdid, programNo, code[i], resolved);
             }
         }
 
@@ -946,10 +1081,13 @@ public class EFormUtil {
             if (StringUtils.isBlank(template)) continue;
 
             String belong = getAttribute("belong", getBeginTag("document", template));
+            if (belong != null) {
+                belong = binder.bind(belong, false).trim();
+            }
             if (!"patient".equalsIgnoreCase(belong)) belong = "providers";
             else belong = "demographic";
 
-            String docOwner = getContent("docowner", template, null);
+            String docOwner = binder.content("docowner", template, null);
             if (docOwner == null) {
                 if (belong.equals("demographic")) docOwner = eForm.getDemographicNo();
                 else docOwner = eForm.getProviderNo();
@@ -958,10 +1096,13 @@ public class EFormUtil {
             // The template's <docdesc>, field values filled in, is not bounded by anything the eForm
             // author controls, and the eForm is already saved: shortened to document.docdesc rather
             // than cut by the database without a word.
-            String docDesc = DocumentDescription.fit(getContent("docdesc", template, eForm.getFormName()));
-            String docText = getContent("content", template, "");
-            docText = putTemplateEformHtml(eForm.getFormHtml(), docText);
+            String docDesc = DocumentDescription.fit(binder.content("docdesc", template, eForm.getFormName()));
+            String docText = binder.htmlContent(template);
+            requireChartWrite(strict, docDesc != null);
 
+            requireChartWrite(strict, NumberUtils.isDigits(docOwner)
+                    && ("demographic".equals(belong) ? docOwner.equals(eForm.getDemographicNo())
+                            : !strict || providerDao().getProvider(docOwner) != null));
             if (NumberUtils.isDigits(docOwner)) {
                 EDoc edoc = new EDoc(docDesc, "forms", "html", docText, docOwner, eForm.getProviderNo(), "", 'H', eForm.getFormDate().toString(), "", null, belong, docOwner);
                 edoc.setContentType("text/html");
@@ -990,41 +1131,47 @@ public class EFormUtil {
 
         templates = getWithin("prevention", text);
         for (String template : templates) {
+            requireChartWrite(strict, StringUtils.isNotBlank(template));
             if (StringUtils.isBlank(template)) continue;
 
-            String preventionType = getEqualIgnoreCase(preventionManager().getPreventionTypeList(), getContent("type", template, null));
+            String preventionType = getEqualIgnoreCase(preventionManager().getPreventionTypeList(), binder.content("type", template, null));
+            requireChartWrite(strict, preventionType != null);
             if (preventionType == null) continue;
 
             // <provider> is the tag eForm templates have always used; a 2025 package rename changed the
             // reader to <providers>. Read the old tag first and keep the new one working.
-            String preventionProvider = getContent("provider", template, null);
-            if (preventionProvider == null) preventionProvider = getContent("providers", template, eForm.getProviderNo());
-            String preventionDate = getContent("date", template, eForm.getFormDate());
-            String preventionStatus = getContent("status", template, "completed"); //completed(0)/refused(1)/ineligible(2)
+            String preventionProvider = binder.providerContent("provider", template, null, strict);
+            if (preventionProvider == null) preventionProvider = binder.providerContent("providers", template, eForm.getProviderNo(), strict);
+            String preventionDate = binder.content("date", template, eForm.getFormDate());
+            String preventionStatus = binder.content("status", template, "completed"); //completed(0)/refused(1)/ineligible(2)
 
             Prevention prevention = new Prevention();
             prevention.setPreventionType(preventionType);
-            prevention.setPreventionDate(UtilDateUtilities.StringToDate(preventionDate, "yyyy-MM-dd"));
-            prevention.setProviderNo(preventionProvider);
+            prevention.setPreventionDate(strict ? strictChartDate(preventionDate)
+                    : UtilDateUtilities.StringToDate(preventionDate, "yyyy-MM-dd"));
+            prevention.setProviderNo(strict ? chartProvider(preventionProvider, eForm.getProviderNo()) : preventionProvider);
             prevention.setDemographicId(Integer.valueOf(eForm.getDemographicNo()));
             prevention.setCreatorProviderNo(eForm.getProviderNo());
             if (preventionStatus.equalsIgnoreCase("refused")) prevention.setRefused(true);
             else if (preventionStatus.equalsIgnoreCase("ineligible")) prevention.setIneligible(true);
+            else requireChartWrite(strict, Ascii.equalsIgnoreCase("completed", preventionStatus));
 
             HashMap<String, String> extHash = new HashMap<String, String>();
             String extData = null;
-            if ((extData = getContent("name", template, null)) != null) extHash.put("name", extData);
-            if ((extData = getContent("dose", template, null)) != null) extHash.put("dose", extData);
-            if ((extData = getContent("manufacture", template, null)) != null) extHash.put("manufacture", extData);
-            if ((extData = getContent("route", template, null)) != null) extHash.put("route", extData);
-            if ((extData = getContent("lot", template, null)) != null) extHash.put("lot", extData);
-            if ((extData = getContent("location", template, null)) != null) extHash.put("location", extData);
-            if ((extData = getContent("comments", template, null)) != null) extHash.put("comments", extData);
-            if ((extData = getContent("reason", template, null)) != null) extHash.put("reason", extData);
-            if ((extData = getContent("result", template, null)) != null) {
-                extData = extData.toLowerCase();
+            if ((extData = binder.content("name", template, null)) != null) extHash.put("name", extData);
+            if ((extData = binder.content("dose", template, null)) != null) extHash.put("dose", extData);
+            if ((extData = binder.content("manufacture", template, null)) != null) extHash.put("manufacture", extData);
+            if ((extData = binder.content("route", template, null)) != null) extHash.put("route", extData);
+            if ((extData = binder.content("lot", template, null)) != null) extHash.put("lot", extData);
+            if ((extData = binder.content("location", template, null)) != null) extHash.put("location", extData);
+            if ((extData = binder.content("comments", template, null)) != null) extHash.put("comments", extData);
+            if ((extData = binder.content("reason", template, null)) != null) extHash.put("reason", extData);
+            if ((extData = binder.content("result", template, null)) != null) {
+                extData = Ascii.toLowerCase(extData);
                 if (extData.equals("pending") || extData.equals("normal") || extData.equals("abnormal") || extData.equals("other")) {
                     extHash.put("result", extData);
+                } else {
+                    requireChartWrite(strict, extData.isBlank());
                 }
             }
             preventionManager().addPreventionWithExts(prevention, extHash);
@@ -1041,14 +1188,17 @@ public class EFormUtil {
          */
         templates = getWithin("message", text);
         for (String template : templates) {
+            requireChartWrite(strict, StringUtils.isNotBlank(template));
             if (StringUtils.isBlank(template)) continue;
 
-            String subject = getContent("subject", template, eForm.getFormName());
-            String[] sentList = getSentList(template);
+            String subject = binder.content("subject", template, eForm.getFormName());
+            String[] sentList = binder.sentList(template);
+            requireChartWrite(strict, sentList != null && sentList.length != 0
+                    && java.util.Arrays.stream(sentList).allMatch(StringUtils::isNotBlank));
+            if (strict) requireMessageRecipients(loggedInInfo, sentList);
             String userNo = eForm.getProviderNo();
             String userName = providerDao().getProviderName(eForm.getProviderNo());
-            String message = getContent("content", template, "");
-            message = putTemplateEformHtml(eForm.getFormHtml(), message);
+            String message = binder.htmlContent(template);
 
             MessagingManager messagingManager = SpringUtils.getBean(MessagingManager.class);
             MessengerSystemMessage systemMessage = new MessengerSystemMessage(sentList);
@@ -1071,15 +1221,18 @@ public class EFormUtil {
          */
         templates = getWithin("tickler", text);
         for (String template : templates) {
+            requireChartWrite(strict, StringUtils.isNotBlank(template));
             if (StringUtils.isBlank(template)) continue;
 
-            String taskAssignedTo = getContent("taskAssignedTo", template, null);
-            if (taskAssignedTo == null) continue; //no assignee
-            if (providerDao().getProvider(taskAssignedTo.trim()) == null) continue; //assignee providers no not exists
+            String taskAssignedTo = binder.content("taskAssignedTo", template, null);
+            if (taskAssignedTo == null || providerDao().getProvider(taskAssignedTo.trim()) == null) {
+                requireChartWrite(strict, false);
+                continue;
+            }
 
-            String message = getContent("tickMsg", template, "");
+            String message = binder.content("tickMsg", template, "");
             Tickler tickler = new Tickler();
-            tickler.setTaskAssignedTo(taskAssignedTo);
+            tickler.setTaskAssignedTo(strict ? taskAssignedTo.trim() : taskAssignedTo);
             tickler.setMessage(message);
             tickler.setDemographicNo(Integer.valueOf(eForm.getDemographicNo()));
             tickler.setCreator(eForm.getProviderNo());
@@ -1126,27 +1279,28 @@ public class EFormUtil {
          */
         templates = getWithin("consultRequest", text);
         for (String template : templates) {
+            requireChartWrite(strict, StringUtils.isNotBlank(template));
             if (StringUtils.isBlank(template)) continue;
 
-            String referredToService = getContent("referredToService", template, null);
-            String referredToSpecialist = getContent("referredToSpecialist", template, null);
-            String referredBy = getContent("referredBy", template, null);
+            String referredToService = binder.content("referredToService", template, null);
+            String referredToSpecialist = binder.content("referredToSpecialist", template, null);
+            String referredBy = binder.providerContent("referredBy", template, null, strict);
 
-            String urgency = getContent("urgency", template, null);
-            String referralDate = getContent("referralDate", template, null);
-            String reason = getContent("reason", template, "");
-            String clinicalInfo = getContent("clinicalInfo", template, "");
-            String currentMeds = getContent("currentMeds", template, "");
-            String allergies = getContent("allergies", template, "");
-            String concurrentProblems = getContent("concurrentProblems", template, "");
+            String urgency = binder.content("urgency", template, null);
+            String referralDate = binder.content("referralDate", template, null);
+            String reason = binder.content("reason", template, "");
+            String clinicalInfo = binder.content("clinicalInfo", template, "");
+            String currentMeds = binder.content("currentMeds", template, "");
+            String allergies = binder.content("allergies", template, "");
+            String concurrentProblems = binder.content("concurrentProblems", template, "");
 
-            String patientWillBook = getContent("patientWillBook", template, null);
-            String letterheadName = getContent("letterheadName", template, null);
-            String letterheadAddress = getContent("letterheadAddress", template, null);
-            String letterheadPhone = getContent("letterheadPhone", template, null);
-            String letterheadFax = getContent("letterheadFax", template, null);
-            String status = getContent("status", template, null);
-            String source = getContent("source", template, "");
+            String patientWillBook = binder.content("patientWillBook", template, null);
+            String letterheadName = binder.content("letterheadName", template, null);
+            String letterheadAddress = binder.content("letterheadAddress", template, null);
+            String letterheadPhone = binder.content("letterheadPhone", template, null);
+            String letterheadFax = binder.content("letterheadFax", template, null);
+            String status = binder.content("status", template, null);
+            String source = binder.content("source", template, "");
 
             ConsultationRequest consult = new ConsultationRequest();
 
@@ -1157,24 +1311,34 @@ public class EFormUtil {
             int specialistId = NumberUtils.toInt(referredToSpecialist, -1);
             int serviceId = NumberUtils.toInt(referredToService, -1);
             if (specialistId <= 0 || serviceId <= 0) {
+                requireChartWrite(strict, false);
                 logger.warn("eForm template consultRequest skipped: service or specialist missing or not a number (eForm fid {})",
                         NumberUtils.toInt(eForm.getFid()));
                 continue;
             }
+            if (strict) {
+                ConsultationServices service = SpringUtils.getBean(ConsultationServiceDao.class).find(serviceId);
+                requireChartWrite(true, service != null && "1".equals(service.getActive()));
+            }
             ProfessionalSpecialist ps = professionalSpecialistDao().find(specialistId);
-            if (ps == null) continue;
-            if (referredBy == null) continue;
+            if (ps == null || referredBy == null || (strict && referredBy.isBlank())) {
+                requireChartWrite(strict, false);
+                continue;
+            }
 
             consult.setServiceId(serviceId);
             consult.setDemographicId(Integer.parseInt(eForm.getDemographicNo()));
-            consult.setProviderNo(referredBy);
+            consult.setProviderNo(strict ? chartProvider(referredBy, eForm.getProviderNo()) : referredBy);
             consult.setFdid(Integer.parseInt(fdid));
 
-            if (referralDate != null) {
+            if (strict && referralDate != null) {
+                consult.setReferralDate(strictChartDate(referralDate));
+            } else if (referralDate != null) {
                 SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
                 try {
                     consult.setReferralDate(sdf.parse(referralDate));
-                } catch (ParseException e) {
+                } catch (ParseException ignored) {
+                    // A legacy browser form may leave a malformed referral date unset.
                 }
             } else {
                 consult.setReferralDate(new Date());
@@ -1216,9 +1380,7 @@ public class EFormUtil {
     public static int findIgnoreCase(String phrase, String text, int start) {
         if (StringUtils.isBlank(phrase) || StringUtils.isBlank(text)) return -1;
 
-        text = text.toLowerCase();
-        phrase = phrase.toLowerCase();
-        return text.indexOf(phrase, start);
+        return Ascii.toLowerCase(text).indexOf(Ascii.toLowerCase(phrase), start);
     }
 
     public static String removeQuotes(String s) {
@@ -1501,106 +1663,175 @@ public class EFormUtil {
         return attributeName.toLowerCase(Locale.ROOT);
     }
 
-    private static String putTemplateValues(ArrayList<String> paramNames, ArrayList<String> paramValues, String template) {
-        if (StringUtils.isBlank(template)) return template;
+    /**
+     * Single-pass binder for {@code $t{...}} and {@code $te{...}} placeholders inside already-parsed
+     * chart-write directive fields. Binding in one pass over each extracted authored slice ensures
+     * user-supplied field values containing directive tags or template tokens are never parsed as
+     * directives or re-expanded as placeholders.
+     */
+    private static final class TemplateBinder {
+        private final List<String> paramNames;
+        private final List<String> paramValues;
+        private final EForm eForm;
+        private final String fdid;
+        private final String contextPath;
+        private String sanitizedFormHtml;
 
-        String tag = "$t{";
-        String nwTemplate = "";
-        int pointer = 0;
-        ArrayList<Integer> fieldBeginList = getFieldIndices(tag, template);
-        for (int fieldBegin : fieldBeginList) {
-            nwTemplate += template.substring(pointer, fieldBegin);
-            int fieldEnd = template.indexOf("}", fieldBegin);
-            pointer = fieldEnd + 1;
-            String field = template.substring(fieldBegin + tag.length(), fieldEnd);
-            if (paramNames.contains(field)) {
-                nwTemplate += paramValues.get(paramNames.indexOf(field));
-            } else {
-                nwTemplate += "";
-                logger.debug("Cannot find input name {" + field + "} in eform");
-            }
+        private TemplateBinder(List<String> paramNames, List<String> paramValues, EForm eForm,
+                               String fdid, String contextPath) {
+            this.paramNames = paramNames;
+            this.paramValues = paramValues;
+            this.eForm = eForm;
+            this.fdid = fdid;
+            this.contextPath = contextPath;
         }
-        nwTemplate += template.substring(pointer, template.length());
-        return nwTemplate;
-    }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static String putTemplateEformValues(EForm eForm, String fdid, String path, String template) {
-        if (eForm == null || StringUtils.isBlank(template)) return template;
+        private String bind(String raw, boolean expandFormHtml) {
+            return bind(raw, expandFormHtml, false);
+        }
 
-        // $te{eform.provider} is the field eForm templates have always used; a 2025 package rename changed it
-        // to $te{eform.providers}. Both give the submitting provider.
-        String[] efields = {"name", "subject", "patient", "provider", "providers", "link"};
-        String[] eValues = {eForm.getFormName(), eForm.getFormSubject(), eForm.getDemographicNo(), eForm.getProviderNo(), eForm.getProviderNo(), "<a href='" + path + "/eform/efmshowform_data?fdid=" + fdid + "' target='_blank'>" + eForm.getFormName() + "</a>"};
-
-        String tag = "$te{";
-        String nwTemplate = "";
-        int pointer = 0;
-        ArrayList<Integer> fieldBeginList = getFieldIndices(tag, template);
-        for (int fieldBegin : fieldBeginList) {
-            nwTemplate += template.substring(pointer, fieldBegin);
-            int fieldEnd = template.indexOf("}", fieldBegin);
-            pointer = fieldEnd + 1;
-            String field = template.substring(fieldBegin + tag.length(), fieldEnd);
-            if (field.equalsIgnoreCase("eform.html")) {
-                nwTemplate += "$te{eform.html}";
-                continue;
-            }
-            boolean match = false;
-            for (int i = 0; i < efields.length; i++) {
-                if (field.equalsIgnoreCase("eform." + efields[i])) {
-                    nwTemplate += eValues[i];
-                    match = true;
+        private String bind(String raw, boolean expandFormHtml, boolean htmlContent) {
+            if (StringUtils.isBlank(raw)) return raw;
+            StringBuilder out = new StringBuilder(raw.length());
+            int cursor = 0;
+            while (cursor < raw.length()) {
+                int dollar = raw.indexOf('$', cursor);
+                if (dollar < 0) {
+                    out.append(raw, cursor, raw.length());
                     break;
                 }
+                int nextCursor = tryAppendPlaceholder(raw, cursor, dollar, expandFormHtml, htmlContent, out);
+                if (nextCursor >= 0) {
+                    cursor = nextCursor;
+                } else {
+                    out.append(raw, cursor, dollar + 1);
+                    cursor = dollar + 1;
+                }
             }
-            if (!match) {
-                nwTemplate += "";
-                logger.debug("Cannot find input name {" + field + "} in eform");
+            return out.toString();
+        }
+
+        private int tryAppendPlaceholder(String raw, int cursor, int dollar, boolean expandFormHtml,
+                                         boolean htmlContent, StringBuilder out) {
+            if (matchesTag(raw, dollar, "$t{")) {
+                int end = raw.indexOf('}', dollar + 3);
+                if (end < 0) return -1;
+                out.append(raw, cursor, dollar);
+                String value = resolveFormField(raw.substring(dollar + 3, end));
+                out.append(htmlContent ? org.owasp.encoder.Encode.forHtml(value) : value);
+                return end + 1;
             }
+            if (matchesTag(raw, dollar, "$te{")) {
+                int end = raw.indexOf('}', dollar + 4);
+                if (end < 0) return -1;
+                out.append(raw, cursor, dollar);
+                String field = Ascii.toLowerCase(raw.substring(dollar + 4, end));
+                String value = resolveEformField(field, expandFormHtml);
+                out.append(htmlContent && !"eform.html".equals(field) && !"eform.link".equals(field)
+                        ? org.owasp.encoder.Encode.forHtml(value) : value);
+                return end + 1;
+            }
+            return -1;
         }
-        nwTemplate += template.substring(pointer, template.length());
-        return nwTemplate;
-    }
 
-    private static String putTemplateEformHtml(String html, String template) {
-        if (StringUtils.isBlank(html) || StringUtils.isBlank(template)) return "";
-
-        html = removeAction(html);
-        String tag = "$te{eform.html}";
-        String nwTemplate = "";
-        int pointer = 0;
-        ArrayList<Integer> fieldBeginList = getFieldIndices(tag, template);
-        for (int fieldBegin : fieldBeginList) {
-            nwTemplate += template.substring(pointer, fieldBegin);
-            nwTemplate += html;
-            pointer = fieldBegin + tag.length();
+        private String resolveFormField(String field) {
+            int idx = paramNames == null ? -1 : paramNames.indexOf(field);
+            if (idx >= 0 && paramValues != null && idx < paramValues.size()) {
+                return StringUtils.defaultString(paramValues.get(idx));
+            }
+            logger.debug("Cannot find input name {} in eform", field);
+            return "";
         }
-        nwTemplate += template.substring(pointer, template.length());
-        return nwTemplate;
+
+        private static boolean matchesTag(String text, int index, String tag) {
+            return index + tag.length() <= text.length() && Ascii.equalsIgnoreCase(text.substring(index, index + tag.length()), tag);
+        }
+
+        private String resolveEformField(String field, boolean expandFormHtml) {
+            if (eForm == null) return "";
+            if ("eform.html".equals(field)) {
+                if (!expandFormHtml) return "$te{eform.html}";
+                if (sanitizedFormHtml == null) {
+                    String html = eForm.getFormHtml();
+                    sanitizedFormHtml = StringUtils.isBlank(html) ? "" : removeAction(html);
+                }
+                return sanitizedFormHtml;
+            }
+            // $te{eform.provider} is the field eForm templates have always used; a 2025 package rename changed it
+            // to $te{eform.providers}. Both give the submitting provider.
+            return switch (field) {
+                case "eform.name" -> StringUtils.defaultString(eForm.getFormName());
+                case "eform.subject" -> StringUtils.defaultString(eForm.getFormSubject());
+                case "eform.patient" -> StringUtils.defaultString(eForm.getDemographicNo());
+                case "eform.provider", "eform.providers" -> StringUtils.defaultString(eForm.getProviderNo());
+                case "eform.link" -> "<a href='" + org.owasp.encoder.Encode.forHtmlAttribute(
+                        contextPath + "/eform/efmshowform_data?fdid=" + fdid) + "' target='_blank'>"
+                        + org.owasp.encoder.Encode.forHtmlContent(eForm.getFormName()) + "</a>";
+                default -> {
+                    logger.debug("Cannot find input name {} in eform", field);
+                    yield "";
+                }
+            };
+        }
+
+        private String htmlContent(String template) {
+            List<String> contents = getWithin("content", template);
+            return contents.isEmpty() ? "" : trimWhitespace(bind(contents.get(0), true, true));
+        }
+
+        /** An authored provider number may credit a colleague. Submitted values cannot do so. */
+        private String providerContent(String tag, String template, String dflt, boolean strict) {
+            ArrayList<String> contents = getWithin(tag, template);
+            if (contents.isEmpty()) return dflt;
+            String raw = contents.get(0);
+            String provider = trimWhitespace(bind(raw, false));
+            if (strict && !provider.equals(trimWhitespace(raw))) {
+                requireChartWrite(true, provider.equals(eForm.getProviderNo()));
+            }
+            return provider;
+        }
+
+        private String content(String tag, String template, String dflt) {
+            return content(tag, template, dflt, false);
+        }
+
+        private String content(String tag, String template, String dflt, boolean expandFormHtml) {
+            ArrayList<String> contents = getWithin(tag, template);
+            if (contents.isEmpty()) return dflt;
+            return trimWhitespace(bind(contents.get(0), expandFormHtml));
+        }
+
+        private String[] sentList(String msgtxt) {
+            String sentListTxt = content("sendto", msgtxt, "");
+            String[] list = sentListTxt.split(",");
+            for (int i = 0; i < list.length; i++) {
+                list[i] = list[i].trim();
+            }
+            return list;
+        }
+
+        private static String trimWhitespace(String content) {
+            if (content == null) return null;
+            int start = 0;
+            int end = content.length();
+            while (start < end && Character.isWhitespace(content.charAt(start))) {
+                start++;
+            }
+            while (end > start && Character.isWhitespace(content.charAt(end - 1))) {
+                end--;
+            }
+            return content.substring(start, end);
+        }
     }
 
     private static String removeAction(String html) {
         if (StringUtils.isBlank(html)) return html;
 
-        Pattern p = Pattern.compile("<form[^<>]*>", Pattern.CASE_INSENSITIVE);
-        Matcher m = p.matcher(html);
-        String nwHtml = "";
-        int pointer = 0;
-        while (m.find()) {
-            nwHtml += html.substring(pointer, m.start());
-            String formTag = m.group();
-            pointer += m.start() + formTag.length();
-            // Fixed ReDoS vulnerability by using possessive quantifiers and atomic groups
-            // This regex removes action and other attributes from form tags
-            // Using possessive quantifiers (++) and atomic groups to prevent catastrophic backtracking
-            p = Pattern.compile("(?:action\\s*+=\\s*+\"[^>\"]*+\"|action\\s*+=\\s*+'[^>']*+'|action\\s*+=\\s*+[^\\s>]++|[a-zA-Z]++\\s*+=\\s*+\"[^>\"]*+\"|[a-zA-Z]++\\s*+=\\s*+'[^>']*+'|[a-zA-Z]++\\s*+=\\s*+[^\\s>]++)", Pattern.CASE_INSENSITIVE);
-            m = p.matcher(formTag);
-            nwHtml += m.replaceAll("");
+        Document document = ConvertToEdoc.parseDocument(html);
+        for (Element form : document.select("form")) {
+            form.clearAttributes();
         }
-        nwHtml += html.substring(pointer, html.length());
-        return nwHtml;
+        return document.outerHtml();
     }
 
     private static void saveCMNote(EForm eForm, String fdid, String programNo, String code, String note) {
@@ -1654,42 +1885,6 @@ public class EFormUtil {
         return sCmIssu;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static ArrayList<Integer> getFieldIndices(String fieldtag, String s) {
-        ArrayList<Integer> fieldIndexList = new ArrayList<Integer>();
-        if (StringUtils.isBlank(fieldtag) || StringUtils.isBlank(s)) return fieldIndexList;
-
-        fieldtag = fieldtag.toLowerCase();
-        s = s.toLowerCase();
-
-        int from = 0;
-        int fieldAt = s.indexOf(fieldtag, from);
-        while (fieldAt >= 0) {
-            fieldIndexList.add(fieldAt);
-            from = fieldAt + 1;
-            fieldAt = s.indexOf(fieldtag, from);
-        }
-        return fieldIndexList;
-    }
-
-    private static String getContent(String tag, String template, String dflt) {
-        ArrayList<String> contents = getWithin(tag, template);
-        if (contents.isEmpty()) return dflt;
-
-        String content = contents.get(0).trim();
-
-        while (content.length() > 0 && Character.isWhitespace(content.charAt(0))) {
-            content = content.substring(1);
-            content = content.trim();
-        }
-        while (content.length() > 0 && Character.isWhitespace(content.charAt(content.length() - 1))) {
-            content = content.substring(0, content.length() - 1);
-            content = content.trim();
-        }
-        return content;
-    }
-
     private static ArrayList<String> getWithin(String tag, String s) {
         ArrayList<String> within = new ArrayList<String>();
         if (StringUtils.isBlank(tag) || StringUtils.isBlank(s)) return within;
@@ -1701,6 +1896,15 @@ public class EFormUtil {
             within.add(whole.substring(begin, end));
         }
         return within;
+    }
+
+    // The first tag writes an encounter note. The others also link a CPP issue.
+    static final List<String> NOTE_TAGS = List.of("EncounterNote", "SocialHistory", "FamilyHistory",
+            "MedicalHistory", "OngoingConcerns", "RiskFactors", "Reminders", "OtherMeds");
+
+    /** Use the chart writer's parser for the corresponding REST privilege checks. */
+    static boolean declaresAction(String template, String tag) {
+        return !getWhole(tag, template).isEmpty();
     }
 
     private static ArrayList<String> getWhole(String tag, String s) {
@@ -1746,15 +1950,6 @@ public class EFormUtil {
         Pattern p = Pattern.compile("<" + tag + "[^<>]*>", Pattern.CASE_INSENSITIVE);
         Matcher m = p.matcher(template);
         return m.find() ? m.group() : "";
-    }
-
-    private static String[] getSentList(String msgtxt) {
-        String sentListTxt = getContent("sendto", msgtxt, "");
-        String[] sentList = sentListTxt.split(",");
-        for (int i = 0; i < sentList.length; i++) {
-            sentList[i] = sentList[i].trim();
-        }
-        return sentList;
     }
 
     private static void sortByProviderName(List<EFormData> allEformDatas) {

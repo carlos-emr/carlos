@@ -5,30 +5,35 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp'), 'utf8');
-const start = jsp.indexOf('function resend(');
-const end = jsp.indexOf('function cancel(', start);
+const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/manageFaxes.js'), 'utf8');
+const start = script.indexOf('function resend(');
+const end = script.indexOf('function cancel(', start);
 assert.ok(start >= 0 && end > start);
-test('stored fax destinations use the inline-handler attribute encoding context', () => {
+test('stored fax destinations use encoded data attributes for delegated resends', () => {
   const fragment = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/faxStatusResults.jspf'), 'utf8');
-  assert.match(fragment, /faxJob\.getDestination\(\) %>' context="javascriptAttribute"/);
+  assert.doesNotMatch(fragment, /\sonclick=/);
+  assert.match(fragment, /data-destination="<carlos:encode value='<%= faxJob\.getDestination\(\) %>' context="htmlAttribute"/);
 });
-function run(answer) {
+function run(answer, loaded = true) {
   const requests = [], alerts = [];
+  const answers = Array.isArray(answer) ? [...answer] : [answer];
   const element = { attr: () => '/admin/ManageFaxes.do', prop: () => element };
   const jquery = () => element;
   jquery.ajax = (request) => requests.push(request);
-  const context = vm.createContext({ $: jquery, prompt: () => answer,
+  const context = vm.createContext({ $: jquery, prompt: () => answers.length ? answers.shift() : null,
+    carlosPhoneInput: {...require('../src/main/webapp/share/javascript/carlosPhoneInput'),
+      messageText: reading => reading.messageKey}, manageFaxesExtensionNotice: 'Extension is not dialled',
     alert: (message) => alerts.push(message), manageFaxesResendPrompt: 'Resend',
     manageFaxesFaxNumbersInvalid: 'Invalid' });
-  vm.runInContext(jsp.slice(start, end), context);
+  if (!loaded) delete context.carlosPhoneInput;
+  context.window = context;
+  vm.runInContext(script.slice(start, end), context);
   context.resend(42, '+442079460100', 'status42');
   return { requests, alerts };
 }
 for (const [input, normalized] of [
-  ['+44 20 7946 0100', '+442079460100'], ['011442079460100', '011442079460100'],
-  ['(250) 555-1234', '2505551234'], ['1234567', '1234567'],
-  ['+123456789012345', '+123456789012345'],
+  ['+44 20 7946 0100', '+44 20 7946 0100'], ['011442079460100', '011442079460100'],
+  ['(250) 555-0101', '250-555-0101'], ['604=555-0101', '604-555-0101'],
 ]) {
   test(`resend submits ${input} as an encoded form field without losing international intent`, () => {
     const { requests, alerts } = run(input);
@@ -41,10 +46,90 @@ for (const [input, normalized] of [
     if (normalized.startsWith('+')) assert.match(new URLSearchParams(requests[0].data).toString(), /faxNumber=%2B/);
   });
 }
-for (const input of [null, '', '123', '+1234567890123456', '1234567abc', '++1234567']) {
+for (const input of [null, '', '123', '555-0101', '1234567', '+1234567890123456', '1234567abc', '++1234567']) {
   test(`resend does not submit cancelled or malformed input ${JSON.stringify(input)}`, () => {
     const { requests, alerts } = run(input);
     assert.equal(requests.length, 0);
     assert.equal(alerts.length, input === null ? 0 : 1);
   });
 }
+
+test('resend preserves a refused answer for correction and posts only the corrected fax', () => {
+  const {requests, alerts} = run(['555-0101', '(604) 555-0101 x22']);
+  assert.deepEqual(alerts, ['phone.error.areaCodeNeeded', 'Extension is not dialled']);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].data.faxNumber, '604-555-0101 ext. 22');
+});
+
+test('an unchanged resend reuses the destination on the locked job', () => {
+  const {requests, alerts} = run('+442079460100');
+  assert.equal(requests[0].data.faxNumber, null);
+  assert.deepEqual(alerts, []);
+});
+
+test('resend without the phone script preserves the exact replacement and the locked-row choice', () => {
+  const raw = '  (604) 555-0101 x22  ';
+  const {requests} = run(raw, false);
+  assert.equal(requests.length, 1);
+  assert.equal(new URLSearchParams(requests[0].data).get('faxNumber'), raw);
+  assert.equal(run('+442079460100', false).requests[0].data.faxNumber, null);
+  for (const empty of [null, '', '  ']) assert.equal(run(empty, false).requests.length, 0);
+});
+
+function verifyFromRow(outcome, accepted, response) {
+  const fragment = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/faxStatusResults.jspf'), 'utf8');
+  assert.ok(fragment.includes('data-fax-action="' + outcome + '"'));
+  let click;
+  const prompts = [], requests = [], alerts = [], disabled = [], refresh = [];
+  const $ = selector => ({
+    ready(fn) { fn(); }, autocomplete() {}, submit() {},
+    on(event, target, fn) {
+      if (selector === '#results' && event === 'click' && target === 'button[data-fax-action]') click = fn;
+    },
+    attr() { return '/admin/ManageFaxes.do'; },
+    prop(name, value) { assert.equal(name, 'disabled'); disabled.push(value); return this; },
+    trigger(event) { refresh.push([selector, event]); },
+  });
+  $.post = (url, data) => {
+    requests.push({url, ...data});
+    return {
+      done(fn) { if (response) fn(response); return this; },
+      fail(fn) { if (!response) fn(); return this; },
+      always(fn) { fn(); },
+    };
+  };
+  vm.runInNewContext(script, {$, document: {currentScript: {dataset: {}}}, flatpickr() {},
+    confirm(message) { prompts.push(message); return accepted; },
+    alert(message) { alerts.push(message); }});
+  click.call({dataset: {faxAction: outcome}, closest(selector) {
+    assert.equal(selector, '[data-job-id]');
+    return {dataset: {jobId: '42', status: 'status3'}};
+  }});
+  assert.equal(prompts.length, 1);
+  assert.ok(prompts[0].includes(outcome === 'delivered' ? 'Fax 42 was delivered' : 'Fax 42 was neither delivered nor queued'));
+  return {requests, alerts, disabled, refresh};
+}
+
+for (const outcome of ['delivered', 'notDelivered']) {
+  test('dismissing ' + outcome + ' leaves the fax and controls untouched', () => {
+    assert.deepEqual(verifyFromRow(outcome, false), {requests: [], alerts: [], disabled: [], refresh: []});
+  });
+
+  test('confirming ' + outcome + ' records only that decision for the selected row and reloads the queue', () => {
+    const state = verifyFromRow(outcome, true, {success: true});
+    assert.deepEqual(state.requests, [{url: '/admin/ManageFaxes.do', method: 'VerifyDelivery', jobId: '42', outcome}]);
+    assert.deepEqual(state.disabled, [true, false]);
+    assert.deepEqual(state.alerts, []);
+    assert.deepEqual(state.refresh, [['#reportForm', 'submit']]);
+  });
+}
+
+test('refused and failed verification show an alert and restore the controls without retrying', () => {
+  for (const response of [{success: false}, null]) {
+    const state = verifyFromRow('notDelivered', true, response);
+    assert.equal(state.requests.length, 1);
+    assert.equal(state.alerts.length, 1);
+    assert.deepEqual(state.disabled, [true, false]);
+    assert.deepEqual(state.refresh, response ? [['#reportForm', 'submit']] : []);
+  }
+});

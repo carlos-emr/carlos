@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/demographic/demographiceditdemographic.js.jsp', 'utf8');
+const jsp = fs.readFileSync('src/main/webapp/js/demographic/record-navigation.js', 'utf8');
 const section = (start, end) => {
   const from = jsp.indexOf(start);
   const to = jsp.indexOf(end, from);
@@ -17,6 +17,8 @@ function harness(original, value = original, province = 'ON', originalProvince =
   const alerts = [];
   let focused = false;
   const context = {
+    recordNavigationData: { validatePostal: 'true', msgInvalidPostalCode: 'The entered Postal Code is not valid' },
+    provinceListsData: { contextPath: '/carlos' },
     document: { updatedelete: {
       postal: { defaultValue: original, value, dataset: { originalProvince }, focus() { focused = true; } },
       province: { value: province, options: [{ value: province }], selectedIndex: 0 },
@@ -25,9 +27,10 @@ function harness(original, value = original, province = 'ON', originalProvince =
     checkName: () => true, checkDob: () => true, checkHin: () => true,
     checkSex: () => true, checkRosterStatus: () => true, checkPatientStatus: () => true,
   };
-  vm.runInNewContext(section('function checkTypeInEdit()', 'function formatPhoneNum(')
-    + section('function isPostalCode(', 'function isPostalCode2(')
-    + section('function isCanadian()', 'function updateProvinces('), context);
+  vm.runInNewContext(fs.readFileSync('src/main/webapp/js/demographic/record-inputs.js', 'utf8'), context);
+  vm.runInNewContext(section('function checkTypeInEdit()', 'function rs(')
+    + section('function isPostalCode(', 'function isCanadian(')
+    + section('function isCanadian(', 'function updateProvinces('), context);
   return { context, alerts, focused: () => focused };
 }
 
@@ -79,8 +82,9 @@ test('an ISO province change revalidates an unchanged invalid postal code', () =
 
 test('ISO initialization remembers the rendered province without resetting it on later choices', () => {
   const h = harness('UNKNOWN', 'UNKNOWN', 'CA-ON', 'ON');
-  const edit = fs.readFileSync('src/main/webapp/WEB-INF/jsp/demographic/edit.jsp', 'utf8');
-  const start = edit.indexOf('function updateProvinces(');
+  const edit = fs.readFileSync('src/main/webapp/js/demographic/province-lists.js', 'utf8');
+  // updateProvinces() is built on the province-list functions declared just before it.
+  const start = edit.indexOf('var CANADIAN_PROVINCE_CODES');
   const end = edit.indexOf('function updateResidentialProvinces(', start);
   assert.ok(start >= 0 && end > start);
   const fields = h.context.document.updatedelete;
@@ -119,3 +123,16 @@ for (const province of ['US', 'US-NY', 'OT']) {
     assert.deepEqual(h.alerts, []);
   });
 }
+
+test('the optional residential postal check follows the residential province without changing the mailing address', () => {
+  const h = harness('K1A 0B1');
+  const form = h.context.document.updatedelete;
+  form.residentialProvince = { value: 'US-NY' };
+  form.residentialPostal = { value: '12345', focus() {} };
+  assert.equal(h.context.isPostalCode2(), true);
+  form.residentialProvince.value = 'ON';
+  assert.equal(h.context.isPostalCode2(), false);
+  form.residentialPostal.value = '';
+  assert.equal(h.context.isPostalCode2(), true);
+  assert.equal(form.postal.value, 'K1A 0B1');
+});

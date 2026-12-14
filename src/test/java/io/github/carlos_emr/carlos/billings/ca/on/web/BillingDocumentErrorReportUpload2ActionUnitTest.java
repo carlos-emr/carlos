@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.BatchEligibilityDao;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimsErrorReportImportService;
@@ -44,7 +45,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.annotation.Scope;
@@ -52,8 +55,10 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.stereotype.Component;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -422,6 +427,360 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
         assertThat(jsp).contains("not empty obecApplyResult.reasons");
         assertThat(jsp)
                 .doesNotContain("not empty obecApplyResult and obecApplyResult.skippedCount gt 0");
+    }
+
+    @Test
+    void shouldStoreUnderNumberedName_whenDocumentDirHoldsADifferentFileWithTheUploadedName() throws Exception {
+        grantBillingWrite();
+        Files.writeString(documents().resolve("X1234.001"), "old bytes");
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+            BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        assertThat(documents().resolve("X1234.001")).hasContent("old bytes");
+        assertThat(documents().resolve("X1234.001-2")).hasContent(xRecord("NEWFILE00001"));
+        assertThat(inbox().resolve("X1234.001-2")).hasContent(xRecord("NEWFILE00001"));
+        assertThat(inbox().resolve("X1234.001")).doesNotExist();
+        @SuppressWarnings("unchecked")
+        List<String> messages = (List<String>) mockRequest.getAttribute("messages");
+        assertThat(messages).anySatisfy(message -> assertThat(message).contains("NEWFILE00001"));
+        assertThat(mockRequest.getAttribute("reportInboxNameTaken")).isNull();
+    }
+
+    @Test
+    void shouldReuseTheName_whenTheSameReportIsUploadedAgain() throws Exception {
+        grantBillingWrite();
+        Files.writeString(documents().resolve("X1234.001"), xRecord("NEWFILE00001"));
+        Files.writeString(inbox().resolve("X1234.001"), xRecord("NEWFILE00001"));
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+            BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        assertThat(documents().resolve("X1234.001-2")).doesNotExist();
+        assertThat(inbox().resolve("X1234.001-2")).doesNotExist();
+        assertThat(mockRequest.getAttribute("reportInboxNameTaken")).isNull();
+    }
+
+    @Test
+    void shouldWarnAndStillShowReport_whenTheInboxHoldsADifferentFileUnderTheStoredName() throws Exception {
+        grantBillingWrite();
+        Files.writeString(inbox().resolve("X1234.001"), "other");
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+            BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.getActionErrors()).isEmpty();
+        }
+
+        assertThat(mockRequest.getAttribute("reportInboxNameTaken")).isEqualTo("X1234.001");
+        assertThat(inbox().resolve("X1234.001")).hasContent("other");
+        assertThat(documents().resolve("X1234.001")).hasContent(xRecord("NEWFILE00001"));
+        assertThat(mockRequest.getAttribute("ReportName")).isEqualTo("Claim File Rejection Report");
+    }
+
+    @Test
+    void shouldRefuseOutsideUseReport_whenTheInboxHoldsADifferentFileUnderTheStoredName() throws Exception {
+        grantBillingWrite();
+        Files.writeString(inbox().resolve("L1234.001"), "another outside use report");
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+            BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "L1234.001", "outside use report");
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.getActionErrors()).containsExactly(
+                    "This outside use report was not opened: the MOH inbox already holds a different file named "
+                            + "L1234.001. Nothing was overwritten.");
+        }
+
+        assertThat(inbox().resolve("L1234.001")).hasContent("another outside use report");
+        assertThat(mockRequest.getAttribute("filename")).isNull();
+    }
+
+    @Test
+    void shouldOpenTheStoredOutsideUseReport_whenTheUploadIsStoredUnderANumberedName() throws Exception {
+        grantBillingWrite();
+        Files.writeString(documents().resolve("L1234.001"), "an older outside use report");
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+            BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "L1234.001", "outside use report");
+
+            assertThat(action.execute()).isEqualTo("outside");
+        }
+
+        // The billingLreport chain reads the inbox by this name, so it must be the stored one.
+        assertThat(mockRequest.getAttribute("filename")).isEqualTo("L1234.001-2");
+        assertThat(inbox().resolve("L1234.001-2")).hasContent("outside use report");
+        assertThat(documents().resolve("L1234.001")).hasContent("an older outside use report");
+    }
+
+    @Test
+    void shouldWriteNothing_whenTheUploadedNameHasAnUnsupportedPrefix() throws Exception {
+        grantBillingWrite();
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+            BillingDocumentErrorReportUpload2Action action = spy(newAction());
+            doReturn("The File format is incorrect! Report cannot be generated.")
+                    .when(action).getText("errors.incorrectFileFormat");
+            uploading(action, "Q1234.001", xRecord("NEWFILE00001"));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.getActionErrors())
+                    .containsExactly("The File format is incorrect! Report cannot be generated.");
+        }
+
+        assertThat(documents()).isEmptyDirectory();
+        assertThat(inbox()).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldWriteNothing_whenTheUploadedNamePrefixIsLowerCase() throws Exception {
+        grantBillingWrite();
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+            BillingDocumentErrorReportUpload2Action action = spy(newAction());
+            doReturn("The File format is incorrect! Report cannot be generated.")
+                    .when(action).getText("errors.incorrectFileFormat");
+            uploading(action, "x1234.001", xRecord("NEWFILE00001"));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.getActionErrors())
+                    .containsExactly("The File format is incorrect! Report cannot be generated.");
+        }
+
+        assertThat(documents()).isEmptyDirectory();
+        assertThat(inbox()).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldWriteNothing_whenTheInboxIsNotConfigured() throws Exception {
+        grantBillingWrite();
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), null)) {
+            BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.getActionErrors()).containsExactly("MOH report directory is not configured.");
+        }
+
+        assertThat(documents()).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldWriteNothing_whenTheInboxFolderDoesNotExist() throws Exception {
+        grantBillingWrite();
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), tempDir.resolve("no-such-inbox"))) {
+            BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.getActionErrors()).containsExactly("MOH report directory is not configured.");
+        }
+
+        assertThat(documents()).isEmptyDirectory();
+        assertThat(tempDir.resolve("no-such-inbox")).doesNotExist();
+    }
+
+    @Test
+    void shouldWriteNothing_whenTheInboxIsNotADirectory() throws Exception {
+        grantBillingWrite();
+        Path notADirectory = Files.writeString(tempDir.resolve("inbox-file"), "a regular file");
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), notADirectory)) {
+            BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.getActionErrors()).containsExactly("MOH report directory is not configured.");
+        }
+
+        assertThat(documents()).isEmptyDirectory();
+        assertThat(notADirectory).hasContent("a regular file");
+    }
+
+    @Test
+    void shouldWriteNothing_whenTheDocumentDirIsNotConfigured() throws Exception {
+        grantBillingWrite();
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(null, inbox())) {
+            BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.getActionErrors()).containsExactly("MOH report directory is not configured.");
+        }
+
+        assertThat(inbox()).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldWriteNothing_whenTheDocumentDirIsNotADirectory() throws Exception {
+        grantBillingWrite();
+        Path notADirectory = Files.writeString(tempDir.resolve("documents-file"), "a regular file");
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(notADirectory, inbox())) {
+            BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.getActionErrors()).containsExactly("MOH report directory is not configured.");
+        }
+
+        assertThat(inbox()).isEmptyDirectory();
+        assertThat(notADirectory).hasContent("a regular file");
+    }
+
+    @Test
+    void shouldWriteNothing_whenPathValidationRefusesTheUploadedName() throws Exception {
+        grantBillingWrite();
+        Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "report");
+        UploadedFile uploaded = mock(UploadedFile.class);
+        when(uploaded.getAbsolutePath()).thenReturn(upload.toString());
+        // A blocked final extension: Struts hands the original name over without the setter's check.
+        when(uploaded.getOriginalName()).thenReturn("X1234.jsp");
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+            BillingDocumentErrorReportUpload2Action action = newAction();
+            action.withUploadedFiles(List.of(uploaded));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.getActionErrors()).containsExactly("MOH report file could not be read.");
+        }
+
+        assertThat(documents()).isEmptyDirectory();
+        assertThat(inbox()).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldShowFileAccessError_whenTheInboxCopyFails() throws Exception {
+        grantBillingWrite();
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox());
+             MockedStatic<MohFileStore> store = mockStatic(MohFileStore.class, Mockito.CALLS_REAL_METHODS)) {
+            store.when(() -> MohFileStore.copyToInbox(any(Path.class), any(String.class), any(File.class)))
+                    .thenReturn(MohFileStore.InboxCopy.FAILED);
+            BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.getActionErrors()).containsExactly("MOH report file could not be read.");
+        }
+
+        assertThat(mockRequest.getAttribute("messages")).isNull();
+    }
+
+    @Test
+    void shouldWriteNothing_whenTheUploadedNameHasNoFileNamePart() throws Exception {
+        grantBillingWrite();
+        Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "report");
+        UploadedFile uploaded = mock(UploadedFile.class);
+        when(uploaded.getAbsolutePath()).thenReturn(upload.toString());
+        when(uploaded.getOriginalName()).thenReturn("reports/");
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+            BillingDocumentErrorReportUpload2Action action = spy(newAction());
+            doReturn("The File format is incorrect! Report cannot be generated.")
+                    .when(action).getText("errors.incorrectFileFormat");
+            action.withUploadedFiles(List.of(uploaded));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.getActionErrors())
+                    .containsExactly("The File format is incorrect! Report cannot be generated.");
+        }
+
+        assertThat(documents()).isEmptyDirectory();
+        assertThat(inbox()).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldShowFormatError_whenTheStoredReportCannotBeRead() throws Exception {
+        grantBillingWrite();
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+            BillingDocumentErrorReportUpload2Action action = spy(newAction());
+            doReturn("The File format is incorrect! Report cannot be generated.")
+                    .when(action).getText("errors.incorrectFileFormat");
+            // A record too short for its type-2 fields: the X report cannot be generated.
+            uploading(action, "X1234.001", "HX2 short");
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.getActionErrors())
+                    .containsExactly("The File format is incorrect! Report cannot be generated.");
+        }
+
+        // The file is stored before it is read; reading it is what failed.
+        assertThat(documents().resolve("X1234.001")).hasContent("HX2 short");
+    }
+
+    @Test
+    void shouldReportSaveFailure_whenTheUploadedFileIsGone() throws Exception {
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+            assertThat(BillingDocumentErrorReportUpload2Action.saveFile(
+                    tempDir.resolve("missing.tmp").toFile(), "X1234.001")).isFalse();
+        }
+
+        assertThat(documents()).isEmptyDirectory();
+        assertThat(inbox()).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldReportSaveSuccess_whenTheUploadIsStoredAndCopied() throws Exception {
+        Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "report");
+
+        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+            assertThat(BillingDocumentErrorReportUpload2Action.saveFile(upload.toFile(), "B1234.001")).isTrue();
+        }
+
+        assertThat(documents().resolve("B1234.001")).hasContent("report");
+        assertThat(inbox().resolve("B1234.001")).hasContent("report");
+    }
+
+    private void grantBillingWrite() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
+                .thenReturn(true);
+    }
+
+    private Path documents() throws Exception {
+        Path documents = tempDir.resolve("documents");
+        return Files.isDirectory(documents) ? documents : Files.createDirectory(documents);
+    }
+
+    private Path inbox() throws Exception {
+        Path inbox = tempDir.resolve("inbox");
+        return Files.isDirectory(inbox) ? inbox : Files.createDirectory(inbox);
+    }
+
+    /** CarlosProperties naming the two folders an upload is written to; {@code null} leaves one unset. */
+    private static MockedStatic<CarlosProperties> mohProperties(Path documentDir, Path inboxDir) {
+        CarlosProperties props = mock(CarlosProperties.class);
+        when(props.getProperty("DOCUMENT_DIR")).thenReturn(documentDir == null ? null : documentDir.toString());
+        when(props.getProperty("ONEDT_INBOX")).thenReturn(inboxDir == null ? null : inboxDir.toString());
+        when(props.getProperty("isNewONbilling", "")).thenReturn("");
+        MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class);
+        propsMock.when(CarlosProperties::getInstance).thenReturn(props);
+        return propsMock;
+    }
+
+    /** Hands the action an upload as Struts does: a temp file and the name the browser sent. */
+    private BillingDocumentErrorReportUpload2Action uploading(BillingDocumentErrorReportUpload2Action action,
+                                                              String name, String content) throws Exception {
+        Path upload = Files.writeString(tempDir.resolve("upload.tmp"), content);
+        action.setFile1(upload.toFile());
+        action.setFile1FileName(name);
+        return action;
+    }
+
+    /** One 60-character claim-file-rejection record of type 2, naming {@code mailFile} at 8-20. */
+    private static String xRecord(String mailFile) {
+        StringBuilder line = new StringBuilder(" ".repeat(60));
+        replace(line, 0, "HX2");
+        replace(line, 8, mailFile);
+        replace(line, 25, "20261201");
+        replace(line, 38, "101500");
+        replace(line, 50, "20261202");
+        return line.toString();
     }
 
     private static String fixedWidthLine(String hin, String version, String response,

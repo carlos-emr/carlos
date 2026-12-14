@@ -169,6 +169,11 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
             throw new SecurityException("missing required sec object (_edoc)");
         }
         if (rejectNonPost()) return NONE;
+        String queueId = request.getParameter("queue");
+        if (queueId != null && !"-1".equals(queueId)) {
+            IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager,
+                    LoggedInInfo.getLoggedInInfoFromSession(request), queueId);
+        }
         ResourceBundle props = ResourceBundle.getBundle("oscarResources");
 
         File uploadedDocFile = this.getDocFile();
@@ -281,7 +286,6 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
             providerInboxRoutingDao.addToProviderInbox(providerId, Integer.parseInt(doc_no), "DOC");
         }
         // add to queuelinkdocument
-        String queueId = request.getParameter("queue");
 
         if (queueId != null && !queueId.equals("-1")) {
             WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getSession().getServletContext());
@@ -554,7 +558,10 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
 
                 Date now = EDocUtil.getDmsDateTimeAsDate();
 
-                String docDesc = EDocUtil.getLastDocumentDesc();
+                // The note names and links the document saved above, not the clinic's newest one:
+                // the newest belongs to whoever uploaded last, so two uploads at once put each
+                // note on the other patient's document (#6927).
+                String savedDescription = newDoc.getDescription();
 
                 CaseManagementNote cmn = new CaseManagementNote();
                 cmn.setUpdate_date(now);
@@ -576,7 +583,7 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
                     provLastName = provider.getLastName();
                 }
 
-                String strNote = "Document" + " " + docDesc + " " + "created at " + now + " by " + provFirstName + " " + provLastName + ".";
+                String strNote = "Document" + " " + savedDescription + " " + "created at " + now + " by " + provFirstName + " " + provLastName + ".";
 
                 cmn.setNote(strNote);
                 cmn.setSigned(true);
@@ -597,7 +604,7 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
                 // Add a noteLink to casemgmt_note_link
                 CaseManagementNoteLink cmnl = new CaseManagementNoteLink();
                 cmnl.setTableName(CaseManagementNoteLink.DOCUMENT);
-                cmnl.setTableId(Long.parseLong(EDocUtil.getLastDocumentNo()));
+                cmnl.setTableId(Long.parseLong(doc_no));
                 cmnl.setNoteId(note_id);
 
                 EDocUtil.addCaseMgmtNoteLink(cmnl);

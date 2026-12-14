@@ -25,6 +25,7 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.service;
 
+import java.util.Date;
 import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -83,13 +84,85 @@ public class HrmProviderRoutingService {
      * @param providerNo the provider to route to
      * @return {@code true} when a routing row was created for {@code providerNo} itself;
      *         {@code false} when the provider already had one
+     * @throws IllegalArgumentException when {@code providerNo} is blank, before anything is
+     *         written: a row for no provider is in nobody's inbox, and adding it would still
+     *         drop the unclaimed rows that keep the report visible
      */
     @Transactional
     public boolean assignProvider(int hrmDocumentId, String providerNo) {
+        if (StringUtils.isBlank(providerNo)) {
+            throw new IllegalArgumentException("an HRM report cannot be routed to a blank provider");
+        }
         boolean created = addRoutingIfAbsent(hrmDocumentId, providerNo, null);
         applyForwardingRules(hrmDocumentId, providerNo);
         removeUnclaimedRouting(hrmDocumentId);
         return created;
+    }
+
+    /**
+     * Records a provider's sign-off of a report, or withdraws it.
+     *
+     * <p>The HRM viewer's "Sign-Off" and the Inbox's bulk "File" both end here (issue #6990), so a
+     * report signed off from either place leaves the provider's inbox the same way.</p>
+     *
+     * <p>EVERY routing row the provider holds for the report is updated, not the last one.
+     * {@code HRMDocumentToProvider} has no unique key on (report, provider), and signing off one
+     * row left any other unsigned row for the same pair behind, so the report stayed listed. A
+     * provider with no row of their own claims the report's unclaimed ({@code -1}) rows. With no
+     * row at all, one is created for the provider: a report opened through another provider's
+     * inbox, or one that was never routed.</p>
+     *
+     * <p>The caller holds the report lock ({@code HRMDocumentDao.findForUpdate}) and has checked
+     * that the report exists: a routing row that points at no report breaks every later inbox
+     * load for its provider.</p>
+     *
+     * @param hrmDocumentId the report, which must exist
+     * @param providerNo the provider signing off
+     * @param signedOff 1 to sign off, 0 to withdraw the sign-off. Nothing else is accepted: the
+     *        inbox queries match only 0 and 1, so any other value hides the report from every view
+     * @param signedOffAt the time to record on the rows
+     * @return how many rows this call moved from unsigned to signed off, which is how many left an
+     *         inbox. A created row never sat in an inbox and is not counted, and neither is a row
+     *         whose state was {@code NULL}: the inbox counts rows whose state is exactly 0
+     * @throws IllegalArgumentException when {@code signedOff} is neither 0 nor 1
+     */
+    @Transactional
+    public int setSignedOff(int hrmDocumentId, String providerNo, int signedOff, Date signedOffAt) {
+        if (signedOff != 0 && signedOff != 1) {
+            throw new IllegalArgumentException("signedOff must be 0 or 1");
+        }
+        List<HRMDocumentToProvider> rows =
+                hrmDocumentToProviderDao.findByHrmDocumentIdAndProviderNoList(hrmDocumentId, providerNo);
+        if (rows == null || rows.isEmpty()) {
+            // No row of their own: claim the unclaimed ones instead of adding a second row.
+            rows = hrmDocumentToProviderDao.findByHrmDocumentIdAndProviderNoList(hrmDocumentId, UNCLAIMED_PROVIDER_NO);
+        }
+        if (rows == null || rows.isEmpty()) {
+            HRMDocumentToProvider created = new HRMDocumentToProvider();
+            created.setHrmDocumentId(hrmDocumentId);
+            created.setProviderNo(providerNo);
+            created.setSignedOff(signedOff);
+            created.setSignedOffTimestamp(signedOffAt);
+            hrmDocumentToProviderDao.persist(created);
+            return 0;
+        }
+        int leftInbox = 0;
+        for (HRMDocumentToProvider row : rows) {
+            // Read the stored state before writing: only a row whose state is exactly 0 is in an
+            // inbox (CategoryData: "hp.signedOff=0"), so only such a row can leave it. The column
+            // is nullable and "signedOff = 0" does not match NULL, so a legacy NULL row was never
+            // counted and must not be counted as cleared.
+            hrmDocumentToProviderDao.refresh(row);
+            boolean wasUnsigned = Integer.valueOf(0).equals(row.getSignedOff());
+            row.setProviderNo(providerNo);
+            row.setSignedOff(signedOff);
+            row.setSignedOffTimestamp(signedOffAt);
+            hrmDocumentToProviderDao.merge(row);
+            if (signedOff == 1 && wasUnsigned) {
+                leftInbox++;
+            }
+        }
+        return leftInbox;
     }
 
     /**

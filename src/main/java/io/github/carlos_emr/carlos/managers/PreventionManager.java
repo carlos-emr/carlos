@@ -88,6 +88,16 @@ public interface PreventionManager {
 
     public boolean setDisabledPreventions(List<String> newDisabledPreventions);
 
+    /** Replaces the shared settings only if the form still describes the locked rows. */
+    boolean updateDisabledPreventions(List<String> names, String revision);
+
+    /** Identifies the effective selection regardless of storage row order. */
+    static String selectionRevision(List<String> names) {
+        StringBuilder canonical = new StringBuilder();
+        names.stream().sorted().forEach(name -> canonical.append(name.length()).append(':').append(name));
+        return org.apache.commons.codec.digest.DigestUtils.sha256Hex(canonical.toString());
+    }
+
     public List<Prevention> getImmunizationsByDemographic(LoggedInInfo loggedInInfo, Integer demographicNo);
 
     public String getCustomPreventionItems();

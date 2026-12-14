@@ -106,11 +106,8 @@ Ontario, Canada
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Appointment" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.model.Program" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Facility" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProviderManager" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramManager" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
 <%@ page import="io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
@@ -162,7 +159,14 @@ Ontario, Canada
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
     ProviderPreference providerPreference = (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
-    int everyMin = providerPreference.getEveryMin();
+    // A signed-in provider may reach quick booking without a cached preference.
+    // Keep the login defaults local to this view and respect any explicit slot duration.
+    if (providerPreference == null) {
+        providerPreference = new ProviderPreference();
+    }
+    Integer configuredInterval = providerPreference.getEveryMin();
+    int everyMin = configuredInterval != null && configuredInterval > 0
+            ? configuredInterval : new ProviderPreference().getEveryMin();
 
     boolean appointmentTextRetry = Boolean.TRUE.equals(request.getAttribute("appointmentTextRetry"));
     boolean bFirstDisp = true; //this is the first time to display the window
@@ -202,9 +206,8 @@ Ontario, Canada
     ProgramManager programManager = SpringUtils.getBean(ProgramManager.class);
 
     String providerNo = loggedInInfo.getLoggedInProviderNo();
-    Facility facility = loggedInInfo.getCurrentFacility();
 
-    List<Program> programs = programManager.getActiveProgramByFacility(providerNo, facility.getId());
+    List<Program> programs = programManager.getActiveProgramDomain(providerNo);
 
     LookupListManager lookupListManager = SpringUtils.getBean(LookupListManager.class);
     LookupList reasonCodes = lookupListManager.findLookupListByName(loggedInInfo, "reasonCode");
@@ -220,19 +223,13 @@ Ontario, Canada
 
     AppointmentStatusMgr apptStatusMgr = new AppointmentStatusMgrImpl();
     List<AppointmentStatus> allStatus = apptStatusMgr.getAllActiveStatus();
-
-    String useProgramLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
-    String moduleNames = CarlosProperties.getInstance().getProperty("ModuleNames");
-    boolean caisiEnabled = moduleNames != null && org.apache.commons.lang3.StringUtils.containsIgnoreCase(moduleNames, "Caisi");
-    boolean locationEnabled = caisiEnabled && (useProgramLocation != null && useProgramLocation.equals("true"));
-
-    ProgramManager2 programManager2 = SpringUtils.getBean(ProgramManager2.class);
 %>
 
 <html>
     <head>
         <fmt:message key="appointment.type.reason.length.error" var="typeReasonLengthError"/>
         <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/appointmentTypeReason.js"></script>
+        <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosPhoneInput.js"></script>
         <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/dobSearchKeyword.js"></script>
         <fmt:message key="demographic.zdemographicfulltitlesearch.msgDobFormat" var="dobFormatMessage"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -577,9 +574,15 @@ Ontario, Canada
                 document.forms['ADDAPPT'].type.dataset.previousReason = document.forms['ADDAPPT'].type.selectedOptions[0]?.dataset.reason || '';
                 document.forms['ADDAPPT'].type.dataset.previousType = document.forms['ADDAPPT'].type.value;
                 document.forms['ADDAPPT'].reason.value = reasonSel;
+                // The blank entry, and a type kept because the list does not hold it, carry no settings:
+                // choosing one leaves the duration, notes, resources and location as they are. Their
+                // missing settings were written in as "undefined", and an empty duration left no end
+                // time (#6921).
+                if (durSel === undefined || durSel === '') {
+                    return;
+                }
                 document.forms['ADDAPPT'].duration.value = durSel;
                 document.forms['ADDAPPT'].notes.value = notesSel;
-                document.forms['ADDAPPT'].duration.value = durSel;
                 document.forms['ADDAPPT'].resources.value = resSel;
                 var loc = document.forms['ADDAPPT'].location;
                 if (loc.nodeName === 'SELECT') {
@@ -983,13 +986,9 @@ Ontario, Canada
                     document.getElementById("search_mode").value = "search_hin";
                 }
 
-                //phone xxx-xxx-xxxx with varying delimiters
-                const rePhone = /^\d{3}[-\s.]\d{3}[-\s.]\d{4}$/;
-                if (rePhone.exec(keyVal)) {
-                    const area = keyVal.substring(0, 3);
-                    const p1 = keyVal.substring(4, 7);
-                    const p2 = keyVal.substring(8);
-                    const phone = area + "-" + p1 + "-" + p2;
+                // Unseparated nine- and ten-digit terms are health numbers in this search.
+                const phone = window.carlosPhoneInput?.searchTerm(keyVal);
+                if (!reHIN.test(keyVal) && phone) {
                     keyObj.value = phone;
                     document.getElementById("search_mode").value = "search_phone";
                 }
@@ -1295,7 +1294,7 @@ Ontario, Canada
                                         <c:when test="${ not empty reasonCodes  }">
                                             <c:forEach items="${ reasonCodes.items }" var="reason">
                                                 <c:if test="${ reason.active }">
-                                                    <option value="${ reason.id }" id="${ reason.value }">
+                                                    <option value="${carlos:forHtmlAttribute(reason.id)}" id="${carlos:forHtmlAttribute(reason.value)}">
                                                         ${carlos:forHtml(reason.label)}
                                                     </option>
                                                 </c:if>
@@ -1344,24 +1343,6 @@ Ontario, Canada
                                             style="background-color: <%=safeBgColorAttr%>" <%=s.getName().equals(loc) ? "selected" : "" %>><carlos:encode value='<%= s.getName() %>' context="html"/>
                                     </option>
                                     <% } %>
-                                </select>
-                                <% } else if (locationEnabled) { %>
-                                <select id="locationSite" aria-labelledby="apptLocationLabel" name="location" class="form-select form-select-sm">
-                                    <%
-                                        String sessionLocation = "";
-                                        ProgramProvider programProvider = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
-                                        if (programProvider != null && programProvider.getProgram() != null) {
-                                            sessionLocation = programProvider.getProgram().getId().toString();
-                                        }
-                                        if (programs != null && !programs.isEmpty()) {
-                                            for (Program program : programs) {
-                                                String description = StringUtils.isBlank(program.getLocation()) ? program.getName() : program.getLocation();
-                                    %>
-                                    <option value="<%=program.getId()%>" <%=program.getId().toString().equals(sessionLocation) ? "selected='selected'" : ""%>><carlos:encode value='<%= description %>' context="html"/>
-                                    </option>
-                                    <% }
-                                    }
-                                    %>
                                 </select>
                                 <% } else { %>
                                 <input type="text" id="locationText" aria-labelledby="apptLocationLabel" name="location" value="<carlos:encode value='<%= loc != null ? loc : "" %>' context="htmlAttribute"/>" class="form-control form-control-sm">
@@ -1415,13 +1396,26 @@ Ontario, Canada
                                 <option data-dur="" data-reason=""></option>
                                 <% AppointmentTypeDao appDao = SpringUtils.getBean(AppointmentTypeDao.class);
                                     List<AppointmentType> types = appDao.listAll();
+                                    // The type chosen before a patient search or a new patient's save comes back
+                                    // with the form; it was dropped, and the booking saved with no type (#6921).
+                                    String postedType = StringUtils.trimToEmpty(request.getParameter("type"));
+                                    boolean postedTypeListed = postedType.isEmpty();
+                                    for (AppointmentType listed : types) {
+                                        postedTypeListed |= postedType.equalsIgnoreCase(listed.getName());
+                                    }
+                                    if (!postedTypeListed) {
+                                %>
+                                    <option selected data-dur="" data-reason="" value="<carlos:encode value='<%= postedType %>' context="htmlAttribute"/>"><carlos:encode value='<%= postedType %>' context="html"/></option>
+                                <%
+                                    }
                                     for (int j = 0; j < types.size(); j++) {
                                 %>
                                     <option data-dur="<%= types.get(j).getDuration() %>"
                                             data-reason="<carlos:encode value='<%= types.get(j).getReason() %>' context="htmlAttribute"/>"
                                             data-loc="<carlos:encode value='<%= types.get(j).getLocation() %>' context="htmlAttribute"/>"
                                             data-notes="<carlos:encode value='<%= types.get(j).getNotes() %>' context="htmlAttribute"/>"
-                                            data-resources="<carlos:encode value='<%= types.get(j).getResources() %>' context="htmlAttribute"/>">
+                                            data-resources="<carlos:encode value='<%= types.get(j).getResources() %>' context="htmlAttribute"/>"
+                                            <% if (postedType.equalsIgnoreCase(types.get(j).getName())) { %>selected<% } %>>
                                         <carlos:encode value='<%= types.get(j).getName() %>' context="html"/>
                                     </option>
                                 <% } %>

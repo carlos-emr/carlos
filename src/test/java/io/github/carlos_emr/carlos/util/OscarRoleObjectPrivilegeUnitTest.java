@@ -845,6 +845,34 @@ class OscarRoleObjectPrivilegeUnitTest extends CarlosUnitTestBase {
                 assertThat(OscarRoleObjectPrivilege.evaluateRows(blankProviderOnPatient, "_demographic$42", "999998", List.of("doctor"), true, "r")).isFalse();
             }
 
+            // A blank provider row also denies what a role grants beside it, as earlier releases did:
+            // clearing every box on a provider's row is how the privilege screen revokes a provider.
+            for (String emptyPrivilege : List.of("", "|", "|0|", new SecObjPrivilege().getPrivilege())) {
+                List<PrivilegeRow> revoked = List.of(
+                        new PrivilegeRow("_rx", "doctor", "x", 0),
+                        new PrivilegeRow("_rx", "999998", emptyPrivilege, 0));
+                for (String right : List.of("r", "u", "w", "d", "x")) {
+                    assertThat(OscarRoleObjectPrivilege.evaluateRows(revoked, "_rx", "999998", List.of("doctor"), false, right))
+                            .as("blank provider row %s beside doctor x, right %s", emptyPrivilege, right).isFalse();
+                    assertThat(OscarRoleObjectPrivilege.evaluateRows(revoked.reversed(), "_rx", "999998", List.of("doctor"), false, right))
+                            .as("row order, right %s", right).isFalse();
+                }
+                // Nothing is locked out either: an "o" check reports only an explicit "o".
+                assertThat(OscarRoleObjectPrivilege.evaluateRows(revoked, "_rx", "999998", List.of("doctor"), false, "o")).isFalse();
+                // Another provider is unaffected by this provider's row.
+                assertThat(OscarRoleObjectPrivilege.evaluateRows(revoked, "_rx", "100001", List.of("doctor"), false, "w")).isTrue();
+            }
+            // Priority still picks the tier: a role row above the blank provider row decides, one
+            // below it does not.
+            List<PrivilegeRow> roleAbove = List.of(
+                    new PrivilegeRow("_rx", "doctor", "x", 2),
+                    new PrivilegeRow("_rx", "999998", "", 1));
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(roleAbove, "_rx", "999998", List.of("doctor"), false, "w")).isTrue();
+            List<PrivilegeRow> providerAbove = List.of(
+                    new PrivilegeRow("_rx", "doctor", "x", 1),
+                    new PrivilegeRow("_rx", "999998", "", 2));
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(providerAbove, "_rx", "999998", List.of("doctor"), false, "r")).isFalse();
+
             // Alphanumeric provider_no ("HAR100", "dr001") enforces per-provider "o" override and explicit provider grant.
             when(mockPrivilegeDao.findByObjectNames(List.of("_eform.secret"))).thenReturn(List.of(
                     row("doctor", "_eform.secret", "x", 0),

@@ -52,10 +52,7 @@ is hosted in an IFrame and that the IFrame's parent window implements signatureH
 
 </head>
 <%
-    String requestIdKey = request.getParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY);
-    if (requestIdKey == null) {
-        requestIdKey = DigitalSignatureUtils.generateSignatureRequestId(loggedInInfo.getLoggedInProviderNo());
-    }
+    String requestIdKey = (String) request.getAttribute(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY);
     String imageUrl = request.getContextPath() + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_preview.name() + "&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + SafeEncode.forUriComponent(requestIdKey);
     String storedImageUrl = request.getContextPath() + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_stored.name() + "&digitalSignatureId=";
     boolean saveToDB = "true".equals(request.getParameter("saveToDB"));
@@ -90,9 +87,9 @@ is hosted in an IFrame and that the IFrame's parent window implements signatureH
     <input type="hidden" id="signatureImage" name="signatureImage" value=""/>
     <input type="hidden" name="source" value="IPAD"/>
     <input type="hidden" name="<%=DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY %>" value="<carlos:encode value='<%= requestIdKey %>' context="htmlAttribute"/>"/>
-    <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= request.getParameter("demographicNo") != null ? request.getParameter("demographicNo") : "" %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+    <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= (String) request.getAttribute("capturePatient") %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
 	<input type="hidden" name="<%= ModuleType.class.getSimpleName()%>"
-			value="<carlos:encode value='<%= request.getParameter(ModuleType.class.getSimpleName()) != null ? request.getParameter(ModuleType.class.getSimpleName()) : "" %>' context="htmlAttribute"/>" /><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+			value="<carlos:encode value='<%= (String) request.getAttribute("captureModule") %>' context="htmlAttribute"/>" /><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
     <input type="hidden" name="saveToDB" value="<%=saveToDB%>"/>
 </form>
 

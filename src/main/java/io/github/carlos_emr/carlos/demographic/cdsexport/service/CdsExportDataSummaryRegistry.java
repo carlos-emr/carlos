@@ -483,6 +483,13 @@ public final class CdsExportDataSummaryRegistry {
                 Map.of());
         root(
                 rules,
+                "clinical_program_referral",
+                Kind.PROGRAM_REFERRAL,
+                false,
+                new Event("referred_at", null),
+                Map.of());
+        root(
+                rules,
                 "joint_admissions",
                 Kind.JOINT_ADMISSION,
                 false,

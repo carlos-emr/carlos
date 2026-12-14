@@ -42,15 +42,13 @@ import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormDataUriCarrier;
+import io.github.carlos_emr.carlos.eform.EFormProseCarrier;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
 import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
-import io.github.carlos_emr.carlos.PMmodule.dao.VacancyClientMatchDao;
-import io.github.carlos_emr.carlos.PMmodule.dao.VacancyDao;
-import io.github.carlos_emr.carlos.PMmodule.dao.WaitlistDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
@@ -117,11 +115,7 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
     @Mock private SecurityInfoManager mockSecurityInfoManager;
     @Mock private EformDataManager mockEformDataManager;
     @Mock private DocumentAttachmentManager mockDocumentAttachmentManager;
-    @Mock private EmailManager mockEmailManager;
-    @Mock private WaitlistDao mockWaitlistDao;
-    @Mock private VacancyDao mockVacancyDao;
-    @Mock private VacancyClientMatchDao mockVacancyClientMatchDao;
-    @Mock private EFormRenderApprovalService mockRenderApprovalService;
+    @Mock private EmailManager mockEmailManager;    @Mock private EFormRenderApprovalService mockRenderApprovalService;
     @Mock private DemographicManager mockDemographicManager;
     @Mock private LoggedInInfo mockLoggedInInfo;
 
@@ -141,11 +135,7 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
         registerMock(org.springframework.transaction.PlatformTransactionManager.class,
                 spy(new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager()));
         registerMock(DocumentAttachmentManager.class, mockDocumentAttachmentManager);
-        registerMock(EmailManager.class, mockEmailManager);
-        registerMock(WaitlistDao.class, mockWaitlistDao);
-        registerMock(VacancyDao.class, mockVacancyDao);
-        registerMock(VacancyClientMatchDao.class, mockVacancyClientMatchDao);
-        registerMock(DemographicManager.class, mockDemographicManager);
+        registerMock(EmailManager.class, mockEmailManager);        registerMock(DemographicManager.class, mockDemographicManager);
         registerMock(EFormRenderApprovalService.class, mockRenderApprovalService);
 
         servletActionContextMock = mockStatic(ServletActionContext.class);
@@ -198,6 +188,8 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
 
         mockRequest.setParameter("efmfid", "1");
         mockRequest.setParameter("efmdemographic_no", "123");
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), eq("123"))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(Integer.valueOf("123")))).thenReturn(true);
         mockRequest.setParameter(EFormSubmissionGuard.PARAMETER,
                 EFormSubmissionGuard.issue(mockRequest.getSession(), "1", "123"));
     }
@@ -237,6 +229,55 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseForeignPadUrl_beforeSavingAnyFields() {
+        mockRequest.setParameter("signatureValue", "https://example.invalid/imageRenderingServlet?digitalSignatureId=7");
+        refusingAction().execute();
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        org.mockito.Mockito.verify(mockEformDataManager, org.mockito.Mockito.never()).saveEformData(any(), any());
+    }
+
+    @Test
+    void shouldKeepLocalPadUrl_whenSavingSignedForm() {
+        String url = "/imageRenderingServlet?source=signature_stored&digitalSignatureId=7";
+        mockRequest.setParameter("signatureValue", url);
+        new AddEForm2Action().execute();
+        assertThat(storedValue("signatureValue")).isEqualTo(url);
+    }
+
+    @Test
+    void shouldKeepImportedPadUrl_whenSignedUnderAnotherContextPath() {
+        String url = "/oscar/imageRenderingServlet?source=signature_stored&digitalSignatureId=7";
+        mockRequest.setParameter("signatureValue", url);
+        new AddEForm2Action().execute();
+        assertThat(mockResponse.getStatus()).isNotEqualTo(400);
+        assertThat(storedValue("signatureValue")).isEqualTo(url);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "/carlos/imageRenderingServlet?source=signature_stored&digitalSignatureId=7&r=1",
+            "/imageRenderingServlet?digitalSignatureId=7",
+            "/oscar/imageRenderingServlet?source=signature_stored&digitalSignatureId=12",
+            " /oscar_19/imageRenderingServlet?digitalSignatureId=12 "})
+    void shouldAcceptLocalPadReference_forThisOrAnotherContextPath(String value) {
+        assertThat(AddEForm2Action.isLocalSignatureReference(value, "/carlos")).isTrue();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "https://example.invalid/oscar/imageRenderingServlet?digitalSignatureId=7",
+            "//example.invalid/imageRenderingServlet?digitalSignatureId=7",
+            "/a/b/imageRenderingServlet?digitalSignatureId=7",
+            "/oscar/imageRenderingServlet?digitalSignatureId=seven",
+            "/oscar/imageRenderingServlet?digitalSignatureId=7#top",
+            "/oscar/imageRenderingServlet?digitalSignatureId=7\"onerror=\"x",
+            "/oscar/otherServlet?digitalSignatureId=7",
+            "data:image/png;base64,iVBORw0KGgo="})
+    void shouldRefuseSignatureValue_whenNotALocalPadReference(String value) {
+        assertThat(AddEForm2Action.isLocalSignatureReference(value, "/carlos")).isFalse();
+    }
+
+    @Test
     void shouldStoreSignatureItself_whenFieldCarriesReference() {
         mockRequest.setParameter("SignatureBox", ref(0));
         mockRequest.setParameter("StoreSignature1", ref(1));
@@ -273,6 +314,19 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
         eFormUtilMock.verify(() -> EFormUtil.writeEformTemplate(any(), any(), values.capture(), any(),
                 anyString(), anyString(), anyString()));
         assertThat(values.getValue()).contains(PNG).doesNotContain(ref(0));
+    }
+
+    @Test
+    void shouldNotStoreTheCsrfToken_asAnEFormValue() {
+        // CSRFGuard's script adds its token to every posted eForm; it is not a field of the form.
+        mockRequest.setParameter("CSRF-TOKEN", "SYNTHETIC-CSRF-TOKEN-VALUE");
+        mockRequest.setParameter("clinicalNote", "Routine follow up.");
+
+        assertThat(new AddEForm2Action().execute()).isEqualTo("missingContent");
+
+        assertThat(storedValue("clinicalNote")).isEqualTo("Routine follow up.");
+        assertThat(storedFields().get(0)).doesNotContain("CSRF-TOKEN");
+        assertThat(storedFields().get(1)).doesNotContain("SYNTHETIC-CSRF-TOKEN-VALUE");
     }
 
     @Test
@@ -321,5 +375,35 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
 
         verify(mockEformDataManager, times(1)).saveEformData(any(), any());
         assertThat(storedValue("SignatureBox")).isEqualTo(PNG);
+    }
+
+    @Test
+    void shouldRestoreCarriedProseAndExcludeCarrierParameters_whenValid() {
+        String prose = "Wound clean, day 3 post op\nPt <?>; find attached";
+        mockRequest.setParameter("ClinicalNotes", EFormProseCarrier.REFERENCE_PREFIX + NONCE + ":0");
+        mockRequest.setParameter(EFormProseCarrier.PARAMETER, prose);
+        mockRequest.setParameter(EFormProseCarrier.NONCE_PARAMETER, NONCE);
+
+        assertThat(new AddEForm2Action().execute()).isEqualTo("missingContent");
+
+        assertThat(storedValue("ClinicalNotes")).isEqualTo(prose);
+        assertThat(storedFields().get(0))
+                .doesNotContain(EFormProseCarrier.PARAMETER, EFormProseCarrier.NONCE_PARAMETER);
+    }
+
+    @Test
+    void shouldRefuseSaveBeforeStorage_whenCarriedProseReferenceIsInvalid() throws Exception {
+        mockRequest.setParameter("ClinicalNotes", EFormProseCarrier.REFERENCE_PREFIX + NONCE + ":5");
+        mockRequest.setParameter(EFormProseCarrier.PARAMETER, "Wound clean, day 3 post op");
+        mockRequest.setParameter(EFormProseCarrier.NONCE_PARAMETER, NONCE);
+
+        AddEForm2Action action = spy(new AddEForm2Action());
+        doReturn("prose refused").when(action).getText("eform.submitProseRefused");
+
+        assertThat(action.execute()).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockResponse.getContentAsString()).isEqualTo("prose refused");
+        verify(mockEformDataManager, never()).saveEformData(any(), any());
+        eFormUtilMock.verify(() -> EFormUtil.addEFormValues(any(), any(), anyInt(), anyInt(), anyInt()), never());
     }
 }

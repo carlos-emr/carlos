@@ -15,6 +15,8 @@ on:
   pull_request:
     paths:
       - 'database/mysql/**'
+      - 'src/main/java/db/migration/**'
+      - 'src/main/java/io/github/carlos_emr/carlos/phone/**'
       - 'scripts/test-provider-signature-migration.py'
       - 'scripts/schema-contract.py'
       - 'scripts/test-schema-policy-mariadb.py'
@@ -28,7 +30,10 @@ on:
       - '.devcontainer/**'
       - '.github/workflows/db-schema-verify.yml'
       - 'scripts/ci/verify-flyway-baseline.sh'
-      - 'scripts/ci/fetch-flyway.sh'
+      - 'scripts/ci/prepare-flyway-runner.py'
+      - 'debian/assets/flyway-runner/**'
+      - 'dependencies-lock.json'
+      - 'scripts/fixtures/phone/public-source-corrections.json'
       - 'scripts/ci/prepare-ubuntu-apt.py'
       - '.claude/**'
 
@@ -59,21 +64,19 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Cache pinned Flyway CLI archive
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Prepare Java for the packaged Flyway runner
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v4.7.1
         with:
-          path: /tmp/flyway.tgz
-          key: flyway-cli-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/ci/fetch-flyway.sh') }}
+          distribution: temurin
+          java-version: '25'
 
-      - name: Install MariaDB client and Flyway CLI
+      - name: Install MariaDB client
         run: |
           set -euo pipefail
           sudo python3 scripts/ci/prepare-ubuntu-apt.py
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
             -o Acquire::https::Timeout=30 -o APT::Update::Error-Mode=any update
           sudo apt-get install -y mariadb-client
-          bash scripts/ci/fetch-flyway.sh "$RUNNER_TEMP/flyway" /tmp/flyway.tgz
-          echo "$RUNNER_TEMP/flyway" >> "$GITHUB_PATH"
 
       - name: Start MariaDB 11.8.8 with the CARLOS server config
         env:

@@ -176,6 +176,9 @@ public class MoveMohFiles2Action extends ActionSupport {
 
         String folderParam = request.getParameter("folder");
         EDTFolder resolvedFolder = resolveEdtFolder(folderParam);
+        if (request.getParameter("download") != null && !hasMutationIntent) {
+            return downloadReport(resolvedFolder, request.getParameter("download"));
+        }
         boolean shouldValidateSubmission = hasMutationIntent || "POST".equalsIgnoreCase(request.getMethod());
         boolean allowUnzip = false;
         if (shouldValidateSubmission) {
@@ -258,6 +261,40 @@ public class MoveMohFiles2Action extends ActionSupport {
         return SUCCESS;
     }
 
+    private String downloadReport(EDTFolder folder, String name) throws IOException {
+        if (folder == null || !folder.providesAccessToFiles() || name.isBlank()
+                || name.startsWith(".") || name.endsWith(".sh")) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        if (folder.getPath() == null || folder.getPath().isBlank()) {
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            return NONE;
+        }
+        try {
+            String component = PathValidationUtils.validatePathComponent(name, "MOH report");
+            var root = PathValidationUtils.resolveConfiguredDirectory(folder.getPath(), "MOH folder");
+            var target = PathValidationUtils.validateGeneratedChildPath(component, root).toPath();
+            if (!java.nio.file.Files.isRegularFile(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            }
+            io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                    LoggedInInfo.getLoggedInInfoFromSession(request), "MOH file download", folder.name());
+            try (var input = java.nio.file.Files.newInputStream(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                response.setHeader("Cache-Control", "no-store");
+                response.setHeader("X-Content-Type-Options", "nosniff");
+                response.setHeader("Content-Disposition",
+                        io.github.carlos_emr.carlos.utility.ContentDispositionHeader.attachment(component, "report"));
+                response.setContentType("application/octet-stream");
+                input.transferTo(response.getOutputStream());
+            }
+        } catch (SecurityException invalid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        }
+        return NONE;
+    }
+
     private String localizedMessage(String key, Object... args) {
         Locale locale = request == null || request.getLocale() == null ? Locale.getDefault() : request.getLocale();
         String pattern = escapeMessageFormatApostrophes(LocaleUtils.getMessage(locale, key));
@@ -332,13 +369,6 @@ public class MoveMohFiles2Action extends ActionSupport {
                     .projectHome(CarlosProperties.getInstance().getProperty("project_home", ""))
                     .build();
         }
-
-        // Preserved from the legacy JSP — DocumentUploadServlet reads the
-        // current folder path off the session under this key. folderPath is
-        // resolved via the EDTFolder enum (closed set of property-driven
-        // server-side paths), so it is NOT tainted user input despite being
-        // selected by a request parameter.
-        req.getSession().setAttribute("backupfilepath", folderPath); // nosemgrep: java.servlets.security.tainted-session-from-http-request.tainted-session-from-http-request, java.servlets.security.tainted-session-from-http-request-deepsemgrep.tainted-session-from-http-request-deepsemgrep, java.lang.security.audit.tainted-session-from-http-request.tainted-session-from-http-request -- folderPath comes from EDTFolder enum lookup, not user-controlled raw input
 
         // Optional unzip (was inline in the JSP). Errors are swallowed onto
         // unzipMSG so each file row can render the warning suffix; we keep

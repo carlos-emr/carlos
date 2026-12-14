@@ -3,10 +3,30 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/Contact2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 89.36,
-    "sourceBlob": "9829ee7790a9c62ba3ddbddd5e85324b55bd57ec",
-    "instructions": 90.35,
-    "branches": 100.0
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      182,
+      183,
+      203,
+      204,
+      221,
+      225,
+      226
+    ],
+    "missedBranchLines": [
+      183,
+      204,
+      226,
+      1250,
+      1252,
+      1254,
+      1267,
+      1292
+    ],
+    "executableLines": 296,
+    "sourceBlob": "657774d9bacb406c6032a608fdc3e0e23cbec345"
   },
-  "evidenceSha256": "7d6792fc7d1fdf59a39ac33b11f8fc57c897675d85560d68004aa13e74f04e3f"
+  "evidenceSha256": "f165f29607c178310a7e382449eafbc88909e9642523dc019e8ddc3d030a9426"
 }

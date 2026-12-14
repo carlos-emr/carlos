@@ -8,9 +8,7 @@
 // the saved plan for that patient, that a GET carrying the save intent is refused without
 // a write, and that the shared risk/checklist editors render the deployed lists (opened
 // read-only: their Save rewrites a clinic-wide file, so the check never submits them).
-// The antenatal planner, its OB risk/checklist editors and SaveAntenatalRiskConfig have
-// no UI entry on an Ontario install, so they get no check here. (The unlinked
-// provider/ViewObar* copies of those editors were removed, #3438.)
+// Check the antenatal routes directly with an owned patient who has no legacy form.
 // Fixtures: the owned synthetic patient and a marker-named Forms-menu registration of the
 // Annual form (a clinic-wide menu entry, so run EXCLUSIVE=1); cleanup deletes both.
 const { authenticatedProbe } = require('./lib/authenticated-probe');
@@ -122,6 +120,15 @@ async function workflow(s) {
       'A refused GET wrote an annual review plan');
   });
 
+  await s.step('antenatal screen and print agree when the synthetic patient has no legacy form', async () => {
+    for (const view of ['antenatalplanner', 'antenatalplannerprint']) {
+      const url = new URL(`decision/antenatal/` + view, s.config.baseUrl.href + '/');
+      const response = await authenticatedProbe(s, url.href, { params: { demographic_no: patient, formId: '0' } });
+      h.assert(response.status() === 200 && (await response.text()).includes('No EDB, no check list!'),
+        'Antenatal missing-form state was not preserved');
+    }
+  });
+
   await s.step('Edit Risk and Edit CheckList render the deployed shared lists', async () => {
     for (const [name, label, expected] of [['Edit Risk', 'annual-risk-editor', /<risk\s+name="Fall"/],
       ['Edit CheckList', 'annual-checklist-editor', /<risk\s+riskname="Fall"/]]) {
@@ -130,6 +137,12 @@ async function workflow(s) {
       h.assert(isPopup, `${name} did not open its editor window`);
       h.assert(expected.test(await editor.locator('textarea[name="checklist"]').inputValue()),
         `${name} does not show the deployed list`);
+      const action = await editor.locator('form[name="checklistedit"]').getAttribute('action');
+      const save = new URL(action, editor.url());
+      h.assert(save.pathname.endsWith(label === 'annual-risk-editor' ? '/SaveAnnualReviewRisk' : '/SaveAnnualReviewChecklist'),
+        'The editor is missing its dedicated save endpoint');
+      const response = await authenticatedProbe(s, save.href);
+      h.assert(response.status() === 405, 'The configuration save endpoint accepted GET');
       h.assertStrictPage(s.recorder);
       // Both editors share one named window; close it so the next link opens afresh.
       await editor.close();

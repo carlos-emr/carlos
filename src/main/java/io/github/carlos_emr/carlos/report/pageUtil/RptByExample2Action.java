@@ -44,6 +44,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.report.data.QueryByExampleAccessDeniedException;
+import io.github.carlos_emr.carlos.report.data.QueryByExampleScopeRefusedException;
 import io.github.carlos_emr.carlos.report.data.ReportingAccountUnavailableException;
 import io.github.carlos_emr.carlos.report.data.ReportingConnectionService;
 import io.github.carlos_emr.carlos.report.data.RptByExampleData;
@@ -155,6 +156,8 @@ public class RptByExample2Action extends ActionSupport {
                 request.setAttribute("resultTruncated", result.truncated());
                 request.setAttribute("resultRowLimitReached", result.rowLimitReached());
                 request.setAttribute("resultCharacterLimit", RptByExampleData.MAX_OUTPUT_CHARACTERS);
+                request.setAttribute("resultPatientRestricted", result.patientRestricted());
+                request.setAttribute("resultRowsWithheld", result.withheldRows());
                 try {
                     write2Database(sql, providerNo);
                 } catch (RuntimeException _) {
@@ -200,6 +203,12 @@ public class RptByExample2Action extends ActionSupport {
             return new QueryRun(RptByExampleData.OUTCOME_UNAVAILABLE, null);
         } catch (QueryByExampleAccessDeniedException _) {
             request.setAttribute("queryAccessDenied", true);
+            return new QueryRun(RptByExampleData.OUTCOME_DENIED, null);
+        } catch (QueryByExampleScopeRefusedException refused) {
+            // Refused by the user's own access, not the reporting account's grants: say which, so
+            // the user is not told to rewrite a column list that was never the problem.
+            request.setAttribute(refused.reason() == QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE
+                    ? "queryAccountScopeRefused" : "queryPatientRestrictedShape", true);
             return new QueryRun(RptByExampleData.OUTCOME_DENIED, null);
         } catch (SQLTimeoutException _) {
             request.setAttribute("queryTimeout", true);

@@ -57,9 +57,11 @@ async function checkPreviewCapacity(context, options) {
         }).toString());
     }, { fdid, demographicNo });
     try {
-        await page.goto(appUrl(`/eform/efmshowform_data?fdid=${encodeURIComponent(fdid)}&parentAjaxId=eforms`),
+        const response = await page.goto(appUrl(`/eform/efmshowform_data?fdid=${encodeURIComponent(fdid)}`),
             { waitUntil: 'domcontentloaded', timeout: 60000 });
-        const attach = page.locator('[data-poload]');
+        assert(response?.ok(), `Saved eForm answered ${response?.status() ?? 'without an HTTP response'}`);
+        const attach = page.locator('#remoteAttachButton[data-poload]');
+        await attach.waitFor({ state: 'visible', timeout: 30000 });
         assert.equal(await attach.count(), 1, 'Expected one installed attachment-dialog entry point');
         await attach.click();
         await page.locator('#attachDocumentsForm').waitFor({ state: 'visible', timeout: 30000 });

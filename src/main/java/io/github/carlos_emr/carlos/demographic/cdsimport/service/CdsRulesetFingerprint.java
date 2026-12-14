@@ -91,7 +91,7 @@ public record CdsRulesetFingerprint(String sha256) {
         "PMmodule/model/ProgramProvider",
         "commn/model/ProviderDefaultProgram",
         "model/security/Secrole",
-        "commn/model/Facility",
+        "utility/ClinicFacilityFallback",
         "commn/model/Appointment",
         "commn/dao/OscarAppointmentDao",
         "commn/dao/OscarAppointmentDaoImpl",
@@ -151,8 +151,6 @@ public record CdsRulesetFingerprint(String sha256) {
         "PMmodule/dao/ProviderDaoImpl",
         "commn/dao/SecurityDao",
         "commn/dao/SecurityDaoImpl",
-        "commn/dao/ProviderFacilityDao",
-        "commn/dao/ProviderFacilityDaoImpl",
         "commn/dao/MeasurementTypeDao",
         "commn/dao/MeasurementTypeDaoImpl",
         "commn/dao/ValidationsDao",
@@ -255,6 +253,7 @@ public record CdsRulesetFingerprint(String sha256) {
             for (String pattern :
                     new String[] {
                         "demographic/cdsimport/**/*.class",
+                        "phone/**/*.class",
                         "demographic/cds/**/*.class",
                         "commn/model/Cds*.class",
                         "commn/dao/Cds*.class"

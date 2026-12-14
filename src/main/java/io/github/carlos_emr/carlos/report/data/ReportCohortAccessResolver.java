@@ -52,7 +52,10 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * and {@code _eChart$<id>} lockout rules without triggering account-lock session side
  * effects or N+1 privilege queries. When {@code _team_access_privacy} or multisite
  * {@code _site_access_privacy} applies, restricts cohorts to the caller's allowed
- * provider and active-site scope.</p>
+ * provider and active-site scope: a patient whose most responsible provider (MRP) is
+ * outside that scope is left out. A patient with no MRP belongs to no provider outside
+ * the scope and stays in, as on the chart and the schedule; waiting lists hold such
+ * patients until one is assigned. A patient number with no demographic row is left out.</p>
  *
  * @since 2026-12-06
  */
@@ -263,6 +266,32 @@ public class ReportCohortAccessResolver {
                                                   Collection<Integer> demographicNos,
                                                   String securityObject,
                                                   String privilege) {
+        return filterDemographics(loggedInInfo, demographicNos, securityObject, privilege, true);
+    }
+
+    /**
+     * Filters candidate patients to those the caller may read ({@code _demographic} read, no
+     * patient lockout) without the most-responsible-provider scope, for rows that something other
+     * than the patient already limits to the caller's providers and sites.
+     *
+     * <p>A day sheet lists appointments, already kept to the caller's providers and active sites by
+     * the appointment's own provider and location. A patient booked there is on the caller's
+     * schedule whoever their MRP is, so leaving them off the printed day sheet would hide an
+     * arriving patient and protect nothing.</p>
+     *
+     * @param loggedInInfo   LoggedInInfo the current login context
+     * @param demographicNos Collection of candidate demographic IDs
+     * @return Set of readable demographic IDs preserving encounter order
+     */
+    public Set<Integer> filterReadableDemographics(LoggedInInfo loggedInInfo, Collection<Integer> demographicNos) {
+        return filterDemographics(loggedInInfo, demographicNos, "_demographic", SecurityInfoManager.READ, false);
+    }
+
+    private Set<Integer> filterDemographics(LoggedInInfo loggedInInfo,
+                                            Collection<Integer> demographicNos,
+                                            String securityObject,
+                                            String privilege,
+                                            boolean applyProviderScope) {
         if (loggedInInfo == null || demographicNos == null || demographicNos.isEmpty()) {
             return Set.of();
         }
@@ -289,7 +318,9 @@ public class ReportCohortAccessResolver {
         if (snapshot == null) {
             return Set.of();
         }
-        Optional<Set<String>> allowedProviders = resolveAllowedProviderNos(loggedInInfo);
+        Optional<Set<String>> allowedProviders = applyProviderScope
+                ? resolveAllowedProviderNos(loggedInInfo)
+                : Optional.empty();
         Map<Integer, String> mrpByDemographic = allowedProviders.isPresent()
                 ? loadMrpByDemographic(distinctIds)
                 : Map.of();
@@ -303,8 +334,16 @@ public class ReportCohortAccessResolver {
                 continue;
             }
             if (allowedProviders.isPresent()) {
+                // Only an MRP outside the scope leaves a patient out: an unassigned patient (no MRP)
+                // belongs to no other provider, and site and team privacy never hid one from the
+                // chart or the schedule. A number with no demographic row is not known to be
+                // unassigned, so a scoped caller does not get it.
+                if (!mrpByDemographic.containsKey(id)) {
+                    continue;
+                }
                 String mrp = mrpByDemographic.get(id);
-                if (mrp == null || !allowedProviders.get().contains(mrp)) {
+                String assigned = mrp == null ? null : mrp.trim();
+                if (assigned != null && !assigned.isEmpty() && !allowedProviders.get().contains(assigned)) {
                     continue;
                 }
             }

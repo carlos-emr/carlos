@@ -660,3 +660,70 @@ test('custom drug names validate locally as they are typed and can be cleared on
   f.context.saveCustomName(element);
   assert.equal(new URLSearchParams(f.requests[0].options.parameters).get('customName'), '');
 });
+
+test('the calculation status line reserves its height so a blur does not move the card under the pointer', () => {
+  // Filling an empty status line on quantity blur moved the LU code links 18px down between
+  // mousedown and click, so the first LU code click was lost (rx-limited-use-code-persistence).
+  const prescribe = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp', 'utf8');
+  const status = prescribe.indexOf('id="rxCalculationStatus_');
+  assert.ok(status > 0, 'prescribe.jsp renders the calculation status');
+  const container = prescribe.lastIndexOf('<div', status);
+  const openTag = prescribe.slice(container, prescribe.indexOf('>', container) + 1);
+  assert.match(openTag, /min-height:\s*1lh/, 'the status container must reserve one line');
+});
+
+test('an ambiguous eye instruction clears only the unchanged suggestion and blocks issue until corrected', () => {
+  for (const newerQuantity of ['', '1 bottle']) {
+    const f = fixture();
+    const quantity = f.field('quantity');
+    f.field('set').querySelector = () => quantity;
+    quantity.value = f.field('quantityStr').textContent = '28';
+    f.field('quantity', '22').value = '9';
+    f.field('instructions').value = 'Instill 1 drop OD 2 or 3 times a day for 7 days';
+    f.context.parseIntr(f.field('instructions'));
+    if (newerQuantity) quantity.value = newerQuantity;
+    f.reply(f.requests[0], {
+      frequency: '', calQuantity: '', priceQuantity: null, clearCalculatedQuantity: true,
+      policyViolations: ['Clarify the dose frequency.'],
+    });
+    assert.equal(quantity.value, newerQuantity);
+    assert.equal(f.field('quantity', '22').value, '9');
+    assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+    if (!newerQuantity) assert.equal(f.field('quantityStr').textContent, '');
+    assert.equal(f.elements.get('rxCalculationStatus_11').textContent, 'Clarify the dose frequency.');
+    f.field('instructions').value = 'Instill 1 drop in each eye twice daily for 7 days';
+    f.context.parseIntr(f.field('instructions'));
+    f.reply(f.requests[1], newerQuantity
+      ? {route: 'OU', calQuantity: '0', priceQuantity: null, unitName: 'bottle'}
+      : {route: 'OU', calQuantity: '28'});
+    assert.equal(f.field('set').attributes.has('data-calculation-blocked'), false);
+    assert.equal(quantity.value, newerQuantity || '28');
+  }
+});
+
+test('a written count conflict keeps the typed quantity visible and blocks saving until corrected', () => {
+  const f = fixture();
+  const card = f.field('set');
+  const quantity = f.field('quantity');
+  const directions = f.field('instructions');
+  const status = f.elements.get('rxCalculationStatus_11');
+  const warning = 'Check the written dispensing quantity against the dose and course duration.';
+  card.querySelector = () => quantity;
+  quantity.value = f.field('quantityStr').textContent = '21';
+  directions.value = 'Take 1 tablet BID (dispense 7 tablets for 7 days)';
+  f.context.parseIntr(directions);
+  f.reply(f.requests[0], {duration: '7', calQuantity: '0', priceQuantity: '21', policyViolations: [warning]});
+  assert.equal(quantity.value, '21');
+  assert.equal(f.field('quantityStr').textContent, '21');
+  assert.equal(card.attributes.get('data-calculation-blocked'), 'true');
+  assert.equal(status.textContent, warning);
+  assert.equal(f.field('set', '22').attributes.has('data-calculation-blocked'), false);
+
+  directions.value = 'Take 1 tablet BID (dispense 14 tablets for 7 days)';
+  f.context.parseIntr(directions);
+  f.reply(f.requests[1], {duration: '7', calQuantity: '14', priceQuantity: '14'});
+  assert.equal(quantity.value, '14');
+  assert.equal(f.field('quantityStr').textContent, '14');
+  assert.equal(status.textContent, '');
+  assert.equal(card.attributes.has('data-calculation-blocked'), false);
+});

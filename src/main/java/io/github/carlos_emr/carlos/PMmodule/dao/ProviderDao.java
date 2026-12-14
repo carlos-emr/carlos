@@ -107,7 +107,7 @@ public interface ProviderDao {
      * <p>The {@code property} table has no unique key on (provider_no, name), and the existing
      * write paths update different rows when a provider has duplicates. A provider is therefore
      * offered only when every one of their {@code faxnumber} rows holds the same nonblank number
-     * (compared trimmed); a cleared or conflicting row excludes them, so a fax is never routed to
+     * (compared by canonical base without extensions). A cleared or conflicting row excludes them, so a fax is never routed to
      * a number the provider removed or replaced. Each provider is returned once, so
      * {@code limit} counts providers rather than property rows.
      *
@@ -123,16 +123,6 @@ public interface ProviderDao {
     public List<Provider> getProvidersByType(String type);
 
     public List<Provider> getProvidersByTypePattern(String typePattern);
-
-
-    public void addProviderToFacility(String provider_no, int facilityId);
-
-    public void removeProviderFromFacility(String provider_no,
-                                           int facilityId);
-
-    public List<Integer> getFacilityIds(String provider_no);
-
-    public List<String> getProviderIds(int facilityId);
 
     public void updateProvider(Provider provider);
 

@@ -23,7 +23,7 @@ async function workflow(s) {
   });
   service=h.insertId(sql,`INSERT INTO consultationServices(serviceDesc,active) VALUES(${q(marker)},'1')`,'service');
   specialist=h.insertId(sql,`INSERT INTO professionalSpecialists(fName,lName,phone,fax,address,lastUpdated,institutionId,departmentId,hideFromView,deleted)
-    VALUES('Followup',${q(marker)},'555-0160','555-0161','Synthetic',NOW(),0,0,0,0)`,'specialist');
+    VALUES('Followup',${q(marker)},'+16135550160','+16135550161','Synthetic',NOW(),0,0,0,0)`,'specialist');
   sql.execute(`INSERT INTO serviceSpecialists(serviceId,specId) VALUES(${service},${specialist})`);
   function seed(days,status,apptDays) {
     return h.insertId(sql,`INSERT INTO consultationRequests(referalDate,appointmentDate,serviceId,specId,providerNo,demographicNo,status,urgency,reason,clinicalInfo,currentMeds,allergies,concurrentProblems,statusText,sendTo,patientWillBook,lastUpdateDate)

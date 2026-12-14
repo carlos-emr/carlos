@@ -509,7 +509,9 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @ValueSource(strings = {
                 "/js/bootstrap",
                 "/css/bootstrap",
-                "/library/future-library/future-asset.min.js"
+                "/library/future-library/future-asset.min.js",
+                // Reached without a session only by the PDF renderer, through its per-render grant.
+                "/share/javascript/prototype-compat.js"
         })
         @DisplayName("should redirect non-exempt asset routes when unauthenticated")
         void shouldRedirectNonExemptAssetRoutes_whenUnauthenticated(String assetPath)
@@ -642,6 +644,60 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should answer 400 and keep the session when the request's parameters cannot be decoded (issue #6991)")
+        void shouldAnswerBadRequestAndKeepSession_whenParametersCannotBeDecoded()
+                throws ServletException, IOException {
+            // What Tomcat 11 does for "?searchString=1% hydrocortisone": the first parameter read
+            // throws, and its message quotes what the user typed.
+            String typed = "Jane Roe 1% hydrocortisone";
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", CONTEXT_PATH + "/rx/searchAllergy") {
+                @Override
+                public String getParameter(String name) {
+                    throw new org.apache.tomcat.util.http.InvalidParameterException(
+                            "Character decoding failed. Parameter [searchString] with value [" + typed
+                                    + "] has been ignored.");
+                }
+            };
+            request.setContextPath(CONTEXT_PATH);
+            request.setRemoteAddr("203.0.113.10");
+            request.getSession(true).setAttribute("user", "999998");
+            request.getSession(false).setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, LIVE_SECURITY_CODE);
+            MockHttpSession session = (MockHttpSession) request.getSession(false);
+            Date previous = new Date(System.currentTimeMillis() - 30_000);
+            session.setAttribute("last_request_time", previous);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            try (MockedStatic<CarlosProperties> propertiesStatic = mockStatic(CarlosProperties.class);
+                 LogCapture filterLog = LogCapture.forLogger(LoginFilter.class);
+                 LogCapture refusalLog = LogCapture.forLogger(
+                         io.github.carlos_emr.carlos.app.MalformedRequestParameters.class)) {
+                CarlosProperties properties = mock(CarlosProperties.class);
+                propertiesStatic.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+
+                filter.doFilter(request, response, chain);
+
+                // The request is refused; the clinician stays signed in.
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(response.getRedirectedUrl()).isNull();
+                assertThat(chain.getRequest()).isNull();
+                assertThat(session.isInvalid()).isFalse();
+                assertThat(session.getAttribute("user")).isEqualTo("999998");
+                assertThat(session.getAttribute("last_request_time")).isSameAs(previous);
+                // Not an inactivity failure, and nothing the user typed reaches the log.
+                assertThat(filterLog.events()).noneMatch(
+                        event -> event.getMessage().getFormattedMessage().contains("Failing closed"));
+                assertThat(filterLog.events()).noneMatch(event -> event.getThrown() != null);
+                assertThat(refusalLog.events()).isNotEmpty().allSatisfy(event -> {
+                    assertThat(event.getThrown()).isNull();
+                    assertThat(event.getMessage().getFormattedMessage())
+                            .doesNotContain("Jane Roe", "hydrocortisone");
+                });
+            }
+        }
+
+        @Test
         @DisplayName("should fail closed when last request time has wrong type")
         void shouldFailClosed_whenLastRequestTimeHasWrongType()
                 throws ServletException, IOException {
@@ -726,99 +782,6 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 assertThat(request.getSession(false).getAttribute("last_request_time"))
                         .isSameAs(lastRequestDate);
             }
-        }
-    }
-
-    @Nested
-    @DisplayName("Facility selection boundary")
-    class FacilitySelectionBoundary {
-
-        @ParameterizedTest
-        @ValueSource(strings = {
-                "/provider/providercontrol",
-                "/encounter/IncomingEncounter",
-                "/css/encounter.css",
-                "/js/other.js",
-                "/css/caisi_css.css.bak",
-                "/js/global.js.bak",
-                "/js/global.js/extra"
-        })
-        @DisplayName("should redirect protected route when facility selection pending")
-        void shouldRedirectProtectedRoute_whenFacilitySelectionPending(String path)
-                throws ServletException, IOException {
-            MockHttpServletRequest request = authenticatedRequest();
-            request.setRequestURI(CONTEXT_PATH + path);
-            request.getSession(false).setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            MockFilterChain chain = new MockFilterChain();
-
-            filter.doFilter(request, response, chain);
-
-            assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/select_facility");
-            assertThat(chain.getRequest()).isNull();
-        }
-
-        @Test
-        @DisplayName("should pass select facility route when facility selection pending")
-        void shouldPassSelectFacilityRoute_whenFacilitySelectionPending()
-                throws ServletException, IOException {
-            MockHttpServletRequest request = authenticatedRequest();
-            request.setRequestURI(CONTEXT_PATH + "/select_facility");
-            request.getSession(false).setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            MockFilterChain chain = new MockFilterChain();
-
-            filter.doFilter(request, response, chain);
-
-            assertThat(response.getRedirectedUrl()).isNull();
-            assertThat(chain.getRequest()).isSameAs(request);
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {
-                "/login",
-                "/forcepasswordresetSubmit",
-                "/mfa/loginMfa",
-                "/ws/rs/status",
-                "/Download/report.pdf"
-        })
-        @DisplayName("should redirect broad public exemptions when facility selection pending")
-        void shouldRedirectBroadPublicExemptions_whenFacilitySelectionPending(String path)
-                throws ServletException, IOException {
-            MockHttpServletRequest request = authenticatedRequest();
-            request.setRequestURI(CONTEXT_PATH + path);
-            request.getSession(false).setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            MockFilterChain chain = new MockFilterChain();
-
-            filter.doFilter(request, response, chain);
-
-            assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/select_facility");
-            assertThat(chain.getRequest()).isNull();
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {
-                "/library/bootstrap/5.3.8/css/bootstrap.min.css",
-                "/share/css/global.css",
-                "/css/caisi_css.css",
-                "/js/global.js",
-                "/csrfguard",
-                "/status/SessionHeartbeat"
-        })
-        @DisplayName("should pass required support routes when facility selection pending")
-        void shouldPassSupportRoutes_whenFacilitySelectionPending(String path)
-                throws ServletException, IOException {
-            MockHttpServletRequest request = authenticatedRequest();
-            request.setRequestURI(CONTEXT_PATH + path);
-            request.getSession(false).setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            MockFilterChain chain = new MockFilterChain();
-
-            filter.doFilter(request, response, chain);
-
-            assertThat(response.getRedirectedUrl()).isNull();
-            assertThat(chain.getRequest()).isSameAs(request);
         }
     }
 

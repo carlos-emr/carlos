@@ -3,10 +3,40 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 87.61061946902655,
-    "instructions": 86.25827814569537,
+    "lines": 90.64327485380117,
+    "instructions": 89.28571428571429,
     "branches": 100.0,
-    "sourceBlob": "2d10f2d03c68aaaa21b9d513be8f206725d2d0d6"
+    "missedLines": [
+      257,
+      261,
+      365,
+      442,
+      546,
+      705,
+      973,
+      983,
+      1067,
+      1093,
+      1206,
+      1909,
+      2319,
+      2506,
+      2508,
+      2526
+    ],
+    "missedBranchLines": [
+      364,
+      374,
+      440,
+      448,
+      452,
+      453,
+      463,
+      464,
+      477
+    ],
+    "executableLines": 171,
+    "sourceBlob": "f8420fd3a5f07f9d25e42f9e4c2320a99e769169"
   },
-  "evidenceSha256": "b0fceb92316a4f2cca86a5041de4c4e00c9fa1d24b05ab636974297728e31f18"
+  "evidenceSha256": "d5c57688739a638eb69fa6d951480f2ec1f8c4871815bf68ede0f47e3cc1676a"
 }

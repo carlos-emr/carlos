@@ -30,6 +30,7 @@
 --%>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ page import="io.github.carlos_emr.carlos.providers.data.*" %>
@@ -102,7 +103,7 @@
 
                 %>
                 <form action="${pageContext.request.contextPath}/setProviderColour" method="post">
-                <input type="hidden" name="colour" id="colour" value="<%=colour%>"/>
+                <input type="hidden" name="colour" id="colour" value="<carlos:encode value='<%= colour %>' context="htmlAttribute"/>"/>
                 <fmt:message key="provider.setColour.msgEdit"/>
                 <a href="javascript:TCP.popup(document.forms[0].elements['colour'])"><img
                         width="15" height="13" border="0" src="<%= request.getContextPath() %>/images/sel.gif"></a>

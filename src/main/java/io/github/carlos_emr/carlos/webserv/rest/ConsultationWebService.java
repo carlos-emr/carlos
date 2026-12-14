@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
@@ -105,7 +106,6 @@ import io.github.carlos_emr.carlos.webserv.rest.conversion.ProfessionalSpecialis
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.ReferralResponse;
-import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationAttachment;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationAttachmentTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationRequestExtTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationRequestSearchResult;
@@ -206,15 +206,14 @@ public class ConsultationWebService extends AbstractServiceImpl {
     public AbstractSearchResponse<ConsultationRequestSearchResult> searchRequests(ObjectNode json) {
         AbstractSearchResponse<ConsultationRequestSearchResult> rp = new AbstractSearchResponse<ConsultationRequestSearchResult>();
 
-        int count = consultationManager.getConsultationCount(convertRequestJSON(json));
-
-        if (count > 0) {
-            List<ConsultationRequestSearchResult> items = consultationManager.search(getLoggedInInfo(), convertRequestJSON(json));
-            //convert items to a ConsultationRequestSearchResult object
-            rp.setContent(items);
-            rp.setTotal(count);
+        LoggedInInfo actor = getLoggedInInfo();
+        if (actor == null || !securityInfoManager.hasPrivilege(actor, "_con", "r", (String) null)) {
+            throw new SecurityException("missing required sec object (_con)");
         }
-
+        var filter = convertRequestJSON(json);
+        var page = consultationManager.searchPage(actor, filter);
+        rp.setContent(page.items());
+        rp.setTotal(page.total());
         return rp;
     }
 
@@ -337,8 +336,8 @@ public class ConsultationWebService extends AbstractServiceImpl {
             return Response.status(Response.Status.BAD_REQUEST).entity("Invalid demographicId").build();
         }
         requirePatientConsultWrite(loggedInInfo, data.getDemographicId(), SecurityInfoManager.WRITE);
-        // Existence only; DemographicManager would add a _demographic read gate (HTTP 500 on denial).
-        if (demographicDao.getDemographicById(data.getDemographicId()) == null) {
+        // Lock the patient before writing the parent or locking links, as in eForm revisions.
+        if (demographicDao.findForUpdate(data.getDemographicId()) == null) {
             return Response.status(Response.Status.BAD_REQUEST).entity("Invalid demographicId").build();
         }
         if (data.getReferralDate() == null || data.getServiceId() == null || data.getUrgency() == null || data.getStatus() == null) {
@@ -386,8 +385,8 @@ public class ConsultationWebService extends AbstractServiceImpl {
             return Response.status(Response.Status.BAD_REQUEST).entity("Invalid demographicId").build();
         }
         requirePatientConsultWrite(loggedInInfo, data.getDemographicId(), SecurityInfoManager.UPDATE);
-        // Existence only; DemographicManager would add a _demographic read gate (HTTP 500 on denial).
-        if (demographicDao.getDemographicById(data.getDemographicId()) == null) {
+        // Lock the patient before writing the parent or locking links, as in eForm revisions.
+        if (demographicDao.findForUpdate(data.getDemographicId()) == null) {
             return Response.status(Response.Status.BAD_REQUEST).entity("Invalid demographicId").build();
         }
         if (data.getReferralDate() == null || data.getServiceId() == null || data.getUrgency() == null || data.getStatus() == null) {
@@ -440,14 +439,14 @@ public class ConsultationWebService extends AbstractServiceImpl {
     public AbstractSearchResponse<ConsultationResponseSearchResult> searchResponses(ObjectNode json) {
         AbstractSearchResponse<ConsultationResponseSearchResult> rp = new AbstractSearchResponse<ConsultationResponseSearchResult>();
 
-        int count = consultationManager.getConsultationCount(convertResponseJSON(json));
-
-        if (count > 0) {
-            List<ConsultationResponseSearchResult> items = consultationManager.search(getLoggedInInfo(), convertResponseJSON(json));
-            //convert items to a ConsultationResponseSearchResult object
-            rp.setContent(items);
-            rp.setTotal(count);
+        LoggedInInfo actor = getLoggedInInfo();
+        if (actor == null || !securityInfoManager.hasPrivilege(actor, "_con", "r", (String) null)) {
+            throw new SecurityException("missing required sec object (_con)");
         }
+        var filter = convertResponseJSON(json);
+        var page = consultationManager.searchPage(actor, filter);
+        rp.setContent(page.items());
+        rp.setTotal(page.total());
         return rp;
     }
 
@@ -563,9 +562,8 @@ public class ConsultationWebService extends AbstractServiceImpl {
         }
         if (patient == null || patient <= 0) throw new IllegalArgumentException("Invalid consultation response patient");
         requirePatientConsultWrite(loggedInInfo, patient, stored == null ? SecurityInfoManager.WRITE : SecurityInfoManager.UPDATE);
-        // Existence only: DemographicManager.getDemographic would add its own _demographic read
-        // check and fail with a plain RuntimeException (HTTP 500) after the checks above passed.
-        if (demographicDao.getDemographicById(patient) == null) {
+        // Serialize with eForm revisions before changing the response or locking its links.
+        if (demographicDao.findForUpdate(patient) == null) {
             throw new IllegalArgumentException("Unknown consultation response patient");
         }
 
@@ -628,39 +626,74 @@ public class ConsultationWebService extends AbstractServiceImpl {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public RestResponse<String> importEconsult(OtnEconsult data) {
-        if (data != null && data.getDemographicNo() > 0) {
-            try {
-                consultationManager.importEconsult(getLoggedInInfo(), data);
-                return RestResponse.successResponse("File " + data.getFileName() + " imported.");
-            } catch (Exception e) {
-                MiscUtils.getLogger().error("Exception", e);
-                return RestResponse.errorResponse("Unable to import econsult file.");
+        if (data == null || data.getDemographicNo() <= 0 || data.getContents() == null || data.getContents().length == 0) {
+            return RestResponse.errorResponse("Invalid or missing econsult data.");
+        }
+        LoggedInInfo actor = getLoggedInInfo();
+        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
+                actor, securityInfoManager, "_con", "w", data.getDemographicNo());
+        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
+                actor, securityInfoManager, "_newCasemgmt.documents", "w", data.getDemographicNo());
+        if (org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage() != null) {
+            var request = getHttpServletRequest();
+            if (request != null && Boolean.FALSE.equals(request.getAttribute(
+                    io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.DOCUMENT_WRITE_GRANTED))) {
+                throw new jakarta.ws.rs.ForbiddenException("insufficient_scope");
             }
         }
-        return RestResponse.errorResponse("Invalid or missing econsult data.");
+        try {
+            consultationManager.importEconsult(actor, data);
+            return RestResponse.successResponse("File " + data.getFileName() + " imported.");
+        } catch (Exception e) {
+            MiscUtils.getLogger().error("Unable to import econsult file");
+            return RestResponse.errorResponse("Unable to import econsult file.");
+        }
     }
 
+    /**
+     * Hands the patient's oldest queued Ocean eReferral batch to the Ocean toolbar and archives it.
+     *
+     * <p>Ocean's hosted {@code OscarToolbar.js} (loaded by {@code js/custom/ocean/conreq.js}) fetches
+     * this URL with GET and is not ours to change. The batch must therefore be consumed on that GET:
+     * if it stayed queued, the oldest-first lookup would keep handing the same batch to every later
+     * referral for this patient within the hour, so a second referral would carry the first one's
+     * attachments. The GET runs the same write-checked, row-locked consumption as the POST form.</p>
+     *
+     * @param demographicNo Integer the patient whose queued batch is wanted
+     * @param httpServletRequest HttpServletRequest unused; kept for the published resource signature
+     * @param httpServletResponse HttpServletResponse unused; kept for the published resource signature
+     * @return Response 200 with the rendered attachments, 400, 403 or a generic 500
+     */
     @GET
     @Path("/getEReferAttachments")
     @Produces(MediaType.APPLICATION_JSON)
     public Response getEReferAttachments(@QueryParam("demographicNo") Integer demographicNo, @Context HttpServletRequest httpServletRequest, @Context HttpServletResponse httpServletResponse) {
-        Response response;
-        try {
-            /*
-             * Currently, Forms (EncounterForms) cannot be attached as PDFs to Ocean referrals.
-             * The issue lies in how we retrieve the HTML content of the form to generate the PDF using the endpoint's servlet response.
-             * As a solution is not yet determined, the PDF generation code for Forms in ConsultationManager:getEReferAttachments() is being commented out until a solution is found by the developer.
-             */
-            List<ConsultationAttachment> attachments = consultationManager.getEReferAttachments(getLoggedInInfo(), httpServletRequest, httpServletResponse, demographicNo);
-            httpServletResponse.setContentType("application/json");
-            response = Response.ok().entity(attachments).build();
-        } catch (SecurityException e) {
-            response = Response.status(Response.Status.FORBIDDEN).build();
-        } catch (Exception e) {
-            response = Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity("An error occurred while generating the attachment data: " + e.getMessage()).build();
-        }
+        return consumeEReferAttachments(demographicNo);
+    }
 
-        return response;
+    /**
+     * Consumes the patient's oldest queued Ocean eReferral batch: renders it and archives it in one
+     * transaction, so the same batch is never handed out twice.
+     *
+     * @param demographicNo Integer the patient whose queued batch is wanted
+     * @return Response 200 with the rendered attachments, 400, 403 or a generic 500
+     */
+    @POST
+    @Path("/getEReferAttachments")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response consumeEReferAttachments(@QueryParam("demographicNo") Integer demographicNo) {
+        if (demographicNo == null || demographicNo <= 0) return Response.status(Response.Status.BAD_REQUEST).build();
+        try {
+            var attachments = consultationManager.consumeEReferAttachments(getLoggedInInfo(), demographicNo);
+            return Response.ok(attachments).header("Cache-Control", "private, no-store").build();
+        } catch (SecurityException denied) {
+            return Response.status(Response.Status.FORBIDDEN).build();
+        } catch (Exception failure) {
+            MiscUtils.getLogger().error("Referral attachment consumption failed ({})",
+                    failure.getClass().getSimpleName());
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                    .entity("Unable to generate referral attachments").build();
+        }
     }
 
     /*******************
@@ -701,10 +734,10 @@ public class ConsultationWebService extends AbstractServiceImpl {
         filter.setMrpNo(readProviderNo(json.get("mrpNo")));
         // Issue #3976: same Consultant filter as the Consultations list page (specialist specId).
         filter.setConsultantId(json.get("consultantId") != null ? json.get("consultantId").asInt() : null);
-        filter.setNumToReturn(json.get("numToReturn") != null ? json.get("numToReturn").asInt() : null);
+        filter.setNumToReturn(json.path("numToReturn").asInt(20));
         filter.setReferralEndDate(convertJSONDate(json.get("referralEndDate") != null ? json.get("referralEndDate").asText() : null));
         filter.setReferralStartDate(convertJSONDate(json.get("referralStartDate") != null ? json.get("referralStartDate").asText() : null));
-        filter.setStartIndex(json.get("startIndex") != null ? json.get("startIndex").asInt() : null);
+        filter.setStartIndex(json.path("startIndex").asInt(0));
         filter.setStatus(json.get("status") != null ? json.get("status").asInt() : null);
         filter.setTeam(json.get("team") != null ? json.get("team").asText() : null);
 
@@ -731,12 +764,12 @@ public class ConsultationWebService extends AbstractServiceImpl {
         filter.setAppointmentStartDate(convertJSONDate(json.get("appointmentStartDate") != null ? json.get("appointmentStartDate").asText() : null));
         filter.setDemographicNo(json.get("demographicNo") != null ? json.get("demographicNo").asInt() : null);
         filter.setMrpNo(readProviderNo(json.get("mrpNo")));
-        filter.setNumToReturn(json.get("numToReturn") != null ? json.get("numToReturn").asInt() : null);
+        filter.setNumToReturn(json.path("numToReturn").asInt(20));
         filter.setReferralEndDate(convertJSONDate(json.get("referralEndDate") != null ? json.get("referralEndDate").asText() : null));
         filter.setReferralStartDate(convertJSONDate(json.get("referralStartDate") != null ? json.get("referralStartDate").asText() : null));
         filter.setResponseEndDate(convertJSONDate(json.get("responseEndDate") != null ? json.get("responseEndDate").asText() : null));
         filter.setResponseStartDate(convertJSONDate(json.get("responseStartDate") != null ? json.get("responseStartDate").asText() : null));
-        filter.setStartIndex(json.get("startIndex") != null ? json.get("startIndex").asInt() : null);
+        filter.setStartIndex(json.path("startIndex").asInt(0));
         filter.setStatus(json.get("status") != null ? json.get("status").asInt() : null);
         filter.setTeam(json.get("team") != null ? json.get("team").asText() : null);
 
@@ -812,7 +845,7 @@ public class ConsultationWebService extends AbstractServiceImpl {
         // for SRFax this is the API access_id) is a credential-adjacent value no consultation
         // client needs; expose the fax number only (mirrors FaxManagerImpl.getFaxGatewayAccounts).
         List<FaxConfigTo1> faxList = new ArrayList<FaxConfigTo1>();
-        List<FaxConfig> faxConfigList = faxConfigDao.findAll(null, null);
+        List<FaxConfig> faxConfigList = FaxRouting.supportedAccounts(faxConfigDao.findAll(null, null));
         for (FaxConfig faxConfig : faxConfigList) {
             if (!faxConfig.isActive()) {
                 continue;

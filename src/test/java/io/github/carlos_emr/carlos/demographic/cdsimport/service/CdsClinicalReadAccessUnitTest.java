@@ -25,7 +25,6 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderFacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -67,8 +66,7 @@ class CdsClinicalReadAccessUnitTest extends CarlosUnitTestBase {
                         mock(CdsCourseService.class),
                         mock(CdsProgramContextService.class),
                         providers,
-                        accounts,
-                        mock(ProviderFacilityDao.class));
+                        accounts);
         when(security.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("123")))
                 .thenReturn(true);
         when(security.hasPrivilegeReadOnly(any(), eq("_rx"), eq("r"), eq("123"))).thenReturn(true);

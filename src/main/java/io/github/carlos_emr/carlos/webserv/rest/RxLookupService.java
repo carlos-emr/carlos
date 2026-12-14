@@ -30,9 +30,12 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.DrugLookUp;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.RestErrorDiagnostics;
 import io.github.carlos_emr.carlos.webserv.rest.to.DrugLookupResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.DrugResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugSearchTo1;
@@ -101,7 +104,7 @@ public class RxLookupService extends AbstractServiceImpl {
             }
 
         } catch (Exception e) {
-            logger.error(e.getStackTrace());
+            logger.error("Drug lookup search failed", RestErrorDiagnostics.redacted(e));
             resp.setSuccess(false);
             resp.setMessage("Failed to complete lookup!");
         }
@@ -113,8 +116,9 @@ public class RxLookupService extends AbstractServiceImpl {
     /**
      * Gets details of a specific drug product
      *
-     * @param s the id of the drug product
-     * @return a response object with a single drug search object represented the details.
+     * @param s String the id of the drug product
+     * @return DrugLookupResponse a response object with a single drug search object representing the details
+     * @since 2017-11-01
      */
     @GET
     @Path("/details")
@@ -152,7 +156,7 @@ public class RxLookupService extends AbstractServiceImpl {
             }
 
         } catch (Exception e) {
-            logger.error(e.getStackTrace());
+            logger.error("Drug lookup details failed", RestErrorDiagnostics.redacted(e));
             resp.setSuccess(false);
             resp.setMessage("Failed to complete lookup!");
         }
@@ -194,7 +198,11 @@ public class RxLookupService extends AbstractServiceImpl {
         d.setTakeMin(rx.getTakeMin());
         d.setMethod(rx.getMethod());
         d.setFrequency(rx.getFrequencyCode());
-        d.setDuration(Integer.parseInt(rx.getDuration()));
+        // Keep the integer wire format for whole courses (including 2.0). Never round a fractional course.
+        d.setDuration(Drug.legacyDuration(DoseText.ofNumericText(rx.getDuration())));
+        if (d.getDuration() == null) {
+            d.setDurationText(rx.getDuration());
+        }
         d.setDurationUnit(rx.getDurationUnit());
         d.setPrn(rx.isPrn());
         d.setRoute(rx.getRoute());

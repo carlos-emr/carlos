@@ -5,7 +5,8 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -151,9 +152,8 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(eq(user), anyString(), eq("r"), eq("999"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 999)).thenReturn(true);
         when(manager.isClientInProgramDomain("4249", "999")).thenReturn(true);
-        Facility facility = new Facility();
-        facility.setEnableGroupNotes(true);
-        when(user.getCurrentFacility()).thenReturn(facility);
+        SystemPreferencesDao sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         GroupNoteLink link = new GroupNoteLink();
         link.setNoteId(501);
         link.setDemographicNo(999);
@@ -187,9 +187,8 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(eq(user), anyString(), eq("r"), eq("999"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 999)).thenReturn(true);
         when(manager.isClientInProgramDomain("4249", "999")).thenReturn(true);
-        Facility facility = new Facility();
-        facility.setEnableGroupNotes(true);
-        when(user.getCurrentFacility()).thenReturn(facility);
+        SystemPreferencesDao sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         GroupNoteDao groups = createAndRegisterMock(GroupNoteDao.class);
         when(groups.findLinksByDemographic(999)).thenReturn(java.util.List.of());
         assertThat(action.history()).isEqualTo("none");
@@ -208,12 +207,6 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
         logActionMock.verifyNoInteractions();
     }
 
-    @Test
-    void shouldServeHistory_whenActualOwnerIsReferredIntoProgramDomain() {
-        when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
-        when(manager.isClientReferredInProgramDomain("4249", "101")).thenReturn(true);
-        assertThat(action.history()).isEqualTo("historyview");
-    }
 
     @Test
     void shouldRefuseCumulativeHistory_whenEarlierRevisionsAreHidden() {

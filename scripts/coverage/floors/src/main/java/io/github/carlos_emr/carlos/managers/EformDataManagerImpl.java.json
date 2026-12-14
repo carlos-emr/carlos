@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/EformDataManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 50.0,
+    "missedLines": [
+      120,
+      125,
+      126,
+      127,
+      129,
+      130,
+      315
+    ],
+    "missedBranchLines": [
+      117,
+      119,
+      120,
+      318
+    ],
+    "executableLines": 20,
+    "sourceBlob": "9123cae722f0351e1bf750e4ec094c1d1cfac40d"
+  },
+  "evidenceSha256": "f0f3dba1a3487412112a1dd09b5a3568a37f8ca13352fffdacb10cfa4304d8e4"
+}

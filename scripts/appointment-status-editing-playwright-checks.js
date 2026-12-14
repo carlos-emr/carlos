@@ -199,7 +199,7 @@ async function assertStatusEditor(root, statuses, surface) {
  * but its link is still clicked through its popupPage() handler.
  */
 async function checkAdminLinks(context, schedulePage, statuses) {
-  const statusLink = `a[onclick*="${STATUS_SETTING_PATH}"]`;
+  const statusLink = `a:is([href*="${STATUS_SETTING_PATH}"], [onclick*="${STATUS_SETTING_PATH}"])`;
   const panelStatusLink = `a.xlink[rel*="${STATUS_SETTING_PATH}"]`;
 
   const legacy = await context.newPage();

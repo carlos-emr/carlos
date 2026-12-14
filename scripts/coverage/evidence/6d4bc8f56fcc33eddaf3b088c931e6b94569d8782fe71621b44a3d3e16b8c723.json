@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "43140806abe1fec781299057e4c8511257e596e2",
+  "comparisonSha256": "862f53920b65e3d6291dd9e926a119f17722ebddcace104e50075c09c00276bc",
+  "baselineCommit": "4e340acd0f8702f38e292eec1f6e9b89ac1ef364",
+  "baselineSourceTree": "43140806abe1fec781299057e4c8511257e596e2",
+  "baselineReportSha256": "3c1c5c8e01a3334825bca4d3f9316a80abe798e6030906f660f106fc0d36ca44",
+  "baselineLane": "Focused JDK 25.0.3 and Maven 3.9.11 run on 4e340acd0f8. Recompiled the changed sources and tests with javac against the Maven test classpath. JaCoCo 0.8.16 measured the PR Java test classes plus EFormServiceUnitTest, RestPrivilegeGuardContractUnitTest and EFormSelect*Test. Test counts use the individual Surefire testcase records and match the Maven summary. Measurements use the release plan currentMain comparison. The separate MariaDB run is excluded. Higher existing thresholds are retained.",
+  "baselineTestCounts": {
+    "tests": 731,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "f30e27373214f2353f2741919201f0e9b98aa1447bdf813570934e11687803c5",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "4e340acd0f8702f38e292eec1f6e9b89ac1ef364",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java": {
+      "lines": 97.84946236559139,
+      "instructions": 97.78315195485692,
+      "branches": 85.8974358974359,
+      "sourceBlob": "5c180fda416200b77f290173adc63055d729bef4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EFormSelectMarkup.java": {
+      "lines": 100.0,
+      "instructions": 98.57912787849094,
+      "branches": 89.03743315508021,
+      "sourceBlob": "4ad06e5b06c5967922ef369c64661b747f8a9c4b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "lines": 90.0,
+      "instructions": 90.69069069069069,
+      "branches": 85.71428571428571,
+      "sourceBlob": "de3df55ac85e1e04bfb2894b29f21022ff3aaca0"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

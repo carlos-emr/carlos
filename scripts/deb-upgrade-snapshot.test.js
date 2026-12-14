@@ -168,6 +168,14 @@ test('upgrade verifier derives target migrations by province and preserves an em
   result=fixture.run('deb-upgrade-verify.sh',automatic);
   assert.equal(result.status,1,'Missing target migration must fail verification');
   assert.match(result.stdout,/new migrations were: '' \(expected '1.0.40'\)/);
+  fs.writeFileSync(path.join(migration,'common','V1_0_59_72__Convert_phone_numbers.java'),'class Fixture {}');
+  const upgraded={...automatic,FLYWAY_VERSIONS:'1.0.39\n1.0.40\n1.0.59.72',FLYWAY_COUNT:'3'};
+  result=fixture.run('deb-upgrade-verify.sh',upgraded);
+  assert.equal(result.status,0,result.stdout+result.stderr);
+  assert.match(result.stdout,/phone conversion completed/);
+  result=fixture.run('deb-upgrade-verify.sh',{...upgraded,FAIL_QUERY:'FROM phone_number_original'});
+  assert.equal(result.status,1);
+  assert.match(result.stdout,/missing or incomplete phone conversion report/);
 });
 
 test('automatic upgrade expectations refuse missing target locations and unpinned build identity', t=>{

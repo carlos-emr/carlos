@@ -167,4 +167,43 @@ class QueueCacheUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("pools must be greater than 0");
     }
+
+    @Test
+    void shouldDiscardOnlyOldEntries_whenRefreshingAcrossRotations() {
+        try (var cache = new QueueCache<Integer, Integer>(2, 20, null)) {
+            for (int i = 0; i <= 10; i++) cache.put(i, i);
+            cache.put(0, 73);
+            for (int i = 11; i < 20; i++) cache.put(i, i);
+            assertThat(cache.get(1)).isNull();
+            assertThat(cache.get(0)).isEqualTo(73);
+            cache.remove(0);
+            assertThat(cache.get(0)).isNull();
+            assertThat(cache.size()).isEqualTo(Arrays.stream(cache.getPoolSizes()).sum());
+        }
+    }
+
+    @Test
+    void shouldKeepOnlyOneCopyPerKey_andReleaseAllEntriesOnClose() throws Exception {
+        var cache = new QueueCache<Integer, Integer>(4, 100, 60000L, null);
+        try (var workers = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var jobs = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int i = 0; i < 4; i++) {
+                jobs.add(workers.submit(() -> {
+                    for (int pass = 0; pass < 1000; pass++) {
+                        cache.put(pass % 20, pass);
+                        cache.get(pass % 20);
+                        cache.getPoolSizes();
+                    }
+                }));
+            }
+            for (var job : jobs) job.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(cache.size()).isEqualTo(20);
+        } finally {
+            cache.close();
+        }
+        cache.put(11, 23);
+        assertThat(cache.get(11)).isNull();
+        assertThat(cache.size()).isZero();
+        cache.close();
+    }
 }

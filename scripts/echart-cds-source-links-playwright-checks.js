@@ -42,7 +42,7 @@ async function aboveCppBoxes(chart) {
     return {
       text: nodes.slice(0, nodes.indexOf(boxes)).map(node => (node.textContent || '').trim()).filter(Boolean).join(' '),
       offset: Math.round(boxes.getBoundingClientRect().top - column.getBoundingClientRect().top),
-      header: Math.round(document.getElementById('header-bottom-row').parentElement.getBoundingClientRect().height),
+      header: Math.round(document.getElementById('header-top-row').parentElement.getBoundingClientRect().height),
       // The notes list relative to the toolbar row: unchanged when the links add no height.
       notesBelowToolbar: notes ? Math.round(notes.getBoundingClientRect().top - toggle.getBoundingClientRect().top) : null,
     };
@@ -99,7 +99,7 @@ async function workflow(s) {
     h.assert(above.header === ordinary.header && above.notesBelowToolbar === ordinary.notesBelowToolbar,
       `${label}: the CDS links lengthened the header or pushed the notes down `
         + `(header ${ordinary.header}->${above.header}, notes ${ordinary.notesBelowToolbar}->${above.notesBelowToolbar})`);
-    h.assert(await chart.locator('#header-bottom-row .cds-source-fields-link').count() === 0,
+    h.assert(await chart.locator('#header .cds-source-fields-link').count() === 0,
       `${label}: a CDS source link is in the chart header`);
     h.assert(await chart.locator('.cds-note-source-timing').count() === 0,
       `${label}: the CDS timing note is printed on the chart`);

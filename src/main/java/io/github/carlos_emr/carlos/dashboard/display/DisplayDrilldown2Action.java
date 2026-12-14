@@ -28,6 +28,8 @@
  */
 package io.github.carlos_emr.carlos.dashboard.display;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,6 +45,8 @@ import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateHandler;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
+import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -106,10 +110,14 @@ public class DisplayDrilldown2Action extends ActionSupport {
             return NONE;
         }
         DrilldownBean drilldown;
-        if (providerNo == null) {
-            drilldown = dashboardManager.getDrilldownData(loggedInInfo, id, "null");
-        } else {
-            drilldown = dashboardManager.getDrilldownData(loggedInInfo, id, providerNo, "null");
+        try {
+            if (providerNo == null) {
+                drilldown = dashboardManager.getDrilldownData(loggedInInfo, id, "null");
+            } else {
+                drilldown = dashboardManager.getDrilldownData(loggedInInfo, id, providerNo, "null");
+            }
+        } catch (RuntimeException failure) {
+            return answerReportLimit(failure);
         }
 
         // something must be returned. If not then something is very wrong.
@@ -176,8 +184,13 @@ public class DisplayDrilldown2Action extends ActionSupport {
         }
 
 
-        DrilldownBean drilldown = dashboardManager.getDrilldownData(
-                loggedInInfo, indicatorTemplate.getId(), providerNo, metricLabel);
+        DrilldownBean drilldown;
+        try {
+            drilldown = dashboardManager.getDrilldownData(
+                    loggedInInfo, indicatorTemplate.getId(), providerNo, metricLabel);
+        } catch (RuntimeException failure) {
+            return answerReportLimit(failure);
+        }
 
         // something must be returned. If not then something is very wrong.
         if (drilldown == null) {
@@ -191,6 +204,31 @@ public class DisplayDrilldown2Action extends ActionSupport {
         return SUCCESS;
     }
 
+
+    /**
+     * Answers a drilldown whose query a {@code configured_report.*} limit stopped (the drilldown
+     * query runs under the reporting row and time limits), and rethrows any other failure.
+     *
+     * <p>The query handler has already logged the refusal once, as a warning. The container's
+     * error page then names the limit and the setting an administrator can raise, instead of a
+     * bare server error.</p>
+     *
+     * @param failure RuntimeException the failure the drilldown query raised
+     * @return String {@code NONE} once the limit notice has been sent
+     */
+    private String answerReportLimit(RuntimeException failure) {
+        ConfiguredReportQuery.LimitExceededException refusal = ReportLimitNotice.find(failure);
+        if (refusal == null) {
+            throw failure;
+        }
+        ReportLimitNotice.publish(request, refusal.limit(), refusal.value());
+        try {
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Dashboard query stopped by a report limit");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return NONE;
+    }
 
     protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(LoggedInInfo x, List<IndicatorTemplate> templates, String sharedMetricSetName) {
 

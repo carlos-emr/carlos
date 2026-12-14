@@ -314,7 +314,7 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
 
 <%!
     public String getBackgroundColor(NavBarDisplayDAO dao) {
-        if (dao.hasHeadingColour()) {
+        if (io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayAction.validHeadingColour(dao.getHeadingColour())) {
             return "background-color: #" + dao.getHeadingColour() + ";";
         }
         return "";
@@ -383,6 +383,8 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
             } else {
                 out.println("<a class='links' style='" + colour + "display:block;overflow:hidden;text-overflow:ellipsis;' onmouseover=\"this.className='linkhover'\" onmouseout=\"this.className='links'\" href=\"" + url + "\" title='" + SafeEncode.forHtmlAttribute(item.getLinkTitle()) + "' target=\"_blank\">");
             }
+            // Titles are HTML by contract (Rx, Tickler and Measurements add markup): every producer encodes
+            // the stored text it puts in one. EctDisplayStoredTitleEncodingUnitTest pins the producers (#7107).
             out.println(item.getTitle());
             out.println("</a>");
             out.println("</span>");
@@ -398,7 +400,8 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
                 }
 
                 if (item.getValue() != null && !item.getValue().trim().equals("")) {
-                    out.println(item.getValue());
+                    // A measurement value is stored text; titles are HTML by contract, values are not (#7107).
+                    out.println(SafeEncode.forHtmlContent(item.getValue()));
                 }
                 out.println(DateUtils.getDate(item.getDate(), dateFormat, request.getLocale()));
                 out.println("</a>");
@@ -472,9 +475,9 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
         if (url.startsWith("popupPage")) {
             Matcher matcher = pattern.matcher(url);
             if (matcher.find()) {
-                windowName = matcher.group(1);
+                windowName = SafeEncode.forJavaScriptAttribute(matcher.group(1));
                 reloadUrl += "&numToDisplay=6&cmd=" + cmd;
-                divReloadInfo = "reloadWindows['" + windowName + "'] = '" + SafeEncode.forJavaScript(reloadUrl) + "';reloadWindows['" + windowName + "div'] = '" + SafeEncode.forJavaScript(cmd) + "';";
+                divReloadInfo = "reloadWindows['" + windowName + "'] = '" + SafeEncode.forJavaScriptAttribute(reloadUrl) + "';reloadWindows['" + windowName + "div'] = '" + SafeEncode.forJavaScriptAttribute(cmd) + "';";
             }
 
         }

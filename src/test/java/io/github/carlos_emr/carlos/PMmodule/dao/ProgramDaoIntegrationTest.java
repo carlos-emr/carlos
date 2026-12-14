@@ -114,6 +114,17 @@ public class ProgramDaoIntegrationTest extends CarlosTestBase {
         assertThat(persisted.isHic()).isTrue();
     }
 
+    @Test
+    void shouldExposeTheInsertedRowKey_forTheInteractivePhoneOriginal() {
+        Program form = createProgram("FAKE program key", Program.SERVICE_TYPE, Program.PROGRAM_STATUS_ACTIVE);
+        form.setPhone("604-555-0100");
+        dao.saveProgram(form);
+        assertThat(form.getId()).isNotNull();
+        entityManager.flush();
+        assertThat(entityManager.createNativeQuery("select phone from program where id = ?1")
+                .setParameter(1, form.getId()).getSingleResult()).isEqualTo("+16045550100");
+    }
+
     @Nested
     @DisplayName("Save and Retrieve Tests")
     class SaveAndRetrieveTests {
@@ -381,25 +392,6 @@ public class ProgramDaoIntegrationTest extends CarlosTestBase {
             assertThat(result).extracting(Program::getId)
                 .contains(p1.getId(), p2.getId())
                 .doesNotContain(p3.getId());
-        }
-
-        @Test
-        @Tag("read")
-        @DisplayName("should return programs by facility ID and functional centre ID")
-        void shouldReturnPrograms_byFacilityIdAndFunctionalCentreId() {
-            Program p1 = createProgram("FC Match", Program.SERVICE_TYPE, Program.PROGRAM_STATUS_ACTIVE);
-            p1.setFacilityId(601);
-            p1.setFunctionalCentreId("FC001");
-            saveAndFlush(p1);
-
-            Program p2 = createProgram("FC No Match", Program.SERVICE_TYPE, Program.PROGRAM_STATUS_ACTIVE);
-            p2.setFacilityId(601);
-            p2.setFunctionalCentreId("FC002");
-            saveAndFlush(p2);
-
-            List<Program> result = dao.getProgramsByFacilityIdAndFunctionalCentreId(601, "FC001");
-            assertThat(result).hasSize(1);
-            assertThat(result.get(0).getId()).isEqualTo(p1.getId());
         }
 
         @Test

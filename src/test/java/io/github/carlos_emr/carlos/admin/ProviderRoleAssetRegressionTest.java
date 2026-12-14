@@ -71,6 +71,21 @@ class ProviderRoleAssetRegressionTest {
     }
 
     @Test
+    @DisplayName("should write each role-change audit in the transaction that applies the change")
+    void shouldWriteRoleChangeAudits_inTheRoleChangeTransaction() throws IOException {
+        String jsp = readProviderRoleJsp();
+
+        // The changeStaffRole callbacks run inside one transaction. The asynchronous addLog wrote its
+        // row from another thread, so a rolled-back change kept an audit saying it happened and a
+        // failed audit write left a committed change unaudited; addLogStrict joins the transaction.
+        assertThat(jsp)
+                .contains("LogAction.addLogStrict(curUser_no, LogConst.UPDATE, LogConst.CON_ROLE,")
+                .contains("LogAction.addLogStrict(curUser_no, LogConst.ADD, LogConst.CON_ROLE,")
+                .contains("LogAction.addLogStrict(curUser_no, LogConst.DELETE, LogConst.CON_ROLE,")
+                .doesNotContain("LogAction.addLog(");
+    }
+
+    @Test
     @DisplayName("should write the primary-role script's provider and role values through the JavaScript encoder")
     void shouldEncodeScriptItemValues_inPrimaryRoleScript() throws IOException {
         String jsp = readProviderRoleJsp();

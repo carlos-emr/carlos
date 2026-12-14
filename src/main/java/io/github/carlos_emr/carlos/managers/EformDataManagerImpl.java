@@ -31,6 +31,8 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -59,7 +61,7 @@ import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 
 @Service
@@ -101,42 +103,31 @@ public class EformDataManagerImpl implements EformDataManager {
     //     this.documentAttachmentManager = documentAttachmentManager;
     // }
 
+    @Override
+    @Transactional
     public Integer saveEformData(LoggedInInfo loggedInInfo, EForm eform) {
-        Integer formid = null;
-
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.UPDATE, null)) {
             throw new RuntimeException("missing required sec object (_eform)");
         }
 
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, eform.getDemographicNo(), "_eform", "w");
+        int patient = Integer.parseInt(eform.getDemographicNo());
+        eFormDataDao.lockPatientForSave(patient);
+        String priorId = eform.getFdid();
+        if (priorId != null && !priorId.isBlank() && !"0".equals(priorId)) {
+            var prior = eFormDataDao.find(Integer.valueOf(priorId));
+            if (prior == null || !Integer.valueOf(patient).equals(prior.getDemographicId())
+                    || !java.util.Objects.equals(eform.getFid(), String.valueOf(prior.getFormId()))) {
+                throw new SecurityException("Saved eForm does not match patient and template");
+            }
+        }
+        // The chart orders by the save timestamp, then fdid. Assign both under the patient lock.
         EFormData eFormData = EFormUtil.toEFormData(eform);
         eFormDataDao.persist(eFormData);
-        formid = eFormData.getId();
+        Integer formid = eFormData.getId();
 
-        OscarLog logEntry = new OscarLog();
-        logEntry.setProviderNo(loggedInInfo.getLoggedInProviderNo());
-        if (loggedInInfo.getLoggedInSecurity() != null) {
-            logEntry.setSecurityId(loggedInInfo.getLoggedInSecurity().getSecurityNo());
-        }
-        logEntry.setAction(LogConst.ADD);
-        logEntry.setContent("eform");
-        logEntry.setIp(loggedInInfo.getIp());
-        try {
-            String demoNo = eform.getDemographicNo();
-            if (demoNo != null) {
-                logEntry.setDemographicId(Integer.parseInt(demoNo));
-            }
-        } catch (NumberFormatException e) {
-            // demographic not set - continue without it
-        }
-
-        if (formid != null) {
-            logEntry.setContentId(formid.toString());
-            logEntry.setData("Saved eform: " + eform.getFormName());
-        } else {
-            logEntry.setData("Failed to save eform: " + eform.getFormName());
-        }
-        LogAction.addLogSynchronous(logEntry);
-
+        LogAction.addLogStrict(loggedInInfo, LogConst.ADD, "eform", formid.toString(),
+                Integer.toString(patient), "Saved eform: " + eform.getFormName());
         return formid;
     }
 
@@ -318,14 +309,17 @@ public class EformDataManagerImpl implements EformDataManager {
         return filteredForms;
     }
 
-    public void removeEFormData(LoggedInInfo loggedInInfo, String fdid) {
+    @Transactional
+    public void removeEFormData(LoggedInInfo loggedInInfo, int fdid, int expectedPatient) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.DELETE, null)) {
-            throw new RuntimeException("missing required sec object (_eform)");
+            throw new SecurityException("missing required sec object (_eform)");
         }
-        EFormData eFormData = eFormDataDao.find(Integer.parseInt(fdid));
-        if (eFormData == null) {
-            return;
+        EFormData eFormData = eFormDataDao.lockForAttachmentSync(fdid);
+        if (eFormData == null || !Integer.valueOf(expectedPatient).equals(eFormData.getDemographicId())) {
+            throw new SecurityException("Saved eForm patient changed");
         }
+        io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(securityInfoManager, loggedInInfo,
+                Integer.toString(expectedPatient), "_eform", SecurityInfoManager.DELETE);
         eFormData.setCurrent(false);
         eFormDataDao.merge(eFormData);
     }

@@ -23,6 +23,9 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -33,6 +36,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Each open BC bill is found only by its own key (issue #4673).
@@ -86,36 +92,32 @@ class BcBillStagingUnitTest {
     }
 
     @Test
-    void shouldDropASavedBillFirst_whenRoomIsNeeded() {
+    void shouldCloseOnlyTheSavedBill_whenItIsFinished() {
         String waiting = open(bill("100"));
-        String saved = null;
-        for (int i = 1; i < BcBillStaging.MAX_ENTRIES; i++) {
-            saved = open(bill(Integer.toString(100 + i)));
-        }
-        release(saved);
+        String saved = open(bill("101"));
 
-        open(bill("999"));
+        finish(saved);
 
-        // The saved bill goes before a bill still waiting in another window.
         assertThat(resume(saved)).isNull();
         assertThat(resume(waiting).getPatientNo()).isEqualTo("100");
     }
 
     @Test
-    void shouldStillFindASavedBill_whenTheSameReviewIsSubmittedAgain() {
+    void shouldFindNoBill_whenASavedBillIsNamedAgain() {
         String saved = open(bill("101"));
 
-        release(saved);
+        finish(saved);
 
-        assertThat(resume(saved).getPatientNo()).isEqualTo("101");
+        // Issue #7115: Back to the bill form and Continue, or an old review, must not bill it again.
+        assertThat(resume(saved)).isNull();
     }
 
     @Test
-    void shouldChangeNothing_whenReleasingARequestThatNamesNoBill() {
+    void shouldChangeNothing_whenFinishingARequestThatNamesNoBill() {
         String key = open(bill("101"));
         Object before = session.getAttribute(session.getAttributeNames().nextElement());
 
-        BcBillStaging.release(request());
+        BcBillStaging.finish(request());
 
         assertThat(session.getAttribute(session.getAttributeNames().nextElement())).isSameAs(before);
         assertThat(resume(key)).isNotNull();
@@ -151,15 +153,127 @@ class BcBillStagingUnitTest {
         assertThat(resume(key).getDx1()).isEqualTo("FAKE-dx");
     }
 
+    @Test
+    void shouldGiveTheBillANewRevision_eachTimeItIsStored() {
+        String key = open(bill("101"));
+        String opened = revisionShownFor(key);
+
+        MockHttpServletRequest step = request();
+        step.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BcBillStaging.save(step, BcBillStaging.resume(step));
+
+        assertThat(opened).isEqualTo("1");
+        assertThat(revisionShownFor(key)).isEqualTo("2");
+        assertThat(BcBillStaging.revision(request())).isEmpty();
+    }
+
+    @Test
+    void shouldTakeTheBillForOneSave_whenTheReviewShowsItsCurrentRevision() {
+        BillingSessionBean bill = bill("101");
+        String key = open(bill);
+        MockHttpServletRequest first = saveRequest(key, revisionShownFor(key));
+
+        BcBillStaging.SaveAttempt started = BcBillStaging.beginSave(first, revisionShownFor(key));
+
+        assertThat(started.outcome()).isEqualTo(BcBillStaging.SaveStart.STARTED);
+        assertThat(started.bill()).isSameAs(bill);
+        assertThat(first.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isSameAs(bill);
+        // Another review of the same bill holds another token; it waits for this save.
+        MockHttpServletRequest second = saveRequest(key, revisionShownFor(key));
+        assertThat(BcBillStaging.beginSave(second, revisionShownFor(key)).outcome())
+                .isEqualTo(BcBillStaging.SaveStart.BUSY);
+
+        BcBillStaging.endSave(first);
+        assertThat(BcBillStaging.beginSave(second, revisionShownFor(key)).outcome())
+                .isEqualTo(BcBillStaging.SaveStart.STARTED);
+    }
+
+    @Test
+    void shouldRefuseTheSave_whenTheReviewShowsAnOlderRevision() {
+        String key = open(bill("101"));
+        String shown = revisionShownFor(key);
+        // The bill changed after the review was rendered: Continue again, or an "Another Bill" save.
+        MockHttpServletRequest step = request();
+        step.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BcBillStaging.save(step, BcBillStaging.resume(step));
+
+        assertThat(BcBillStaging.beginSave(saveRequest(key, shown), shown).outcome())
+                .isEqualTo(BcBillStaging.SaveStart.STALE);
+        assertThat(BcBillStaging.beginSave(saveRequest(key, null), null).outcome())
+                .isEqualTo(BcBillStaging.SaveStart.STALE);
+    }
+
+    @Test
+    void shouldFindNoBillToSave_whenTheBillIsClosedOrNeverNamed() {
+        String key = open(bill("101"));
+        String shown = revisionShownFor(key);
+        finish(key);
+
+        assertThat(BcBillStaging.beginSave(saveRequest(key, shown), shown).outcome())
+                .isEqualTo(BcBillStaging.SaveStart.EXPIRED);
+        assertThat(BcBillStaging.beginSave(saveRequest("short", shown), shown).outcome())
+                .isEqualTo(BcBillStaging.SaveStart.EXPIRED);
+        MockHttpServletRequest noSession = new MockHttpServletRequest();
+        noSession.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        assertThat(BcBillStaging.beginSave(noSession, shown).outcome()).isEqualTo(BcBillStaging.SaveStart.EXPIRED);
+        // Ending a save that never started changes nothing.
+        BcBillStaging.endSave(noSession);
+        BcBillStaging.endSave(request());
+    }
+
+    @Test
+    void shouldForgetTheSaveState_whenTheBillIsClosedOrDropped() {
+        String saved = open(bill("100"));
+        List<String> others = new ArrayList<>();
+        for (int i = 1; i <= BcBillStaging.MAX_ENTRIES; i++) {
+            others.add(open(bill(Integer.toString(100 + i))));
+        }
+        finish(others.get(0));
+
+        @SuppressWarnings("unchecked")
+        Map<String, ?> states = (Map<String, ?>) session.getAttribute(BcBillStaging.class.getName() + ".saveStates");
+        assertThat(states.keySet()).doesNotContain(saved, others.get(0)).hasSize(BcBillStaging.MAX_ENTRIES - 1);
+    }
+
+    @Test
+    void shouldEndTheSaveQuietly_whenTheSessionEndedWhileTheBillWasSaved() {
+        String key = open(bill("101"));
+        // A logout in another tab ended the session after this request took it.
+        MockHttpSession ended = new MockHttpSession();
+        ended.invalidate();
+        HttpServletRequest save = mock(HttpServletRequest.class);
+        when(save.getAttribute(BcBillStaging.KEY_ATTRIBUTE)).thenReturn(key);
+        when(save.getSession(false)).thenReturn(ended);
+
+        assertThatCode(() -> BcBillStaging.endSave(save)).doesNotThrowAnyException();
+    }
+
+    /** The revision {@code billingCreated.jsp} renders for the bill {@code key} names. */
+    private String revisionShownFor(String key) {
+        MockHttpServletRequest page = request();
+        page.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BcBillStaging.resume(page);
+        return BcBillStaging.revision(page);
+    }
+
+    private MockHttpServletRequest saveRequest(String key, String revision) {
+        MockHttpServletRequest save = request();
+        save.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        if (revision != null) {
+            save.setParameter(BcBillStaging.REVISION_PARAMETER, revision);
+        }
+        return save;
+    }
+
     private String open(BillingSessionBean bill) {
         return BcBillStaging.open(request(), bill);
     }
 
-    private void release(String key) {
+    private void finish(String key) {
         MockHttpServletRequest save = request();
         save.setParameter(BcBillStaging.KEY_PARAMETER, key);
         assertThat(BcBillStaging.resume(save)).isNotNull();
-        BcBillStaging.release(save);
+        BcBillStaging.finish(save);
     }
 
     private BillingSessionBean resume(String key) {

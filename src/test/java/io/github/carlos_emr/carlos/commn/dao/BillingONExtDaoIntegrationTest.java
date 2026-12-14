@@ -25,6 +25,9 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
+import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -63,6 +66,9 @@ public class BillingONExtDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private BillingONCHeader1Dao cHeader1Dao;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
 
     /** Parent header record satisfying the FK constraint on BillingONPayment.billingNo. */
     private BillingONCHeader1 parentHeader;
@@ -414,6 +420,34 @@ public class BillingONExtDaoIntegrationTest extends CarlosTestBase {
         assertThat(result).isEmpty();
     }
 
+    @Test
+    @Tag("read")
+    @DisplayName("should return row created on last day when end is exclusive next day")
+    void shouldReturnRowCreatedOnLastDay_whenEndIsExclusiveNextDay() throws Exception {
+        persistGst("1.30", io.github.carlos_emr.carlos.util.ConversionUtils.fromTimestampString("2026-02-28 14:30:00"));
+        persistGst("2.60", io.github.carlos_emr.carlos.util.ConversionUtils.fromTimestampString("2026-03-01 00:00:00"));
+        hibernateTemplate.flush();
+
+        Date start = io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-02-01");
+        List<BillingONExt> inclusive = dao.find(parentHeader.getId(), "gst", start,
+                io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-03-01"));
+        assertThat(inclusive).extracting(BillingONExt::getValue).containsExactly("1.30");
+
+        assertThat(dao.find(parentHeader.getId(), "gst", start,
+                io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-02-28"))).isEmpty();
+    }
+
+    private void persistGst(String value, Date when) {
+        BillingONExt e = new BillingONExt();
+        e.setBillingNo(parentHeader.getId());
+        e.setDemographicNo(1);
+        e.setKeyVal("gst");
+        e.setValue(value);
+        e.setDateTime(when);
+        e.setStatus('1');
+        dao.persist(e);
+    }
+
     // --- getClaimExtItem 8-branch named-param whitelist tests (S6 + R6 M-2) ---
 
     @Test
@@ -499,5 +533,185 @@ public class BillingONExtDaoIntegrationTest extends CarlosTestBase {
         assertThatThrownBy(() -> dao.getClaimExtItem(null, null, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("at least one filter");
+    }
+
+    // --- OSCAR 19 invoices: account keys linked to individual payments ---
+
+    /** A zero-total payment row, as OSCAR 19's correction page wrote it. */
+    private BillingONPayment oscar19Payment() {
+        BillingONPayment payment = new BillingONPayment();
+        payment.setBillingNo(parentHeader.getId());
+        payment.setPaymentDate(new Date());
+        paymentDao.persist(payment);
+        hibernateTemplate.flush();
+        return payment;
+    }
+
+    private BillingONExt accountRow(String key, String value, Integer paymentId) {
+        BillingONExt row = ext(key, '1');
+        row.setDemographicNo(1);
+        row.setValue(value);
+        row.setDateTime(new Date());
+        row.setPaymentId(paymentId);
+        dao.persist(row);
+        hibernateTemplate.flush();
+        return row;
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("account reads prefer the invoice row over rows linked to OSCAR 19 payments")
+    void shouldReadInvoiceRow_whenAccountKeyAlsoHasPaymentLinkedRows() {
+        BillingONPayment first = oscar19Payment();
+        BillingONPayment second = oscar19Payment();
+        accountRow("refund", "15.00", null);
+        accountRow("refund", "5.00", first.getId());
+        accountRow("refund", "10.00", second.getId());
+
+        assertThat(dao.getAccountVal(parentHeader.getId(), "refund")).isEqualByComparingTo("15.00");
+        assertThat(dao.getClaimExtItem(parentHeader.getId(), 1, "refund").getValue()).isEqualTo("15.00");
+        assertThat(dao.getClaimExtItem(parentHeader.getId(), null, "refund").getValue()).isEqualTo("15.00");
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("account reads use the newest linked row when an invoice has no invoice row")
+    void shouldReadNewestLinkedRow_whenAccountKeyHasOnlyPaymentLinkedRows() {
+        BillingONPayment first = oscar19Payment();
+        BillingONPayment second = oscar19Payment();
+        accountRow("payDate", "2019-01-01", first.getId());
+        accountRow("payDate", "2019-02-01", second.getId());
+        accountRow("discount", "2.00", first.getId());
+        accountRow("discount", "3.00", second.getId());
+
+        assertThat(dao.getAccountVal(parentHeader.getId(), "discount")).isEqualByComparingTo("3.00");
+        assertThat(dao.getClaimExtItem(parentHeader.getId(), 1, "payDate").getValue()).isEqualTo("2019-02-01");
+    }
+
+    @Test
+    @Tag("update")
+    @DisplayName("setExtItem updates the invoice row and leaves OSCAR 19 payment rows alone")
+    void shouldLeavePaymentLinkedRows_whenSettingAccountKey() {
+        BillingONPayment payment = oscar19Payment();
+        BillingONExt linked = accountRow("payment", "25.00", payment.getId());
+        BillingONExt invoice = accountRow("payment", "25.00", null);
+
+        dao.setExtItem(parentHeader.getId(), 1, "payment", "65.00", new Date(), '1');
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(dao.find(linked.getId()).getValue()).isEqualTo("25.00");
+        assertThat(dao.find(invoice.getId()).getValue()).isEqualTo("65.00");
+        assertThat(dao.findByBillingNoAndKey(parentHeader.getId(), "payment")).hasSize(2);
+    }
+
+    @Test
+    @Tag("create")
+    @DisplayName("setExtItem adds an invoice row when an account key has only payment-linked rows")
+    void shouldAddInvoiceRow_whenAccountKeyHasOnlyPaymentLinkedRows() {
+        BillingONPayment payment = oscar19Payment();
+        BillingONExt linked = accountRow("payMethod", "1", payment.getId());
+
+        dao.setExtItem(parentHeader.getId(), 1, "payMethod", "2", new Date(), '1');
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(dao.find(linked.getId()).getValue()).isEqualTo("1");
+        List<BillingONExt> invoiceRows = dao.findInvoiceRows(parentHeader.getId(), "payMethod");
+        assertThat(invoiceRows).singleElement().satisfies(row -> {
+            assertThat(row.getValue()).isEqualTo("2");
+            assertThat(row.getPaymentId()).isNull();
+        });
+        assertThat(dao.getClaimExtItem(parentHeader.getId(), 1, "payMethod").getValue()).isEqualTo("2");
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("active ext items list the invoice row last so it wins when folded into a map")
+    void shouldListInvoiceRowsLast_whenLoadingActiveExtItems() {
+        BillingONPayment payment = oscar19Payment();
+        BillingONExt invoice = accountRow("payment", "65.00", null);
+        BillingONExt linked = accountRow("payment", "25.00", payment.getId());
+
+        List<BillingONExt> rows = dao.getBillingExtItems(String.valueOf(parentHeader.getId()));
+
+        assertThat(rows).extracting(BillingONExt::getId).containsExactly(linked.getId(), invoice.getId());
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("the payment ledger reads an OSCAR 19 correction-page payment through the DAO")
+    void shouldReadOscar19PaymentAmount_throughPaymentLedger() {
+        BillingONPayment carlos = new BillingONPayment();
+        carlos.setBillingNo(parentHeader.getId());
+        carlos.setPaymentDate(new Date());
+        carlos.setTotal_payment(new BigDecimal("30.00"));
+        paymentDao.persist(carlos);
+        BillingONPayment legacy = oscar19Payment();
+        accountRow("payment", "20.00", legacy.getId());
+        parentHeader.setPaid(new BigDecimal("50.00"));
+        cHeader1Dao.merge(parentHeader);
+        entityManager.flush();
+        entityManager.clear();
+
+        io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger ledger =
+                io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger.of(
+                        cHeader1Dao.find(parentHeader.getId()),
+                        paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(parentHeader.getId()));
+
+        assertThat(ledger.amountsConfirmed()).isTrue();
+        assertThat(ledger.netPaid()).isEqualByComparingTo("50.00");
+        assertThat(ledger.entry(legacy.getId()).paid()).isEqualByComparingTo("20.00");
+        assertThat(ledger.entry(legacy.getId()).recordedByOscar19()).isTrue();
+    }
+
+    // --- payMethod lookups (C5) ---
+
+    private BillingPaymentType persistPaymentType(String name) {
+        BillingPaymentType type = new BillingPaymentType();
+        type.setPaymentType(name);
+        entityManager.persist(type);
+        entityManager.flush();
+        return type;
+    }
+
+    private BillingONExt payMethodExt(String value) {
+        BillingONExt ext = new BillingONExt();
+        ext.setBillingNo(parentHeader.getId());
+        ext.setKeyVal("payMethod");
+        ext.setValue(value);
+        ext.setStatus('0');
+        return ext;
+    }
+
+    @Test
+    @Tag("read")
+    void shouldReturnNull_whenPayMethodNamesRemovedType() {
+        assertThat(dao.getPayMethodDesc(payMethodExt("99999"))).isNull();
+    }
+
+    @Test
+    @Tag("read")
+    void shouldReturnNull_whenPayMethodIsNotANumber() {
+        assertThat(dao.getPayMethodDesc(payMethodExt("cash"))).isNull();
+    }
+
+    @Test
+    @Tag("read")
+    void shouldReturnTypeName_whenPayMethodNamesExistingType() {
+        BillingPaymentType type = persistPaymentType("FAKE Cheque");
+
+        assertThat(dao.getPayMethodDesc(payMethodExt(String.valueOf(type.getId())))).isEqualTo("FAKE Cheque");
+    }
+
+    @Test
+    @Tag("read")
+    void shouldReportPayMethodInUse_whenExtRowNamesType() {
+        BillingPaymentType type = persistPaymentType("FAKE Cheque");
+        dao.persist(payMethodExt(String.valueOf(type.getId())));
+        hibernateTemplate.flush();
+
+        assertThat(dao.existsByKeyAndValue("payMethod", String.valueOf(type.getId()))).isTrue();
+        assertThat(dao.existsByKeyAndValue("payMethod", "99999")).isFalse();
     }
 }

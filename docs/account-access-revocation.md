@@ -20,13 +20,17 @@ Every credential or account lifecycle transition in CARLOS invokes `AccountAcces
 
 | Event | Call Site | Revocation Scope |
 |---|---|---|
-| Admin login edit (password, PIN, username, provider binding, MFA toggle, forced reset enabled, or expired state) | `SecurityRecordUpdateService` + `SecurityUpdate2Action` | `revokeLogin(..., providerNoBefore, Reason.ADMIN_EDIT, currentSession)` |
+| Admin login edit (password, PIN, username, provider binding, MFA toggle, forced reset turned on or off, or a login that is expired before or after the save) | `SecurityUpdate2Action` → `SecurityRecordUpdateService#updateAndRevoke` | `revokeAfterAdminEdit(actor, securityNo, providerNoBefore, providerNoAfter)`: grant deletion in the edit's transaction, `Reason.ADMIN_EDIT`. No session is kept, so an administrator who edits their own login is signed out |
 | Admin login deletion | `SecurityDelete2Action` | `deleteLoginAndRevoke(actor, securityNo, currentSession)`: row delete and grant deletion in one transaction, `Reason.LOGIN_DELETED` |
 | Admin MFA secret reset | `MfaActions2Action` | `resetMfaAndRevoke(actor, verifiedLogin, keep)`: secret reset and grant deletion in one transaction, `Reason.MFA_RESET`; `keep` is `null` when the administrator resets their own login |
-| Provider deactivation (`status` transitions to `"0"`) | `admin/providerupdate.jsp` | `revokeIfDeactivated(..., statusBefore, statusAfter, session)` → revokes every login of the provider |
-| Forced password reset completion | `Login2Action#persistNewPassword` | `revokeLogin(null, securityId, providerNo, Reason.PASSWORD_CHANGED, null)` |
+| Own password or PIN change | `provider/providerupdatepassword.jsp`, `UserPreference2Action` | `updateOwnCredentials(actor, verifiedLogin, passwordHash, pin, request)`: the change and grant deletion in one transaction, `Reason.PASSWORD_CHANGED`. The current session is kept and its identifier rotated; every other session of the login ends |
+| Provider deactivation or reactivation (`status` changes to or from `"0"`) | `admin/providerupdate.jsp` | `revokeIfDeactivated(..., statusBefore, statusAfter, session)` → revokes every login of the provider (`Reason.PROVIDER_DEACTIVATED` or `Reason.PROVIDER_REACTIVATED`) |
+| Forced password reset completion | `Login2Action#persistNewPassword` | `resetPasswordAndRevoke(securityNo, version, passwordHash)`: a conditional save and grant deletion in one transaction, `Reason.PASSWORD_CHANGED`; no session is kept |
 
 **Contributor rule:** Any new endpoint or service that changes a login's password, PIN, MFA enrollment, provider binding, expiration, or active status **must** invoke `AccountAccessRevocationService`.
+
+`revokeLogin`, `revokeProvider` and `rotateAfterOwnPasswordChange` are still public, but no
+production flow calls them. A new flow should use the method for its event in the table above.
 
 ### One transaction for the change and its grants
 
@@ -72,13 +76,13 @@ change.
 
 `AccountLivenessResolver` (`io.github.carlos_emr.carlos.security.AccountLivenessResolver`) maintains two 30-second bounded Caffeine caches (`maximumSize = 10_000`, `expireAfterWrite = 30s`):
 
-- **`isLoginLive(Integer securityNo)`** — verifies that the `Security` row exists, is not expired (`b_ExpireSet == 1` with null or past `date_ExpireDate`), and references an existing `Provider` whose `status` is not `"0"`.
-- **`isProviderLive(String providerNo)`** — verifies that the `Provider` exists with `status != "0"` and has at least one live `Security` row.
+- **`isLoginLive(Integer securityNo)`** — verifies that the `Security` row exists, is not expired (`b_ExpireSet == 1` with null or past `date_ExpireDate`), has no mandatory forced password reset pending (while `mandatory_password_reset` is enabled, the default), and references an existing `Provider` whose `status` is not `"0"`.
+- **`isProviderLive(String providerNo)`** — verifies that the `Provider` exists with `status != "0"` and has at least one live `Security` row: unexpired, with no mandatory forced password reset pending.
 
 Request-time enforcement:
 
-- **Browser sessions (`LoginFilter`)** — checks `isLoginLive(securityNo)` on every authenticated request using the session's `UserSecurityCode` attribute. Sessions without a valid `Integer` security code or belonging to a dead login are invalidated and redirected/rejected. On a transient database exception, `LoginFilter` answers **HTTP 503** and **keeps the session intact** so a brief database outage does not force a clinic-wide logout or discard unsaved clinical notes.
-- **OAuth 1.0a REST (`OAuthInterceptor` & `AuthorizeResource`)** — `OAuthInterceptor` checks `isProviderLive(providerNo)` on every `/ws/services` request and returns `401 unknown_provider` for dead accounts (`500` on unexpected DB faults). `AuthorizeResource#approve` re-verifies active `Provider` (`status == "1"`) and an existing, unexpired, non-forced-reset `Security` record before binding any request token.
+- **Browser sessions (`LoginFilter`)** — checks `isLoginLive(securityNo)` on every authenticated request using the session's `UserSecurityCode` attribute. A session signed in by a `SecurityTokenManager` token carries no security code; it is checked with `isProviderLive` on the session's provider instead. Any other session without a valid `Integer` security code, and any session of a dead login, is invalidated and redirected/rejected. On a transient database exception, `LoginFilter` answers **HTTP 503** and **keeps the session intact** so a brief database outage does not force a clinic-wide logout or discard unsaved clinical notes. The sign-out routes (`/logout`, `/logoutPage`, `/index`, `/loginfailed`) are still served during such an outage, so a clinician on a shared workstation can always sign out.
+- **OAuth 1.0a REST (`OAuthInterceptor` & `AuthorizeResource`)** — `OAuthInterceptor` checks `isProviderLive(providerNo)` on every `/ws/services` request and returns `401 unknown_provider` for dead accounts (`500` on unexpected DB faults), so a REST call is refused while every login of its provider is expired or awaiting a forced reset. `AuthorizeResource#approve` re-verifies an active `Provider` (any `status` but `"0"`, the same rule as sign-in) and an existing, unexpired, non-forced-reset `Security` record of that provider before binding any request token.
 - **SOAP (`WsUtils`)** — verifies `isLoginLive(security.getId())` in addition to provider status, expiry, forced reset, second-factor, and lockout policies; lookup failures propagate explicitly.
 
 Out-of-band database modifications (direct SQL updates or `carlos-ctl`) take effect on already-issued sessions and tokens within at most **30 seconds** as cache entries expire.
@@ -89,9 +93,9 @@ Out-of-band database modifications (direct SQL updates or `carlos-ctl`) take eff
 
 ## SOAP Authentication Policy
 
-- **Forced password reset:** While `mandatory_password_reset` is enabled (the default), accounts with `forcePasswordReset = true` are refused over SOAP (`WsUtils`) until the password is changed interactively.
+- **Forced password reset:** While `mandatory_password_reset` is enabled (the default), accounts with `forcePasswordReset = true` are refused over SOAP (`WsUtils`) until the password is changed interactively. Browser sessions and REST refuse them too, through the liveness rules above.
 - **MFA and PIN second-factor accounts:** Accounts whose web login requires MFA (`mfa.enabled=true` and `usingMfa=true`) or a legacy PIN (`b_RemoteLockSet` / `b_LocalLockSet`) are refused over SOAP by default because SOAP carries only a single credential. Operators migrating a legacy integration may temporarily set `soap.auth.allow.second.factor.accounts=true` in `carlos.properties`, but should prefer a dedicated non-MFA, non-PIN integration account with least-privilege roles.
 - **Expired or revoked `ct1.` tokens:** Token-shaped SOAP credentials (`ct1.<43 base64url chars>`) never trigger BCrypt verification and never increment the shared web/SOAP password lockout counter (`LoginList`), so an integration retrying an expired or revoked token cannot lock clinicians out of browser login.
 - **Shared lockout scope:** With the default `login_lock=false`, failed SOAP passwords count against the per-IP lockout bucket shared with browser login; with `login_lock=true`, failures are scoped per `(case-folded username, IP)`. In WS-Security `UsernameToken` calls that reference a numeric `security_no` not present in the database, `claimedAccount` uses `securityId:<id>` for lockout accounting.
-- **Atomic lockout accounting:** Both web (`Login2Action`) and SOAP (`WsUtils`) reserve an in-flight attempt slot atomically under the `LoginList` monitor (`LoginCheckLogin#isBlockAndReserve`) before running BCrypt and release or commit the slot in a `finally` block, preventing parallel login bursts from exceeding `login_max_failed_times` (including `login_max_failed_times=1`).
+- **Atomic lockout accounting:** Both web (`Login2Action`) and SOAP (`WsUtils`) reserve an in-flight attempt slot atomically under the `LoginList` monitor (`LoginCheckLogin#isBlockAndReserve`) before running BCrypt and release or commit the slot in a `finally` block, preventing parallel login bursts from exceeding `login_max_failed_times` (including `login_max_failed_times=1`). No more attempts are checked at once than the failures still allowed. A sign-in that arrives while that many are in flight, and no committed failure has locked the key, waits (up to 10 seconds) for one to settle instead of being refused, so staff signing in together from one NAT address are admitted in turn; if the wait runs out the user is asked to try again (`login.errorSignInBusy`, logged as busy for SOAP) and nothing is counted. `login_max_failed_times` of zero or less means the first failure locks, as it did before attempts were reserved.
 - **Conditional password-hash migration:** Transparent upgrades of legacy or lower-cost password hashes run only after provider active-status and caller-eligibility checks succeed, using a conditional targeted `UPDATE` (`WHERE id = :id AND password = :oldHash`) rather than a full-entity `merge()`.

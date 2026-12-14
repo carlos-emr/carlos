@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
@@ -31,6 +32,7 @@ import java.util.Properties;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingMultisiteContext;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingONEAReportDao;
@@ -45,7 +47,6 @@ import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONErrorCode;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
-import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.commn.model.ClinicNbr;
@@ -53,6 +54,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnCorrectionVersion;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyRecordService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -174,6 +176,22 @@ public class BillingOnCorrectionRenderComposer {
         }
 
         b.errorReportEntries(loadErrorReportEntries(bCh1));
+        b.correctionVersion(correctionVersion(bCh1));
+    }
+
+    /**
+     * The version of the bill as this page renders it, posted back as {@code correctionVersion}
+     * so the save can refuse the form once the bill has changed (#7154 A18).
+     *
+     * @param bCh1 the bill loaded with its items, or {@code null} when no bill is loaded
+     * @return the {@link BillingOnCorrectionVersion} of the bill, or {@code ""} with no bill
+     */
+    String correctionVersion(BillingONCHeader1 bCh1) {
+        if (bCh1 == null) {
+            return "";
+        }
+        return BillingOnCorrectionVersion.of(bCh1, bExtDao.getBillTo(bCh1), bExtDao.getDueDate(bCh1),
+                bExtDao.getUseBillTo(bCh1));
     }
 
     private List<BillingOnCorrectionViewModel.ClinicLocationEntry> loadClinicLocations() {
@@ -232,38 +250,25 @@ public class BillingOnCorrectionRenderComposer {
             return;
         }
 
-        BigDecimal payment = BigDecimal.ZERO;
-        BigDecimal refund = BigDecimal.ZERO;
-        BigDecimal discount = BigDecimal.ZERO;
-        BigDecimal credit = BigDecimal.ZERO;
-
+        // The ledger counts payments OSCAR 19's correction page recorded with zero totals.
         Integer billingNo = Integer.valueOf(billNo.trim());
-        for (BillingONPayment bop : billingONPaymentDao.find3rdPartyPaymentsByBillingNo(billingNo)) {
-            credit = credit.add(bop.getTotal_credit());
-            discount = discount.add(bop.getTotal_discount());
-            payment = payment.add(bop.getTotal_payment());
-            refund = refund.add(bop.getTotal_refund());
-        }
-
-        BigDecimal total = bCh1.getTotal() == null ? BigDecimal.ZERO : bCh1.getTotal();
-        BigDecimal balance = total.subtract(payment).subtract(discount).add(credit);
-        payment = payment.subtract(credit);
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(bCh1,
+                billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(billingNo));
+        // Both figures are net of refunds (#7154 C1), as the payments window shows them. Payments
+        // stay out of correctionVersion: recording one must not refuse an open correction form.
+        BigDecimal balance = ledger.balance(bCh1.getTotal());
+        BigDecimal payment = ledger.netPaid().subtract(ledger.credits());
 
         // Currency.US matches the legacy formatter — invoices render in
         // CAD-as-USD format throughout the ON billing module.
         NumberFormat currency = NumberFormat.getCurrencyInstance(Locale.US);
-        // refund is computed for parity with the legacy code; the third-party
-        // display block doesn't surface it inline (it appears in the payments-list popup).
-        if (refund.signum() != 0) {
-            // no-op — preserved for legacy parity; refund tally surfaced via payments list link
-        }
         b.paymentBlock(new BillingOnCorrectionViewModel.PaymentBlock(
                 false, true, formatCurrency(currency, payment), "", "", "",
                 formatCurrency(currency, balance), true));
     }
 
     private static String formatCurrency(NumberFormat currency, BigDecimal amount) {
-        return (amount.signum() < 0 ? "-" : "") + currency.format(amount);
+        return (amount.signum() < 0 ? "-" : "") + currency.format(amount.abs());
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -306,8 +311,12 @@ public class BillingOnCorrectionRenderComposer {
         }
     }
 
-    private List<BillingOnCorrectionViewModel.BillItemEntry> loadBillItems(BillingONCHeader1 bCh1,
-                                                                          boolean multiSiteProvider) {
+    /**
+     * The bill's active lines as page rows, in line-id order; empty when multi-site access is
+     * denied. Package-private for tests.
+     */
+    List<BillingOnCorrectionViewModel.BillItemEntry> loadBillItems(BillingONCHeader1 bCh1,
+                                                                  boolean multiSiteProvider) {
         // Multi-site denial: the JSP previously skipped per-row rendering with
         // `if (!isMultiSiteProvider) continue;` inside the row loop. Mirrored
         // here as a complete-list short-circuit since the model is consumed
@@ -317,9 +326,12 @@ public class BillingOnCorrectionRenderComposer {
         }
         // The header is already loaded; filter its items in-memory rather
         // than round-tripping through the DAO. Same status check the
-        // legacy service used.
+        // legacy service used. Rows are rendered in line-id order, the order
+        // BillingCorrectionService pairs posted rows with lines that share a
+        // code, units and amount (#7154 A6).
         List<BillingONItem> items = bCh1.getBillingItems().stream()
                 .filter(BillingONItem::isActive)
+                .sorted(Comparator.comparing(BillingONItem::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
         List<BillingOnCorrectionViewModel.BillItemEntry> out = new ArrayList<>();
         for (BillingONItem item : items) {

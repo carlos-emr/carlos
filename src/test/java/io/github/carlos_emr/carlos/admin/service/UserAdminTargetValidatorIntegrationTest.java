@@ -336,4 +336,39 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
     }
+
+    @Test
+    @DisplayName("should keep the shipped super-root admin role unrestricted when the seed grants it site access privacy")
+    void shouldKeepTheSuperRootAdministratorUnrestricted_whenTheSeedGrantsItSitePrivacy() {
+        // The shipped configuration: multioffice.admin.role.name=admin, and the seed data grants the
+        // admin role _site_access_privacy (x) beside _admin (x).
+        CarlosProperties.getInstance().setProperty("multisites", "on");
+        CarlosProperties.getInstance().setProperty(UserAdminTargetValidator.MULTIOFFICE_ADMIN_ROLE_PROP, "admin");
+        savePrivilege("admin", "_site_access_privacy", "x");
+        hibernateTemplate.flush();
+        entityManager.flush();
+        // 686001 holds admin and has no site of its own.
+        LoggedInInfo superAdmin = actorInfo("686001");
+        LoggedInInfo siteAdminA = actorInfo("686003");
+
+        assertThat(realSecurityInfoManager.hasPrivilege(superAdmin, "_site_access_privacy", "r", null)).isTrue();
+        assertThat(validator.isSiteScoped(superAdmin)).isFalse();
+        assertThat(validator.isSuperAdmin(superAdmin)).isTrue();
+        assertThat(validator.mayAdministerProvider(superAdmin, "686001")).isTrue();
+        assertThat(validator.mayAdministerProvider(superAdmin, "686005")).isTrue();
+        assertThat(validator.mayAdministerProvider(superAdmin, "686003")).isTrue();
+        assertThat(validator.mayAssignRole(superAdmin, "admin")).isTrue();
+        assertThat(validator.mayAssignSite(superAdmin, activeSiteB)).isTrue();
+        assertThat(privilegeService.addPrivileges(superAdmin, "siteadmin6860",
+                List.of(new ProviderPrivilegeService.PrivilegeGrant("_admin.reporting", "r", "0")),
+                "192.0.2.10", Locale.ENGLISH))
+                .isNotEmpty();
+        assertThat(secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey("siteadmin6860", "_admin.reporting")))
+                .isNotNull();
+
+        // A site administrator still reaches neither the super-root role nor the accounts holding it.
+        assertThat(validator.isSiteScoped(siteAdminA)).isTrue();
+        assertThat(validator.mayAdministerProvider(siteAdminA, "686001")).isFalse();
+        assertThat(validator.mayAssignRole(siteAdminA, "admin")).isFalse();
+    }
 }

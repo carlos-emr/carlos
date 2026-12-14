@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "00da6652e1cfb5b7ffd126365e5bca1275e65f67",
+  "comparisonSha256": "86e5ce6850580e2d5e10fc895ccac138604155b5f78950ecbc8747ab7299547e",
+  "baselineCommit": "0fc09124d637f4b16967f91378355a5bf086e199",
+  "baselineSourceTree": "00da6652e1cfb5b7ffd126365e5bca1275e65f67",
+  "baselineReportSha256": "ae33dfea5b4acc42118f49d9423e35b8d05ca7960e00dd813b5b6e6c26ff9759",
+  "baselineLane": "Focused Java 25 (OpenJDK 25.0.5.1) Surefire and JaCoCo 0.8.16 on Ubuntu 24.04 for the #7271 SonarCloud blocker and reliability fixes (EmailSend2Action, HL7A04Data, MeasurementManagerImpl, five demographic view gate actions, DHIRSubmissionManager, InboxService, and PreventionManagerImpl).",
+  "baselineTestCounts": {
+    "tests": 784,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestTree": "e8dc027e7852e0df35d9c53b47d98c1f133649a2",
+  "baselineSelectedTestClasses": [
+    "ConsentDaoImportHistoryIntegrationTest",
+    "DHIRSubmissionManagerUnitTest",
+    "DemographicPatientGateUnitTest",
+    "DtoManagerSecurityUnitTest",
+    "EmailSend2ActionComposeWindowUnitTest",
+    "EmailSend2ActionUnitTest",
+    "HL7A04DataSaveUnitTest",
+    "InboxIdentifierDisclosureEndpointTest",
+    "InboxReportAccessServiceUnitTest",
+    "MeasurementDeduplicationDaoIntegrationTest",
+    "MeasurementGroupDecisionSupportRemovalIntegrationTest",
+    "MeasurementManagerImplTransactionIntegrationTest",
+    "MeasurementManagerRetryCommitIntegrationTest",
+    "MeasurementManagerUnitTest",
+    "MeasurementServiceEndpointTest",
+    "MeasurementServiceWriteReadIntegrationTest",
+    "MutatorActionGetRejectionContractUnitTest",
+    "OAuthRestContextIsolationUnitTest",
+    "OscarSpringContextLoaderUnitTest",
+    "PreventionDaoDetachedExtensionsIntegrationTest",
+    "PreventionDataExtLookupUnitTest",
+    "PreventionDataExtensionLookupUnitTest",
+    "PreventionManagerUnitTest",
+    "RestServiceSurfaceRegistrationUnitTest",
+    "SpringXmlClassReferenceUnitTest",
+    "SubmitImmunization2ActionTest"
+  ],
+  "baselineSurefireSha256": "b34128b4ea14f426955f15cd2ee740dad23ed16d26534a350d872875eb4386f2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/HL7A04Data.java": {
+      "lines": 100.0,
+      "instructions": 94.66666666666667,
+      "branches": 50.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        325,
+        326
+      ],
+      "executableLines": 12,
+      "sourceBlob": "8602af63ea88d5607d5cbd4c0bdeaa53147785d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewDemographicAudit2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 2,
+      "sourceBlob": "d662548ffe0f0300b5bded2787aded5c3069cc86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewDisplayFirstNationsModule2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 2,
+      "sourceBlob": "1cbc51471a9fa7fc0a821c1f3d23d221382a9ada"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewDisplayHealthCareTeam2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 2,
+      "sourceBlob": "0c34e7a9197500f30a196cf4f8cfd2a616674928"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewManageFirstNationsModule2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 2,
+      "sourceBlob": "a555a5470af277b4c4cbdf3f081f0843628ba91d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewManageHealthCareTeam2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 2,
+      "sourceBlob": "1c440601a9bd02bd14092e2a2679b53b5544b418"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/action/EmailSend2Action.java": {
+      "lines": 98.48484848484848,
+      "instructions": 98.13084112149532,
+      "branches": 77.27272727272727,
+      "missedLines": [
+        523
+      ],
+      "missedBranchLines": [
+        520,
+        521,
+        522,
+        537,
+        540,
+        542
+      ],
+      "executableLines": 66,
+      "sourceBlob": "adeda8649e8c07aa9ca8667a2bb2bea753a50bc5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DHIRSubmissionManager.java": {
+      "lines": 100.0,
+      "instructions": 98.26086956521739,
+      "branches": 77.5,
+      "missedLines": [],
+      "missedBranchLines": [
+        77,
+        84,
+        85,
+        88,
+        91,
+        94
+      ],
+      "executableLines": 48,
+      "sourceBlob": "f51904e695598cbe67fc2a406cb31fba2c321c00"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 316,
+      "sourceBlob": "6bdd409ab09f38f074eafa79f8e2de16a1f6a884"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PreventionManagerImpl.java": {
+      "lines": 98.14814814814815,
+      "instructions": 99.20792079207921,
+      "branches": 84.88372093023256,
+      "missedLines": [
+        184,
+        462
+      ],
+      "missedBranchLines": [
+        196,
+        305,
+        307,
+        461,
+        484,
+        526,
+        527,
+        592
+      ],
+      "executableLines": 108,
+      "sourceBlob": "3b7940effc462cb7f73cd09ad9539a5c81a5d0a6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/InboxService.java": {
+      "lines": 95.83333333333333,
+      "instructions": 94.33333333333333,
+      "branches": 93.33333333333333,
+      "missedLines": [
+        166,
+        170
+      ],
+      "missedBranchLines": [
+        117,
+        177
+      ],
+      "executableLines": 48,
+      "sourceBlob": "1c1395273e4fac3843e1738b3c7c2e98e788fa2e"
+    }
+  }
+}

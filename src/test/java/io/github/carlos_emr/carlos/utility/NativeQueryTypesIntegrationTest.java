@@ -21,10 +21,6 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.WaitlistDao;
-import io.github.carlos_emr.carlos.PMmodule.wlmatch.CriteriaBO;
-import io.github.carlos_emr.carlos.PMmodule.wlmatch.CriteriasBO;
-import io.github.carlos_emr.carlos.PMmodule.wlmatch.VacancyDisplayBO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.PrivateBillTransactionsDAO;
 import io.github.carlos_emr.carlos.commn.dao.EFormReportToolDao;
 import io.github.carlos_emr.carlos.commn.model.EFormReportTool;
@@ -39,21 +35,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Real Hibernate native SQL results flow through the affected legacy DAO consumers. */
 @Tag("integration")
 class NativeQueryTypesIntegrationTest extends CarlosTestBase {
-    @Autowired private WaitlistDao waitlist;
     @Autowired private PrivateBillTransactionsDAO privatePayments;
     @Autowired private EFormReportToolDao reportTools;
     private static final Timestamp CREATED = Timestamp.valueOf("2026-03-04 12:34:56");
 
     @Test
     void shouldReadCount_whenReportTableContainsRows() {
+        String table = "ERT_native_types_test12345670";
         hibernateTemplate.execute(session -> {
-            session.createNativeQuery("CREATE TABLE IF NOT EXISTS ERT_native_types_test (id INT)").executeUpdate();
-            session.createNativeQuery("DELETE FROM ERT_native_types_test").executeUpdate();
-            session.createNativeQuery("INSERT INTO ERT_native_types_test VALUES (1), (2), (3)").executeUpdate();
+            session.createNativeQuery("CREATE TABLE IF NOT EXISTS " + table + " (id INT)").executeUpdate();
+            session.createNativeQuery("DELETE FROM " + table).executeUpdate();
+            session.createNativeQuery("INSERT INTO " + table + " VALUES (1), (2), (3)").executeUpdate();
             return null;
         });
         var tool = new EFormReportTool();
-        tool.setTableName("ERT_native_types_test");
+        tool.setName("native_types_test");
+        tool.setTableName(table);
         assertThat(reportTools.getNumRecords(tool)).isEqualTo(3);
         reportTools.deleteAllData(tool);
         assertThat(reportTools.getNumRecords(tool)).isZero();
@@ -76,43 +73,6 @@ class NativeQueryTypesIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldReadAllVacancyLists_whenNativeDateTimeReturned() {
-        hibernateTemplate.execute(session -> {
-            session.createNativeQuery("INSERT INTO program (id, name) VALUES (41401, 'Native test')").executeUpdate();
-            session.createNativeQuery("INSERT INTO vacancy_template (TEMPLATE_ID, NAME, WL_PROGRAM_ID) "
-                    + "VALUES (41401, 'Native template', 41401)").executeUpdate();
-            session.createNativeQuery("INSERT INTO vacancy (id, templateId, wlProgramId, vacancyName, status, dateCreated) "
-                    + "VALUES (41401, 41401, 41401, 'Native vacancy', 'active', :created)")
-                    .setParameter("created", CREATED).executeUpdate();
-            return null;
-        });
-        var lists = List.of(waitlist.listDisplayVacanciesForWaitListProgram(41401),
-                waitlist.listDisplayVacanciesForAllWaitListPrograms(), waitlist.getDisplayVacanciesForAgencyProgram(41401),
-                List.of(waitlist.getDisplayVacancy(41401)), waitlist.listNoOfVacanciesForWaitListProgram(),
-                waitlist.listVacanciesForWaitListProgram());
-        for (List<VacancyDisplayBO> rows : lists) {
-            assertThat(rows).hasSize(1);
-            assertThat(rows.getFirst().getCreated()).isEqualTo(CREATED);
-        }
-    }
-
-    @Test
-    void shouldReadMatchingEforms_whenNativeDateReturned() {
-        hibernateTemplate.execute(session -> {
-            session.createNativeQuery("INSERT INTO eform_data (fdid, demographic_no, form_date, status, showLatestFormOnly, patient_independent) "
-                    + "VALUES (41401, 41401, DATE '2026-03-04', TRUE, FALSE, FALSE), (41402, 41401, DATE '2026-03-05', TRUE, FALSE, FALSE)").executeUpdate();
-            return null;
-        });
-        var criteria = new CriteriasBO();
-        criteria.crits = new CriteriaBO[0];
-        var rows = waitlist.searchForMatchingEforms(criteria);
-        assertThat(rows).hasSize(2);
-        assertThat(rows).extracting(io.github.carlos_emr.carlos.commn.model.EFormData::getId)
-                .containsExactlyInAnyOrder(41401, 41402);
-        assertThat(rows).extracting(io.github.carlos_emr.carlos.commn.model.EFormData::getFormDate)
-                .containsExactlyInAnyOrder(java.sql.Date.valueOf("2026-03-04"), java.sql.Date.valueOf("2026-03-05"));
-    }
-    @Test
     void shouldReadWcbCorrection_whenNativeDatesAndDurationCodeReturned() throws Exception {
         var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
         io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator.generateTestDataForModelClass(patient);
@@ -123,6 +83,7 @@ class NativeQueryTypesIntegrationTest extends CarlosTestBase {
             session.flush();
             master.setDemographicNo(patient.getDemographicNo());
             master.setBillingNo(41403);
+            master.setWcbId(null); // Legacy invoice link
             master.setBillingstatus("O");
             master.setServiceDate("20260304");
             session.persist(master);
