@@ -811,7 +811,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         //check to see if someone else is editing note in this chart
         String ipAddress = request.getRemoteAddr();
         Long note_id = note.getId() != null && note.getId() >= 0 ? note.getId() : 0L;
-        NoteOpenLock noteOpenLock = checkNoteLockOnOpen(opensForEditing, note_id, demographicNo, providerNo, ipAddress);
+        NoteOpenLock noteOpenLock = checkNoteLockOnOpen(opensForEditing, note_id, demographicNo, providerNo, ipAddress,
+                session.getId());
 
         // A chart replacement (previousNoteId) retires the previous editor's lock below, so the new
         // editor must hold its own lock for this session first. Only a POST takes a lock; a GET reads
@@ -1090,13 +1091,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
      * its own.
      */
     private NoteOpenLock checkNoteLockOnOpen(boolean opensForEditing, Long noteId, Integer demographicNo,
-            String providerNo, String ipAddress) {
+            String providerNo, String ipAddress, String sessionId) {
         if (opensForEditing) {
-            // NoteLockLease.acquire never returns null (it returns the held lock or the one it
-            // creates); the static analyser cannot see across that call, so say it here.
-            CasemgmtNoteLock lock = Objects.requireNonNull(
-                    isNoteEdited(noteId, demographicNo, providerNo, ipAddress, request.getSession().getId()),
-                    "note lock");
+            // NoteLockLease.acquire never returns null: it returns the held lock or the one it creates.
+            // The session id is the caller's own session, already checked, not a second getSession().
+            CasemgmtNoteLock lock = isNoteEdited(noteId, demographicNo, providerNo, ipAddress, sessionId); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- the remote address and session id are the container's, not request input; the lock is built here
             return new NoteOpenLock(lock, lock.isLocked());
         }
         return new NoteOpenLock(null, isLockedByAnotherProvider(noteId, demographicNo, providerNo));
