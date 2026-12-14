@@ -139,6 +139,14 @@ public class PortalPaymentSettlementService {
                             LOGGER.warn("Portal payment requests were not reported after a payment; exceptionClass={}",
                                     failed.getClass().getSimpleName());
                         }
+                        try {
+                            // A balance that changed but is not cleared: the request for the old
+                            // amount is withdrawn and one for the new balance sent, as CARLOS.
+                            requests.replaceChangedRequests(job, billingNo);
+                        } catch (RuntimeException failed) {
+                            LOGGER.warn("Portal payment requests were not replaced after a payment; exceptionClass={}",
+                                    failed.getClass().getSimpleName());
+                        }
                     });
                 } catch (RejectedExecutionException dropped) {
                     // Queue full or pool shut down: the report is dropped, the row stays paid and

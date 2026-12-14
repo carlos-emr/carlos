@@ -45,7 +45,10 @@ public class PortalPaymentRequestException extends RuntimeException {
         REQUEST_NOT_FOUND("request_not_found", "The payment request was not found for this invoice."),
         REQUEST_UNCONFIRMED("request_unconfirmed",
                 "The portal has not confirmed this request. Retry sending it before withdrawing it."),
-        REQUEST_PAID("request_paid", "This payment request has been paid and cannot be changed.");
+        REQUEST_PAID("request_paid", "This payment request has been paid and cannot be changed."),
+        REPLACEMENT_PENDING("replacement_pending",
+                "The balance changed, and CARLOS is replacing this invoice's request with one for the new balance."
+                        + " Check the list again in a few minutes.");
 
         private final String code;
         private final String message;

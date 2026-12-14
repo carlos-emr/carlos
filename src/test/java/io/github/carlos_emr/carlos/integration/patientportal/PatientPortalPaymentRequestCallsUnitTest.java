@@ -227,6 +227,81 @@ class PatientPortalPaymentRequestCallsUnitTest {
     }
 
     @Test
+    void shouldWithdrawByOperationAsTheJob_forTheSharedWithdrawalContract() throws Exception {
+        var mapper = new ObjectMapper();
+        var contract = mapper.readTree(getClass().getResource("/patientportal/payment-withdrawal-contract.json"));
+        var request = contract.get("request");
+        var receipt = contract.get("receipt");
+        String operation = request.get("operation_id").asText();
+        String reference = request.get("invoice_ref").asText();
+        int patient = receipt.get("demographic_no").intValue();
+        var job = PortalJobAssertionSigner.from(new PortalJobKey(PortalJob.PAYMENT_SETTLEMENT,
+                PortalSecret.of(PortalTestKeys.JOB_PRIVATE_KEY), "FAKE-settlement"));
+        Exchange exchange = new Exchange().reply(200, receipt.toString());
+
+        assertThat(service(exchange).withdrawPaymentOperation(patient, operation, reference, null, job))
+                .isEqualTo(new PatientPortalService.PaymentWithdrawalReceipt(receipt.get("request_id").longValue(), false));
+
+        var sent = exchange.sent.getFirst();
+        assertThat(sent.getMethod()).isEqualTo(contract.get("method").asText());
+        assertThat(sent.getRequestUri()).isEqualTo(contract.get("path").asText());
+        assertThat(mapper.readTree(body(sent))).isEqualTo(request);
+        assertThat(sent.containsHeader(PortalStaffAssertionSigner.HEADER)).isFalse();
+        String assertion = sent.getFirstHeader(PortalJobAssertionSigner.HEADER).getValue();
+        var claims = mapper.readTree(Base64.getUrlDecoder().decode(assertion.substring(0, assertion.indexOf('.'))));
+        assertThat(claims.get("job")).isEqualTo(contract.get("job"));
+        assertThat(claims.get("permission")).isEqualTo(contract.get("permission"));
+        // A request the portal already holds as paid: nothing was withdrawn, and the answer says so.
+        var paid = (com.fasterxml.jackson.databind.node.ObjectNode) receipt.deepCopy();
+        paid.put("state", "paid");
+        assertThat(service(new Exchange().reply(200, paid.toString()))
+                .withdrawPaymentOperation(patient, operation, reference, null, job).paid()).isTrue();
+
+        for (String field : List.of("demographic_no", "request_id", "invoice_ref", "operation_id", "state")) {
+            var wrong = (com.fasterxml.jackson.databind.node.ObjectNode) receipt.deepCopy();
+            if (wrong.get(field).isNumber()) {
+                wrong.put(field, 999);
+            } else {
+                wrong.put(field, "other");
+            }
+            Exchange bad = new Exchange().reply(200, wrong.toString());
+            assertThatThrownBy(() -> service(bad).withdrawPaymentOperation(patient, operation, reference, 1L, job))
+                    .isInstanceOf(PatientPortalException.class);
+        }
+        Exchange denied = new Exchange();
+        assertThatThrownBy(() -> service(denied).withdrawPaymentOperation(patient, operation, reference, null, null))
+                .isInstanceOf(PortalRequestPreparationException.class);
+        assertThat(denied.sent).isEmpty();
+    }
+
+    @Test
+    void shouldCreateAsTheJob_onTheSystemRouteWithTheRequestPermission() throws Exception {
+        var job = PortalJobAssertionSigner.from(new PortalJobKey(PortalJob.PAYMENT_SETTLEMENT,
+                PortalSecret.of(PortalTestKeys.JOB_PRIVATE_KEY), "FAKE-settlement"));
+        Exchange exchange = new Exchange().reply(201, created(true));
+
+        PatientPortalPaymentRequestDto.Creation result = service(exchange).createPaymentRequestAsJob(123, REQUEST, job);
+
+        assertThat(result.created()).isTrue();
+        assertThat(result.request().amountCents()).isEqualTo(4500);
+        var sent = exchange.sent.getFirst();
+        assertThat(sent.getRequestUri()).isEqualTo("/internal/carlos/patients/123/system-payment-requests");
+        assertThat(sent.containsHeader(PortalStaffAssertionSigner.HEADER)).isFalse();
+        String assertion = sent.getFirstHeader(PortalJobAssertionSigner.HEADER).getValue();
+        var claims = new ObjectMapper().readTree(Base64.getUrlDecoder().decode(assertion.substring(0, assertion.indexOf('.'))));
+        assertThat(claims.get("job").asText()).isEqualTo("payment-settlement");
+        assertThat(claims.get("permission").asText()).isEqualTo("portal.payment.request");
+        // The same checks on the answer as a staff create: a reply for other values is refused.
+        Exchange other = new Exchange().reply(201, created(true).replace("\"amount_cents\":4500", "\"amount_cents\":4400"));
+        assertThatThrownBy(() -> service(other).createPaymentRequestAsJob(123, REQUEST, job))
+                .isInstanceOf(PatientPortalException.class);
+        Exchange denied = new Exchange();
+        assertThatThrownBy(() -> service(denied).createPaymentRequestAsJob(123, REQUEST, null))
+                .isInstanceOf(PortalRequestPreparationException.class);
+        assertThat(denied.sent).isEmpty();
+    }
+
+    @Test
     void shouldLookUpTheOriginalOperationWithoutCreatingANewRequest() throws Exception {
         Exchange exchange = new Exchange().reply(201, created(false));
         assertThat(service(exchange).lookupPaymentOperation(123, REQUEST, STAFF).id()).isEqualTo(7);

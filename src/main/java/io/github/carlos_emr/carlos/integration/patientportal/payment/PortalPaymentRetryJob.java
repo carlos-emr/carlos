@@ -137,7 +137,9 @@ public class PortalPaymentRetryJob {
             // First close what a committed payment left open (the after-save step can be lost to a
             // crash, a restart or a disabled portal) and, when opted in, expire what ran past its
             // due date. It needs no portal call, so it runs even when the portal is down.
-            reconcileAfter = requests.reconcileUnsettled(reconcileAfter, PAGE_SIZE, expire.getAsBoolean());
+            // With the key it also finishes replacing requests whose balance changed (withdraw first,
+            // then the request for the new balance); those steps call the portal and defer if it is down.
+            reconcileAfter = requests.reconcileUnsettled(reconcileAfter, PAGE_SIZE, expire.getAsBoolean(), job);
             if (job == null) {
                 // No settlement key: nothing can be reported, the rows stay unsynced for when one is set.
                 return;

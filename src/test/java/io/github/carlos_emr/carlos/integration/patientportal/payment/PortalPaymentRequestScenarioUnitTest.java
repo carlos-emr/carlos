@@ -91,8 +91,11 @@ class PortalPaymentRequestScenarioUnitTest {
     private static final PatientPortalStaffContext STAFF = new PatientPortalStaffContext("999998", "FAKE Provider",
             Set.of(PatientPortalStaffContext.PERMISSION_PAYMENT_MANAGE));
 
-    /** The table, in memory: the same queries the DAO answers, over rows kept in a map. */
-    private static final class MemoryDao extends PortalPaymentRequestDao {
+    /**
+     * The table, in memory: the same queries the DAO answers, over rows kept in a map. Also used by
+     * {@code PortalPaymentRequestReplaceScenarioUnitTest}.
+     */
+    static final class MemoryDao extends PortalPaymentRequestDao {
         final Map<Long, PortalPaymentRequest> rows = new TreeMap<>();
         private long next = 1;
 
@@ -108,13 +111,16 @@ class PortalPaymentRequestScenarioUnitTest {
             return found.reversed();
         }
         @Override public List<PortalPaymentRequest> findUnsettledForUpdate(int billingNo) {
-            return findByBillingNo(billingNo).reversed().stream().filter(row ->
-                    PortalPaymentRequest.PENDING.equals(row.getStatus()) || PortalPaymentRequest.OPEN.equals(row.getStatus())).toList();
+            return findByBillingNo(billingNo).reversed().stream().filter(row -> unsettled(row)).toList();
         }
         @Override public List<Integer> findBillingNosWithUnsettled(int afterBillingNo, int limit) {
-            return rows.values().stream().filter(row -> row.getBillingNo() > afterBillingNo
-                            && (PortalPaymentRequest.PENDING.equals(row.getStatus()) || PortalPaymentRequest.OPEN.equals(row.getStatus())))
+            return rows.values().stream().filter(row -> row.getBillingNo() > afterBillingNo && unsettled(row))
                     .map(PortalPaymentRequest::getBillingNo).distinct().sorted().limit(limit).toList();
+        }
+        /** The DAO's "unsettled": pending, open, or being replaced after the balance changed. */
+        private static boolean unsettled(PortalPaymentRequest row) {
+            return PortalPaymentRequest.PENDING.equals(row.getStatus()) || PortalPaymentRequest.OPEN.equals(row.getStatus())
+                    || PortalPaymentRequest.REPLACING.equals(row.getStatus());
         }
         @Override public List<PortalPaymentRequest> findPaidNotSynced(int billingNo) {
             return rows.values().stream().filter(row -> row.getBillingNo() == billingNo

@@ -57,6 +57,18 @@ public class PortalPaymentRequest extends AbstractModel<Long> {
      * may be sent for the invoice.
      */
     public static final String EXPIRED = "expired";
+    /**
+     * A payment saved in CARLOS changed the invoice's balance while this request still asked for the
+     * old amount: CARLOS is withdrawing it at the portal (the always-on retry finishes a withdraw the
+     * portal did not answer). Still unsettled: no other request is sent for the invoice meanwhile.
+     */
+    public static final String REPLACING = "replacing";
+    /**
+     * Withdrawn at the portal by CARLOS because the balance changed ("replaced, balance changed"); a
+     * request for the new balance follows unless the patient no longer pays the invoice or the new
+     * balance is one the portal cannot take.
+     */
+    public static final String REPLACED = "replaced";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

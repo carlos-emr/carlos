@@ -119,8 +119,15 @@
         };
         var STATES = {
             pending: 'Not confirmed by the portal', open: 'Sent to the patient', paid: 'Paid', withdrawn: 'Withdrawn',
-            expired: 'Expired (the patient can no longer pay it)'
+            expired: 'Expired (the patient can no longer pay it)',
+            // A payment changed the balance: CARLOS withdraws the old request and sends one for the
+            // new balance itself.
+            replacing: 'Being replaced (balance changed)', replaced: 'Replaced (balance changed)'
         };
+        // The balance changed and CARLOS withdrew the request, but the new balance cannot be asked
+        // for through the portal (over its maximum, for example), so no new request followed.
+        var REPLACED_ONLY = 'The balance changed, so CARLOS withdrew the earlier request. The new balance cannot be ' +
+            'requested through the portal, so no new request was sent: collect it from the patient another way.';
         // A gateway timeout or an unreadable reply does not say whether the portal kept the request:
         // staff reconcile the existing row before anything else, and do not contact the patient yet.
         var UNCONFIRMED = 'The portal did not confirm the result, so the request may have been sent. Check the list below: ' +
@@ -141,7 +148,9 @@
             invoice_not_found: 'The invoice was not found for this patient.',
             settlement_unavailable: 'Payment requests are off until the portal payment settlement key is set up, so that the portal ' +
                 'can be told when the invoice is paid. Ask your administrator.',
-            amount_out_of_range: 'The amount owing cannot be requested through the portal.'
+            amount_out_of_range: 'The amount owing cannot be requested through the portal.',
+            replacement_pending: 'The balance changed, and CARLOS is replacing this invoice\'s request with one for the new ' +
+                'balance. Check the list again in a few minutes.'
         };
 
         function say(text) { statusLine.textContent = text; }
@@ -218,6 +227,11 @@
                     // The server names its reason (nothing_owing for a paid-off invoice); an older answer
                     // without one was always about the payer.
                     if (result.json.eligible === false) { say(REFUSALS[result.json.refusal] || REFUSALS.payer_not_patient); }
+                    // Newest first: a replaced request with nothing after it, and a balance that cannot be requested.
+                    var newest = result.json.requests[0];
+                    if (newest && newest.status === 'replaced' && result.json.refusal === 'amount_out_of_range') {
+                        say(REPLACED_ONLY);
+                    }
                     if (result.json.liveForOtherPatient > 0) {
                         say('Withdraw needed at the portal: this invoice was moved to this patient, and a payment request for it is still open for the previous patient, who could pay it. CARLOS does not settle against it. Ask the portal administrator to withdraw it.');
                     }

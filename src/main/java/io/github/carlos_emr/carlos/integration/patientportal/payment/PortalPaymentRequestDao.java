@@ -57,15 +57,17 @@ public class PortalPaymentRequestDao {
     }
 
     /**
-     * The invoice's requests that are still waiting for its payment: created and not yet closed.
-     * Locked, so a payment save and a withdrawal cannot both act on the same row.
+     * The invoice's requests that are still waiting for its payment: created and not yet closed,
+     * including one CARLOS is withdrawing because the balance changed. Locked, so a payment save and
+     * a withdrawal cannot both act on the same row.
      */
     public List<PortalPaymentRequest> findUnsettledForUpdate(int billingNo) {
         return entityManager.createQuery("from PortalPaymentRequest where billingNo = :billingNo "
-                        + "and status in (:pending, :open) order by id", PortalPaymentRequest.class)
+                        + "and status in (:pending, :open, :replacing) order by id", PortalPaymentRequest.class)
                 .setParameter("billingNo", billingNo)
                 .setParameter("pending", PortalPaymentRequest.PENDING)
                 .setParameter("open", PortalPaymentRequest.OPEN)
+                .setParameter("replacing", PortalPaymentRequest.REPLACING)
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
 
@@ -75,10 +77,12 @@ public class PortalPaymentRequestDao {
      */
     public List<Integer> findBillingNosWithUnsettled(int afterBillingNo, int limit) {
         return entityManager.createQuery("select distinct billingNo from PortalPaymentRequest "
-                        + "where billingNo > :after and status in (:pending, :open) order by billingNo", Integer.class)
+                        + "where billingNo > :after and status in (:pending, :open, :replacing) order by billingNo",
+                        Integer.class)
                 .setParameter("after", afterBillingNo)
                 .setParameter("pending", PortalPaymentRequest.PENDING)
                 .setParameter("open", PortalPaymentRequest.OPEN)
+                .setParameter("replacing", PortalPaymentRequest.REPLACING)
                 .setMaxResults(limit).getResultList();
     }
 

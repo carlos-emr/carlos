@@ -1,0 +1,447 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.patientportal.payment;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
+import io.github.carlos_emr.carlos.commn.model.PortalPaymentRequest;
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalException;
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalPaymentRequestDto;
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalPaymentRequestRequest;
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalService;
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalService.PaymentWithdrawalReceipt;
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalStaffContext;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalJobAssertionSigner;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * A payment saved in CARLOS changes an invoice's balance while a portal request still asks for the
+ * old amount (#6430 review F2; Ben, 14 Dec 2026: withdraw and resend). CARLOS itself, with the
+ * settlement job key, withdraws the old request and asks for the new balance, through the real
+ * {@link PortalPaymentRequestService} and the real totals over actual payment-row values, with an
+ * in-memory table and a scripted portal. Synthetic invoices only; no patient data.
+ */
+@Tag("unit")
+@Tag("patient-portal")
+class PortalPaymentRequestReplaceScenarioUnitTest {
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-01T15:00:00Z"), ZoneOffset.UTC);
+    private static final LocalDate DUE = LocalDate.parse("2026-12-20");
+    private static final int INVOICE = 55;
+    private static final int PATIENT = 123;
+    private static final String SYSTEM = "-1";
+    private static final PatientPortalStaffContext STAFF = new PatientPortalStaffContext("999998", "FAKE Provider",
+            Set.of(PatientPortalStaffContext.PERMISSION_PAYMENT_MANAGE));
+
+    private final PortalPaymentRequestScenarioUnitTest.MemoryDao dao = new PortalPaymentRequestScenarioUnitTest.MemoryDao();
+    private final BillingONCHeader1Dao headers = mock(BillingONCHeader1Dao.class);
+    private final BillingONPaymentDao payments = mock(BillingONPaymentDao.class);
+    private final BillingONExtDao extensions = mock(BillingONExtDao.class);
+    private final PatientPortalService portal = mock(PatientPortalService.class);
+    private final BillingONCHeader1 invoice = new BillingONCHeader1();
+    private final List<BillingONPayment> ledger = new ArrayList<>();
+    private final PortalJobAssertionSigner settlementKey = mock(PortalJobAssertionSigner.class);
+    private Optional<PortalJobAssertionSigner> key = Optional.of(settlementKey);
+    private PortalPaymentRequestService service;
+
+    @BeforeEach
+    void setUp() {
+        invoice.setDemographicNo(PATIENT);
+        invoice.setTotal(new BigDecimal("100.00"));
+        invoice.setPayProgram("PAT");
+        invoice.setStatus("P");
+        when(headers.find(INVOICE)).thenReturn(invoice);
+        when(headers.find((Object) Integer.valueOf(INVOICE))).thenReturn(invoice);
+        when(headers.findForUpdate(INVOICE)).thenReturn(invoice);
+        when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(INVOICE)).thenAnswer(call -> List.copyOf(ledger));
+        when(extensions.getAccountVal(INVOICE, BillingONExtDao.KEY_GST)).thenReturn(BigDecimal.ZERO);
+        BillingOnInvoiceTotalsService totals = new BillingOnInvoiceTotalsService(headers, payments);
+        service = new PortalPaymentRequestService(dao, headers, totals, extensions,
+                new TransactionTemplate(mock(PlatformTransactionManager.class)), () -> portal, CLOCK, () -> key);
+        when(portal.createPaymentRequest(eq(PATIENT), any(), same(STAFF))).thenAnswer(call -> confirmed(call.getArgument(1)));
+    }
+
+    private PatientPortalPaymentRequestDto.Creation confirmed(PatientPortalPaymentRequestRequest wire) {
+        return new PatientPortalPaymentRequestDto.Creation(new PatientPortalPaymentRequestDto(100L + dao.rows.size(),
+                PATIENT, wire.invoiceRef(), wire.category(), "clinic_instructions", "CAD", wire.amountCents(),
+                wire.taxCents(), wire.dueOn(), "sent", "FAKE staff", CLOCK.instant(), CLOCK.instant(), null, null,
+                null, null), true);
+    }
+
+    private void payment(String paid) {
+        BillingONPayment row = new BillingONPayment();
+        row.setTotal_payment(new BigDecimal(paid));
+        row.setTotal_discount(BigDecimal.ZERO);
+        row.setTotal_credit(BigDecimal.ZERO);
+        row.setTotal_refund(BigDecimal.ZERO);
+        ledger.add(row);
+    }
+
+    private PortalPaymentRequest sendRequest() {
+        return service.send(STAFF, "999998", PATIENT, INVOICE, "uninsured_service", DUE).request();
+    }
+
+    /** What every payment path calls after its commit; the report runs inline here. */
+    private void paymentSaved() {
+        new PortalPaymentSettlementService(service, () -> true, Runnable::run).afterPaymentSaved(INVOICE);
+    }
+
+    /** One pass of the always-on retry, reading the key as it does in production. */
+    private void retryPass() {
+        new PortalPaymentRetryJob(service, () -> true, () -> false, () -> false).runOnce();
+    }
+
+    private void portalWithdrawsAny() {
+        when(portal.withdrawPaymentOperation(eq(PATIENT), any(), any(), any(), same(settlementKey)))
+                .thenAnswer(call -> new PaymentWithdrawalReceipt(
+                        call.getArgument(3) == null ? 1L : call.<Long>getArgument(3), false));
+    }
+
+    private void portalCreatesAsJob() {
+        when(portal.createPaymentRequestAsJob(eq(PATIENT), any(), same(settlementKey)))
+                .thenAnswer(call -> confirmed(call.getArgument(1)));
+    }
+
+    private static PatientPortalException portalDown() {
+        return PatientPortalException.ofTransportFailure("/payment", new java.io.IOException());
+    }
+
+    /** Newest first, as the staff list shows them. */
+    private List<PortalPaymentRequest> rows() {
+        return dao.findByBillingNo(INVOICE);
+    }
+
+    @Test
+    void shouldWithdrawTheOldRequestAndAskForTheNewBalance_afterAPartPayment() {
+        PortalPaymentRequest old = sendRequest();
+        assertThat(old.getAmountCents()).isEqualTo(10000);
+        portalWithdrawsAny();
+        portalCreatesAsJob();
+        payment("60.00");
+
+        paymentSaved();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
+        assertThat(rows()).hasSize(2);
+        PortalPaymentRequest replacement = rows().getFirst();
+        assertThat(replacement.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+        assertThat(replacement.getAmountCents()).isEqualTo(4000);
+        assertThat(replacement.getCategory()).isEqualTo(old.getCategory());
+        assertThat(replacement.getDueOn()).isEqualTo(DUE);
+        assertThat(replacement.getCreatedBy()).isEqualTo(SYSTEM);
+        assertThat(replacement.getOperationId()).isNotEqualTo(old.getOperationId());
+        assertThat(replacement.getInvoiceRef()).isNotEqualTo(old.getInvoiceRef());
+        InOrder order = inOrder(portal);
+        order.verify(portal).withdrawPaymentOperation(PATIENT, old.getOperationId(), old.getInvoiceRef(),
+                old.getPortalRequestId(), settlementKey);
+        order.verify(portal).createPaymentRequestAsJob(eq(PATIENT), any(), same(settlementKey));
+        // Never as the person who saved the payment.
+        verify(portal, never()).withdrawPaymentRequest(anyInt(), anyLong(), any());
+    }
+
+    @Test
+    void shouldSettleNotReplace_whenUnderACentIsLeft() {
+        // The portal's minimum is one cent and the ledger works in cents: 0.004 left is paid in full.
+        PortalPaymentRequest old = sendRequest();
+        portalWithdrawsAny();
+        portalCreatesAsJob();
+        payment("99.996");
+
+        paymentSaved();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+        verify(portal, never()).withdrawPaymentOperation(anyInt(), any(), any(), any(), any());
+        verify(portal, never()).createPaymentRequestAsJob(anyInt(), any(), any());
+    }
+
+    @Test
+    void shouldOnlyWithdraw_whenTheNewBalanceIsOutsideWhatThePortalTakes() {
+        invoice.setTotal(new BigDecimal("99999.00"));
+        PortalPaymentRequest old = sendRequest();
+        assertThat(old.getAmountCents()).isEqualTo(9_999_900);
+        portalWithdrawsAny();
+        portalCreatesAsJob();
+        // A credit raises the balance to 100,004.00: over the most the portal asks for.
+        BillingONPayment credit = new BillingONPayment();
+        credit.setTotal_payment(BigDecimal.ZERO);
+        credit.setTotal_discount(BigDecimal.ZERO);
+        credit.setTotal_credit(new BigDecimal("5.00"));
+        credit.setTotal_refund(BigDecimal.ZERO);
+        ledger.add(credit);
+
+        paymentSaved();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
+        assertThat(rows()).containsExactly(old);
+        verify(portal, never()).createPaymentRequestAsJob(anyInt(), any(), any());
+        // The staff page reads this reason beside the replaced row and says why nothing followed.
+        assertThat(service.sendRefusal(PATIENT, INVOICE))
+                .contains(PortalPaymentRequestException.Reason.AMOUNT_OUT_OF_RANGE);
+    }
+
+    @Test
+    void shouldFinishTheWithdrawBeforeAnyNewSend_whenThePortalWasDownAtSave() {
+        PortalPaymentRequest old = sendRequest();
+        when(portal.withdrawPaymentOperation(eq(PATIENT), any(), any(), any(), same(settlementKey)))
+                .thenThrow(portalDown())
+                .thenReturn(new PaymentWithdrawalReceipt(old.getPortalRequestId(), false));
+        portalCreatesAsJob();
+        payment("60.00");
+
+        paymentSaved();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACING);
+        assertThat(rows()).containsExactly(old);
+        verify(portal, never()).createPaymentRequestAsJob(anyInt(), any(), any());
+        // Staff cannot race the replacement with a send of their own meanwhile.
+        assertThatThrownBy(this::sendRequest).isInstanceOfSatisfying(PortalPaymentRequestException.class,
+                refused -> assertThat(refused.reason()).isEqualTo(PortalPaymentRequestException.Reason.REPLACEMENT_PENDING));
+
+        retryPass();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
+        assertThat(rows().getFirst().getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+        assertThat(rows().getFirst().getAmountCents()).isEqualTo(4000);
+        InOrder order = inOrder(portal);
+        order.verify(portal, times(2)).withdrawPaymentOperation(eq(PATIENT), eq(old.getOperationId()), any(), any(),
+                same(settlementKey));
+        order.verify(portal).createPaymentRequestAsJob(eq(PATIENT), any(), same(settlementKey));
+    }
+
+    @Test
+    void shouldSendTheReplacementOnTheRetry_whenItsFirstSendFailed() {
+        PortalPaymentRequest old = sendRequest();
+        portalWithdrawsAny();
+        when(portal.createPaymentRequestAsJob(eq(PATIENT), any(), same(settlementKey)))
+                .thenThrow(portalDown())
+                .thenAnswer(call -> confirmed(call.getArgument(1)));
+        payment("60.00");
+
+        paymentSaved();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
+        PortalPaymentRequest replacement = rows().getFirst();
+        assertThat(replacement.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
+        assertThat(replacement.getCreatedBy()).isEqualTo(SYSTEM);
+
+        retryPass();
+
+        assertThat(replacement.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+        assertThat(rows()).hasSize(2);
+        ArgumentCaptor<PatientPortalPaymentRequestRequest> sent = ArgumentCaptor.forClass(PatientPortalPaymentRequestRequest.class);
+        verify(portal, times(2)).createPaymentRequestAsJob(eq(PATIENT), sent.capture(), same(settlementKey));
+        // The same operation both times: the portal answers the retry with the same request.
+        assertThat(sent.getAllValues()).extracting(PatientPortalPaymentRequestRequest::operationId)
+                .containsOnly(replacement.getOperationId());
+    }
+
+    @Test
+    void shouldKeepThePaymentAndSendNoReplacement_whenThePortalAlreadyHasItPaid() {
+        PortalPaymentRequest old = sendRequest();
+        when(portal.withdrawPaymentOperation(eq(PATIENT), any(), any(), any(), same(settlementKey)))
+                .thenReturn(new PaymentWithdrawalReceipt(old.getPortalRequestId(), true));
+        portalCreatesAsJob();
+        payment("60.00");
+
+        paymentSaved();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+        assertThat(old.isPortalSynced()).isTrue();
+        assertThat(rows()).containsExactly(old);
+        verify(portal, never()).createPaymentRequestAsJob(anyInt(), any(), any());
+    }
+
+    @Test
+    void shouldLeaveOneOpenRequest_whenASecondSaveReplacesWhileTheFirstWaitsForThePortal() {
+        PortalPaymentRequest old = sendRequest();
+        portalCreatesAsJob();
+        AtomicBoolean nested = new AtomicBoolean();
+        when(portal.withdrawPaymentOperation(eq(PATIENT), any(), any(), any(), same(settlementKey))).thenAnswer(call -> {
+            // A second payment save (or the retry) runs the whole replace while this withdraw's
+            // answer is still on its way back.
+            if (nested.compareAndSet(false, true)) {
+                service.replaceChangedRequests(settlementKey, INVOICE);
+            }
+            return new PaymentWithdrawalReceipt(old.getPortalRequestId(), false);
+        });
+        payment("60.00");
+
+        paymentSaved();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
+        assertThat(rows()).hasSize(2);
+        assertThat(rows().stream().filter(row -> PortalPaymentRequest.OPEN.equals(row.getStatus())
+                || PortalPaymentRequest.PENDING.equals(row.getStatus()))).hasSize(1);
+        ArgumentCaptor<PatientPortalPaymentRequestRequest> sent = ArgumentCaptor.forClass(PatientPortalPaymentRequestRequest.class);
+        verify(portal, org.mockito.Mockito.atLeastOnce()).createPaymentRequestAsJob(eq(PATIENT), sent.capture(),
+                same(settlementKey));
+        assertThat(sent.getAllValues()).extracting(PatientPortalPaymentRequestRequest::operationId)
+                .containsOnly(rows().getFirst().getOperationId());
+    }
+
+    @Test
+    void shouldKeepTheRequestPaidAndSendNothing_whenTheRestIsPaidWhileItIsBeingWithdrawn() {
+        PortalPaymentRequest old = sendRequest();
+        portalCreatesAsJob();
+        when(portal.withdrawPaymentOperation(eq(PATIENT), any(), any(), any(), same(settlementKey))).thenAnswer(call -> {
+            // The patient pays the rest at the same moment: that save clears the balance and closes
+            // the request as paid before this withdraw's answer is recorded.
+            payment("40.00");
+            service.settleLocally(INVOICE);
+            return new PaymentWithdrawalReceipt(old.getPortalRequestId(), false);
+        });
+        payment("60.00");
+
+        paymentSaved();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+        assertThat(rows()).containsExactly(old);
+        verify(portal, never()).createPaymentRequestAsJob(anyInt(), any(), any());
+    }
+
+    @Test
+    void shouldReplace_whenTheRetryFindsAChangedBalanceWhoseAfterSaveStepWasLost() {
+        PortalPaymentRequest old = sendRequest();
+        portalWithdrawsAny();
+        portalCreatesAsJob();
+        payment("60.00");
+
+        retryPass();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
+        assertThat(rows().getFirst().getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+        assertThat(rows().getFirst().getAmountCents()).isEqualTo(4000);
+    }
+
+    @Test
+    void shouldChangeNothingAtThePortal_withoutTheSettlementKey() {
+        PortalPaymentRequest old = sendRequest();
+        key = Optional.empty();
+        payment("60.00");
+
+        paymentSaved();
+        retryPass();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+        verify(portal, never()).withdrawPaymentOperation(anyInt(), any(), any(), any(), any());
+        verify(portal, never()).createPaymentRequestAsJob(anyInt(), any(), any());
+    }
+
+    @Test
+    void shouldLeaveTheRequestAlone_whenTheBalanceDidNotChange() {
+        PortalPaymentRequest old = sendRequest();
+
+        paymentSaved();
+        retryPass();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+        verify(portal, never()).withdrawPaymentOperation(anyInt(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldWithdrawWithoutAskingAgain_whenThePatientNoLongerPaysTheInvoice() {
+        PortalPaymentRequest old = sendRequest();
+        portalWithdrawsAny();
+        portalCreatesAsJob();
+        payment("60.00");
+        invoice.setPayProgram("HCP");
+
+        paymentSaved();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
+        assertThat(rows()).containsExactly(old);
+        verify(portal, never()).createPaymentRequestAsJob(anyInt(), any(), any());
+    }
+
+    @Test
+    void shouldReplayAnUnconfirmedSendAsTheJob_beforeWithdrawingIt() {
+        when(portal.createPaymentRequest(eq(PATIENT), any(), same(STAFF))).thenThrow(portalDown());
+        assertThatThrownBy(this::sendRequest).isInstanceOf(PatientPortalException.class);
+        PortalPaymentRequest old = rows().getFirst();
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
+        assertThat(old.getPortalRequestId()).isNull();
+        when(portal.withdrawPaymentOperation(eq(PATIENT), eq(old.getOperationId()), any(), isNull(), same(settlementKey)))
+                .thenThrow(PatientPortalException.ofStatus(404, "/payment-withdrawals",
+                        PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL));
+        when(portal.withdrawPaymentOperation(eq(PATIENT), eq(old.getOperationId()), any(), eq(900L), same(settlementKey)))
+                .thenReturn(new PaymentWithdrawalReceipt(900L, false));
+        when(portal.createPaymentRequestAsJob(eq(PATIENT), any(), same(settlementKey))).thenAnswer(call -> {
+            PatientPortalPaymentRequestRequest wire = call.getArgument(1);
+            PatientPortalPaymentRequestDto.Creation answer = confirmed(wire);
+            if (!wire.operationId().equals(old.getOperationId())) {
+                return answer;
+            }
+            PatientPortalPaymentRequestDto request = answer.request();
+            return new PatientPortalPaymentRequestDto.Creation(new PatientPortalPaymentRequestDto(900L,
+                    request.demographicNo(), request.invoiceRef(), request.category(), request.paymentMethod(),
+                    request.currency(), request.amountCents(), request.taxCents(), request.dueOn(), request.state(),
+                    request.createdBy(), request.createdAt(), request.expiresAt(), null, null, null, null), false);
+        });
+        payment("60.00");
+
+        paymentSaved();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
+        assertThat(old.getPortalRequestId()).isEqualTo(900L);
+        assertThat(rows().getFirst().getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+        assertThat(rows().getFirst().getAmountCents()).isEqualTo(4000);
+        InOrder order = inOrder(portal);
+        order.verify(portal).withdrawPaymentOperation(eq(PATIENT), eq(old.getOperationId()), any(), isNull(), same(settlementKey));
+        order.verify(portal).createPaymentRequestAsJob(eq(PATIENT), org.mockito.ArgumentMatchers.argThat(
+                wire -> wire != null && wire.operationId().equals(old.getOperationId())), same(settlementKey));
+        order.verify(portal).withdrawPaymentOperation(eq(PATIENT), eq(old.getOperationId()), any(), eq(900L), same(settlementKey));
+    }
+}

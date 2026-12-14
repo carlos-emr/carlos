@@ -1212,17 +1212,36 @@ reports in `portal_payment_request`. An unavailable portal or denied credential 
 pending. A report that finds a withdrawn request acknowledges the withdrawal and leaves its portal
 status intact. Staff see such a row as "Paid, not yet on the portal" until it is confirmed.
 
+A payment save that changes the balance without clearing it (a part payment, a discount, a credit)
+replaces the open request, so the patient is never asked for more, or less, than is owing. CARLOS
+marks the request `replacing`, withdraws it at the portal as the job, and in the same transaction
+that records the withdrawal creates a request for the new balance (same category and due date,
+created by the system provider), which it then sends as the job. Staff see the old row as
+"Replaced (balance changed)" above the new one. The invoice never has two unsettled requests: a
+staff send is refused (`replacement_pending`) while a request is being replaced, and the new one is
+created only after the portal confirmed the withdrawal. If the portal is down, the request stays
+`replacing` (or the new one stays pending) and the 15-minute retry finishes it, the withdrawal
+always first. A request the portal already holds as paid stays paid and is not replaced; a payment
+that clears the balance while a withdrawal is in flight closes the request as paid. When the new
+balance cannot be asked for through the portal (over its maximum, a payer that is no longer the
+patient, or a due date that has passed), the old request is only withdrawn and the staff screen says
+why. (Its minimum is one cent and the ledger works in whole cents, so a balance under it is a paid
+invoice.) Refunds still do not raise the ledger balance (N2), so they do not trigger a replacement.
+
 Give `patient_portal.job.payment-settlement.private_key` and `.key_id` their own Ed25519
 credentials and register the matching public key on the portal under `payment-settlement`. Its
-single permission is `portal.payment.report_paid`. **Without this key no payment request can be
-sent** (the staff screen says so): nothing could tell the portal later that the invoice was paid.
-The report sends only the patient number, two opaque references and the previously confirmed
-portal request ID when known. Portal audit records identify the job. Staff sends and withdrawals
-continue to use the existing patient-specific authorization.
+permissions are `portal.payment.report_paid`, `portal.payment.withdraw` and
+`portal.payment.request` (the last two need a portal that has the job's withdraw and create routes).
+**Without this key no payment request can be sent** (the staff screen says so): nothing could tell
+the portal later that the invoice was paid or that its balance changed. The report sends only the
+patient number, two opaque references and the previously confirmed portal request ID when known.
+Portal audit records identify the job. Staff sends and withdrawals continue to use the existing
+patient-specific authorization.
 
 `patient_portal.payment.settlement.enabled=true` no longer switches reporting on; it adds the
 expiry of past-due open requests to each retry pass.
 
 The shared synthetic hourly exchange is stored in `src/test/resources/patientportal/payment-settlement-contract.json`
-and the portal's `tests/fixtures/payment-settlement-contract.json`. The Phase 0 staff create and replay cases have
+and the portal's `tests/fixtures/payment-settlement-contract.json`; the job's withdrawal in
+`payment-withdrawal-contract.json` beside each. The Phase 0 staff create and replay cases have
 independent fixtures in the two repositories.

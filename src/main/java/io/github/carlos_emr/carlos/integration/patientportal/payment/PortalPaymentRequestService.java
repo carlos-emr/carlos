@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.PortalPaymentRequest;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalConfigurationException;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalException;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalPaymentRequestDto;
@@ -238,11 +239,17 @@ public class PortalPaymentRequestService {
             if (row.getDemographicNo() != demographicNo) {
                 continue;
             }
-            if (row.getDueOn().isBefore(today)) {
+            // A request being replaced still has to be withdrawn at the portal: it is not expired here.
+            if (row.getDueOn().isBefore(today) && !PortalPaymentRequest.REPLACING.equals(row.getStatus())) {
                 row.setStatus(PortalPaymentRequest.EXPIRED);
                 continue;
             }
             unsettled.add(row);
+        }
+        if (unsettled.stream().anyMatch(row -> PortalPaymentRequest.REPLACING.equals(row.getStatus()))) {
+            // CARLOS is withdrawing the request for the old balance and will ask for the new one
+            // itself: a staff send now would race it to a second request.
+            throw new PortalPaymentRequestException(PortalPaymentRequestException.Reason.REPLACEMENT_PENDING);
         }
         if (!unsettled.isEmpty()) {
             PortalPaymentRequest open = unsettled.getFirst();
@@ -319,7 +326,8 @@ public class PortalPaymentRequestService {
         if (PortalPaymentRequest.PAID.equals(row.getStatus())) {
             throw new PortalPaymentRequestException(PortalPaymentRequestException.Reason.REQUEST_PAID);
         }
-        if (PortalPaymentRequest.WITHDRAWN.equals(row.getStatus()) || PortalPaymentRequest.EXPIRED.equals(row.getStatus())) {
+        if (PortalPaymentRequest.WITHDRAWN.equals(row.getStatus()) || PortalPaymentRequest.EXPIRED.equals(row.getStatus())
+                || PortalPaymentRequest.REPLACED.equals(row.getStatus())) {
             return row;
         }
         // A send whose answer was lost left a row the portal may or may not hold. Withdrawing it must
@@ -411,7 +419,8 @@ public class PortalPaymentRequestService {
                 .stream()
                 .filter(row -> row.getDemographicNo() != demographicNo
                         && (PortalPaymentRequest.OPEN.equals(row.getStatus())
-                        || PortalPaymentRequest.PENDING.equals(row.getStatus()))
+                        || PortalPaymentRequest.PENDING.equals(row.getStatus())
+                        || PortalPaymentRequest.REPLACING.equals(row.getStatus()))
                         && !row.getDueOn().isBefore(today))
                 .count();
     }
@@ -562,6 +571,252 @@ public class PortalPaymentRequestService {
         return reported;
     }
 
+    /**
+     * After a payment changed the invoice's balance (Ben, 14 Dec 2026: withdraw and resend): an open
+     * request still asking for the old amount is withdrawn at the portal and, when money is still
+     * owing, a request for the new balance is sent, both as CARLOS itself (the settlement job key),
+     * so it never depends on the rights of whoever saved the payment. A zero balance is
+     * {@link #settleLocally}'s, not this. Best effort and safe to repeat: a step the portal did not
+     * answer stays recorded ({@code replacing}, or a {@code pending} system request) and the
+     * always-on retry finishes it, the withdraw always before the new send.
+     *
+     * <p>At most one unsettled request per invoice holds throughout: the old one is marked
+     * {@code replacing} under the invoice's lock, nothing else is sent while it is, and the new one is
+     * created in the same transaction that records the withdraw, after the portal confirmed it. A new
+     * balance the portal cannot take (over its maximum) is only withdrawn: staff see the old request
+     * as replaced and the invoice's own "cannot be requested" reason. (The minimum is one cent and the
+     * ledger is in whole cents, so less than that is a paid invoice, {@link #settleLocally}'s.)
+     *
+     * @param job the settlement key; null (no key) changes nothing
+     * @return how many requests were withdrawn at the portal by this call
+     */
+    public int replaceChangedRequests(PortalJobAssertionSigner job, int billingNo) {
+        if (job == null) {
+            return 0;
+        }
+        List<PortalPaymentRequest> replacing = Objects.requireNonNull(
+                transactions.execute(status -> markReplacing(billingNo)));
+        int withdrawn = 0;
+        for (PortalPaymentRequest row : replacing) {
+            Boolean done;
+            try {
+                done = withdrawForReplacement(job, row);
+            } catch (RuntimeException deferred) {
+                // The portal did not answer (down, or refused for a reason a retry may clear): the
+                // row stays "replacing", so nothing new is sent, and the retry withdraws it later.
+                LOGGER.warn("A changed portal payment request was not withdrawn yet; exceptionClass={}",
+                        deferred.getClass().getSimpleName());
+                continue;
+            }
+            if (Boolean.TRUE.equals(done)) {
+                withdrawn++;
+            }
+        }
+        sendSystemPending(job, billingNo);
+        return withdrawn;
+    }
+
+    /**
+     * Marks the current patient's unsettled requests whose amount no longer matches the balance (or
+     * whose invoice the patient no longer pays) as replacing, under the invoice's lock, and returns
+     * every replacing row of that patient, including ones an earlier pass left. Runs in a transaction.
+     */
+    private List<PortalPaymentRequest> markReplacing(int billingNo) {
+        BillingONCHeader1 header = headers.findForUpdate(billingNo);
+        if (header == null || header.getDemographicNo() == null) {
+            return List.of();
+        }
+        int patient = header.getDemographicNo();
+        BigDecimal owing = totals.calculateLedgerBalance(billingNo);
+        boolean payer = patientIsPayer(header);
+        List<PortalPaymentRequest> replacing = new ArrayList<>();
+        for (PortalPaymentRequest row : requests.findUnsettledForUpdate(billingNo)) {
+            if (row.getDemographicNo() != patient) {
+                continue;
+            }
+            if (PortalPaymentRequest.REPLACING.equals(row.getStatus())) {
+                replacing.add(row);
+                continue;
+            }
+            // Nothing owing is settleLocally's (the request is paid, not replaced).
+            if (owing == null || owing.signum() <= 0) {
+                continue;
+            }
+            long amountCents = cents(owing);
+            long taxCents = taxCentsOf(extensions.getAccountVal(billingNo, BillingONExtDao.KEY_GST),
+                    header.getTotal(), owing, amountCents);
+            if (!payer || row.getAmountCents() != amountCents || row.getTaxCents() != taxCents) {
+                row.setStatus(PortalPaymentRequest.REPLACING);
+                replacing.add(row);
+            }
+        }
+        return replacing;
+    }
+
+    /**
+     * Withdraws one replacing row at the portal and records it replaced, creating the request for the
+     * new balance in the same transaction.
+     *
+     * @return true when the portal withdrew it, false when it was already paid there (kept paid, no
+     *     replacement), null when the row changed meanwhile and nothing was recorded
+     * @throws RuntimeException the portal did not confirm; the row stays replacing for the retry
+     */
+    private Boolean withdrawForReplacement(PortalJobAssertionSigner job, PortalPaymentRequest row) {
+        PatientPortalService.PaymentWithdrawalReceipt receipt;
+        try {
+            receipt = portal.get().withdrawPaymentOperation(row.getDemographicNo(), row.getOperationId(),
+                    row.getInvoiceRef(), row.getPortalRequestId(), job);
+        } catch (PatientPortalException refused) {
+            if (row.getPortalRequestId() != null || !isOperationNotFound(refused)) {
+                throw refused;
+            }
+            // A send whose answer was lost: the portal may still be about to store it. As for a staff
+            // withdraw, the same operation is sent once more (the portal is idempotent on it) so the
+            // request it names is the one withdrawn, and a late arrival cannot leave it open.
+            Long portalId = replayCreateAsJob(job, row);
+            if (portalId == null) {
+                // The portal holds nothing and never will (no account, or past its due date).
+                return recordReplaced(row.getId(), null);
+            }
+            receipt = portal.get().withdrawPaymentOperation(row.getDemographicNo(), row.getOperationId(),
+                    row.getInvoiceRef(), portalId, job);
+        }
+        if (receipt.paid()) {
+            // Paid at the portal already: the payment stands, so no replacement is sent.
+            recordPaidAtPortal(row.getId(), receipt.requestId());
+            return false;
+        }
+        return recordReplaced(row.getId(), receipt.requestId());
+    }
+
+    /** The send replayed as the job: the portal's id for the operation, or null when it holds none. */
+    private Long replayCreateAsJob(PortalJobAssertionSigner job, PortalPaymentRequest row) {
+        try {
+            return portal.get().createPaymentRequestAsJob(row.getDemographicNo(), wireRequest(row), job).request().id();
+        } catch (PatientPortalException refused) {
+            if (refused.isAccountAbsent() || absentAfterDueDate(refused)) {
+                return null;
+            }
+            throw refused;
+        }
+    }
+
+    private static boolean isOperationNotFound(PatientPortalException refused) {
+        return refused.statusCode() == 404 && PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL.equals(refused.detail());
+    }
+
+    /**
+     * Records the withdraw and, in the same transaction and under the invoice's lock, creates the
+     * request for the new balance when one may be sent.
+     *
+     * @return true when this call recorded it; null when the row is no longer replacing (another pass
+     *     recorded it, or a payment cleared the balance and closed it as paid)
+     */
+    private Boolean recordReplaced(long id, Long portalId) {
+        return transactions.execute(status -> {
+            // The invoice first, then the row: the order send() and the payment save lock them in.
+            BillingONCHeader1 header = headers.findForUpdate(requests.find(id).getBillingNo());
+            PortalPaymentRequest current = requests.findForUpdate(id);
+            if (!PortalPaymentRequest.REPLACING.equals(current.getStatus())) {
+                return null;
+            }
+            current.setStatus(PortalPaymentRequest.REPLACED);
+            if (current.getPortalRequestId() == null && portalId != null) {
+                current.setPortalRequestId(portalId);
+            }
+            createReplacement(header, current);
+            return Boolean.TRUE;
+        });
+    }
+
+    private void recordPaidAtPortal(long id, long portalId) {
+        transactions.executeWithoutResult(status -> {
+            PortalPaymentRequest current = requests.findForUpdate(id);
+            if (PortalPaymentRequest.REPLACING.equals(current.getStatus())) {
+                current.setStatus(PortalPaymentRequest.PAID);
+                current.setPaidAt(Date.from(clock.instant()));
+                current.setPortalRequestId(portalId);
+                current.setPortalSynced(true);
+            }
+        });
+    }
+
+    /**
+     * The request for the new balance, as a pending row the job sends next. None while another
+     * request of the patient is still unsettled (never two open requests), when the patient no longer
+     * pays the invoice, nothing is owing, the new balance is outside what the portal takes (the
+     * withdraw stands alone and staff see why), or the old request's due date passed.
+     * The category and due date are the old request's: staff chose them.
+     */
+    private void createReplacement(BillingONCHeader1 header, PortalPaymentRequest replaced) {
+        int billingNo = replaced.getBillingNo();
+        if (header == null || header.getDemographicNo() == null
+                || header.getDemographicNo() != replaced.getDemographicNo() || !patientIsPayer(header)) {
+            return;
+        }
+        for (PortalPaymentRequest row : requests.findUnsettledForUpdate(billingNo)) {
+            if (row.getDemographicNo() == replaced.getDemographicNo()) {
+                return;
+            }
+        }
+        BigDecimal owing = totals.calculateLedgerBalance(billingNo);
+        if (owing == null || owing.signum() <= 0) {
+            return;
+        }
+        long amountCents = cents(owing);
+        if (amountCents < PatientPortalPaymentRequestRequest.MIN_AMOUNT_CENTS
+                || amountCents > PatientPortalPaymentRequestRequest.MAX_AMOUNT_CENTS
+                || replaced.getDueOn().isBefore(LocalDate.now(clock))) {
+            return;
+        }
+        PortalPaymentRequest created = new PortalPaymentRequest();
+        created.setInvoiceRef(UUID.randomUUID().toString());
+        created.setOperationId(UUID.randomUUID().toString());
+        created.setBillingNo(billingNo);
+        created.setDemographicNo(replaced.getDemographicNo());
+        created.setAmountCents(amountCents);
+        created.setTaxCents(taxCentsOf(extensions.getAccountVal(billingNo, BillingONExtDao.KEY_GST),
+                header.getTotal(), owing, amountCents));
+        created.setCategory(replaced.getCategory());
+        created.setDueOn(replaced.getDueOn());
+        created.setStatus(PortalPaymentRequest.PENDING);
+        created.setPortalSynced(false);
+        // CARLOS asked, not a person: the system provider, as the portal's audit row says the job.
+        created.setCreatedBy(Provider.SYSTEM_PROVIDER_NO);
+        created.setCreatedAt(Date.from(clock.instant()));
+        requests.persist(created);
+    }
+
+    /**
+     * Sends the invoice's pending requests that CARLOS itself created (the replacements), as the job.
+     * A request the portal did not answer stays pending for the retry; one for a patient without an
+     * account, or past its due date, is closed like a staff send's.
+     */
+    private void sendSystemPending(PortalJobAssertionSigner job, int billingNo) {
+        List<PortalPaymentRequest> pending = Objects.requireNonNull(transactions.execute(status ->
+                requests.findByBillingNo(billingNo).stream()
+                        .filter(row -> PortalPaymentRequest.PENDING.equals(row.getStatus())
+                                && Provider.SYSTEM_PROVIDER_NO.equals(row.getCreatedBy()))
+                        .toList()));
+        for (PortalPaymentRequest row : pending) {
+            try {
+                PatientPortalPaymentRequestDto.Creation confirmed =
+                        portal.get().createPaymentRequestAsJob(row.getDemographicNo(), wireRequest(row), job);
+                transactions.execute(status ->
+                        confirm(row.getId(), confirmed.request().id(), confirmed.request().state()));
+            } catch (PatientPortalException refused) {
+                if ((refused.isAccountAbsent() || absentAfterDueDate(refused)) && row.getPortalRequestId() == null) {
+                    transactions.executeWithoutResult(status -> close(row.getId()));
+                } else {
+                    LOGGER.warn("A replacement portal payment request was not sent yet; kind={}", refused.kind());
+                }
+            } catch (RuntimeException deferred) {
+                LOGGER.warn("A replacement portal payment request was not sent yet; exceptionClass={}",
+                        deferred.getClass().getSimpleName());
+            }
+        }
+    }
+
     long lastPaidRequestId() {
         return transactions.execute(status -> requests.lastPaidRequestId());
     }
@@ -625,6 +880,16 @@ public class PortalPaymentRequestService {
      * @return the highest invoice number examined (0 when the pass reached the end)
      */
     public int reconcileUnsettled(int afterBillingNo, int limit, boolean expire) {
+        return reconcileUnsettled(afterBillingNo, limit, expire, null);
+    }
+
+    /**
+     * As {@link #reconcileUnsettled(int, int, boolean)}, and with the settlement key it also
+     * finishes replacing requests whose balance changed ({@link #replaceChangedRequests}): a payment
+     * whose after-save step was lost, a withdraw the portal did not answer, or a replacement not yet
+     * sent.
+     */
+    public int reconcileUnsettled(int afterBillingNo, int limit, boolean expire, PortalJobAssertionSigner job) {
         List<Integer> invoices = Objects.requireNonNull(transactions.execute(
                 status -> requests.findBillingNosWithUnsettled(afterBillingNo, limit)));
         for (int billingNo : invoices) {
@@ -634,6 +899,7 @@ public class PortalPaymentRequestService {
                     transactions.executeWithoutResult(status -> expireDue(billingNo));
                 }
                 settleLocally(billingNo);
+                replaceChangedRequests(job, billingNo);
             } catch (RuntimeException failed) {
                 LOGGER.warn("A portal payment request could not be reconciled; exceptionClass={}",
                         failed.getClass().getSimpleName());
@@ -657,7 +923,9 @@ public class PortalPaymentRequestService {
     private void expireDue(int billingNo) {
         LocalDate today = LocalDate.now(clock);
         for (PortalPaymentRequest row : requests.findUnsettledForUpdate(billingNo)) {
-            if (row.getDueOn().isBefore(today) && !isBalanceCleared(billingNo)) {
+            // A request being replaced is withdrawn at the portal by the replace step, not expired here.
+            if (row.getDueOn().isBefore(today) && !isBalanceCleared(billingNo)
+                    && !PortalPaymentRequest.REPLACING.equals(row.getStatus())) {
                 row.setStatus(PortalPaymentRequest.EXPIRED);
             }
         }
