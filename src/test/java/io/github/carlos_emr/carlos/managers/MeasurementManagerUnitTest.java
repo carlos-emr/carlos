@@ -181,6 +181,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             var original = new Measurement(61);
             original.setDemographicId(123);
             original.setType("BP");
+            original.setImportedSourceProviderNo("");
             original.setDataField("120/80");
             original.setDateObserved(new Date(estOverlap));
             when(mockMeasurementDao.findForCorrection(123, 61)).thenReturn(original);
@@ -201,6 +202,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
 
             Measurement saved = measurementManager.correctMeasurement(mockLoggedInInfo, 123, 61, prior -> {
                 assertThat(prior.getDateObserved().getTime()).isEqualTo(edtOverlap);
+                assertThat(prior.getProviderNo()).isEmpty();
                 Measurement replacement = new Measurement();
                 replacement.setDemographicId(123);
                 replacement.setType("BP");
@@ -215,6 +217,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             verify(deleted).persist(argThat((io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted archive) ->
                     archive != null
                             && Integer.valueOf(61).equals(archive.getOriginalId())
+                            && "".equals(archive.getProviderNo())
                             && archive.getDateObserved() != null
                             && archive.getDateObserved().getTime() == edtOverlap));
             verify(mockMeasurementsExtDao, never()).remove(any());

@@ -286,6 +286,31 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldPreserveUnknownObservationDate_whenCorrectingAnUndatedReading() {
+        prepareReading("BP");
+        Measurement original = new Measurement();
+        original.setDemographicId(patient);
+        original.setProviderNo(PROVIDER_NO);
+        original.setType("BP");
+        original.setMeasuringInstruction("sitting position");
+        original.setDataField("122/80");
+        measurementDao.persist(original);
+        entityManager.flush();
+        entityManager.clear();
+
+        long correctedAt = 1_770_000_000_456L;
+        service.currentTimeMillis = () -> correctedAt;
+        var replacement = service.correctMeasurement(correction(original.getId()), patient).measurement();
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(replacement.getDateObserved()).isNull();
+        assertThat(replacement.getCreateDate().getTime()).isEqualTo(1_770_000_000_000L);
+        assertThat(measurementDao.find(replacement.getId()).getDateObserved()).isNull();
+        assertThat(archived(original.getId())).singleElement().satisfies(row -> assertThat(row.getDateObserved()).isNull());
+    }
+
+    @Test
     @DisplayName("A correction preserves the original in the archive and audits both ids once")
     void shouldArchiveAndAuditOriginal_whenCorrected() {
         prepareReading("BP");

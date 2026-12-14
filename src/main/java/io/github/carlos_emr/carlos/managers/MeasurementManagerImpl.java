@@ -490,7 +490,8 @@ public class MeasurementManagerImpl implements MeasurementManager {
             Measurement copy = new Measurement(id);
             copy.setDemographicId(row.getDemographicId());
             copy.setType(row.getType());
-            copy.setProviderNo(row.getProviderNo());
+            // Preserve the empty source-provider reference used by imported readings.
+            copy.setImportedSourceProviderNo(row.getProviderNo());
             copy.setMeasuringInstruction(row.getMeasuringInstruction());
             copy.setDataField(row.getDataField());
             copy.setComments(row.getComments());

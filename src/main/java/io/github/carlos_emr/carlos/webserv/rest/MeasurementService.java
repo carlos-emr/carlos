@@ -508,11 +508,9 @@ public class MeasurementService extends AbstractServiceImpl {
                         instruction == null ? original.getMeasuringInstruction() : instruction,
                         comments == null ? original.getComments() : comments,
                         canonicalObserved == null ? original.getDateObserved() : new Date(canonicalObserved));
-                MeasurementManagerImpl.populateWriteTimestamps(
-                        replacement,
-                        replacement.getDateObserved() == null ? null : replacement.getDateObserved().getTime(),
-                        nowMillis,
-                        measurementManager);
+                // The manager truncates both timestamps. Only new readings default an unknown
+                // observation time to the entry time. Corrections must preserve that distinction.
+                replacement.setCreateDate(new Date(nowMillis));
                 return replacement;
             });
         } catch (MeasurementManager.CorrectionConflict conflict) {

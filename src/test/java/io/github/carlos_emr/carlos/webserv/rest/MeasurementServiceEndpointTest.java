@@ -1894,6 +1894,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                         "120/",
                         "/80",
                         "-50/-100",
+                        "120/-80",
                         "+120/+80",
                         "120\\r\\nFORGED/80",
                         "\\u0661\\u0662\\u0660/\\u0668\\u0660",
