@@ -10,10 +10,10 @@ import java.util.ArrayList;
 
 /**
  * The one historical column definition the CDS export accepts in place of the current one: the
- * patient alert before migration V1.0.59.81 (#6264).
+ * patient alert before migration V1.0.59.54 (#6264).
  *
  * <p>Import receipts, native baselines and export witnesses record each column's JDBC type,
- * precision and scale with its value ({@code CdsNativeRowDigest}). V1.0.59.81 widened
+ * precision and scale with its value ({@code CdsNativeRowDigest}). V1.0.59.54 widened
  * {@code demographiccust.cust3} from VARCHAR(255) to TEXT, so a patient's custom-field row
  * receipted by an import before it describes cust3 as {@link #BEFORE} and the same row read now
  * describes it as {@link #AFTER}, with every stored value unchanged: widening a VARCHAR to TEXT in
@@ -29,13 +29,13 @@ import java.util.ArrayList;
  * @since 2026-11-27
  */
 final class CdsExportPatientAlertColumnHistory {
-    /** The table whose alert column V1.0.59.81 widened. */
+    /** The table whose alert column V1.0.59.54 widened. */
     static final String TABLE = "demographiccust";
 
-    /** cust3 as receipted before V1.0.59.81: VARCHAR(255). */
+    /** cust3 as receipted before V1.0.59.54: VARCHAR(255). */
     static final Column BEFORE = new Column("cust3", "VARCHAR", 255, 0);
 
-    /** cust3 as read after V1.0.59.81: TEXT, 65,535 bytes. */
+    /** cust3 as read after V1.0.59.54: TEXT, 65,535 bytes. */
     static final Column AFTER = new Column("cust3", "TEXT", 65535, 0);
 
     private CdsExportPatientAlertColumnHistory() {}
@@ -62,7 +62,7 @@ final class CdsExportPatientAlertColumnHistory {
     }
 
     /**
-     * The current row as it would have been receipted before V1.0.59.81. Its digest equals the
+     * The current row as it would have been receipted before V1.0.59.54. Its digest equals the
      * receipt digest of a row receipted then exactly when no value has changed since.
      *
      * @param current CdsNativeRowState the row as read now; may be {@code null}
