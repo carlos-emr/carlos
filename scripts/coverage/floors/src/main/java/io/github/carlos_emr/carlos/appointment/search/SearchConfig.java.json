@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/search/SearchConfig.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      671,
+      678
+    ],
+    "missedBranchLines": [
+      637,
+      641,
+      656,
+      658,
+      670,
+      673,
+      677
+    ],
+    "executableLines": 42,
+    "sourceBlob": "42fc794fdc12a1ff1aa26218753c77dca3b828cc"
+  },
+  "evidenceSha256": "98d4170310f5f6a4000b3f84be63dd4fa342291d87c8393c3cdb397b347bfc7e"
+}

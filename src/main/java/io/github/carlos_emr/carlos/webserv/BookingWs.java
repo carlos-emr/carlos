@@ -88,6 +88,7 @@ public class BookingWs extends AbstractWs {
     public BookingType[] getAppointmentTypesByProvider(String providerNo) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
         SearchConfig config = appointmentSearchManager.getProviderSearchConfig(this.getLoggedInInfo().getLoggedInProviderNo());
+        if (config == null) return null;
         List<AppointmentType> list = appointmentSearchManager.getAppointmentTypes(config, providerNo);
 
         BookingType[] result = new BookingType[list.size()];
@@ -122,7 +123,7 @@ public class BookingWs extends AbstractWs {
         String providerNo = this.getLoggedInInfo().getLoggedInProviderNo();
         SearchConfig config = appointmentSearchManager.getProviderSearchConfig(providerNo);
         AppointmentResults appointmentResults = null;
-        Long appointmentTypeId = config.getAppointmentTypeId(appointmentTypeStr);
+        Long appointmentTypeId = config == null ? null : config.getAppointmentTypeId(appointmentTypeStr);
         if (appointmentTypeId == null) { // if this is null the appt type was corrupt and shouldn't be trusted
             logger.error("ERROR: Appointment Type was not parsed returning System Error");
             appointmentResults = new AppointmentResults();
@@ -172,10 +173,20 @@ public class BookingWs extends AbstractWs {
     public AppointmentConfirmationTransfer bookAppointment(String encryptedAppointmentTimeSlot, String appointmentNotes) {
         requirePrivilege(APPOINTMENT_OBJECT, "w");
         String providerNo = this.getLoggedInInfo().getLoggedInProviderNo();
-        SearchConfig config = appointmentSearchManager.getProviderSearchConfig(providerNo);
-
         try {
+            return appointmentSearchManager.withBookingConfig(providerNo, config ->
+                    confirmAppointment(providerNo, config, encryptedAppointmentTimeSlot, appointmentNotes));
+        } catch (SecurityException denied) {
+            throw denied;
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to confirm appointment ({})", failure.getClass().getSimpleName());
+            return new AppointmentConfirmationTransfer(new BookingError("ERROR", "Unable to create appointment"));
+        }
+    }
 
+    private AppointmentConfirmationTransfer confirmAppointment(String providerNo, SearchConfig config,
+                                                               String encryptedAppointmentTimeSlot, String appointmentNotes) {
+        try {
             TimeSlot timeslot = config.decryptTimeSlot(encryptedAppointmentTimeSlot);
             requirePatientAccess(APPOINTMENT_OBJECT, "w", timeslot.getDemographicNo());
             Demographic demographic = demographicManager.getDemographic(getLoggedInInfo(), timeslot.getDemographicNo());
@@ -223,11 +234,9 @@ public class BookingWs extends AbstractWs {
             return new AppointmentConfirmationTransfer(timeslot.getAvailableApptTime(), endTime, getLongExtDateTime(getLoggedInInfo().getLocale(), timeslot.getAvailableApptTime()), EDocUtil.getProviderName(timeslot.getProviderNo()), config.getTitle());
         } catch (SecurityException denied) {
             throw denied;
-        } catch (Exception e) {
-            logger.error("Unexpected error", e);
+        } catch (Exception failure) {
+            throw new IllegalStateException("Unable to confirm appointment", failure);
         }
-        return new AppointmentConfirmationTransfer(new BookingError("ERROR", "Unable to create appointment"));
-
     }
 
 

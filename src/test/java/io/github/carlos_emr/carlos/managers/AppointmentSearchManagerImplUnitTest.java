@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -344,5 +345,40 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, startDate))
                 .isInstanceOf(AppointmentSearchManager.AppointmentSearchException.class)
                 .hasMessage("Unknown AvailableTimeSlotFilter key: UnknownFilterClass");
+    }
+
+    @Test
+    void shouldReloadStoredXml_andRefuseStaleKeysAfterRotation() throws Exception {
+        var store = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.AppointmentSearchDao.class);
+        injectDependency(appointmentSearchManager, "appointmentSearchDao", store);
+        var record = new io.github.carlos_emr.carlos.commn.model.AppointmentSearch();
+        try (var stream = getClass().getResourceAsStream("/bookingconfig.xml")) {
+            record.setFileContents(java.util.Objects.requireNonNull(stream).readAllBytes());
+        }
+        when(store.findForProvider("1000")).thenReturn(record);
+        when(store.lockForBooking("1000")).thenReturn(record);
+        var settings = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+        String firstKey = io.github.carlos_emr.carlos.utility.EncryptionUtils.generateSecretKey();
+        String nextKey = io.github.carlos_emr.carlos.utility.EncryptionUtils.generateSecretKey();
+        try (var props = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+            props.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(settings);
+            when(settings.getProperty(io.github.carlos_emr.carlos.utility.EncryptionUtils.SECRET_KEY_ENV_VAR))
+                    .thenReturn(firstKey, firstKey, firstKey, nextKey, null);
+            var config = appointmentSearchManager.getProviderSearchConfig("1000");
+            assertThat(config).isNotNull();
+            String token = config.encrypt("8:1000");
+            var other = appointmentSearchManager.getProviderSearchConfig("1000");
+            assertThat(other).isNotSameAs(config);
+            assertThat(other.getAppointmentTypeId(token)).isEqualTo(8L);
+            Long confirmed = appointmentSearchManager.withBookingConfig("1000", locked -> locked.getAppointmentTypeId(token));
+            assertThat(confirmed).isEqualTo(8L);
+            org.mockito.Mockito.verify(store).lockForBooking("1000");
+            assertThatThrownBy(() -> appointmentSearchManager.withBookingConfig("unknown", locked -> "ignored"))
+                    .isInstanceOf(AppointmentSearchManager.AppointmentSearchException.class);
+            assertThat(appointmentSearchManager.getProviderSearchConfig("1000").getAppointmentTypeId(token)).isNull();
+            assertThat(appointmentSearchManager.getProviderSearchConfig("1000")).isNull();
+            assertThat(appointmentSearchManager.getProviderSearchConfig(" ")).isNull();
+            assertThat(appointmentSearchManager.getProviderSearchConfig("unknown")).isNull();
+        }
     }
 }

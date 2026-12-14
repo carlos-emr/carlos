@@ -35,7 +35,6 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Calendar;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -59,11 +58,11 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.w3c.dom.Document;
 
 @Service
 public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
@@ -87,7 +86,6 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
     @Autowired
     private AppointmentSearchDao appointmentSearchDao;
 
-    private Map<String, SearchConfig> searchConfigCache = new HashMap<String, SearchConfig>();
 
 
     //Right now these two methods return the same but in the future this could be customized based on the demographic
@@ -106,21 +104,41 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
     }
 
 
+    @Override
     public SearchConfig getProviderSearchConfig(String providerNo) {
-        SearchConfig searchConfig = searchConfigCache.get(providerNo);
-        Integer searchId = null;
-        if (searchConfig == null) {
-            try {
-                AppointmentSearch appointmentSearch = appointmentSearchDao.findForProvider(providerNo);
-                searchId = appointmentSearch.getId();
-                Document doc = XmlUtils.toDocument(appointmentSearch.getFileContents());
-                searchConfig = SearchConfig.fromDocument(doc);
-                searchConfigCache.put(providerNo, searchConfig);
-            } catch (Exception e) {
-                logger.error("Error Parsing AppointmentSearch Object id:" + searchId, e);
-            }
+        if (providerNo == null || providerNo.isBlank()) {
+            return null;
         }
-        return searchConfig;
+        // SearchConfig and its filters are mutable. Do not share them between
+        // requests or keep using stale schedules and keys after configuration edits.
+        try {
+            return loadConfig(providerNo, appointmentSearchDao.findForProvider(providerNo));
+        } catch (Exception e) {
+            logger.warn("Appointment search configuration unavailable ({})", e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private static SearchConfig loadConfig(String providerNo, AppointmentSearch stored) throws Exception {
+        if (stored == null) return null;
+        return SearchConfig.forBooking(providerNo, stored.getFileContents(),
+                CarlosProperties.getInstance().getProperty(EncryptionUtils.SECRET_KEY_ENV_VAR));
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.SERIALIZABLE,
+            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public <T> T withBookingConfig(String providerNo, java.util.function.Function<SearchConfig, T> confirm) {
+        if (providerNo == null || providerNo.isBlank()) throw new AppointmentSearchException("Missing provider");
+        SearchConfig config;
+        try {
+            config = loadConfig(providerNo, appointmentSearchDao.lockForBooking(providerNo));
+        } catch (Exception failure) {
+            throw new AppointmentSearchException("Booking configuration unavailable", failure);
+        }
+        if (config == null) throw new AppointmentSearchException("Missing booking configuration");
+        return confirm.apply(config);
     }
 
     @Override

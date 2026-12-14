@@ -548,6 +548,21 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReturnNoExternalTypes_whenBookingConfigIsUnavailable() {
+        var security = mock(SecurityInfoManager.class);
+        var caller = loggedInInfo("101");
+        when(security.hasPrivilege(caller, "_appointment", "r", (String) null)).thenReturn(true);
+        when(security.hasPrivilege(caller, "_appointment", "r", "42")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(caller, 42)).thenReturn(true);
+        var service = new TestBookingWs(caller, security);
+        var searches = mock(io.github.carlos_emr.carlos.managers.AppointmentSearchManager.class);
+        ReflectionTestUtils.setField(service, "appointmentSearchManager", searches);
+        org.assertj.core.api.Assertions.assertThat(service.getExternalAppointmentTypes(42)).isNull();
+        verify(searches).getProviderSearchConfig("101");
+        org.mockito.Mockito.verifyNoMoreInteractions(searches);
+    }
+
+    @Test
     @DisplayName("booking stops before writing an appointment when appointment write is missing")
     void shouldStopBooking_whenAppointmentWriteIsMissing() {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
