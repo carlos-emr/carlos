@@ -21,7 +21,7 @@ let browser;
 before(async () => { browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH}); });
 after(async () => { await browser?.close(); });
 async function fixture(t, html) {
-  const page = await browser.newPage();
+  const page = await browser.newPage({serviceWorkers: 'block'});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   t.after(async () => {
@@ -29,7 +29,14 @@ async function fixture(t, html) {
     assert.deepEqual(errors, []);
   });
   page.setDefaultTimeout(5000);
-  await page.setContent(html);
+  const url = 'https://forms.example.test/fixture';
+  await page.route('**/*', route => {
+    const request = route.request();
+    return request.url() === url && request.isNavigationRequest()
+      ? route.fulfill({contentType: 'text/html', body: html})
+      : route.abort();
+  });
+  await page.goto(url);
   await page.addScriptTag({path: web('library/jquery/jquery-3.7.1.min.js')});
   return page;
 }
@@ -48,13 +55,13 @@ test('eForm ZIP selection can be cleared and reselected', async t => {
 });
 
 test('each BC-AR print dialog selects and clears all pages and attachments', async t => {
-  const page = await fixture(t, '');
-  await page.addScriptTag({content: fragment(read('js/formBCAR2020Record.js'), 'function printSelectAll()', 'function dialogs(')});
+  const printScript = fragment(read('js/formBCAR2020Record.js'), 'function printSelectAll()', 'function dialogs(');
   for (const name of ['pg1', 'pg2', 'pg3', 'pg4', 'pg5', 'Attachments']) {
     const source = jsp('form/formBCAR2020' + name);
     const boxes = source.match(/<input type="checkbox"[^>]*id="print_[^>]+>/g);
     assert.equal(boxes.length, 7, name);
-    await page.evaluate(html => { document.body.innerHTML = html; }, boxes.join(''));
+    const page = await fixture(t, boxes.join(''));
+    await page.addScriptTag({content: printScript});
     await page.click('#print_all');
     assert.equal(await page.locator(':checked').count(), 7, name);
     await page.click('#print_pr4');
@@ -222,10 +229,17 @@ test('Disease Registry empty state, filters and results remain in separate rows'
   const page = await fixture(t, markup);
   await page.addStyleTag({path: web('library/bootstrap/5.3.8/css/bootstrap.min.css')});
   assert.equal(await page.locator('input[name="SearchBy"]').count(), 5);
-  assert.equal(await page.locator('body').innerText().then(text => text.includes('onclick=')), false);
+  assert.equal(await page.locator('fieldset [onclick]').count(), 0);
+  const statusChange = fragment(source, "$('input[name=\"SearchBy\"]').on", "$('#listview').DataTable");
+  await page.addScriptTag({content: statusChange});
+  for (const radio of await page.locator('input[name="SearchBy"]').all()) {
+    await radio.check();
+    const method = await radio.evaluate(input => new URL(input.form.action).searchParams.get('method'));
+    assert.equal(method, await radio.inputValue());
+  }
   for (const width of [390, 1240]) {
     await page.setViewportSize({width, height: 900});
-    const [empty, filters, results, table] = await Promise.all(['[role=status]', 'fieldset', 'h2:has-text("Results")', '#listview']
+    const [empty, filters, results, table] = await Promise.all(['output', 'fieldset', 'h2:has-text("Results")', '#listview']
       .map(selector => page.locator(selector).boundingBox()));
     assert(empty.y + empty.height <= filters.y);
     assert(filters.y + filters.height <= results.y);

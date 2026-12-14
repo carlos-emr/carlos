@@ -13,12 +13,10 @@ const jsp = fs.readFileSync(path.join(__dirname,
 const base = 'https://consult.example.test/clinic';
 const list = base + '/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests';
 const script = jsp.match(/<script>([\s\S]*?function closeOrReturn[\s\S]*?)<\/script>/)[1];
-// Substitute the JSP's URL and preview fields only. Use the page's patient-number pattern.
-const valid = new RegExp(JSON.parse(jsp.match(/fallbackDemographicNo\.matches\(("[^"]+")\)/)[1]));
-const fallback = jsp.match(/String fallbackUrl = request\.getContextPath\(\) \+ "([^"]+)"/)[1];
+// ConsultationAttachmentsNotIncludedNoticeJspIntegrationTest checks the real JSP's
+// parameter validation. These two fixed server responses exercise navigation only.
 function render(url) {
-  const patient = (url.searchParams.get('demographicNo') || url.searchParams.get('de') || '').trim();
-  const target = '/clinic' + fallback + (valid.test(patient) ? '?de=' + patient : '');
+  const target = url.searchParams.has('warning') ? list : list + '?de=123';
   const js = script.replace(/<carlos:encode value='<%= fallbackUrl %>' context="javaScriptBlock"\/>/, target)
     .replace(/<carlos:encode [^\n]+?\/>/g, 'null');
   const warning = url.searchParams.has('warning') ? '<div id="consultAttachmentsNotIncluded"></div>' : '';
@@ -78,15 +76,15 @@ for (const mode of ['button', 'countdown']) {
 
   test('direct entry returns to the consultation list via ' + mode, async t => {
     const page = await fixture(t);
-    await page.goto(base + '/confirm?demographicNo=123');
+    await page.goto(base + '/confirm');
     await finish(page, mode);
     await page.waitForURL(list + '?de=123');
   });
 }
 
-test('invalid patient parameter is omitted and an attachment warning prevents automatic close', async t => {
+test('an attachment warning prevents automatic close and Close uses the unfiltered list', async t => {
   const page = await fixture(t);
-  await page.goto(base + '/confirm?de=12x&warning=1');
+  await page.goto(base + '/confirm?warning=1');
   await page.clock.runFor(6000);
   assert.equal(await page.locator('#consultAttachmentsNotIncluded').count(), 1);
   await page.click('#closeButton');

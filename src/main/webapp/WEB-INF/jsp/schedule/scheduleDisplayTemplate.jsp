@@ -39,7 +39,6 @@
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode" %>
 
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     ScheduleTemplateDao scheduleTemplateDao = SpringUtils.getBean(ScheduleTemplateDao.class);
@@ -98,17 +97,19 @@
                 minuteCursor = slot * depth % 60;
                 String hourmin = hourCode.substring(slot, slot + 1);
                 bColorHour = minuteCursor == 0;
+                String slotColor = (String) dateTimeCodeBean.get("color" + hourmin);
+                String textColor = slotColor == null || bgcolordef.equals(slotColor) ? "white" : "black";
          %>
     <tr>
         <td style="color: white; font-size: xx-small" align="RIGHT"
             bgcolor="<%=bColorHour?"#3EA4E1":"#00A488"%>" width="5%" NOWRAP><b>
             <%=(hourCursor < 10 ? "0" : "") + hourCursor + ":"%><%=(minuteCursor < 10 ? "0" : "") + minuteCursor%>&nbsp;</b>
         </td>
-        <td style="font-size: xx-small" width='1%'
-            <%=dateTimeCodeBean.get("color"+hourmin)!=null?("bgcolor=\""+SafeEncode.forHtmlAttribute((String)dateTimeCodeBean.get("color"+hourmin))+"\"" ):""%>
-            title='<carlos:encode value='<%= dateTimeCodeBean.get("description"+hourmin) != null ? (String)dateTimeCodeBean.get("description"+hourmin) : "" %>' context="htmlAttribute"/>'><font
-                color='<%=(dateTimeCodeBean.get("color"+hourmin)!=null && !dateTimeCodeBean.get("color"+hourmin).equals(bgcolordef) )?"black":"white" %>'><carlos:encode value='<%= hourmin %>' context="html"/>
-        </font></td>
+        <td style="font-size: xx-small; color: <%= textColor %>" width="1%"
+            bgcolor="<carlos:encode value='<%= Objects.toString(slotColor, bgcolordef) %>' context="htmlAttribute"/>"
+            title="<carlos:encode value='<%= Objects.toString(dateTimeCodeBean.get("description" + hourmin), "") %>' context="htmlAttribute"/>">
+            <carlos:encode value='<%= hourmin %>' context="html"/>
+        </td>
     </tr>
     <% } %>
 </table>

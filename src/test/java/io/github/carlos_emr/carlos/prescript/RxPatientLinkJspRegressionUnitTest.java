@@ -70,6 +70,17 @@ class RxPatientLinkJspRegressionUnitTest {
     }
 
     @Test
+    void shouldBindTheProfileAndPrescriptionsToTheAuthorizedChart_whenPrinting() throws IOException {
+        String page = read("rx/PrintDrugProfile2.jsp");
+        assertThat(page).contains("RxSessionBeanResolver.resolvePatient(request, bean.getDemographicNo())",
+                "pageContext.setAttribute(\"profilePatient\", patient)",
+                "not empty pageScope.profilePatient.DOB",
+                "drugDao.getPrescriptions(profileDemographicNo, showall)");
+        assertThat(page.substring(page.indexOf("if (patient == null)"), page.indexOf("pageContext.setAttribute")))
+                .contains("response.sendRedirect(\"error.html\");", "return;");
+    }
+
+    @Test
     @DisplayName("should keep the drug-profile Show All / Show Current toggles on the page's patient")
     void shouldNamePatient_onDrugProfileToggleLinks() throws IOException {
         int found = 0;

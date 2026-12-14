@@ -109,6 +109,11 @@
             };
 
             $(document).ready(function () {
+                $('input[name="SearchBy"]').on('change', function () {
+                    const action = new URL(this.form.action);
+                    action.searchParams.set('method', this.value);
+                    this.form.action = action.href;
+                });
                 $('#listview').DataTable({
                     responsive: true
                 });
@@ -232,7 +237,7 @@
 </table>
                 </c:if>
                 <c:if test="${empty codeSearch}">
-                    <div class="text-body-secondary p-2 border rounded" role="status">Nothing found to display.</div>
+                    <output class="d-block text-body-secondary p-2 border rounded">Nothing found to display.</output>
                 </c:if>
             </div>
             <fieldset class="card card-body mb-4">
@@ -240,32 +245,27 @@
                 <div class="d-flex flex-wrap gap-2 mb-3">
                 <div class="form-check form-check-inline">
                     <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedDistincted"
-                           id="SearchBy_Distincted" <c:if test="${radiostatus == 'patientRegistedDistincted'}">checked</c:if>
-                           onclick="javascript:this.form.action='<%= request.getContextPath()%>/report/DxresearchReport?method=patientRegistedDistincted'">
+                           id="SearchBy_Distincted" <c:if test="${radiostatus == 'patientRegistedDistincted'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_Distincted">ALL(distincted)</label>
                 </div>
                 <div class="form-check form-check-inline">
                     <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedAll"
-                           id="SearchBy_All" <c:if test="${radiostatus == 'patientRegistedAll'}">checked</c:if>
-                           onclick="javascript:this.form.action='<%= request.getContextPath()%>/report/DxresearchReport?method=patientRegistedAll'">
+                           id="SearchBy_All" <c:if test="${radiostatus == 'patientRegistedAll'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_All">ALL</label>
                 </div>
                 <div class="form-check form-check-inline">
                     <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedActive"
-                           id="SearchBy_Active" <c:if test="${radiostatus == 'patientRegistedActive'}">checked</c:if>
-                           onclick="javascript:this.form.action='<%= request.getContextPath()%>/report/DxresearchReport?method=patientRegistedActive'">
+                           id="SearchBy_Active" <c:if test="${radiostatus == 'patientRegistedActive'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_Active">Active</label>
                 </div>
                 <div class="form-check form-check-inline">
                     <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedDeleted"
-                           id="SearchBy_Deleted" <c:if test="${radiostatus == 'patientRegistedDeleted'}">checked</c:if>
-                           onclick="javascript:this.form.action='<%= request.getContextPath()%>/report/DxresearchReport?method=patientRegistedDeleted'">
+                           id="SearchBy_Deleted" <c:if test="${radiostatus == 'patientRegistedDeleted'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_Deleted">Deleted</label>
                 </div>
                 <div class="form-check form-check-inline">
                     <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedResolve"
-                           id="SearchBy_Resolved" <c:if test="${radiostatus == 'patientRegistedResolve'}">checked</c:if>
-                           onclick="javascript:this.form.action='<%= request.getContextPath()%>/report/DxresearchReport?method=patientRegistedResolve'">
+                           id="SearchBy_Resolved" <c:if test="${radiostatus == 'patientRegistedResolve'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_Resolved">Resolved</label>
                 </div>
 
