@@ -83,6 +83,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
 
     @Test
     void shouldReturnOnlyReadableRecords_fromAnOrderedSyncBatch() {
+        measurementManager.setTransactionManager(mock(org.springframework.transaction.PlatformTransactionManager.class));
         Date after = new Date(1000);
         Measurement first = mock(Measurement.class);
         Measurement second = mock(Measurement.class);

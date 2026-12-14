@@ -61,6 +61,10 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -83,6 +87,17 @@ public class MeasurementManagerImpl implements MeasurementManager {
     @Autowired
     private MeasurementMapDao measurementMapDao;
 
+    private java.util.function.LongSupplier currentTimeMillis = System::currentTimeMillis;
+    private TransactionOperations syncSnapshot;
+
+    /** Keep the brief wait for prior entries outside the longer SOAP visibility scan. */
+    @Autowired
+    public void setTransactionManager(PlatformTransactionManager transactions) {
+        var template = new TransactionTemplate(transactions);
+        template.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        syncSnapshot = template;
+    }
+
     static final String OBSERVED_OFFSET = "carlos.obsOffset";
     static final String ENTERED_OFFSET = "carlos.entryOffset";
 
@@ -102,16 +117,21 @@ public class MeasurementManagerImpl implements MeasurementManager {
     }
 
     @Override
-    @org.springframework.transaction.annotation.Transactional(
-            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public List<Measurement> getCreatedAfterDateForSync(LoggedInInfo caller, Date after, int limit,
             java.util.function.Function<List<Measurement>, List<Measurement>> visible) {
-        List<Measurement> results = AppointmentUpdatePages.soapFeed(after, false, limit,
-                (position, batch) -> measurementDao.findByCreateDateAndId(new Date(position.millis()), position.id(), batch),
-                visible, Measurement::getCreateDate, Measurement::getId);
-        LogAction.addLogSynchronous(caller, "MeasurementManager.getCreatedAfterDate",
-                "updatedAfterThisDateExclusive=" + after);
-        return results;
+        // An exclusive cursor can only advance over complete seconds. Take the upper bound
+        // before waiting for in-flight REST entries, and before opening the read snapshot.
+        Date until = truncateToDatabaseSecond(currentTimeMillis.getAsLong(), getDatabaseTimeZone());
+        measurementDao.awaitMeasurementEntries();
+        return syncSnapshot.execute(status -> {
+            List<Measurement> results = AppointmentUpdatePages.soapFeed(after, false, limit,
+                    (position, batch) -> measurementDao.findByCreateDateAndId(new Date(position.millis()), position.id(), batch)
+                            .stream().takeWhile(row -> row.getCreateDate().before(until)).toList(),
+                    visible, Measurement::getCreateDate, Measurement::getId);
+            LogAction.addLogSynchronous(caller, "MeasurementManager.getCreatedAfterDate",
+                    "updatedAfterThisDateExclusive=" + after);
+            return results;
+        });
     }
 
     @Override
@@ -258,7 +278,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
         Date normalizedObserved = measurement.getDateObserved() == null
                 ? null : truncateToDatabaseSecond(measurement.getDateObserved().getTime(), zone);
         Date normalizedCreated = measurement.getCreateDate() == null
-                ? truncateToDatabaseSecond(System.currentTimeMillis(), zone)
+                ? truncateToDatabaseSecond(currentTimeMillis.getAsLong(), zone)
                 : truncateToDatabaseSecond(measurement.getCreateDate().getTime(), zone);
 
         // Lock only the scalar demographic primary key so eager provider and demographic_merged

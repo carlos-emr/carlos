@@ -1542,3 +1542,8 @@ upgraded nodes together. Older nodes can misinterpret repeated local times.
 Corrections retain the original reading’s `carlos.obsOffset` and `carlos.entryOffset`
 in `measurementsExt` under `MeasurementsDeleted.originalId` so a retry can identify
 the archived instant. The replacement stores its own offsets under its new ID.
+
+The SOAP measurement feed publishes complete entry seconds. Poll from the
+last returned timestamp, including after an empty page. A poll waits for
+in-flight REST entries before opening its read snapshot. Keep application
+clocks synchronized across nodes.

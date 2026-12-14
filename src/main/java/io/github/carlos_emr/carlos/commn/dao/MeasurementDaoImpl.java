@@ -165,6 +165,16 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
      * @return results ordered by createDate
      */
     @Override
+    @org.springframework.transaction.annotation.Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public void awaitMeasurementEntries() {
+        // REST writers take a shared lock on their configured type before sampling entry time.
+        // This locking read precedes the first consistent read of the repeatable-read snapshot.
+        entityManager.createQuery("select t.id from MeasurementType t order by t.id", Integer.class)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+    }
+
+    @Override
     public List<Measurement> findByCreateDateAndId(Date after, int afterId, int limit) {
         var query = entityManager.createQuery("""
                 select x from Measurement x

@@ -156,6 +156,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         ReflectionTestUtils.setField(manager, "measurementDao", measurementDao);
         ReflectionTestUtils.setField(manager, "securityInfoManager", security);
         manager.setDemographicDao(demographicDao);
+        manager.setTransactionManager(transactionManager);
         ReflectionTestUtils.setField(manager, "measurementsDeletedDao", getBean(MeasurementsDeletedDao.class));
         ReflectionTestUtils.setField(manager, "measurementsExtDao", getBean(MeasurementsExtDao.class));
         targetManager = org.mockito.Mockito.spy(manager);
@@ -169,6 +170,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
             }
         };
         service.setSecurityInfoManager(security);
+        service.setTransactionManager(transactionManager);
         // Apply the production @Transactional advice to the manager, including on the retry thread.
         var beans = applicationContext.getAutowireCapableBeanFactory();
         service.setMeasurementManager((MeasurementManager) beans.initializeBean(targetManager, "measurementWriteManager"));
@@ -244,6 +246,44 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
             assertThat(retried.getId()).isNotNull().isEqualTo(attempts.first().getId());
             List<Measurement> rows = tx.execute(status -> measurementDao.findByType(patient, List.of(type)));
             assertThat(rows).extracting(Measurement::getId).containsExactly(retried.getId());
+        } finally {
+            cleanup(tx);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldWaitForUncommittedReading_whenSoapAdvancesPastItsEntrySecond() throws Exception {
+        var tx = new TransactionTemplate(transactionManager);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        tx.executeWithoutResult(status -> prepareReading("Q743"));
+        long entered = 1_790_000_000_000L;
+        var clock = new java.util.concurrent.atomic.AtomicLong(entered + 2000L);
+        ReflectionTestUtils.setField(targetManager, "currentTimeMillis",
+                (java.util.function.LongSupplier) clock::get);
+        LoggedInInfo caller = service.getLoggedInInfo();
+        var after = new java.util.Date(entered - 1000L);
+        java.util.function.Function<List<Measurement>, List<Measurement>> visible =
+                rows -> rows.stream().filter(row -> Integer.valueOf(patient).equals(row.getDemographicId())).toList();
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            // A later timestamp is already visible while an earlier entry is still uncommitted.
+            service.currentTimeMillis = () -> entered + 1000L;
+            int fast = createReading("Q743");
+            service.currentTimeMillis = () -> entered;
+            record Poll(int slow, Future<List<Measurement>> rows) { }
+            Poll pending = tx.execute(status -> {
+                int slow = service.addMeasurement(mapper.createObjectNode().put("type", "Q743")
+                        .put("dataField", "118/76").put("measuringInstruction", "sitting position"), patient).getId();
+                entityManager.flush();
+                var poll = executor.submit(() -> targetManager.getCreatedAfterDateForSync(caller, after, 10, visible));
+                awaitBlockedWrite(entityManager, poll);
+                return new Poll(slow, poll);
+            });
+            assertThat(pending.rows().get(15, TimeUnit.SECONDS)).extracting(Measurement::getId)
+                    .containsExactly(pending.slow(), fast);
+            clock.set(entered + 1500L);
+            assertThat(targetManager.getCreatedAfterDateForSync(caller, after, 10, visible))
+                    .extracting(Measurement::getId).containsExactly(pending.slow());
         } finally {
             cleanup(tx);
         }

@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -122,6 +123,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         MeasurementService service = new MeasurementService();
         service.setSecurityInfoManager(mockSecurityInfoManager);
         service.setMeasurementManager(mockMeasurementManager);
+        service.setTransactionManager(mock(org.springframework.transaction.PlatformTransactionManager.class));
         service.setDemographicDao(mockDemographicDao);
         service.setMeasurementTypeDao(mockMeasurementTypeDao);
         service.setValidationsDao(mockValidationsDao);
