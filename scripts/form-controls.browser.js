@@ -104,6 +104,23 @@ test('Tickler Enter adds text locally and Save submits both complete lists', asy
   assert.deepEqual(await page.evaluate(() => saves), [[['activeText-old', 'text:Review results'], ['inactiveText-old']]]);
 });
 
+test('saving a Tickler suggestion lets shared scripts load before the popup closes', async t => {
+  const script = fragment(jsp('common/closenreload'), '<script type="text/javascript"', '</script>');
+  for (const parent of ['', 'tickler']) {
+    const response = script.replace(/<carlos:encode [^>]+\/>/, parent);
+    const page = await fixture(t, `<script>
+      window.events = [];
+      window.opener = {
+        location: {reload() {events.push('reload');}},
+        reloadNav(id) {events.push(id);},
+        focus() {events.push('focus');}
+      };
+      window.close = () => events.push('close');
+    </script>` + response + "</script><script>events.push('shared');</script>");
+    assert.deepEqual(await page.evaluate(() => window.events), ['shared', parent || 'reload', 'focus', 'close']);
+  }
+});
+
 test('an edited episode restores the code search and submitted system together', async t => {
   const source = jsp('episode/episodeForm');
   const page = await fixture(t, '<select id="search_coding_system"><option>ICD9</option><option>ICD10</option></select>' +
