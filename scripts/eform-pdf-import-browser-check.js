@@ -15,6 +15,8 @@ const pageDate = new Date().toISOString().slice(0, 10).replace(/-/g, '');
 const editor = fs
     .readFileSync(path.join(web, 'WEB-INF/jsp/eform/visualEformEditor.jsp'), 'utf8')
     .replace(/<%= visualEditorInitialFid %>/g, '0')
+    // Render the editor's root context before stripping the JSP expressions inside tags.
+    .replaceAll(`<carlos:encode value='<%= request.getContextPath() %>' context="javaScriptBlock"/>`, '')
     .replace(/<%[^]*?%>/g, '')
     .replace(/\$\{carlos:forHtmlAttribute\(pdfPageDate\)\}/g, pageDate)
     .replace(/\$\{carlos:forJavaScript\(\w+\)\}/g, 'fixture')
