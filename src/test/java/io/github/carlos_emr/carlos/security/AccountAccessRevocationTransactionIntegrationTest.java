@@ -172,6 +172,29 @@ class AccountAccessRevocationTransactionIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRollBackPinAndGrants_whenSelfServiceRevocationFails() {
+        Integer id = persistLogin("tx-pin", null);
+        requiresNew().executeWithoutResult(status -> securityDao.findForUpdate(id).setPin("525043"));
+        persistGrants();
+        admin.setLoggedInSecurity(storedLogin(id));
+        Provider owner = new Provider();
+        owner.setProviderNo(PROVIDER);
+        admin.setLoggedInProvider(owner);
+        var updates = new SelfServiceCredentialService(securityDao,
+                new io.github.carlos_emr.carlos.managers.SecurityManager(), service);
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setParameter("pin", "525043");
+        request.setParameter("newpin", "752817");
+        request.setParameter("confirmpin", "752817");
+        failRequestTokenDeletion.set(true);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                requiresNew().execute(status -> updates.change(admin, request)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(storedLogin(id).getPin()).isEqualTo("525043");
+        assertThat(grantsRemain()).isTrue();
+    }
+
+    @Test
     @DisplayName("should roll back the exact login and preserve OAuth grants when mobile withdrawal fails")
     void shouldAbortMfaResetAndDeletion_whenMobileWithdrawalFails() {
         Integer loginId = persistLogin("txmobileuser", "FAKE-mobile-secret");

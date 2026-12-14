@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugSearchTo1;
 import java.util.Hashtable;
 import java.util.List;
@@ -129,6 +130,48 @@ class DrugLookUpManagerMedicationUnitTest {
             var fromExplicit = new DrugSearchTo1();
             manager.extractAndPopulateDetails(fromExplicit, raw, "3");
             assertThat(fromExplicit.getGenericName()).isEqualTo("EXPLICIT GENERIC");
+        }
+    }
+    @Test
+    void shouldMapEachDrugRefRow_whenSearchSucceeds() {
+        Hashtable<String, Object> row = new Hashtable<>();
+        row.put("name", "AMOXICILLIN 250 MG");
+        row.put("isInactive", Boolean.TRUE);
+        row.put("id", 42);
+        row.put("category", 13);
+        try (MockedConstruction<RxDrugRef> drugRef = mockConstruction(RxDrugRef.class, (mock, ctx) ->
+                when(mock.list_drug_element3("amox", false)).thenReturn(new Vector<>(List.of(row))))) {
+            List<DrugSearchTo1> results = new DrugLookUpManager().search("amox");
+
+            assertThat(drugRef.constructed()).hasSize(1);
+            assertThat(results).singleElement().satisfies(drug -> {
+                assertThat(drug.getName()).isEqualTo("AMOXICILLIN 250 MG");
+                assertThat(drug.getActive()).isFalse();
+                assertThat(drug.getId()).isEqualTo(42);
+                assertThat(drug.getCategory()).isEqualTo(13);
+            });
+        }
+    }
+
+    @Test
+    void shouldRedactQueryFromLogsAndReturnNull_whenDrugRefSearchFails() {
+        try (LogCapture logs = LogCapture.forLogger(DrugLookUpManager.class);
+             MockedConstruction<RxDrugRef> drugRef = mockConstruction(RxDrugRef.class, (mock, ctx) -> {
+                 var failure = new IllegalStateException("lookup failed for FAKE-QUERY");
+                 when(mock.list_drug_element3("FAKE-QUERY", false)).thenThrow(failure);
+                 when(mock.list_drug_element("FAKE-QUERY")).thenThrow(failure);
+                 when(mock.list_brands_from_element("FAKE-QUERY")).thenThrow(failure);
+             })) {
+            var manager = new DrugLookUpManager();
+            assertThat(manager.search("FAKE-QUERY")).isNull();
+            assertThat(manager.fullSearch("FAKE-QUERY")).isNull();
+            assertThat(manager.searchByElement("FAKE-QUERY")).isNull();
+            assertThat(drugRef.constructed()).hasSize(3);
+            assertThat(logs.events()).hasSize(3).allSatisfy(event -> {
+                assertThat(event.getMessage().getFormattedMessage()).doesNotContain("FAKE-QUERY");
+                assertThat(event.getThrown()).hasMessageContaining("IllegalStateException")
+                        .hasMessageNotContaining("FAKE-QUERY");
+            });
         }
     }
 }

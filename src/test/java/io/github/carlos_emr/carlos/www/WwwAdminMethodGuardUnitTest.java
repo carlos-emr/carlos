@@ -173,8 +173,8 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         issueAction.setIssueAdmin(issue);
         assertThat(issueAction.execute()).isEqualTo("list");
         verify(issueAdminManager).saveIssueAdmin(argThat(saved ->
-                saved != null && "FAKE01".equals(saved.getCode())
-                        && role.getName().equals(saved.getRole()) && Issue.CUSTOM_ISSUE.equals(saved.getType())));
+                saved != null && "FAKE01".equals(saved.getCode()) && Issue.CUSTOM_ISSUE.equals(saved.getType())
+                        && role.getName().equals(saved.getRole())));
 
         Issue deletable = new Issue();
         deletable.setId(12L);

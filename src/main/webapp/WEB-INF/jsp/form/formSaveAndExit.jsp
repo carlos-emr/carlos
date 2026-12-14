@@ -60,8 +60,12 @@
             <textarea id="encounterFormReference" readonly></textarea>
         </div>
         <script>
-            completeEncounterForm(window, "${carlos:forJavaScript(requestScope.demographicNo)}",
-                "${carlos:forJavaScript(requestScope.diagnosisVT)}");
+            // Wait for the logout listener appended by LogoutBroadcastFilter before closing the popup.
+            const savedEncounter = encounterTarget(window);
+            document.addEventListener("DOMContentLoaded", function () {
+                completeEncounterForm(window, "${carlos:forJavaScript(requestScope.demographicNo)}",
+                    "${carlos:forJavaScript(requestScope.diagnosisVT)}", savedEncounter);
+            }, {once: true});
         </script>
     </body>
 </html>

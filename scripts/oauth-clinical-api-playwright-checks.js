@@ -1023,8 +1023,16 @@ async function checkMeasurementWrite(ctx) {
     [patientNo, newMeasurementComment]);
   assert(matching.length === 1 && matching[0][0] === newMeasurementId,
     'Concurrent dated submissions must store one row matching both response IDs');
+  const auditCount = (action) => sql.value(
+    `SELECT COUNT(*) FROM log
+      WHERE demographic_no=? AND content='measurement' AND contentId=? AND action=?`,
+    [patientNo, newMeasurementId, action],
+  );
+  assert(auditCount('MeasurementManager.addMeasurement') === '1'
+    && auditCount('MeasurementManager.addMeasurementUnlessStored.existing') === '1',
+  'Concurrent dated submissions must write one create audit and one retry audit');
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', retryResponse,
-    'overlapping dated requests returned the same ID and stored one reading');
+    'overlapping dated requests returned the same ID, stored one reading, and recorded create + retry audits');
 
   const newMeasurementReadResponse = await signedRequest(
     'POST', `/ws/services/measurements/${patientNo}`, fullToken, { types: ['BP'] },
@@ -1685,30 +1693,34 @@ async function checkSchedule({
     existingAppointmentsResponse, 'patient appointment history returned');
 
   const route = '/ws/services/schedule/{date}/{provider}/{start}/{end}/checkProvAvali';
-  const availability = (token, end, date = isoDate) => signedRequest('GET',
-    `/ws/services/schedule/${date}/${providerNo}/09%3A00/${end}/checkProvAvali`, token);
+  const availability = (token, end, date = isoDate, start = '09%3A00') => signedRequest('GET',
+    `/ws/services/schedule/${date}/${providerNo}/${start}/${end}/checkProvAvali`, token);
   const denied = await availability(limitedToken, '09%3A30');
   await expectInsufficientScope(denied, 'OAuth availability without schedule.read');
   recordEndpoint('GET', route, denied, 'schedule.read required');
   const invalid = await availability(fullToken, '09%3A00');
   await expectStatus(invalid, 400, 'OAuth empty availability interval');
   recordEndpoint('GET', route, invalid, 'empty interval refused');
-  // Use an unused day on the disposable installation. Never change a pre-existing schedule or booking.
+  // Use an unused schedule day and keep both dates of the overnight fixture clear.
   let date;
+  let previous;
   for (let attempt = 0; attempt < 10; attempt++) {
-    const candidate = new Date(Date.UTC(2040, 0, 1 + crypto.randomInt(15000))).toISOString().slice(0, 10);
+    const day = Date.UTC(2040, 0, 1 + crypto.randomInt(15000));
+    const candidate = new Date(day).toISOString().slice(0, 10);
+    const prior = new Date(day - 86400000).toISOString().slice(0, 10);
     const occupied = sql.value(`SELECT (SELECT COUNT(*) FROM scheduledate WHERE provider_no=? AND sdate=?)
         + (SELECT COUNT(*) FROM scheduleholiday WHERE sdate=?)
-        + (SELECT COUNT(*) FROM appointment WHERE provider_no=? AND appointment_date=?)`,
-    [providerNo, candidate, candidate, providerNo, candidate]);
+        + (SELECT COUNT(*) FROM appointment WHERE provider_no=? AND appointment_date IN (?,?))`,
+    [providerNo, candidate, candidate, providerNo, prior, candidate]);
     if (occupied === '0') {
+      previous = prior;
       date = candidate;
       break;
     }
   }
   assert(date, 'No unused schedule date found for the availability fixture');
-  const verifyAvailability = async (expected, label) => {
-    const response = await availability(fullToken, '09%3A30', date);
+  const verifyAvailability = async (expected, label, start = '09%3A00', end = '09%3A30') => {
+    const response = await availability(fullToken, end, date, start);
     await expectStatus(response, 200, 'OAuth provider availability');
     const result = await response.json();
     requireAvailability(result, expected);
@@ -1719,22 +1731,38 @@ async function checkSchedule({
   try {
     await verifyAvailability(false, 'no work schedule');
     sql.execute('INSERT INTO scheduletemplate(provider_no,name,summary,timecode) VALUES(?,?,?,?)',
-      [providerNo, marker, marker, '_'.repeat(36) + '11' + '_'.repeat(58)]);
+      [providerNo, marker, marker, '111' + '_'.repeat(33) + '11' + '_'.repeat(58)]);
     sql.execute(`INSERT INTO scheduledate(sdate,provider_no,available,priority,reason,hour,creator,status)
         VALUES(?,?,'1','c',?,?,?,'A')`, [date, providerNo, marker, marker, providerNo]);
     await verifyAvailability(true, 'two consecutive open quarter hours');
     sql.execute(`INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,name,demographic_no,status)
         VALUES(?,?,'09:15:00','09:44:00',?,?,'t')`, [providerNo, date, marker, patientNo]);
     await verifyAvailability(false, 'booking overlaps the second quarter hour');
-    for (const [status, expected] of [['CS', true], ['CV', true], ['c', false]]) {
-      sql.execute(`UPDATE appointment SET status=?
-          WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?`,
-      [status, providerNo, date, marker, patientNo]);
-      await verifyAvailability(expected, `overlapping booking with status ${status}`);
+    for (const status of ['CS', 'CV', 'N', 'NS', 'NV', 'c']) {
+      sql.execute('UPDATE appointment SET status=? WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?',
+        [status, providerNo, date, marker, patientNo]);
+      await verifyAvailability(status !== 'c', `overlapping appointment with status ${status}`);
     }
+    sql.execute(`UPDATE appointment SET status='t', start_time='09:07:00', end_time='09:10:00'
+        WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?`,
+    [providerNo, date, marker, patientNo]);
+    await verifyAvailability(false, 'booking occupies minutes between grid starts');
+    sql.execute(`UPDATE appointment SET start_time='09:30:00', end_time='09:44:00'
+        WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?`,
+    [providerNo, date, marker, patientNo]);
+    await verifyAvailability(true, 'the next appointment starts at the exclusive end');
+    sql.execute(`UPDATE appointment SET start_time='23:30:00', end_time='00:29:00'
+        WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?`,
+    [providerNo, date, marker, patientNo]);
+    await verifyAvailability(true, 'a late overnight appointment leaves the morning open');
+    sql.execute(`UPDATE appointment SET appointment_date=?
+        WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?`,
+    [previous, providerNo, date, marker, patientNo]);
+    await verifyAvailability(false, 'the previous night occupies 00:29', '00%3A29', '00%3A30');
+    await verifyAvailability(true, 'the overnight appointment releases 00:30', '00%3A30', '00%3A45');
   } finally {
-    sql.execute('DELETE FROM appointment WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?',
-      [providerNo, date, marker, patientNo]);
+    sql.execute('DELETE FROM appointment WHERE provider_no=? AND appointment_date IN (?,?) AND name=? AND demographic_no=?',
+      [providerNo, previous, date, marker, patientNo]);
     sql.execute('DELETE FROM scheduledate WHERE provider_no=? AND sdate=? AND reason=? AND hour=?',
       [providerNo, date, marker, marker]);
     sql.execute('DELETE FROM scheduletemplate WHERE provider_no=? AND name=? AND summary=?', [providerNo, marker, marker]);

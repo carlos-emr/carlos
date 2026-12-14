@@ -206,7 +206,7 @@ public class EmailManager {
         emailLog.setAdditionalParams(emailData.getAdditionalParams());
         emailLog.setDemographic(demographic);
         emailLog.setProvider(provider);
-        emailLogDao.persist(emailLog);
+        emailLogDao.persistForCurrentRecipients(emailLog);
 
         LogAction.addLog(loggedInInfo, "EmailManager.prepareEmailForOutbox", "Email", "emailLogId=" + emailLog.getId(), String.valueOf(emailLog.getDemographic().getDemographicNo()), "");
 

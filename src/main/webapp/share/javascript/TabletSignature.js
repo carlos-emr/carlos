@@ -264,19 +264,46 @@ function clearCanvas() {
     OnSignEvent(false, false);
 }
 
+var savingSignature = false;
+
+function replaceCapture(xhr) {
+    var token = xhr.getResponseHeader("X-Carlos-Next-Signature");
+    if (token && /^[0-9a-f]{32}$/.test(token)) {
+        document.querySelector('#signatureForm [name="signatureRequestId"]').value = token;
+        requestIdKey = token;
+    }
+}
+
 function saveCanvas() {
+    if (savingSignature) return false;
     var strDataURI = canvas.toDataURL("image/png");
 
     document.getElementById("signatureImage").value = strDataURI;
     // Used to submit the form using Ajax.
     if (_in_window) {
+        savingSignature = true;
+        canvas.style.pointerEvents = "none";
+        document.getElementById("clear").disabled = true;
+        document.getElementById("save").disabled = true;
         jQuery.ajax({
             type: "POST",
             url: contextPath + "/signature_pad/SaveSignatureUpload",
             data: jQuery("#signatureForm").serialize(),
-            success: function (data) {
-                var savedId = jQuery(jQuery(data.trim())[0]).val();
-                OnSignEvent(true, false, savedId);
+            complete: function () {
+                savingSignature = false;
+                canvas.style.pointerEvents = "";
+                document.getElementById("clear").disabled = false;
+                document.getElementById("save").disabled = false;
+            },
+            success: function (data, status, xhr) {
+                var match = typeof data === "string" && data.trim().match(/^<input type="hidden" name="signatureId" value="([0-9]*)"\s*\/>$/);
+                if (!match) {
+                    alert("The signature save was not confirmed. Please try again.");
+                    OnSignEvent(false, true);
+                    return;
+                }
+                OnSignEvent(true, false, match[1]);
+                replaceCapture(xhr);
             },
             // Without an error handler, any non-2xx (a WAF 403 on the base64 image,
             // a CSRF rejection, a 400/500) was swallowed and the pad simply did
@@ -286,7 +313,8 @@ function saveCanvas() {
                 var status = xhr && xhr.status ? xhr.status : "unknown";
                 alert("The signature could not be saved (server responded " + status
                     + "). Please try again; if it keeps failing, contact your administrator.");
-                OnSignEvent(false, false);
+                if (xhr && xhr.status === 500) replaceCapture(xhr);
+                OnSignEvent(false, true);
             }
         });
         return false;

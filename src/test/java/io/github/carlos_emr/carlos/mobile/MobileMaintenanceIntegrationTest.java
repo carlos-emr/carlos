@@ -72,7 +72,7 @@ public class MobileMaintenanceIntegrationTest {
 
     private void exercise(DriverManagerDataSource raw, JdbcTemplate sql) throws Exception {
         new ResourceDatabasePopulator(new FileSystemResource(
-                "database/mysql/migration/common/V1.0.59.81__mobile_authorizations.sql")).execute(raw);
+                "database/mysql/migration/common/V1.0.59.84__mobile_authorizations.sql")).execute(raw);
         sql.execute("CREATE ALIAS IS_USED_LOCK FOR '" + getClass().getName() + ".held'");
         sql.execute("CREATE TABLE appointment (appointment_no int)");
         var props = new Properties();

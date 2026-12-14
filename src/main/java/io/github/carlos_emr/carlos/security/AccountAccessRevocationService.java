@@ -232,7 +232,8 @@ public class AccountAccessRevocationService {
     public boolean updateOwnCredentials(LoggedInInfo actor, Security verified, String passwordHash,
                                         String pin, HttpServletRequest request) {
         Security signedIn = actor.getLoggedInSecurity();
-        if (signedIn == null || !Objects.equals(signedIn.getId(), verified.getId())) {
+        if ((pin != null && !PinCredentials.isHashed(pin)) || signedIn == null
+                || !Objects.equals(signedIn.getId(), verified.getId())) {
             return false;
         }
         String expectedVersion = SecurityEditVersion.forPasswordReset(verified);
@@ -244,9 +245,9 @@ public class AccountAccessRevocationService {
             return false;
         }
 
-        securityArchives.archiveRecord(current);
         Date now = new Date();
         if (passwordHash != null) {
+            securityArchives.archiveRecord(current);
             current.setPassword(passwordHash);
             current.setPasswordUpdateDate(now);
         }
@@ -287,6 +288,7 @@ public class AccountAccessRevocationService {
             return false;
         }
         securityArchives.archiveRecord(current);
+        securityDao.clearTotpStepForReset(current.getId());
         current.setMfaSecret(null);
         current.setLastUpdateUser(actor.getLoggedInProviderNo());
         current.setLastUpdateDate(new Date());

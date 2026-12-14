@@ -851,13 +851,14 @@ NOT_RENAMES = {
     ("ProviderPreference", "encryptedMyOscarPassword"): (
         "removed MyOscar integration", _PROVIDER_PREFERENCE_ADDITIONS),
 
-    # CARLOS's oneId*/mfa* columns are the modern auth additions; O19's
-    # storageVersion belonged to a storage scheme CARLOS does not use.
+    # O19's storage scheme marker carries no sign-in history. Imported
+    # accounts start with the defaults for the consumed step and backoff.
     ("security", "storageVersion"): (
-        "O19 storage-scheme marker; CARLOS's oneId*/usingMfa/mfaSecret "
-        "are additions",
+        "O19 storage-scheme marker; CARLOS added ONE ID, MFA settings, "
+        "the consumed TOTP step and MFA failure tracking",
         ("oneIdKey", "oneIdEmail", "delegateOneIdEmail", "usingMfa",
-         "mfaSecret")),
+         "mfaSecret", "last_used_totp_step", "mfa_failure_count",
+         "mfa_last_failure_ms")),
     # The archive mirrors `security`, so the same pair recurs one table
     # over. CARLOS's archived usingMfa (V1.0.59, #5120) is the MFA on/off
     # setting O19 never had; an imported O19 archive row keeps NULL there

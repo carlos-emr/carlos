@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/email/action/EmailSend2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.48484848484848,
+    "instructions": 98.13084112149532,
+    "branches": 77.27272727272727,
+    "missedLines": [
+      523
+    ],
+    "missedBranchLines": [
+      520,
+      521,
+      522,
+      537,
+      540,
+      542
+    ],
+    "executableLines": 66,
+    "sourceBlob": "adeda8649e8c07aa9ca8667a2bb2bea753a50bc5"
+  },
+  "evidenceSha256": "493888a14c9a0005ae3dc5bd3c1a02a391e076b9e1811c351b7570369bf06ac7"
+}

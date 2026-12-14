@@ -105,6 +105,8 @@ class FormsServiceUnitTest extends CarlosUnitTestBase {
 
         ReflectionTestUtils.setField(service, "formsManager", mockFormsManager);
         ReflectionTestUtils.setField(service, "securityInfoManager", mockSecurityInfoManager);
+        org.mockito.Mockito.lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(
+                any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
     }
 
     // --- eForm endpoints: _eform ---

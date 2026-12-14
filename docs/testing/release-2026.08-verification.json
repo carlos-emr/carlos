@@ -5713,6 +5713,10 @@
           "check": "java-native-flyway",
           "cases": [
             {
+              "name": "shouldIgnoreViews_whenAnOtherwiseIdenticalBaseTableIsEligible",
+              "container": ""
+            },
+            {
               "name": "shouldFilterByFlagWithoutTreatingFalseAsAReviewItem",
               "container": ""
             },
@@ -5974,7 +5978,7 @@
         "PhoneSchemaMariaDbIntegrationTest": 9,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
-        "PhoneReviewDaoMariaDbIntegrationTest": 6,
+        "PhoneReviewDaoMariaDbIntegrationTest": 7,
         "MeasurementServiceWriteReadIntegrationTest": 13,
         "EFormInstanceServiceIntegrationTest": 8,
         "ConsultDocsDaoIntegrationTest": 9
@@ -6066,7 +6070,7 @@
         "PhoneSchemaMariaDbIntegrationTest": 9,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
-        "PhoneReviewDaoMariaDbIntegrationTest": 6
+        "PhoneReviewDaoMariaDbIntegrationTest": 7
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"

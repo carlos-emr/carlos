@@ -461,6 +461,11 @@ public class EctDisplayAction extends ActionSupport {
                 : (String) moduleRequest.getSession().getAttribute("user");
     }
 
+    /** A raw three- or six-digit RGB value, before adding the CSS hash. */
+    public static boolean validHeadingColour(String value) {
+        return value != null && value.matches("[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?");
+    }
+
     private NavBarDisplayDAO resolveDisplayDao(String cmd) {
         NavBarDisplayDAO dao = (NavBarDisplayDAO) request.getAttribute("DAO");
         if (dao == null) {
@@ -468,7 +473,7 @@ public class EctDisplayAction extends ActionSupport {
         }
 
         String headingColour = request.getParameter("hC");
-        if (headingColour != null) {
+        if (validHeadingColour(headingColour)) {
             dao.setHeadingColour(headingColour);
         }
 

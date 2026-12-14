@@ -171,6 +171,8 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
     <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
     <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
+    <%-- The WCB form list loaded into #wcbForms explains its requirements with data-boxover hints. --%>
+    <script type="text/javascript" src="${pageContext.servletContext.contextPath}/share/javascript/boxover.js"></script>
     <script language="JavaScript">
         if ('<carlos:encode value='<%= StringUtils.noNull((String) request.getAttribute("close")) %>' context="javaScriptBlock"/>' == 'true') {
             window.close();

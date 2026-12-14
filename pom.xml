@@ -2037,6 +2037,40 @@
                 <artifactId>maven-antrun-plugin</artifactId>
                 <version>3.2.0</version>
                 <executions>
+                    <!-- The checked-in flowsheet bindings resolve XMLBeans type handles via
+                         the original schemaorg_apache_xmlbeans system. Generate the matching
+                         metadata without compiling a second copy of those Java bindings. -->
+                    <execution>
+                        <id>flowsheet-schema</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <property name="flowsheet.system" value="sB2AF798ADE52EA1BCFFBCA28E4F3F101"/>
+                                <property name="flowsheet.output" location="${project.build.directory}/flowsheet-schema"/>
+                                <mkdir dir="${flowsheet.output}/src"/>
+                                <mkdir dir="${flowsheet.output}/classes"/>
+                                <java classname="org.apache.xmlbeans.impl.tool.SchemaCompiler" fork="true" failonerror="true">
+                                    <classpath refid="maven.compile.classpath"/>
+                                    <arg value="-srconly"/>
+                                    <arg value="-src"/>
+                                    <arg file="${flowsheet.output}/src"/>
+                                    <arg value="-d"/>
+                                    <arg file="${flowsheet.output}/classes"/>
+                                    <arg value="-name"/>
+                                    <arg value="${flowsheet.system}"/>
+                                    <arg file="docs/flowsheet.xsd"/>
+                                    <arg file="docs/flowsheet.xsdconfig"/>
+                                </java>
+                                <copy todir="${project.build.outputDirectory}/schemaorg_apache_xmlbeans/system/${flowsheet.system}">
+                                    <fileset dir="${flowsheet.output}/classes/org/apache/xmlbeans/metadata/system/${flowsheet.system}"
+                                             includes="*.xsb"/>
+                                </copy>
+                            </target>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>git-revision</id>
                         <phase>validate</phase>

@@ -111,7 +111,7 @@ class MobilePersistenceIntegrationTest {
         }
         var sql = new JdbcTemplate(source);
         var migration = new ResourceDatabasePopulator(new FileSystemResource(
-                "database/mysql/migration/common/V1.0.59.81__mobile_authorizations.sql"));
+                "database/mysql/migration/common/V1.0.59.84__mobile_authorizations.sql"));
         migration.execute(source);
         migration.execute(source);
         // Only the key columns matter here: the rows are locked, never read for their content.

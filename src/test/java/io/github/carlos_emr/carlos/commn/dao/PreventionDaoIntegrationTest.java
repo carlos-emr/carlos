@@ -104,6 +104,20 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
         return p;
     }
 
+    @Autowired
+    private DHIRSubmissionLogDao submissionDao;
+
+    @Test
+    void shouldLockTheClinicalRecord_whenClaimingADhirSubmission() {
+        var patientRecord = createSimplePrevention(DEMO_1, false);
+        int id = patientRecord.getId();
+        entityManager.flush();
+        entityManager.clear();
+        var locked = submissionDao.lockPrevention(id);
+        assertThat(locked.getDemographicId()).isEqualTo(DEMO_1);
+        assertThat(entityManager.getLockMode(locked)).isEqualTo(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    }
+
     private Prevention createSimplePrevention(int demographicId, boolean deleted) {
         return createPrevention(demographicId, "Flu", new Date(), deleted, false);
     }

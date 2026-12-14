@@ -47,13 +47,15 @@ import org.junit.jupiter.api.io.TempDir;
 class BillingCorrectionRefusedJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionRefused.jsp";
 
+    private static final String SAVED = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionSaved.jsp";
+
     @TempDir
     static Path directory;
     private static JspRenderServer server;
 
     @BeforeAll
     static void startServer() throws Exception {
-        server = JspRenderServer.builder(directory).jsp(PAGE).start();
+        server = JspRenderServer.builder(directory).jsp(PAGE).jsp(SAVED).start();
     }
 
     @AfterAll
@@ -140,6 +142,17 @@ class BillingCorrectionRefusedJspIntegrationTest {
     }
 
     /** What {@code UpdateBillingOnCorrection2Action} leaves on the request when the service refuses. */
+    @Test
+    void shouldOfferOnlyAGetLink_whenReloadFailsAfterCommit() throws Exception {
+        Document html = server.request(SAVED).header("Accept-Language", "en-CA").post()
+                .render(request -> request.setAttribute("correctionBillingNo", 42)).assertOk().document();
+        assertThat(html.title()).isEqualTo("Bill saved");
+        assertThat(html.select("[role=status]").text()).contains("Your changes were saved.");
+        assertThat(html.select("form, button")).isEmpty();
+        assertThat(html.select("#billing-correction-reopen").attr("href"))
+                .endsWith("/billing/CA/ON/BillingONCorrection?billing_no=42");
+    }
+
     private static JspRenderServer.RequestSetup refusal(String key, String argument, Integer billingNo) {
         return request -> {
             request.setAttribute("correctionRefusalKey", key);

@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a57a4bcd56193cf67646a72e24eb75bf87e31307",
+  "comparisonSha256": "cbce56961396753bda9ea268348a3d12ae2cab03197e97853c95fdb59e21b365",
+  "baselineCommit": "de230dbdc65fd3bf433e1ac58db0c168e942caeb",
+  "baselineSourceTree": "a57a4bcd56193cf67646a72e24eb75bf87e31307",
+  "baselineReportSha256": "90cd5cdc86b1390b87b125b209b0060ab2ec98473c6162c55bd096e7c755a631",
+  "baselineLane": "Focused Maven Surefire and JaCoCo run on OpenJDK 25 at de230dbdc6 for PR #7246. All 937 tests in 40 classes passed without skips.",
+  "baselineTestCounts": {
+    "tests": 937,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImplDeduplicationUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.MeasurementDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.MeasurementDeduplicationDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsEndpointProjectionInjectionUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormEditFormWafExclusionRegressionTest",
+    "io.github.carlos_emr.carlos.login.OAuthEncodedCallbackUnitTest",
+    "io.github.carlos_emr.carlos.login.OscarOAuthDataProviderUnitTest",
+    "io.github.carlos_emr.carlos.login.OscarRequestTokenServiceScopeValidationUnitTest",
+    "io.github.carlos_emr.carlos.login.OscarRequestTokenServiceUnitTest",
+    "io.github.carlos_emr.carlos.managers.DrugLookUpManagerMedicationUnitTest",
+    "io.github.carlos_emr.carlos.managers.DrugLookUpManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.MeasurementManagerImplTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.MeasurementManagerRetryCommitIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.MeasurementManagerUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.AccessTokenConsumerBindingUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResourceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuth1ExceptionMapperUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuth1ThreeLeggedFlowUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuthAccessTokenLifetimeUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuthScopesServiceMapUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuthScopesUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuth1ParamParserUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuth1SignatureVerifierImplementationUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthAuthorizeHardeningIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthImportedTokenUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorAuditLoggingUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFailureAuditBudgetUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFaultResponseUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorScopeEnforcementUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.MeasurementServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.MeasurementServiceWriteReadIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxLookupServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxLookupServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshotsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.ExceptionMapperIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapperUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.RestErrorPrivacyUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.WebServiceLoggingAdviceTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.WebServiceLoggingAdviceUnitTest"
+  ],
+  "baselineTestReportsSha256": "da6f599b2ed6eba4e05cd14798549561932724e022919f55faac0289c5beb63b",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 6,
+      "sourceBlob": "29f154dac3f89834581cc22023eb6ebc1d9c2ab8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 188,
+      "sourceBlob": "fe402f6ef6c3950ac6c7d8794b7fe83040d96941"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementTypeDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "8e5712b5439fd797e497ed3cc385707ceff54dc3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementTypeDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 13,
+      "sourceBlob": "979ab408420e662a795c323f21971ea27a7bd1c2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Measurement.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 13,
+      "sourceBlob": "0f4841fe5c6f5beec46b4fd80edb244bc0824802"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DrugLookUpManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.18181818181819,
+      "missedLines": [],
+      "missedBranchLines": [
+        218,
+        251,
+        252
+      ],
+      "executableLines": 33,
+      "sourceBlob": "c5a4a88a153424ee9acaccfa99800dd623a78133"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 310,
+      "sourceBlob": "0f3b896c8973bd41e2c76e1ee5c53fefe720be8d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java": {
+      "lines": 100.0,
+      "instructions": 99.86850756081526,
+      "branches": 98.47328244274809,
+      "missedLines": [],
+      "missedBranchLines": [
+        348,
+        586,
+        641,
+        710
+      ],
+      "executableLines": 313,
+      "sourceBlob": "9f4d84e6d98f61ffb25827c2ced2ee2204ef95d3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxLookupService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 9,
+      "sourceBlob": "ab5469b6d4776a9c364692c99770535210ae5684"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/RestErrorDiagnostics.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 20,
+      "sourceBlob": "dd2a3066c180ed4bcc4fb26d00d1336ee945945c"
+    }
+  },
+  "exclusions": {}
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/email/core/EmailFieldLengthValidator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 95.1219512195122,
+    "branches": 90.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      102
+    ],
+    "executableLines": 6,
+    "sourceBlob": "b78d5b2f28e00888c45d6d3afd224a16dd8daceb"
+  },
+  "evidenceSha256": "0e110238a42621c2f408bf3d2529c12e6ecd2eb7a39fdac518381c6ec6d8b8e6"
+}

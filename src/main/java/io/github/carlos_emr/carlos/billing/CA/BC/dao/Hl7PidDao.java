@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
+import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Message;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Pid;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import org.springframework.stereotype.Repository;
@@ -76,6 +77,15 @@ public class Hl7PidDao extends AbstractDaoImpl<Hl7Pid> {
         Query query = entityManager.createQuery(sql);
         query.setParameter("pid", pid);
         return query.getResultList();
+    }
+
+    /** Update only the linked report while the message is managed by this DAO transaction. */
+    @org.springframework.transaction.annotation.Transactional
+    public void saveDocNotes(Integer pid, String notes) {
+        for (Object[] row : findDocNotes(pid)) {
+            Hl7Message message = (Hl7Message) row[1];
+            message.setNotes(notes);
+        }
     }
 
     public Timestamp findObservationDateByMessageId(Integer messageId) {

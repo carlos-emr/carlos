@@ -36,6 +36,13 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.support.TransactionTemplate;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -61,6 +68,75 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Test
+    @Tag("create")
+    @Tag("update")
+    @Tag("delete")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldSerializeFirstUseAndBackoff_acrossIndependentMfaSessions() throws Exception {
+        var transaction = new TransactionTemplate(transactionManager);
+        var accounts = transaction.execute(status -> {
+            Security first = createSecurity("955101", "mfa-step-one", "first");
+            Security second = createSecurity("955102", "mfa-step-two", "second");
+            first.setForcePasswordReset(false);
+            second.setForcePasswordReset(false);
+            first.setUsingMfa(true);
+            second.setUsingMfa(true);
+            return List.of(first, second);
+        });
+        Security first = accounts.getFirst();
+        Security other = accounts.getLast();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CyclicBarrier(2);
+            java.util.concurrent.Callable<MfaAttempt> verify = () -> {
+                start.await(10, TimeUnit.SECONDS);
+                return securityDao.recordMfaAttempt(first, 42L);
+            };
+            var left = executor.submit(verify);
+            var right = executor.submit(verify);
+            assertThat(List.of(left.get(15, TimeUnit.SECONDS), right.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(MfaAttempt.ACCEPTED, MfaAttempt.INVALID);
+            assertThat(securityDao.recordMfaAttempt(first, 41L)).isEqualTo(MfaAttempt.INVALID);
+            assertThat(securityDao.recordMfaAttempt(first, null)).isEqualTo(MfaAttempt.INVALID);
+            assertThat(securityDao.recordMfaAttempt(first, null)).isEqualTo(MfaAttempt.INVALID);
+            assertThat(securityDao.recordMfaAttempt(first, null)).isEqualTo(MfaAttempt.BLOCKED);
+            assertThat(securityDao.recordMfaAttempt(first, 43L)).isEqualTo(MfaAttempt.BLOCKED);
+            assertThat(securityDao.recordMfaAttempt(other, 42L)).isEqualTo(MfaAttempt.ACCEPTED);
+            transaction.executeWithoutResult(status ->
+                    entityManager.createNativeQuery("UPDATE security SET mfa_last_failure_ms = 1 WHERE security_no = ?1")
+                            .setParameter(1, first.getId()).executeUpdate());
+            assertThat(securityDao.recordMfaAttempt(first, 42L)).isEqualTo(MfaAttempt.INVALID);
+            assertThat(securityDao.recordMfaAttempt(first, 43L)).isEqualTo(MfaAttempt.ACCEPTED);
+            assertThat(securityDao.find(first.getId()).recentMfaFailures(System.currentTimeMillis())).isZero();
+            first.setProviderNo("955103");
+            assertThat(securityDao.recordMfaAttempt(first, 44L)).isEqualTo(MfaAttempt.BLOCKED);
+            first.setProviderNo("955101");
+            first.setMfaSecret("changed");
+            assertThat(securityDao.recordMfaAttempt(first, 44L)).isEqualTo(MfaAttempt.BLOCKED);
+            first.setMfaSecret(null);
+            transaction.executeWithoutResult(status ->
+                    entityManager.find(Security.class, other.getId()).setUsingMfa(false));
+            assertThat(securityDao.recordMfaAttempt(other, 43L)).isEqualTo(MfaAttempt.BLOCKED);
+            transaction.executeWithoutResult(status ->
+                    entityManager.find(Security.class, other.getId()).setForcePasswordReset(true));
+            assertThat(securityDao.recordMfaAttempt(other, 43L)).isEqualTo(MfaAttempt.BLOCKED);
+            transaction.executeWithoutResult(status -> {
+                Security locked = securityDao.findForUpdate(first.getId());
+                securityDao.clearTotpStepForReset(locked.getId());
+            });
+            assertThat(securityDao.recordMfaAttempt(first, 43L)).isEqualTo(MfaAttempt.ACCEPTED);
+            assertThat(securityDao.recordMfaAttempt(first, 43L)).isEqualTo(MfaAttempt.INVALID);
+            first.setPassword("stale");
+            assertThat(securityDao.recordMfaAttempt(first, 44L)).isEqualTo(MfaAttempt.BLOCKED);
+        } finally {
+            transaction.executeWithoutResult(status -> accounts.forEach(
+                    account -> entityManager.remove(entityManager.find(Security.class, account.getId()))));
+        }
+    }
 
     private Security createSecurity(String providerNo, String userName, String password) {
         Security sec = new Security();
@@ -117,6 +193,7 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
                 provider.setSex("M");
                 provider.setSpecialty("GP");
                 provider.setStatus("1");
+                provider.setLastUpdateDate(new Date());
                 entityManager.persist(provider);
             }
             createSecurity("710001", "site-admin", "test-hash");
@@ -127,8 +204,11 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
             entityManager.flush();
             for (int site : new int[]{710001, 710002, 710003}) {
                 entityManager.createNativeQuery("INSERT INTO site (site_id, name, short_name, bg_color, status) "
-                                + "VALUES (?1, 'Owned security site', 'OSS', '#FFFFFF', 1)")
-                        .setParameter(1, site).executeUpdate();
+                                + "VALUES (?1, ?2, ?3, '#FFFFFF', 1)")
+                        .setParameter(1, site)
+                        .setParameter(2, "Owned security site " + site)
+                        .setParameter(3, "OSS" + site)
+                        .executeUpdate();
             }
             for (String provider : List.of("710001", "710002")) {
                 for (int site : new int[]{710001, 710002}) {
@@ -302,7 +382,7 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
         @Tag("search")
         @DisplayName("should return empty for non-matching pattern")
         void shouldReturnEmpty_forNonMatchingPattern() {
-            List<Security> results = securityDao.findByLikeProviderNo("9999%");
+            List<Security> results = securityDao.findByLikeProviderNo("4888%");
             assertThat(results).isEmpty();
         }
     }
@@ -363,13 +443,13 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
         @Tag("query")
         @DisplayName("should return all records ordered by specified column")
         void shouldReturnAllRecords_orderedByColumn() {
+            int initialCount = securityDao.findAllOrderBy("userName").size();
             createSecurity("800001", "zuser", "pw1");
             createSecurity("800002", "auser", "pw2");
 
             List<Security> results = securityDao.findAllOrderBy("userName");
-            assertThat(results).hasSize(2);
-            assertThat(results.get(0).getUserName()).isEqualTo("auser");
-            assertThat(results.get(1).getUserName()).isEqualTo("zuser");
+            assertThat(results).hasSize(initialCount + 2);
+            assertThat(results).extracting(Security::getUserName).containsSubsequence("auser", "zuser");
         }
     }
     @Test

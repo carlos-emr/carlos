@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7d5b4f7ba8397d966ee1b2ac2098743f44fd21dd",
+  "comparisonSha256": "f1d31150de4a5749f9802a3f55f754eed3445dfd5f906805d057985e97f84292",
+  "baselineCommit": "8317bee348d9e820667acb1895fd7df90c379d14",
+  "baselineSourceTree": "7d5b4f7ba8397d966ee1b2ac2098743f44fd21dd",
+  "baselineReportSha256": "9e527b6c9ec77c23eb0be4b00b6c6e0e64472733cb7f0d21bcfcae841749fb33",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 co3. 217 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appointment/pageUtil/AppointmentGroupAccess.java": {
+      "lines": 97.5609756097561,
+      "instructions": 90.9090909090909,
+      "branches": 77.58620689655173,
+      "missedLines": [
+        33
+      ],
+      "missedBranchLines": [
+        26,
+        27,
+        32,
+        35,
+        46,
+        49,
+        53,
+        58,
+        63,
+        64
+      ],
+      "executableLines": 41,
+      "sourceBlob": "2c2c872c25c0fd1a6b84af641194214666b047ca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/search/filters/MultiUnitFilter.java": {
+      "lines": 90.9090909090909,
+      "instructions": 80.32786885245902,
+      "branches": 100.0,
+      "missedLines": [
+        46
+      ],
+      "missedBranchLines": [],
+      "executableLines": 11,
+      "sourceBlob": "c7b4bb841535fe0518df449ececb13222064a8c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhir/DhirSubmissionService.java": {
+      "lines": 92.15686274509804,
+      "instructions": 88.85017421602788,
+      "branches": 66.66666666666667,
+      "missedLines": [
+        77,
+        78,
+        79,
+        80
+      ],
+      "missedBranchLines": [
+        36,
+        37,
+        43,
+        45,
+        58,
+        85,
+        87,
+        88,
+        92,
+        93
+      ],
+      "executableLines": 51,
+      "sourceBlob": "dc34a9e35eb795ce1a9b63e70cef877aa52dcd8b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhir/SubmitImmunization2Action.java": {
+      "lines": 95.34883720930233,
+      "instructions": 92.36276849642005,
+      "branches": 62.903225806451616,
+      "missedLines": [
+        87,
+        88,
+        89,
+        90
+      ],
+      "missedBranchLines": [
+        86,
+        113,
+        114,
+        119,
+        125,
+        127,
+        129,
+        134,
+        135,
+        141,
+        143,
+        144,
+        165,
+        167,
+        178
+      ],
+      "executableLines": 86,
+      "sourceBlob": "a2a04d4b443ee7540358dafb6b6a6f0ae7838a68"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/service/InboxReportAccessService.java": {
+      "lines": 92.5925925925926,
+      "instructions": 94.8509485094851,
+      "branches": 77.27272727272727,
+      "missedLines": [
+        84,
+        85,
+        86,
+        87
+      ],
+      "missedBranchLines": [
+        34,
+        36,
+        53,
+        54,
+        55,
+        56,
+        69,
+        73,
+        74,
+        82,
+        90,
+        97,
+        105
+      ],
+      "executableLines": 54,
+      "sourceBlob": "e48ca070f54ee3bdb929535f23a8fa3175ba4e43"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentSearchManagerImpl.java": {
+      "lines": 96.61016949152543,
+      "instructions": 96.1038961038961,
+      "branches": 92.5,
+      "missedLines": [
+        138,
+        139
+      ],
+      "missedBranchLines": [
+        110,
+        134
+      ],
+      "executableLines": 59,
+      "sourceBlob": "fe2ec9a408a8a1fc59ba6831097251e0e3d0cc29"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DHIRSubmissionManager.java": {
+      "lines": 100.0,
+      "instructions": 97.95918367346938,
+      "branches": 77.77777777777777,
+      "missedLines": [],
+      "missedBranchLines": [
+        64,
+        71,
+        72,
+        75,
+        78
+      ],
+      "executableLines": 36,
+      "sourceBlob": "fbc36d169ec5d32fc083dcde6c5dc0acb8fadd77"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java": {
+      "lines": 98.71794871794872,
+      "instructions": 94.86011711125569,
+      "branches": 94.95412844036697,
+      "missedLines": [
+        171,
+        172,
+        527,
+        528
+      ],
+      "missedBranchLines": [
+        169,
+        200,
+        323,
+        324,
+        515,
+        526,
+        702,
+        706,
+        707
+      ],
+      "executableLines": 312,
+      "sourceBlob": "c7884ebfa59dbb4630f2992395989f4df14399c5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/InboxService.java": {
+      "lines": 93.75,
+      "instructions": 91.005291005291,
+      "branches": 92.3076923076923,
+      "missedLines": [
+        136,
+        140
+      ],
+      "missedBranchLines": [
+        100,
+        147
+      ],
+      "executableLines": 32,
+      "sourceBlob": "8e75eae6d5ba811b7656869badfc838b5dc5f263"
+    }
+  }
+}

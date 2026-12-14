@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decision/gate/ViewDecision2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 80.0,
+    "instructions": 68.18181818181819,
+    "branches": 75.0,
+    "missedLines": [
+      104
+    ],
+    "missedBranchLines": [
+      103
+    ],
+    "executableLines": 5,
+    "sourceBlob": "52e7b70d61ffb6c42dc655cc5651bdcf4af613b6"
+  },
+  "evidenceSha256": "9214864187a3d65f697f1d2fec2242d5cf0a229e5b94598d3abc8d0bac2c56d0"
+}

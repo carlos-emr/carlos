@@ -40,10 +40,7 @@
                                        border="0" width="25" height="20" align="absmiddle"> <fmt:message key="demographic.footer.btnBack"/></a></td>
 
         <td align="right">
-            
-                
-                <a href="#" onClick="self.close();">
-                    
+            <a href="#" data-record-click="close">
                     <fmt:message key="demographic.footer.btnClose"/><img
                         src="<%= request.getContextPath() %>/images/rightarrow.gif" border="0" width="25" height="20"
                         align="absmiddle"></a>

@@ -159,6 +159,7 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         waitingLists.when(WaitingList::getInstance).thenReturn(noWaitingList);
 
         when(info.getLoggedInProviderNo()).thenReturn("999998");
+        org.mockito.Mockito.lenient().when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(PATIENT))).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), nullable(String.class))).thenReturn(true);
         when(consents.getActiveConsentTypes()).thenReturn(List.of());
         when(archives.archiveRecord(any(Demographic.class))).thenReturn(5L);
@@ -236,6 +237,9 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"bad", "2147483647"})
     void invalidOrMissingPatientDoesNotWriteOrRevealThePatientNumber(String number) throws Exception {
+        if ("2147483647".equals(number)) {
+            when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(Integer.MAX_VALUE))).thenReturn(true);
+        }
         request.setParameter("demographic_no", number);
         var action = new DemographicUpdate2Action();
         assertThat(action.execute()).isEqualTo("error");

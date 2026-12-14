@@ -134,7 +134,7 @@ public interface DrugDao extends AbstractDao<Drug>, CdsExportPatientTableReadDao
                                  boolean customInstr, Boolean longTerm, boolean customNote, Boolean pastMed,
                                  Boolean patientCompliance, String specialInstruction, String comment, boolean startDateUnknown);
 
-    public List<Object[]> findByParameter(String parameter, String value);
+    public List<Object[]> findByParameter(String parameter, String value, int patient, String provider);
 
     public List<Drug> findByRegionBrandDemographicAndProvider(String regionalIdentifier, String brandName,
                                                               int demographicNo, String providerNo);
@@ -148,9 +148,6 @@ public interface DrugDao extends AbstractDao<Drug>, CdsExportPatientTableReadDao
     public Drug findByDemographicIdRegionalIdentifierAndAtcCode(String atcCode, String regionalIdentifier,
                                                                 int demographicNo);
 
-    public List<String> findSpecialInstructions();
-
-    public List<String> findSpecialInstructionsMatching(String spInstructQuery);
 
     public List<Integer> findDemographicIdsUpdatedAfterDate(Date updatedAfterThisDate);
 

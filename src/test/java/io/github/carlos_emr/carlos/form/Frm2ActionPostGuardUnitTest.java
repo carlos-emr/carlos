@@ -20,6 +20,7 @@ import static org.mockito.ArgumentMatchers.*;
 class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
     private void prepare(String method, String submit) {
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(true);
         mockRequest.setMethod(method); addRequestParameter("submit", submit);
         addRequestParameter("form_class", "Rourke2017");
         addRequestParameter("demographic_no", "123"); addRequestParameter("formId", "7");

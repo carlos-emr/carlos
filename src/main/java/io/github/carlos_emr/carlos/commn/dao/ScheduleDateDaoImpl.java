@@ -59,6 +59,10 @@ public class ScheduleDateDaoImpl extends AbstractDaoImpl<ScheduleDate> implement
 
     @Override
     public boolean lockProviderForScheduleChange(String providerNo) {
+        return lockProviderForScheduleChange(entityManager, providerNo);
+    }
+
+    static boolean lockProviderForScheduleChange(jakarta.persistence.EntityManager entityManager, String providerNo) {
         Query query = entityManager.createNativeQuery(
                 "select provider_no from provider where provider_no = ?1 for update");
         query.setParameter(1, providerNo);

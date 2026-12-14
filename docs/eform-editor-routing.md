@@ -109,9 +109,10 @@ does.
    oscarDB tags. Names must be unique, start with `pdf_` and fit within 30 characters including
    the prefix and any suffix.
    Verify each tag against the intended person and date format. Separate birth-date boxes can use
-   `dob_year`, `dob_month` and `dob_day` when available in the site's catalogue. Check whether a
-   field refers to a relative, dependent or policyholder. Leave those fields and health-card
-   expiry dates untagged unless you have an appropriate tag. Signatures require opt-in.
+   `dob_year`, `dob_month` and `dob_day` when available in the site's catalogue. Selecting one of
+   these tags removes the full-date calendar. Check whether a field refers to a relative, dependent
+   or policyholder. Leave those fields and health-card issue and expiry dates untagged unless you
+   have an appropriate tag. Signatures require opt-in.
 4. Choose **Apply** to add editable widgets. **Undo last batch** reverses the last application before
    saving. For an existing background, select a page or all pages and use **Detect missing fields**.
    **Auto-tag untagged fields** proposes tags from existing text field names without replacing set tags.
@@ -119,6 +120,11 @@ does.
    omit details such as “of spouse” or “expiry date”.
 5. Save the template, reopen it, and check the layout and print preview. Pages of different shapes fit
    proportionally inside the common editor page size. Check the margins on landscape pages.
+
+For earlier PDF imports, compare the saved tags with the original PDF. A generic field name can
+hide who the field belongs to or which part of a date it needs. Correct any misplaced tags before
+using the template. Re-saving in the editor with PDF import enabled removes calendars from fields
+already tagged with a single birth-date part. Existing tags stay as assigned.
 
 PDF parsing and English OCR run in the browser using local assets. The PDF stays on the workstation.
 Saving sends the template HTML and rendered PNG backgrounds to CARLOS EMR. Only use unencrypted PDFs

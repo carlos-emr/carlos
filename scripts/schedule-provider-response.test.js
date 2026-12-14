@@ -51,6 +51,12 @@ function fixture({ status = 200, responds = true, csrf = true, mismatchedRequest
   };
   const popup = {
     on() {}, url: () => url, isClosed: () => closed,
+    waitForURL: async (matches, {waitUntil}) => {
+      assert.equal(matches(new URL('about:blank')), false);
+      assert.equal(matches(new URL(url)), false);
+      assert.equal(matches(new URL('http://127.0.0.1:8080/carlos/provider/ViewReceptionistFindProvider')), true);
+      assert.equal(waitUntil, 'domcontentloaded');
+    },
     waitForLoadState: async () => { if (closed) throw new Error('page closed'); },
     close: async () => { closed = true; },
     locator: selector => {

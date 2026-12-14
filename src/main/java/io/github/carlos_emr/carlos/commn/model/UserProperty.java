@@ -170,6 +170,7 @@ public class UserProperty extends AbstractModel<Integer> implements Serializable
     public static final String PROVIDER_FOR_TICKLER_WARNING = "provider_for_tickler_warning";
 
     public static final String MCEDT_ACCOUNT_PASSWORD = "mcedt_account_password";
+    public static final String MCEDT_PASSWORD_PREFIX = "{MCEDT:1}";
     public static final String TICKLER_EMAIL_PROVIDER = "tickler_email_provider";
 
     public static final String DASHBOARD_SHARE = "dashboard_share";
