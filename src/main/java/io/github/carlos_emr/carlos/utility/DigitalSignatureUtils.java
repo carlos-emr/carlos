@@ -57,9 +57,30 @@ public final class DigitalSignatureUtils {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final String SESSION_CAPTURES = DigitalSignatureUtils.class.getName();
     private static final Object OWNER_CREATION = new Object();
+    /** Ceiling for a session the container never times out ({@code getMaxInactiveInterval() <= 0}). */
+    static final Duration LONGEST_IDLE_CAPTURE = Duration.ofHours(12);
+    // A capture is issued when the form is drawn and used only when the provider signs and saves,
+    // which on a long consultation or eForm can be well after a fixed few minutes. It therefore
+    // lasts as long as its session would idle, counted from its own last use; logout,
+    // invalidation and passivation still retire it at once (SessionCaptures).
     private static final Cache<String, Capture> LIVE = Caffeine.newBuilder()
             .maximumSize(10000)
-            .expireAfterWrite(Duration.ofMinutes(15))
+            .expireAfter(new com.github.benmanes.caffeine.cache.Expiry<String, Capture>() {
+                @Override
+                public long expireAfterCreate(String token, Capture capture, long now) {
+                    return capture.idle.toNanos();
+                }
+
+                @Override
+                public long expireAfterUpdate(String token, Capture capture, long now, long remaining) {
+                    return capture.idle.toNanos();
+                }
+
+                @Override
+                public long expireAfterRead(String token, Capture capture, long now, long remaining) {
+                    return capture.idle.toNanos();
+                }
+            })
             .scheduler(Scheduler.systemScheduler())
             .removalListener((String key, Capture capture, RemovalCause reason) -> capture.destroy())
             .build();
@@ -89,8 +110,16 @@ public final class DigitalSignatureUtils {
                 }
             }
         }
-        owner.add(new Capture(owner, token, provider, module, patient));
+        owner.add(new Capture(owner, token, provider, module, patient, idleWindow(session)));
         return token;
+    }
+
+    /** The session's own idle timeout, or the ceiling when it has none. */
+    static Duration idleWindow(HttpSession session) {
+        int seconds = session.getMaxInactiveInterval();
+        if (seconds <= 0) return LONGEST_IDLE_CAPTURE;
+        Duration idle = Duration.ofSeconds(seconds);
+        return idle.compareTo(LONGEST_IDLE_CAPTURE) > 0 ? LONGEST_IDLE_CAPTURE : idle;
     }
 
     /** Completed captures are available only for retries of the exact same upload. */
@@ -161,6 +190,7 @@ public final class DigitalSignatureUtils {
         private final String provider;
         private final ModuleType module;
         private final int patient;
+        private final Duration idle;
         private Path directory;
         private Path file;
         private SeekableByteChannel channel;
@@ -169,12 +199,14 @@ public final class DigitalSignatureUtils {
         private byte[] savedDigest;
         private Integer savedId;
 
-        private Capture(SessionCaptures owner, String token, String provider, ModuleType module, int patient) {
+        private Capture(SessionCaptures owner, String token, String provider, ModuleType module, int patient,
+                        Duration idle) {
             this.owner = owner;
             this.token = token;
             this.provider = provider;
             this.module = module;
             this.patient = patient;
+            this.idle = idle;
         }
 
         public ModuleType module() {

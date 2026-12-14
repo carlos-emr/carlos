@@ -132,4 +132,23 @@ class DigitalSignatureUtilsUnitTest extends CarlosUnitTestBase {
             session.invalidate();
         }
     }
+
+    /** A consultation signed long after the form was drawn must still find its capture. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"7200,PT2H", "0,PT12H", "-1,PT12H", "172800,PT12H", "600,PT10M"})
+    void shouldKeepCaptureForTheSessionIdleWindow_fromItsLastUse(int sessionSeconds, String expected) {
+        var owned = new MockHttpSession();
+        owned.setMaxInactiveInterval(sessionSeconds);
+        String token = DigitalSignatureUtils.issue(owned, "999998", ModuleType.CONSULTATION, 42);
+        @SuppressWarnings("unchecked")
+        var live = (com.github.benmanes.caffeine.cache.Cache<String, Object>)
+                ReflectionTestUtils.getField(DigitalSignatureUtils.class, "LIVE");
+        var expiry = live.policy().expireVariably().orElseThrow();
+        java.time.Duration window = java.time.Duration.parse(expected);
+        assertThat(expiry.getExpiresAfter(token).orElseThrow())
+                .isGreaterThan(window.minusMinutes(1)).isLessThanOrEqualTo(window);
+        assertThat(DigitalSignatureUtils.find(owned, "999998", token)).isNotNull();
+        assertThat(expiry.getExpiresAfter(token).orElseThrow()).isGreaterThan(window.minusMinutes(1));
+        DigitalSignatureUtils.find(owned, "999998", token).discard();
+    }
 }
