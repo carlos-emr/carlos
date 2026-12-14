@@ -299,9 +299,12 @@ public final class DbTicklerAdd2Action extends ActionSupport {
                 // Resolve the provider's default program and CAISI role for the note
                 String progNo = new EctProgram(request.getSession()).getProgram(loggedInProvider.getProviderNo());
                 cmn.setProgram_no(progNo);
-                CaseManagementEntry2Action.determineNoteRole(cmn, loggedInProvider.getProviderNo(), moduleId);
-
                 CaseManagementManager caseManagementMgr = SpringUtils.getBean(CaseManagementManager.class);
+                if (!io.github.carlos_emr.carlos.casemgmt.service.SignedEncounterNoteAccess.allowed(
+                        securityInfoManager, caseManagementMgr, loggedInInfo, Integer.parseInt(moduleId), progNo)) {
+                    throw new SecurityException("missing required sec object (_casemgmt.notes)");
+                }
+                CaseManagementEntry2Action.determineNoteRole(cmn, loggedInProvider.getProviderNo(), moduleId);
                 caseManagementMgr.saveNoteSimple(cmn);
 
                 // Link the encounter note to this tickler

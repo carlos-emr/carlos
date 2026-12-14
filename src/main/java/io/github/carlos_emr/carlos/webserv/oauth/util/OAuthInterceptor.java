@@ -552,6 +552,9 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
         if ("demographic.read".equals(requiredScope)) {
             checkDemographicIncludes(req, new OAuthScopes.DemographicAccess(false, granted));
         }
+        if ("consultation.write".equals(requiredScope)) {
+            req.setAttribute(OAuthScopes.DOCUMENT_WRITE_GRANTED, OAuthScopes.isSatisfiedBy("document.write", granted));
+        }
         if ("eform.write".equals(requiredScope)) {
             // Only the transaction can tell whether the saved instance has active consultation links.
             req.setAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED, OAuthScopes.isSatisfiedBy("consultation.write", granted));

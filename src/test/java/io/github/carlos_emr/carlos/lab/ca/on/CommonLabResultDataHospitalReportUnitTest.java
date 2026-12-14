@@ -90,6 +90,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
     private static final String ACTING_PROVIDER = "991001";
 
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final io.github.carlos_emr.carlos.commn.dao.DocumentDao documents = mock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class);
     private final ProviderLabRoutingDao labRouting = mock(ProviderLabRoutingDao.class);
     private final HRMDocumentDao reports = mock(HRMDocumentDao.class);
     private final HRMDocumentToDemographicDao patientLinks = mock(HRMDocumentToDemographicDao.class);
@@ -123,6 +124,17 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_lab", "w", null)).thenReturn(true);
         when(security.hasPrivilege(user, "_hrm", "w", null)).thenReturn(true);
         when(reports.findForUpdate(REPORT)).thenReturn(new HRMDocument());
+        registerMock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class, documents);
+        var document = new io.github.carlos_emr.carlos.commn.model.Document(42);
+        when(documents.findForPageMutation(42)).thenReturn(document);
+        when(documents.find(42)).thenReturn(document);
+        var links = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class);
+        var link = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
+        link.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", PATIENT, 42));
+        when(links.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(link));
+        when(security.hasPrivilege(user, "_edoc", "w", null)).thenReturn(true);
+        when(security.hasPrivilege(user, "_edoc", "w", String.valueOf(PATIENT))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(true);
     }
 
     @AfterEach
@@ -432,7 +444,9 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
                 ProviderLabRouting route = labRoutes.constructed().get(0);
                 verify(route).routeMagic(42, "991002", "DOC");
                 verify(route, never()).routeMagic(eq(REPORT), anyString(), anyString());
-                verify(labRouting).lockRoutingReport(42);
+                var acquisition = org.mockito.Mockito.inOrder(documents, labRouting);
+                acquisition.verify(documents).findForPageMutation(42);
+                acquisition.verify(labRouting).lockRoutingReport(42);
                 verify(labRouting, never()).lockRoutingReport(REPORT);
                 verify(labRouting, never()).findByLabNoAndLabTypeAndProviderNo(eq(REPORT), anyString(), anyString());
                 verify(hrmRouting).assignProvider(REPORT, "991002");

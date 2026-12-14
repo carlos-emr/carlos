@@ -249,6 +249,11 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
     @Test
     @DisplayName("the Inbox's AJAX post of a document routes it and makes the stored favourites match the list")
     void shouldRouteDocumentAndSyncFavorites_whenInboxPostsFavoritesList() {
+        em.createNativeQuery("INSERT INTO document (document_no, program_id, public1, status, abnormal, "
+                        + "contenttype, doccreator, docdesc, docfilename, responsible) "
+                        + "VALUES (?, -1, 0, 'A', 0, 'application/pdf', '984551', 'FAKE', 'fake.pdf', '984551')")
+                .setParameter(1, DOCUMENT).executeUpdate();
+        when(security.hasPrivilege(info, "_edoc", "w", null)).thenReturn(true);
         favorite(FAVORITE);
         em.flush();
         request.setParameter("ajax", "yes");

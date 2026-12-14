@@ -257,7 +257,7 @@ class HealthTrackerUpdate2ActionUnitTest {
     void shouldReturnFailure_whenSubmissionRejectsValues() throws Exception {
         givenTrackerFlowsheet();
         request.addParameter("template", "tracker");
-        when(submissionService.submit(any(), any(), anyInt(), nullable(String.class), anyInt(),
+        when(submissionService.submit(any(), any(), anyInt(), any(LoggedInInfo.class), anyInt(),
                 nullable(String.class), anyString()))
                 .thenReturn(new HealthTrackerSubmissionResult(
                         1,
@@ -312,7 +312,7 @@ class HealthTrackerUpdate2ActionUnitTest {
     void shouldShowWarning_whenMeasurementsSaveButNoteFails() throws Exception {
         givenTrackerFlowsheet();
         request.addParameter("template", "tracker");
-        when(submissionService.submit(any(), any(), anyInt(), nullable(String.class), anyInt(),
+        when(submissionService.submit(any(), any(), anyInt(), any(LoggedInInfo.class), anyInt(),
                 nullable(String.class), anyString()))
                 .thenReturn(new HealthTrackerSubmissionResult(1, List.of(),
                         List.of(new ValidationFailure("oscarEncounter.healthTracker.noteSaveFailed", List.of())), ""));
@@ -333,7 +333,7 @@ class HealthTrackerUpdate2ActionUnitTest {
 
         action.execute();
 
-        verify(submissionService).submit(any(), any(), eq(111), nullable(String.class), eq(501),
+        verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(501),
                 nullable(String.class), anyString());
     }
 
@@ -350,7 +350,7 @@ class HealthTrackerUpdate2ActionUnitTest {
 
         action.execute();
 
-        verify(submissionService).submit(any(), any(), eq(111), nullable(String.class), eq(0),
+        verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(0),
                 nullable(String.class), anyString());
         verifyNoInteractions(appointmentDao);
     }
@@ -366,7 +366,7 @@ class HealthTrackerUpdate2ActionUnitTest {
 
         action.execute();
 
-        verify(submissionService).submit(any(), any(), eq(111), nullable(String.class), eq(0),
+        verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(0),
                 nullable(String.class), anyString());
     }
 
@@ -378,7 +378,7 @@ class HealthTrackerUpdate2ActionUnitTest {
     }
 
     private void givenCleanSubmission() {
-        when(submissionService.submit(any(), any(), anyInt(), nullable(String.class), anyInt(),
+        when(submissionService.submit(any(), any(), anyInt(), any(LoggedInInfo.class), anyInt(),
                 nullable(String.class), anyString()))
                 .thenReturn(new HealthTrackerSubmissionResult(2, List.of(), List.of(), ""));
     }
@@ -424,5 +424,16 @@ class HealthTrackerUpdate2ActionUnitTest {
                 nullable(String.class))).thenReturn(granted);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt()))
                 .thenReturn(granted);
+    }
+
+    @Test
+    void shouldUseTheApplicationSecurityService_forTheDefaultSubmissionService() {
+        try (var spring = mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))
+                    .thenReturn(securityInfoManager);
+            var wired = new HealthTrackerUpdate2Action();
+            var service = org.springframework.test.util.ReflectionTestUtils.getField(wired, "submissionService");
+            assertThat(org.springframework.test.util.ReflectionTestUtils.getField(service, "security")).isSameAs(securityInfoManager);
+        }
     }
 }

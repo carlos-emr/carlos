@@ -560,6 +560,9 @@ public class CommonLabResultData {
         // chain write locks in numeric order, including when callers reviewed different versions.
         java.util.SortedSet<Integer> versions = new java.util.TreeSet<>(olderLabNos);
         versions.add(labNo);
+        if (LabResultData.DOCUMENT.equals(labType)) {
+            versions.forEach(CommonLabResultData::lockStoredDocument);
+        }
         for (Integer version : versions) {
             providerLabRoutingDao.lockRoutingReport(version);
         }
@@ -567,6 +570,11 @@ public class CommonLabResultData {
             var patients = Hl7textResultsData.retainReviewedPatient(labNo, versions,
                     SpringUtils.getBean(PatientLabRoutingDao.class));
             if (actor != null) LabFilingService.requirePatientAccess(securityInfoManager, actor, patients);
+        }
+        if (actor != null) {
+            for (Integer version : versions) {
+                requireReportWrite(actor, version, labType, null);
+            }
         }
         int clearedFromNew = 0;
         for (Integer version : versions) {
@@ -986,6 +994,10 @@ public class CommonLabResultData {
             boolean[] routed = {false};
             try {
                 transaction.executeWithoutResult(status -> {
+                    // Filing and acknowledgement lock the stored document before its routing row.
+                    // Lock every selected document first, even for mixed document and lab forwards.
+                    versions.stream().filter(version -> LabResultData.DOCUMENT.equals(version.type()))
+                            .map(ForwardVersion::id).distinct().sorted().forEach(CommonLabResultData::lockStoredDocument);
                     // Hospital reports have their own numbers and their own routing table, so they
                     // take the report lock of that table and never the lab routing lock.
                     versions.stream().filter(version -> !LabResultData.HRM.equals(version.type()))
@@ -999,22 +1011,7 @@ public class CommonLabResultData {
                     ProviderLabRouting routing = new ProviderLabRouting();
                     for (ForwardVersion version : versions) {
                         if (LabResultData.HRM.equals(version.type())) continue;
-                        if (!LabResultData.DOCUMENT.equals(version.type())) {
-                            var owners = patientLabRoutingDao.findByLabNoAndLabTypeForUpdate(version.id(), version.type());
-                            for (PatientLabRouting owner : owners) {
-                                Integer chart = owner.getDemographicNo();
-                                if (chart != null && chart > 0) {
-                                    if (!securityInfoManager.hasPrivilege(actor, "_lab", SecurityInfoManager.WRITE, chart.toString())) {
-                                        throw new SecurityException("missing required sec object (_lab)");
-                                    }
-                                    LabPatientAccess.requirePatient(securityInfoManager, actor, chart);
-                                }
-                            }
-                            if (expectedPatient != null && (owners.isEmpty()
-                                    || owners.stream().anyMatch(owner -> !expectedPatient.equals(owner.getDemographicNo())))) {
-                                throw new LabAssignmentReviewService.Changed();
-                            }
-                        }
+                        requireReportWrite(actor, version.id(), version.type(), expectedPatient, expectedPatient == null);
                         for (String provider : providersArray) routing.routeMagic(version.id(), provider, version.type());
                         for (ProviderLabRoutingModel unassigned : providerLabRoutingDao.findByLabNoAndLabTypeAndProviderNo(
                                 version.id(), version.type(), "0")) {
@@ -1127,6 +1124,22 @@ public class CommonLabResultData {
                 cmlChains.put(selection[0], data.getMatchingLabsForMutation(selection[0], "CML"));
             }
         }
+        java.util.Map<String, List<Integer>> labVersions = new java.util.HashMap<>();
+        for (String[] selection : flaggedLabs) {
+            String type = selection[1];
+            if ("DOC".equals(type) || LabResultData.HRM.equals(type)) continue;
+            String matching = "CML".equals(type) ? cmlChains.get(selection[0])
+                    : data.getMatchingLabsForWrite(selection[0], type);
+            List<Integer> ids = java.util.stream.Stream.concat(java.util.stream.Stream.of(selection[0]),
+                    matching == null || matching.isEmpty() ? java.util.stream.Stream.empty()
+                            : java.util.Arrays.stream(matching.split(",")))
+                    .map(Integer::valueOf).distinct().sorted().toList();
+            labVersions.put(type + ":" + selection[0], ids);
+            if (info != null) {
+                var preflight = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+                preflight.executeWithoutResult(tx -> ids.forEach(id -> requireReportWrite(info, id, type, null)));
+            }
+        }
         boolean committed = false;
         for (String[] selection : flaggedLabs) {
             try {
@@ -1135,28 +1148,13 @@ public class CommonLabResultData {
                     committed = true;
                     continue;
                 }
-                if ("CML".equals(selection[1])) {
-                    fileCmlChain(cmlChains.get(selection[0]), provider);
-                    committed = true;
-                    continue;
-                }
                 if (LabResultData.HRM.equals(selection[1])) {
                     fileHrmReport(Integer.parseInt(selection[0]), provider, info);
                     committed = true;
                     continue;
                 }
-                String matching = data.getMatchingLabsForWrite(selection[0], selection[1]);
-                String[] versions = matching == null || matching.isEmpty() ? new String[]{selection[0]} : matching.split(",");
-                for (String version : versions) {
-                    // Lab numeric IDs are a separate namespace: never touch document queues here.
-                    // Existing lab status writes own their transactions. An exception can include
-                    // an uncertain commit, so it must not advertise a safely replayable batch.
-                    boolean filed;
-                    try { filed = updateReportStatus(Integer.parseInt(version), provider, 'F', "", selection[1]); }
-                    catch (RuntimeException failure) { throw new FilingFailure(failure, true); }
-                    if (!filed) throw new FilingFailure(new IllegalStateException("Lab filing was not confirmed"), true);
-                    committed = true;
-                }
+                fileLabChain(labVersions.get(selection[1] + ":" + selection[0]), provider, selection[1], info);
+                committed = true;
             } catch (RuntimeException failure) {
                 boolean accepted = committed || failure instanceof FilingFailure filing && filing.accepted();
                 throw new FilingFailure(failure, accepted);
@@ -1166,23 +1164,108 @@ public class CommonLabResultData {
     }
 
     /** All versions file together, including rollback when a later version fails. */
-    private static void fileCmlChain(String chain, String provider) {
-        List<Integer> versions = java.util.Arrays.stream(chain.split(",")).map(Integer::valueOf).distinct().sorted().toList();
+    private static void fileLabChain(List<Integer> versions, String provider, String type, LoggedInInfo actor) {
         var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
         transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        int[] completion = {-1};
         try {
             transaction.executeWithoutResult(status -> {
+                completion[0] = org.springframework.transaction.support.TransactionSynchronization.STATUS_UNKNOWN;
+                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                        new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override public void afterCompletion(int result) { completion[0] = result; }
+                        });
                 versions.forEach(providerLabRoutingDao::lockRoutingReport);
+                if (actor != null) versions.forEach(id -> requireReportWrite(actor, id, type, null));
                 for (Integer version : versions) {
-                    if (!updateReportStatus(version, provider, 'F', "", "CML")) {
+                    if (!updateReportStatus(version, provider, 'F', "", type)) {
                         throw new IllegalStateException("Lab filing was not confirmed");
                     }
                 }
             });
         } catch (RuntimeException failure) {
             // A failed commit may have an unknown outcome. The caller must not silently retry it.
-            throw new FilingFailure(failure, true);
+            throw new FilingFailure(failure, completion[0] != -1
+                    && completion[0] != org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
         }
+    }
+
+    private static void lockStoredDocument(int id) {
+        if (SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class).findForPageMutation(id) == null) {
+            throw new SecurityException("Document is not available");
+        }
+    }
+
+    /** Recheck all stored owners while the caller holds the routing lock. */
+    private static void requireReportWrite(LoggedInInfo actor, int id, String type, Integer expectedPatient) {
+        requireReportWrite(actor, id, type, expectedPatient, false);
+    }
+
+    private static void requireReportWrite(LoggedInInfo actor, int id, String type, Integer expectedPatient,
+                                           boolean providerForward) {
+        if (actor == null) {
+            throw new SecurityException("Authenticated report context required");
+        }
+        if (LabResultData.DOCUMENT.equals(type)) {
+            requireDocumentFilingAccess(actor, id);
+            if (expectedPatient != null && !io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                    .mayChangeFiledPatient(securityInfoManager, actor, String.valueOf(id), expectedPatient.toString())) {
+                throw new LabAssignmentReviewService.Changed();
+            }
+            return;
+        }
+        if (LabResultData.HRM.equals(type)) {
+            if (SpringUtils.getBean(HRMDocumentDao.class).findForUpdate(id) == null) {
+                throw new SecurityException("Report is not available");
+            }
+            requireHrmWriteAccess(actor, id);
+            return;
+        }
+        var owners = patientLabRoutingDao.findByLabNoAndLabTypeForUpdate(id, type);
+        if (expectedPatient != null && (owners.isEmpty()
+                || owners.stream().anyMatch(owner -> !expectedPatient.equals(owner.getDemographicNo())))) {
+            throw new LabAssignmentReviewService.Changed();
+        }
+        // Unmatched incoming labs must still be forwardable to a provider for review.
+        // This exception never permits filing, comments or a patient-specific mutation.
+        if (owners.isEmpty() && providerForward
+                && securityInfoManager.hasPrivilege(actor, "_lab", SecurityInfoManager.WRITE, (String) null)) {
+            return;
+        }
+        if (owners.isEmpty() || owners.stream().anyMatch(owner ->
+                owner.getDemographicNo() == null || owner.getDemographicNo() <= 0)) {
+            throw new SecurityException("A filed report is required");
+        }
+        for (PatientLabRouting owner : owners) {
+            Integer chart = owner.getDemographicNo();
+            if (!securityInfoManager.hasPrivilege(actor, "_lab", SecurityInfoManager.WRITE, chart.toString())) {
+                throw new SecurityException("missing required sec object (_lab)");
+            }
+            LabPatientAccess.requirePatient(securityInfoManager, actor, chart);
+        }
+    }
+
+    /** Store a comment only after rechecking the current report and its patient assignment. */
+    /**
+     * Writes a comment after rechecking stored ownership under the report lock.
+     *
+     * @param id report identifier
+     * @param actor authenticated reviewer
+     * @param status review status
+     * @param comment review text
+     * @param type report type
+     * @return whether the status change was confirmed
+     * @throws SecurityException if any stored patient is inaccessible
+     */
+    public static boolean commentOnReviewedReport(int id, LoggedInInfo actor, char status, String comment, String type) {
+        var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+        transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return Boolean.TRUE.equals(transaction.execute(tx -> {
+            if (LabResultData.DOCUMENT.equals(type)) lockStoredDocument(id);
+            if (!LabResultData.HRM.equals(type)) providerLabRoutingDao.lockRoutingReport(id);
+            requireReportWrite(actor, id, type, null);
+            return updateReportStatus(id, actor.getLoggedInProviderNo(), status, comment, type);
+        }));
     }
 
     private static void requireDocumentFilingAccess(LoggedInInfo info, int document) {
