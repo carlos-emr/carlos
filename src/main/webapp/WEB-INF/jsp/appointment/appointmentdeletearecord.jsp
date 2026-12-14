@@ -60,8 +60,7 @@
                 <p>
                 <h1><fmt:message key="appointment.appointmentdeletearecord.msgDeleteSuccess"/></h1>
                 <script language="JavaScript">
-                    try { self.opener.refresh(); } catch (e) { /* opener may be closed or cross-origin */ }
-                    self.close();
+                    <%@ include file="refreshScheduleAndClose.jspf" %>
                 </script>
             </c:when>
             <c:otherwise>

@@ -410,7 +410,8 @@ public class RxWebService extends AbstractServiceImpl {
     }
 
     private void requireMedicationReadAccess(int demographicNo) {
-        if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_rx", "r", demographicNo)) {
+        if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_rx", "r", demographicNo)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(getLoggedInInfo(), demographicNo)) {
             throw new AccessDeniedException("_rx", "r", demographicNo);
         }
     }
@@ -436,7 +437,8 @@ public class RxWebService extends AbstractServiceImpl {
         LoggedInInfo info = getLoggedInInfo();
 
         // determine if the user has privileges to view this data.
-        if (!securityInfoManager.hasPrivilege(info, "_rx", "w", demographicNo)) {
+        if (!securityInfoManager.hasPrivilege(info, "_rx", "w", demographicNo)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(info, demographicNo)) {
             throw new AccessDeniedException("_rx", "w", demographicNo);
         }
 
@@ -519,7 +521,8 @@ public class RxWebService extends AbstractServiceImpl {
         DrugResponse resp = new DrugResponse();
 
         // determine if the user has privileges to view this data.
-        if (!securityInfoManager.hasPrivilege(info, "_rx", "w", demographicNo)) {
+        if (!securityInfoManager.hasPrivilege(info, "_rx", "w", demographicNo)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(info, demographicNo)) {
             throw new AccessDeniedException("_rx", "w", demographicNo);
         }
 
@@ -602,7 +605,8 @@ public class RxWebService extends AbstractServiceImpl {
         LoggedInInfo info = getLoggedInInfo();
 
         // Determine if the user has privileges to view this data.
-        if (!securityInfoManager.hasPrivilege(info, "_rx", "w", demographicNo)) {
+        if (!securityInfoManager.hasPrivilege(info, "_rx", "w", demographicNo)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(info, demographicNo)) {
             throw new AccessDeniedException("_rx", "w", demographicNo);
         }
 
@@ -661,7 +665,8 @@ public class RxWebService extends AbstractServiceImpl {
             throw new NotFoundException();
         }
         if (drug == null || drug.getDemographicId() == null) throw new NotFoundException();
-        if (!securityInfoManager.hasPrivilege(info, "_rx", "w", drug.getDemographicId())) {
+        if (!securityInfoManager.hasPrivilege(info, "_rx", "w", drug.getDemographicId())
+                || !securityInfoManager.isAllowedAccessToPatientRecord(info, drug.getDemographicId())) {
             throw new AccessDeniedException("_rx", "w", drug.getDemographicId());
         }
         if (drug.isArchived()) throw new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict();
@@ -767,14 +772,15 @@ public class RxWebService extends AbstractServiceImpl {
         LoggedInInfo info = getLoggedInInfo();
 
         // Determine if the user has privileges to view this data.
-        if (!securityInfoManager.hasPrivilege(info, "_rx", "w", demographicNo)) {
+        if (!securityInfoManager.hasPrivilege(info, "_rx", "w", demographicNo)
+                || demographicNo > 0 && !securityInfoManager.isAllowedAccessToPatientRecord(info, demographicNo)) {
             throw new AccessDeniedException("_rx", "w", demographicNo);
         }
 
         PrescriptionResponse resp = new PrescriptionResponse();
 
         // sanity check for input parameters
-        if (drugTransferObjects == null || demographicNo < 0 || drugTransferObjects.size() < 1) {
+        if (drugTransferObjects == null || demographicNo <= 0 || drugTransferObjects.size() < 1) {
             resp.setSuccess(false);
             resp.setMessage("Invalid parameters passed to prescribe");
             return resp;
@@ -871,6 +877,7 @@ public class RxWebService extends AbstractServiceImpl {
 
         LoggedInInfo info = getLoggedInInfo();
 
+        requireMedicationReadAccess(demographicNo);
         String source = medicationListSource(demographicNo);
         DrugSearchResponse resp = new DrugSearchResponse();
         resp.setCdsSourceFields(source);
@@ -890,7 +897,8 @@ public class RxWebService extends AbstractServiceImpl {
         LoggedInInfo info = getLoggedInInfo();
 
         // Determine if the user has privileges to view this data.
-        if (!securityInfoManager.hasPrivilege(info, "_rx", "r", demographicNo)) {
+        if (!securityInfoManager.hasPrivilege(info, "_rx", "r", demographicNo)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(info, demographicNo)) {
             throw new AccessDeniedException("_rx", "r", demographicNo);
         }
 
@@ -909,12 +917,11 @@ public class RxWebService extends AbstractServiceImpl {
         LoggedInInfo info = getLoggedInInfo();
 
         Prescription prescription = requirePrescription(info, scriptNo, null);
+        Integer patient = prescription.getDemographicId();
+        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
+                info, securityInfoManager, "_rx", "w", patient);
         prescriptionManager.print(info, scriptNo);
-
-
-        PrescriptionTo1 retPrescriptions = prescriptionConverter.getAsTransferObject(info, prescription);
-
-        return retPrescriptions;
+        return prescriptionConverter.getAsTransferObject(info, prescription);
     }
 
     @Path("/favorites")

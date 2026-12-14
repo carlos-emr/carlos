@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.inbox.InboxManagerQuery;
 import io.github.carlos_emr.carlos.inbox.InboxManagerResponse;
 import io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -127,9 +128,9 @@ public class InboxManagerImpl implements InboxManager {
             searchProviderNo = providerNo;
         }
         List<String> activeRoleNames = new ArrayList<>();
-        List<SecUserRole> roles = secUserRoleDao.getUserRoles(searchProviderNo);
+        List<SecUserRole> roles = secUserRoleDao.getUserRoles(providerNo);
         for (SecUserRole r : roles) {
-            if (r.getRoleName() != null) {
+            if (r.getActive() && r.getRoleName() != null) {
                 activeRoleNames.add(r.getRoleName());
             }
         }
@@ -151,26 +152,16 @@ public class InboxManagerImpl implements InboxManager {
         int omittedDocumentRows = 0;
 
         if (!LABS.equals(view) && !ABNORMAL.equals(view)) {
-            InboxDocumentResults documents = inboxResultsDao.readDocumentResults(searchProviderNo, demographicNo,
-                    patientFirstName, patientLastName, patientHealthNumber, ackStatus, true, page, pageSize,
-                    mixLabsAndDocs, isAbnormal, null, null, null);
-            labdocs.addAll(documents.items());
-            omittedDocumentRows = documents.omittedRows();
-        }
-        if (!DOCUMENTS.equals(view)) {
-            labdocs.addAll(comLab.populateLabResultsData(loggedInInfo, searchProviderNo, demographicNo, patientFirstName,
-                    patientLastName, patientHealthNumber, ackStatus, scannedDocStatus, true, page, pageSize,
-                    mixLabsAndDocs, isAbnormal));
-        }
-
-        ArrayList<LabResultData> validlabdocs = new ArrayList<LabResultData>();
-
-        DocumentResultsDao documentResultsDao = (DocumentResultsDao) SpringUtils.getBean(DocumentResultsDao.class);
-        final String effectiveProviderNo = searchProviderNo;
-        HashMap<String, Boolean> queueReadCache = new HashMap<>();
-        // check privilege for documents only
-        for (LabResultData data : labdocs) {
-            if (data.isDocument()) {
+            String providerFilter = searchProviderNo;
+            String effectiveProviderNo = providerNo;
+            String statusFilter = ackStatus;
+            Boolean abnormalFilter = isAbnormal;
+            DocumentResultsDao documentResultsDao = SpringUtils.getBean(DocumentResultsDao.class);
+            HashMap<String, Boolean> queueReadCache = new HashMap<>();
+            InboxDocumentResults documents = visibleDocuments(page, pageSize, offset ->
+                    inboxResultsDao.readDocumentResults(providerFilter, demographicNo,
+                            patientFirstName, patientLastName, patientHealthNumber, statusFilter, true, offset, pageSize,
+                            mixLabsAndDocs, abnormalFilter, null, null, null), data -> {
                 String docId = data.getSegmentID();
                 String queueId = docQueue.get(docId);
                 boolean allowed = documentResultsDao.isSentToProvider(docId, effectiveProviderNo);
@@ -182,10 +173,29 @@ public class InboxManagerImpl implements InboxManager {
                                 effectiveProviderNo, activeRoleNames, false, SecurityInfoManager.READ);
                     });
                 }
-                if (!allowed) {
-                    continue;
+                if (!allowed || !IncomingDocumentCapacityResponse.positiveId(docId)) {
+                    return false;
                 }
-            }
+                try {
+                    IncomingDocumentCapacityResponse.requireStoredDocumentListReadAccess(
+                            SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, Integer.parseInt(docId));
+                } catch (SecurityException denied) {
+                    return false;
+                }
+                return true;
+            });
+            labdocs.addAll(documents.items());
+            omittedDocumentRows = documents.omittedRows();
+        }
+        if (!DOCUMENTS.equals(view)) {
+            labdocs.addAll(comLab.populateLabResultsData(loggedInInfo, searchProviderNo, demographicNo, patientFirstName,
+                    patientLastName, patientHealthNumber, ackStatus, scannedDocStatus, true, page, pageSize,
+                    mixLabsAndDocs, isAbnormal));
+        }
+
+        ArrayList<LabResultData> validlabdocs = new ArrayList<LabResultData>();
+
+        for (LabResultData data : labdocs) {
             if (isSegmentIDUnique(validlabdocs, data)) {
                 validlabdocs.add(data);
             }
@@ -431,6 +441,29 @@ public class InboxManagerImpl implements InboxManager {
         }
         return unique;
     }
+
+    /** Apply the page offset to authorized rows, preserving the DAO's stable date and ID order. */
+    static InboxDocumentResults visibleDocuments(int page, int size,
+            java.util.function.IntFunction<InboxDocumentResults> read,
+            java.util.function.Predicate<LabResultData> authorized) {
+        if (page < 0 || size <= 0) throw new IllegalArgumentException("Invalid inbox page");
+        long skip = (long) page * size;
+        int omitted = 0;
+        var visible = new ArrayList<LabResultData>();
+        var seen = new java.util.HashSet<String>();
+        for (int sourcePage = 0; ; sourcePage++) {
+            var batch = read.apply(sourcePage);
+            omitted = Math.addExact(omitted, batch.omittedRows());
+            for (LabResultData row : batch.items()) {
+                if (!seen.add(row.getSegmentID()) || !authorized.test(row)) continue;
+                if (skip > 0) {
+                    skip--;
+                } else {
+                    visible.add(row);
+                    if (visible.size() == size) return new InboxDocumentResults(visible, omitted);
+                }
+            }
+            if (batch.items().size() + batch.omittedRows() < size) return new InboxDocumentResults(visible, omitted);
+        }
+    }
 }
-
-

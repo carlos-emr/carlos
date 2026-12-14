@@ -95,6 +95,9 @@ public class WebServiceLoggingAdvice {
     /** Audit provider for a call with no authenticated caller. */
     private static final String NO_AUTHENTICATED_CALLER = "N/A";
 
+    /** Width of log.content in the deployed MariaDB schema. */
+    private static final int CONTENT_LIMIT = 80;
+
     @Pointcut("execution(public * io.github.carlos_emr.carlos.webserv.rest.*.*(..))")
     public void pointcut() {
         // Pointcut marker only; AspectJ never executes this body.
@@ -191,8 +194,18 @@ public class WebServiceLoggingAdvice {
             log.setProviderNo(providerNo);
 
             log.setIp(request.getRemoteAddr());
-            log.setContent(request.getRequestURL().toString());
-            log.setData(request.getParameterMap().toString());
+            String url = request.getRequestURL().toString();
+            String parameters = request.getParameterMap().toString();
+            if (url.codePointCount(0, url.length()) > CONTENT_LIMIT) {
+                // Keep the searchable prefix and put the complete URL (without the query)
+                // in the same audit row's TEXT column. Never split a surrogate pair.
+                String suffix = "...";
+                log.setContent(url.substring(0, url.offsetByCodePoints(0, CONTENT_LIMIT - suffix.length())) + suffix);
+                log.setData(parameters + "\nURL=" + url);
+            } else {
+                log.setContent(url);
+                log.setData(parameters);
+            }
 
             LogAction.addLogSynchronousInNewTransaction(log);
         } catch (RuntimeException e) {

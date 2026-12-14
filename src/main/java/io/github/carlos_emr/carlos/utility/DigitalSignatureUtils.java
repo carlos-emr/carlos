@@ -27,236 +27,299 @@
 
 package io.github.carlos_emr.carlos.utility;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
-import java.io.Serializable;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
-import java.util.Date;
-import java.util.HashMap;
+import java.time.Duration;
 import java.util.HexFormat;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.Map;
-import java.util.regex.Pattern;
 
-import jakarta.servlet.http.HttpSession;
-
-import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.commn.dao.DigitalSignatureDao;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.RemovalCause;
+import com.github.benmanes.caffeine.cache.Scheduler;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpSessionBindingEvent;
+import jakarta.servlet.http.HttpSessionBindingListener;
 
-public class DigitalSignatureUtils {
-
-    private static Logger logger = MiscUtils.getLogger();
-
+/** Session-owned signature captures. No submitted value is ever a filesystem path. */
+public final class DigitalSignatureUtils {
     public static final String SIGNATURE_REQUEST_ID_KEY = "signatureRequestId";
-
-    /** Session attribute holding the signature-pad request ids this login was given. */
-    static final String ISSUED_REQUEST_IDS_ATTRIBUTE = DigitalSignatureUtils.class.getName() + ".issuedRequestIds";
-    private static final String UPLOAD_RECEIPTS_ATTRIBUTE = DigitalSignatureUtils.class.getName() + ".uploadReceipts";
-
-    /** How many request ids one session keeps; the oldest is dropped beyond this. */
-    static final int MAX_ISSUED_REQUEST_IDS = 200;
-
-    private static final Pattern REQUEST_ID_FORMAT = Pattern.compile("[0-9a-f]{32}");
-
+    public static final int MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String SESSION_CAPTURES = DigitalSignatureUtils.class.getName();
+    private static final Object OWNER_CREATION = new Object();
+    /** Ceiling for a session the container never times out ({@code getMaxInactiveInterval() <= 0}). */
+    static final Duration LONGEST_IDLE_CAPTURE = Duration.ofHours(12);
+    // A capture is issued when the form is drawn and used only when the provider signs and saves,
+    // which on a long consultation or eForm can be well after a fixed few minutes. It therefore
+    // lasts as long as its session would idle, counted from its own last use; logout,
+    // invalidation and passivation still retire it at once (SessionCaptures).
+    private static final Cache<String, Capture> LIVE = Caffeine.newBuilder()
+            .maximumSize(10000)
+            .expireAfter(new com.github.benmanes.caffeine.cache.Expiry<String, Capture>() {
+                @Override
+                public long expireAfterCreate(String token, Capture capture, long now) {
+                    return capture.idle.toNanos();
+                }
 
-    // Guards the get-or-create of a session's id set; signature pages are opened rarely.
-    private static final Object ISSUED_IDS_LOCK = new Object();
+                @Override
+                public long expireAfterUpdate(String token, Capture capture, long now, long remaining) {
+                    return capture.idle.toNanos();
+                }
 
-    /** The already-saved result of an exact capture, scoped to its pad and signature owner. */
-    public record UploadIdentity(String requestId, Integer patientId, String providerNo,
-                                 Integer facilityId, ModuleType module, String imageDigest) implements Serializable {}
+                @Override
+                public long expireAfterRead(String token, Capture capture, long now, long remaining) {
+                    return capture.idle.toNanos();
+                }
+            })
+            .scheduler(Scheduler.systemScheduler())
+            .removalListener((String key, Capture capture, RemovalCause reason) -> capture.destroy())
+            .build();
 
-    public record UploadLookup(boolean issued, Integer signatureId) {}
+    // A lost HTTP response can be retried without persisting the same image twice.
+    private static final Cache<String, Capture> SAVED = Caffeine.newBuilder()
+            .maximumSize(10000).expireAfterWrite(Duration.ofMinutes(15)).build();
 
-    /** Bounded session data for signature uploads whose acknowledgement may have been lost. */
-    public static final class UploadReceipts implements Serializable {
-        private static final long serialVersionUID = 1L;
+    private DigitalSignatureUtils() { }
 
-        private static final class UploadLock implements Serializable {
-            private static final long serialVersionUID = 1L;
+    /** Issue a 128-bit identifier for one authenticated provider, patient and purpose. */
+    public static String issue(HttpSession session, String provider, ModuleType module, int patient) {
+        if (session == null || provider == null || provider.isBlank() || module == null || patient <= 0) {
+            throw new IllegalArgumentException("Missing signature context");
         }
-
-        private final Map<String, UploadLock> locks = new HashMap<>();
-        private final LinkedHashMap<UploadIdentity, Integer> saved = new LinkedHashMap<>();
-
-        /** Serializes writes to a pad's temp file without blocking uploads for other pads. */
-        public synchronized Object lockFor(HttpSession session, String id) {
-            if (locks.size() >= MAX_ISSUED_REQUEST_IDS && !locks.containsKey(id)) {
-                locks.keySet().removeIf(issuedId -> !isIssued(session, issuedId));
-            }
-            return locks.computeIfAbsent(id, _ -> new UploadLock());
-        }
-
-        /** Read validity and the receipt together so expiry cannot look like a new capture. */
-        public synchronized UploadLookup lookup(HttpSession session, UploadIdentity identity) {
-            boolean issued = isIssued(session, identity.requestId());
-            return new UploadLookup(issued, issued ? saved.get(identity) : null);
-        }
-
-        /** Record the committed ID before the action starts writing its HTTP acknowledgement. */
-        public synchronized void remember(HttpSession session, UploadIdentity identity, int id) {
-            if (!isIssued(session, identity.requestId())) return;
-            saved.put(identity, id);
-            if (saved.size() > MAX_ISSUED_REQUEST_IDS) {
-                saved.keySet().removeIf(capture -> !isIssued(session, capture.requestId()));
-                if (saved.size() > MAX_ISSUED_REQUEST_IDS) {
-                    // The oldest pad can no longer promise to replay every capture it saved.
-                    String expiredPad = saved.firstEntry().getKey().requestId();
-                    expireRequestId(session, expiredPad);
-                    saved.keySet().removeIf(capture -> expiredPad.equals(capture.requestId()));
+        byte[] random = new byte[16];
+        RANDOM.nextBytes(random);
+        String token = HexFormat.of().formatHex(random);
+        SessionCaptures owner = (SessionCaptures) session.getAttribute(SESSION_CAPTURES);
+        if (owner == null) {
+            // A servlet container can present different facades for the same session.
+            synchronized (OWNER_CREATION) {
+                owner = (SessionCaptures) session.getAttribute(SESSION_CAPTURES);
+                if (owner == null) {
+                    owner = new SessionCaptures();
+                    session.setAttribute(SESSION_CAPTURES, owner);
                 }
             }
-            session.setAttribute(UPLOAD_RECEIPTS_ATTRIBUTE, this);
+        }
+        owner.add(new Capture(owner, token, provider, module, patient, idleWindow(session)));
+        return token;
+    }
+
+    /** The session's own idle timeout, or the ceiling when it has none. */
+    static Duration idleWindow(HttpSession session) {
+        int seconds = session.getMaxInactiveInterval();
+        if (seconds <= 0) return LONGEST_IDLE_CAPTURE;
+        Duration idle = Duration.ofSeconds(seconds);
+        return idle.compareTo(LONGEST_IDLE_CAPTURE) > 0 ? LONGEST_IDLE_CAPTURE : idle;
+    }
+
+    /** Completed captures are available only for retries of the exact same upload. */
+    public static Capture forUpload(HttpSession session, String provider, String token) {
+        Capture pending = find(session, provider, token);
+        if (pending != null || session == null || token == null) return pending;
+        Capture saved = SAVED.getIfPresent(token);
+        return saved != null && saved.provider.equals(provider)
+                && session.getAttribute(SESSION_CAPTURES) == saved.owner ? saved : null;
+    }
+
+    /** Only the issuing session retains the actual server-side object. */
+    public static Capture find(HttpSession session, String provider, String token) {
+        if (session == null || token == null || !token.matches("[0-9a-f]{32}")) {
+            return null;
+        }
+        Capture capture = LIVE.getIfPresent(token);
+        return capture != null && capture.provider.equals(provider)
+                && session.getAttribute(SESSION_CAPTURES) == capture.owner ? capture : null;
+    }
+
+    /** The historical eForm entry point uses the same authorization and encrypted storage as uploads. */
+    public static DigitalSignature storeDigitalSignatureFromTempFileToDB(LoggedInInfo actor, String token, int patient) {
+        return SpringUtils.getBean(DigitalSignatureManager.class)
+                .processAndSaveDigitalSignature(actor, token, patient, ModuleType.E_FORM);
+    }
+
+    /** A private, expiring draft. Session invalidation and explicit completion both retire it. */
+    private static final class SessionCaptures implements HttpSessionBindingListener,
+            jakarta.servlet.http.HttpSessionActivationListener, java.io.Serializable {
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
+        private final transient java.util.Set<Capture> active = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        private transient boolean invalidated;
+
+        // Drafts and open channels belong to one live session in this process.
+        @java.io.Serial
+        private Object readResolve() {
+            return new SessionCaptures();
+        }
+
+        synchronized void add(Capture capture) {
+            if (invalidated) throw new IllegalStateException("Signature session closed");
+            active.add(capture);
+            LIVE.put(capture.token, capture);
+        }
+
+        @Override
+        public void valueUnbound(HttpSessionBindingEvent event) {
+            retire();
+        }
+
+        @Override
+        public void sessionWillPassivate(jakarta.servlet.http.HttpSessionEvent event) {
+            retire();
+        }
+
+        private synchronized void retire() {
+            invalidated = true;
+            active.forEach(Capture::discard);
         }
     }
 
-    public static UploadReceipts uploadReceipts(HttpSession session) {
-        synchronized (ISSUED_IDS_LOCK) {
-            if (session.getAttribute(UPLOAD_RECEIPTS_ATTRIBUTE) instanceof UploadReceipts receipts) {
-                return receipts;
+    /** Temporary ink is inaccessible after consumption, eviction, cancellation or logout. */
+    public static final class Capture {
+        private final SessionCaptures owner;
+        private final String token;
+        private final String provider;
+        private final ModuleType module;
+        private final int patient;
+        private final Duration idle;
+        private Path directory;
+        private Path file;
+        private SeekableByteChannel channel;
+        private boolean closed;
+        private final java.util.concurrent.atomic.AtomicBoolean uploading = new java.util.concurrent.atomic.AtomicBoolean();
+        private byte[] savedDigest;
+        private Integer savedId;
+
+        private Capture(SessionCaptures owner, String token, String provider, ModuleType module, int patient,
+                        Duration idle) {
+            this.owner = owner;
+            this.token = token;
+            this.provider = provider;
+            this.module = module;
+            this.patient = patient;
+            this.idle = idle;
+        }
+
+        public ModuleType module() {
+            return module;
+        }
+
+        public int patient() {
+            return patient;
+        }
+
+        /** Check current permissions on every upload, preview and save. */
+        public boolean writable(LoggedInInfo actor, SecurityInfoManager permissions) {
+            String object = switch (module) {
+                case CONSULTATION -> "_con";
+                case E_FORM -> "_eform";
+                case PRESCRIPTION -> "_rx";
+            };
+            return actor != null && provider.equals(actor.getLoggedInProviderNo())
+                    && permissions.hasPrivilege(actor, object, "w", (String) null)
+                    && permissions.hasPrivilege(actor, object, "w", Integer.toString(patient))
+                    && permissions.isAllowedAccessToPatientRecord(actor, patient);
+        }
+
+        /** Claim the whole upload through persistence. Concurrent requests must retry. */
+        public boolean beginUpload() {
+            return uploading.compareAndSet(false, true);
+        }
+
+        public void endUpload() {
+            uploading.set(false);
+        }
+
+        public synchronized Integer savedId(byte[] bytes) {
+            if (savedId == null) return null;
+            if (!java.security.MessageDigest.isEqual(savedDigest, digest(bytes))) {
+                throw new IllegalArgumentException("Capture already saved with different content");
             }
-            UploadReceipts receipts = new UploadReceipts();
-            session.setAttribute(UPLOAD_RECEIPTS_ATTRIBUTE, receipts);
-            return receipts;
+            return savedId;
         }
-    }
 
-    /**
-     * Issues a request id for one signature-pad capture and records it in the session.
-     *
-     * <p>The pad writes its capture to {@code signature_<id>.jpg} in {@code java.io.tmpdir}, and the
-     * page that asked for the signature later reads it back by the same id. Only ids issued to this
-     * session are accepted when the capture is uploaded, previewed or saved (see
-     * {@link #isIssued(HttpSession, String)}), so a capture belongs to the page that asked for it.
-     * The id is 32 random lowercase hex characters, which keeps it valid for the pad's alphanumeric
-     * key and the temp file name.</p>
-     *
-     * @param session the logged-in user's session; must not be {@code null}
-     * @return the new request id
-     */
-    public static String generateSignatureRequestId(HttpSession session) {
-        if (session == null) {
-            throw new IllegalArgumentException("A session is required to issue a signature request id");
+        public synchronized void remember(byte[] bytes, int id) {
+            savedDigest = digest(bytes);
+            savedId = id;
+            SAVED.put(token, this);
         }
-        byte[] bytes = new byte[16];
-        RANDOM.nextBytes(bytes);
-        String requestId = HexFormat.of().formatHex(bytes);
-        synchronized (ISSUED_IDS_LOCK) {
-            LinkedHashSet<String> issued = issuedIds(session);
-            issued.add(requestId);
-            for (Iterator<String> oldest = issued.iterator(); issued.size() > MAX_ISSUED_REQUEST_IDS; ) {
-                oldest.next();
-                oldest.remove();
-            }
-            // Set it again so a replicated or persisted session store sees the change.
-            session.setAttribute(ISSUED_REQUEST_IDS_ATTRIBUTE, issued);
-        }
-        return requestId;
-    }
 
-    /**
-     * Reports whether {@code requestId} was issued to this session by
-     * {@link #generateSignatureRequestId(HttpSession)}.
-     *
-     * @return {@code false} for a {@code null} session or id, or an id in any other format
-     */
-    public static boolean isIssued(HttpSession session, String requestId) {
-        if (session == null || requestId == null || !REQUEST_ID_FORMAT.matcher(requestId).matches()) {
-            return false;
-        }
-        synchronized (ISSUED_IDS_LOCK) {
-            Object issued;
+        private static byte[] digest(byte[] bytes) {
             try {
-                issued = session.getAttribute(ISSUED_REQUEST_IDS_ATTRIBUTE);
-            } catch (IllegalStateException _) {
-                return false;
-            }
-            return issued instanceof LinkedHashSet<?> ids && ids.contains(requestId);
-        }
-    }
-
-    /** The request ids issued to this session, oldest first; stores an empty set if there is none yet. */
-    @SuppressWarnings("unchecked")
-    private static LinkedHashSet<String> issuedIds(HttpSession session) {
-        Object value = session.getAttribute(ISSUED_REQUEST_IDS_ATTRIBUTE);
-        if (value instanceof LinkedHashSet<?> set) {
-            return (LinkedHashSet<String>) set;
-        }
-        LinkedHashSet<String> issued = new LinkedHashSet<>();
-        session.setAttribute(ISSUED_REQUEST_IDS_ATTRIBUTE, issued);
-        return issued;
-    }
-
-    private static void expireRequestId(HttpSession session, String requestId) {
-        synchronized (ISSUED_IDS_LOCK) {
-            LinkedHashSet<String> issued = issuedIds(session);
-            issued.remove(requestId);
-            session.setAttribute(ISSUED_REQUEST_IDS_ATTRIBUTE, issued);
-        }
-    }
-
-    public static String getTempFilePath(String signatureRequestId) {
-        String temppath = System.getProperty("java.io.tmpdir");
-        File tempDir = PathValidationUtils.validateConfiguredDirectory(temppath, "java.io.tmpdir");
-        String signatureFileName = PathValidationUtils.validateGeneratedFileName("signature_" + signatureRequestId + ".jpg");
-        Path path = PathValidationUtils.validateGeneratedChildPath(signatureFileName, tempDir).toPath();
-        return path.toString();
-    }
-
-    /**
-     * This method will check if digital signatures is enabled or not. It will only attempt to save it if it's enabled.
-     *
-     * @param demographicId of the owner of this signature
-     * @throws FileNotFoundException if missing or error in image when one was expected
-     */
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    public static DigitalSignature storeDigitalSignatureFromTempFileToDB(LoggedInInfo loggedInInfo, String signatureRequestId, int demographicId) {
-        DigitalSignature digitalSignature = null;
-
-        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao systemPreferencesDao =
-                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-        if (systemPreferencesDao != null && systemPreferencesDao.isReadBooleanPreference(
-                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)) {
-            if (!isIssued(loggedInInfo.getSession(), signatureRequestId)) {
-                logger.debug("Signature request id was not issued to this session; nothing to store.");
-                return digitalSignature;
-            }
-            String filename = DigitalSignatureUtils.getTempFilePath(signatureRequestId);
-            if (filename == null || filename.isEmpty()) {
-                return digitalSignature;
-            }
-            File signatureFile = PathValidationUtils.validateExistingPath(new File(filename), PathValidationUtils.validateConfiguredDirectory(System.getProperty("java.io.tmpdir"), "java.io.tmpdir"));
-            try (FileInputStream fileInputStream = new FileInputStream(signatureFile)) {
-                // Read the exact signature bytes rather than a fixed 256KB buffer (a single read()
-                // can under-fill and the fixed array persisted padding/truncated the stored image).
-                byte[] image = fileInputStream.readAllBytes();
-
-                digitalSignature = new DigitalSignature();
-                digitalSignature.setDateSigned(new Date());
-                digitalSignature.setDemographicId(demographicId);
-                digitalSignature.setFacilityId(ClinicFacilityFallback.getDefaultFacilityId());
-                digitalSignature.setProviderNo(loggedInInfo.getLoggedInProviderNo());
-                digitalSignature.setSignatureImage(image);
-
-                DigitalSignatureDao digitalSignatureDao = SpringUtils.getBean(DigitalSignatureDao.class);
-                digitalSignatureDao.persist(digitalSignature);
-            } catch (FileNotFoundException e) {
-                logger.debug("Signature file not found. User probably didn't collect a signature.", e);
-            } catch (Exception e) {
-                logger.error("UnexpectedError.", e);
+                return java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+            } catch (java.security.NoSuchAlgorithmException unavailable) {
+                throw new IllegalStateException(unavailable);
             }
         }
 
-        return digitalSignature;
-    }
+        public synchronized void write(byte[] bytes) throws IOException {
+            if (closed || LIVE.getIfPresent(token) != this || bytes.length == 0 || bytes.length > MAX_UPLOAD_BYTES) {
+                throw new IOException("Signature capture unavailable");
+            }
+            if (channel == null) {
+                directory = Files.createTempDirectory("carlos-sign-",
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+                file = Files.createTempFile(directory, "capture-", ".jpg",
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                // Unlink before writing any ink. On POSIX the last close, including process exit,
+                // releases the underlying file even when no session or cache callback runs.
+                channel = Files.newByteChannel(file, StandardOpenOption.READ, StandardOpenOption.WRITE);
+                Files.delete(file);
+                Files.delete(directory);
+                file = null;
+                directory = null;
+            }
+            channel.truncate(0).position(0);
+            ByteBuffer source = ByteBuffer.wrap(bytes);
+            while (source.hasRemaining()) channel.write(source);
+        }
 
+        public synchronized byte[] read() throws IOException {
+            if (closed || channel == null || LIVE.getIfPresent(token) != this) return null;
+            long size = channel.size();
+            if (size <= 0 || size > MAX_UPLOAD_BYTES) return null;
+            ByteBuffer result = ByteBuffer.allocate((int) size);
+            channel.position(0);
+            while (result.hasRemaining()) {
+                if (channel.read(result) < 0) throw new IOException("Incomplete signature capture");
+            }
+            return result.array();
+        }
+
+        public synchronized byte[] take() throws IOException {
+            try {
+                return read();
+            } finally {
+                destroy();
+            }
+        }
+
+        /** End a completed, cancelled or failed operation. */
+        public void discard() {
+            destroy();
+            LIVE.invalidate(token);
+        }
+
+        private synchronized void destroy() {
+            if (closed) return;
+            closed = true;
+            owner.active.remove(this);
+            try {
+                if (channel != null) channel.close();
+                if (file != null) Files.deleteIfExists(file);
+                if (directory != null) Files.deleteIfExists(directory);
+            } catch (IOException e) {
+                MiscUtils.getLogger().warn("Unable to clean up a signature capture ({})", e.getClass().getSimpleName());
+            }
+        }
+    }
 }

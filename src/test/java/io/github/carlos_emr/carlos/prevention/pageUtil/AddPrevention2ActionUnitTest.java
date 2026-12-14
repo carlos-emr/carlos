@@ -27,6 +27,8 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
 
     @BeforeEach void setUpPrevention() {
         allowPrivilege("_prevention", "w");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(43))).thenReturn(true);
         mockRequest.setMethod("POST");
         mockRequest.getSession().setAttribute("user", "999998");
         mockRequest.setParameter("demographic_no", "42");
@@ -445,4 +447,13 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
         verifyNoInteractions(manager);
     }
 
+
+    @Test
+    void shouldRefusePreventionWrite_whenTheChartIsRestricted() {
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> executeAction(new AddPrevention2Action()))
+                .isInstanceOf(SecurityException.class);
+        data.verifyNoInteractions();
+        verifyNoInteractions(manager);
+    }
 }

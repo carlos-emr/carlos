@@ -36,12 +36,9 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.EncounterDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Encounter" %>
 <%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%
-    EncounterDao encounterDao = SpringUtils.getBean(EncounterDao.class);
 %>
 
 
@@ -75,7 +72,7 @@
                 </TABLE>
 
                 <%
-                    Encounter enc = encounterDao.find(Integer.parseInt(request.getParameter("encounter_no")));
+                    Encounter enc = (Encounter) request.getAttribute("authorizedEncounter");
                     String encounter_date = null, encounter_time = null, subject = null, content = null, provider_no = null;
                     if (enc != null) {
                         encounter_date = ConversionUtils.toDateString(enc.getEncounterDate());

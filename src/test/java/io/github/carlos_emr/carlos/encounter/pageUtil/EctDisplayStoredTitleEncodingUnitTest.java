@@ -90,6 +90,43 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         servlet.close();
     }
 
+    @Test
+    void shouldAcceptOnlyRgbDigits_whenSettingHeadingColours() {
+        for (String value : List.of("fff", "750", "3Fa2d1")) {
+            assertThat(EctDisplayAction.validHeadingColour(value)).isTrue();
+        }
+        for (String value : List.of("#fff", "12345", "aaaaaa;", "rgb(1,2,3)", "123'")) {
+            assertThat(EctDisplayAction.validHeadingColour(value)).isFalse();
+        }
+        assertThat(EctDisplayAction.validHeadingColour(null)).isFalse();
+    }
+
+    @Test
+    void shouldEncodeConsultDescriptions_andRequireConsultReadBeforeLoading() {
+        var consultations = mock(io.github.carlos_emr.carlos.managers.ConsultationManager.class);
+        var action = new EctDisplayEconsult2Action(security, consultations);
+        org.springframework.test.util.ReflectionTestUtils.setField(action, "backendEconsultUrl", "https://example.invalid");
+        when(bean.getDemographicNo()).thenReturn("101");
+        var panel = new NavBarDisplayDAO();
+        assertThat(action.getInfo(bean, request, panel)).isFalse();
+        org.mockito.Mockito.verifyNoInteractions(consultations);
+        when(security.hasPrivilege(user, "_con", "r", "101")).thenReturn(true);
+        assertThat(action.getInfo(bean, request, panel)).isFalse();
+        org.mockito.Mockito.verifyNoInteractions(consultations);
+        when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
+        var document = new io.github.carlos_emr.carlos.commn.model.Document();
+        document.setDocumentNo(501);
+        String description = "Follow-up <i>result</i> & questions";
+        document.setDocdesc(description);
+        when(consultations.getEconsultDocuments(user, 101)).thenReturn(List.of(document));
+        assertThat(action.getInfo(bean, request, panel)).isTrue();
+        var rendered = Jsoup.parseBodyFragment(panel.getItem(0).getTitle());
+        assertThat(rendered.body().text()).isEqualTo(description);
+        assertThat(rendered.body().children()).isEmpty();
+        assertThat(panel.getItem(0).getLinkTitle()).contains(description);
+    }
+
     @ParameterizedTest
     @EnumSource(Tickler.PRIORITY.class)
     void shouldEncodeStoredTicklerTextAndKeepPriorityFormatting(Tickler.PRIORITY priority) {

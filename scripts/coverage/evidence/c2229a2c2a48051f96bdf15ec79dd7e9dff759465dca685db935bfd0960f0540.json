@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "928c8637809dbf191d8c1ec98d51ac0b0cef392d",
+  "comparisonSha256": "42a1c78526f56f9f59b2ad091f53a2cf6f7606835448b9fa653bd652aaaa40d8",
+  "baselineCommit": "6128595906000d6e30f35ad190d6895dd7a092ec",
+  "baselineSourceTree": "928c8637809dbf191d8c1ec98d51ac0b0cef392d",
+  "baselineReportSha256": "cd33f0b0d69167cd655edb2d1a42273bd068e4e116378ed5513a24976b880ca7",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 booking. 298 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appointment/search/SearchConfig.java": {
+      "lines": 95.0,
+      "instructions": 96.1977186311787,
+      "branches": 67.85714285714286,
+      "missedLines": [
+        671,
+        675
+      ],
+      "missedBranchLines": [
+        637,
+        641,
+        656,
+        658,
+        670,
+        674
+      ],
+      "executableLines": 40,
+      "sourceBlob": "f1df526b0e47af56eb7c92ea449f209957a855a6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentSearchManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 83.33333333333333,
+      "missedLines": [],
+      "missedBranchLines": [
+        105
+      ],
+      "executableLines": 10,
+      "sourceBlob": "9fda4cda3f3eea5ba5d18951d3eaa9e733d2a0f7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/BookingWs.java": {
+      "lines": 30.76923076923077,
+      "instructions": 25.862068965517242,
+      "branches": 16.666666666666668,
+      "missedLines": [
+        119,
+        120,
+        124,
+        172,
+        176,
+        177,
+        181,
+        226,
+        227
+      ],
+      "missedBranchLines": [
+        89,
+        124,
+        176
+      ],
+      "executableLines": 13,
+      "sourceBlob": "40e58311504041488bc23006cea39aac1ea129f9"
+    }
+  }
+}

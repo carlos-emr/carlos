@@ -50,7 +50,6 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.DigitalSignatureUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxSatelliteClinicAddress" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.ui.servlet.ImageRenderingServlet" %>
 <%! boolean bMultisites = IsPropertiesOn.isMultisitesEnable(); %>
 
 
@@ -995,9 +994,8 @@
         </script>
         <%
             String signatureRequestId = "";
-            String imageUrl = "";
-            signatureRequestId = DigitalSignatureUtils.generateSignatureRequestId(session);
-            imageUrl = request.getContextPath() + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_preview.name() + "&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
+            signatureRequestId = DigitalSignatureUtils.issue(session, loggedInInfo.getLoggedInProviderNo(),
+                    ModuleType.PRESCRIPTION, bean.getDemographicNo());
 
             // Faxing persists a FaxJob, so FrmCustomedPDFServlet requires _rx WRITE for the script's
             // patient; gate the Fax buttons on the same right so the page never offers a fax the
@@ -1274,7 +1272,9 @@
                 return true;
             }
 
-            function refreshImage() {
+            function refreshImage(storedId) {
+                if (storedId && /^[1-9][0-9]*$/.test(storedId)) refreshImage.confirmedId = storedId;
+                if (!refreshImage.confirmedId) return;
                 // An empty/new prescription has no preview frame. A cosmetic refresh must
                 // not turn a confirmed server-side signature association into a failed save.
                 if (!hasPreview || !frames["preview"]) return;
@@ -1288,10 +1288,11 @@
                 counter = counter + 1;
                 const signatureImage = previewDocument.getElementById("signature");
                 if (signatureImage) {
-                    signatureImage.src = "<%=imageUrl%>&rand=" + counter;
+                    signatureImage.src = "<%=SafeEncode.forJavaScript(request.getContextPath())%>/imageRenderingServlet"
+                        + "?source=signature_stored&digitalSignatureId=" + refreshImage.confirmedId + "&rand=" + counter;
                 }
                 const imageField = previewDocument.getElementById('imgFile');
-                if (imageField) imageField.value = '<%=System.getProperty("java.io.tmpdir").replaceAll("\\\\", "/")%>/signature_<%=signatureRequestId%>.jpg';
+                if (imageField) imageField.value = '';
             }
 
             function sendFax(pasteAfterSuccess) {
@@ -1450,7 +1451,7 @@ function associateSavedSignature(event, scriptId) {
         if (sequence !== signatureAssociationSequence) return;
         isSignatureSaved = true;
         if (typeof hasStoredSignature !== 'undefined') hasStoredSignature = true;
-        refreshImage();
+        refreshImage(new URL(storedImageUrl, window.location.href).searchParams.get('digitalSignatureId'));
     }).catch(function () {
         if (sequence !== signatureAssociationSequence) return;
         isSignatureSaved = false;
@@ -1662,7 +1663,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                                         <% //vecAddress=null;
                                             if (vecAddress != null) { %>
                                         <tr>
-                                            <td style="text-align:left;" colspan=2><label for="addressSel"><fmt:message key="ViewScript.msgAddress"/></label>
+                                            <td align="left" colspan=2><label for="addressSel"><fmt:message key="ViewScript.msgAddress"/></label>
                                                 <select name="addressSel" id="addressSel" onChange="addressSelect(true)"
                                                         style="width:200px;">
                                                     <% String rxAddr = appointmentAddressIndex != null

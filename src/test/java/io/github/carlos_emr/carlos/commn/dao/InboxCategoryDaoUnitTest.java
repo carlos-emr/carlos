@@ -54,6 +54,57 @@ class InboxCategoryDaoUnitTest extends CarlosUnitTestBase {
         return new Filter("", "", "", false, false, "", "", "", startDate, endDate, mode);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"LAB_PATIENT", "DOCUMENT_PATIENT"})
+    void shouldCountOnlyVisibleReportsPerPatient(String operation) throws Exception {
+        var dao = dao();
+        var rows = List.of(report(42, 10), report(42, 11), report(43, 12));
+        when(query.getResultList()).thenReturn(rows);
+        var result = dao.count(filter("", "", DateSearchType.SERVICE_OBSERVATION),
+                Operation.valueOf(operation), null, ids -> {
+                    assertThat(ids).containsExactly(10, 11, 12);
+                    return (patient, id) -> patient == 42 && id == 10;
+                });
+
+        assertThat(onlyStatement()).contains("AS report_no");
+        assertThat(result.total()).isOne();
+        assertThat(result.patients()).singleElement().satisfies(patient -> {
+            assertThat(patient.id()).isEqualTo(42);
+            assertThat(patient.labs()).isEqualTo(operation.equals("LAB_PATIENT") ? 1 : 0);
+            assertThat(patient.documents()).isEqualTo(operation.equals("DOCUMENT_PATIENT") ? 1 : 0);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"LAB_PATIENT", "DOCUMENT_PATIENT"})
+    void shouldCountEachPatientOnce_whenASharedReportSpansTwoBatches(String operation) throws Exception {
+        var dao = dao();
+        var rows = new java.util.ArrayList<Tuple>();
+        for (int i = 1; i <= 500; i++) rows.add(report(i, i));
+        rows.add(report(501, 1));
+        when(query.getResultList()).thenReturn(rows);
+        var batches = new java.util.ArrayList<Integer>();
+        var result = dao.count(filter("", "", DateSearchType.SERVICE_OBSERVATION),
+                Operation.valueOf(operation), null, ids -> {
+                    batches.add(ids.size());
+                    return (patient, id) -> ids.contains(id);
+                });
+
+        assertThat(batches).containsExactly(500, 1);
+        assertThat(result.total()).isEqualTo(501);
+        assertThat(result.patients()).hasSize(501).allSatisfy(patient -> {
+            assertThat(patient.labs()).isEqualTo(operation.equals("LAB_PATIENT") ? 1 : 0);
+            assertThat(patient.documents()).isEqualTo(operation.equals("DOCUMENT_PATIENT") ? 1 : 0);
+        });
+    }
+
+    private Tuple report(int patient, int id) {
+        Tuple row = mock(Tuple.class);
+        when(row.get("demographic_no")).thenReturn(patient);
+        when(row.get("report_no")).thenReturn(id);
+        return row;
+    }
+
     private String onlyStatement() {
         var sql = ArgumentCaptor.forClass(String.class);
         verify(em).createNativeQuery(sql.capture(), eq(Tuple.class));

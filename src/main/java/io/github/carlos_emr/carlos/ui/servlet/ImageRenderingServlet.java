@@ -163,7 +163,7 @@ public final class ImageRenderingServlet extends HttpServlet {
             // request must honor that same chart-read and patient-record boundary.
             PatientRecordAccess.require(SpringUtils.getBean(SecurityInfoManager.class),
                     LoggedInInfo.getLoggedInInfoFromSession(request), clientId.toString(), "_eChart", "r");
-        } catch (SecurityException _) {
+        } catch (SecurityException denied) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
@@ -191,12 +191,12 @@ public final class ImageRenderingServlet extends HttpServlet {
         if (values == null || values.length == 0) return null;
         Integer selected = null;
         for (String value : values) {
-            if (value == null || !value.matches("\\d{1,10}")) return null;
+            if (value == null || !value.matches("[0-9]{1,10}")) return null;
             try {
                 int patient = Integer.parseInt(value);
                 if (patient <= 0 || selected != null && selected != patient) return null;
                 selected = patient;
-            } catch (NumberFormatException _) {
+            } catch (NumberFormatException invalidPatient) {
                 return null;
             }
         }
@@ -247,63 +247,28 @@ public final class ImageRenderingServlet extends HttpServlet {
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     private void renderSignaturePreview(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // this expects signatureRequestId as a parameter
-
-        // sec check
-        HttpSession session = request.getSession();
-        Provider provider = (Provider) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER);
-        if (provider == null) {
+        HttpSession session = request.getSession(false);
+        var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (actor == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
-
+        var capture = DigitalSignatureUtils.find(session, actor.getLoggedInProviderNo(),
+                request.getParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY));
+        if (capture == null || !capture.writable(actor, SpringUtils.getBean(SecurityInfoManager.class))) {
+            logger.warn("Signature preview unavailable");
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        response.setHeader("Cache-Control", "private, no-store");
         try {
-            // get image
-            try {
-                String signatureRequestId = request.getParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY);
-                
-                // Validate signatureRequestId to prevent path traversal
-                if (signatureRequestId == null || signatureRequestId.isEmpty()) {
-                    throw new IllegalArgumentException("Invalid signature request ID");
-                }
-                
-                // Reject any path traversal attempts
-                if (signatureRequestId.contains("..") || signatureRequestId.contains("/") || 
-                    signatureRequestId.contains("\\") || signatureRequestId.contains(File.separator)) {
-                    logger.warn("SECURITY WARNING: Path traversal attempt detected in signature request ID");
-                    throw new IllegalArgumentException("Invalid signature request ID");
-                }
-
-                // Only a capture this session's own page asked for is previewed; any other id shows
-                // the same blank image as a pad nobody has signed yet.
-                if (!DigitalSignatureUtils.isIssued(session, signatureRequestId)) {
-                    throw new FileNotFoundException("Signature request id not issued to this session");
-                }
-
-                String tempFilePath = DigitalSignatureUtils.getTempFilePath(signatureRequestId);
-
-                // Use PathValidationUtils to validate the temp file path
-                // getTempFilePath validates the generated child; allowed-temp and validateUpload checks precede the read.
-                // nosemgrep: carlos.httpservlet-path-traversal
-                File targetFile = new File(tempFilePath);
-                if (!PathValidationUtils.isInAllowedTempDirectory(targetFile)) {
-                    logger.warn("SECURITY WARNING: Attempt to access file outside temp directory");
-                    throw new IllegalArgumentException("Invalid file path");
-                }
-
-                // Re-validate at point of use for static analysis visibility
-                File validatedTargetFile = PathValidationUtils.validateUpload(targetFile);
-                byte[] imageBytes = FileUtils.readFileToByteArray(validatedTargetFile);
-                renderImage(response, imageBytes, detectImageType(imageBytes));
-                return;
-            } catch (FileNotFoundException _) {
-                // no image, render a blank gif, yes this breaks the concept
-                // of the image already exists, but it's difficult to implement the preview otherwise
-                String tempFilePath = getServletContext().getRealPath("/images/1x1.gif");
-                byte[] imageBytes = FileUtils.readFileToByteArray(PathValidationUtils.validateConfiguredFile(tempFilePath, "default preview image"));
-                renderImage(response, imageBytes, detectImageType(imageBytes));
-                return;
+            byte[] imageBytes = capture.read();
+            if (imageBytes == null) {
+                String blank = getServletContext().getRealPath("/images/1x1.gif");
+                imageBytes = FileUtils.readFileToByteArray(PathValidationUtils.validateConfiguredFile(blank, "default preview image"));
             }
+            renderImage(response, imageBytes, detectImageType(imageBytes));
+            return;
         } catch (Exception e) {
             logger.error("Unexpected error.: {}", LogSafe.exceptionTrace(e));
         }

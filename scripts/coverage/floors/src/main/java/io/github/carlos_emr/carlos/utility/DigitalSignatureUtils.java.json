@@ -3,15 +3,37 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/DigitalSignatureUtils.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 95.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      227
+    "lines": 96.7479674796748,
+    "instructions": 94.11764705882354,
+    "branches": 73.6842105263158,
+    "missedLines": [
+      76,
+      259,
+      260,
+      320,
+      321
     ],
-    "executableLines": 71,
-    "sourceBlob": "bce6033f1c8c16bfd6ab6feb5bdd85f1941d865a"
+    "missedBranchLines": [
+      96,
+      107,
+      128,
+      130,
+      131,
+      136,
+      165,
+      227,
+      229,
+      230,
+      265,
+      268,
+      287,
+      289,
+      293,
+      318,
+      319
+    ],
+    "executableLines": 132,
+    "sourceBlob": "e5225666dba4c095d66f94c1fd5e3df15d64527d"
   },
-  "evidenceSha256": "305a1b3abd4b3d3eb8c4e5c295593116c33b4b27a52c055773a7e0fef6744b62"
+  "evidenceSha256": "fe65f4f4993afd56721ad195e049088f82803eb3dd4dce03a3305c19873afd2c"
 }

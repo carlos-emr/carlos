@@ -56,7 +56,6 @@
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Pid" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Link" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Message" %>
 <%@ page import="io.github.carlos_emr.MyDateFormat" %>
 <%@ page import="io.github.carlos_emr.Misc" %>
@@ -76,18 +75,10 @@
             save = request.getParameter("cmd_save");
 
     Hl7PidDao pidDao = SpringUtils.getBean(Hl7PidDao.class);
-    Hl7MessageDao messageDao = SpringUtils.getBean(Hl7MessageDao.class);
     Hl7LinkDao linkDao = SpringUtils.getBean(Hl7LinkDao.class);
 
     if (null != save) {
-        for (Object[] o : pidDao.findDocNotes(ConversionUtils.fromIntString(pid))) {
-            Hl7Message hl7Message = (Hl7Message) o[1];
-            int msgId = hl7Message.getId();
-            Hl7Message h = messageDao.find(msgId);
-            if (h != null) {
-                h.setNotes(request.getParameter("notes"));
-            }
-        }
+        pidDao.saveDocNotes(ConversionUtils.fromIntString(pid), request.getParameter("notes"));
     }
     if (null != sign) {
         Hl7Link h = linkDao.find(Integer.parseInt(pid));

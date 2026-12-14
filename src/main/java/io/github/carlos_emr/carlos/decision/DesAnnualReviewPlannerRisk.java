@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.decision;
 
 import java.io.IOException;
+import java.util.Map;
 import java.util.Properties;
 
 import javax.xml.parsers.ParserConfigurationException;
@@ -91,13 +92,23 @@ public class DesAnnualReviewPlannerRisk {
      * @throws RuntimeException if XML parsing fails due to malformed content
      */
     public String doStuff(String uri) {
+        return doStuff(uri, Map.of());
+    }
+
+    /**
+     * Renders the current risk list with saved text entries for this plan.
+     *
+     * @param uri location of the configured risk list
+     * @param savedFields saved field names and their decoded XML text
+     * @return the generated risk form
+     */
+    public String doStuff(String uri, Map<String, String> savedFields) {
         try {
             SAXParserFactory factory = XmlUtils.createSecureSAXParserFactory();
             SAXParser saxParser = factory.newSAXParser();
-            ContentHandler contentHandler = new DesAnnualReviewPlannerRiskHandler();
-            saxParser.parse(uri, (DefaultHandler) contentHandler);
-
-            return ((DesAnnualReviewPlannerRiskHandler) contentHandler).getResults();
+            var handler = new DesAnnualReviewPlannerRiskHandler(savedFields);
+            saxParser.parse(uri, handler);
+            return handler.getResults();
         } catch (IOException e) {
             MiscUtils.getLogger().debug("Error reading XML file from URI: " + uri + " - " + e.getMessage());
         } catch (SAXException e) {

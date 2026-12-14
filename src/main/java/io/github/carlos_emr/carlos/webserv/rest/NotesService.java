@@ -31,7 +31,6 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import io.github.carlos_emr.CarlosProperties;
 import java.text.SimpleDateFormat;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 import jakarta.servlet.http.HttpSession;
 import jakarta.ws.rs.Consumes;
@@ -129,20 +128,16 @@ public class NotesService extends AbstractServiceImpl {
     /** Shared, thread-safe ObjectMapper (safe after configuration). */
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    /**
-     * In-memory concurrent editing tracker for clinical notes.
-     *
-     * <p>Outer key: note UUID. Inner map: provider number to epoch-millis timestamp of
-     * last heartbeat. The UI polls {@link #setEditingNoteFlag} every ~5 minutes to
-     * renew the flag; {@link #clearDanglingFlags()} evicts entries older than 6 minutes
-     * to handle abandoned sessions. This prevents two providers from unknowingly
-     * overwriting each other's edits on the same note.</p>
-     *
-     * <p>Thread-safe: uses ConcurrentHashMap at both levels so concurrent REST calls
-     * from different providers do not corrupt the structure.</p>
-     */
-    private static ConcurrentHashMap<String, ConcurrentHashMap<String, Long>> editList = new ConcurrentHashMap<String, ConcurrentHashMap<String, Long>>();
-    private static final int MAX_EDIT_LIST_SIZE = 10000;
+    // Five-minute UI heartbeats have a one-minute grace period. Only the owner can renew or remove a flag.
+    private static final com.github.benmanes.caffeine.cache.Cache<String, String> EDITORS =
+            editorCache(com.github.benmanes.caffeine.cache.Ticker.systemTicker());
+    private static final Object EDITOR_ACQUISITION = new Object();
+
+    static com.github.benmanes.caffeine.cache.Cache<String, String> editorCache(
+            com.github.benmanes.caffeine.cache.Ticker ticker) {
+        return com.github.benmanes.caffeine.cache.Caffeine.newBuilder().ticker(ticker)
+                .expireAfterWrite(java.time.Duration.ofMinutes(6)).build();
+    }
 
     @Autowired
     private NoteService noteService;
@@ -1915,132 +1910,75 @@ public class NotesService extends AbstractServiceImpl {
     }
 
 
-    /**
-     * Registers or renews a provider's editing flag for a clinical note.
-     *
-     * <p>Called by the UI on note open and periodically (~5 min) as a heartbeat.
-     * If another provider already holds a flag on this note, returns an error
-     * so the UI can warn the current user before they begin editing.</p>
-     *
-     * @param noteUUID String the unique identifier of the note being edited
-     * @param providerNo String the provider number of the editing user
-     * @return RestResponse with success if no conflict, or error if another provider is editing
-     */
+    private record NoteEditor(String uuid, String provider) { }
+
+    private NoteEditor authorizedEditor(String noteUUID) {
+        LoggedInInfo actor = getLoggedInInfo();
+        if (actor == null || StringUtils.isBlank(actor.getLoggedInProviderNo())) {
+            throw new jakarta.ws.rs.ForbiddenException();
+        }
+        if (StringUtils.isBlank(noteUUID) || noteUUID.length() > 128) {
+            throw new jakarta.ws.rs.BadRequestException("Invalid note identifier");
+        }
+        CaseManagementNote note = caseManagementNoteDao.getMostRecentNote(noteUUID);
+        if (note == null || !noteUUID.equals(note.getUuid())) throw new jakarta.ws.rs.NotFoundException();
+        Integer patient;
+        try {
+            patient = Integer.valueOf(note.getDemographic_no());
+        } catch (NumberFormatException invalid) {
+            throw new jakarta.ws.rs.ForbiddenException();
+        }
+        requireNotePatientAccess(actor, patient, "w");
+        String provider = actor.getLoggedInProviderNo();
+        String program = getProgram(actor, provider);
+        requireProgramNoteWriteAccess(actor, patient, program);
+        requireNoteVisibility(actor, patient, program, note);
+        return new NoteEditor(note.getUuid(), provider);
+    }
+
+    /** Acquire or renew a flag. The legacy userId parameter has no authority over the session identity. */
     @POST
     @Path("/setEditingNoteFlag")
     @Produces("application/json")
-    public RestResponse<String> setEditingNoteFlag(@QueryParam("noteUUID") String noteUUID, @QueryParam("userId") String providerNo) {
-        if (noteUUID == null || noteUUID.trim().isEmpty() || providerNo == null || providerNo.trim().isEmpty())
-            return RestResponse.errorResponse("Parameter error");
-
-        ConcurrentHashMap<String, Long> noteList = editList.computeIfAbsent(noteUUID, k -> new ConcurrentHashMap<String, Long>());
-        if (editList.size() > MAX_EDIT_LIST_SIZE) {
-            clearDanglingFlags();
+    public RestResponse<String> setEditingNoteFlag(@QueryParam("noteUUID") String noteUUID, @QueryParam("userId") String ignored) {
+        NoteEditor editor = authorizedEditor(noteUUID);
+        if (acquireEditor(EDITORS, editor.uuid(), editor.provider())) {
+            return RestResponse.successResponse(null);
         }
-
-        boolean success = true;
-
-        if (!noteList.containsKey(providerNo)) { // only check for other editing user when initializing flag
-            for (String key : noteList.keySet()) {
-                if (!key.equals(providerNo)) {
-                    success = false;
-                    break;
-                }
-            }
-        }
-        noteList.put(providerNo, new Date().getTime());
-        editList.put(noteUUID, noteList);
-        return success ? RestResponse.successResponse(null) : RestResponse.errorResponse("Note is being edited by another user");
+        return RestResponse.errorResponse("Note is being edited by another user");
     }
 
-    /**
-     * Evicts stale editing flags from the in-memory edit tracker.
-     *
-     * <p>Any provider flag older than 6 minutes (360,000 ms) is removed, since the UI
-     * heartbeat renews every ~5 minutes. The 1-minute grace period accounts for network
-     * latency. Notes with no remaining flags are removed entirely.</p>
-     */
-    private void clearDanglingFlags() {
-        long now = new Date().getTime();
-        String[] noteUUIDs = editList.keySet().toArray(new String[editList.keySet().size()]);
-        for (String uuid : noteUUIDs) {
-            ConcurrentHashMap<String, Long> noteList = editList.get(uuid);
-            if (noteList == null) continue; // concurrent removal
-            String[] providerNos = noteList.keySet().toArray(new String[noteList.keySet().size()]);
-            for (String providerNo : providerNos) {
-                Long editTime = noteList.get(providerNo);
-                if (editTime == null) continue; // concurrent removal
-                // 360,000 ms = 6 minutes; UI heartbeat renews every ~5 min, so 6 min means the session is stale
-                if (now - editTime >= 360000)
-                    noteList.remove(providerNo);
+    // At capacity refuse new flags instead of silently freeing another clinician's live flag.
+    static boolean acquireEditor(com.github.benmanes.caffeine.cache.Cache<String, String> editors,
+                                 String uuid, String provider) {
+        synchronized (EDITOR_ACQUISITION) {
+            String owner = editors.getIfPresent(uuid);
+            if (owner != null && !owner.equals(provider)) return false;
+            if (owner == null && editors.estimatedSize() >= 10_000) {
+                editors.cleanUp();
+                if (editors.estimatedSize() >= 10_000) return false;
             }
-            if (noteList.isEmpty()) editList.remove(uuid);
+            editors.put(uuid, provider);
+            return true;
         }
     }
 
-
-    /**
-     * Checks whether another provider has edited this note since the current provider started editing.
-     *
-     * <p>Compares timestamps in the edit tracker: if any other provider's timestamp is newer
-     * than the current provider's, returns an error so the UI can warn about a concurrent edit.
-     * Returns success (no conflict) if the current provider is the only editor or no newer
-     * edits exist.</p>
-     *
-     * @param noteUUID String the unique identifier of the note
-     * @param providerNo String the provider number of the current editor
-     * @return RestResponse with success if no newer edits exist, or error if another provider edited since
-     */
+    /** Check without renewing another provider's flag. */
     @POST
     @Path("/checkEditNoteNew")
     @Produces("application/json")
-    public RestResponse<String> checkEditNoteNew(@QueryParam("noteUUID") String noteUUID, @QueryParam("userId") String providerNo) {
-        if (noteUUID == null || noteUUID.trim().isEmpty() || providerNo == null || providerNo.trim().isEmpty())
-            return RestResponse.successResponse(null);
-
-        if (editList.size() > MAX_EDIT_LIST_SIZE) {
-            clearDanglingFlags();
-        }
-
-        ConcurrentHashMap<String, Long> noteList = editList.get(noteUUID);
-        if (noteList == null) return RestResponse.successResponse(null);
-        if (noteList.size() == 1 && noteList.containsKey(providerNo)) return RestResponse.successResponse(null);
-
-        long myEditTime = 0;
-        if (noteList.containsKey(providerNo)) myEditTime = noteList.get(providerNo);
-        boolean hasNewEdit = false;
-        for (String key : noteList.keySet()) {
-            if (!key.equals(providerNo)) {
-                if (noteList.get(key) > myEditTime) {
-                    hasNewEdit = true;
-                    break;
-                }
-            }
-        }
-        // true = no new edit, false = warn about new edit
-        return hasNewEdit ? RestResponse.errorResponse("Note has been edited by another user") : RestResponse.successResponse(null);
+    public RestResponse<String> checkEditNoteNew(@QueryParam("noteUUID") String noteUUID, @QueryParam("userId") String ignored) {
+        NoteEditor editor = authorizedEditor(noteUUID);
+        String current = EDITORS.getIfPresent(editor.uuid());
+        return current == null || current.equals(editor.provider())
+                ? RestResponse.successResponse(null) : RestResponse.errorResponse("Note has been edited by another user");
     }
 
-    /**
-     * Removes a provider's editing flag when they finish or cancel editing a note.
-     *
-     * <p>Silently returns on invalid parameters to avoid UI errors on page unload,
-     * where the browser may fire this as a best-effort cleanup request.</p>
-     *
-     * @param noteUUID String the unique identifier of the note
-     * @param providerNo String the provider number to remove from the edit tracker
-     */
+    /** Remove a flag only when the authenticated provider still owns it. */
     @POST
     @Path("/removeEditingNoteFlag")
-    public void removeEditingNoteFlag(@QueryParam("noteUUID") String noteUUID, @QueryParam("userId") String providerNo) {
-        if (noteUUID == null || noteUUID.trim().isEmpty() || providerNo == null || providerNo.trim().isEmpty()) return;
-
-        ConcurrentHashMap<String, Long> noteList = editList.get(noteUUID);
-        if (noteList != null) {
-            noteList.remove(providerNo);
-            if (noteList.isEmpty()) {
-                editList.remove(noteUUID);
-            }
-        }
+    public void removeEditingNoteFlag(@QueryParam("noteUUID") String noteUUID, @QueryParam("userId") String ignored) {
+        NoteEditor editor = authorizedEditor(noteUUID);
+        EDITORS.asMap().remove(editor.uuid(), editor.provider());
     }
 }

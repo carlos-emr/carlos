@@ -169,6 +169,11 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
             throw new SecurityException("missing required sec object (_edoc)");
         }
         if (rejectNonPost()) return NONE;
+        String queueId = request.getParameter("queue");
+        if (queueId != null && !"-1".equals(queueId)) {
+            IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager,
+                    LoggedInInfo.getLoggedInInfoFromSession(request), queueId);
+        }
         ResourceBundle props = ResourceBundle.getBundle("oscarResources");
 
         File uploadedDocFile = this.getDocFile();
@@ -281,7 +286,6 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
             providerInboxRoutingDao.addToProviderInbox(providerId, Integer.parseInt(doc_no), "DOC");
         }
         // add to queuelinkdocument
-        String queueId = request.getParameter("queue");
 
         if (queueId != null && !queueId.equals("-1")) {
             WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getSession().getServletContext());

@@ -81,7 +81,7 @@
                     desc = org.apache.commons.lang3.StringUtils.abbreviate(desc, len);
                 }
         %>>
-    <li>- <%=desc%>
+    <li>- <%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(desc)%>
     </li<%
    }%>
     >

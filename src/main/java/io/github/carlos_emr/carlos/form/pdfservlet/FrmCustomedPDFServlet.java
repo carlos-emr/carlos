@@ -43,8 +43,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.*;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServlet;
@@ -81,7 +79,6 @@ import io.github.carlos_emr.carlos.commn.model.FaxJob.Direction;
 import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.FaxManager.TransactionType;
-import io.github.carlos_emr.carlos.utility.DigitalSignatureUtils;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -131,39 +128,19 @@ public class FrmCustomedPDFServlet extends HttpServlet {
     private static final float NARROW_PHARMACY_GAP = 5f;
     /** Prescription body top margin when no narrow-page pharmacy block is reserved. */
     private static final float DEFAULT_BODY_TOP_MARGIN = 185f;
-    /** A signature-pad capture's temp file name; group 1 is its request id. */
-    private static final Pattern PAD_FILE_NAME = Pattern.compile("signature_([0-9a-f]{32})\\.jpg");
-    // Request parameter names and system properties this servlet reads in several places.
-    private static final String PARAM_PATIENT_NAME = "patientName";
-    private static final String PARAM_PATIENT_CITY_POSTAL = "patientCityPostal";
-    private static final String PARAM_PATIENT_DOB = "patientDOB";
-    private static final String PARAM_PATIENT_ADDRESS = "patientAddress";
-    private static final String PARAM_PATIENT_PHONE = "patientPhone";
-    private static final String PARAM_PATIENT_HIN = "patientHIN";
-    private static final String PARAM_METHOD = "__method";
-    private static final String PARAM_CLINIC_FAX = "clinicFax";
-    private static final String PARAM_CLINIC_NAME = "clinicName";
-    private static final String PARAM_SCRIPT_ID = "scriptId";
-    private static final String PARAM_SC_ADDRESS = "scAddress";
-    private static final String PARAM_RX_REPRINT = "rxReprint";
-    private static final String PARAM_ORIG_PRINT_DATE = "origPrintDate";
-    private static final String PARAM_NUM_PRINTS = "numPrints";
-    private static final String FAX_FILE_PREFIX = "prescription_";
-    private static final String TMP_DIR_PROPERTY = "java.io.tmpdir";
-    private static final String LINE_SEPARATOR_PROPERTY = "line.separator";
-    private final transient FaxConfigDao faxConfigDao = SpringUtils.getBean(FaxConfigDao.class);
-    private final transient FaxJobDao faxJobDao = SpringUtils.getBean(FaxJobDao.class);
-    private final transient FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
-    private final transient PrescriptionDao prescriptionDao = SpringUtils.getBean(PrescriptionDao.class);
-    private final transient DigitalSignatureManager digitalSignatureManager = SpringUtils.getBean(DigitalSignatureManager.class);
-    private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final transient ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-    private final transient DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
+    private final FaxConfigDao faxConfigDao = SpringUtils.getBean(FaxConfigDao.class);
+    private final FaxJobDao faxJobDao = SpringUtils.getBean(FaxJobDao.class);
+    private final FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
+    private final PrescriptionDao prescriptionDao = SpringUtils.getBean(PrescriptionDao.class);
+    private final DigitalSignatureManager digitalSignatureManager = SpringUtils.getBean(DigitalSignatureManager.class);
+    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
+    private final DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
 
     /** Every request parameter that names or locates the patient on the rendered page. */
     private static final List<String> IDENTITY_PARAMETERS = List.of(
-            PARAM_PATIENT_NAME, PARAM_PATIENT_DOB, PARAM_PATIENT_ADDRESS, PARAM_PATIENT_CITY_POSTAL,
-            PARAM_PATIENT_HIN, PARAM_PATIENT_PHONE, "patientChartNo");
+            "patientName", "patientDOB", "patientAddress", "patientCityPostal",
+            "patientHIN", "patientPhone", "patientChartNo");
 
     /**
      * The fax reply for a prescription that is unsigned, does not exist, or is not the caller's to
@@ -275,7 +252,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
     public void service(HttpServletRequest req, HttpServletResponse res) throws jakarta.servlet.ServletException, java.io.IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(req);
-        boolean isFax = "oscarRxFax".equals(req.getParameter(PARAM_METHOD));
+        boolean isFax = "oscarRxFax".equals(req.getParameter("__method"));
         boolean responseOutputStreamOpened = false;
 
         // The fax path is a mutation with an outbound side effect: it writes the PDF under
@@ -374,14 +351,139 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             }
 
             if (isFax) {
-                sendFax(req, res, loggedInInfo, prescription, baosPDF);
+                // this fax method shouldn't be here and will be removed in future edits.
+                res.setContentType("text/html");
+                PrintWriter writer = res.getWriter();
+                String rawFaxNo = req.getParameter("pharmaFax");
+                String faxNo;
+                String pharmaName = req.getParameter("pharmaName");
+                String faxNumber = FaxDestination.accountNumber(req.getParameter("clinicFax"));
+                if (rawFaxNo == null || rawFaxNo.isBlank()) {
+                    res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    writer.println("<div id='fax-failure'><h3>Error: Valid fax number not found!</h3></div>");
+                } else {
+                    // write to file
+                    String pdfid = req.getParameter("pdfId");
+                    // Reject, rather than rewrite, an invalid identifier. A missing identifier used
+                    // to create prescription_null.pdf and rewriting could make two distinct caller
+                    // values collide on one already-signed clinical document.
+                    if (pdfid == null || !pdfid.matches("[a-zA-Z0-9_-]{1,128}")) {
+                        res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                        writer.println("<div id='fax-failure'><h3>Error: Unable to generate fax.</h3></div>");
+                        writer.flush();
+                        return;
+                    }
+                    FaxConfig selectedFaxConfig;
+                    try {
+                        selectedFaxConfig = faxConfigDao.getActiveConfigByNumber(faxNumber);
+                    } catch (RuntimeException failure) {
+                        reportFaxFailure(res, writer, "Prescription fax account lookup failed", failure);
+                        return;
+                    }
+                    if (selectedFaxConfig == null) {
+                        res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                        writer.println("<div id='fax-failure'><h3>Error: the selected fax line is not configured.</h3></div>");
+                        writer.flush();
+                        return;
+                    }
+
+                    try {
+                        String pharmacyId = req.getParameter("faxPharmacyId");
+                        PhoneNumber destination;
+                        if (pharmacyId == null) {
+                            // Older open previews have no verified pharmacy id.
+                            destination = FaxDestination.readTyped(rawFaxNo);
+                        } else {
+                            PharmacyInfo selected;
+                            try {
+                                selected = new RxPharmacyData().getPharmacy(pharmacyId);
+                            } catch (RuntimeException failure) {
+                                reportFaxFailure(res, writer, "Prescription pharmacy lookup failed", failure);
+                                return;
+                            }
+                            if (selected == null || !java.util.Objects.equals(selected.getFax(), rawFaxNo)) {
+                                res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                                writer.println("<div id='fax-failure'><h3>Error: Pharmacy fax changed. Reload the preview.</h3></div>");
+                                writer.flush();
+                                return;
+                            }
+                            destination = selected.faxAsNumber();
+                            pharmaName = selected.getName();
+                        }
+                        faxNo = FaxDestination.forQueue(destination, selectedFaxConfig.getProviderType());
+                    } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException | io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException _) {
+                        res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                        writer.println("<div id='fax-failure'><h3>Error: Valid fax number not found!</h3></div>");
+                        writer.flush();
+                        return;
+                    }
+
+                    String pdfFile = "prescription_" + pdfid + ".pdf";
+                    String document_dir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+
+                    PreparedFaxFiles preparedFiles = prepareValidatedFaxFilesOrReportFailure(document_dir, pdfid, pdfFile, faxNo,
+                            baosPDF, res, writer);
+                    if (preparedFiles == null) {
+                        return;
+                    }
+
+                    String provider_no = loggedInInfo.getLoggedInProviderNo();
+                    boolean persistenceAttempted = false;
+                    try {
+                        int numPages;
+                        try (PdfReader pdfReader = new PdfReader(preparedFiles.getDocumentPdf().toString())) {
+                            numPages = pdfReader.getNumberOfPages();
+                        }
+
+                        FaxJob faxJob = new FaxJob();
+                        faxJob.setDestination(faxNo);
+                        faxJob.setFax_line(selectedFaxConfig.getFaxNumber());
+                        faxJob.setFile_name(pdfFile);
+                        faxJob.setUser(selectedFaxConfig.getFaxUser());
+                        faxJob.setRecipient(pharmaName);
+                        faxJob.setNumPages(numPages);
+                        faxJob.setStamp(new Date());
+                        faxJob.setStatus(FaxJob.STATUS.WAITING);
+                        faxJob.setOscarUser(provider_no);
+                        faxJob.setDemographicNo(prescription.getDemographicId());
+                        faxJob.setSenderEmail(selectedFaxConfig.getSenderEmail());
+                        faxJob.setDirection(Direction.OUT);
+
+                        // A commit acknowledgement can be lost after the job becomes visible.
+                        // Once persistence starts, an exception does not prove rollback: retain
+                        // the files and report uncertainty rather than inviting a duplicate fax.
+                        persistenceAttempted = true;
+                        faxManager.persistAndLogFaxJob(loggedInInfo, faxJob, TransactionType.RX, prescription.getId());
+                    } catch (IOException | RuntimeException e) {
+                        if (persistenceAttempted) {
+                            reportFaxUncertain(res, writer, e);
+                        } else {
+                            preparedFiles.cleanupAfterFailure(e);
+                            reportFaxFailure(res, writer, "Prescription fax preparation failed", e);
+                        }
+                        return;
+                    }
+
+                    // The fax is committed and queueable now. A secondary legacy audit failure must
+                    // not turn the response into a failure (which would invite a duplicate retry),
+                    // and its document must not be removed out from under FaxSender. The
+                    // transaction above already wrote the correlated FaxClientLog audit row.
+                    try {
+                        LogAction.addLog(provider_no, LogConst.SENT, LogConst.CON_FAX, "PRESCRIPTION " + pdfFile);
+                    } catch (RuntimeException e) {
+                        logger.error("Prescription fax was queued, but the legacy SENT audit entry failed ({})",
+                                e.getClass().getSimpleName());
+                    }
+					writer.println("<div id='fax-success' style='color:green;'><h3>Fax successfully generated</h3><p>" + SafeEncode.forHtml(pharmaName) + " (" + Encode.forHtml(faxNo) + ")</p><br><p>This window will close after follow-up processing completes.</p></div>");
+                }
+                writer.flush();
             } else {
                 StringBuilder sbFilename = new StringBuilder();
                 sbFilename.append("filename_");
                 sbFilename.append(".pdf");
 
                 // set the Cache-Control header
-                res.setHeader("Cache-Control", "max-age=0");
+                res.setHeader("Cache-Control", "no-store");
                 res.setDateHeader("Expires", 0);
 
                 res.setContentType("application/pdf");
@@ -429,150 +531,6 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             writer.println("<script>alert('Signature not found. Please sign the prescription.');</script>");
         }
 
-    }
-
-    /**
-     * The fax branch of {@link #service}, moved here unchanged: checks the pharmacy and clinic fax
-     * numbers and the PDF id, writes the fax files, queues the {@link FaxJob} and answers with the
-     * status HTML. Every early {@code return} leaves {@code service} exactly as before, since
-     * nothing there follows this branch.
-     */
-    // FindSecBugs XSS_SERVLET: writes fixed status HTML and encodes dynamic values (SafeEncode/Encode), as service() did before this branch moved here
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "fax branch writes fixed status HTML and encodes dynamic values; moved unchanged from service()")
-    private void sendFax(HttpServletRequest req, HttpServletResponse res, LoggedInInfo loggedInInfo,
-            Prescription prescription, ByteArrayOutputStream baosPDF) throws IOException {
-        // this fax method shouldn't be here and will be removed in future edits.
-        res.setContentType("text/html");
-        PrintWriter writer = res.getWriter();
-        String rawFaxNo = req.getParameter("pharmaFax");
-        String faxNo;
-        String pharmaName = req.getParameter("pharmaName");
-        String faxNumber = FaxDestination.accountNumber(req.getParameter(PARAM_CLINIC_FAX));
-        if (rawFaxNo == null || rawFaxNo.isBlank()) {
-            res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            writer.println("<div id='fax-failure'><h3>Error: Valid fax number not found!</h3></div>");
-        } else {
-            // write to file
-            String pdfid = req.getParameter("pdfId");
-            // Reject, rather than rewrite, an invalid identifier. A missing identifier used
-            // to create prescription_null.pdf and rewriting could make two distinct caller
-            // values collide on one already-signed clinical document.
-            if (pdfid == null || !pdfid.matches("[a-zA-Z0-9_-]{1,128}")) {
-                res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                writer.println("<div id='fax-failure'><h3>Error: Unable to generate fax.</h3></div>");
-                writer.flush();
-                return;
-            }
-            FaxConfig selectedFaxConfig;
-            try {
-                selectedFaxConfig = faxConfigDao.getActiveConfigByNumber(faxNumber);
-            } catch (RuntimeException failure) {
-                reportFaxFailure(res, writer, "Prescription fax account lookup failed", failure);
-                return;
-            }
-            if (selectedFaxConfig == null) {
-                res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                writer.println("<div id='fax-failure'><h3>Error: the selected fax line is not configured.</h3></div>");
-                writer.flush();
-                return;
-            }
-
-            try {
-                String pharmacyId = req.getParameter("faxPharmacyId");
-                PhoneNumber destination;
-                if (pharmacyId == null) {
-                    // Older open previews have no verified pharmacy id.
-                    destination = FaxDestination.readTyped(rawFaxNo);
-                } else {
-                    PharmacyInfo selected;
-                    try {
-                        selected = new RxPharmacyData().getPharmacy(pharmacyId);
-                    } catch (RuntimeException failure) {
-                        reportFaxFailure(res, writer, "Prescription pharmacy lookup failed", failure);
-                        return;
-                    }
-                    if (selected == null || !java.util.Objects.equals(selected.getFax(), rawFaxNo)) {
-                        res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                        writer.println("<div id='fax-failure'><h3>Error: Pharmacy fax changed. Reload the preview.</h3></div>");
-                        writer.flush();
-                        return;
-                    }
-                    destination = selected.faxAsNumber();
-                    pharmaName = selected.getName();
-                }
-                faxNo = FaxDestination.forQueue(destination, selectedFaxConfig.getProviderType());
-            } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException | io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException _) {
-                res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                writer.println("<div id='fax-failure'><h3>Error: Valid fax number not found!</h3></div>");
-                writer.flush();
-                return;
-            }
-
-            String pdfFile = FAX_FILE_PREFIX + pdfid + ".pdf";
-            String documentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
-
-            PreparedFaxFiles preparedFiles = prepareValidatedFaxFilesOrReportFailure(documentDir, pdfid, pdfFile, faxNo,
-                    baosPDF, res, writer);
-            if (preparedFiles == null) {
-                return;
-            }
-
-            String providerNo = loggedInInfo.getLoggedInProviderNo();
-            boolean persistenceAttempted = false;
-            try {
-                int numPages = pageCount(preparedFiles.getDocumentPdf());
-
-                FaxJob faxJob = new FaxJob();
-                faxJob.setDestination(faxNo);
-                faxJob.setFax_line(selectedFaxConfig.getFaxNumber());
-                faxJob.setFile_name(pdfFile);
-                faxJob.setUser(selectedFaxConfig.getFaxUser());
-                faxJob.setRecipient(pharmaName);
-                faxJob.setNumPages(numPages);
-                faxJob.setStamp(new Date());
-                faxJob.setStatus(FaxJob.STATUS.WAITING);
-                faxJob.setOscarUser(providerNo);
-                faxJob.setDemographicNo(prescription.getDemographicId());
-                faxJob.setSenderEmail(selectedFaxConfig.getSenderEmail());
-                faxJob.setDirection(Direction.OUT);
-
-                // A commit acknowledgement can be lost after the job becomes visible.
-                // Once persistence starts, an exception does not prove rollback: retain
-                // the files and report uncertainty rather than inviting a duplicate fax.
-                persistenceAttempted = true;
-                faxManager.persistAndLogFaxJob(loggedInInfo, faxJob, TransactionType.RX, prescription.getId());
-            } catch (IOException | RuntimeException e) {
-                if (persistenceAttempted) {
-                    reportFaxUncertain(res, writer, e);
-                } else {
-                    preparedFiles.cleanupAfterFailure(e);
-                    reportFaxFailure(res, writer, "Prescription fax preparation failed", e);
-                }
-                return;
-            }
-
-            // The fax is committed and queueable now. A secondary legacy audit failure must
-            // not turn the response into a failure (which would invite a duplicate retry),
-            // and its document must not be removed out from under FaxSender. The
-            // transaction above already wrote the correlated FaxClientLog audit row.
-            try {
-                LogAction.addLog(providerNo, LogConst.SENT, LogConst.CON_FAX, "PRESCRIPTION " + pdfFile);
-            } catch (RuntimeException e) {
-                logger.error("Prescription fax was queued, but the legacy SENT audit entry failed ({})",
-                        e.getClass().getSimpleName());
-            }
-					writer.println("<div id='fax-success' style='color:green;'><h3>Fax successfully generated</h3><p>" + SafeEncode.forHtml(pharmaName) + " (" + Encode.forHtml(faxNo) + ")</p><br><p>This window will close after follow-up processing completes.</p></div>");
-        }
-        writer.flush();
-    }
-
-    /** The number of pages in a written PDF. */
-    // FindSecBugs PATH_TRAVERSAL_IN: the path is the fax document prepareValidatedFaxFiles resolved and validated with PathValidationUtils
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils in prepareValidatedFaxFiles")
-    private static int pageCount(Path pdf) throws IOException {
-        try (PdfReader pdfReader = new PdfReader(pdf.toString())) {
-            return pdfReader.getNumberOfPages();
-        }
     }
 
     private ByteArrayOutputStream generatePDFDocumentBytesOrReportFaxFailure(HttpServletRequest request,
@@ -629,11 +587,11 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         File validatedPdfFile = PathValidationUtils.validatePath(pdfFile, baseDirFile);
         Path filepath = validatedPdfFile.toPath();
 
-        String tempPath = CarlosProperties.getInstance().getProperty("fax_file_location", System.getProperty(TMP_DIR_PROPERTY));
+        String tempPath = CarlosProperties.getInstance().getProperty("fax_file_location", System.getProperty("java.io.tmpdir"));
         File tempDirFile = PathValidationUtils.resolveConfiguredDirectory(tempPath, "fax_file_location");
-        File validatedTempPdf = PathValidationUtils.validatePath(FAX_FILE_PREFIX + pdfid + ".pdf", tempDirFile);
+        File validatedTempPdf = PathValidationUtils.validatePath("prescription_" + pdfid + ".pdf", tempDirFile);
         Path tempPdf = validatedTempPdf.toPath();
-        File validatedTxtFile = PathValidationUtils.validatePath(FAX_FILE_PREFIX + pdfid + ".txt", tempDirFile);
+        File validatedTxtFile = PathValidationUtils.validatePath("prescription_" + pdfid + ".txt", tempDirFile);
         Path trackingFile = validatedTxtFile.toPath();
 
         List<Path> createdFiles = new ArrayList<>(3);
@@ -779,7 +737,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
          */
         public EndPage(String clinicName, String clinicTel, String clinicFax, String patientPhone, String patientCityPostal, String patientAddress,
                        String patientName, String patientDOB, String sigDoctorName, String rxDate, String origPrintDate, String numPrint,
-                       byte[] signatureImage, String patientHIN, String patientChartNo, String pracNo, Locale locale, String pharmacyInfo) {
+                       byte[] signatureImage, String patientHIN, String patientChartNo, String pracNo, Locale locale, String billingNumber, String pharmacyInfo) {
             this.clinicName = clinicName == null ? "" : clinicName;
             this.clinicTel = clinicTel == null ? "" : clinicTel;
             this.clinicFax = clinicFax == null ? "" : clinicFax;
@@ -857,7 +815,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             // Narrow paper uses a 15pt left origin; keep the same margin on the right.
             pharmacyTable.setTotalWidth(page.getWidth() < 400f ? Math.min(272f, page.getWidth() - 30f) : page.getWidth() - 313f);
             for (String pharmacyItem : pharmacy) {
-                // An absent field is skipped rather than handed to showTextAligned as a null value:
+                // An absent field is skipped rather than handed to showTextAligned as null;
                 // the block moves up a line, it never prints "null".
                 if (pharmacyItem != null && !pharmacyItem.isBlank()) {
                     PdfPCell pharmacyCell = new PdfPCell(PdfFonts.phrase(pharmacyItem, new Font(bf, 10)));
@@ -877,8 +835,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         private PdfPTable createPatientHeadingTable() throws DocumentException, IOException {
             BaseFont bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
             BaseFont bfBold = PdfFonts.createFont(BaseFont.HELVETICA_BOLD, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
-            String newline = System.getProperty(LINE_SEPARATOR_PROPERTY);
-            boolean showPatientDOB = (this.patientDOB != null && !this.patientDOB.isEmpty());
+            String newline = System.getProperty("line.separator");
+            boolean showPatientDOB = (this.patientDOB != null && this.patientDOB.length() > 0);
 
             PdfPTable patientHeadingTable = new PdfPTable(1);
 
@@ -894,7 +852,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             }
             patientHeading.append(newline).append(this.patientAddress).append(newline).append(this.patientCityPostal).append(newline).append(this.patientPhone);
 
-            if (patientHIN != null && !patientHIN.trim().isEmpty()) {
+            if (patientHIN != null && patientHIN.trim().length() > 0) {
                 patientHeading.append(newline).append(geti18nTagValue(locale, "io.github.carlos_emr.carlos.rx.hin")).append(" ").append(patientHIN);
             }
 
@@ -942,7 +900,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             Rectangle page = document.getPageSize();
             float height = page.getHeight();
             PdfContentByte cb = writer.getDirectContent();
-            String newline = System.getProperty(LINE_SEPARATOR_PROPERTY);
+            String newline = System.getProperty("line.separator");
 
             try {
                 BaseFont bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
@@ -1007,7 +965,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 prescriberHeading.append(newline);
                 prescriberHeading.append(newline).append(clinicName);
 
-                // The clinic's telephone, then its fax.
+                // render clnicaTel;
                 if (this.clinicTel != null && !this.clinicTel.isEmpty()) {
                     prescriberHeading.append(newline).append(geti18nTagValue(locale, TELEPHONE_LABEL)).append(": ").append(this.clinicTel);
                 }
@@ -1145,9 +1103,9 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         String fax = lst.get(4).replaceFirst("^[^:]*:\\s*", "");
         String clinicName = lst.get(0) + "\n" + lst.get(1) + "\n" + lst.get(2);
         logger.debug("Prescription PDF clinic header details loaded");
-        hm.put(PARAM_CLINIC_NAME, clinicName);
+        hm.put("clinicName", clinicName);
         hm.put("clinicTel", tel);
-        hm.put(PARAM_CLINIC_FAX, fax);
+        hm.put("clinicFax", fax);
 
         return hm;
 
@@ -1183,8 +1141,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             return null;
         }
         // The row was loaded by this very id (requestedPrescription), so it is the script number.
-        int scriptNo = parsePositiveInt(req.getParameter(PARAM_SCRIPT_ID));
-        String newline = System.getProperty(LINE_SEPARATOR_PROPERTY);
+        int scriptNo = parsePositiveInt(req.getParameter("scriptId"));
+        String newline = System.getProperty("line.separator");
         List<String> recordLines = new ArrayList<>();
         List<RxPrescriptionData.Prescription> recordDrugs =
                 new RxPrescriptionData().getPrescriptionsByScriptNo(scriptNo, prescription.getDemographicId());
@@ -1323,14 +1281,14 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         String clinicName = clinic == null ? "" : nz(clinic.getClinicName()).replaceAll("\\(\\d{6}\\)", "") + "\n"
                 + nz(clinic.getClinicAddress()) + "\n"
                 + nz(clinic.getClinicCity()) + "   " + nz(clinic.getClinicPostal());
-        bound.put(PARAM_CLINIC_NAME, clinicName);
+        bound.put("clinicName", clinicName);
         bound.put("clinicPhone", clinic == null ? "" : nz(clinic.getClinicPhone()));
         // The header's "Fax:" is the clinic's OFFICIAL fax number -- the clinic row's fax, or the
         // prescriber's own "faxnumber" preference, exactly as RxProviderData resolves it for the
         // preview -- not the outgoing line. The request's clinicFax is the fax_config line the fax
         // is SENT from; service() still reads that from the original request to pick the line, but
         // an outgoing line is only that, and it must not print as the pharmacy's call-back number.
-        bound.put(PARAM_CLINIC_FAX, clinic == null ? "" : nz(clinic.getClinicFax()));
+        bound.put("clinicFax", clinic == null ? "" : nz(clinic.getClinicFax()));
 
         // useSC/scAddress select a satellite clinic block that generatePDFDocumentBytes parses INSTEAD
         // of clinicName/clinicPhone/clinicFax. The flag is ALWAYS rebound, never read: it is true
@@ -1338,14 +1296,14 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         // differently-cased flag nor a made-up block can reach parseSCAddress. Anything else renders
         // the main clinic bound above.
         String offeredBlock = null;
-        if (RxSatelliteClinicAddress.clinicPart(req.getParameter(PARAM_SC_ADDRESS)) != null) {
+        if (RxSatelliteClinicAddress.clinicPart(req.getParameter("scAddress")) != null) {
             String tel = SafeEncode.forHtml(LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(req), TELEPHONE_LABEL));
             String fax = SafeEncode.forHtml(LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(req), "RxPreview.msgFax"));
             // A covering provider may legitimately refax this stored prescription. The callback
             // header still belongs to the persisted prescriber whose name and signature are on the
             // document, never to the covering provider who happened to open the fax dialog.
             offeredBlock = RxSatelliteClinicAddress.offeredBlock(
-                    RxSatelliteClinicAddress.blocksFor(prescriber, tel, fax), req.getParameter(PARAM_SC_ADDRESS));
+                    RxSatelliteClinicAddress.blocksFor(prescriber, tel, fax), req.getParameter("scAddress"));
             if (offeredBlock == null) {
                 logger.warn("Fax named a satellite clinic block its prescriber is not offered; using the main clinic header");
             }
@@ -1353,7 +1311,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         // Render the original encoded OFFERED block, not the request's copy: the parser
         // separates structural delimiters before decoding each field exactly once.
         bound.put("useSC", offeredBlock != null ? "true" : "false");
-        bound.put(PARAM_SC_ADDRESS, offeredBlock != null ? offeredBlock : "");
+        bound.put("scAddress", offeredBlock != null ? offeredBlock : "");
 
         // Reprint annotation. The preview decides "is this a reprint" from the reprint the
         // reprint action recorded for THIS prescription's patient (per patient, #3908: a reprint
@@ -1364,13 +1322,13 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 && String.valueOf(prescription.getId()).equals(reprint.bean().getStashItem(0).getScript_no());
         RxPrescriptionData.Prescription first = recordDrugs.isEmpty() ? null : recordDrugs.get(0);
         if (reprinting && first != null && first.getPrintDate() != null) {
-            bound.put(PARAM_RX_REPRINT, "true");
-            bound.put(PARAM_ORIG_PRINT_DATE, String.valueOf(first.getPrintDate()));
-            bound.put(PARAM_NUM_PRINTS, String.valueOf(first.getNumPrints()));
+            bound.put("rxReprint", "true");
+            bound.put("origPrintDate", String.valueOf(first.getPrintDate()));
+            bound.put("numPrints", String.valueOf(first.getNumPrints()));
         } else {
-            bound.put(PARAM_RX_REPRINT, "false");
-            bound.put(PARAM_ORIG_PRINT_DATE, "");
-            bound.put(PARAM_NUM_PRINTS, "");
+            bound.put("rxReprint", "false");
+            bound.put("origPrintDate", "");
+            bound.put("numPrints", "");
         }
     }
 
@@ -1438,12 +1396,12 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         String phone = demographic.getPhone() == null ? "" : demographic.getPhone();
         Date dob = demographic.getBirthDay() == null ? null : demographic.getBirthDay().getTime();
 
-        bound.put(PARAM_PATIENT_NAME, (first + " " + surname).trim());
-        bound.put(PARAM_PATIENT_DOB, RxUtil.DateToString(dob, "MMM d, yyyy"));
-        bound.put(PARAM_PATIENT_ADDRESS, demographic.getAddress() == null ? "" : demographic.getAddress());
-        bound.put(PARAM_PATIENT_CITY_POSTAL, formatCityPostal(city, province, postal));
-        bound.put(PARAM_PATIENT_HIN, demographic.getHin() == null ? "" : demographic.getHin());
-        bound.put(PARAM_PATIENT_PHONE, LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(req), TELEPHONE_LABEL) + ": " + phone);
+        bound.put("patientName", (first + " " + surname).trim());
+        bound.put("patientDOB", RxUtil.DateToString(dob, "MMM d, yyyy"));
+        bound.put("patientAddress", demographic.getAddress() == null ? "" : demographic.getAddress());
+        bound.put("patientCityPostal", formatCityPostal(city, province, postal));
+        bound.put("patientHIN", demographic.getHin() == null ? "" : demographic.getHin());
+        bound.put("patientPhone", LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(req), TELEPHONE_LABEL) + ": " + phone);
         return true;
     }
 
@@ -1465,11 +1423,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
      */
     static String formatCityPostal(String city, String province, String postal) {
         int check = (city.trim().isEmpty() ? 0 : 1) | (province.trim().isEmpty() ? 0 : 2);
-        String separator = switch (check) {
-            case 3 -> ", ";
-            case 2 -> "";
-            default -> " ";
-        };
+        String separator = check == 3 ? ", " : check == 2 ? "" : " ";
         return String.format("%s%s%s %s", city, separator, province, postal);
     }
 
@@ -1528,7 +1482,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         StringBuilder current = new StringBuilder();
         for (String s : rx.split(newline)) {
             if (s.isBlank()) {
-                if (!current.isEmpty()) {
+                if (current.length() > 0) {
                     blocks.add(current.toString());
                 }
                 current.setLength(0);
@@ -1536,7 +1490,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 current.append(s).append(newline);
             }
         }
-        if (!current.isEmpty()) {
+        if (current.length() > 0) {
             blocks.add(current.toString());
         }
         return blocks;
@@ -1649,7 +1603,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         if (rx == null) {
             return listRx;
         }
-        StringBuilder listElem = new StringBuilder();
+        String listElem = "";
         for (String s : rx.split(newline)) {
             // ONLY the lone carriage return is a separator, never any one-character line. The
             // sentinel this looks for is the "\r" left behind when a browser-submitted CRLF body is
@@ -1664,21 +1618,22 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             // segment equal to its own delimiter, so it was unreachable and only made the separator
             // contract read as though a literal newline token could arrive here.
             if (s.isEmpty() || s.equals("\r")) {
-                listRx.add(listElem.toString());
-                listElem.setLength(0);
+                listRx.add(listElem);
+                listElem = "";
             } else {
-                listElem.append(s).append(newline);
+                listElem = listElem + s;
+                listElem += newline;
             }
         }
         if (!listElem.isEmpty()) {
-            listRx.add(listElem.toString());
+            listRx.add(listElem);
         }
         return listRx;
     }
 
     /** The prescription named by the request's {@code scriptId}, or {@code null} when absent or malformed. */
     Prescription requestedPrescription(HttpServletRequest req) {
-        int scriptNo = parsePositiveInt(req.getParameter(PARAM_SCRIPT_ID));
+        int scriptNo = parsePositiveInt(req.getParameter("scriptId"));
         return scriptNo > 0 ? prescriptionDao.find(scriptNo) : null;
     }
 
@@ -1693,9 +1648,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
      *
      * <p>With that established, the image is, in priority order:</p>
      * <ol>
-     *   <li>the signature-pad capture named by {@code imgFile} — only a capture made for a page of THIS
-     *       session ({@code signature_<requestId>.jpg} inside {@code java.io.tmpdir}, with a request id
-     *       issued to the session), and
+     *   <li>the signature-pad capture named by {@code imgFile} — only THIS provider's capture
+     *       (a session-owned prescription capture), and
      *       only if it decodes as an image;</li>
      *   <li>the {@link DigitalSignature} stored on the prescription: a hand-drawn signature saved
      *       earlier, or the stamp applied on write. This is also what a reprint renders. It is used
@@ -1705,27 +1659,23 @@ public class FrmCustomedPDFServlet extends HttpServlet {
      * @return decoded image bytes, or {@code null} when no signature applies or the caller is not
      *         authorized for the prescription's patient
      */
-    // FindSecBugs PATH_TRAVERSAL_IN: the pad file name is reduced to its base name and confined to java.io.tmpdir by PathValidationUtils.validatePath
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "the pad file name is reduced to its base name and confined to java.io.tmpdir by PathValidationUtils.validatePath")
     byte[] resolveSignatureImage(HttpServletRequest req, LoggedInInfo loggedInInfo) {
         return resolveSignatureImage(req, loggedInInfo, loggedInInfo == null ? null : requestedPrescription(req));
     }
 
     /** As {@link #resolveSignatureImage(HttpServletRequest, LoggedInInfo)} with the prescription already loaded. */
-    // null means "no signature". service()'s fax gate refuses to send an unsigned script by a null check
-    // alone, so an empty array would pass it as signed; null is kept on purpose. (EndPage leaves the
-    // line blank for null or empty.)
-    @SuppressWarnings("java:S1168")
     byte[] resolveSignatureImage(HttpServletRequest req, LoggedInInfo loggedInInfo, Prescription prescription) {
         if (loggedInInfo == null || prescription == null) {
             return null;
         }
+        // The row was loaded by this very id (requestedPrescription), so it is the script number.
+        int scriptNo = parsePositiveInt(req.getParameter("scriptId"));
         Integer demographicId = prescription.getDemographicId();
         // Authorize once, up front, by the prescription's OWN patient. Both the pad capture and the
         // stored signature are gated behind this, so a caller cannot fax another patient's (or a
         // stray) signature by supplying a different demographic_no or imgFile. Faxing persists a
         // FaxJob (an outbound mutation), so it requires _rx WRITE; a print/preview requires READ.
-        boolean isFax = "oscarRxFax".equals(req.getParameter(PARAM_METHOD));
+        boolean isFax = "oscarRxFax".equals(req.getParameter("__method"));
         String requiredRight = isFax ? SecurityInfoManager.WRITE : SecurityInfoManager.READ;
         boolean authorized;
         try {
@@ -1768,9 +1718,20 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         String prescribingProviderNo = prescription.getProviderNo();
         if (imgFile != null && !imgFile.isBlank() && signingProviderNo != null && !signingProviderNo.isBlank()
                 && signingProviderNo.equals(prescribingProviderNo)) {
-            Optional<byte[]> padCapture = issuedPadCapture(req, imgFile);
-            if (padCapture.isPresent()) {
-                return padCapture.get();
+            var capture = io.github.carlos_emr.carlos.utility.DigitalSignatureUtils.find(
+                    req.getSession(false), signingProviderNo, imgFile);
+            if (capture != null && capture.module() == ModuleType.PRESCRIPTION
+                    && capture.patient() == demographicId && capture.writable(loggedInInfo, securityInfoManager)) {
+                try {
+                    byte[] image = capture.take();
+                    if (image != null && isRenderableImage(image)) {
+                        return image;
+                    }
+                } catch (IOException failure) {
+                    logger.warn("Unable to read prescription capture");
+                } finally {
+                    capture.discard();
+                }
             }
         }
 
@@ -1803,38 +1764,6 @@ public class FrmCustomedPDFServlet extends HttpServlet {
     }
 
     /**
-     * This session's signature-pad capture named by {@code imgFile}, when it is inside
-     * {@code java.io.tmpdir}, was issued to this session, and decodes as an image; otherwise empty,
-     * and the caller falls back to the stored signature.
-     */
-    private Optional<byte[]> issuedPadCapture(HttpServletRequest req, String imgFile) {
-        try {
-            File tempDir = PathValidationUtils.validateConfiguredDirectory(System.getProperty(TMP_DIR_PROPERTY), TMP_DIR_PROPERTY);
-            File padFile = PathValidationUtils.validatePath(imgFile, tempDir);
-            // Only a capture made for a page of THIS session is honoured. The pad writes
-            // signature_<requestId>.jpg into the shared java.io.tmpdir, and the request id is the
-            // one DigitalSignatureUtils.generateSignatureRequestId issued to this session when
-            // the prescription page opened the pad, so another login's capture is never used.
-            Matcher padName = PAD_FILE_NAME.matcher(padFile.getName());
-            if (padName.matches() && DigitalSignatureUtils.isIssued(req.getSession(false), padName.group(1))
-                    && padFile.isFile()) {
-                byte[] image = Files.readAllBytes(padFile.toPath());
-                if (image.length > 0 && isRenderableImage(image)) {
-                    return Optional.of(image);
-                }
-                logger.debug("Signature pad file is empty or not a readable image; falling back to the stored prescription signature");
-            } else {
-                logger.debug("Signature pad file not present or not a pad capture; falling back to the stored prescription signature");
-            }
-        } catch (SecurityException e) {
-            logger.warn("Blocked signature pad file path; falling back to the stored prescription signature ({})", e.getClass().getSimpleName());
-        } catch (IOException e) {
-            logger.warn("Unable to read signature pad file; falling back to the stored prescription signature ({})", e.getClass().getSimpleName());
-        }
-        return Optional.empty();
-    }
-
-    /**
      * Generates the prescription PDF document as a byte array output stream.
      *
      * <p>Extracts all prescription parameters from the HTTP request (clinic info, patient
@@ -1857,12 +1786,13 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             final LoggedInInfo loggedInInfo, final byte[] signatureImage) throws DocumentException, IOException {
         logger.debug("***in generatePDFDocumentBytes2 FrmCustomedPDFServlet.java***");
 
-        String newline = System.getProperty(LINE_SEPARATOR_PROPERTY);
+        String newline = System.getProperty("line.separator");
+        String method = req.getParameter("__method");
         String origPrintDate = null;
         String numPrint = null;
-        if ("true".equals(req.getParameter(PARAM_RX_REPRINT))) {
-            origPrintDate = req.getParameter(PARAM_ORIG_PRINT_DATE);
-            numPrint = req.getParameter(PARAM_NUM_PRINTS);
+        if ("true".equals(req.getParameter("rxReprint"))) {
+            origPrintDate = req.getParameter("origPrintDate");
+            numPrint = req.getParameter("numPrints");
         }
 
         String clinicName;
@@ -1871,30 +1801,31 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         // check if satellite clinic is used
         String useSatelliteClinic = req.getParameter("useSC");
         if (useSatelliteClinic != null && useSatelliteClinic.equalsIgnoreCase("true")) {
-            String scAddress = req.getParameter(PARAM_SC_ADDRESS);
+            String scAddress = req.getParameter("scAddress");
             HashMap<String, String> hm = parseSCAddress(scAddress);
-            clinicName = hm.get(PARAM_CLINIC_NAME);
+            clinicName = hm.get("clinicName");
             clinicTel = hm.get("clinicTel");
-            clinicFax = hm.get(PARAM_CLINIC_FAX);
+            clinicFax = hm.get("clinicFax");
         } else {
             // parameters need to be passed to header and footer
-            clinicName = req.getParameter(PARAM_CLINIC_NAME);
+            clinicName = req.getParameter("clinicName");
             clinicTel = req.getParameter("clinicPhone");
-            clinicFax = req.getParameter(PARAM_CLINIC_FAX);
+            clinicFax = req.getParameter("clinicFax");
         }
-        String patientPhone = req.getParameter(PARAM_PATIENT_PHONE);
-        String patientCityPostal = req.getParameter(PARAM_PATIENT_CITY_POSTAL);
-        String patientAddress = req.getParameter(PARAM_PATIENT_ADDRESS);
-        String patientName = req.getParameter(PARAM_PATIENT_NAME);
+        String patientPhone = req.getParameter("patientPhone");
+        String patientCityPostal = req.getParameter("patientCityPostal");
+        String patientAddress = req.getParameter("patientAddress");
+        String patientName = req.getParameter("patientName");
         String sigDoctorName = req.getParameter("sigDoctorName");
         String rxDate = req.getParameter("rxDate");
         String rx = req.getParameter("rx");
-        String patientDOB = req.getParameter(PARAM_PATIENT_DOB);
+        String patientDOB = req.getParameter("patientDOB");
         String showPatientDOB = req.getParameter("showPatientDOB");
-        String patientHIN = req.getParameter(PARAM_PATIENT_HIN);
+        String patientHIN = req.getParameter("patientHIN");
         String patientChartNo = req.getParameter("patientChartNo");
         String pracNo = req.getParameter("pracNo");
         Locale locale = LocaleUtils.resolveBundleLocale(req);
+        String billingNumber = req.getParameter("billingNumber");
         String pharmacyInfo = req.getParameter("pharmacyInfo");
         String title = req.getParameter("__title") != null ? req.getParameter("__title") : "Unknown";
         String additNotes = req.getParameter("additNotes");
@@ -1944,7 +1875,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
 
         EndPage pageHeader = new EndPage(clinicName, clinicTel, clinicFax, patientPhone, patientCityPostal,
                 patientAddress, patientName, patientDOB, sigDoctorName, rxDate, origPrintDate, numPrint,
-                signatureImage, patientHIN, patientChartNo, pracNo, locale, pharmacyInfo);
+                signatureImage, patientHIN, patientChartNo, pracNo, locale, billingNumber, pharmacyInfo);
         // The prescription body is 270 points wide; narrow paper places the pharmacy below
         // the patient header instead of outside the page, and reserves that block's full height.
         document.setMargins(15, pageSize.getWidth() - 285f + 5f,
@@ -1994,7 +1925,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
 
         // render QrCode
         if (PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(loggedInInfo.getLoggedInProviderNo())) {
-            int scriptId = Integer.parseInt(req.getParameter(PARAM_SCRIPT_ID));
+            int scriptId = Integer.parseInt(req.getParameter("scriptId"));
             byte[] qrCodeImage = PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(scriptId);
             Image qrCode = null;
             if (qrCodeImage != null) {

@@ -1258,9 +1258,7 @@ public class EForm extends EFormBase {
      * blank over the marker would leave the saved copy with nothing for {@link #setFdid(String)}
      * to fill in when it is reopened.
      *
-     * @param authored String the control's value or text in the template; the callers (an
-     *                 attribute value and a control's text) never pass null, but the guard stays
-     *                 null-safe, as release/2026.08 has it
+     * @param authored String the control's value or text in the template
      * @param submitted String the value the browser posted for the control
      * @return boolean true when the template content must be kept
      */
@@ -1802,15 +1800,15 @@ public class EForm extends EFormBase {
 
     // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
-    public void setSignatureCode(String contextPath, String userAgent, String demographicNo, HttpSession session) {
-        String signatureRequestId = DigitalSignatureUtils.generateSignatureRequestId(session);
-        String imageUrl = contextPath + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_preview.name() + "&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
-        String storedImgUrl = contextPath + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_stored.name() + "&digitalSignatureId=";
-
+    public void setSignatureCode(String contextPath, String userAgent, String demographicNo, String providerId, HttpSession session) {
         StringBuilder html = new StringBuilder(this.formHtml);
         int signatureLoc = StringBuilderUtils.indexOfIgnoreCase(html, signatureMarker, 0);
 
         if (signatureLoc > -1) {
+            String signatureRequestId = DigitalSignatureUtils.issue(session, providerId,
+                    io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType.E_FORM, Integer.parseInt(demographicNo));
+            String imageUrl = contextPath + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_preview.name() + "&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
+            String storedImgUrl = contextPath + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_stored.name() + "&digitalSignatureId=";
             String browserType = "";
             if (userAgent != null) {
                 if (userAgent.toLowerCase().indexOf("ipad") > -1) {

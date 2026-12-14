@@ -14,28 +14,8 @@
 
 --%>
 <%--
-    The tablet signature pad, at /signature_pad/tabletSignature: a canvas the user signs, which uploads
-    the image to /signature_pad/SaveSignatureUpload.
-
-    Features:
-    - Logged-in users only; anyone else is sent to /index.
-    - The signature request id: the page that opens the pad passes the id it was issued
-      (DigitalSignatureUtils.generateSignatureRequestId); a pad opened on its own, such as an eForm's
-      signature box, is issued one here. The upload accepts only an id issued to this session, so a
-      capture belongs to the page that asked for it.
-    - The pad's script gets the preview URL for that id, and the stored-image URL base that the saved
-      signature's id is added to (both ImageRenderingServlet).
-
-    Parameters:
-    - signatureRequestId: the issued id; optional, see above.
-    - inWindow: "true" when the pad is hosted in an iframe; the parent window must then implement
-      signatureHandler(e).
-    - saveToDB: "true" to save the signature in the database; the upload then answers with its id.
-    - demographicNo and ModuleType: passed to the upload, which saves them with the signature. A page that
-      saves to the database must send both: a signature saved with patient -1 or no module cannot be
-      previewed or printed.
-
-    @since 2012-04-09
+When including the "inWindow" parameter as "true" it is assumed that tabletSignature.jsp
+is hosted in an IFrame and that the IFrame's parent window implements signatureHandler(e)
 --%>
 <%@ page import="io.github.carlos_emr.carlos.utility.DigitalSignatureUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
@@ -72,12 +52,7 @@
 
 </head>
 <%
-    String requestIdKey = request.getParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY);
-    if (requestIdKey == null) {
-        // The page that opens the pad usually passes the id it was issued; a pad opened on its own
-        // (an eForm's signature box) gets one here. Either way the upload accepts only issued ids.
-        requestIdKey = DigitalSignatureUtils.generateSignatureRequestId(session);
-    }
+    String requestIdKey = (String) request.getAttribute(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY);
     String imageUrl = request.getContextPath() + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_preview.name() + "&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + SafeEncode.forUriComponent(requestIdKey);
     String storedImageUrl = request.getContextPath() + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_stored.name() + "&digitalSignatureId=";
     boolean saveToDB = "true".equals(request.getParameter("saveToDB"));
@@ -112,9 +87,9 @@
     <input type="hidden" id="signatureImage" name="signatureImage" value=""/>
     <input type="hidden" name="source" value="IPAD"/>
     <input type="hidden" name="<%=DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY %>" value="<carlos:encode value='<%= requestIdKey %>' context="htmlAttribute"/>"/>
-    <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= request.getParameter("demographicNo") != null ? request.getParameter("demographicNo") : "" %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+    <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= (String) request.getAttribute("capturePatient") %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
 	<input type="hidden" name="<%= ModuleType.class.getSimpleName()%>"
-			value="<carlos:encode value='<%= request.getParameter(ModuleType.class.getSimpleName()) != null ? request.getParameter(ModuleType.class.getSimpleName()) : "" %>' context="htmlAttribute"/>" /><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+			value="<carlos:encode value='<%= (String) request.getAttribute("captureModule") %>' context="htmlAttribute"/>" /><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
     <input type="hidden" name="saveToDB" value="<%=saveToDB%>"/>
 </form>
 

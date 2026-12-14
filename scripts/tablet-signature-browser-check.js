@@ -38,7 +38,7 @@ const control = fs.readFileSync(path.join(web, 'WEB-INF/jsp/library/eforms/signa
       } else if (url.pathname === '/control') {
         await route.fulfill({ contentType: 'text/html', body: `<!doctype html>
           <script src="/library/jquery/jquery-3.7.1.min.js"></script><script src="/control.js"></script>
-          <input type="hidden" id="demographicNo" value="42"><input id="signatureValue"><div id="signatureDisplay"></div>
+          <input type="hidden" name="efmdemographic_no" value="42"><input id="signatureValue"><div id="signatureDisplay"></div>
           <div id="signatureInput"></div><div id="letter"></div>
           <script>
             if (${url.searchParams.get('mode') === 'rtl'}) {
@@ -110,7 +110,7 @@ const control = fs.readFileSync(path.join(web, 'WEB-INF/jsp/library/eforms/signa
       assert.equal(await page.locator('#save').isVisible(), true);
       assert.equal(await page.locator('#canvas').evaluate(canvas => canvas.toDataURL()), drawing);
       assert.equal(uploads[0].get('signatureRequestId'), key);
-      if (rejected.status === 403) assert.match(await page.evaluate(() => alerts[0]), /reopen.*expired/);
+      if (rejected.status === 403) assert.match(await page.evaluate(() => alerts[0]), /could not be saved \(server responded 403\)/);
 
       result = { status: 200, body: '<input type="hidden" name="signatureId" value="73"/>' };
       await page.locator('#save').click();
@@ -119,7 +119,7 @@ const control = fs.readFileSync(path.join(web, 'WEB-INF/jsp/library/eforms/signa
       assert.equal(await page.locator('#save').isVisible(), false);
     }
 
-    // #5141 review: while a save waits for its reply the pad is locked. A stroke, Clear, or a second Save
+    // While a save waits for its reply the pad is locked. A stroke, Clear, or a second Save
     // changes and sends nothing, so the reply describes exactly the drawing that was uploaded and the
     // parent (the Rich Text Letter inserts an image per success) gets one success for one capture.
     function heldReply(status, body) {
@@ -142,7 +142,9 @@ const control = fs.readFileSync(path.join(web, 'WEB-INF/jsp/library/eforms/signa
       await page.waitForFunction(() => document.getElementById('save').disabled);
       assert.equal(uploads.length, 1);
       assert.equal(await page.locator('#clear').isDisabled(), true);
-      await page.evaluate(() => { saveCanvas(); saveCanvas(); clearCanvas(); });
+      // Clear is a disabled button while the save is pending, so a click on it reaches no handler.
+      await page.evaluate(() => { saveCanvas(); saveCanvas(); });
+      await page.locator('#clear').click({ force: true });
       await strokeAcross();
       assert.equal(await page.locator('#canvas').evaluate(canvas => canvas.toDataURL()), drawing);
       release();
@@ -212,7 +214,8 @@ const control = fs.readFileSync(path.join(web, 'WEB-INF/jsp/library/eforms/signa
       const frame = page.frameLocator('#signatureFrame');
       const padUrl = new URL(await page.locator('#signatureFrame').getAttribute('src'), page.url());
       assert.equal(padUrl.searchParams.get('demographicNo'), mode === 'rtl' ? '84' : '42');
-      assert.equal(padUrl.searchParams.get('ModuleType'), 'E_FORM');
+      // The module is bound to the capture the server issues for the pad, not sent by the page.
+      assert.equal(padUrl.searchParams.has('ModuleType'), false);
       const box = await frame.locator('#canvas').boundingBox();
       await page.mouse.move(box.x + 10, box.y + 20);
       await page.mouse.down();
@@ -224,7 +227,6 @@ const control = fs.readFileSync(path.join(web, 'WEB-INF/jsp/library/eforms/signa
       await image.waitFor();
       await image.evaluate(img => img.decode());
       assert.equal(uploads[0].get('demographicNo'), mode === 'rtl' ? '84' : '42');
-      assert.equal(uploads[0].get('ModuleType'), 'E_FORM');
       if (mode === 'eform') assert.match(await page.locator('#signatureValue').inputValue(), /digitalSignatureId=73/);
     }
     assert.deepEqual(errors, []);

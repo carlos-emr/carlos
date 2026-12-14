@@ -23,32 +23,22 @@ package io.github.carlos_emr.carlos.signature.action;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.PrintWriter;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 
-import org.apache.commons.codec.binary.Base64;
-import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.owasp.encoder.Encode;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.DigitalSignatureUtils;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * POST-only endpoint that receives a Base64-encoded signature image (IPAD
@@ -62,16 +52,14 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * {@code <input type="hidden" name="signatureId" value="…"/>} so existing
  * iframe-scraping JS callers continue to work without modification.
  *
- * <p>Enforces POST + {@code _con w}. Path-traversal is defended via
- * {@link PathValidationUtils#validateExistingPath}, matching the original.
+ * <p>Requires POST and patient write access for the issued module. The opaque token
+ * is looked up in the issuing session. It never identifies a file on disk.
  *
  * <p><b>Response contract:</b>
  * <ul>
  *   <li>405 — non-POST method</li>
  *   <li>400 — missing/non-alphanumeric {@code signatureKey}, or malformed
  *       {@code demographicNo} when {@code saveToDB=true}</li>
- *   <li>403 — {@code signatureKey} is unknown to this session or its pad has expired
- *       ({@link DigitalSignatureUtils#isIssued})</li>
  *   <li>400 — malformed {@code data:} URI or non-Base64 {@code signatureImage}
  *       on the IPAD branch</li>
  *   <li>413 — raw-stream upload exceeds {@value #MAX_UPLOAD_BYTES} bytes</li>
@@ -82,16 +70,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li>200 — HTML fragment with hidden {@code signatureId} input</li>
  * </ul>
  * Partial temp files from rejected uploads and orphaned temp files from
- * failed persistence are deleted before returning. An exact replay in the
- * same session receives the ID previously committed for that capture.
+ * failed persistence are deleted before returning.
  */
 public final class SaveSignatureUpload2Action extends ActionSupport {
 
     private final SecurityInfoManager securityInfoManager =
             SpringUtils.getBean(SecurityInfoManager.class);
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Case-insensitive comparison of an HTTP method name")
     @Override
     public String execute() throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -100,41 +85,23 @@ public final class SaveSignatureUpload2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             MiscUtils.getLogger().warn("Denied SaveSignatureUpload: no session");
-            throw new SecurityException("missing required sec object (_con w)");
+            throw new SecurityException("No authenticated provider");
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", null)) {
-            MiscUtils.getLogger().warn("Denied SaveSignatureUpload: provider={} lacks _con w",
-                    loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_con w)");
-        }
-
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
 
-        String demographic = request.getParameter("demographicNo");
-        boolean saveToDB = "true".equals(request.getParameter("saveToDB"));
-        String signatureKey = request.getParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY);
-        Integer demographicNo = null;
-        if (saveToDB) {
-            try {
-                demographicNo = Integer.parseInt(demographic);
-            } catch (NumberFormatException e) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographicNo");
-                return NONE;
-            }
-            if (demographicNo <= 0) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "A patient is required to save a signature");
-                return NONE;
-            }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", (String) null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", (String) null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", (String) null)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
         }
-
-        // Reject signatureKey values containing anything other than alphanumeric characters
-        // to prevent path traversal (e.g. "../" sequences) from escaping the temp directory.
+        String signatureId = "";
+        String signatureKey = request.getParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY);
         if (signatureKey != null && !signatureKey.matches("[a-zA-Z0-9]+")) {
-            MiscUtils.getLogger().warn("Invalid signatureKey rejected: {}", LogSafe.sanitize(signatureKey)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid signature key");
             return NONE;
         }
@@ -144,203 +111,113 @@ public final class SaveSignatureUpload2Action extends ActionSupport {
             return NONE;
         }
 
-        // Only a key this session was given by the page that opened the pad is accepted, so a
-        // capture is written for, and read back by, that page alone.
-        HttpSession session = request.getSession(false);
-        if (!DigitalSignatureUtils.isIssued(session, signatureKey)) {
-            return refuseInvalidPad(response);
-        }
-
-        var receipts = DigitalSignatureUtils.uploadReceipts(session);
-        synchronized (receipts.lockFor(session, signatureKey)) {
-            // The pad can expire after the check above. Once it has, lockFor may drop its lock entry
-            // while an earlier upload still holds that lock, and this request then holds a new one.
-            // An expired pad is never issued again, so check again before touching its capture.
-            if (!DigitalSignatureUtils.isIssued(session, signatureKey)) {
-                return refuseInvalidPad(response);
-            }
-            return storeCapture(request, response, loggedInInfo, signatureKey, demographicNo, receipts);
-        }
-    }
-
-    @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "PATH_TRAVERSAL_IN"}, justification = "IMPROPER_UNICODE: compares an upload-source label; PATH_TRAVERSAL_IN: the signature path is validated before reading or writing it")
-    private String storeCapture(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo,
-                                String signatureKey, Integer demographicNo, DigitalSignatureUtils.UploadReceipts receipts)
-            throws IOException {
-        String signatureId = "";
-        String uploadSource = request.getParameter("source");
-        String imageString = request.getParameter("signatureImage");
-        String filename = DigitalSignatureUtils.getTempFilePath(signatureKey);
-
-        // Defence-in-depth: confirm the resolved path is within the temp directory,
-        // and reuse the validated File as the sink for the FileOutputStreams below.
-        File safeTarget;
-        try {
-            File tmpDir = new File(System.getProperty("java.io.tmpdir"));
-            safeTarget = PathValidationUtils.validateExistingPath(new File(filename), tmpDir);
-        } catch (SecurityException e) {
-            MiscUtils.getLogger().warn("Path traversal attempt blocked for signatureKey: {}", LogSafe.sanitize(signatureKey)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid signature key");
+        var session = request.getSession(false);
+        var capture = DigitalSignatureUtils.forUpload(session, loggedInInfo.getLoggedInProviderNo(), signatureKey);
+        if (capture == null) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }
-
-        if ("IPAD".equalsIgnoreCase(uploadSource)) {
-            if (imageString == null || imageString.isEmpty()) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing signatureImage");
+        if (!capture.beginUpload()) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
+        boolean keepForPreview = false;
+        try {
+            String uploadSource = request.getParameter("source");
+            if ("cancel".equals(uploadSource)) {
+                response.setStatus(HttpServletResponse.SC_NO_CONTENT);
                 return NONE;
             }
-            int comma = imageString.indexOf(",");
-            String encoded = comma >= 0 ? imageString.substring(comma + 1) : imageString;
-            // Cap the encoded length so a large signatureImage form field cannot
-            // allocate an unbounded byte[] during decode. Base64 expands 3 bytes
-            // to 4 characters, so MAX_UPLOAD_BYTES decoded ≈ MAX_BASE64_CHARS
-            // encoded. Reject before decode.
-            if (encoded.length() > MAX_BASE64_CHARS) {
-                MiscUtils.getLogger().warn("IPAD signatureImage exceeded {} base64 chars; rejecting", MAX_BASE64_CHARS);
-                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, "Upload too large");
+            String declaredModule = request.getParameter(ModuleType.class.getSimpleName());
+            if (!capture.writable(loggedInInfo, securityInfoManager)
+                    || (declaredModule != null && capture.module() != ModuleType.getByName(declaredModule))) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
-            byte[] imageData;
-            try {
-                imageData = new Base64().decode(encoded.getBytes(StandardCharsets.US_ASCII));
-            } catch (IllegalArgumentException e) {
-                MiscUtils.getLogger().warn("Invalid Base64 signatureImage in a signature upload");
+            boolean saveToDB = "true".equals(request.getParameter("saveToDB"));
+            String demographic = request.getParameter("demographicNo");
+            if (saveToDB || (demographic != null && !demographic.isEmpty())) {
+                Integer patient = patientNumber(demographic);
+                if (patient == null) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographicNo");
+                    return NONE;
+                }
+                if (capture.patient() != patient) {
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    return NONE;
+                }
+            }
+            String imageString = request.getParameter("signatureImage");
+            byte[] data;
+            if (uploadSource != null && Ascii.equalsIgnoreCase("IPAD", uploadSource)) {
+                if (imageString == null || imageString.isEmpty()) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing signatureImage");
+                    return NONE;
+                }
+                String encoded = imageString.substring(imageString.indexOf(',') + 1);
+                if (encoded.length() > MAX_BASE64_CHARS) {
+                    response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+                    return NONE;
+                }
+                try {
+                    data = java.util.Base64.getDecoder().decode(encoded);
+                } catch (IllegalArgumentException e) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid image data");
+                    return NONE;
+                }
+            } else if (uploadSource == null) {
+                try (var stream = request.getInputStream()) {
+                    data = stream.readNBytes(MAX_UPLOAD_BYTES + 1);
+                }
+            } else {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown source");
+                return NONE;
+            }
+            if (data.length == 0) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid image data");
                 return NONE;
             }
-            if (imageData == null || imageData.length == 0) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid image data");
+            if (data.length > MAX_UPLOAD_BYTES) {
+                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
                 return NONE;
             }
-            // Belt-and-suspenders: Base64 decoders that strip non-alphabet chars
-            // can still produce more than MAX_UPLOAD_BYTES on pathological input.
-            if (imageData.length > MAX_UPLOAD_BYTES) {
-                MiscUtils.getLogger().warn("IPAD signature decoded to {} bytes; rejecting", imageData.length); // NOSONAR javasecurity:S5145 - logs numeric/non-request metadata only
-                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, "Upload too large");
-                return NONE;
-            }
-            try (FileOutputStream fos = new FileOutputStream(safeTarget)) {
-                fos.write(imageData); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- writes decoded image bytes to validated file target, not HTTP response HTML
-                MiscUtils.getLogger().debug("Signature uploaded: {}, size={}", LogSafe.sanitize(filename), imageData.length); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-            } catch (IOException e) {
-                MiscUtils.getLogger().error("Error uploading signature from IPAD: {}", LogSafe.sanitize(filename), e); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                deleteQuietly(safeTarget);
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Upload failed");
-                return NONE;
-            }
-        } else if (uploadSource == null) {
-            boolean writeOk = false;
-            try (FileOutputStream fos = new FileOutputStream(safeTarget);
-                 InputStream is = request.getInputStream()) {
-                byte[] buffer = new byte[8192];
-                int bytesRead;
-                int counter = 0;
-                while ((bytesRead = is.read(buffer)) != -1) {
-                    counter += bytesRead;
-                    if (counter > MAX_UPLOAD_BYTES) {
-                        MiscUtils.getLogger().warn("Signature upload exceeded {} bytes; rejecting", MAX_UPLOAD_BYTES);
-                        response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, "Upload too large");
+            if (saveToDB) {
+                // The next drawing needs a different token. On persistence failure the pad
+                // retains its canvas and can retry with this replacement as well.
+                response.setHeader("X-Carlos-Next-Signature", DigitalSignatureUtils.issue(session,
+                        loggedInInfo.getLoggedInProviderNo(), capture.module(), capture.patient()));
+                Integer saved;
+                try {
+                    saved = capture.savedId(data);
+                } catch (IllegalArgumentException conflict) {
+                    response.sendError(HttpServletResponse.SC_CONFLICT);
+                    return NONE;
+                }
+                if (saved == null) {
+                    capture.write(data);
+                    DigitalSignature signature = SpringUtils.getBean(DigitalSignatureManager.class)
+                            .processAndSaveDigitalSignature(loggedInInfo, signatureKey, capture.patient(), capture.module());
+                    if (signature == null || signature.getId() == null) {
+                        response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
                         return NONE;
                     }
-                    fos.write(buffer, 0, bytesRead);
+                    saved = signature.getId();
+                    capture.remember(data, saved);
                 }
-                writeOk = true;
-                MiscUtils.getLogger().debug("Signature uploaded: {}, size={}", LogSafe.sanitize(filename), counter); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-            } catch (IOException e) {
-                MiscUtils.getLogger().error("Error uploading signature: {}", LogSafe.sanitize(filename), e); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Upload failed");
-                return NONE;
-            } finally {
-                if (!writeOk) {
-                    deleteQuietly(safeTarget);
-                }
+                signatureId = saved.toString();
+            } else {
+                capture.write(data);
+                keepForPreview = true;
             }
-        } else {
-            MiscUtils.getLogger().warn("Unknown signature upload source: {}", LogSafe.sanitize(uploadSource)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown source");
+        } catch (IOException | RuntimeException e) {
+            MiscUtils.getLogger().error("Signature processing failed ({})", e.getClass().getSimpleName());
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return NONE;
+        } finally {
+            if (!keepForPreview) capture.discard();
+            capture.endUpload();
         }
 
-        if (demographicNo != null) {
-            ModuleType moduleType = ModuleType.getByName(request.getParameter(ModuleType.class.getSimpleName()));
-            if (moduleType == null) {
-                // A missing, empty or unknown module (#5141 review): a row saved with no module is one the
-                // stored-image servlet refuses (403), so the clinician would see "saved" for a signature that
-                // can never be shown. Refuse before anything is saved or a receipt is recorded.
-                MiscUtils.getLogger().warn("Signature upload refused: missing or unknown module");
-                deleteQuietly(safeTarget);
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown module");
-                return NONE;
-            }
-            String digest;
-            try (InputStream capture = Files.newInputStream(safeTarget.toPath())) {
-                digest = DigestUtils.sha256Hex(capture);
-            } catch (IOException e) {
-                deleteQuietly(safeTarget);
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Save failed");
-                return NONE;
-            }
-            // The clinic's one facility id, which is what the saved signature row carries.
-            var identity = new DigitalSignatureUtils.UploadIdentity(signatureKey, demographicNo,
-                    loggedInInfo.getLoggedInProviderNo(),
-                    io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId(), moduleType, digest);
-            var previous = receipts.lookup(request.getSession(false), identity);
-            if (!previous.issued()) {
-                deleteQuietly(safeTarget);
-                return refuseInvalidPad(response);
-            }
-            if (previous.signatureId() != null) {
-                return acknowledgeCapture(response, previous.signatureId().toString());
-            }
-            DigitalSignatureManager digitalSignatureManager = SpringUtils.getBean(DigitalSignatureManager.class);
-            DigitalSignature signature;
-            try {
-                signature = digitalSignatureManager.processAndSaveDigitalSignature(
-                        loggedInInfo,
-                        signatureKey,
-                        demographicNo,
-                        moduleType);
-            } catch (RuntimeException e) {
-                // Manager documents null-return on expected failures; any propagated
-                // RuntimeException is an unexpected failure mode (e.g. encryption,
-                // DB connectivity). Delete the orphan temp file before surfacing 500.
-                MiscUtils.getLogger().error("Digital signature persist failed for a signature upload", e);
-                deleteQuietly(safeTarget);
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Save failed");
-                return NONE;
-            }
-            if (signature == null) {
-                // Manager returns null for: digital signatures disabled, temp file
-                // missing/empty, path-validation failure, or any internally-caught
-                // exception. The file upload succeeded but persistence did not —
-                // surface 500 rather than returning an empty signatureId that the
-                // caller has no way to distinguish from a successful save.
-                MiscUtils.getLogger().warn("Digital signature persist returned null for a signature upload");
-                deleteQuietly(safeTarget);
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Save failed");
-                return NONE;
-            }
-            receipts.remember(request.getSession(false), identity, signature.getId());
-            signatureId = String.valueOf(signature.getId());
-        } else if (!DigitalSignatureUtils.isIssued(request.getSession(false), signatureKey)) {
-            // A temporary capture is read back later through its pad key. The pad can expire while the
-            // image is being received (another pad opened in this session), and the preview would then
-            // refuse the key and show a blank image. Refuse instead, as for an expired pad, so the page
-            // keeps its drawing for the user to reopen the pad, and drop the unusable file.
-            deleteQuietly(safeTarget);
-            return refuseInvalidPad(response);
-        }
-
-        return acknowledgeCapture(response, signatureId);
-    }
-
-    private String refuseInvalidPad(HttpServletResponse response) throws IOException {
-        MiscUtils.getLogger().warn("Refused a signature upload with an unknown or expired pad");
-        response.sendError(HttpServletResponse.SC_FORBIDDEN, "Unknown or expired signature pad. Reopen the pad.");
-        return NONE;
-    }
-
-    private String acknowledgeCapture(HttpServletResponse response, String signatureId) throws IOException {
         response.setStatus(HttpServletResponse.SC_OK);
 
         // Preserve the JSP's HTML-fragment response contract so existing
@@ -356,15 +233,15 @@ public final class SaveSignatureUpload2Action extends ActionSupport {
         return NONE;
     }
 
-    private static void deleteQuietly(File f) {
+    private static Integer patientNumber(String value) {
         try {
-            Files.deleteIfExists(f.toPath());
-        } catch (IOException ignored) {
-            MiscUtils.getLogger().warn("Failed to clean up partial upload: {}", LogSafe.sanitize(f.getName())); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+            int number = Integer.parseInt(value);
+            return number > 0 ? number : null;
+        } catch (NumberFormatException invalid) {
+            return null;
         }
     }
 
-    private static final int MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-    // Ceil(MAX_UPLOAD_BYTES / 3) * 4 — max base64 encoded length that decodes to MAX_UPLOAD_BYTES.
+    private static final int MAX_UPLOAD_BYTES = DigitalSignatureUtils.MAX_UPLOAD_BYTES;
     private static final int MAX_BASE64_CHARS = ((MAX_UPLOAD_BYTES + 2) / 3) * 4;
 }

@@ -99,36 +99,6 @@ class FaxCoverPageJspIntegrationTest {
         assertThat(page.body()).doesNotContain("Loading preview");
     }
 
-    /**
-     * "Update And Fax" saves the consultation and forwards here. When the save could not apply the
-     * signature, the letter about to be faxed is unsigned or still carries the signature the
-     * provider meant to replace, so the page must say so above the Send button.
-     */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldWarnAboveSend_whenTheConsultationSaveDidNotApplyTheSignature(boolean notApplied) throws Exception {
-        Document page = server.request(PAGE)
-                .header("Accept-Language", "en")
-                .render(request -> {
-                    prepareFax(request, "CONSULTATION");
-                    if (notApplied) request.setAttribute("signatureNotApplied", Boolean.TRUE);
-                })
-                .assertOk()
-                .document();
-
-        Element warning = page.getElementById("signatureNotAppliedWarning");
-        if (!notApplied) {
-            assertThat(warning).isNull();
-            return;
-        }
-        assertThat(warning).isNotNull();
-        assertThat(warning.attr("role")).isEqualTo("alert");
-        assertThat(warning.text()).isEqualTo(java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH)
-                .getString("encounter.oscarConsultationRequest.ConfirmConsultationRequest.signatureNotApplied"));
-        // Shown before the form that holds Send, not after it.
-        assertThat(page.select("#signatureNotAppliedWarning ~ form#coverPageForm #btnSend")).hasSize(1);
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"EFORM", "CONSULTATION"})
     void shouldUseTheNativeSubmitterForSendAndCancel(String type) throws Exception {
@@ -195,6 +165,36 @@ class FaxCoverPageJspIntegrationTest {
             assertThat(copy.path("name").asText()).isEqualTo(name);
             assertThat(copy.path("fax").asText()).isEqualTo(raw);
         }
+    }
+
+    /**
+     * "Update And Fax" saves the consultation and forwards here. When the save could not apply the
+     * signature, the letter about to be faxed is unsigned or still carries the signature the
+     * provider meant to replace, so the page must say so above the Send button.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldWarnAboveSend_whenTheConsultationSaveDidNotApplyTheSignature(boolean notApplied) throws Exception {
+        Document page = server.request(PAGE)
+                .header("Accept-Language", "en")
+                .render(request -> {
+                    prepareFax(request, "CONSULTATION");
+                    if (notApplied) request.setAttribute("signatureNotApplied", Boolean.TRUE);
+                })
+                .assertOk()
+                .document();
+
+        Element warning = page.getElementById("signatureNotAppliedWarning");
+        if (!notApplied) {
+            assertThat(warning).isNull();
+            return;
+        }
+        assertThat(warning).isNotNull();
+        assertThat(warning.attr("role")).isEqualTo("alert");
+        assertThat(warning.text()).isEqualTo(java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH)
+                .getString("encounter.oscarConsultationRequest.ConfirmConsultationRequest.signatureNotApplied"));
+        // Shown before the form that holds Send, not after it.
+        assertThat(page.select("#signatureNotAppliedWarning ~ form#coverPageForm #btnSend")).hasSize(1);
     }
 
     /** What Fax2Action.prepareFax leaves for its {@code preview} result once the PDF is staged. */

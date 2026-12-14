@@ -137,10 +137,8 @@ public class AuthorizeResource {
             return;
         }
 
-        // Use YOUR RequestToken type
         RequestToken rt = provider.getRequestToken(tokenId);
-        if (rt == null) {
-            response.sendError(400, "Invalid oauth_token");
+        if (!canShowConsent(rt)) {
             return;
         }
 
@@ -148,7 +146,6 @@ public class AuthorizeResource {
         OAuthData od = new OAuthData();
         od.setOauthToken(tokenId);
         od.setReplyTo(ContainerRequestPath.localPath(request, "/ws/oauth/authorize"));
-        od.setAuthenticityToken(OAuthAuthorizationSessionState.stageNonce(request.getSession(), tokenId));
         if (c != null) {
             od.setApplicationName(c.getName());
             od.setApplicationURI(c.getUri());
@@ -162,8 +159,6 @@ public class AuthorizeResource {
         OAuthScopeEnforcement.Mode mode = OAuthScopeEnforcement.mode();
         od.setScopesEnforced(mode == OAuthScopeEnforcement.Mode.SCOPED);
         od.setLegacyRestricted(mode == OAuthScopeEnforcement.Mode.LEGACY_RESTRICTED);
-
-        request.setAttribute("oauthData", od);
 
         // Chromium enforces CSP form-action across 303 redirects following a form POST.
         // Scope form-action to the request token's exact registered callback origin (scheme,
@@ -180,8 +175,27 @@ public class AuthorizeResource {
         // the tail-interactive migration; RequestDispatcher can still reach
         // it via internal dispatch (see follow-up validation ticket #1731).
         RequestDispatcher rd = request.getRequestDispatcher("/WEB-INF/jsp/login/3rdpartyLogin.jsp");
+        // Another tab may have completed consent while this page was being prepared.
+        // Only stage a nonce for a still-pending request. The final write also checks under lock.
+        if (!canShowConsent(provider.getRequestToken(tokenId))) {
+            return;
+        }
+        od.setAuthenticityToken(OAuthAuthorizationSessionState.stageNonce(request.getSession(), tokenId));
+        request.setAttribute("oauthData", od);
         rd.forward(request, response);
         markResponseWritten();
+    }
+
+    private boolean canShowConsent(RequestToken token) throws java.io.IOException {
+        if (token == null) {
+            response.sendError(400, "Invalid oauth_token");
+            return false;
+        }
+        if (token.getVerifier() != null && !token.getVerifier().isBlank()) {
+            response.sendError(409, "request_token_already_authorized");
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -226,11 +240,11 @@ public class AuthorizeResource {
         if (!"allow".equals(oauthDecision)) {
             return textResponse(403, "authorization_denied");
         }
-        if (!OAuthAuthorizationSessionState.consumeNonce(session, tokenId, submittedNonce)) {
-            return textResponse(403, "invalid_authorization_nonce");
-        }
         if (rt.getVerifier() != null && !rt.getVerifier().isBlank()) {
             return textResponse(409, "request_token_already_authorized");
+        }
+        if (!OAuthAuthorizationSessionState.consumeNonce(session, tokenId, submittedNonce)) {
+            return textResponse(403, "invalid_authorization_nonce");
         }
         if (!isAuthorizingAccountActive(session, providerNo)) {
             return textResponse(403, "account_inactive");

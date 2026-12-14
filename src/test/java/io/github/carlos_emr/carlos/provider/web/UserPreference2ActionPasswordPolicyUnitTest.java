@@ -99,10 +99,13 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
                 new RecordingTransactionManager());
         registerMock(io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class, revocationService);
 
+        registerMock(io.github.carlos_emr.carlos.security.SelfServiceCredentialService.class,
+                new io.github.carlos_emr.carlos.security.SelfServiceCredentialService(
+                        securityDao, securityManager, revocationService));
         stored.setId(202);
         stored.setProviderNo("999998");
         stored.setPassword("{bcrypt}FAKE-stored-hash");
-        when(securityDao.find(Integer.valueOf(202))).thenReturn(stored);
+        when(securityDao.findForUpdate(Integer.valueOf(202))).thenReturn(stored);
         when(securityManager.matchesPassword(CURRENT, "{bcrypt}FAKE-stored-hash")).thenReturn(true);
         when(securityManager.encodePassword(any())).thenReturn("{bcrypt}FAKE-new-hash");
         when(userPropertyDao.getDemographicProperties("999998")).thenReturn(List.of());
@@ -136,7 +139,7 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
         assertThat(save()).isEqualTo("form");
 
         assertThat(response.getStatus()).isEqualTo(200);
-        verify(securityDao).find(Integer.valueOf(202));
+        verify(securityDao).findForUpdate(Integer.valueOf(202));
         verify(securityDao, never()).getByProviderNo("999998");
         verify(revocationService).updateOwnCredentials(any(LoggedInInfo.class),
                 ArgumentMatchers.eq(stored), ArgumentMatchers.eq("{bcrypt}FAKE-new-hash"),
@@ -166,12 +169,12 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
         assertRefusedPasswordChange();
 
         when(signedIn.getLoggedInSecurity()).thenReturn(stored);
-        when(securityDao.find(Integer.valueOf(202))).thenReturn(null);
+        when(securityDao.findForUpdate(Integer.valueOf(202))).thenReturn(null);
         assertRefusedPasswordChange();
 
         var rebound = new Security();
         rebound.setProviderNo("222");
-        when(securityDao.find(Integer.valueOf(202))).thenReturn(rebound);
+        when(securityDao.findForUpdate(Integer.valueOf(202))).thenReturn(rebound);
         assertRefusedPasswordChange();
     }
 

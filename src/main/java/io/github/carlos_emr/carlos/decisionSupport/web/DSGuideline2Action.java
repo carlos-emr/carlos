@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.decisionSupport.model.DSGuidelineFactory;
 import io.github.carlos_emr.carlos.decisionSupport.model.DecisionSupportException;
 import io.github.carlos_emr.carlos.decisionSupport.service.DSService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
@@ -87,6 +88,11 @@ public class DSGuideline2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_eChart)");
         }
 
+        String patient = request.getParameter("demographic_no");
+        if (patient != null && !patient.isBlank()) {
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_demographic", "r");
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_eChart", "r");
+        }
         if ("detail".equals(request.getParameter("method"))) {
             return detail();
         }
@@ -122,7 +128,7 @@ public class DSGuideline2Action extends ActionSupport {
         }
         DSGuidelineFactory factory = new DSGuidelineFactory();
         DSGuideline dsGuideline = dsService.findGuideline(Integer.parseInt(guidelineId));
-        if (demographicNo == null) { //if just viewing details about guideline.
+        if (demographicNo == null || demographicNo.isBlank()) { //if just viewing details about guideline.
             request.setAttribute("guideline", dsGuideline);
             List<DSCondition> dsConditions = dsGuideline.getConditions();
             List<ConditionResult> conditionResults = new ArrayList<ConditionResult>();

@@ -409,6 +409,12 @@ class SafeEncodeUnitTest {
         }
 
         @Test
+        void shouldProtectEveryDelimiter_whenTooltipContainsBrackets() {
+            assertThat(htmlAttributeDecode(SafeEncode.forTooltipText("A [B] [C]")))
+                    .isEqualTo("A &#91;B&#93; &#91;C&#93;");
+        }
+
+        @Test
         @DisplayName("should leave stored markup inert after the attribute is decoded")
         void shouldLeaveMarkupInert_afterAttributeDecoding() {
             String payload = "<img src=x onerror=alert(1)>\"'&";

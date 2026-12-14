@@ -32,12 +32,27 @@ package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanResponseLog;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class TeleplanResponseLogDao extends AbstractDaoImpl<TeleplanResponseLog> {
 
     public TeleplanResponseLogDao() {
         super(TeleplanResponseLog.class);
+    }
+
+    /**
+     * Stores a logged Teleplan reply in a transaction of its own. Replies are read while a Send is
+     * still inside {@code TeleplanBatchSendService.sendOnce}'s transaction. Joined to it, a failed
+     * log insert would mark it rollback-only, so a batch MSP had accepted could not be marked sent,
+     * and a rolled-back Send would take the record of MSP's reply with it.
+     *
+     * @param log TeleplanResponseLog the reply to store
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void persistInOwnTransaction(TeleplanResponseLog log) {
+        persist(log);
     }
 
 }

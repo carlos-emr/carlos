@@ -422,4 +422,67 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
                 .replaceTmpSave("999998", "101", "0", "0", "New draft");
         refused(() -> service.tmpSaveNote(101, draft(null, "New draft")), 500);
     }
+
+    @Test
+    void shouldKeepTheOriginalEditor_whenSecondProviderSubmitsTheOwnersId() {
+        String key = original.getUuid();
+        when(noteRows.getMostRecentNote(key)).thenReturn(original);
+        var provider = login.getLoggedInProvider();
+        when(manager.filterNotes(login, "999997", java.util.List.of(original), "0"))
+                .thenReturn(java.util.List.of(original));
+        try {
+            assertThat(service.setEditingNoteFlag(key, "other").getError()).isNull();
+            assertThat(service.setEditingNoteFlag(key, null).getError()).isNull();
+            provider.setProviderNo("999997");
+            assertThat(service.setEditingNoteFlag(key, "999998").getError()).isNotNull();
+            service.removeEditingNoteFlag(key, "999998");
+            assertThat(service.checkEditNoteNew(key, "999998").getError()).isNotNull();
+            provider.setProviderNo("999998");
+            assertThat(service.checkEditNoteNew(key, "other").getError()).isNull();
+            service.removeEditingNoteFlag(key, "other");
+            provider.setProviderNo("999997");
+            assertThat(service.setEditingNoteFlag(key, null).getError()).isNull();
+        } finally {
+            service.removeEditingNoteFlag(key, null);
+            provider.setProviderNo("999998");
+            service.removeEditingNoteFlag(key, null);
+        }
+    }
+
+    @Test
+    void shouldRequireStoredChartAccess_beforeTouchingAnyEditingFlag() {
+        String key = original.getUuid();
+        when(noteRows.getMostRecentNote(key)).thenReturn(original);
+        when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
+        refused(() -> service.setEditingNoteFlag(key, "999998"), 403);
+        refused(() -> service.removeEditingNoteFlag(key, null), 403);
+        refused(() -> service.checkEditNoteNew(key, null), 403);
+        refused(() -> service.setEditingNoteFlag("", "999998"), 400);
+        refused(() -> service.setEditingNoteFlag("unknown", "999998"), 404);
+    }
+
+    @Test
+    void shouldExpireAnAbandonedFlag_afterSixMinutes() {
+        var clock = new java.util.concurrent.atomic.AtomicLong();
+        var editors = NotesService.editorCache(clock::get);
+        editors.put("revision", "999998");
+        clock.set(java.time.Duration.ofMinutes(5).toNanos());
+        assertThat(editors.getIfPresent("revision")).isEqualTo("999998");
+        clock.set(java.time.Duration.ofMinutes(6).toNanos());
+        assertThat(editors.getIfPresent("revision")).isNull();
+    }
+
+    @Test
+    void shouldPreserveEveryLiveFlag_whenAtCapacity() {
+        var clock = new java.util.concurrent.atomic.AtomicLong();
+        var editors = NotesService.editorCache(clock::get);
+        for (int i = 0; i < 10_000; i++) {
+            editors.put("note" + i, "999998");
+        }
+        assertThat(NotesService.acquireEditor(editors, "new", "999997")).isFalse();
+        assertThat(NotesService.acquireEditor(editors, "note0", "999997")).isFalse();
+        assertThat(NotesService.acquireEditor(editors, "note0", "999998")).isTrue();
+        clock.set(java.time.Duration.ofMinutes(7).toNanos());
+        assertThat(NotesService.acquireEditor(editors, "new", "999997")).isTrue();
+    }
 }

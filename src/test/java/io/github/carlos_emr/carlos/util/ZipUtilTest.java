@@ -61,6 +61,39 @@ class ZipUtilTest {
     }
 
     @Test
+    void shouldKeepNestedDestinationsAndPreserveEmbeddedZipNames() throws Exception {
+        try (var archive = new ZipOutputStream(Files.newOutputStream(tempDir.resolve("nested.zip")))) {
+            archive.putNextEntry(new ZipEntry("reports/billing"));
+            archive.write("invoice".getBytes(StandardCharsets.UTF_8));
+            archive.closeEntry();
+            archive.putNextEntry(new ZipEntry("reports/records.ZIP"));
+            archive.write(new byte[] {1, 2, 3});
+            archive.closeEntry();
+        }
+
+        assertThat(zip.unzipXML(tempDir.toString(), "nested.zip")).isTrue();
+        assertThat(Files.readString(tempDir.resolve("reports/billing.xml"))).isEqualTo("invoice");
+        assertThat(Files.readAllBytes(tempDir.resolve("reports/records.ZIP"))).containsExactly(1, 2, 3);
+        assertThat(tempDir.resolve("unzip_archive/nested.zip")).isRegularFile();
+    }
+
+    @Test
+    void shouldLeaveOriginalsUntouchedWhenAnImportWouldOverwriteAnExistingFile() throws Exception {
+        Files.writeString(tempDir.resolve("existing.xml"), "original");
+        try (var archive = new ZipOutputStream(Files.newOutputStream(tempDir.resolve("duplicate.zip")))) {
+            archive.putNextEntry(new ZipEntry("first"));
+            archive.closeEntry();
+            archive.putNextEntry(new ZipEntry("existing"));
+            archive.closeEntry();
+        }
+
+        assertThat(zip.unzipXML(tempDir.toString(), "duplicate.zip")).isFalse();
+        assertThat(Files.readString(tempDir.resolve("existing.xml"))).isEqualTo("original");
+        assertThat(tempDir.resolve("first.xml")).doesNotExist();
+        assertThat(tempDir.resolve("duplicate.zip")).isRegularFile();
+    }
+
+    @Test
     @DisplayName("unzipXML should block ZIP Slip entries that escape the target directory")
     void shouldBlockZipSlip_whenEntryNameEscapesTargetDirectory() throws Exception {
         // unzipXML appends ".xml" to non-.zip entries, so "../slip-evil" becomes "../slip-evil.xml",
@@ -98,5 +131,25 @@ class ZipUtilTest {
             assertThat(logged).doesNotContain("\r").doesNotContain("\n");
             assertThat(logged).doesNotContain("claim\r\nforged.txt", "claim\\r\\nforged.txt", "forged.txt");
         }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"2,20,4", "8,4,4", "8,20,2"})
+    void shouldLeaveNoPartialFiles_whenArchiveExceedsAnyBudget(int entry, int total, int count) throws Exception {
+        Path archive = tempDir.resolve("messages.zip");
+        try (var zipOutput = new ZipOutputStream(Files.newOutputStream(archive))) {
+            zipOutput.putNextEntry(new ZipEntry("dir/"));
+            zipOutput.putNextEntry(new ZipEntry("first"));
+            zipOutput.write(new byte[2]);
+            zipOutput.putNextEntry(new ZipEntry("dir/second"));
+            zipOutput.write(new byte[3]);
+        }
+        assertThat(zip.unzipXML(tempDir.toString(), "messages.zip", entry, total, count)).isFalse();
+        try (var files = Files.list(tempDir)) {
+            assertThat(files.toList()).containsExactly(archive);
+        }
+        assertThat(zip.unzipXML(tempDir.toString(), "messages.zip", 3, 5, 3)).isTrue();
+        assertThat(tempDir.resolve("dir/second.xml")).hasSize(3);
+        assertThat(tempDir.resolve("dir/.xml")).doesNotExist();
     }
 }

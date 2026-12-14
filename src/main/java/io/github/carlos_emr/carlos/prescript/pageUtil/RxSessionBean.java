@@ -453,9 +453,9 @@ public class RxSessionBean implements java.io.Serializable {
         }
     }
 
-    public void removeFromWorkingAllergyWarnings(String atc) {
+    public void removeFromWorkingAllergyWarnings(String atc, RxAllergyWarningWorker worker) {
         if (atc != null && !atc.isEmpty()) {
-            workingAllergyWarnings.remove(atc);
+            workingAllergyWarnings.remove(atc, worker);
         }
     }
 
@@ -504,21 +504,16 @@ public class RxSessionBean implements java.io.Serializable {
             if (allergyWarnings.containsKey(atccode)) {
 
                 allergies = (Allergy[]) allergyWarnings.get(atccode);
-            } else if (workingAllergyWarnings.contains(atccode)) {
+            } else if (workingAllergyWarnings.containsKey(atccode)) {
 
                 RxAllergyWarningWorker worker = (RxAllergyWarningWorker) workingAllergyWarnings.get(atccode);
                 if (worker != null) {
                     try {
                         worker.join();
-
-                        // Finished
-                    } catch (InterruptedException e) {
-                        // Thread was interrupted
-
-                        logger.error("Error", e);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return null;
                     }
-
-
                 }
                 allergies = (Allergy[]) allergyWarnings.get(atccode);
 

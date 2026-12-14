@@ -2176,27 +2176,22 @@ String signatureImgValue = signatureRetry ? StringUtils.noNull(request.getParame
         : StringUtils.noNull(consultUtil.signatureImg).trim();
 String signatureRequestId = signatureRetry
         ? SignatureReference.parse(true, signatureImgValue, request.getParameter("newSignatureImg")).value() : "";
-// A retry keeps the pad id it was given only when this session issued it; otherwise the pad gets a new one.
-if (!DigitalSignatureUtils.isIssued(session, signatureRequestId)) {
-    signatureRequestId = DigitalSignatureUtils.generateSignatureRequestId(session);
+DigitalSignatureUtils.Capture pendingSignature = DigitalSignatureUtils.find(session, loggedInInfo.getLoggedInProviderNo(), signatureRequestId);
+if (!canWriteConsult || verifiedConsultPatient == null) {
+    signatureRequestId = "";
+} else if (pendingSignature == null || pendingSignature.module() != ModuleType.CONSULTATION
+        || pendingSignature.patient() != verifiedConsultPatient) {
+    signatureRequestId = DigitalSignatureUtils.issue(session, loggedInInfo.getLoggedInProviderNo(),
+            ModuleType.CONSULTATION, verifiedConsultPatient);
 }
 ConsultationSignatureService consultationSignatureService = SpringUtils.getBean(ConsultationSignatureService.class);
-// ConsultationSignatureService decides it (tested there): a lost capture must be announced, or a
-// further submit saves the consultation unsigned without the server's warning.
-boolean signatureCaptureLost = false;
 if (retryManualSignature) {
-    ConsultationSignatureService.ManualSignatureRetry signatureRetryState =
-            consultationSignatureService.retryManualSignature(session, signatureRequestId, signatureImgValue);
-    signatureCaptureLost = signatureRetryState.captureLost();
-    signatureImgValue = signatureRetryState.signatureImg();
+    signatureImgValue = consultationSignatureService.wasManualSignatureCaptured(loggedInInfo, signatureRequestId)
+            ? signatureRequestId : "";
 }
 String imageUrl=request.getContextPath()+"/imageRenderingServlet?source="+ImageRenderingServlet.Source.signature_preview.name()+"&"+DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY+"="+SafeEncode.forUriComponent(signatureRequestId);
 String storedImgUrl=request.getContextPath()+"/imageRenderingServlet?source="+ImageRenderingServlet.Source.signature_stored.name()+"&digitalSignatureId=";
 %>
-        <fmt:message key="tabletSignature.msgCaptureLost" var="signatureCaptureLostMessage"/>
-        if (<%= SafeEncode.forJavaScript(String.valueOf(signatureCaptureLost)) %>) {
-            alert('<carlos:encode value="${signatureCaptureLostMessage}" context="javaScriptBlock"/>');
-        }
 
         var POLL_TIME = 1500;
         var counter = 0;
@@ -3628,7 +3623,7 @@ if (userAgent != null) {
                         %>
                         <div class="consult-section-heading"><fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.formSignature"/></div>
                         <div>
-                                <% if (canWriteConsult) { %>
+                                <% if (canWriteConsult && verifiedConsultPatient != null) { %>
                                 <input type="hidden" name="newSignature" id="newSignature" value="<%= signatureRetry ? (retryManualSignature ? "true" : "false") : (hasStampSignature ? "false" : "true") %>"/>
                                 <input type="hidden" name="signatureProviderNo" id="signatureProviderNo"
                                        value="<%=SafeEncode.forHtmlAttribute(signatureProviderNo)%>"/>

@@ -200,7 +200,8 @@ public class DemographicUpdate2Action extends ActionSupport {
 
         // The record-level check the Master Record itself enforces (DemographicEdit2Action): a user
         // kept from this patient may neither change the record nor read it back from the conflict page.
-        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_demographic", "w", String.valueOf(demographicNo))) {
+        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_demographic", "w", String.valueOf(demographicNo))
+                || !securityInfoManager().isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 

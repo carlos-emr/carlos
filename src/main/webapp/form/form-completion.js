@@ -59,15 +59,39 @@
         } catch (ignored) { /* Closed, cross-origin or navigated opener. */ }
     }
 
-    function completeEncounterForm(completionWindow, demographicNo, text) {
+    // Capture the editor before the popup waits for the trailing logout script.
+    // A WindowProxy alone survives navigation, even between visits for the same patient.
+    function encounterTarget(popup) {
+        try {
+            var opener = popup.opener;
+            if (!opener || opener.closed) return null;
+            var doc = opener.document;
+            return {
+                document: doc,
+                url: opener.location.href,
+                modern: doc.querySelector('textarea[name="caseNote_note"]'),
+                legacy: doc.querySelector('form[name="encForm"] textarea[name="enTextarea"]'),
+                visit: JSON.stringify(Array.from(doc.querySelectorAll('input[name="noteId"], input[name="appointmentNo"]'),
+                    function (input) { return input.value; }))
+            };
+        } catch (ignored) {
+            return null;
+        }
+    }
+
+    function completeEncounterForm(completionWindow, demographicNo, text, expected) {
         var keepOpen = typeof text === 'string' && text.length > 0;
         var refreshing = true;
         try {
             var patient = patientId(demographicNo);
             var opener = completionWindow.opener;
             if (!patient || !opener || opener.closed || !isOwnChart(opener, patient)) return;
-            var modernEditor = opener.document.querySelector('textarea[name="caseNote_note"]');
-            var editor = modernEditor || opener.document.querySelector('form[name="encForm"] textarea[name="enTextarea"]');
+            var target = encounterTarget(completionWindow);
+            if (!target || (expected !== undefined && (!expected || expected.document !== target.document ||
+                    expected.url !== target.url || expected.visit !== target.visit ||
+                    expected.modern !== target.modern || expected.legacy !== target.legacy))) return;
+            var modernEditor = target.modern;
+            var editor = modernEditor || target.legacy;
             if (keepOpen) {
                 // The form has already been saved. Keep its reference available until the
                 // intended editor actually receives it, including during an asynchronous save.
@@ -101,8 +125,9 @@
         }
     }
 
-    if (typeof module === 'object' && module.exports) module.exports = {completeEncounterForm: completeEncounterForm, refreshEncounterForms: refreshEncounterForms};
+    if (typeof module === 'object' && module.exports) module.exports = {encounterTarget: encounterTarget, completeEncounterForm: completeEncounterForm, refreshEncounterForms: refreshEncounterForms};
     else {
+        root.encounterTarget = encounterTarget;
         root.completeEncounterForm = completeEncounterForm;
         root.refreshEncounterForms = refreshEncounterForms;
     }

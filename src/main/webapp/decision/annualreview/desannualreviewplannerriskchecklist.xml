@@ -74,11 +74,11 @@
 			<item clname="0399912">Foot care</item>
 			<item clname="0399913">Other important physical findings:</item>
 		</risk>
-		<risk riskname="All">
+		<risk riskname="998">
 			<item clname="0399801">Breast examination</item>
 			<item clname="0399802">Pap smear</item>
 		</risk>
-		<risk riskname="998">
+		<risk riskname="997">
 			<item clname="0399701">Prostate Cancer (Digital rectal
 				examination)</item>
 			<item clname="0399702">Testicular Cancer</item>
@@ -86,7 +86,7 @@
 		<risk riskname="PVD">
 			<item clname="0300101">Peripheral vascular examination</item>
 		</risk>
-		<risk riskname="Cog_Intact">
+		<risk riskname="Cog_intact">
 			<item clname="0300301">Pain (if not cognitively impaired)</item>
 		</risk>
 		<risk riskname="HTN">
@@ -108,7 +108,7 @@
 		<risk riskname="All">
 			<item clname="0599901">Vitamin D and Calcium</item>
 		</risk>
-		<risk riskname="All">
+		<risk riskname="996">
 			<item clname="0599601">General dietary advice on fat and
 				cholesterol(Males up to 69 years)</item>
 		</risk>
@@ -119,15 +119,25 @@
 			<item clname="0699901">Fasting BS</item>
 			<item clname="0699902">EKG</item>
 			<item clname="0699903">Bone densitometry</item>
+		</risk>
+		<risk riskname="998">
 			<item clname="0699904">Mammography</item>
+		</risk>
+		<risk riskname="997">
 			<item clname="0699905">Urine dipstick or cytology (High-risk males
 				>60 years)</item>
+		</risk>
+		<risk riskname="All">
 			<item clname="0699906">Faecal occult blood</item>
 			<item clname="0699907">Lipids Profile if Hx of angina or MI every 5
 				years</item>
 			<item clname="0699908">Urine dipstick or culture for Asymptomatic UTI</item>
+		</risk>
+		<risk riskname="997">
 			<item clname="0699909">Tumor markers for Testicular Cancer</item>
 			<item clname="0699910">PSA/ Transrectal ultrasound for Prostate Cancer</item>
+		</risk>
+		<risk riskname="All">
 			<item clname="0699911">Other investigations</item>
 		</risk>
 		<risk riskname="CAD">
@@ -159,7 +169,7 @@
 		<risk riskname="All">
 			<item clname="0899901">Family Conference</item>
 		</risk>
-		<risk riskname="All">
+		<risk riskname="998">
 			<item clname="0899801">HRT</item>
 		</risk>
 		<risk riskname="CAD">

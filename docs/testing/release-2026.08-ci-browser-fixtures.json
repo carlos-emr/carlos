@@ -97,7 +97,7 @@
         "scripts/tablet-signature-browser-check.js"
       ],
       "source": "scripts/tablet-signature-browser-check.js",
-      "sourceSha256": "b091f4eb2ee9fdbdf96a9b27742e639bb756b256014c16a0f8783c5dea7f5be7",
+      "sourceSha256": "660de5091cdefcb5272cfd03e5b3024ebd08e2f9faceab6d15ccccbbf3533e14",
       "minimumAssertions": 43
     },
     {
@@ -117,8 +117,8 @@
         "scripts/eform-pdf-import-browser-check.js"
       ],
       "source": "scripts/eform-pdf-import-browser-check.js",
-      "sourceSha256": "6abd91c202121a255cb5644b1dfc6285d2fa11a0d72e2404bf6efb14b28db2e1",
-      "minimumAssertions": 101
+      "sourceSha256": "45825d5d4c9510a3481ffac0128038e13dcb076e26427d7c57db7f9da8970a89",
+      "minimumAssertions": 147
     },
     {
       "id": "dashboard-tickler-picker-browser-check",

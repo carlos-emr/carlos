@@ -93,6 +93,30 @@ class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
         beanClass = Class.forName(beanName, true, beanLoader);
     }
 
+    @org.junit.jupiter.api.Test
+    void shouldAllowOnlyWebAndLocalDestinations_forAppointmentQuickLinks() throws Exception {
+        var check = beanClass.getMethod("allowedQuickLink", String.class);
+        for (String url : java.util.List.of("https://example.invalid/test?x=2", "http://localhost:8080/",
+                "/provider/new", "../forms", "${contextPath}/patient?id=${demographicId}")) {
+            assertThat(check.invoke(null, url)).as(url).isEqualTo(true);
+        }
+        for (String url : java.util.List.of("", "  ", "//example.invalid", "\\\\server", "file:/tmp/report",
+                "data:text/plain,x", "javascript:void(0)", "https://user@example.invalid", "http:/missing",
+                "http://example.invalid/\n", "https://example.invalid:70000")) {
+            assertThat(check.invoke(null, url)).as(url).isEqualTo(false);
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldRejectAnInvalidQuickLinkBeforePersistence() throws Exception {
+        var add = beanClass.getMethod("addQuickLink", String.class, String.class, String.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> add.invoke(null, "999998", "Link", "data:,text"))
+                .hasCauseInstanceOf(IllegalArgumentException.class);
+        org.mockito.Mockito.verifyNoInteractions(preferenceDao);
+        add.invoke(null, "999998", "Link", "https://example.invalid/");
+        verify(preferenceDao).merge(preference);
+    }
+
     @AfterEach
     void closeBeanLoader() throws Exception {
         if (beanLoader != null) {

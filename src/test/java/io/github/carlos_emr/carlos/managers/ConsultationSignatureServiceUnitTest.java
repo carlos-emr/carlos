@@ -50,7 +50,6 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import org.springframework.mock.web.MockHttpSession;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -61,7 +60,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -85,8 +83,6 @@ class ConsultationSignatureServiceUnitTest {
     @Mock
     private ConsultationRequestDao consultationRequestDao;
 
-    private final MockHttpSession session = new MockHttpSession();
-
     @Mock
     private SystemPreferencesDao systemPreferencesDao;
     private MockedStatic<SpringUtils> springUtilsMock;
@@ -105,7 +101,6 @@ class ConsultationSignatureServiceUnitTest {
         springUtilsMock.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(systemPreferencesDao);
         when(systemPreferencesDao.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)).thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        when(loggedInInfo.getSession()).thenReturn(session);
 
         service = new ConsultationSignatureService(digitalSignatureManager, securityInfoManager, consultationRequestDao);
     }
@@ -253,37 +248,42 @@ class ConsultationSignatureServiceUnitTest {
         }
     }
 
+    private String issueCapture() {
+        var session = new org.springframework.mock.web.MockHttpSession();
+        when(loggedInInfo.getSession()).thenReturn(session);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", (String) null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", "44")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 44)).thenReturn(true);
+        return DigitalSignatureUtils.issue(session, "999998", ModuleType.CONSULTATION, 44);
+    }
+
     @Test
-    @DisplayName("reports no manual signature captured when the temp file exceeds the size limit")
-    void shouldReportNoManualSignatureCaptured_whenTempFileExceedsSizeLimit() throws Exception {
-        Path oversized = tempDir.resolve("signature_oversized.png");
-        String requestId = DigitalSignatureUtils.generateSignatureRequestId(session);
-
-        try (var digitalSignatureUtils = mockStatic(DigitalSignatureUtils.class, CALLS_REAL_METHODS)) {
-            digitalSignatureUtils.when(() -> DigitalSignatureUtils.getTempFilePath(requestId))
-                    .thenReturn(oversized.toString());
-            Files.write(oversized, new byte[5 * 1024 * 1024 + 1]);
-
-            boolean captured = service.wasManualSignatureCaptured(session, requestId);
-
-            assertThat(captured).isFalse();
+    void shouldRefuseOversizedImage_beforeCapturingAnyBytes() throws Exception {
+        String id = issueCapture();
+        try {
+            var draft = DigitalSignatureUtils.find(loggedInInfo.getSession(), "999998", id);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                    draft.write(new byte[DigitalSignatureUtils.MAX_UPLOAD_BYTES + 1])).isInstanceOf(java.io.IOException.class);
+            assertThat(service.wasManualSignatureCaptured(loggedInInfo, id)).isFalse();
+        } finally {
+            loggedInInfo.getSession().invalidate();
         }
     }
 
     @Test
     @DisplayName("uses temporary manual signature bytes for non-mutating print preview")
     void shouldCreatePreviewOverride_forManualSignatureTempFile() throws Exception {
-        String requestId = DigitalSignatureUtils.generateSignatureRequestId(session);
+        String requestId = issueCapture();
         byte[] manualBytes = new byte[] {4, 5, 6};
-        Path tempSignature = Path.of(DigitalSignatureUtils.getTempFilePath(requestId));
-        Files.write(tempSignature, manualBytes);
+        var tempSignature = DigitalSignatureUtils.find(loggedInInfo.getSession(), "999998", requestId);
+        tempSignature.write(manualBytes);
 
         try {
             byte[] override = service.resolvePreviewSignatureImage(loggedInInfo, true, requestId, requestId, "999998");
 
             assertThat(override).containsExactly(manualBytes);
         } finally {
-            Files.deleteIfExists(tempSignature);
+            loggedInInfo.getSession().invalidate();
         }
     }
 
@@ -349,89 +349,22 @@ class ConsultationSignatureServiceUnitTest {
     @Test
     @DisplayName("reports a captured manual signature when a non-empty temp file is present")
     void shouldReportManualCaptured_whenTempFilePresent() throws Exception {
-        String requestId = DigitalSignatureUtils.generateSignatureRequestId(session);
-        Path tempSignature = Path.of(DigitalSignatureUtils.getTempFilePath(requestId));
-        Files.write(tempSignature, new byte[] {1, 2, 3});
+        String requestId = issueCapture();
+        var tempSignature = DigitalSignatureUtils.find(loggedInInfo.getSession(), "999998", requestId);
+        tempSignature.write(new byte[] {1, 2, 3});
 
         try {
-            assertThat(service.wasManualSignatureCaptured(session, requestId)).isTrue();
+            assertThat(service.wasManualSignatureCaptured(loggedInInfo, requestId)).isTrue();
         } finally {
-            Files.deleteIfExists(tempSignature);
+            loggedInInfo.getSession().invalidate();
         }
     }
 
     @Test
     @DisplayName("reports no captured manual signature when the temp file is absent or the id blank")
     void shouldReportNoManualCapture_whenTempFileAbsent() {
-        assertThat(service.wasManualSignatureCaptured(session, DigitalSignatureUtils.generateSignatureRequestId(session))).isFalse();
-        assertThat(service.wasManualSignatureCaptured(session, "")).isFalse();
-    }
-
-    @Test
-    @DisplayName("ignores a temp signature whose request id this session was not issued")
-    void shouldIgnoreTempSignature_whenRequestIdWasNotIssuedToSession() throws Exception {
-        String otherSessionsId = DigitalSignatureUtils.generateSignatureRequestId(new MockHttpSession());
-        Path tempSignature = Path.of(DigitalSignatureUtils.getTempFilePath(otherSessionsId));
-        Files.write(tempSignature, new byte[] {1, 2, 3});
-
-        try {
-            assertThat(service.wasManualSignatureCaptured(session, otherSessionsId)).isFalse();
-            assertThat(service.wasManualSignatureCaptured(session, "9999983000")).isFalse();
-            assertThat(service.resolvePreviewSignatureImage(loggedInInfo, true, otherSessionsId, otherSessionsId, "999998"))
-                    .isNull();
-        } finally {
-            Files.deleteIfExists(tempSignature);
-        }
-    }
-
-    @Test
-    @DisplayName("keeps the pad id and announces nothing when a rejected form's capture is still there")
-    void shouldKeepThePadId_whenTheRejectedFormsCaptureIsStillThere() throws Exception {
-        String requestId = DigitalSignatureUtils.generateSignatureRequestId(session);
-        Path tempSignature = Path.of(DigitalSignatureUtils.getTempFilePath(requestId));
-        Files.write(tempSignature, new byte[] {1, 2, 3});
-
-        try {
-            assertThat(service.retryManualSignature(session, requestId, requestId))
-                    .isEqualTo(new ConsultationSignatureService.ManualSignatureRetry(requestId, false));
-        } finally {
-            Files.deleteIfExists(tempSignature);
-        }
-    }
-
-    @Test
-    @DisplayName("announces a lost capture and clears the field when a rejected form's drawing is gone")
-    void shouldAnnounceALostCapture_whenTheRejectedFormsDrawingIsGone() {
-        String requestId = DigitalSignatureUtils.generateSignatureRequestId(session);
-
-        assertThat(service.retryManualSignature(session, requestId, " " + requestId + " "))
-                .isEqualTo(new ConsultationSignatureService.ManualSignatureRetry("", true));
-    }
-
-    @Test
-    @DisplayName("announces nothing when the rejected form carried no capture or a stored signature id")
-    void shouldAnnounceNothing_whenTheRejectedFormCarriedNoCapture() {
-        String requestId = DigitalSignatureUtils.generateSignatureRequestId(session);
-        var unsigned = new ConsultationSignatureService.ManualSignatureRetry("", false);
-
-        assertThat(service.retryManualSignature(session, requestId, "")).isEqualTo(unsigned);
-        assertThat(service.retryManualSignature(session, requestId, null)).isEqualTo(unsigned);
-        assertThat(service.retryManualSignature(session, requestId, "42")).isEqualTo(unsigned);
-    }
-
-    @Test
-    @DisplayName("treats another session's capture as lost, not as this form's signature")
-    void shouldAnnounceALostCapture_whenTheCaptureBelongsToAnotherSession() throws Exception {
-        String otherSessionsId = DigitalSignatureUtils.generateSignatureRequestId(new MockHttpSession());
-        Path tempSignature = Path.of(DigitalSignatureUtils.getTempFilePath(otherSessionsId));
-        Files.write(tempSignature, new byte[] {1, 2, 3});
-
-        try {
-            assertThat(service.retryManualSignature(session, otherSessionsId, otherSessionsId))
-                    .isEqualTo(new ConsultationSignatureService.ManualSignatureRetry("", true));
-        } finally {
-            Files.deleteIfExists(tempSignature);
-        }
+        assertThat(service.wasManualSignatureCaptured(loggedInInfo, "9999983000")).isFalse();
+        assertThat(service.wasManualSignatureCaptured(loggedInInfo, "")).isFalse();
     }
 
     @Test

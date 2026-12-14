@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.schedule.web;
 
+import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
+import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockitoAnnotations;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -170,10 +173,35 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
         @Test
         void shouldSucceed_whenSaveOnPost() throws Exception {
             allowPrivilege("_admin.schedule", "w");
+            var dao = mock(ScheduleTemplateCodeDao.class);
+            replaceSpringUtilsBean(ScheduleTemplateCodeDao.class, dao);
+            mockRequest.setMethod("POST");
+            addRequestParameter("dboperation", "Save");
+            addRequestParameter("code", "A");
+            addRequestParameter("duration", "15");
+            addRequestParameter("color", "#00aaCC");
+            addRequestParameter("bookinglimit", "2");
+            assertThat(executeAction(inject(new ScheduleTemplateCodeSetting2Action())))
+                    .isEqualTo(ActionSupport.SUCCESS);
+            var saved = ArgumentCaptor.forClass(ScheduleTemplateCode.class);
+            verify(dao).persist(saved.capture());
+            assertThat(saved.getValue().getCode()).isEqualTo('A');
+            assertThat(saved.getValue().getDuration()).isEqualTo("15");
+            assertThat(saved.getValue().getColor()).isEqualTo("#00aaCC");
+            assertThat(saved.getValue().getBookinglimit()).isEqualTo(2);
+        }
+
+        @Test
+        void shouldReturn400WithoutWriting_whenSaveOmitsCode() throws Exception {
+            allowPrivilege("_admin.schedule", "w");
+            var dao = mock(ScheduleTemplateCodeDao.class);
+            replaceSpringUtilsBean(ScheduleTemplateCodeDao.class, dao);
             mockRequest.setMethod("POST");
             addRequestParameter("dboperation", "Save");
             assertThat(executeAction(inject(new ScheduleTemplateCodeSetting2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            org.mockito.Mockito.verifyNoInteractions(dao);
         }
     }
 

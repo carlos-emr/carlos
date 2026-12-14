@@ -76,7 +76,8 @@ public final class EmailAttachmentStaging {
      * @param demographicNo the patient the composer was opened for; the send refuses any other
      * @param attachments   detached, unmodifiable copies of the prepared attachments
      */
-    public record Prepared(int demographicNo, List<EmailAttachment> attachments) implements Serializable {
+    public record Prepared(int demographicNo, List<EmailAttachment> attachments,
+                           Integer formDataId, boolean deleteAfterSend) implements Serializable {
         public Prepared {
             attachments = Collections.unmodifiableList(new ArrayList<>(attachments));
         }
@@ -97,13 +98,22 @@ public final class EmailAttachmentStaging {
      * @return the staged entry, whose copies the compose page should display
      */
     public static Staged stage(HttpSession session, int demographicNo, List<EmailAttachment> attachments) {
+        return stage(session, demographicNo, attachments, null, false);
+    }
+
+    /** Keep the eForm cleanup decision with this window's one-use attachment key. */
+    public static Staged stage(HttpSession session, int demographicNo, List<EmailAttachment> attachments,
+                               Integer formDataId, boolean deleteAfterSend) {
+        if ((formDataId != null && formDataId <= 0) || (deleteAfterSend && formDataId == null)) {
+            throw new IllegalArgumentException("Missing or invalid saved eForm");
+        }
         List<EmailAttachment> copies = new ArrayList<>();
         if (attachments != null) {
             for (EmailAttachment attachment : attachments) {
                 copies.add(copyOf(attachment));
             }
         }
-        Prepared prepared = new Prepared(demographicNo, copies);
+        Prepared prepared = new Prepared(demographicNo, copies, formDataId, deleteAfterSend);
         String key = newKey();
         synchronized (WebUtils.getSessionMutex(session)) {
             LinkedHashMap<String, Prepared> next = new LinkedHashMap<>(entries(session));

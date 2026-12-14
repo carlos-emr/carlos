@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.form.gate;
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+
 import java.io.IOException;
 
 import jakarta.servlet.DispatcherType;
@@ -50,10 +52,11 @@ public class ViewForm2Action extends ActionSupport {
             demographicNo = request.getParameter("demographicNo");
         }
 
-        if (!securityInfoManager.hasPrivilege(
-                loggedInInfo, "_form", SecurityInfoManager.READ, demographicNo)) {
-            throw new SecurityException("missing required sec object (_form)");
+        String alternate = request.getParameter("demographicNo");
+        if (alternate != null && !alternate.isBlank() && !alternate.equals(demographicNo)) {
+            throw new SecurityException("Conflicting patient identifiers");
         }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_form", SecurityInfoManager.READ);
 
         String actionName = ActionContext.getContext().getActionName();
         String internalView = FormViewRoutes.resolveInternalViewFromAction(

@@ -125,6 +125,7 @@ class DemographicConvertedFieldLimitsUnitTest extends CarlosUnitTestBase {
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_demographic", "w", (String) null)).thenReturn(true);
         when(security.hasPrivilege(info, "_demographic", "u", 4255)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(info, 4255)).thenReturn(true);
         var service = new DemographicService(mock(CdsLegacyProjectionService.class)) {
             @Override protected LoggedInInfo getLoggedInInfo() { return info; }
         };

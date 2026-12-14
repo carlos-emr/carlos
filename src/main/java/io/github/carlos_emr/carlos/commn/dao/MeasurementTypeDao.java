@@ -73,6 +73,9 @@ public interface MeasurementTypeDao extends AbstractDao<MeasurementType>, CdsExp
 
     List<MeasurementType> findByType(String type);
 
+    /** Hold a shared lock until a timestamped REST write commits or rolls back. */
+    void lockForMeasurementEntry(Integer typeId);
+
     /** Existence-only bounded admission check; never loads an unbounded duplicate type list. */
     boolean hasCdsImportType(String type, String expectedInstruction);
 
