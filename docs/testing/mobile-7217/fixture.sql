@@ -24,8 +24,8 @@ SET @last_status_id=(SELECT MAX(id)+1 FROM appointment_status);
 UPDATE appointment_status SET id=@last_status_id WHERE BINARY status='B';
 INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status,notes,reason,billing)
 SELECT '999998',@clinic_today-INTERVAL 1 DAY,
-       IF(seq%2=0,'14:00:00',ADDTIME('08:00:00',SEC_TO_TIME(GREATEST(0, (seq-3) DIV 2)*900))),
-       IF(seq%2=0,'14:14:00',ADDTIME('08:14:00',SEC_TO_TIME(GREATEST(0, (seq-3) DIV 2)*900))),
+       IF(seq%2=0,'14:00:00',ADDTIME('08:00:00',SEC_TO_TIME(((GREATEST(seq,3)-3) DIV 2)*900))),
+       IF(seq%2=0,'14:14:00',ADDTIME('08:14:00',SEC_TO_TIME(((GREATEST(seq,3)-3) DIV 2)*900))),
        7217,IF(seq%2=0,10032,10001),IF(seq=1,'H','t'),'excluded','excluded','excluded' FROM seq_1_to_50 ORDER BY seq;
 INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status) VALUES
 ('999998',@clinic_today,'09:30:00','09:44:00',7217,10001,'t'),
