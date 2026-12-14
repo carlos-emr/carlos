@@ -156,6 +156,7 @@ public class MobileStaff extends OncePerRequestFilter {
             return false;
         }
         var dashboard = admin.dashboard(staff, req.getContextPath());
+        req.setAttribute("mobileClient", dashboard.clientId());
         req.setAttribute("mobileRegistration", dashboard.registration().name());
         req.setAttribute("mobileIssuance", dashboard.issuance());
         req.setAttribute("mobileCanWrite", dashboard.canWrite());

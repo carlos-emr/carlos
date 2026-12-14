@@ -28,6 +28,7 @@ import java.util.function.UnaryOperator;
  */
 @Repository
 public class MobileDao {
+    static final int DELIVERY_BATCH_SIZE = 50;
     static final String STATE_DISABLED = "DISABLED";
     static final String STATE_ACTIVE = "ACTIVE";
     static final String STATE_INVALIDATING = "INVALIDATING";
@@ -428,17 +429,25 @@ public class MobileDao {
                 """, actor, clientId);
         if (toggled == 0 && !reconcile) return 0;
         int removed = drainClientDevices(clientId, false);
-        Integer remaining = one("SELECT COUNT(*) FROM mobile_device WHERE client_id=?",
-                (r, i) -> r.getInt(1), clientId);
-        if (remaining != null && remaining == 0) {
-            db.update("""
-                    UPDATE mobile_client
-                    SET enabled = 0, lifecycle_state = 'DISABLED',
-                        lastUpdateUser = ?, lastUpdateDate = CURRENT_TIMESTAMP
-                    WHERE client_id = ? AND enabled = 0
-                    """, actor, clientId);
-        }
+        finishInvalidation(clientId, actor);
         return toggled + removed;
+    }
+
+    /** Finish an interrupted disable without invalidating a client reactivated by another node. */
+    void resumeInvalidation(String clientId) {
+        var client = client(clientId);
+        if (client == null || !STATE_INVALIDATING.equals(client.lifecycleState())) return;
+        drainClientDevices(clientId, true);
+        finishInvalidation(clientId, "system");
+    }
+
+    private void finishInvalidation(String clientId, String actor) {
+        db.update("""
+                UPDATE mobile_client
+                SET lifecycle_state = 'DISABLED', lastUpdateUser = ?, lastUpdateDate = CURRENT_TIMESTAMP
+                WHERE client_id = ? AND enabled = 0 AND lifecycle_state = 'INVALIDATING'
+                  AND NOT EXISTS (SELECT 1 FROM mobile_device WHERE client_id = ?)
+                """, actor, clientId, clientId);
     }
 
     /** Drains devices belonging to a disabled/stale client epoch in bounded batches. */
@@ -459,11 +468,13 @@ public class MobileDao {
             if (keys.isEmpty()) break;
             var locked = namedDb.queryForList(lockSql, Map.of("ids", keys), String.class);
             if (locked.isEmpty()) break;
-            int[][] batches = db.batchUpdate("DELETE FROM mobile_device WHERE jkt=?", locked, 250,
-                    (ps, key) -> ps.setString(1, key));
-            for (int[] batch : batches) {
-                for (int c : batch) total += Math.max(c, 0);
-            }
+            // A key can be re-enrolled between selection and locking. Recheck ownership
+            // and epoch under the device locks before removing any assignments.
+            total += namedDb.update("""
+                    DELETE FROM mobile_device WHERE jkt IN (:ids) AND client_id = :client
+                      AND EXISTS (SELECT 1 FROM mobile_client c WHERE c.client_id = :client
+                                  AND (c.enabled = 0 OR c.epoch <> mobile_device.client_epoch))
+                    """, Map.of("ids", locked, "client", clientId));
         }
         return total;
     }
@@ -479,17 +490,24 @@ public class MobileDao {
 
     /** Claims up to 50 non-quarantined outbox events without blocking concurrent maintenance nodes. */
     List<Event> deliveries() {
+        return deliveriesAfter(null);
+    }
+
+    /** Continue in mobile_delivery index order, independent of whether preceding rows were deleted. */
+    List<Event> deliveriesAfter(Event after) {
+        Long time = after == null ? null : after.time();
+        String id = after == null ? null : after.id();
         return db.query("""
                 SELECT event_id, actor, operation, subject_ref, facility_id, occurred_at, lastUpdateUser, attempt_count
                 FROM mobile_revocation
                 WHERE quarantined = 0
+                  AND (? IS NULL OR occurred_at > ? OR (occurred_at = ? AND event_id > ?))
                 ORDER BY occurred_at, event_id
-                LIMIT 50
-                FOR UPDATE SKIP LOCKED
+                LIMIT ? FOR UPDATE SKIP LOCKED
                 """, (r, i) -> new Event(
                 r.getString(1), r.getString(2), r.getString(3), r.getString(4),
                 r.getObject(5, Integer.class), r.getLong(6),
-                Event.initiatingLogin(r.getString(7)), r.getInt(8)));
+                Event.initiatingLogin(r.getString(7)), r.getInt(8)), time, time, time, id, DELIVERY_BATCH_SIZE);
     }
 
     /** Re-acquires an exclusive non-blocking lock on one event inside its atomic delivery transaction. */
@@ -545,6 +563,7 @@ public class MobileDao {
         };
         // Sweep any stale-epoch devices left behind by an interrupted disable first.
         drainClientDevices(clientId, true);
+        finishInvalidation(clientId, "system");
 
         // Expire pending/code/access/refresh rows only once their full grant window has elapsed.
         deleteExpired(

@@ -53,7 +53,7 @@ public class MobileAdministrationService {
 
     enum Registration { Unregistered, Disabled, Registered, Mismatch, Unavailable }
 
-    record Dashboard(Registration registration, boolean issuance, boolean canWrite, List<MobileDao.Listing> rows) {
+    record Dashboard(String clientId, Registration registration, boolean issuance, boolean canWrite, List<MobileDao.Listing> rows) {
         boolean enrolmentAllowed() {
             return canWrite && issuance && registration != Registration.Mismatch && registration != Registration.Unavailable;
         }
@@ -68,7 +68,7 @@ public class MobileAdministrationService {
         try {
             clientId = settings.clientId();
         } catch (MobileError invalid) {
-            return new Dashboard(Registration.Unavailable, false, canWrite, List.of());
+            return new Dashboard(null, Registration.Unavailable, false, canWrite, List.of());
         }
         var client = dao.client(clientId);
         var rows = dao.list(clientId, now());
@@ -77,14 +77,14 @@ public class MobileAdministrationService {
             config = settings.read();
             config.requireContext(contextPath);
         } catch (MobileError invalid) {
-            return new Dashboard(Registration.Unavailable, false, canWrite, rows);
+            return new Dashboard(clientId, Registration.Unavailable, false, canWrite, rows);
         }
         Registration state;
         if (client == null) state = Registration.Unregistered;
         else if (!client.active()) state = Registration.Disabled;
         else if (!client.matches(config)) state = Registration.Mismatch;
         else state = Registration.Registered;
-        return new Dashboard(state, config.issuance(), canWrite, rows);
+        return new Dashboard(clientId, state, config.issuance(), canWrite, rows);
     }
 
     /**
@@ -202,20 +202,26 @@ public class MobileAdministrationService {
         if (Thread.currentThread().isInterrupted()) return;
         drainRevocations();
         try {
-            if (Thread.currentThread().isInterrupted() || !settings.enabled()) return;
+            if (Thread.currentThread().isInterrupted()) return;
             String clientId = settings.clientId();
-            maintenance.executeWithoutResult(status -> dao.clean(clientId, now()));
+            if (settings.enabled()) {
+                maintenance.executeWithoutResult(status -> dao.clean(clientId, now()));
+            } else {
+                maintenance.executeWithoutResult(status -> dao.resumeInvalidation(clientId));
+            }
         } catch (RuntimeException failure) {
             LogManager.getLogger(getClass()).error("Mobile cleanup failed, inspect mobile tables and expiry indexes");
         }
     }
 
     private void drainRevocations() {
+        MobileDao.Event cursor = null;
         for (int batch = 0; batch < MAX_DRAIN_BATCHES; batch++) {
             if (Thread.currentThread().isInterrupted()) return;
             List<MobileDao.Event> claimed;
             try {
-                claimed = maintenance.execute(status -> dao.deliveries());
+                var after = cursor;
+                claimed = maintenance.execute(status -> after == null ? dao.deliveries() : dao.deliveriesAfter(after));
             } catch (RuntimeException failure) {
                 LogManager.getLogger(getClass()).error("Mobile revocation audit poll failed, retry pending");
                 return;
@@ -225,7 +231,9 @@ public class MobileAdministrationService {
                 if (Thread.currentThread().isInterrupted()) return;
                 deliverOne(e);
             }
-            if (claimed.size() < 50) return;
+            if (claimed.size() < MobileDao.DELIVERY_BATCH_SIZE) return;
+            // Move past failures too. They remain eligible on the next scheduled pass.
+            cursor = claimed.getLast();
         }
     }
 

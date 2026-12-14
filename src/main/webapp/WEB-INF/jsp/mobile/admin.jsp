@@ -103,8 +103,8 @@
             </c:if>
         </section>
     </c:forEach>
-    <c:if test="${mobileCanWrite}">
-        <h2 class="mt-5"><fmt:message key="mobile.admin.sectionDisable"/></h2>
+    <c:if test="${mobileCanWrite and not empty mobileClient}">
+        <h2 class="mt-5"><fmt:message key="mobile.admin.sectionDisable"><fmt:param><carlos:encode value="${mobileClient}"/></fmt:param></fmt:message></h2>
         <p><fmt:message key="mobile.admin.msgDisable"/></p>
         <form method="post">
             <input type="hidden" name="${carlos:forHtmlAttribute(mobileCsrfName)}" value="${carlos:forHtmlAttribute(mobileCsrfToken)}">

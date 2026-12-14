@@ -141,6 +141,11 @@ public class MobileClinicalService {
         }
     }
 
+    private MobileError unsupportedManager(String code) {
+        unavailableUntil = Instant.now().plusSeconds(30);
+        return new MobileError(503, code);
+    }
+
     private ReadResult query(MobileGrantsService.Access access, MobileSettings.Config config, String operation, String ref,
                              Map<String, String> parameters, Locale locale) {
         MobileVisits codes;
@@ -150,8 +155,7 @@ public class MobileClinicalService {
             unavailableUntil = Instant.now().plusSeconds(30);
             throw unavailable;
         } catch (UnsupportedOperationException unsupported) {
-            unavailableUntil = Instant.now().plusSeconds(30);
-            throw new MobileError(503, "schedule_unavailable");
+            throw unsupportedManager("schedule_unavailable");
         }
         var query = new Query(access, config.zone(), codes, settings.referenceKeyId());
         return switch (operation) {
@@ -244,7 +248,7 @@ public class MobileClinicalService {
                 try {
                     batch = schedule.getOwnDayPage(actor, Date.valueOf(day), afterStart, afterId, BATCH);
                 } catch (UnsupportedOperationException unsupported) {
-                    throw new MobileError(503, "schedule_unavailable");
+                    throw unsupportedManager("schedule_unavailable");
                 }
                 if (batch == null || batch.rows().size() > BATCH) throw new MobileError(503, "schedule_unavailable");
                 addScheduleBatch(page, day, batch.rows());
@@ -277,7 +281,7 @@ public class MobileClinicalService {
             try {
                 names = visible.isEmpty() || !named() ? Map.of() : patients.getReadablePatientLabels(actor, visible);
             } catch (UnsupportedOperationException unsupported) {
-                throw new MobileError(503, "patient_lookup_unavailable");
+                throw unsupportedManager("patient_lookup_unavailable");
             }
             if (names == null || !visible.containsAll(names.keySet())
                     || names.values().stream().anyMatch(v -> v != null && v.isBlank())) {
@@ -300,7 +304,7 @@ public class MobileClinicalService {
             } catch (jakarta.ws.rs.ForbiddenException | jakarta.ws.rs.BadRequestException hidden) {
                 throw absent();
             } catch (UnsupportedOperationException unsupported) {
-                throw new MobileError(503, "schedule_unavailable");
+                throw unsupportedManager("schedule_unavailable");
             }
             if (source == null || !Integer.valueOf(patient).equals(source.patient())) throw absent();
             Visit visit = eligible(source, false);
@@ -309,7 +313,7 @@ public class MobileClinicalService {
             try {
                 header = patients.getHeaderForAuditedRead(actor, patient);
             } catch (UnsupportedOperationException unsupported) {
-                throw new MobileError(503, "patient_lookup_unavailable");
+                throw unsupportedManager("patient_lookup_unavailable");
             }
             if (header == null || !Integer.valueOf(patient).equals(header.getDemographicNo())
                     || "DE".equals(header.getPatientStatus())) throw absent();
@@ -331,7 +335,7 @@ public class MobileClinicalService {
                     batch = appointments.getOwnHistoryPage(actor, patient, access.grant().device().facility(),
                             Date.valueOf(start), Date.valueOf(today), beforeDate, beforeStart, beforeId, BATCH);
                 } catch (UnsupportedOperationException unsupported) {
-                    throw new MobileError(503, "history_unavailable");
+                    throw unsupportedManager("history_unavailable");
                 }
                 if (batch == null || batch.size() > BATCH) throw new MobileError(503, "history_unavailable");
                 for (var row : batch) {

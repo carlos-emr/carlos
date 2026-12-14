@@ -264,11 +264,12 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
     void shouldExposeCsrfWriteFlagAndNegotiatedErrorMessage_whenHandlingStaffRequests() throws Exception {
         var props = new Properties();
         props.setProperty("mobile.enabled", "true");
+        props.setProperty("mobile.clientId", "clinic-pilot");
         var settings = new MobileSettings(props);
         var admin = mock(MobileAdministrationService.class);
         when(admin.dashboard(any(), anyString()))
                 .thenReturn(new MobileAdministrationService.Dashboard(
-                        MobileAdministrationService.Registration.Unregistered, true, false, List.of()));
+                        settings.clientId(), MobileAdministrationService.Registration.Unregistered, true, false, List.of()));
         var staff = new LoggedInInfo();
         var sec = new Security();
         sec.setId(17);
@@ -287,6 +288,7 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
             new MobileStaff(settings, null, admin).doFilter(get, getRes, (a, b) -> { });
             assertThat(get.getAttribute("mobileCsrfName")).isEqualTo("CSRF-TOKEN");
             assertThat(get.getAttribute("mobileCsrfToken")).isEqualTo("csrf-master-token");
+            assertThat(get.getAttribute("mobileClient")).isEqualTo("clinic-pilot");
             assertThat(get.getAttribute("mobileCanWrite")).isEqualTo(false);
             assertThat(get.getAttribute("mobileEnrolment")).isEqualTo(false);
 
@@ -297,7 +299,7 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
             post.setParameter("operation", "client");
             LoggedInInfo.setLoggedInInfoIntoSession(post.getSession(true), staff);
             Mockito.doThrow(new MobileError(400, "invalid_assignment"))
-                    .when(admin).revoke(staff, "client", MobileSettings.CLIENT);
+                    .when(admin).revoke(staff, "client", "clinic-pilot");
             var postRes = new MockHttpServletResponse();
             new MobileStaff(settings, null, admin).doFilter(post, postRes, (a, b) -> { });
             assertThat(postRes.getStatus()).isEqualTo(400);

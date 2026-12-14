@@ -78,6 +78,7 @@ class MobilePersistenceIntegrationTest {
         migration.execute(source);
         migration.execute(source);
         if (mariaDb) {
+            verifyAppointmentReceiptIndex(source, sql);
             assertThat(sql.queryForObject("""
                     SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()
                       AND table_name IN ('mobile_client','mobile_device','mobile_authorization','mobile_proof','mobile_revocation')
@@ -298,6 +299,7 @@ class MobilePersistenceIntegrationTest {
 
             exerciseRefreshRotationAndReplay(tx, sql, service, dao, config, staff, key, metrics);
             exerciseOutboxQuarantine(tx, dao, admin, metrics, log);
+            exerciseOutboxRecovery(tx, dao, admin, log);
 
             exerciseWithdrawalRace(tx, service, dao, config, admin, identity, staff, key, second);
             tx.executeWithoutResult(s -> admin.enrol(staff, key, 17, "720001", 3));
@@ -327,7 +329,87 @@ class MobilePersistenceIntegrationTest {
             assertThat(dao.list(0)).hasSize(1);
             assertThat(tx.execute(s -> dao.invalidateRegistration()).intValue()).isOne();
             assertThat(dao.list(0)).isEmpty();
+            exerciseDisabledCleanup(sql, props, config, dao, admin);
         }
+    }
+
+    private static void verifyAppointmentReceiptIndex(DriverManagerDataSource source, JdbcTemplate sql) {
+        sql.execute("CREATE TABLE cds_import_unit (id INT PRIMARY KEY, category VARCHAR(64), target_references LONGTEXT)");
+        sql.update("INSERT INTO cds_import_unit VALUES (1, 'Appointments', ?)",
+                """
+                {"refs":[{"table":"demographic","id":"2"},{"table":"appointment","id":"7219"}]}
+                """);
+        var index = new ResourceDatabasePopulator(new FileSystemResource(
+                "database/mysql/migration/common/V1.0.59.82__index_cds_appointment_receipts.sql"));
+        index.execute(source);
+        index.execute(source);
+        sql.update("""
+                INSERT INTO cds_import_unit (id, category, target_references)
+                SELECT seq, 'Appointments', CONCAT('{"refs":[{"table":"appointment","id":"',seq,'"}]}')
+                FROM seq_2_to_501
+                """);
+        assertThat(sql.queryForObject("SELECT id FROM cds_import_unit WHERE appointment_target='7219'", Integer.class))
+                .isOne();
+        assertThat(sql.queryForObject("SELECT id FROM cds_import_unit WHERE appointment_target='501'", Integer.class))
+                .isEqualTo(501);
+        var plan = sql.queryForMap("EXPLAIN SELECT id FROM cds_import_unit WHERE appointment_target='7219'");
+        assertThat(plan.get("key")).isEqualTo("idx_cds_appointment_target");
+    }
+
+    private static void exerciseDisabledCleanup(JdbcTemplate sql, Properties props, MobileSettings.Config config,
+                                                MobileDao dao, MobileAdministrationService admin) {
+        long epoch = dao.register(config, String.join(" ", MobileSettings.SCOPES), "17");
+        sql.batchUpdate("""
+                INSERT INTO mobile_device (jkt, assignment_id, client_id, client_epoch, security_no,
+                    provider_no, facility_id, approved_by, approved_at, expires_at, lastUpdateUser)
+                VALUES (?, ?, ?, ?, 17, '720001', 3, 17, 1, 2, '17')
+                """, java.util.stream.IntStream.range(0, 5001).boxed().toList(), 250, (statement, index) -> {
+            statement.setString(1, MobileProof.digest("test-key-" + index));
+            statement.setString(2, MobileProof.digest("test-assignment-" + index));
+            statement.setString(3, config.clientId());
+            statement.setLong(4, epoch);
+        });
+        props.setProperty("mobile.enabled", "false");
+        admin.reconcile();
+        assertThat(dao.client().lifecycleState()).isEqualTo(MobileDao.STATE_INVALIDATING);
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM mobile_device", Integer.class)).isOne();
+        admin.maintain();
+        admin.maintain();
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM mobile_device", Integer.class)).isZero();
+        assertThat(dao.client().lifecycleState()).isEqualTo(MobileDao.STATE_DISABLED);
+        assertThat(dao.client().epoch()).isEqualTo(epoch + 1);
+    }
+
+    private static void exerciseOutboxRecovery(TransactionTemplate tx, MobileDao dao,
+                                               MobileAdministrationService admin,
+                                               org.mockito.MockedStatic<LogAction> log) {
+        long now = Instant.now().getEpochSecond();
+        long quarantined = dao.quarantinedRevocationCount();
+        var attempts = new AtomicInteger();
+        tx.executeWithoutResult(status -> {
+            for (int index = 0; index < MobileDao.DELIVERY_BATCH_SIZE; index++) {
+                String id = MobileProof.digest("outage-" + index);
+                dao.enqueue(new MobileDao.Event("a" + id.substring(1), "system", "logout", id, 3, now, 17));
+                log.when(() -> LogAction.addLogStrict("system", "Mobile.revoke", "logout",
+                        "a" + id.substring(1), null, null, "revoked=" + id + " facility=3 at=" + now,
+                        Instant.ofEpochSecond(now), 17)).thenAnswer(call -> {
+                            if (attempts.incrementAndGet() <= MobileDao.DELIVERY_BATCH_SIZE) {
+                                throw new IllegalStateException("synthetic transient outage");
+                            }
+                            return null;
+                        });
+            }
+            // The next page shares the timestamp. Its healthy event must still be delivered.
+            dao.enqueue(new MobileDao.Event("z".repeat(43), "system", "logout", "healthy", 3, now, 17));
+        });
+        admin.maintain();
+        assertThat(attempts.get()).isEqualTo(MobileDao.DELIVERY_BATCH_SIZE);
+        assertThat(dao.pendingRevocationCount()).isEqualTo(MobileDao.DELIVERY_BATCH_SIZE);
+        assertThat(dao.deliveries()).allMatch(event -> event.attempts() == 1);
+        admin.maintain();
+        assertThat(attempts.get()).isEqualTo(2 * MobileDao.DELIVERY_BATCH_SIZE);
+        assertThat(dao.pendingRevocationCount()).isZero();
+        assertThat(dao.quarantinedRevocationCount()).isEqualTo(quarantined);
     }
 
     /** Losing clinician eligibility mid-consent removes the flow, audits rights_changed, and returns state denial. */

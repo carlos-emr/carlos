@@ -73,7 +73,7 @@ Send form POSTs with an explicit Content-Length of at most 4,096 bytes. Use PKCE
 | Revoke grant | Withdraws that grant and its refresh family. A lost logout response can be followed by 401. The browser remains signed in. |
 | Revoke device | Removes that assignment and its pending requests, codes and grants. Reassignment needs fresh verification. A stale listing cannot remove a replacement assignment. |
 | Revoke client | Atomically bumps `mobile_client.epoch`, immediately invalidating all existing assignments, and drains device rows in bounded batches. Re-enrol only after resolving the incident or updating a changed registration. |
-| Turn off `mobile.enabled` | Stops mobile access and issuance. Startup reconciliation bumps `mobile_client.epoch`, drains all devices in the database, and transitions `lifecycle_state` to `DISABLED`. Apply the change on every serving instance and wait for audit delivery before any rollback. |
+| Turn off `mobile.enabled` | Stops mobile access and issuance. Startup bumps `mobile_client.epoch` and starts removing assignments. Maintenance continues bounded cleanup while disabled. Verify that the client has no assignments and that `lifecycle_state` has moved from `INVALIDATING` to `DISABLED`. Apply the change on every serving instance and wait for audit delivery before any rollback. |
 
 Use `true` or `false` for the enable, issuance and clinical switches. Letter case and surrounding whitespace are ignored. An absent enable switch defaults to off. A malformed switch makes mobile unavailable. Correct the setting and restart. A malformed enable value preserves enrolments while account withdrawals still apply. Read-only administrators (`_admin` read without write) can inspect status and assignments on `/admin/mobile` without seeing enrolment or withdrawal forms.
 
@@ -83,7 +83,7 @@ Client lifecycle state (`ACTIVE`, `INVALIDATING`, `DISABLED`), `epoch`, and `con
 
 Protected reads recheck the grant, active device and client epoch after the independent read audit, immediately before releasing the result. A withdrawal committed by this final check withholds the response. Data already released cannot be recalled.
 
-Review `OscarLog` for mobile approval, denial, exchange, refresh, read and withdrawal outcomes. The dedicated mobile maintenance scheduler drains `mobile_revocation` every 30 seconds (including while disabled) using `FOR UPDATE SKIP LOCKED` in bounded multi-batch passes. Each event's `OscarLog` insertion and outbox deletion share a transaction; repeated delivery failures quarantine only the failing event after five attempts so newer revocations are never starved. Monitor pending and quarantined depth without exposing references.
+Review `OscarLog` for mobile approval, denial, exchange, refresh, read and withdrawal outcomes. The dedicated mobile maintenance scheduler drains `mobile_revocation` every 30 seconds (including while disabled) using `FOR UPDATE SKIP LOCKED` in bounded multi-batch passes. Each pass attempts an event at most once and continues past failures. The `OscarLog` insertion and outbox deletion share a transaction. Five failed deliveries quarantine that event. Monitor pending and quarantined depth without exposing references.
 
 ```sql
 SELECT COUNT(*) AS pending, SUM(quarantined) AS quarantined, MIN(occurred_at) AS oldest_epoch FROM mobile_revocation;

@@ -575,11 +575,16 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         code.setStatus("H");
         code.setActive(1);
         Mockito.doReturn(List.of(code)).when(schedule).getStatusCatalogue(actor, true);
+        clinical.read(access, config, "statuses", null, Map.of(), Locale.ENGLISH);
+        assertThat(clinical.isCircuitOpen()).isFalse();
+        assertThat(clinical.features(config, access.scopes())).contains("schedule.read");
         var day = LocalDate.now(ZONE);
         var dayError = assertThrows(MobileError.class, () ->
                 clinical.read(access, config, "schedule", null, Map.of("date", day.toString()), Locale.ENGLISH));
         assertThat(dayError.status).isEqualTo(503);
         assertThat(dayError.code).isEqualTo("schedule_unavailable");
+        assertThat(clinical.isCircuitOpen()).isTrue();
+        assertThat(clinical.features(config, access.scopes())).isEmpty();
 
         var key = EncryptionUtils.class.getDeclaredField("SECRET_KEY_SPEC");
         key.setAccessible(true);
