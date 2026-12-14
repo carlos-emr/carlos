@@ -1543,11 +1543,22 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         template.setEndTime(time1000);
         template.setProgramId(0);
 
+        var unassigned = entityManager.find(Appointment.class, blocked.getId());
+        assertThat(unassigned.storedProgramId()).isNull();
+        assertThat(oscarAppointmentDao.findDoNotBookDates(unassigned, List.of(today))).containsExactly(today);
         assertThat(oscarAppointmentDao.findDoNotBookDates(template, List.of(today))).containsExactly(today);
+        for (Integer program : new Integer[] {null, 0}) {
+            assertThat(oscarAppointmentDao.search_appt(today, PROVIDER_NO,
+                    time0900, time1000, time0900, time1000, time0900, time1000, program))
+                    .extracting(Appointment::getId)
+                    .contains(blocked.getId());
+        }
+        template.setProgramId(7);
+        assertThat(oscarAppointmentDao.findDoNotBookDates(template, List.of(today))).isEmpty();
         assertThat(oscarAppointmentDao.search_appt(today, PROVIDER_NO,
-                time0900, time1000, time0900, time1000, time0900, time1000, 0))
+                time0900, time1000, time0900, time1000, time0900, time1000, 7))
                 .extracting(Appointment::getId)
-                .contains(blocked.getId());
+                .doesNotContain(blocked.getId());
     }
 
     @Test

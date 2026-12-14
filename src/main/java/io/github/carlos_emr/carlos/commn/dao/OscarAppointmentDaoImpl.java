@@ -355,22 +355,19 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     public List<Date> findDoNotBookDates(Appointment template, List<Date> dates) {
         if (dates.isEmpty()) return java.util.Collections.emptyList();
         Integer program = template.storedProgramId();
-        boolean defaultProgram = program == null || program == 0;
-        String programClause = defaultProgram
-                ? "(a.programId IS NULL OR a.programId = 0)"
-                : "a.programId = :program";
-        var query = entityManager.createQuery("SELECT DISTINCT a.appointmentDate FROM Appointment a "
-                        + "WHERE a.providerNo = :provider AND " + programClause + " "
-                        + "AND a.appointmentDate IN :dates AND LOWER(a.name) = 'do_not_book' "
-                        + "AND (a.status IS NULL OR a.status NOT IN ('C', 'D')) "
-                        + "AND a.startTime <= :endTime AND a.endTime >= :startTime", Date.class)
+        var query = entityManager.createQuery("""
+                SELECT DISTINCT a.appointmentDate FROM Appointment a
+                WHERE a.providerNo = :provider
+                  AND (a.programId = :program OR (a.programId IS NULL AND :program = 0))
+                  AND a.appointmentDate IN :dates AND LOWER(a.name) = 'do_not_book'
+                  AND (a.status IS NULL OR a.status NOT IN ('C', 'D'))
+                  AND a.startTime <= :endTime AND a.endTime >= :startTime
+                """, Date.class)
                 .setParameter("provider", template.getProviderNo())
+                .setParameter("program", program == null ? 0 : program)
                 .setParameter("dates", dates)
                 .setParameter("startTime", template.getStartTime())
                 .setParameter("endTime", template.getEndTime());
-        if (!defaultProgram) {
-            query.setParameter("program", program);
-        }
         return query.getResultList();
     }
 
@@ -739,14 +736,13 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     @Override
     public List<Appointment> search_appt(Date date, String providerNo, Date startTime1, Date startTime2, Date endTime1,
                                          Date endTime2, Date startTime3, Date endTime3, Integer programId) {
-        boolean defaultProgram = programId == null || programId == 0;
-        String programClause = defaultProgram
-                ? "(a.programId is null or a.programId = 0)"
-                : "a.programId=?9";
-        String sql = "select a from Appointment a where a.appointmentDate = ?1 and a.providerNo = ?2 and " +
-        "a.status <>'C' and a.status<>'D' and ((a.startTime >= ?3 and a.startTime<= ?4) or " +
-        "(a.endTime>= ?5 and a.endTime<= ?6) or (a.startTime <= ?7 and a.endTime>= ?8) ) and " + programClause;
-        Query query = entityManager.createQuery(sql);
+        Query query = entityManager.createQuery("""
+                select a from Appointment a where a.appointmentDate = ?1 and a.providerNo = ?2
+                  and a.status <> 'C' and a.status <> 'D'
+                  and ((a.startTime >= ?3 and a.startTime <= ?4) or (a.endTime >= ?5 and a.endTime <= ?6)
+                       or (a.startTime <= ?7 and a.endTime >= ?8))
+                  and (a.programId = ?9 or (a.programId is null and ?9 = 0))
+                """);
         query.setParameter(1, date);
         query.setParameter(2, providerNo);
         query.setParameter(3, startTime1);
@@ -755,9 +751,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         query.setParameter(6, endTime2);
         query.setParameter(7, startTime3);
         query.setParameter(8, endTime3);
-        if (!defaultProgram) {
-            query.setParameter(9, programId);
-        }
+        query.setParameter(9, programId == null ? 0 : programId);
 
         List<Appointment> rs = query.getResultList();
 
@@ -1208,19 +1202,17 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         if (limit < 1 || limit > 250) throw new IllegalArgumentException("Invalid day batch");
         // The projection returns clinic wall time. A JDBC Time binding would shift that
         // clock when hibernate.jdbc.time_zone differs from the JVM zone.
-        String cursorClause = afterStart == null || afterId == null ? ""
-                : "  and (a.startTime > cast(:afterStart as time) or (a.startTime = cast(:afterStart as time) and a.id > :afterId))\n";
+        if (afterStart == null || afterId == null) return getProviderDay(provider, day, limit);
         var query = entityManager.createQuery(VISIT + """
                 where a.providerNo=:provider and a.appointmentDate=:day
                   and exists (select d.demographicNo from Demographic d where d.demographicNo=a.demographicNo
                               and (d.patientStatus is null or d.patientStatus<>'DE'))
-                """ + cursorClause + """
+                  and (a.startTime > cast(:afterStart as time)
+                       or (a.startTime = cast(:afterStart as time) and a.id > :afterId))
                 order by a.startTime, a.id
                 """, VisitRow.class)
-                .setParameter("provider", provider).setParameter("day", day);
-        if (afterStart != null && afterId != null) {
-            query.setParameter("afterStart", afterStart.toString()).setParameter("afterId", afterId);
-        }
+                .setParameter("provider", provider).setParameter("day", day)
+                .setParameter("afterStart", afterStart.toString()).setParameter("afterId", afterId);
         return reconcileCdsEndConventions(query.setMaxResults(limit).getResultList());
     }
 
@@ -1255,26 +1247,22 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                                                  Date from, Date through, Date beforeDate,
                                                  java.sql.Time beforeStart, Integer beforeId, int limit) {
         if (limit < 1 || limit > 250) throw new IllegalArgumentException("Invalid history batch");
-        String cursorClause = beforeDate == null || beforeStart == null || beforeId == null ? ""
-                : """
-                  and (a.appointmentDate < :beforeDate
-                       or (a.appointmentDate = :beforeDate and a.startTime < cast(:beforeStart as time))
-                       or (a.appointmentDate = :beforeDate and a.startTime = cast(:beforeStart as time) and a.id < :beforeId))
-                """;
+        if (beforeDate == null || beforeStart == null || beforeId == null) {
+            return getProviderHistory(patient, provider, facility, from, through, 0, limit);
+        }
         var query = entityManager.createQuery(HISTORY_VISIT + """
                 where a.demographicNo=:patient and a.providerNo=:provider
                   and a.appointmentDate between :start and :end
                   and (p.facilityId=:facility or p.facilityId is null or p.facilityId<=0)
-                """ + cursorClause + """
+                  and (a.appointmentDate < :beforeDate
+                       or (a.appointmentDate = :beforeDate and a.startTime < cast(:beforeStart as time))
+                       or (a.appointmentDate = :beforeDate and a.startTime = cast(:beforeStart as time) and a.id < :beforeId))
                 order by a.appointmentDate desc, a.startTime desc, a.id desc
                 """, VisitRow.class)
                 .setParameter("patient", patient).setParameter("provider", provider)
-                .setParameter("facility", facility).setParameter("start", from).setParameter("end", through);
-        if (beforeDate != null && beforeStart != null && beforeId != null) {
-            query.setParameter("beforeDate", beforeDate)
-                    .setParameter("beforeStart", beforeStart.toString())
-                    .setParameter("beforeId", beforeId);
-        }
+                .setParameter("facility", facility).setParameter("start", from).setParameter("end", through)
+                .setParameter("beforeDate", beforeDate).setParameter("beforeStart", beforeStart.toString())
+                .setParameter("beforeId", beforeId);
         return query.setMaxResults(limit).getResultList();
     }
 

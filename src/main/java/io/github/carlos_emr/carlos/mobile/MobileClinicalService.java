@@ -237,6 +237,7 @@ public class MobileClinicalService {
                 throw new MobileError(400, "invalid_date");
             }
             if (!inRange(day)) throw new MobileError(400, "invalid_date");
+            MessageDigest digest = DigestUtils.getSha256Digest();
             var page = new VisitPage<>(date, day, cursor, (visit, label) -> new Scheduled(
                     MobileReferences.reference("visit", grant, visit.id(), visit.patient(), keyId),
                     visit.start().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
@@ -251,15 +252,16 @@ public class MobileClinicalService {
                     throw unsupportedManager("schedule_unavailable");
                 }
                 if (batch == null || batch.rows().size() > BATCH) throw new MobileError(503, "schedule_unavailable");
-                addScheduleBatch(page, day, batch.rows());
-                if (batch.next() == null) return new ReadResult(page.finish(), null, day);
+                addScheduleBatch(page, day, batch.rows(), digest);
+                if (batch.next() == null) return new ReadResult(page.finish(digest), null, day);
                 afterStart = Time.valueOf(MobileVisits.time(batch.next().start()));
                 afterId = batch.next().id();
             }
             throw new MobileError(503, "schedule_unavailable");
         }
 
-        private void addScheduleBatch(VisitPage<Scheduled> page, LocalDate day, List<VisitRow> source) {
+        private void addScheduleBatch(VisitPage<Scheduled> page, LocalDate day, List<VisitRow> source,
+                                      MessageDigest digest) {
             var candidates = new HashSet<Integer>();
             for (var row : source) {
                 if (row == null) throw new MobileError(503, "invalid_appointment");
@@ -287,7 +289,7 @@ public class MobileClinicalService {
                     || names.values().stream().anyMatch(v -> v != null && v.isBlank())) {
                 throw new MobileError(503, "patient_lookup_unavailable");
             }
-            for (var visit : visits) page.add(visit, names.get(visit.patient()));
+            for (var visit : visits) page.add(visit, names.get(visit.patient()), digest);
         }
 
         ReadResult linked(String ref, boolean history, String cursor) {
@@ -323,6 +325,7 @@ public class MobileClinicalService {
                         settings.chartNumberApproved() ? header.getChartNo() : null);
                 return new ReadResult(card, Integer.toString(patient), null);
             }
+            MessageDigest digest = DigestUtils.getSha256Digest();
             var page = new VisitPage<>(ref, today, cursor, (visitEntry, label) -> new History(
                     visitEntry.start().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), visitEntry.status()));
             LocalDate start = today.minusMonths(12);
@@ -346,10 +349,10 @@ public class MobileClinicalService {
                     if (entry != null) {
                         LocalDate date = entry.start().toLocalDate();
                         if (date.isBefore(start) || date.isAfter(today)) throw new MobileError(503, "invalid_visit_date");
-                        page.add(entry, null);
+                        page.add(entry, null, digest);
                     }
                 }
-                if (batch.size() < BATCH) return new ReadResult(page.finish(), Integer.toString(patient), null);
+                if (batch.size() < BATCH) return new ReadResult(page.finish(digest), Integer.toString(patient), null);
                 var tail = batch.getLast();
                 if (tail.id() == null) throw new MobileError(503, "history_unavailable");
                 beforeDate = Date.valueOf(MobileVisits.day(tail.date()));
@@ -369,7 +372,6 @@ public class MobileClinicalService {
             private final LocalDate window;
             private final MobileReferences.Keyset boundary;
             private final BiFunction<Visit, String, T> project;
-            private final MessageDigest digest = DigestUtils.getSha256Digest();
             private final List<T> items = new ArrayList<>(PAGE);
             private boolean pastBoundary;
             private Visit last;
@@ -383,7 +385,7 @@ public class MobileClinicalService {
                 this.project = project;
             }
 
-            void add(Visit visit, String label) {
+            void add(Visit visit, String label, MessageDigest digest) {
                 // The free-text label may itself contain delimiters.
                 String row = visit.id() + "|" + visit.patient() + "|" + visit.start() + "|" + visit.duration()
                         + "|" + visit.status() + "|" + (label == null ? "" : MobileProof.digest(label)) + "\n";
@@ -399,7 +401,7 @@ public class MobileClinicalService {
                 }
             }
 
-            Page<T> finish() {
+            Page<T> finish(MessageDigest digest) {
                 String fingerprint = Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest());
                 if (!pastBoundary || boundary != null && !MobileProof.matches(fingerprint, boundary.snapshot())) {
                     throw new MobileError(409, "snapshot_changed");
