@@ -85,7 +85,7 @@ class PublishedWsdlContractUnitTest {
                     + Character.toUpperCase(implementor.charAt(0)) + implementor.substring(1);
             endpoints.add(Arguments.of(matcher.group(2), Class.forName(className), matcher.group(3)));
         }
-        assertThat(endpoints).as("endpoints declared with a published WSDL").hasSize(14);
+        assertThat(endpoints).as("endpoints declared with a published WSDL").hasSize(13);
         return endpoints.stream();
     }
 

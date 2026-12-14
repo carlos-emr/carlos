@@ -321,15 +321,15 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should return pmmClient and never persist when GET carries the Finished param")
-    void shouldReturnPmmClient_whenGetCarriesFinishedParam() throws Exception {
+    @DisplayName("should return success and never persist when GET carries the retired pmmClient Finished param")
+    void shouldReturnSuccess_whenGetCarriesFinishedParam() throws Exception {
         request.setMethod("GET");
         request.setParameter("origDemo", "1373");
         request.setParameter("pmmClient", "Finished");
 
         String result = action().execute();
 
-        assertThat(result).isEqualTo("pmmClient");
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
         verifyNoInteractions(relationshipsDao);
         verifyNoInteractions(ctlRelationshipsDao);
     }

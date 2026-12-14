@@ -51,6 +51,9 @@ public final class ViewAdministrationIndex2Action extends ActionSupport {
             "_admin.reporting",
             "_admin.misc",
             "_admin.flowsheet",
+            "_admin.systemMessage",
+            "_admin.issueEditor",
+            "_admin.programs",
     };
 
     private final SecurityInfoManager securityInfoManager =

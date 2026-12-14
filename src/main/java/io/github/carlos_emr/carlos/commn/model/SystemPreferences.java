@@ -86,6 +86,18 @@ public class SystemPreferences extends AbstractModel<Integer> {
 
     public enum DOCUMENT_SETTINGS_KEYS {document_description_typeahead, inbox_use_fax_dropdown}
 
+    /**
+     * Clinic-wide clinical feature settings managed under Administration &gt; System Management &gt;
+     * Manage Clinic Info (migrated from legacy {@code Facility} flags).
+     */
+    @SuppressWarnings("java:S115")
+    public enum CLINIC_SETTINGS_KEYS {
+        enable_digital_signatures,
+        rx_interaction_warning_level,
+        enable_group_notes,
+        enable_encounter_time
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
