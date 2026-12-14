@@ -37,6 +37,12 @@ class DefaultGenericHandlerUnitTest {
     }
 
     @Test
+    void shouldKeepTheDefaultSeparator_whenTheFirstSegmentIsNotAHeader() {
+        assertThat(DefaultGenericHandler.normalizeSegments("OBX|text\n  wrapped\nNTE|note"))
+                .isEqualTo("OBX|text  wrapped\rNTE|note");
+    }
+
+    @Test
     void shouldPreserveTheLastCharacters_whenJoiningWrappedLines() {
         String expected = "MSH|AB\rOBX|oneTwoXY\rNTE|last99";
         for (String separator : new String[]{"\n", "\r\n"}) {

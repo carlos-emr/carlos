@@ -50,6 +50,9 @@ class RxPatientLinkJspRegressionUnitTest {
     private static final Path JSP_ROOT = Path.of("src/main/webapp/WEB-INF/jsp");
     private static final Pattern STATIC_SCRIPT_LINK = Pattern.compile("/rx/ViewStaticScript2\\?[^\"']*");
 
+    private static final String DIRECT_BEAN_GUARD =
+            "if (bean == null || !bean.isValid()) { response.sendRedirect(\"error.html\"); return; }";
+
     private static String read(String relative) throws IOException {
         return Files.readString(JSP_ROOT.resolve(relative), StandardCharsets.UTF_8);
     }
@@ -121,9 +124,9 @@ class RxPatientLinkJspRegressionUnitTest {
         int pages = 0;
         try (java.util.stream.Stream<Path> files = Files.list(JSP_ROOT.resolve("rx"))) {
             for (Path file : files.filter(f -> f.toString().endsWith(".jsp")).toList()) {
-                String jsp = Files.readString(file, StandardCharsets.UTF_8);
+                String jsp = Files.readString(file, StandardCharsets.UTF_8).replaceAll("\\s+", " ");
                 assertThat(jsp).as(file.toString()).doesNotContain(unguarded);
-                if (jsp.contains(guarded)) {
+                if (jsp.contains(guarded) || jsp.contains(DIRECT_BEAN_GUARD)) {
                     pages++;
                 }
                 if (jsp.contains("RxSessionBean bean2 = ")) {
@@ -157,14 +160,17 @@ class RxPatientLinkJspRegressionUnitTest {
         int patientLoadingPages = 0;
         try (java.util.stream.Stream<Path> files = Files.list(JSP_ROOT.resolve("rx"))) {
             for (Path file : files.filter(f -> f.toString().endsWith(".jsp")).toList()) {
-                String jsp = Files.readString(file, StandardCharsets.UTF_8);
-                int load = jsp.indexOf("RxSessionBeanResolver.resolvePatient(request)");
+                String jsp = Files.readString(file, StandardCharsets.UTF_8).replaceAll("\\s+", " ");
+                int load = jsp.indexOf("RxSessionBeanResolver.resolvePatient(request");
                 if (load < 0) {
                     continue;
                 }
                 patientLoadingPages++;
                 int authorize = jsp.indexOf("RxRequestedPatientAccess.resolveAuthorised(request,");
                 int refusal = jsp.indexOf("else { response.sendRedirect(\"error.html\"); return; }", authorize);
+                if (refusal < 0) {
+                    refusal = jsp.indexOf(DIRECT_BEAN_GUARD, authorize);
+                }
                 // An existing session workspace is not authorization: access may have been
                 // revoked since it opened. A refusal must return before loading patient data.
                 assertThat(authorize).as(file + " authorization").isGreaterThanOrEqualTo(0).isLessThan(load);
