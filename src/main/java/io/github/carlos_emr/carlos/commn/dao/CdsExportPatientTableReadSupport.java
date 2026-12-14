@@ -996,6 +996,7 @@ public final class CdsExportPatientTableReadSupport {
                 "id",
                 null,
                 List.of(
+                        "appointment_target",
                         "category",
                         "committed_at",
                         "id",

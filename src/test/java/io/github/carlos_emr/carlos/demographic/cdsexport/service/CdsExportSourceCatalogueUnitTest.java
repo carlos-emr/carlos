@@ -53,6 +53,16 @@ class CdsExportSourceCatalogueUnitTest {
     }
 
     @Test
+    void shouldMatchTheReceiptProjection_whenReadingEitherProvincialSchema() throws Exception {
+        var columns = Set.copyOf(CdsExportPatientTableReadSupport.Plan.IMPORT_UNITS.columns());
+        var validator = new CdsExportSourceSchemaValidator();
+        for (var profile : CdsExportSourceCatalogue.current().profiles()) {
+            var table = profile.tables().get("cds_import_unit");
+            assertThat(validator.verify(table, columns)).matches("[0-9a-f]{64}");
+        }
+    }
+
+    @Test
     void shouldBindEveryRuling_toTheExactShippedOntarioAndBcPhysicalContracts() throws Exception {
         var catalogue = CdsExportSourceCatalogue.current();
         assertThat(catalogue.tables()).hasSize(524);
