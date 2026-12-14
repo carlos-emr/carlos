@@ -78,8 +78,8 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"red", "#12345", "#abc;", "blue ", "white\""})
-    void shouldRejectNonHexColours_beforeChangingStoredTemplate(String colour) throws Exception {
+    @ValueSource(strings = {"#12345", "#abc;", "blue ", "white\"", "red;x", "#", "rebeccapurple", "url(x)", "#ivory"})
+    void shouldRejectUnsafeColours_beforeChangingStoredTemplate(String colour) throws Exception {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(true);
         var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao.class);
@@ -93,9 +93,34 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(ServletActionContext.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(request.getAttribute("colourRefused")).isEqualTo(Boolean.TRUE);
             org.mockito.Mockito.verifyNoInteractions(dao);
         }
+    }
+
+    /** The form's hint offers names, and the Ontario seed stores bare hex and "green". */
+    @ParameterizedTest
+    @CsvSource({"ivory,ivory", "green,green", "EED2EE,#EED2EE", "FFF68F,#FFF68F", "#1b2c3d,#1b2c3d", "#abc,#abc", "'',''"})
+    void shouldStoreLegacyAndNamedColours_withHexNormalized(String colour, String stored) throws Exception {
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(true);
+        var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao.class);
+        var request = new MockHttpServletRequest("POST", "/schedule/templateCode");
+        request.setParameter("code", "A");
+        request.setParameter("color", colour);
+        request.setParameter("bookinglimit", "2");
+        request.setParameter("dboperation", "Save");
+        var response = new MockHttpServletResponse();
+        var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode.class);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(response.getStatus()).isEqualTo(200);
+            org.mockito.Mockito.verify(dao).persist(saved.capture());
+        }
+        assertThat(saved.getValue().getColor()).isEqualTo(stored);
     }
 }

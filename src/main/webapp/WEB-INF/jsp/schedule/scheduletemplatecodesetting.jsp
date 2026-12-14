@@ -107,6 +107,12 @@
         <fmt:message key="schedule.scheduletemplatecodesetting.msgColor"/><br>
         <fmt:message key="schedule.scheduletemplatecodesetting.msgBookingLimit"/><br>
     </div>
+    <% if (Boolean.TRUE.equals(request.getAttribute("colourRefused"))) { %>
+    <div class="alert alert-danger" role="alert">
+        <fmt:message key="schedule.scheduletemplatecodesetting.msgColor"/>
+        <fmt:message key="schedule.scheduletemplatecodesetting.msgColorExample"/>
+    </div>
+    <% } %>
     <div style="text-align: center; background-color: #CCFFCC;">
         <form name="deletetemplatecode" method="post" action="${pageContext.request.contextPath}/schedule/TemplateCodeSetting">
             <fmt:message key="schedule.scheduletemplatecodesetting.formTemplateCode"/>:
@@ -141,7 +147,10 @@
                         dataBean.setProperty("description", Objects.toString(stc.getDescription(), ""));
                         dataBean.setProperty("duration", stc.getDuration() == null ? "" : stc.getDuration());
                         dataBean.setProperty("color", io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSetting2Action
-                                .validColour(stc.getColor()) ? stc.getColor() : "");
+                                .validColour(stc.getColor())
+                                ? io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSetting2Action
+                                        .normalizedColour(stc.getColor())
+                                : "");
                         dataBean.setProperty("confirm", stc.getConfirm() == null ? "No" : stc.getConfirm());
                         dataBean.setProperty("bookinglimit", String.valueOf(stc.getBookinglimit()));
                     }
