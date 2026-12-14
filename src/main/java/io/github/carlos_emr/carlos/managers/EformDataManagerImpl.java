@@ -309,14 +309,17 @@ public class EformDataManagerImpl implements EformDataManager {
         return filteredForms;
     }
 
-    public void removeEFormData(LoggedInInfo loggedInInfo, String fdid) {
+    @Transactional
+    public void removeEFormData(LoggedInInfo loggedInInfo, int fdid, int expectedPatient) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.DELETE, null)) {
-            throw new RuntimeException("missing required sec object (_eform)");
+            throw new SecurityException("missing required sec object (_eform)");
         }
-        EFormData eFormData = eFormDataDao.find(Integer.parseInt(fdid));
-        if (eFormData == null) {
-            return;
+        EFormData eFormData = eFormDataDao.lockForAttachmentSync(fdid);
+        if (eFormData == null || !Integer.valueOf(expectedPatient).equals(eFormData.getDemographicId())) {
+            throw new SecurityException("Saved eForm patient changed");
         }
+        io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(securityInfoManager, loggedInInfo,
+                Integer.toString(expectedPatient), "_eform", SecurityInfoManager.DELETE);
         eFormData.setCurrent(false);
         eFormDataDao.merge(eFormData);
     }

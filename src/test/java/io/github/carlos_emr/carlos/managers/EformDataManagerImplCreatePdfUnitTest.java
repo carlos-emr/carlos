@@ -228,4 +228,21 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class);
         org.mockito.Mockito.verify(eFormDataDao, org.mockito.Mockito.never()).persist(org.mockito.ArgumentMatchers.any());
     }
+    @org.junit.jupiter.api.Test
+    void shouldRecheckTheOwnerUnderLock_beforeRemovingASentEform() {
+        var stored = new io.github.carlos_emr.carlos.commn.model.EFormData();
+        stored.setCurrent(true);
+        stored.setDemographicId(43);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.DELETE, null)).thenReturn(true);
+        when(eFormDataDao.lockForAttachmentSync(901)).thenReturn(stored);
+        assertThatThrownBy(() -> manager.removeEFormData(loggedInInfo, 901, 42)).isInstanceOf(SecurityException.class);
+        verify(eFormDataDao, never()).merge(stored);
+        stored.setDemographicId(42);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.DELETE, "42")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(true);
+        manager.removeEFormData(loggedInInfo, 901, 42);
+        verify(eFormDataDao).merge(stored);
+        org.assertj.core.api.Assertions.assertThat(stored.isCurrent()).isFalse();
+    }
+
 }

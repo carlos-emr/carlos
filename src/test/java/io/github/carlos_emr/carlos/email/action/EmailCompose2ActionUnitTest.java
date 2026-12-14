@@ -330,7 +330,7 @@ class EmailCompose2ActionUnitTest extends CarlosUnitTestBase {
         var failure = new IllegalStateException("Synthetic attachment staging failure");
 
         try (var staging = org.mockito.Mockito.mockStatic(EmailAttachmentStaging.class)) {
-            staging.when(() -> EmailAttachmentStaging.stage(session, 10001, eForm)).thenThrow(failure);
+            staging.when(() -> EmailAttachmentStaging.stage(session, 10001, eForm, 20001, false)).thenThrow(failure);
             assertThatThrownBy(() -> prepare(keyA)).isSameAs(failure);
         }
 
