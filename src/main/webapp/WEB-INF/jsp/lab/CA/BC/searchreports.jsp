@@ -141,8 +141,8 @@
                     }
                 %>
             </select></td>
-            <td class="Text"><input name="start" value="<carlos:encode value='<%= String.valueOf(start) %>' context="htmlAttribute"/>"/></td>
-            <td class="Text"><input name="end" value="<carlos:encode value='<%= String.valueOf(end) %>' context="htmlAttribute"/>"/></td>
+            <td class="Text"><input name="start" value="<carlos:encode value='<%= startParam %>' context="htmlAttribute"/>"/></td>
+            <td class="Text"><input name="end" value="<carlos:encode value='<%= endParam %>' context="htmlAttribute"/>"/></td>
             <td class="Text"><input type="submit" name="cmd_search"
                                     value="Search"/></td>
         </tr>
