@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileBrowser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.6829268292683,
+    "instructions": 95.16129032258064,
+    "branches": 78.125,
+    "sourceBlob": "65f9712a03de556a735b3220f878bea7464e286b"
+  },
+  "evidenceSha256": "21642aa2f05bf4b523c35a9118ae5df56cbb734aa1a368e951b3d634f1050efa"
+}
