@@ -41,7 +41,11 @@ class EctViewRequestNullableUnitTest extends CarlosUnitTestBase {
         when(demographics.getDemographic(info, 42)).thenReturn(patient);
         var consult = new ConsultationRequest();
         consult.setDemographicId(42);
-        consult.setReferralDate(absent ? null : java.sql.Date.valueOf("2026-09-27"));
+        // The shared formatter keeps the zone from its first use, even after another
+        // test restores the JVM default. Construct the fixture in the renderer's zone.
+        var zone = org.apache.commons.lang3.time.DateFormatUtils.ISO_DATE_FORMAT.getTimeZone().toZoneId();
+        long referralMillis = java.time.LocalDate.of(2026, 9, 27).atStartOfDay(zone).toInstant().toEpochMilli();
+        consult.setReferralDate(absent ? null : new java.sql.Date(referralMillis));
         consult.setServiceId(absent ? null : 7);
         consult.setReasonForReferral("Retain clinical content");
         when(requests.find(Integer.valueOf(12))).thenReturn(consult);
@@ -53,7 +57,7 @@ class EctViewRequestNullableUnitTest extends CarlosUnitTestBase {
             assertThat(form.getReferalDate()).isEqualTo(absent ? "" : "2026-09-27");
             assertThat(form.getService()).isEqualTo(absent ? "" : "7");
             assertThat(form.getReasonForConsultation()).isEqualTo("Retain clinical content");
-            assertThat(consult.getReferralDate()).isEqualTo(absent ? null : java.sql.Date.valueOf("2026-09-27"));
+            assertThat(consult.getReferralDate()).isEqualTo(absent ? null : new java.sql.Date(referralMillis));
         } finally {
             org.springframework.test.util.ReflectionTestUtils.setField(EctViewRequest2Action.class, "securityInfoManager", previous);
         }
