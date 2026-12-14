@@ -79,7 +79,7 @@ class JspEncodingRegressionTest {
         String closeNReloadJsp = readJsp("common/closenreload.jsp");
 
         assertThat(closeNReloadJsp)
-                .contains("const parentAjaxId = \"<carlos:encode value='${parentAjaxId}' context=\"javaScript\"/>\";")
+                .contains("const parentAjaxId = \"<carlos:encode value='${parentAjaxId}' context=\"javaScriptBlock\"/>\";")
                 .doesNotContain("context=\"forHtml\"")
                 .doesNotContain("context='forHtml'");
     }
@@ -96,12 +96,15 @@ class JspEncodingRegressionTest {
         String forcePasswordResetJsp = readJsp("login/forcepasswordreset.jsp");
         String checkPasswordJsJsp = readWebAsset("js/checkPassword.js.jsp");
 
+        // The forced-reset page reads the groups from PasswordPolicy, the class the server
+        // validates with, and writes each one into a JavaScript string through SafeEncode.
         assertThat(forcePasswordResetJsp)
                 .doesNotContain("JavaScriptUtils.javaScriptEscape(")
-                .contains("SafeEncode.forJavaScript(op.getProperty(\"password_group_lower_chars\"))")
-                .contains("SafeEncode.forJavaScript(op.getProperty(\"password_group_upper_chars\"))")
-                .contains("SafeEncode.forJavaScript(op.getProperty(\"password_group_digits\"))")
-                .contains("SafeEncode.forJavaScript(op.getProperty(\"password_group_special\"))");
+                .doesNotContain("op.getProperty(\"password_group_")
+                .contains("SafeEncode.forJavaScript(policy.lowerChars())")
+                .contains("SafeEncode.forJavaScript(policy.upperChars())")
+                .contains("SafeEncode.forJavaScript(policy.digitChars())")
+                .contains("SafeEncode.forJavaScript(policy.specialChars())");
         assertThat(checkPasswordJsJsp)
                 .doesNotContain("JavaScriptUtils.javaScriptEscape(")
                 .contains("SafeEncode.forJavaScript(op.getProperty(\"password_group_lower_chars\"))")
@@ -131,7 +134,7 @@ class JspEncodingRegressionTest {
                 .contains("var contactRole = '${carlos:forJavaScript(requestScope.contactRole)}';")
                 .contains("var contactName = '${carlos:forJavaScript(requestScope.contactName)}';")
                 .contains("var contactType = '${carlos:forJavaScript(requestScope.contactType)}';")
-                .contains("value=\"${carlos:forHtmlAttribute(param.contactType)}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(not empty requestScope.contactType ? requestScope.contactType : param.contactType)}\"")
                 .contains("value=\"${carlos:forHtmlAttribute(pcontact.lastName)}\"")
                 .doesNotContain("value=\"${ param.contactType }\"")
                 .doesNotContain("value=\"${ pcontact.lastName }\"");
@@ -234,7 +237,9 @@ class JspEncodingRegressionTest {
                 .doesNotContain("\"addSvcCode('\" + billlist3[i].getServiceCode() + \"')\"")
                 .contains("SafeEncode.forJavaScriptAttribute(billlist1[i].getServiceCode())")
                 .contains("SafeEncode.forJavaScriptAttribute(billlist2[i].getServiceCode())")
-                .contains("SafeEncode.forJavaScriptAttribute(billlist3[i].getServiceCode())");
+                // Group 3 writes its handler inline with the null-safe tag (issue #6996).
+                .contains("onclick=\"addSvcCode('<carlos:encode value='<%= billlist3[i].getServiceCode() %>'"
+                        + " context=\"javaScriptAttribute\"/>', this)\"");
     }
 
     @Test
@@ -280,9 +285,9 @@ class JspEncodingRegressionTest {
         assertThat(demographicExportJsp)
                 .doesNotContain("<option value=\"<%=setName%>\"><%=setName%>")
                 .doesNotContain("<option value=\"<%=p.getProviderNo()%>\"><%=p.getFormattedName()%>")
-                .containsPattern(safeEncodePattern("setName", "forHtmlAttribute"))
+                .containsPattern(carlosEncodePattern("setName", "htmlAttribute"))
                 .containsPattern(carlosEncodePattern("setName", "html"))
-                .containsPattern(safeEncodePattern("p\\.getProviderNo\\(\\)", "forHtmlAttribute"))
+                .containsPattern(carlosEncodePattern("p\\.getProviderNo\\(\\)", "htmlAttribute"))
                 .containsPattern(carlosEncodePattern("p\\.getFormattedName\\(\\)", "html"));
         assertThat(rourkeExportJsp)
                 .doesNotContain("<option value=\"<%=setName%>\"><%=setName%>")
@@ -408,9 +413,9 @@ class JspEncodingRegressionTest {
                 .contains("value=\"${carlos:forHtmlAttribute(fav.id)}\"")
                 .contains("<carlos:encode value=\"${isCustom ? fav.customName : fav.bn}\"/>")
                 .contains("${carlos:forHtmlContent(fav.gn)}")
-                .contains("<carlos:encode value=\"${fav.takeMin}\"/>")
-                .contains("<carlos:encode value=\"${fav.takeMax}\"/>")
-                .contains("<carlos:encode value=\"${fav.special}\"/>")
+                .contains("<carlos:encode value='<%= DoseText.of((float) copyFavorite.getTakeMin()) %>'/>")
+                .contains("<carlos:encode value='<%= DoseText.of((float) copyFavorite.getTakeMax()) %>'/>")
+                .contains("<c:out value=\"${fav.special}\"/>")
                 .doesNotContainPattern("value\\s*=\\s*\"<%=\\s*sharedProviderNo\\s*%>\"")
                 .doesNotContainPattern("<input[^>]*value\\s*=\\s*\"\\$\\{fav\\.")
                 .doesNotContainPattern("</b>\\s*\\$\\{fav\\.");
@@ -482,9 +487,7 @@ class JspEncodingRegressionTest {
         List<String> decisionTextareaEditors = List.of(
                 "decision/antenatal/obarriskedit_99_12.jsp",
                 "decision/annualreview/riskedit.jsp",
-                "decision/annualreview/checklistedit.jsp",
-                "provider/obarriskedit_99_12.jsp",
-                "provider/obarchecklistedit_99_12.jsp");
+                "decision/annualreview/checklistedit.jsp");
 
         for (String jspPath : decisionTextareaEditors) {
             assertThat(readJsp(jspPath))
@@ -867,7 +870,7 @@ class JspEncodingRegressionTest {
                         + carlosEncodePattern("archivedDate", "javaScriptBlock") + "'")
                 // The confirmation text reuses the encoded variables rather than re-emitting the
                 // stored values, so each value has exactly one sink.
-                .containsPattern("discontinued on '\\s*\\+\\s*archD\\s*\\+\\s*' because of '\\s*\\+\\s*archR")
+                .contains("(archD ? ' on ' + archD : '') + ' because of ' + archR")
                 .doesNotContainPattern("value\\s*=\\s*\"<%=\\s*comment\\s*%>\"")
                 // The negative lookbehind keeps these from matching the scriptlet inside a
                 // <carlos:encode value='<%= ... %>'/> wrapper: only a bare sink should fail.

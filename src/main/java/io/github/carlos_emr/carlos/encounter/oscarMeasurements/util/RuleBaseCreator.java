@@ -181,7 +181,6 @@ public class RuleBaseCreator {
             drl.append("\n");
             drl.append(rulesBody);
             String drlString = drl.toString();
-            log.debug(drlString);
 
             // Check the RuleBaseFactory cache first to avoid expensive recompilation.
             // A SHA-256 hash of the DRL content is used as the cache key, ensuring that
@@ -252,6 +251,7 @@ public class RuleBaseCreator {
     public String getRule(String ruleName, String incomingClass, List<DSCondition> conditions, String consequence) {
         // Extract the simple class name from the fully qualified name for use
         // in the DRL pattern match (e.g., "MeasurementDSHelper" from the full path).
+        DrlLiteral.className(incomingClass);
         String simpleClassName = incomingClass.substring(incomingClass.lastIndexOf('.') + 1);
 
         StringBuilder rule = new StringBuilder();
@@ -262,7 +262,7 @@ public class RuleBaseCreator {
         rule.append("import ").append(incomingClass).append(";\n");
 
         // Rule header with quoted name
-        rule.append("rule \"").append(ruleName).append("\"\n");
+        rule.append("rule ").append(DrlLiteral.string(ruleName)).append('\n');
 
         // "when" clause: bind the fact object to variable "m" for use in conditions
         // and consequence. The pattern "m : ClassName()" matches any instance of the
@@ -296,7 +296,6 @@ public class RuleBaseCreator {
         rule.append("    then\n");
         rule.append("        ").append(consequence).append("\n");
         rule.append("end");
-        log.debug("Return Rule: {}", rule);
         return rule.toString();
     }
 

@@ -26,6 +26,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
@@ -76,10 +77,11 @@ public class BillingOnInvoiceTotalsService {
     }
 
     /**
-     * The third-party ledger balance of the invoice, the figure the staff payments screen shows:
-     * {@code total - payments - discounts + credits} (see
-     * {@link BillingONPaymentDao#calculateLedgerBalance}). Unlike {@link #calculateBalanceOwing} it
-     * counts discounts and credits, so it is the amount a patient may be asked to pay.
+     * The third-party ledger balance of the invoice, the figure the staff payments screen shows (see
+     * {@link #ledgerBalance}). Unlike {@link #calculateBalanceOwing} it counts discounts and credits,
+     * and it reads the payments through {@link BillingPaymentLedger}, so it also counts the payments
+     * OSCAR 19's correction page recorded with zero totals. It is the amount a patient may be asked
+     * to pay.
      *
      * @return the balance, or {@code null} if the invoice doesn't resolve
      */
@@ -88,8 +90,25 @@ public class BillingOnInvoiceTotalsService {
         if (header == null) {
             return null;
         }
-        List<BillingONPayment> paymentRecords = paymentDao.find3rdPartyPaymentsByBillingNo(invoiceNo);
-        return BillingONPaymentDao.calculateLedgerBalance(header.getTotal(), paymentRecords);
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header,
+                paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(invoiceNo));
+        return ledgerBalance(header.getTotal(), ledger);
+    }
+
+    /**
+     * The one definition of an invoice's third-party balance, shared by the staff payments screen and
+     * the patient-portal payment request: {@code total - paid - discounts + credits}, read from the
+     * ledger. A discount (write-off) reduces what is owed just as a payment does, so a $100 invoice
+     * with $80 paid and a $20 discount owes $0.00. Anything that asks a patient for money must use
+     * this figure, never the payment total alone.
+     *
+     * @param invoiceTotal the invoice header's total; {@code null} counts as zero
+     * @param ledger       the invoice's payments
+     * @return the balance; negative when the invoice is overpaid
+     */
+    public static BigDecimal ledgerBalance(BigDecimal invoiceTotal, BillingPaymentLedger ledger) {
+        BigDecimal total = invoiceTotal == null ? BigDecimal.ZERO : invoiceTotal;
+        return total.subtract(ledger.paid()).subtract(ledger.discounts()).add(ledger.credits());
     }
 
 }

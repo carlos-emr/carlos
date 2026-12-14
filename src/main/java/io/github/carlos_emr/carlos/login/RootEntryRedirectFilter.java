@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.login;
 
 import java.io.IOException;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.FilterChain;
@@ -59,10 +60,12 @@ public class RootEntryRedirectFilter extends HttpFilter {
             HttpServletRequest request,
             HttpServletResponse response,
             FilterChain chain) throws IOException, ServletException {
-        String contextPath = request.getContextPath();
+        // Decide on the path the container will run, not the raw URI: /%69ndex and
+        // /forcepasswordreset;x run the same routes as /index and /forcepasswordreset.
+        String path = ContainerRequestPath.of(request);
         String requestUri = request.getRequestURI();
 
-        if (isLoginEntryRequest(requestUri, contextPath)) {
+        if (isLoginEntryPath(path)) {
             if (!isViewMethod(request.getMethod())) {
                 rejectNonViewMethod(request, response, requestUri, "login entry view");
                 return;
@@ -71,7 +74,7 @@ public class RootEntryRedirectFilter extends HttpFilter {
             return;
         }
 
-        if (isForcePasswordResetRequest(requestUri, contextPath) && !isViewMethod(request.getMethod())) {
+        if (FORCE_PASSWORD_RESET_PATH.equals(path) && !isViewMethod(request.getMethod())) {
             rejectNonViewMethod(request, response, requestUri, "force password reset view");
             return;
         }
@@ -79,19 +82,9 @@ public class RootEntryRedirectFilter extends HttpFilter {
         chain.doFilter(request, response);
     }
 
-    static boolean isLoginEntryRequest(String requestUri, String contextPath) {
-        String normalizedContextPath = contextPath == null ? "" : contextPath;
-        if (normalizedContextPath.isEmpty()) {
-            return "/".equals(requestUri) || "/index".equals(requestUri);
-        }
-        return requestUri.equals(normalizedContextPath)
-                || requestUri.equals(normalizedContextPath + "/")
-                || requestUri.equals(normalizedContextPath + "/index");
-    }
-
-    static boolean isForcePasswordResetRequest(String requestUri, String contextPath) {
-        String normalizedContextPath = contextPath == null ? "" : contextPath;
-        return requestUri.equals(normalizedContextPath + FORCE_PASSWORD_RESET_PATH);
+    /** The context root, with or without its slash, and {@code /index}. */
+    static boolean isLoginEntryPath(String path) {
+        return path.isEmpty() || "/".equals(path) || "/index".equals(path);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

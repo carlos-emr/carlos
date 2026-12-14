@@ -39,6 +39,7 @@
 
 package io.github.carlos_emr.carlos.demographic.data;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
@@ -93,6 +94,9 @@ public class DemographicMerged {
         if (sourceHead.equals(target) || sourceHead.equals(getHead(target))) {
             throw new IllegalArgumentException("Refusing a demographic merge that would create a merge cycle");
         }
+        if (hasMergedChildren(sourceHead)) {
+            throw new IllegalArgumentException("A source with existing merged charts must remain a head record");
+        }
         dm.setDemographicNo(sourceHead);
 
         dm.setMergedTo(Integer.parseInt(head));
@@ -123,9 +127,21 @@ public class DemographicMerged {
 
     }
 
+    /**
+     * Removes a patient's active merge links and chart restriction, saves the restriction in the recycle bin,
+     * and writes the audit record. The caller supplies a shared transaction for all changes to commit together.
+     *
+     * @param loggedInInfo authenticated actor used for the audit and merge history
+     * @param demographic_no patient identifier as a decimal integer
+     * @param curUser_no provider recorded in the recycle bin
+     * @throws NumberFormatException if the patient identifier is not a valid integer
+     * @throws jakarta.persistence.PersistenceException if a JPA operation fails
+     * @throws org.springframework.dao.DataAccessException if Spring translates a persistence failure
+     */
     public void UnMerge(LoggedInInfo loggedInInfo, String demographic_no, String curUser_no) {
 
-        List<io.github.carlos_emr.carlos.commn.model.DemographicMerged> dms = dao.findByDemographicNo(Integer.parseInt(demographic_no));
+        List<io.github.carlos_emr.carlos.commn.model.DemographicMerged> dms =
+                dao.findCurrentByDemographicNo(Integer.parseInt(demographic_no));
         for (io.github.carlos_emr.carlos.commn.model.DemographicMerged dm : dms) {
             dm.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
             dm.setLastUpdateDate(new Date());
@@ -154,7 +170,7 @@ public class DemographicMerged {
         recycleBinDao.persist(rb);
 
         // Log the unmerge operation for the demographic
-        LogAction.addLog(loggedInInfo, "DemographicMerged.UnMerge", "demographic", demographic_no, demographic_no, "unmerged_demographic_no=" + demographic_no);
+        LogAction.addLogStrict(loggedInInfo, "DemographicMerged.UnMerge", "demographic", demographic_no, demographic_no, "unmerged_demographic_no=" + demographic_no);
 
     }
 
@@ -211,20 +227,26 @@ public class DemographicMerged {
         return null;
     }
 
+    public boolean hasMergedChildren(int patient) {
+        return !dao.findCurrentByMergedTo(patient).isEmpty();
+    }
+
     public ArrayList<String> getTail(String demographic_no) {
-        ArrayList<String> tailArray = new ArrayList<String>();
-
-        List<io.github.carlos_emr.carlos.commn.model.DemographicMerged> dms = dao.findCurrentByMergedTo(Integer.parseInt(demographic_no));
-        for (io.github.carlos_emr.carlos.commn.model.DemographicMerged dm : dms) {
-            tailArray.add(String.valueOf(dm.getDemographicNo()));
+        int head = Integer.parseInt(demographic_no);
+        var records = new ArrayList<String>();
+        var remaining = new ArrayDeque<Integer>();
+        Set<Integer> seen = new HashSet<>();
+        seen.add(head);
+        remaining.add(head);
+        while (!remaining.isEmpty()) {
+            for (var link : dao.findCurrentByMergedTo(remaining.remove())) {
+                int child = link.getDemographicNo();
+                if (seen.add(child)) {
+                    records.add(Integer.toString(child));
+                    remaining.add(child);
+                }
+            }
         }
-
-        int size = tailArray.size();
-        for (int i = 0; i < size; i++) {
-            tailArray.addAll(getTail(tailArray.get(i)));
-        }
-
-        return tailArray;
-
+        return records;
     }
 }

@@ -1,0 +1,168 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "2ec520739c6e46057b5b79e17626eff82cb8bc85",
+  "baselineLane": "Java 25 prescribing and clinical exchange verification ran 5,383 tests across 115 suites with zero skips. Tests verify default and detailed REST responses, preservation of unknown and explicit zero dose bounds, dispensing count and package comparisons, patient wording, and QR identifier and diagnostic handling. All 16 prescribing transaction cases passed on each of the generated, Ontario Flyway and BC Flyway MariaDB schemas. Existing coverage requirements are preserved.",
+  "baselineReportSha256": "abc14cd45b5789c22e40c433477e94346b778c70909452e0052726eec110c837",
+  "baselineSourceTree": "0d5f5abdb7979dddfcd9e25b8a9283a79580f609",
+  "baselineTestSourceTree": "5b083ef0e57a6c6a07abce523f15256d36eb0cb8",
+  "comparisonSha256": "e95be85b238d1c5b7563c50d1778109386370b1fded4e14757335df7838d5eed",
+  "exclusions": {},
+  "executionDataSha256": "2bb875a21ab5809414f48034f1581eb785542c42e3ce6ee111f713525e6ee54a",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "186e556aaf4721839c92578e760806ded501de62"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "fb5e05721b5f61591530ccae13418861d12efe1e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceLookupService.java": {
+      "branches": 89.47368421052632,
+      "instructions": 92.41706161137441,
+      "lines": 91.83673469387755,
+      "sourceBlob": "b0d1cb7fc1817cfd0e5bb9b441a3cd11b8f78169"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "branches": 94.22492401215806,
+      "instructions": 99.435318275154,
+      "lines": 100.0,
+      "sourceBlob": "07721894639a94edbeffa9964c719d56d9e49476"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "branches": 90.92219020172911,
+      "instructions": 98.92285298398835,
+      "lines": 99.28443649373882,
+      "sourceBlob": "2216340864df5acdd316c4de1d999c075b3fa911"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxLookupService.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "8920e653a45f48fc22b841e5790930ade1ced95d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "48a1b08417c044eec7d7967710d5c624b92c248b"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "previousEvidenceSha256": "a59263339e39fd41a6cdd5dc6b0e6976e6ba11285032d6f7a1831e896b9e4a60",
+      "previousSourceBlob": "77393fc85f1fc7e72ad56d8a1b135842aafc738b",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "previousEvidenceSha256": "e9eb5e919192c537a20a2366b8be628b56c2282c1a4c1f5dd169a6b00aaa7f0c",
+      "previousSourceBlob": "69467e47d5878749649b9b667089ed0e0d26a026",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceLookupService.java": {
+      "previousEvidenceSha256": "669a9c0c31ed5f70d4162265b7e744a253ec78e427817ddc64e460d1f8c35c25",
+      "previousSourceBlob": "85aa271d68b0faa17dc1f28291b3c707c40179e0",
+      "previouslyRequired": {
+        "branches": 89.47368421052632,
+        "instructions": 96.55172413793103,
+        "lines": 95.74468085106383
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "previousEvidenceSha256": "a59263339e39fd41a6cdd5dc6b0e6976e6ba11285032d6f7a1831e896b9e4a60",
+      "previousSourceBlob": "78747fbcffd96b5c8fd1f4fd322bd21061e0c3e8",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "previousEvidenceSha256": "9234a5d489fa604e6ce8aaea0686576df14bd970973aa12568af65eaff03ea14",
+      "previousSourceBlob": "b827f27e35a9b185dabef8dee74c01fc061ec463",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "previousEvidenceSha256": "0c391274f24e6f4bab7489b3eb7224e062faabaf69c60162ad35b1b1eb99510c",
+      "previousSourceBlob": "ac4cf8fc73daa20593b865a0916d1ce56bbffd56",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "0d5f5abdb7979dddfcd9e25b8a9283a79580f609",
+  "verificationInputs": [
+    {
+      "executionDataSha256": "e4297e75b294b22851d0f0682b9722d8b73e0336864fab3c7756d311f8710cf7",
+      "name": "Prescribing and clinical exchange regression suites",
+      "selectedProductionClassCount": 32,
+      "selectedProductionClassSetSha256": "160b64869019fba3dbddaf149e8755c493532d2b21f421350998caaa714321a5",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 5383
+      },
+      "surefireReportSetSha256": "d04e8f61be553c76a429fc909cd77ccf030bcf0a81f9d1c6e103a49493beb386",
+      "surefireXmlFiles": 115
+    },
+    {
+      "executionDataSha256": "377ec8f5ae48aca2b9eccbf5013859dec37f27352ac07aea0b383f1430868c48",
+      "name": "java-native-generated physical prescribing transactions including default preservation of SQL NULL and detailed explicit zero dose edits",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 16
+      },
+      "surefireReportSha256": "2095f56fed67c7013ba619a8146b9dd49bad24813444b32b5043bbb34e5f597f",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest"
+    },
+    {
+      "executionDataSha256": "866f4edc1a8bc1e01a2d726c0a02f173f85375ebd31c0277a9f075accb619c88",
+      "name": "java-native-flyway physical prescribing transactions including default preservation of SQL NULL and detailed explicit zero dose edits",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 16
+      },
+      "surefireReportSha256": "a480b5dd4ad4b3263a508c702c973fbfe3af70c0969275e0419f569b6b460d3e",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest"
+    },
+    {
+      "executionDataSha256": "37fe346a2bb1fb27febd50dc9eb824a159d40b55601f71692fe26870243875c5",
+      "name": "java-native-bc-flyway physical prescribing transactions including default preservation of SQL NULL and detailed explicit zero dose edits",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 16
+      },
+      "surefireReportSha256": "1b2453e8dfebaa063f54d34c515f05c0e9fd9616832c8424e4b4c29c78d60748",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest"
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

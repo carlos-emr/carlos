@@ -16,7 +16,7 @@ function harness() {
   const updates = []; const panels = []; const alerts = [];
   const fields = { unresolvedIssues: {}, newIssueId: { value: '42' }, issueAutocomplete: { value: 'fixture' } };
   const context = {
-    caseNote: 'editor1', demographicNo: '123', ctx: '/carlos', chartContext: '', savingNoteError: 'save failed',
+    caseNote: 'editor1', noteEditRequest: 0, demographicNo: '123', ctx: '/carlos', chartContext: '', savingNoteError: 'save failed',
     document: { forms: { caseManagementEntryForm: { method: {}, ajax: {} } } },
     Form: { serialize: () => 'fixture=form' },
     CarlosAjax: { updater: (target, url, options) => { updates.push(options); return {}; } },
@@ -24,10 +24,92 @@ function harness() {
     $: id => fields[id], alert: message => alerts.push(message),
   };
   vm.createContext(context); vm.runInContext(chartHelper + source.slice(start, end), context);
+  // The note lock settling helpers that the save paths wait on (whenNoteLockSettled, noteLockIsSettling).
+  vm.runInContext(source.slice(source.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), source.indexOf("    // Whether this window's editor is open on note element")), context);
+  // Checking the lock again after a late release asks the server; here that check ends at once.
+  context.retakeNoteLockAfterLateRelease = (nId, done) => done();
   context.updateIssueError = 'issue refresh failed';
   context.issueSidebarRefreshError = 'sidebar refresh failed; saving remains available';
   return { context, updates, panels, alerts, fields };
 }
+
+test('reading a stored note accepts only the latest response for this patient, note and editor', () => {
+  const reads = [], opened = [], errors = [];
+  const editor = {value: 'unsaved note for the current visit'};
+  const target = {isConnected: true};
+  const context = {
+    noteEditRequest: 0, demographicNo: '123', caseNote: 'editor', noteLoadError: 'could not load',
+    $: () => editor, chartActionUrl: path => path, alert: message => errors.push(message),
+    CarlosAjax: {request(_url, options) { reads.push(options); }},
+  };
+  vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('    var noteLockKeptForRequest'), source.indexOf('    var ctx;')), context);
+  vm.runInContext(source.slice(source.indexOf('    function fetchNote('),
+    source.indexOf('    function toggleFullViewForAll(')), context);
+  const read = id => context.fetchNote(id, target, text => opened.push(text));
+  const respond = (index, noteId, patient, text) =>
+    reads[index].onSuccess({responseText: JSON.stringify({noteId, patient, text})});
+
+  read('10');
+  read('11');
+  respond(0, '10', '123', 'previous selection');
+  respond(1, '11', '456', 'other chart');
+  read('11');
+  respond(2, '12', '123', 'other note');
+  read('11');
+  const text = '  full note\n\nfinal line é  ';
+  respond(3, '11', '123', text);
+  read('11');
+  context.demographicNo = '456';
+  respond(4, '11', '123', 'old chart');
+  context.demographicNo = '123';
+  read('11');
+  target.isConnected = false;
+  respond(5, '11', '123', 'removed selection');
+  target.isConnected = true;
+  read('11');
+  reads[6].onFailure({status: 503});
+
+  assert.deepEqual(opened, [text]);
+  assert.deepEqual(errors, ['could not load', 'could not load', 'could not load']);
+  assert.equal(editor.value, 'unsaved note for the current visit');
+});
+
+test('a note read that opens nothing ends its request; a newer request keeps its target', () => {
+  const reads = [], opened = [], errors = [];
+  const editor = {value: 'unsaved note for the current visit'};
+  const target = {isConnected: true};
+  const context = {
+    noteEditRequest: 0, noteEditTarget: null, demographicNo: '123', caseNote: 'editor', noteLoadError: 'could not load',
+    $: () => editor, chartActionUrl: path => path, alert: message => errors.push(message),
+    CarlosAjax: {request(_url, options) { reads.push(options); }},
+  };
+  vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('    var noteLockKeptForRequest'), source.indexOf('    var ctx;')), context);
+  vm.runInContext(source.slice(source.indexOf('    function fetchNote('),
+    source.indexOf('    function toggleFullViewForAll(')), context);
+  const read = id => context.fetchNote(id, target, text => opened.push(text));
+
+  read('11');
+  assert.equal(context.noteEditTarget, '11');
+  reads[0].onFailure({status: 503});
+  assert.equal(context.noteEditTarget, null, 'a failed read is no longer a request for note 11');
+
+  read('11');
+  context.demographicNo = '456';
+  reads[1].onSuccess({responseText: JSON.stringify({noteId: '11', patient: '123', text: 'old chart'})});
+  context.demographicNo = '123';
+  assert.equal(context.noteEditTarget, null, 'a read answered for another chart ends its request');
+
+  read('11');
+  read('12');
+  reads[2].onFailure({status: 503});
+  assert.equal(context.noteEditTarget, '12', 'a stale read does not end the newer request');
+  reads[3].onSuccess({responseText: JSON.stringify({noteId: '12', patient: '123', text: 'note 12'})});
+
+  assert.deepEqual(opened, ['note 12']);
+  assert.deepEqual(errors, ['could not load']);
+});
 
 test('save waits for both issue fragments and repeated clicks submit once', () => {
   const h = harness(); let saves = 0;
@@ -119,6 +201,8 @@ for (const [name, argument, boundary] of [
       const from = source.indexOf(`    function ${name}(`);
       const to = source.indexOf(boundary, from);
       assert.ok(from > 0 && to > from);
+      // The edit request helpers that newNote and editNote start their request with.
+      vm.runInContext(source.slice(source.indexOf('    var noteLockKeptForRequest'), source.indexOf('    var ctx;')), h.context);
       vm.runInContext(`${source.slice(from, to)} teardown(); }`, h.context);
       h.context.ajaxUpdateIssues('edit', 'sig1');
       assert.equal(h.context[name](argument), false);
@@ -139,6 +223,7 @@ function switchHarness() {
   h.fields.observationDate = { value: 'date', disabled: false };
   h.fields.encTypeSelect01 = { value: 'face-to-face', disabled: true };
   h.fields.autosaveTime = { textContent: 'previous status' };
+  h.context.document.getElementById = id => h.fields[id];
   const form = h.context.document.forms.caseManagementEntryForm;
   const durationNames = ['hourOfEncounterTime', 'minuteOfEncounterTime',
     'hourOfEncTransportationTime', 'minuteOfEncTransportationTime'];
@@ -150,6 +235,7 @@ function switchHarness() {
   Object.assign(h.context, {
     providerNo: '1', origCaseNote: '', origObservationDate: 'date',
     confirm: () => true, unsavedNoteWarning: 'save changes?', lostNoteLock: false, caisiEnabled: false,
+    URLSearchParams,
     $F: id => h.fields[id]?.value, validDate: () => true,
     clearAutoSaveTimer: () => effects.push('pause autosave'), setTimer: () => effects.push('resume autosave'),
     finishChangeToView: () => effects.push('teardown'),
@@ -374,6 +460,28 @@ for (const [index, kind] of ['resolved', 'unresolved'].entries()) {
   });
 }
 
+test('compact save sends the current editor issue identities once and in checkbox order', () => {
+  const h = switchHarness();
+  h.fields.noteIssue0 = {value: 'on'};
+  h.fields.noteIssue1 = {value: 'off'};
+  h.fields.noteIssues = {
+    querySelectorAll(selector) {
+      assert.equal(selector, 'input[name="renderedIssueIdentity"]');
+      return ['', '43:103', '42:102'].map(value => ({name: 'renderedIssueIdentity', value}));
+    },
+  };
+  h.context.Form.serialize = () => 'fixture=form&renderedIssueIdentity=old';
+
+  h.context.changeToView('editor1');
+
+  const posted = new URLSearchParams(h.updates[0].postBody);
+  assert.deepEqual(posted.getAll('renderedIssueIdentity'), ['', '43:103', '42:102']);
+  assert.equal(posted.get('numIssues'), '2');
+  assert.equal(posted.get('issue0'), 'on');
+  assert.equal(posted.get('issue1'), 'off');
+  assert.equal(posted.get('fixture'), 'form');
+});
+
 test('the first chart load succeeds before a note form or editor exists', () => {
   const h = switchHarness();
   h.context.document.forms = {};
@@ -466,7 +574,9 @@ for (const queue of ['', '101', '202,101']) {
     vm.createContext(context);
     vm.runInContext(source.slice(source.indexOf('    function noteIsQeued('), source.indexOf('    function togglePrint(')), context);
     const start = source.indexOf('        var strNid =', source.indexOf('    function editNote('));
-    vm.runInContext(source.slice(start, source.indexOf('        if ($F(isFull)', start)), context);
+    const end = source.indexOf('        adjustCaseNote();', start);
+    assert.ok(start > 0 && end > start);
+    vm.runInContext(source.slice(start, end), context);
     const selected = queue.split(',').includes('101');
     assert.equal(insertions, 1);
     assert.equal(attrs['aria-pressed'], String(selected));

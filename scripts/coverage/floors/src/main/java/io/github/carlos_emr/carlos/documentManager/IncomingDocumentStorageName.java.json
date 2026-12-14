@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/IncomingDocumentStorageName.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 97.05882352941177,
+    "sourceBlob": "21ae3dbc92cab0379b2b79f776bfd2b065fa78a0"
+  },
+  "evidenceSha256": "c7d931b1988d6346088c89e7ddee21aff36548a234373658a33ec1c0e2ef9d43"
+}

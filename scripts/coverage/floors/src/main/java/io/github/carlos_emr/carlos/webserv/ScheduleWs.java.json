@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleWs.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.15966386554622,
+    "branches": 87.5,
+    "sourceBlob": "ae56186a9cfa5500b0ebb08957e4d39bf61b8a9d"
+  },
+  "evidenceSha256": "4f8c93204870dc266899118a252b509c45417f4d5c289ebcf060ef62e644f26f"
+}

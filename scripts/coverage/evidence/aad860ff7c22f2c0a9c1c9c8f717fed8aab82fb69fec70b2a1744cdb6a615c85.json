@@ -1,0 +1,86 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "0c8bd2c59de7a05567d1d0bf86c5dbd3b007c6b9",
+  "baselineLane": "Focused medication suite on Java 25 with supplemental MariaDB medication transaction checks on the generated, Ontario Flyway and BC Flyway schemas. The baseline XML uses the focused suite probes.",
+  "baselineReportSha256": "4ea6a55bf1e8f0d601e168e7a2f418f378d8497f45b991c109b658028345a965",
+  "baselineSourceTree": "6cfcfe6c639113d36cd09a9c5ade07d5ec9590da",
+  "baselineTestSourceTree": "3a66ac09a83759c2c44ea9987bc02fa746d77e54",
+  "comparisonSha256": "3d5f21169c5088734a93f7cc75e1b5bd8f21c01d71a8d43732263fe80c0a444a",
+  "exclusions": {},
+  "executionDataSha256": "f180a3c282e176de7aa1076b20a54d2c2e174616d7afa42a03b08f194908090e",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "f7380b3547fb16d9cbb61f53b5eee797697e041f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
+      "branches": 98.21428571428571,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "eaf0854540dfa275176a794400126bd3b9039436"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "branches": 84.86739469578784,
+      "instructions": 95.57435730556459,
+      "lines": 97.22222222222223,
+      "sourceBlob": "0995c8c10507f7e900efda87c9f4d4a5a03e046c"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "prBaseCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "6cfcfe6c639113d36cd09a9c5ade07d5ec9590da",
+  "supplementalMariaDbMedicationTests": {
+    "flyway-bc": {
+      "cases": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 12
+      },
+      "executionDataSha256": "76b9c7912594da7530f78fa171a7a250d06cc4e24ea592dace80a6f3e75cb047",
+      "surefireSha256": "ee81e1028329af5018c77ffee30cdebb656efa40e99d0a472603ab743eed88ff"
+    },
+    "flyway-on": {
+      "cases": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 12
+      },
+      "executionDataSha256": "ab980ff6db2d196e647f92cc80248ddd2cb2a9d2923b8579c072f5c6e7cc7d6d",
+      "surefireSha256": "c87d46d5c75e1fc3e6f842b51b9d441ec0ead72b43300e89961b115a9f58b37e"
+    },
+    "generated-on": {
+      "cases": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 12
+      },
+      "executionDataSha256": "386ee098492215f946137359f4c9fdab2e2a6fca01b1dda812103bb1741ee5fd",
+      "surefireSha256": "3132438a16c53d6e6350f2466cbacf2ed6603417591f2117ea5d5a327397d4b0"
+    }
+  },
+  "testEvidence": {
+    "result": "Passing. Skips are recorded in the Surefire case counts.",
+    "selection": "All tracked Java test classes ending in Test whose class name contains Rx, Drug, Favorite, Medication, Bpmh, BPMH, PDFController, Omp, Prescription, Prescrib, or Dose. The run also includes CdsClinicalPersisterUnitTest, CdsSourceContextRestorationUnitTest, the legacy CDS dosage XML and dosage format suites, and IllegalArgumentExceptionMapperUnitTest, RestAuthorizationExceptionMapperUnitTest and ExceptionMapperIntegrationTest.",
+    "surefireCaseCounts": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 29,
+      "tests": 4738
+    },
+    "surefireReportManifestSha256": "2d5f73832e578306fe719374decf6298a4a7bc6d8e46f8f974bfb85fa4188377",
+    "surefireSuiteTotals": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 29,
+      "tests": 4728
+    },
+    "surefireXmlFiles": 177
+  },
+  "zeroCoverageWaivers": {}
+}

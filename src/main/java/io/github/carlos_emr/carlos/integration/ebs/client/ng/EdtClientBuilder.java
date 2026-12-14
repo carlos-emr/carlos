@@ -1,6 +1,7 @@
 package io.github.carlos_emr.carlos.integration.ebs.client.ng;
 
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.File;
 import java.io.FileInputStream;
@@ -20,16 +21,26 @@ import jakarta.xml.soap.SOAPFactory;
 import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.soap.SOAPBinding;
 
+import org.apache.cxf.Bus;
+import org.apache.cxf.attachment.AttachmentDeserializer;
+import org.apache.cxf.binding.soap.SoapFault;
+import org.apache.cxf.binding.soap.SoapMessage;
 import org.apache.cxf.configuration.jsse.TLSClientParameters;
 import org.apache.cxf.endpoint.Client;
 import org.apache.cxf.frontend.ClientProxy;
 import org.apache.cxf.headers.Header;
 import org.apache.cxf.jaxws.JaxWsProxyFactoryBean;
+import org.apache.cxf.rt.security.utils.SecurityUtils;
 import org.apache.cxf.transport.http.HTTPConduit;
 import org.apache.cxf.transports.http.configuration.HTTPClientPolicy;
 import org.apache.cxf.ws.security.SecurityConstants;
 import org.apache.cxf.ws.security.wss4j.WSS4JOutInterceptor;
+import org.apache.cxf.ws.security.wss4j.WSS4JUtils;
+import org.apache.wss4j.common.crypto.Crypto;
+import org.apache.wss4j.common.crypto.CryptoFactory;
+import org.apache.wss4j.common.ext.WSSecurityException;
 import org.apache.wss4j.dom.WSConstants;
+import org.apache.wss4j.dom.handler.RequestData;
 import org.apache.wss4j.dom.handler.WSHandlerConstants;
 import org.apache.xml.security.exceptions.AlgorithmAlreadyRegisteredException;
 import org.apache.xml.security.transforms.Transform;
@@ -178,6 +189,15 @@ public class EdtClientBuilder {
         SOAPBinding sb = (SOAPBinding) bp.getBinding();
         if (getConfig().isMtomEnabled()) {
             sb.setMTOMEnabled(true);
+            // Preserve client-side MTOM/SwA response attachment bounds for Ontario MOH EDT
+            // downloads independent of the inbound server CXF bus's attachment-max-count=0
+            // hardening (issues #6676 / #6854).
+            client.getEndpoint().put(AttachmentDeserializer.ATTACHMENT_MAX_COUNT,
+                    AttachmentDeserializer.DEFAULT_ATTACHMENT_MAX_COUNT);
+            client.getEndpoint().put(AttachmentDeserializer.ATTACHMENT_MAX_SIZE,
+                    AttachmentDeserializer.DEFAULT_ATTACHMENT_MAX_SIZE);
+            client.getEndpoint().put(AttachmentDeserializer.ATTACHMENT_MEMORY_THRESHOLD,
+                    AttachmentDeserializer.THRESHOLD);
         }
 
         // Configure HTTP timeouts
@@ -209,6 +229,10 @@ public class EdtClientBuilder {
     @SuppressWarnings("unchecked")
     protected <T> T newDelegate(Class<T> clientClass) {
         JaxWsProxyFactoryBean factory = new JaxWsProxyFactoryBean();
+        var beans = SpringUtils.getBeanFactory();
+        if (beans != null && beans.containsBean("ebsOutboundBus")) {
+            factory.setBus(beans.getBean("ebsOutboundBus", Bus.class));
+        }
         factory.setServiceClass(clientClass);
         factory.setAddress(getConfig().getServiceUrl());
         return (T) factory.create();
@@ -294,10 +318,43 @@ public class EdtClientBuilder {
         if (getConfig().isLoggingRequired()) {
             client.getEndpoint().getOutInterceptors().add(DownloadInInterceptor.outbound());
         }
-        Map<String, Object> outProps = newWSSOutInterceptorConfiguration();
-        WSS4JOutInterceptor wssOut = new WSS4JOutInterceptor(outProps);
-        // MTOM is enabled on the SOAPBinding, so remove deprecated setAllowMTOM
-        client.getEndpoint().getOutInterceptors().add(wssOut);
+        client.getEndpoint().getOutInterceptors().add(newWSSOutInterceptor());
+    }
+
+    WSS4JOutInterceptor newWSSOutInterceptor() {
+        WSS4JOutInterceptor interceptor = new WSS4JOutInterceptor(newWSSOutInterceptorConfiguration()) {
+            @Override
+            protected Crypto loadCryptoFromPropertiesFile(String filename, RequestData request)
+                    throws WSSecurityException {
+                ClassLoader loader = getClassLoader();
+                SoapMessage message = (SoapMessage) request.getMsgContext();
+                Properties properties = resolveSignatureProperties(message, filename, loader);
+                try {
+                    return CryptoFactory.getInstance(properties, loader, getPasswordEncryptor(request));
+                } catch (WSSecurityException failure) {
+                    if (failure.getCause() instanceof PlaintextCryptoPasswordEncryptor.EncryptedPasswordException refusal) {
+                        // CXF turns ordinary WSSecurityExceptions into a generic SOAP fault.
+                        throw new SoapFault(refusal.getMessage(), refusal, message.getVersion().getSender());
+                    }
+                    throw failure;
+                }
+            }
+        };
+        // Keep the standard CXF ID so other interceptors can order themselves after signing.
+        interceptor.setId(WSS4JOutInterceptor.class.getName());
+        return interceptor;
+    }
+
+    private static Properties resolveSignatureProperties(SoapMessage message, String filename, ClassLoader loader)
+            throws WSSecurityException {
+        Properties properties = null;
+        try {
+            properties = WSS4JUtils.getProps(filename, SecurityUtils.loadResource(message, filename));
+        } catch (IllegalArgumentException ignored) {
+            // WSS4J also accepts filesystem paths that CXF cannot parse as a URI.
+        }
+        // Keep both resource lookups. CXF's built-in fallback also retries Crypto creation with a null encryptor.
+        return properties != null ? properties : CryptoFactory.getProperties(filename, loader);
     }
 
     /**

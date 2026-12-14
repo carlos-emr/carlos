@@ -177,8 +177,9 @@
                                 <%
                                     List<MeasurementMap> loincCodes = mmc.getLoincCodes(searchstring);
                                     for (MeasurementMap loincCode : loincCodes) {
+                                        String loincDisplay = loincCode.getLoincCode() + " - " + loincCode.getName();
                                 %>
-                                <option value="<%= loincCode.getLoincCode() %>"><%= loincCode.getLoincCode() + " - " + loincCode.getName()%>
+                                <option value="<carlos:encode value='<%= loincCode.getLoincCode() %>' context="htmlAttribute"/>"><carlos:encode value='<%= loincDisplay %>' context="html"/>
                                 </option>
                                 <% }%>
                             </select></td>

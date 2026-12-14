@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "37d54cbf742f3ebeea8f3122d5da49d54dd4579c",
+  "comparisonSha256": "28e9413300b3288ac7e8c27387813ab13346890d2e1aeb85abf49719ce11f78b",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3e89b44b40dde1c3b0c85a6893c21788c57cedef"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c034ea5ca4568511a9b430bac3d241f87d324e3e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
+      "lines": 95.13888888888889,
+      "instructions": 98.0719794344473,
+      "branches": 90.0,
+      "sourceBlob": "09e5222c567aaca9990362a08dbe33a3b4e20b33"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ccba0500cc88f647d482c767a4232c2ddf35850c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "lines": 91.81818181818181,
+      "instructions": 90.5338716913414,
+      "branches": 78.04878048780488,
+      "sourceBlob": "829b055a5d212d2ac5fdef5ace5edc529f7ae20a"
+    }
+  },
+  "baselineCommit": "12ef2062f6e5e4e739c5f2152d339fcf3207931c",
+  "baselineSourceTree": "37d54cbf742f3ebeea8f3122d5da49d54dd4579c",
+  "baselineReportSha256": "acd7c864869bec9d1cd8910d54d613398694502d0535761ccb7e96d223665ee8",
+  "baselineLane": "Java 25 PR #6424 review fixes: 23 selected JUnit classes, 776 passing test cases. Measured focused-suite results; higher existing floors remain enforced.",
+  "baselineTestCounts": {
+    "tests": 776,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "8ff974090bec31d35123c9e1ecd406c93cc0b5f77ea6bc545939944b8c143002",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionCdsConformanceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionDosageFormatUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionDosageXmlUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrugUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2HandlerUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf.BpmhMedicationPaginationUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf.PDFControllerLogPrivacyUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf.PDFControllerUnitTest",
+    "io.github.carlos_emr.carlos.managers.RxManagerUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxCorrectionSaveRollbackIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteCopyIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxPatientWriteAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxRestPrescriptionRollbackIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxSaveReceiptCommitIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxStashWriteIsolationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCardCorrectionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCreateNewRxUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCustomNoteTextUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionListPreviousInstructionsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionStrutsBindingIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionWriteIsolationUnitTest"
+  ]
+}

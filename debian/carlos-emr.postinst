@@ -2,9 +2,10 @@
 # postinst for carlos-emr.
 # Modifications by CARLOS Contributors, 2026.
 #
-# THIS IS THE ONLY PLACE THE PACKAGE USES ROOT. It creates the three system
+# This script performs privileged provisioning. It creates the three system
 # accounts, lays out the directories, provisions the database, renders the
-# configuration and wires nginx. Everything it installs then runs unprivileged:
+# configuration and wires nginx. The service's narrowly scoped pre-start guards
+# also run as root; the application and its other workhorses run unprivileged:
 # the application as `carlos`, backups as `carlos-backup`, the eForm render
 # browser as `carlos-render`, the front door as `www-data`, the database as
 # `mysql`.
@@ -242,11 +243,56 @@ log_action() {
 # FRONT_DOOR_FREED to the "stopped:" lines for
 # the closing note.
 #
+# Consent covers the listed services only. The question can stay open for as
+# long as the operator likes, so the stop run re-scans; it is handed the units
+# of the plan that was shown (--approved) and stops only those it still finds.
+# A service that took 80/443 while the question was open is left running and
+# reported, never stopped and disabled unseen (#6060).
+#
 # $1 is the version being upgraded from (empty on a first install). An nginx
 # an operator stopped (inactive) before an upgrade stays stopped -- the nginx
 # step below honours that -- and so does whatever they put on 80/443 in its
 # place: stopping it would only swap their choice for an nginx this run then
 # starts. A first install, or an nginx that failed to start, is not that case.
+retire_nginx_default_site() {
+    python3 - <<'NGINX_DEFAULT_SITE'
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+link = Path('/etc/nginx/sites-enabled/default')
+stock = Path('/etc/nginx/sites-available/default')
+if not link.is_symlink():
+    sys.exit(0)
+try:
+    before = link.lstat()
+    if link.resolve() != stock or not stock.is_file():
+        print('carlos-emr: preserving the operator-owned nginx default-site target', file=sys.stderr)
+        sys.exit(0)
+    query = subprocess.run(['dpkg-query', '-W', '-f=${Conffiles}\\n', 'nginx-common'],
+                           capture_output=True, text=True, timeout=10, check=False)
+    recorded = [line.split()[1] for line in query.stdout.splitlines()
+                if len(line.split()) == 2 and line.split()[0] == str(stock)]
+    # This is dpkg's existing conffile identity, not a security checksum.
+    actual = hashlib.md5(stock.read_bytes(), usedforsecurity=False).hexdigest()
+    if query.returncode or recorded != [actual]:
+        print('carlos-emr: preserving a customized or unverified nginx default site; '
+              'resolve any listener conflict explicitly', file=sys.stderr)
+        sys.exit(0)
+    after = link.lstat()
+    if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino) or link.resolve() != stock:
+        raise OSError('default-site link changed during inspection')
+    link.unlink()
+    print('carlos-emr: retired the unchanged packaged nginx default-site symlink', file=sys.stderr)
+except (OSError, subprocess.TimeoutExpired):
+    print('carlos-emr: could not verify/retire the nginx default-site symlink; '
+          'the installation remains incomplete', file=sys.stderr)
+    sys.exit(1)
+NGINX_DEFAULT_SITE
+}
+
 free_front_door() {
     FRONT_DOOR_FREED=""
     [ -d /run/systemd/system ] || return 0
@@ -255,14 +301,21 @@ free_front_door() {
         return 0
     fi
     front_door_ip="$(configured_bind_ip)"
-    front_door_plan="$(host_conflicts front-door --plan "${front_door_ip}" | sed -n 's/^will-stop: //p')"
+    front_door_scan="$(host_conflicts front-door --plan "${front_door_ip}")"
+    front_door_plan="$(printf '%s\n' "${front_door_scan}" | sed -n 's/^will-stop: //p')"
     [ -n "${front_door_plan}" ] || return 0
+    # The units behind those lines, from the same scan: exactly what the
+    # question lists is what a yes approves.
+    front_door_units="$(printf '%s\n' "${front_door_scan}" | sed -n 's/^will-stop-unit: //p' | tr '\n' ' ' | sed 's/ *$//')"
     db_subst carlos-emr/stop-port-conflicts services \
         "$(printf '%s\n' "${front_door_plan}" | join_lines)" || true
     # Asked on every configure that finds a conflict, not once: a service
     # installed after CARLOS is a new decision.
     db_fset carlos-emr/stop-port-conflicts seen false || true
-    db_input high carlos-emr/stop-port-conflicts || true
+    front_door_question_shown=0
+    if db_input high carlos-emr/stop-port-conflicts; then
+        front_door_question_shown=1
+    fi
     db_go || true
     RET=false
     db_get carlos-emr/stop-port-conflicts || true
@@ -273,7 +326,21 @@ free_front_door() {
         done
         return 0
     fi
-    FRONT_DOOR_FREED="$(host_conflicts front-door "${front_door_ip}" | sed -n 's/^stopped: //p')"
+    if [ "${front_door_question_shown}" = 0 ]; then
+        # debconf stores an inherited old default exactly like an explicit
+        # preseed. Never guess provenance from 'seen' and reset operator consent.
+        echo "carlos-emr: using saved/preseeded stop-port-conflicts=true; the new default does not reset saved answers. The listed services may be stopped and disabled." >&2
+        log_action "front door: using saved/preseeded stop-port-conflicts=true; saved answers are retained"
+    fi
+    front_door_result="$(host_conflicts front-door --approved "${front_door_units}" "${front_door_ip}")"
+    # What still holds a port after the stop, including anything that took
+    # one after the question was shown: named here and in the journal, then
+    # recorded by the nginx step below.
+    printf '%s\n' "${front_door_result}" | sed -n 's/^blocked: //p' | while IFS= read -r blocked_line; do
+        echo "carlos-emr: NOT stopped: ${blocked_line}" >&2
+        log_action "front door: not stopped: ${blocked_line}"
+    done
+    FRONT_DOOR_FREED="$(printf '%s\n' "${front_door_result}" | sed -n 's/^stopped: //p')"
     [ -n "${FRONT_DOOR_FREED}" ] || return 0
     printf '%s\n' "${FRONT_DOOR_FREED}" | while IFS= read -r stopped_line; do
         echo "carlos-emr: ${stopped_line}" >&2
@@ -331,6 +398,187 @@ front_door_listening() {
         sleep 0.2
     done
     return 1
+}
+
+# Compare the nginx limit_req_zone / limit_conn_zone declarations recorded by
+# preinst before dpkg unpacked the new conffiles against the live http-level
+# files (carlos-emr-limits.conf, then carlos-emr-site-http.conf, which a release
+# before 2026.08 did not ship, then carlos-emr-oneid-http.conf, which a release
+# before 2026.09 did not ship, then carlos-emr-limits-missing.conf, which
+# reconcile_nginx_missing_zones() writes).
+# Nginx rejects reusing an existing shared-memory zone on SIGHUP reload when
+# its key expression changes (for example $binary_remote_addr ->
+# $carlos_rate_limit_key) and silently keeps serving the old configuration.
+# Returns 0 when zone declarations changed (restart required), 1 otherwise.
+# Always removes the preinst state file so stale markers never linger.
+nginx_limit_zones_changed() {
+    limits_conf="${CARLOS_NGINX_LIMITS_CONF:-/etc/nginx/conf.d/carlos-emr-limits.conf}"
+    site_http_conf="${CARLOS_NGINX_SITE_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-site-http.conf}"
+    oneid_http_conf="${CARLOS_NGINX_ONEID_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-oneid-http.conf}"
+    missing_zones_conf="${CARLOS_NGINX_LIMITS_MISSING_CONF:-/etc/nginx/conf.d/carlos-emr-limits-missing.conf}"
+    state_file="${CARLOS_NGINX_LIMITS_STATE:-/run/carlos-emr-preinst-nginx-limit-zones}"
+    if [ ! -r "${state_file}" ]; then
+        return 1
+    fi
+    old_zones="$(cat "${state_file}" 2>/dev/null || true)"
+    rm -f "${state_file}" 2>/dev/null || true
+    if [ ! -r "${limits_conf}" ]; then
+        return 1
+    fi
+    new_zones="$(
+        sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
+            "${limits_conf}" 2>/dev/null || true
+        if [ -r "${site_http_conf}" ]; then
+            sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
+                "${site_http_conf}" 2>/dev/null || true
+        fi
+        if [ -r "${oneid_http_conf}" ]; then
+            sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
+                "${oneid_http_conf}" 2>/dev/null || true
+        fi
+        if [ -r "${missing_zones_conf}" ]; then
+            sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
+                "${missing_zones_conf}" 2>/dev/null || true
+        fi
+    )"
+    [ "${old_zones}" != "${new_zones}" ]
+}
+
+# Print the directives of one nginx file, one per line: comments dropped, then
+# the lines joined and split again at ";", "{" and "}", so that a directive
+# written over several lines is still read whole.
+nginx_directives() {
+    # Each of ";", "{" and "}" becomes a newline (tr maps characters, as meant).
+    # shellcheck disable=SC2020
+    sed -e 's/#.*//' "$1" 2>/dev/null | tr '\n' ' ' | tr ';{}' '\n\n\n'
+}
+
+# Print the declaration of zone $2 in nginx file $1 on one line, ending in
+# ";", or nothing when the file does not declare that zone.
+nginx_zone_declaration() {
+    nginx_directives "$1" \
+        | grep -E "^[[:space:]]*limit_(req|conn)_zone[[:space:]](.*[[:space:]])?zone=$2:" \
+        | head -n 1 \
+        | sed -E -e 's/[[:space:]]+/ /g' -e 's/^ //' -e 's/ $//' -e 's/$/;/'
+}
+
+# nginx refuses the whole configuration when the site uses a limit_req or
+# limit_conn zone that no loaded file declares ("zero size shared memory
+# zone"). The site's zones are declared in carlos-emr-limits.conf, a conffile:
+# an operator who tuned a rate there keeps their copy on upgrade (unattended
+# upgrades keep it without asking), and a copy from a release that predates a
+# zone does not declare it. Copies kept from 2026.08.0-beta9 or earlier lack
+# carlos_wsrest, carlos_wsrevoke, carlos_wssoap and carlos_wssoap_conn, and
+# older alphas lack more. The upgrade could then not reload the front door,
+# and nginx would not start again at the next reboot.
+#
+# Each zone the site uses that no loaded http-level file declares is declared
+# here, with this release's default from the packaged copy of the limits file,
+# in carlos-emr-limits-missing.conf, which the package owns and rewrites at
+# every configure. The operator's own declarations always win, as nginx
+# refuses a zone declared twice. A zone declared in nginx.conf, conf.d or an
+# enabled site is never declared here, and once the operator copies a line
+# into their limits file the zone leaves this file at the next configure. A
+# declaration in a file this scan does not read (one the operator includes
+# from elsewhere) collides with this file instead; nginx -t names the zone,
+# and it is dropped from here before the test runs again.
+#
+# Nothing is generated while the limits file itself is gone: it also declares
+# the upstream the site proxies to, so only restoring it helps, and a file
+# written here would collide with the restored copy. Always returns 0.
+reconcile_nginx_missing_zones() {
+    nmz_dir="${CARLOS_NGINX_DIR:-/etc/nginx}"
+    nmz_site="${nmz_dir}/sites-available/carlos-emr"
+    nmz_limits="${CARLOS_NGINX_LIMITS_CONF:-${nmz_dir}/conf.d/carlos-emr-limits.conf}"
+    nmz_missing="${CARLOS_NGINX_LIMITS_MISSING_CONF:-${nmz_dir}/conf.d/carlos-emr-limits-missing.conf}"
+    nmz_defaults="${CARLOS_NGINX_LIMITS_DEFAULTS:-/usr/share/carlos-emr/skel/carlos-emr-limits.conf}"
+    if [ ! -r "${nmz_site}" ] || [ ! -r "${nmz_defaults}" ]; then
+        return 0
+    fi
+    if [ ! -e "${nmz_limits}" ]; then
+        rm -f "${nmz_missing}" 2>/dev/null || true
+        echo "carlos-emr: ${nmz_limits} is missing; it declares the upstream and the rate-limit zones the front door uses. If the nginx test fails, restore the packaged copy: sudo cp ${nmz_defaults} ${nmz_limits}" >&2
+        return 0
+    fi
+    # The zones the site uses ("limit_req ... zone=NAME", "limit_conn NAME"),
+    # and those that the files nginx loads at http level declare. The
+    # generated file itself is never counted.
+    nmz_used="$(nginx_directives "${nmz_site}" | sed -n -E \
+        -e 's/^[[:space:]]*limit_req[[:space:]](.*[[:space:]])?zone=([A-Za-z0-9_]+).*/\2/p' \
+        -e 's/^[[:space:]]*limit_conn[[:space:]]+([A-Za-z0-9_]+).*/\1/p' | sort -u)" || nmz_used=""
+    nmz_declared="$(
+        for nmz_file in "${nmz_dir}/nginx.conf" "${nmz_dir}"/conf.d/*.conf "${nmz_dir}"/sites-enabled/*; do
+            if [ -f "${nmz_file}" ] && [ "${nmz_file}" != "${nmz_missing}" ]; then
+                nginx_directives "${nmz_file}"
+            fi
+        done | sed -n -E 's/^[[:space:]]*limit_(req|conn)_zone[[:space:]](.*[[:space:]])?zone=([A-Za-z0-9_]+).*/\3/p' \
+             | sort -u
+    )" || nmz_declared=""
+    nmz_declared=" $(printf '%s\n' "${nmz_declared}" | tr '\n' ' ')"
+    nmz_names=""
+    for nmz_zone in ${nmz_used}; do
+        case "${nmz_declared}" in
+            *" ${nmz_zone} "*) continue ;;
+        esac
+        # A zone this release does not declare by default is left for nginx -t
+        # to report; nothing here can choose its size or rate.
+        nmz_line="$(nginx_zone_declaration "${nmz_defaults}" "${nmz_zone}")" || nmz_line=""
+        [ -n "${nmz_line}" ] || continue
+        nmz_names="${nmz_names:+${nmz_names} }${nmz_zone}"
+    done
+    nmz_rounds=0
+    while [ -n "${nmz_names}" ]; do
+        # Written beside the target and renamed into place, so a concurrent
+        # nginx reload never reads half a file (the temporary name does not
+        # end in .conf).
+        nmz_tmp="$(mktemp "${nmz_missing}.XXXXXX" 2>/dev/null)" || nmz_tmp=""
+        if [ -z "${nmz_tmp}" ] || ! {
+            printf '%s\n' \
+                "# Generated by the carlos-emr package at every configure; edits here are lost." \
+                "# The CARLOS front door uses these zones and ${nmz_limits}" \
+                "# does not declare them (a copy kept from an earlier release), so they are" \
+                "# declared here with this release's defaults. To tune one, copy its line" \
+                "# into that file, delete this file (nginx refuses a zone declared twice)," \
+                "# then run: sudo nginx -t && sudo systemctl reload nginx" \
+                ""
+            for nmz_zone in ${nmz_names}; do
+                nginx_zone_declaration "${nmz_defaults}" "${nmz_zone}"
+            done
+        } > "${nmz_tmp}" || ! chmod 0644 "${nmz_tmp}" || ! mv -f "${nmz_tmp}" "${nmz_missing}"; then
+            [ -z "${nmz_tmp}" ] || rm -f "${nmz_tmp}" 2>/dev/null || true
+            echo "carlos-emr: WARNING: could not write ${nmz_missing}; nginx needs the zone(s) ${nmz_names}, which ${nmz_limits} does not declare." >&2
+            return 0
+        fi
+        # nginx decides what this file may declare. A collision with a
+        # declaration elsewhere names the zone ("is already bound", "is
+        # already declared for a different use", "conflicts with already
+        # declared size"); nginx stops at the first error, so one zone is
+        # dropped per round. Any other failure is the caller's nginx -t to report.
+        command -v nginx >/dev/null 2>&1 || break
+        nmz_rounds=$((nmz_rounds + 1))
+        [ "${nmz_rounds}" -le 16 ] || break
+        nmz_test="$(nginx -t -c "${nmz_dir}/nginx.conf" 2>&1)" && break
+        nmz_dup=""
+        for nmz_zone in ${nmz_names}; do
+            case "${nmz_test}" in
+                *"zone \"${nmz_zone}\" is already "* | *"zone \"${nmz_zone}\" conflicts with already declared size"*)
+                    nmz_dup="${nmz_zone}"
+                    break ;;
+            esac
+        done
+        [ -n "${nmz_dup}" ] || break
+        nmz_left=""
+        for nmz_zone in ${nmz_names}; do
+            [ "${nmz_zone}" = "${nmz_dup}" ] || nmz_left="${nmz_left:+${nmz_left} }${nmz_zone}"
+        done
+        nmz_names="${nmz_left}"
+    done
+    if [ -z "${nmz_names}" ]; then
+        rm -f "${nmz_missing}" 2>/dev/null || true
+        return 0
+    fi
+    echo "carlos-emr: ${nmz_limits} does not declare the nginx zone(s) ${nmz_names} that the front door uses; ${nmz_missing} declares them with this release's defaults (see README.Debian)." >&2
+    return 0
 }
 
 # Clear carlos-emr.service's start rate-limit counter before a package-driven
@@ -545,14 +793,13 @@ case "$1" in
         else
             # Root owns the two top-level directories and every service-owned
             # directory hangs underneath them; see debian/carlos-emr.tmpfiles
-            # for why that ordering is not optional.
+            # for why that ordering is not optional. CATALINA_BASE and its
+            # subdirectories are created and sanitized unconditionally in the
+            # CATALINA_BASE block below so upgrades never follow planted
+            # symlinks via `install -d`.
             install -d -m 0755 -o root -g root "${STATE}" /var/log/carlos-emr
-            install -d -m 0750 -o carlos -g carlos /run/carlos-emr
             install -d -m 0750 -o carlos -g carlos \
-                "${STATE}/catalina" "${STATE}/catalina/webapps" \
-                "${STATE}/catalina/work" "${STATE}/catalina/temp" \
-                "${STATE}/catalina/lib" "${STATE}/catalina/prefs" \
-                "${STATE}/heapdumps"
+                /run/carlos-emr "${STATE}/heapdumps"
             install -d -m 2750 -o carlos -g carlos \
                 "${STATE}/CarlosDocument" "${STATE}/CarlosDocument/carlos"
             install -d -m 0750 -o www-data -g www-data "${STATE}/modsecurity"
@@ -571,6 +818,8 @@ case "$1" in
             install -d -m 0750 -o root -g www-data "${CONF_DIR}/tls"
             # The outbound email archive keyring (mirrors the tmpfiles entry).
             install -d -m 0700 -o carlos -g carlos "${CONF_DIR}/archive-keyring"
+            # The ONE ID keystore directory (mirrors the tmpfiles entry).
+            install -d -m 0700 -o carlos -g carlos "${CONF_DIR}/oneid-keystores"
             install -d -m 0700 -o carlos-render -g carlos-render "${STATE}/renderer"
         fi
 
@@ -602,15 +851,211 @@ case "$1" in
         done
 
         # --- CATALINA_BASE --------------------------------------------------
+        # Enforce root ownership on CATALINA_BASE and sanitize/create all of
+        # its subdirectories unconditionally (on both systemd and non-systemd
+        # hosts, including upgrades from versions where carlos owned
+        # CATALINA_BASE) before repairing symlinks, so carlos loses write
+        # access to the parent directory first and `install -d` never follows a
+        # planted symlink into an unrelated directory.
+        if [ -L "${STATE}/catalina" ] || { [ -e "${STATE}/catalina" ] && [ ! -d "${STATE}/catalina" ]; }; then
+            echo "carlos-emr: ERROR: ${STATE}/catalina must be a real directory, not a symlink or file." >&2
+            exit 1
+        fi
+        install -d -m 0750 -o root -g carlos "${STATE}/catalina"
+        require_unmounted_catalina_tree() {
+            catalina_mount_rc=0
+            catalina_mount_hit="$(python3 -c '
+import os, re, stat, sys
+
+target = os.path.normpath(sys.argv[1])
+parent = os.path.dirname(target)
+canonical = os.fsencode(os.path.join(os.path.realpath(parent), os.path.basename(target)))
+prefix = canonical + b"/"
+
+# Check /proc/self/mountinfo before stat(2) so a stale NFS (ESTALE) or
+# disconnected FUSE (ENOTCONN) mount at catalina_link is detected without
+# blocking on lstat and still produces the structured mountpoint refusal.
+mountinfo_err = None
+try:
+    with open("/proc/self/mountinfo", "rb") as fh:
+        raw_lines = list(fh)
+except OSError as exc:
+    mountinfo_err = f"cannot read /proc/self/mountinfo: {exc}"
+else:
+    parsed_entries = 0
+    for raw_line in raw_lines:
+        line = raw_line.rstrip(b"\r\n")
+        if not line:
+            continue
+        parts = line.split(b" ")
+        if len(parts) < 10 or b"-" not in parts[6:]:
+            mountinfo_err = "malformed /proc/self/mountinfo entry"
+            break
+        sep = parts.index(b"-", 6)
+        if len(parts) < sep + 4:
+            mountinfo_err = "malformed /proc/self/mountinfo entry"
+            break
+        parsed_entries += 1
+        mnt = re.sub(rb"\\([0-3][0-7]{2})", lambda m: bytes([int(m.group(1), 8)]), parts[4]).rstrip(b"/") or b"/"
+        if mnt == canonical or mnt.startswith(prefix):
+            print(mnt.decode("utf-8", "replace"))
+            sys.exit(0)
+    if mountinfo_err is None and parsed_entries == 0:
+        mountinfo_err = "empty /proc/self/mountinfo"
+
+try:
+    target_stat = os.lstat(target)
+except FileNotFoundError:
+    sys.exit(3)
+except OSError as exc:
+    print(f"stat error: {exc}", file=sys.stderr)
+    sys.exit(2)
+
+if mountinfo_err is not None:
+    print(mountinfo_err, file=sys.stderr)
+    sys.exit(2)
+
+if stat.S_ISLNK(target_stat.st_mode):
+    print(f"unexpected symlink at {target}", file=sys.stderr)
+    sys.exit(2)
+
+try:
+    parent_stat = os.lstat(parent)
+except OSError as exc:
+    print(f"stat error: {exc}", file=sys.stderr)
+    sys.exit(2)
+
+# Restrict st_dev comparison to directories: on Linux overlayfs, regular files
+# report a per-layer st_dev distinct from their parent directory superblock.
+# Direct file bind mounts are handled by /proc/self/mountinfo and mountpoint(1).
+if stat.S_ISDIR(target_stat.st_mode) and target_stat.st_dev != parent_stat.st_dev:
+    print(target.encode("utf-8", "replace").decode("utf-8"))
+    sys.exit(0)
+
+if stat.S_ISDIR(target_stat.st_mode):
+    stack = [target]
+    while stack:
+        current = stack.pop(-1)
+        try:
+            with os.scandir(current) as it:
+                for entry in it:
+                    if entry.is_symlink():
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        entry_stat = entry.stat(follow_symlinks=False)
+                        if entry_stat.st_dev != target_stat.st_dev:
+                            print(entry.path.encode("utf-8", "replace").decode("utf-8"))
+                            sys.exit(0)
+                        stack.append(entry.path)
+        except OSError as exc:
+            print(f"walk error under {current}: {exc}", file=sys.stderr)
+            sys.exit(2)
+' "${1}")" || catalina_mount_rc=$?
+            if [ "${catalina_mount_rc}" -eq 0 ] && [ -z "${catalina_mount_hit}" ] \
+                && command -v mountpoint >/dev/null 2>&1 \
+                && mountpoint -q --nofollow -- "${1}" 2>/dev/null; then
+                catalina_mount_hit="${1}"
+            fi
+            if [ "${catalina_mount_rc}" -ne 0 ] && [ "${catalina_mount_rc}" -ne 3 ]; then
+                printf 'carlos-emr: ERROR: could not verify mountpoints under %s; refusing to recursively remove it.\n' "${1}" >&2
+                printf 'carlos-emr: ERROR: Inspect %s, ensure nothing is mounted there, migrate or remove it by hand,\n' "${1}" >&2
+                printf 'carlos-emr: ERROR: then re-run: sudo dpkg --configure carlos-emr\n' >&2
+                exit 1
+            fi
+            if [ -n "${catalina_mount_hit}" ]; then
+                printf 'carlos-emr: ERROR: %s has a mounted filesystem at %s; refusing to delete it.\n' "${1}" "${catalina_mount_hit}" >&2
+                printf 'carlos-emr: ERROR: Migrate any needed files from %s and unmount %s,\n' "${1}" "${catalina_mount_hit}" >&2
+                printf 'carlos-emr: ERROR: then re-run: sudo dpkg --configure carlos-emr\n' >&2
+                exit 1
+            fi
+        }
+
+        # Verify every tree before the first removal or ownership change inside
+        # them. A nested bind mount can share its parent's device number.
+        for catalina_check_name in conf logs bin webapps lib; do
+            catalina_check_path="${STATE}/catalina/${catalina_check_name}"
+            if [ ! -L "${catalina_check_path}" ]; then
+                require_unmounted_catalina_tree "${catalina_check_path}"
+            fi
+        done
+        # CATALINA_BASE/bin is not part of the packaged layout; remove any
+        # directory or symlink planted while CATALINA_BASE was service-owned so
+        # it cannot persist a writable bin/setenv.sh hook across upgrades.
+        if [ -L "${STATE}/catalina/bin" ]; then
+            echo "carlos-emr: WARNING: removing unexpected symlink at ${STATE}/catalina/bin." >&2
+            rm -f -- "${STATE}/catalina/bin"
+        elif [ -e "${STATE}/catalina/bin" ]; then
+            echo "carlos-emr: WARNING: removing unexpected path at ${STATE}/catalina/bin." >&2
+            rm -rf --one-file-system -- "${STATE}/catalina/bin"
+        fi
+        for catalina_dir_spec in \
+            "webapps:0550:root" \
+            "lib:0750:root" \
+            "work:0750:carlos" \
+            "temp:0750:carlos" \
+            "prefs:0750:carlos"; do
+            catalina_name="${catalina_dir_spec%%:*}"
+            catalina_rest="${catalina_dir_spec#*:}"
+            catalina_mode="${catalina_rest%%:*}"
+            catalina_owner="${catalina_rest#*:}"
+            catalina_subdir="${STATE}/catalina/${catalina_name}"
+            if [ -L "${catalina_subdir}" ]; then
+                echo "carlos-emr: WARNING: replacing unexpected symlink at ${catalina_subdir} with a directory." >&2
+                rm -f -- "${catalina_subdir}"
+            elif [ -e "${catalina_subdir}" ] && [ ! -d "${catalina_subdir}" ]; then
+                echo "carlos-emr: WARNING: replacing unexpected non-directory at ${catalina_subdir} with a directory." >&2
+                rm -f -- "${catalina_subdir}"
+            fi
+            if [ "${catalina_name}" = "webapps" ]; then
+                # Revoke carlos ownership first (keeping 0750 during cleanup) so
+                # find/rm never traverse a carlos-writable directory, then lock
+                # the empty appBase to 0550.
+                install -d -m 0750 -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+                if [ -n "$(find -P "${catalina_subdir}" -xdev -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
+                    echo "carlos-emr: WARNING: removing unexpected entries from ${catalina_subdir} (appBase must stay empty)." >&2
+                    find -P "${catalina_subdir}" -xdev -mindepth 1 -maxdepth 1 -exec rm -rf --one-file-system -- {} +
+                fi
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+            elif [ "${catalina_name}" = "lib" ]; then
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+                if id -u carlos >/dev/null 2>&1 \
+                    && [ -n "$(find -P "${catalina_subdir}" -xdev -mindepth 1 -user carlos -print -quit 2>/dev/null)" ]; then
+                    echo "carlos-emr: WARNING: removing service-owned entries from ${catalina_subdir}; place site libraries there as root." >&2
+                    find -P "${catalina_subdir}" -xdev -mindepth 1 -user carlos -prune -exec rm -rf --one-file-system -- {} +
+                fi
+            else
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+            fi
+        done
+
         # conf and logs are symlinks, following the same layout the
         # distribution's own tomcat11 package uses: configuration belongs in
         # /etc and logs in /var/log, while Tomcat insists on finding both
-        # under CATALINA_BASE.
-        ln -sfn "${CONF_DIR}/tomcat" "${STATE}/catalina/conf"
-        # Tomcat insists on finding logs under CATALINA_BASE; the application's
-        # own Log4j2 appenders resolve through the same symlink, so csrf.log and
-        # waf.log land beside the container's.
-        ln -sfn /var/log/carlos-emr/tomcat "${STATE}/catalina/logs"
+        # under CATALINA_BASE (and Log4j2 resolves csrf.log/waf.log through
+        # logs). Replace any non-symlink path (such as a real directory
+        # planted before an upgrade) and pass -T so ln can never silently
+        # create a nested symlink inside an existing directory.
+        #
+        # Never recursively remove a mountpoint or a directory containing a
+        # mountpoint (such as a legacy log volume mounted at or beneath
+        # catalina/logs): check mountpoint(1), st_dev boundaries, and
+        # /proc/self/mountinfo before deleting, fail closed if any mount is
+        # present or mount state cannot be verified, and pass
+        # --one-file-system to rm as defense in depth.
+        for catalina_link_spec in \
+            "conf:${CONF_DIR}/tomcat" \
+            "logs:/var/log/carlos-emr/tomcat"; do
+            catalina_link="${STATE}/catalina/${catalina_link_spec%%:*}"
+            catalina_target="${catalina_link_spec#*:}"
+            if [ ! -L "${catalina_link}" ]; then
+                require_unmounted_catalina_tree "${catalina_link}"
+                if [ "${catalina_mount_rc}" -eq 0 ]; then
+                    printf 'carlos-emr: WARNING: replacing unexpected non-symlink path at %s with symlink to %s.\n' "${catalina_link}" "${catalina_target}" >&2
+                    rm -rf --one-file-system -- "${catalina_link}"
+                fi
+            fi
+            ln -sfnT "${catalina_target}" "${catalina_link}"
+        done
 
         # The context descriptor is a conffile, so on a host where the operator
         # edited it dpkg keeps THEIR copy and any attribute we add later never
@@ -1600,20 +2045,17 @@ OAUTH_ACCESS_DEFAULTS
         # another run holds the provisioning lock: this configure then defers
         # init-config and provisioning, and taking another service down for a
         # front door it is not about to configure would be all cost.
+        # Retire only an unchanged distribution default, even when provisioning
+        # defers. The unchanged CLI's later nginx test must not inherit its
+        # unusable IPv6 listener, and custom default sites must survive (#5979).
+        if ! retire_nginx_default_site; then
+            mark_incomplete "the stock nginx default site could not be retired"
+        fi
         if [ "${PROVISION_LOCK_HELD}" = 1 ]; then
             free_front_door "${2:-}"
         fi
         [ -e /etc/nginx/sites-enabled/carlos-emr ] || export CARLOS_CONFIGURE_FIRST_RUN=1
         if [ "${PROVISION_LOCK_HELD}" = 1 ]; then
-            # Retire Ubuntu's default site BEFORE init-config refreshes the
-            # certificate or tests nginx. Its unconditional [::]:80 listener
-            # fails on IPv6-less hosts even though our rendered listeners are
-            # IPv4-only. Remove only the symlink, never nginx's conffile or an
-            # operator's regular file. The CARLOS site is enabled below once
-            # its generated includes and certificate are in place.
-            if [ -L /etc/nginx/sites-enabled/default ]; then
-                rm -f /etc/nginx/sites-enabled/default
-            fi
             carlos-ctl init-config || {
                 echo "carlos-emr: WARNING: init-config reported a problem applying the front-door" >&2
                 echo "carlos-emr: WARNING: configuration (see above). The install continues; fix the" >&2
@@ -1926,6 +2368,9 @@ OAUTH_ACCESS_DEFAULTS
         if [ -d /etc/nginx/sites-enabled ]; then
             ln -sfn /etc/nginx/sites-available/carlos-emr /etc/nginx/sites-enabled/carlos-emr
         fi
+        # Before the test: a limits file kept from an older release may not
+        # declare every zone the site uses.
+        reconcile_nginx_missing_zones
         if nginx -t >/dev/null 2>&1; then
             if [ -d /run/systemd/system ]; then
                 # A successful `reload` proves nothing: it only delivers a
@@ -1949,9 +2394,19 @@ OAUTH_ACCESS_DEFAULTS
                 # stopped (inactive, on an upgrade) stays stopped: starting it
                 # would expose the EMR during maintenance or after the
                 # operator took the front door down on purpose.
+                NGINX_LIMIT_ZONES_CHANGED=0
+                if nginx_limit_zones_changed; then
+                    NGINX_LIMIT_ZONES_CHANGED=1
+                fi
                 NGINX_STATE="$(systemctl is-active nginx.service 2>/dev/null || true)"
                 case "${NGINX_STATE}" in
-                    active | reloading) NGINX_ACTION=reload ;;
+                    active | reloading)
+                        if [ "${NGINX_LIMIT_ZONES_CHANGED}" = 1 ]; then
+                            echo "carlos-emr: nginx limit zone declarations changed; restarting nginx so the updated rate-limit keys and CSP take effect." >&2
+                            NGINX_ACTION=restart
+                        else
+                            NGINX_ACTION=reload
+                        fi ;;
                     *)
                         if [ -z "${2:-}" ] || [ "${NGINX_STATE}" = failed ] || [ -n "${FRONT_DOOR_FREED:-}" ]; then
                             NGINX_ACTION=start
@@ -2006,44 +2461,14 @@ OAUTH_ACCESS_DEFAULTS
         fi
 
         # BEGIN MODERN_CHART_CUTOVER
-        # init-config and database-user provisioning may rewrite this file. Persist the mandatory setting
-        # afterwards, as root: the normal root:carlos 0640 configuration cannot
-        # be changed by Tomcat. This is not an optional default or a one-time
-        # sentinel: every configure must leave rollback binaries in modern mode.
-        # Use the same POSIX record lock as Java's FileChannel, not flock(1).
-        # Append in place rather than rename: an encryption-key initializer
-        # already waiting on this inode must not write its key to an unlinked file.
-        if [ "${PROVISION_LOCK_HELD}" = 1 ]; then
-            if ! python3 - "${PROPERTIES}" <<'MODERN_CHART_CUTOVER'
-import fcntl
-import os
-import stat
-import sys
-
-path = sys.argv[1]
-entry = (b"\n\n# Mandatory modern-chart cutover; retain this on rollback (#4793).\n"
-         b"AbandonOldChart=true\n")
-try:
-    # Never create a stub if init-config failed or the operator file disappeared.
-    with open(path, "r+b") as configuration:
-        if not stat.S_ISREG(os.fstat(configuration.fileno()).st_mode):
-            raise OSError("the configuration source is not a regular file")
-        fcntl.lockf(configuration, fcntl.LOCK_EX)
-        if not configuration.read().endswith(entry):
-            configuration.seek(0, os.SEEK_END)
-            configuration.write(entry)
-            configuration.flush()
-            os.fsync(configuration.fileno())
-except OSError as error:
-    print("carlos-emr: ERROR: could not persist AbandonOldChart=true in "
-          + path + ": " + str(error), file=sys.stderr)
-    sys.exit(1)
-MODERN_CHART_CUTOVER
-            then
-                echo "carlos-emr: ERROR: modern-chart cutover failed; the application will not be started." >&2
-                echo "carlos-emr: ERROR: fix ${PROPERTIES}, then run: sudo dpkg --configure -a" >&2
-                exit 1
-            fi
+        # A deferred configure still needs a durable flag (#5761). The helper
+        # holds a POSIX record lock on the file, not the provisioning flock,
+        # and rechecks atomic replacements made by the unchanged CLI. The
+        # service runs it again after finish-install/restore (#5764).
+        if ! /usr/lib/carlos-emr/carlos-emr-config-preflight reconcile; then
+            echo "carlos-emr: ERROR: could not persist AbandonOldChart=true; the application will not be started." >&2
+            echo "carlos-emr: ERROR: fix ${PROPERTIES}, then run: sudo dpkg --configure -a" >&2
+            exit 1
         fi
         # END MODERN_CHART_CUTOVER
         ;;
@@ -2223,17 +2648,83 @@ emr_start_and_wait() {
 
 # Everything below runs AFTER the debhelper snippets, so the units exist and
 # are enabled by the time we start them.
+if [ "$1" = configure ]; then
+    if [ -d /run/systemd/system ]; then
+        # dh_installsystemd runs with --no-start (the service cannot come up before
+        # this script has provisioned the DB and rendered carlos.properties), and
+        # --no-start suppresses debhelper's own daemon-reload along with the start.
+        # So on an UPGRADE that ships a changed unit, systemd still holds the old
+        # fragment: without an explicit reload here the start below launches the
+        # stale unit and prints "unit file ... changed on disk. Run daemon-reload".
+        # deb-systemd-invoke has no reload verb, so call systemctl directly.
+        # Best-effort; never fail configure. The reload also makes systemd see the
+        # renderer's carlos-emr.service drop-in before either unit starts.
+        systemctl --system daemon-reload >/dev/null 2>&1 || true
+    fi
+
+    # BEGIN REPORT_LEASE_UPGRADE
+    # Drop the old packaged override once, under the same lock as init-config.
+    # Verify the effective launch after reloading systemd, then validate the
+    # proposed change against Java Properties and Spring before writing it.
+    (
+        marker="${STATE}/.report-lease-default-migrated"
+        env_file="${ENV_FILE-${CONF_DIR:-/etc/carlos-emr}/carlos-emr.env}"
+        candidate=''
+        trap 'rm -f -- "${candidate}"' EXIT
+        trap 'exit 1' HUP INT TERM
+        stock='^[[:blank:]]*db_remove_abandoned_timeout([[:blank:]]*[=:][[:blank:]]*|[[:blank:]]+)15[[:space:]]*$'
+        # Not gated on $2: postrm purge deletes the sentinel while keeping
+        # carlos.properties (which holds encryption.util.secret.key), so a
+        # purge-then-reinstall runs configure "" with the old stock 15s line
+        # still in place. A fresh install has the 360s skeleton (0 matches).
+        if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${marker}" ] \
+            && [ -f "${PROPERTIES}" ] && [ ! -L "${PROPERTIES}" ] \
+            && [ "$(stat -c %h "${PROPERTIES}")" = 1 ] \
+            && [ "$(LC_ALL=C grep -Ec "${stock}" "${PROPERTIES}" || true)" = 1 ]; then
+            candidate="$(mktemp "${PROPERTIES}.XXXXXX")"
+            LC_ALL=C sed -E "/${stock}/d" "${PROPERTIES}" > "${candidate}"
+            cp --attributes-only --preserve=mode,ownership,xattr "${PROPERTIES}" "${candidate}"
+        fi
+
+        REPORT_WEB_INF="${SHARE}/webapp/carlos/WEB-INF"
+        REPORT_CLASSPATH="${REPORT_WEB_INF}/classes"
+        for jar in "${REPORT_WEB_INF}"/lib/spring-core-*.jar "${REPORT_WEB_INF}"/lib/commons-logging-*.jar; do
+            REPORT_CLASSPATH="${REPORT_CLASSPATH}:${jar}"
+        done
+        unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS CLASSPATH
+        status=0
+        runuser -u carlos -- /usr/lib/carlos-emr/carlos-emr-report-lease-check "${env_file}" \
+            "/usr/lib/jvm/java-25-openjdk-$(dpkg --print-architecture)/bin/java" \
+            "${REPORT_CLASSPATH}" "${REPORT_WEB_INF}/classes" "${PROPERTIES}" ${candidate:+"${candidate}"} \
+            || status=$?
+        case "${status}" in
+            0|20) ;;
+            10)
+                mv -fT -- "${candidate}" "${PROPERTIES}"
+                echo "carlos-emr: migrated the old 15-second db_remove_abandoned_timeout to the packaged 360-second default."
+                ;;
+            15|25) echo "carlos-emr: WARNING: db_remove_abandoned_timeout resolves to 15 seconds. Abandoned lease cleanup can end a running report early." >&2 ;;
+            *)  echo "carlos-emr: WARNING: could not verify db_remove_abandoned_timeout. Check systemd service settings, JVM options and the Tomcat deployment before running long reports." >&2 ;;
+        esac
+        case "${status}" in
+            0|10|15)
+                if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${marker}" ]; then
+                    : > "${marker}"
+                fi ;;
+            1|20|25)
+                if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${marker}" ] && [ -z "${2:-}" ] \
+                    && [ "$(LC_ALL=C grep -Ec "${stock}" "${PROPERTIES}" 2>/dev/null || true)" = 0 ]; then
+                    : > "${marker}"
+                fi ;;
+        esac
+        if [ "${status}" != 0 ] && [ "${status}" != 10 ] && [ "${status}" != 20 ]; then
+            echo "carlos-emr: Check ${PROPERTIES}, ${env_file}, carlos.xml, any service or systemd manager environment override, and any service-user home carlos.properties override. To adopt the 360-second default, remove the override or set it to 360, then run sudo carlos-ctl restart." >&2
+        fi
+    )
+    # END REPORT_LEASE_UPGRADE
+fi
+
 if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
-    # dh_installsystemd runs with --no-start (the service cannot come up before
-    # this script has provisioned the DB and rendered carlos.properties), and
-    # --no-start suppresses debhelper's own daemon-reload along with the start.
-    # So on an UPGRADE that ships a changed unit, systemd still holds the old
-    # fragment: without an explicit reload here the start below launches the
-    # stale unit and prints "unit file ... changed on disk. Run daemon-reload".
-    # deb-systemd-invoke has no reload verb, so call systemctl directly.
-    # Best-effort; never fail configure. The reload also makes systemd see the
-    # renderer's carlos-emr.service drop-in before either unit starts.
-    systemctl --system daemon-reload >/dev/null 2>&1 || true
     # The render browser comes up BEFORE the EMR: the application probes it from
     # @PostConstruct, i.e. while Tomcat deploys, so chromedriver must already be
     # listening or the first boot after install logs a failure for a deployment

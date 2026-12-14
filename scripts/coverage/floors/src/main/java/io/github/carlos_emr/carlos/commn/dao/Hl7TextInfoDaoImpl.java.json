@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.9090909090909,
+    "instructions": 80.88235294117646,
+    "branches": 100.0,
+    "sourceBlob": "60fa91435de400a49a9ea5d822c1476961596e5d"
+  },
+  "evidenceSha256": "7881c674c88aa9f548c0c46885afb1b32c7b0d78940b10f2be0611bc32d1b3c7"
+}

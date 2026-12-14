@@ -44,9 +44,9 @@ import java.util.Set;
  *
  * <p>This reader therefore never materializes the document. It walks it once and keeps only the
  * members the caller names; every other value, of any size, is skipped where it stands. What it
- * keeps is bounded by what the importer can restore: a kept text is at most
- * {@link #RESTORABLE_UNITS} UTF-16 units, the longest text a carrier value is restored from
- * (an appointment's complete notes), and array elements are handed to the
+ * keeps is bounded by what the importer can restore. Medication ingredient text may occupy
+ * {@link #MEDIUMTEXT_BYTES} UTF-8 bytes. Other text is limited to {@link #RESTORABLE_UNITS}
+ * UTF-16 units (an appointment's complete notes), and array elements are handed to the
  * caller one at a time. It accepts only one object with {@code "version":1}, nesting of at most
  * 16, no repeated member among those it keeps, and nothing after the document. Any other
  * content, and a kept text longer than any column could hold, is refused, never repaired; the
@@ -54,7 +54,7 @@ import java.util.Set;
  */
 final class CdsSourceContextParser {
     /**
-     * UTF-16 units of the longest text restored from a carrier: the complete notes of an
+     * UTF-16 units of the longest restored text apart from medication ingredients: the complete notes of an
      * appointment, which are its notes column (32,768 characters) with the labelled lines the
      * exporter composes around it (a reason-list label, the booking name and the remarks, each a
      * short column). Derived from column capacities; not a limit on the carrier, whose other
@@ -73,6 +73,11 @@ final class CdsSourceContextParser {
                                     .maxDocumentLength(-1)
                                     .build())
                     .build();
+
+    private static final String INGREDIENT_PATH = "fields/medication_components";
+    private static final int MEDIUMTEXT_BYTES = 16_777_215;
+    private static final JsonFactory MEDICATION_JSON = JSON.rebuild().streamReadConstraints(
+            JSON.streamReadConstraints().rebuild().maxStringLength(MEDIUMTEXT_BYTES).build()).build();
 
     private CdsSourceContextParser() {}
 
@@ -102,7 +107,7 @@ final class CdsSourceContextParser {
             Elements elements)
             throws IOException {
         try (Reader input = content;
-                JsonParser parser = JSON.createParser(input)) {
+                JsonParser parser = (scalars.contains(INGREDIENT_PATH) ? MEDICATION_JSON : JSON).createParser(input)) {
             if (parser.nextToken() != JsonToken.START_OBJECT) throw malformed();
             ObjectNode root = object(parser, "", scalars, arrays, elements);
             if (parser.nextToken() != null) throw malformed();
@@ -156,7 +161,7 @@ final class CdsSourceContextParser {
                 }
             } else if (wanted) {
                 if (kept.has(name)) throw malformed();
-                kept.set(name, scalar(parser, value));
+                kept.set(name, scalar(parser, value, member));
             } else if (value == null) throw malformed();
             else parser.skipChildren(); // A value of any size: skipped, never held.
         }
@@ -169,11 +174,17 @@ final class CdsSourceContextParser {
         return false;
     }
 
-    private static JsonNode scalar(JsonParser parser, JsonToken value) throws IOException {
+    private static JsonNode scalar(JsonParser parser, JsonToken value, String member) throws IOException {
         if (value == null) throw malformed();
         switch (value) {
             case VALUE_STRING:
-                return JsonNodeFactory.instance.textNode(parser.getText());
+                // Check the decoded length before allocating a String for an ordinary column.
+                if (!INGREDIENT_PATH.equals(member) && parser.getTextLength() > RESTORABLE_UNITS) throw malformed();
+                String text = parser.getText();
+                if (INGREDIENT_PATH.equals(member)) {
+                    if (text.indexOf('\0') >= 0 || com.google.common.base.Utf8.encodedLength(text) > MEDIUMTEXT_BYTES) throw malformed();
+                }
+                return JsonNodeFactory.instance.textNode(text);
             case VALUE_NULL:
                 return JsonNodeFactory.instance.nullNode();
             case VALUE_NUMBER_INT:

@@ -162,6 +162,46 @@ class UserActivityFilterUnitTest extends CarlosUnitTestBase {
         assertThat(session.getAttribute(UserActivityFilter.LAST_USER_ACTIVITY)).isEqualTo(recent);
     }
 
+    /**
+     * The activity timer and LoginFilter must agree on what is exempt (issue #5305). LoginFilter
+     * judges the path the container runs, so a percent-encoded alias of an exempt resource must not
+     * count as activity here either.
+     */
+    @Test
+    @DisplayName("should not count a percent-encoded alias of a timer-exempt path as activity")
+    void shouldNotRecordActivity_whenExemptPathIsPercentEncoded() throws Exception {
+        MockHttpSession session = authenticatedSession();
+        long recent = System.currentTimeMillis() - 60_000L;
+        session.setAttribute(UserActivityFilter.LAST_USER_ACTIVITY, recent);
+        MockHttpServletRequest request = request("/library/jquery/jquery-3.7.1.min.js", session);
+        request.setRequestURI(CONTEXT + "/library/%6aquery/jquery-3.7.1.min.js");
+
+        filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+        assertThat(session.getAttribute(UserActivityFilter.LAST_USER_ACTIVITY)).isEqualTo(recent);
+    }
+
+    @Test
+    @DisplayName("should treat a missing context path as the root context when judging exemptions")
+    void shouldNotRecordActivity_whenContextPathIsNullForExemptPath() throws Exception {
+        MockHttpSession session = authenticatedSession();
+        long recent = System.currentTimeMillis() - 60_000L;
+        session.setAttribute(UserActivityFilter.LAST_USER_ACTIVITY, recent);
+        // Tomcat reports "" for the root context; a request double may report null instead.
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/library/jquery/jquery-3.7.1.min.js") {
+            @Override
+            public String getContextPath() {
+                return null;
+            }
+        };
+        request.setServletPath("/library/jquery/jquery-3.7.1.min.js");
+        request.setSession(session);
+
+        filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+        assertThat(session.getAttribute(UserActivityFilter.LAST_USER_ACTIVITY)).isEqualTo(recent);
+    }
+
     @Test
     @DisplayName("should start the timer on the first authenticated request, even a background poll")
     void shouldStartTimer_whenFirstAuthenticatedRequestIsBackgroundPoll() throws Exception {
@@ -245,6 +285,44 @@ class UserActivityFilterUnitTest extends CarlosUnitTestBase {
         assertThat(response.getRedirectedUrl()).isNull();
         logActionMock.verify(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(),
                 ArgumentMatchers.<String>any()), never());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"/images/favicon.ico", "/images/carlos-logo.png", "/share/css/login-shell.css",
+            "/css/Roboto.css", "/css/font/Roboto/Roboto-Regular.woff2"})
+    @DisplayName("should serve an inactive session the files the logout page is drawn with")
+    void shouldNotRedirect_forSignInFrameAssets(String path) throws Exception {
+        MockHttpSession session = authenticatedSession();
+        long stale = System.currentTimeMillis() - STALE;
+        session.setAttribute(UserActivityFilter.LAST_USER_ACTIVITY, stale);
+        MockHttpServletRequest request = request(path, session);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(chain.getRequest()).isSameAs(request);
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(session.getAttribute(UserActivityFilter.LAST_USER_ACTIVITY))
+                .as("fetching a frame file must not count as the user's activity").isEqualTo(stale);
+        logActionMock.verify(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(),
+                ArgumentMatchers.<String>any()), never());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"/share/css/global.css", "/js/global.js", "/images/carlos-logo.png.bak"})
+    @DisplayName("should still redirect an inactive session's other static files")
+    void shouldRedirectToLogoutPage_whenInactiveSessionRequestsOtherStaticFile(String path) throws Exception {
+        MockHttpSession session = authenticatedSession();
+        session.setAttribute(UserActivityFilter.LAST_USER_ACTIVITY, System.currentTimeMillis() - STALE);
+        MockHttpServletRequest request = request(path, session);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(chain.getRequest()).isNull();
+        assertThat(response.getRedirectedUrl()).startsWith(CONTEXT + "/logoutPage?");
     }
 
     @ParameterizedTest(name = "maxInactiveInterval={0}")

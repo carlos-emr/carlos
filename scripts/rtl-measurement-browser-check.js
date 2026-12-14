@@ -51,10 +51,11 @@ async function run() {
       return route.abort();
     });
     await page.goto('http://127.0.0.1:2091/carlos/eform/fixture');
-    await page.waitForFunction(()=>document.getElementById('edit').contentDocument.designMode==='on');
+    await page.frameLocator('#edit').locator('body[contenteditable]').waitFor({state:'attached'});
     assert.equal((await page.evaluate(()=>getMeasures('BP',1))).failed,true);
     assert.equal(pending.length,0);
     await page.evaluate(()=>Start());
+    assert.equal(await page.evaluate(()=>document.getElementById('edit').contentDocument.designMode),'on');
     for (let n=0;n<100&&!catalogRequests.length;n++) await page.waitForTimeout(10);
     assert.equal(catalogRequests.length,1);
     assert.equal((await page.evaluate(()=>getMeasures('BP',1))).failed,true);

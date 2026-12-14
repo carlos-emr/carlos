@@ -127,6 +127,15 @@ class RxLookupServiceEndpointTest extends CarlosRestTestBase {
     class Details {
 
         @Test
+        void shouldReturn400BeforeLookup_whenMedicationDetailPreferenceIsInvalid() {
+            try (Response response = request().path("/rxlookup/details").query("id", "42")
+                    .query("includeMedicationDetails", "sometimes").get()) {
+                assertThat(response.getStatus()).isEqualTo(400);
+            }
+            org.mockito.Mockito.verifyNoInteractions(mockDrugLookUpManager);
+        }
+
+        @Test
         @DisplayName("should return 200 with drug details")
         void shouldReturn200_whenDrugFound() throws Exception {
             DrugSearchTo1 drug = new DrugSearchTo1();

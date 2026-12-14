@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextParser.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 90.10989010989012,
+    "instructions": 96.9047619047619,
+    "lines": 100.0,
+    "sourceBlob": "2d7bd82abd04c12e0a3158157288d9f05b63702d"
+  },
+  "evidenceSha256": "194175c8bcd1ec0a06cc12528a80a480ee8a944f3668c678cec104174b1fba70"
+}

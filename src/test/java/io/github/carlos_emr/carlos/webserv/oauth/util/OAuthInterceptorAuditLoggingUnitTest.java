@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.webserv.oauth.Client;
+import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Leg;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1SignatureVerifier;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -84,6 +85,9 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
     private ProviderDao providerDao;
 
     @Mock
+    private io.github.carlos_emr.carlos.security.AccountLivenessResolver accountLivenessResolver;
+
+    @Mock
     private OAuth1SignatureVerifier verifier;
 
     @Mock
@@ -103,6 +107,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         // Marks the request as an OAuth1 request without an Authorization header.
         when(request.getHeader("Authorization")).thenReturn(null);
         when(request.getHeaders("Authorization")).thenReturn(Collections.emptyEnumeration());
+        when(accountLivenessResolver.isProviderLive(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
     }
 
     /** Stubs the request so the real OAuthRequestParser yields the given oauth_* parameters. */
@@ -121,6 +126,16 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         when(request.getParameterMap()).thenReturn(params);
     }
 
+    /**
+     * A provider account in the active state ({@code status = "1"}). The interceptor refuses only a
+     * missing provider or {@code status = "0"}, as Login2Action does.
+     */
+    private static Provider activeProvider() {
+        Provider provider = new Provider();
+        provider.setStatus("1");
+        return provider;
+    }
+
     private OscarLog captureSingleLog() {
         ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
         logActionMock.verify(() -> LogAction.addLogSynchronous(captor.capture()));
@@ -133,11 +148,11 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         stubOAuthParameters(CONSUMER_KEY, ACCESS_TOKEN);
         Client client = new Client(CONSUMER_KEY, "secret", "test-app", "http://localhost");
         when(oauthDataProvider.getClient(CONSUMER_KEY)).thenReturn(client);
-        when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class))).thenReturn(ACCESS_TOKEN);
+        when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class), eq(OAuth1Leg.RESOURCE))).thenReturn(ACCESS_TOKEN);
         ServiceAccessToken sat = new ServiceAccessToken();
         sat.setProviderNo(PROVIDER_NO);
-        when(oauthDataProvider.findUnexpiredAccessToken(ACCESS_TOKEN)).thenReturn(sat);
-        when(providerDao.getProvider(PROVIDER_NO)).thenReturn(new Provider());
+        when(oauthDataProvider.findUnexpiredAccessToken(ACCESS_TOKEN, CONSUMER_KEY)).thenReturn(sat);
+        when(providerDao.getProvider(PROVIDER_NO)).thenReturn(activeProvider());
 
         interceptor.handleMessage(message);
 
@@ -154,11 +169,11 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         stubOAuthParameters(CONSUMER_KEY, ACCESS_TOKEN);
         Client client = new Client(CONSUMER_KEY, "secret", "test-app", "http://localhost");
         when(oauthDataProvider.getClient(CONSUMER_KEY)).thenReturn(client);
-        when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class))).thenReturn(ACCESS_TOKEN);
+        when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class), eq(OAuth1Leg.RESOURCE))).thenReturn(ACCESS_TOKEN);
         ServiceAccessToken sat = new ServiceAccessToken();
         sat.setProviderNo(PROVIDER_NO);
-        when(oauthDataProvider.findUnexpiredAccessToken(ACCESS_TOKEN)).thenReturn(sat);
-        when(providerDao.getProvider(PROVIDER_NO)).thenReturn(new Provider());
+        when(oauthDataProvider.findUnexpiredAccessToken(ACCESS_TOKEN, CONSUMER_KEY)).thenReturn(sat);
+        when(providerDao.getProvider(PROVIDER_NO)).thenReturn(activeProvider());
         // The audit write blows up (e.g. the audit store is unavailable).
         logActionMock.when(() -> LogAction.addLogSynchronous(any(OscarLog.class)))
             .thenThrow(new RuntimeException("audit store unavailable"));
@@ -203,7 +218,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         stubOAuthParameters(CONSUMER_KEY, ACCESS_TOKEN);
         Client client = new Client(CONSUMER_KEY, "secret", "test-app", "http://localhost");
         when(oauthDataProvider.getClient(CONSUMER_KEY)).thenReturn(client);
-        when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class)))
+        when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class), eq(OAuth1Leg.RESOURCE)))
             .thenThrow(new IllegalArgumentException("bad signature"));
 
         assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);
@@ -219,7 +234,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         stubOAuthParameters(CONSUMER_KEY, ACCESS_TOKEN);
         Client client = new Client(CONSUMER_KEY, "secret", "test-app", "http://localhost");
         when(oauthDataProvider.getClient(CONSUMER_KEY)).thenReturn(client);
-        when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class)))
+        when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class), eq(OAuth1Leg.RESOURCE)))
             .thenThrow(new RuntimeException("database down"));
 
         assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);
@@ -305,10 +320,10 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         stubOAuthParameters(CONSUMER_KEY, ACCESS_TOKEN);
         when(oauthDataProvider.getClient(CONSUMER_KEY))
                 .thenReturn(new Client(CONSUMER_KEY, "secret", "test-app", "http://localhost"));
-        when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class))).thenReturn(ACCESS_TOKEN);
+        when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class), eq(OAuth1Leg.RESOURCE))).thenReturn(ACCESS_TOKEN);
         ServiceAccessToken sat = new ServiceAccessToken();
         sat.setProviderNo(PROVIDER_NO);
-        when(oauthDataProvider.findUnexpiredAccessToken(ACCESS_TOKEN)).thenReturn(sat);
+        when(oauthDataProvider.findUnexpiredAccessToken(ACCESS_TOKEN, CONSUMER_KEY)).thenReturn(sat);
         when(providerDao.getProvider(PROVIDER_NO)).thenReturn(null);  // unknown_provider, after the signature
         int calls = OAuthInterceptor.FailureAuditBudget.PER_ADDRESS_LIMIT + 5;
 
@@ -338,7 +353,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         stubOAuthParameters(CONSUMER_KEY, ACCESS_TOKEN);
         when(oauthDataProvider.getClient(CONSUMER_KEY))
                 .thenReturn(new Client(CONSUMER_KEY, "secret", "test-app", "http://localhost"));
-        when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class)))
+        when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class), eq(OAuth1Leg.RESOURCE)))
                 .thenThrow(new IllegalArgumentException("bad signature"));
         for (int i = 0; i < limit + 3; i++) {
             assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);

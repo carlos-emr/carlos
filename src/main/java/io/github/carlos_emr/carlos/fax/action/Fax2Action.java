@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCapacityResponse;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.JSONUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -91,9 +92,6 @@ public class Fax2Action extends ActionSupport {
     private static final String ACCESS_DENIED = "Access denied";
     /** Request attribute the error JSPs render; Struts action errors do not reach them on their own. */
     private static final String ACTION_ERRORS_ATTRIBUTE = "actionErrors";
-    private static final String EFORM_FAX_MISSING_CONTENT_MESSAGE =
-            "This eForm could not be fully rendered because required content or behavior is missing. "
-            + "You can fax it only after approving the listed issues, but the document may be incomplete.";
     private static final String FAX_FILE_PATH_PARAM = "faxFilePath";
     private static final String ERROR_SENDING_ERROR_RESPONSE = "Error sending error response";
     // Session-scoped record of every temp PDF path prepareFax() has handed to THIS authenticated
@@ -605,7 +603,10 @@ public class Fax2Action extends ActionSupport {
             // (set from the queue params by createFaxJob), enforce circle-of-care access the same
             // way validateFaxInputs does for the send path, so _fax-read alone cannot expose
             // another provider's patient's queued fax.
-            if (faxJob.getDemographicNo() != null
+            // Demographic 0 marks a fax of a document no patient is linked to (Fax2Action stores
+            // DocumentPatientLink's 0 as-is); there is no patient record to check, and
+            // isAllowedAccessToPatientRecord refuses non-positive IDs by design.
+            if (faxJob.getDemographicNo() != null && faxJob.getDemographicNo() > 0
                     && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, faxJob.getDemographicNo())) {
                 logger.warn("Unauthorized access attempt to fax job preview by provider {}",
                         LogSafe.sanitize(loggedInInfo.getLoggedInProviderNo()));
@@ -842,7 +843,8 @@ public class Fax2Action extends ActionSupport {
                             if (!ownershipTransferred) deleteUnownedStagedFaxPreview(rendered.path());
                         }
                         request.setAttribute("renderApproval", token);
-                        request.setAttribute("missingContentMessage", EFORM_FAX_MISSING_CONTENT_MESSAGE);
+                        // In the page's language (#6162); EFormMissingContent.jsp encodes it.
+                        request.setAttribute("missingContentMessage", EFormRenderMessage.NOT_FAXED.text(request));
                         request.setAttribute("transactionType", transactionType.name());
                         request.setAttribute("transactionId", transactionId);
                         request.setAttribute("demographicNo", demographicNo);
@@ -890,8 +892,7 @@ public class Fax2Action extends ActionSupport {
                                 EFormRenderApprovalService.Operation.FAX, continuation);
                     }
                     logger.error("eForm fax PDF preparation failed ({})", e.getClass().getSimpleName());
-                    String errorMessage = "This eForm and its attachments could not be prepared for faxing. No fax was queued. Please retry or contact your administrator.";
-                    request.setAttribute("errorMessage", errorMessage);
+                    request.setAttribute("errorMessage", EFormRenderMessage.FAX_NOT_PREPARED.text(request));
                     return "eFormError";
                 }
             } else if (transactionType.equals(TransactionType.DOCUMENT)) {
@@ -910,7 +911,7 @@ public class Fax2Action extends ActionSupport {
                 } catch (IOException e) {
                     logger.error("Could not stage document {} for fax", transactionId, e);
                     sendErrorQuietly(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                            "The document could not be prepared for faxing.");
+                            EFormRenderMessage.FAX_DOCUMENT_NOT_PREPARED.text(request));
                     return NONE;
                 }
                 // Claim the staged copy for THIS session, exactly as the eForm path does, so
@@ -1023,7 +1024,8 @@ public class Fax2Action extends ActionSupport {
                     sendErrorQuietly(HttpServletResponse.SC_NOT_FOUND, "Fax job not found");
                     return 0;
                 }
-                if (job.getDemographicNo() != null
+                // As in the preview: demographic 0 is a fax of an unlinked document.
+                if (job.getDemographicNo() != null && job.getDemographicNo() > 0
                         && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, job.getDemographicNo())) {
                     sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
                     return 0;

@@ -34,6 +34,8 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.io.Serializable;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -70,9 +72,38 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     @Autowired
     private SecurityInfoManager securityInfoManager;
     private static final String HIDE_PREVENTION_ITEM = "hide_prevention_item";
+    /** The stop-sign setting's value when the whole prevention module is turned off. */
+    private static final String MODULE_DISABLED = "master";
 
+    /**
+     * The stop-sign set last read from the database, whole and unmodifiable. This bean is shared by every
+     * request, so each read builds its set locally and publishes it at once: a concurrent day sheet never
+     * sees a set that is still being filled, or the field cleared mid-read (#6894).
+     */
+    private final AtomicReference<Set<String>> listMatches = new AtomicReference<>();
 
-    private Set<String> listMatches;
+    /**
+     * Held while the setting is read and published, so the set published last is always the one read from
+     * the database last. Numbering the reads as they started was not enough: a read numbered later could
+     * query the database first, before a settings change, and then win over a read that saw the change.
+     * Only reads wait on this; answering from the published set never does. Each read's query runs in a
+     * transaction of its own (the callers hold none), so a read made later sees every change committed
+     * before it. A {@link ReentrantLock} is serializable, as this bean is.
+     */
+    private final ReentrantLock stopSignRead = new ReentrantLock();
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Prevention> getUpdatedAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Prevention>, List<Prevention>> visible) {
+        List<Prevention> results = AppointmentUpdatePages.soapFeed(after, false, limit,
+                (position, batch) -> preventionDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
+                visible, Prevention::getLastUpdateDate, Prevention::getId);
+        LogAction.addLogSynchronous(caller, "PreventionManager.getUpdatedAfterDate",
+                "updatedAfterThisDateExclusive=" + after);
+        return results;
+    }
 
     @Override
     public List<Prevention> getUpdatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateExclusive,
@@ -179,9 +210,11 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
 
     @Override
     public void addCustomPreventionItems(String items) {
-        boolean propertyExists = isHidePrevItemExist();
-        if (propertyExists) {
-            Property p = propertyDao.checkByName(HIDE_PREVENTION_ITEM);
+        // One read decides both branches: checkByName answers the row every other reader of
+        // this setting uses (the oldest), or null when there is none, so a second lookup could
+        // never disagree with the first and leave nothing to update.
+        Property p = propertyDao.checkByName(HIDE_PREVENTION_ITEM);
+        if (p != null) {
             p.setValue(items);
             propertyDao.merge(p);
         } else {
@@ -304,10 +337,8 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
      */
     @Override
     public boolean isDisabled() {
-        this.listMatches = null;
-        Set<String> preventionStopSigns = getPreventionStopSigns();
         // Missing settings mean enabled, matching the legacy manager and settings page.
-        return preventionStopSigns.contains("master");
+        return readAndPublishStopSigns().contains(MODULE_DISABLED);
     }
 
     @Override
@@ -325,45 +356,70 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
      */
     @Override
     public Set<String> getPreventionStopSigns() {
-        if (this.listMatches == null) {
-            listMatches = new HashSet<>();
-            String preventionStopSigns = getDisabledPreventionList();
+        Set<String> published = this.listMatches.get();
+        return published != null ? published : readAndPublishStopSigns();
+    }
 
-            /*
-             * short circuit if "false" indicates that the
-             * entire module is enabled with no restrictions.
-             */
-            if ("false".equals(preventionStopSigns)) {
-                listMatches.add(preventionStopSigns);
-                return listMatches;
-            }
-
-            /*
-             * short circuit if "master" indicates that the
-             * entire module is disabled.
-             */
-            if ("master".equals(preventionStopSigns)) {
-                listMatches.add(preventionStopSigns);
-                return listMatches;
-            }
-
-            /*
-             * Values are stored in the database as a delim string.
-             */
-            Pattern pattern = Pattern.compile("(\\[)(.*?)(\\])");
-            Matcher matcher = null;
-
-            if (preventionStopSigns != null) {
-                matcher = pattern.matcher(preventionStopSigns);
-            }
-            /*
-             * This list should get loaded once.
-             */
-            while (matcher != null && matcher.find()) {
-                listMatches.add(matcher.group(2));
-            }
+    /**
+     * Reads the stop-sign setting and publishes it, one read at a time, so that a read never replaces the
+     * set of a read made after it.
+     *
+     * @return the stop signs this call read, now published
+     */
+    private Set<String> readAndPublishStopSigns() {
+        stopSignRead.lock();
+        try {
+            Set<String> read = loadPreventionStopSigns();
+            listMatches.set(read);
+            return read;
+        } finally {
+            stopSignRead.unlock();
         }
-        return listMatches;
+    }
+
+    /**
+     * Reads the stop-sign setting into a new, unmodifiable set owned by this call.
+     *
+     * @return the disabled prevention names, or the single value {@code master} or {@code false}
+     */
+    private Set<String> loadPreventionStopSigns() {
+        Set<String> matches = new HashSet<>();
+        String preventionStopSigns = getDisabledPreventionList();
+
+        /*
+         * short circuit if "false" indicates that the
+         * entire module is enabled with no restrictions.
+         */
+        if ("false".equals(preventionStopSigns)) {
+            matches.add(preventionStopSigns);
+            return Collections.unmodifiableSet(matches);
+        }
+
+        /*
+         * short circuit if "master" indicates that the
+         * entire module is disabled.
+         */
+        if (MODULE_DISABLED.equals(preventionStopSigns)) {
+            matches.add(preventionStopSigns);
+            return Collections.unmodifiableSet(matches);
+        }
+
+        /*
+         * Values are stored in the database as a delim string.
+         */
+        Pattern pattern = Pattern.compile("(\\[)(.*?)(\\])");
+        Matcher matcher = null;
+
+        if (preventionStopSigns != null) {
+            matcher = pattern.matcher(preventionStopSigns);
+        }
+        /*
+         * This list should get loaded once.
+         */
+        while (matcher != null && matcher.find()) {
+            matches.add(matcher.group(2));
+        }
+        return Collections.unmodifiableSet(matches);
     }
 
     /**
@@ -420,7 +476,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
 
         propertyDao.removeByName("hide_prevention_stop_signs");
 
-        if (newDisabledPreventions.get(0).equals("master") || newDisabledPreventions.get(0).equals("false")) {
+        if (newDisabledPreventions.get(0).equals(MODULE_DISABLED) || newDisabledPreventions.get(0).equals("false")) {
             Property newProp = new Property();
             newProp.setName("hide_prevention_stop_signs");
             newProp.setValue(newDisabledPreventions.get(0));

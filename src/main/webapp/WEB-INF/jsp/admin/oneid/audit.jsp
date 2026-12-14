@@ -1,0 +1,105 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 2
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+
+    Ontario ONE ID Security Audit & Operational Counters Viewer
+    @since 2026-12-05
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title><fmt:message key="oneid.admin.audit.title"/></title>
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+</head>
+<body class="bg-light">
+<main class="container py-4">
+    <h1 class="h4 mb-3"><fmt:message key="oneid.admin.audit.heading"/></h1>
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <div class="card"><div class="card-body">
+                <div class="small text-muted"><fmt:message key="oneid.admin.audit.pendingRevocations"/></div>
+                <div class="h5 mb-0"><carlos:encode value="${oneIdPendingRevocations}" context="html"/></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card"><div class="card-body">
+                <div class="small text-muted"><fmt:message key="oneid.admin.audit.exhaustedNotices"/></div>
+                <div class="h5 mb-0"><carlos:encode value="${oneIdExhaustedNotifications}" context="html"/></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card"><div class="card-body">
+                <div class="small text-muted"><fmt:message key="oneid.admin.audit.pendingLatches"/></div>
+                <div class="h5 mb-0"><carlos:encode value="${oneIdPendingLatchCount}" context="html"/></div>
+            </div></div>
+        </div>
+    </div>
+
+    <form method="get" action="${pageContext.request.contextPath}/admin/oneId/audit" class="row g-2 mb-3">
+        <div class="col-md-3">
+            <input name="eventType" type="text" class="form-control form-control-sm"
+                   placeholder="<fmt:message key='oneid.admin.audit.filterEventType'/>"
+                   value="<carlos:encode value='${param.eventType}' context='htmlAttribute'/>"/>
+        </div>
+        <div class="col-md-3">
+            <input name="supportRef" type="text" class="form-control form-control-sm"
+                   placeholder="<fmt:message key='oneid.admin.audit.filterSupportRef'/>"
+                   value="<carlos:encode value='${param.supportRef}' context='htmlAttribute'/>"/>
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-primary btn-sm"><fmt:message key="oneid.common.filter"/></button>
+        </div>
+    </form>
+
+    <div class="table-responsive">
+        <table class="table table-sm table-striped bg-white">
+            <thead>
+                <tr>
+                    <th><fmt:message key="oneid.admin.audit.colTimestamp"/></th>
+                    <th><fmt:message key="oneid.admin.audit.colEventType"/></th>
+                    <th><fmt:message key="oneid.admin.audit.colOutcome"/></th>
+                    <th><fmt:message key="oneid.admin.audit.colReason"/></th>
+                    <th><fmt:message key="oneid.admin.audit.colSupportRef"/></th>
+                </tr>
+            </thead>
+            <tbody>
+                <c:forEach var="row" items="${oneIdAuditRows}">
+                    <tr>
+                        <td><carlos:encode value="${row.createdAt}" context="html"/></td>
+                        <td><carlos:encode value="${row.eventType}" context="html"/></td>
+                        <td><carlos:encode value="${row.outcome}" context="html"/></td>
+                        <td><carlos:encode value="${row.reasonCode}" context="html"/></td>
+                        <td><code><carlos:encode value="${row.supportRef}" context="html"/></code></td>
+                    </tr>
+                </c:forEach>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

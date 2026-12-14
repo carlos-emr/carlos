@@ -42,12 +42,15 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%@ taglib prefix="s" uri="/struts-tags" %>
+<%@ include file="rbtAuthoring.jspf" %>
+<% if (!rbtCanAuthor) { %>
 <security:oscarSec roleName="<%=roleName$%>"
                    objectName="_admin,_report" rights="r" reverse="<%=true%>">
     <%
         response.sendRedirect(request.getContextPath() + "/logoutPage");
     %>
 </security:oscarSec>
+<% } %>
 <!DOCTYPE html>
 
 <html>
@@ -58,9 +61,10 @@
         <link href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet" type="text/css">
         <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
 
+        <link href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/reportByTemplateLayout.css" rel="stylesheet">
     </head>
 
-    <body>
+    <body class="rbt-page">
 <%-- Multipart rejections (an empty part, a file over the 50MB cap, too many
      files, a field over struts.multipart.maxStringLength, a parse failure) are
      produced by the interceptor stack BEFORE this page's action runs, and reach
@@ -140,6 +144,7 @@
             </c:otherwise>
         </c:choose>
     </c:if>
+    <% if (rbtCanAuthor) { %>
     <c:if test="${ empty opentext and empty param.opentext }">
         <!-- <form class="" action="<%=request.getContextPath() %>/oscarReport/reportByTemplate/uploadTemplates"
                         enctype="multipart/form-data">
@@ -216,6 +221,11 @@
         </form>
 
     </c:if>
+
+    <% } %>
+    <% if (!rbtCanAuthor) { %>
+        <div class="alert alert-warning">Only users with _admin or _admin.reporting write access can add or change report templates.</div>
+    <% } %>
 
     <script type="text/javascript">
         document.getElementById('xmltext')?.addEventListener('keyup', function () {

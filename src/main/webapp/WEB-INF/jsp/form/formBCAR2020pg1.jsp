@@ -178,7 +178,7 @@
             }
         </script>
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
     </head>
 
@@ -435,7 +435,7 @@
                                             <option value="NDE">North Ndebele</option>
                                             <option value="SME">Northern Sami</option>
                                             <option value="NOR">Norwegian</option>
-                                            <option value="NOB">Norwegian Bokm�l</option>
+                                            <option value="NOB">Norwegian Bokm&#229;l</option>
                                             <option value="NNO">Norwegian Nynorsk</option>
                                             <option value="NYA">Nyanja</option>
                                             <option value="OCI">Occitan (post 1500)</option>
@@ -1827,7 +1827,7 @@
                                                                        name="d_medicalHistoryImmunizationsTDAPDate"
                                                                        title="Medical History - Immunizations TDAP - Date"
                                                                        size="8" maxlength="150"
-                                                                       value="<%= UtilMisc.htmlEscape(props.getProperty("d_medicalHistoryImmunizationsFluDate", "")) %>"/>
+                                                                       value="<%= UtilMisc.htmlEscape(props.getProperty("d_medicalHistoryImmunizationsTDAPDate", "")) %>"/>
                                                                 <img src="<%= request.getContextPath() %>/images/cal.gif"
                                                                      id="d_medicalHistoryImmunizationsTDAPDate_cal">
                                                             </div>

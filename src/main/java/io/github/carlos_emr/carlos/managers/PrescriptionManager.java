@@ -48,6 +48,10 @@ public interface PrescriptionManager {
     public List<Prescription> getPrescriptionUpdatedAfterDate(LoggedInInfo loggedInInfo,
                                                               Date updatedAfterThisDateExclusive, int itemsToReturn);
 
+    /** Reads the next visible SOAP sync page, including any tie at its final timestamp. */
+    List<Prescription> getPrescriptionUpdatedAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Prescription>, List<Prescription>> visible);
+
     public List<Prescription> getPrescriptionByDemographicIdUpdatedAfterDate(LoggedInInfo loggedInInfo,
                                                                              Integer demographicId, Date updatedAfterThisDateExclusive);
 

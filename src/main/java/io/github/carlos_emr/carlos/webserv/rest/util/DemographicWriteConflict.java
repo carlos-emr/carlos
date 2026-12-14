@@ -1,24 +1,27 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
-import java.sql.SQLException;
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.Set;
+import io.github.carlos_emr.carlos.utility.DatabaseWriteConflict;
 
-/** Classifies pre-write lock/snapshot conflicts by type/code, never by a potentially private message. */
+import org.hibernate.exception.ConstraintViolationException;
+
+/** Classifies demographic write conflicts using exception types and database metadata. */
 public final class DemographicWriteConflict {
     private DemographicWriteConflict() {}
+
     public static boolean isConflict(Throwable failure) {
-        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (int depth = 0; failure != null && depth < 16 && seen.add(failure); depth++, failure = failure.getCause()) {
-            if (failure instanceof org.springframework.dao.ConcurrencyFailureException
-                    || failure instanceof jakarta.persistence.OptimisticLockException
-                    || failure instanceof jakarta.persistence.PessimisticLockException
-                    || failure instanceof jakarta.persistence.LockTimeoutException) return true;
-            if (failure instanceof SQLException sql && ("40001".equals(sql.getSQLState())
-                    || sql.getErrorCode() == 1020 || sql.getErrorCode() == 1205)) return true;
-        }
-        return false;
+        return DatabaseWriteConflict.isConflict(failure);
     }
+
+    public static boolean isDuplicateExtensionKey(Throwable failure) {
+        return DatabaseWriteConflict.hasCause(failure, cause -> {
+            if (!(cause instanceof ConstraintViolationException violation) || violation.getErrorCode() != 1062) {
+                return false;
+            }
+            String constraint = violation.getConstraintName();
+            return "uk_demo_ext_single_value".equals(constraint)
+                    || "demographicExt.uk_demo_ext_single_value".equals(constraint);
+        });
+    }
+
 }

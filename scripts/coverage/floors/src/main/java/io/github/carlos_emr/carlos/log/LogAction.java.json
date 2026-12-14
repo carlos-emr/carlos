@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/log/LogAction.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "b1fc2e2efb5883ccfa7d3b8fffca6306b809d035"
+  },
+  "evidenceSha256": "935decaa9fd32e7d07ed4cf68c0295d4805056f0ae189f604e7c191f65e611bb"
+}

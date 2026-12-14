@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CasemgmtNoteLockDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "41eab257d99061ecb7d2f0ac2b51a4a81c01e642"
+  },
+  "evidenceSha256": "3aa1c51ce85a90b0acbf686d3d5df59a150e6109f9338b3a9cb223e9235c29b9"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/export/ScopedExportDrafts.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.96787148594377,
+    "instructions": 93.86834986474301,
+    "branches": 73.86363636363636,
+    "sourceBlob": "1836929d5ecacbcb68111345973d0f63d90c35f6"
+  },
+  "evidenceSha256": "c7d931b1988d6346088c89e7ddee21aff36548a234373658a33ec1c0e2ef9d43"
+}

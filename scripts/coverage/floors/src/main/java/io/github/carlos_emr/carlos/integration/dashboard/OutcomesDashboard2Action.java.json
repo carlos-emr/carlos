@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dashboard/OutcomesDashboard2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 93.75,
+    "sourceBlob": "9b2320254e9db97d2e3aa7e6af066aa957affd1c"
+  },
+  "evidenceSha256": "dda481cbd506d3960dad1cd59ccf965d6bb0e916f904d5edc207afb74bc0793a"
+}

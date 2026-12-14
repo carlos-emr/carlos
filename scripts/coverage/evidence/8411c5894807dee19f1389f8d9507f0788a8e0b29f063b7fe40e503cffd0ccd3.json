@@ -1,0 +1,50 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "21f7fd2725b2af64cae7c8d6af21b747049d9a6d",
+  "baselineLane": "Java 25 medication-history PDF rendering, prescribing, favourites, CDS exchange and export safeguards. All 3588 cases in 60 Surefire reports passed. The production and changed test classes match an independent compilation. Existing release requirements are retained.",
+  "baselineReportSha256": "696bb38c2dff8b34d4badea01e7626ca768389713c43340844401f09ed445769",
+  "baselineSourceTree": "3769950b99897fb6daafd9c01ff9862ba8ab155e",
+  "baselineTestSourceTree": "142daaf3fa593f0e937846a4258f67abb4d03666",
+  "comparisonSha256": "2a9c4b0b85a14e08e4a15b2519c7bf5ac7937da2643d3c41bb548c5755619905",
+  "exclusions": {},
+  "executionDataSha256": "7aed3c61cb477289ba9f646e906d022074c12a3a9760c943a8cc88e78d0e2cec",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
+      "branches": 87.86407766990291,
+      "instructions": 95.75551782682513,
+      "lines": 94.47236180904522,
+      "sourceBlob": "fe75a784dcbba7643ced4f7234389d2f378af1fc"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
+      "previousEvidenceSha256": "768c5aafc900ae7c0a708709fcec2de87b97be7b6f8e688d44399ee710262901",
+      "previousSourceBlob": "a1033a444895032c7d67fe96cf750b22102361dd",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 98.46153846153847,
+        "lines": 97.77777777777777
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "3769950b99897fb6daafd9c01ff9862ba8ab155e",
+  "verificationInputs": [
+    {
+      "name": "Rendered OTC confirmation, favourite write outcomes, patient-scoped medication export and reviewed prescribing paths",
+      "selectedProductionClassCount": 2,
+      "selectedProductionClassSetSha256": "93c23f8c3464e486d1a3cd7f671c0f7f66b759908219bfc00e827dbddd4f5b37",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 3588
+      },
+      "surefireReportSetSha256": "710bb728bb83ea6b605922b7766c75dfbc82bf8fa55c944b1ad454c9f230f126",
+      "surefireXmlFiles": 60
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

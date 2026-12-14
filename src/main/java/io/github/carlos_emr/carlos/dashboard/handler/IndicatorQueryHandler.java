@@ -28,6 +28,9 @@
  */
 package io.github.carlos_emr.carlos.dashboard.handler;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.ArrayList;
@@ -50,10 +53,21 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * ie: ${ parameter_id }
  */
 public class IndicatorQueryHandler extends AbstractQueryHandler {
+    private static final ObjectMapper PLOTS_MAPPER = new ObjectMapper();
+
 
     private static Logger logger = MiscUtils.getLogger();
     private List<GraphPlot[]> graphPlots;
     private static final boolean showNumbers = CarlosProperties.getInstance().getBooleanProperty("SHOW_INDICATOR_DASHBOARD_NUMBERS", "true");
+
+    @Override
+    public List<?> execute() {
+        logger.info("Executing Indicator Query Thread " + Thread.currentThread().getName()
+                + "[" + Thread.currentThread().getId() + "]");
+        List<?> results = super.execute();
+        graphPlots(results);
+        return results;
+    }
 
     @Override
     public List<?> execute(String query) {
@@ -76,8 +90,9 @@ public class IndicatorQueryHandler extends AbstractQueryHandler {
 
     @Override
     public void setQuery(String query) {
-        String finalQuery = super.buildQuery(query);
-        super.setQuery(finalQuery);
+        BoundQuery built = super.buildBoundQuery(query);
+        super.setBoundQuery(built);
+        super.setQuery(built.sql());
     }
 
     public List<GraphPlot[]> getGraphPlots() {
@@ -111,8 +126,10 @@ public class IndicatorQueryHandler extends AbstractQueryHandler {
     @SuppressWarnings("unchecked")
     static List<GraphPlot[]> createGraphPlots(List<?> results, boolean displayNumbers) {
         List<GraphPlot[]> graphPlotList = null;
-        if (!displayNumbers) convertCountsToPercentages(results);
-        for (Object row : results) {
+        List<?> displayRows = displayNumbers ? results : results.stream()
+                .map(row -> new java.util.LinkedHashMap<>((Map<String, Object>) row)).toList();
+        if (!displayNumbers) convertCountsToPercentages(displayRows);
+        for (Object row : displayRows) {
             if (graphPlotList == null) graphPlotList = new ArrayList<>();
             graphPlotList.add(createGraphPlots((Map<String, ?>) row, displayNumbers));
         }
@@ -241,32 +258,27 @@ public class IndicatorQueryHandler extends AbstractQueryHandler {
         return json.toString();
     }
 
+    /**
+     * Serializes the raw query rows as {@code {"results":[{"<label>":<value>},...]}}: one single-entry
+     * object per result column, in row then column order. Valid JSON for any number of rows, with labels
+     * escaped and numbers left as numbers (the shared outcomes publication reads it with a strict
+     * parser, #5335). A row without columns contributes nothing.
+     *
+     * @param queryResultList rows as returned by the indicator query ({@code Map<String, ?>})
+     * @return the JSON text
+     */
+    @SuppressWarnings("unchecked")
     public static String createOriginalGraphPlots(List<?> queryResultList) {
-
-
-        StringBuilder json = new StringBuilder("");
-        json.append("{ 'results':[");
-
+        ObjectNode root = PLOTS_MAPPER.createObjectNode();
+        ArrayNode results = root.putArray("results");
         for (Object row : queryResultList) {
             Map<String, ?> theRow = (Map<String, ?>) row;
-            for (String key : theRow.keySet()) {
-                //BigDecimal numerator = (BigDecimal)theRow.get(key);
-                json.append("{'");
-                json.append(key);
-                json.append("':");
-                json.append(theRow.get(key));
-                json.append("},");
-
+            for (Map.Entry<String, ?> column : theRow.entrySet()) {
+                ObjectNode plot = results.addObject();
+                plot.set(column.getKey(), PLOTS_MAPPER.valueToTree(column.getValue()));
             }
-            json.deleteCharAt(json.length() - 1);
         }
-
-        json.append("]}");
-
-
-        return json.toString();
-
-
+        return root.toString();
     }
 
     public static String plotsToJson(List<GraphPlot[]> graphPlots) {

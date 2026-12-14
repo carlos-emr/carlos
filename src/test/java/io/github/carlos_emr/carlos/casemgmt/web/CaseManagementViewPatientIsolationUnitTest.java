@@ -22,23 +22,44 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
+import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
+import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
+import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.eform.EFormUtil;
+import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.TicklerManager;
+import io.github.carlos_emr.carlos.services.security.RolesManager;
+import io.github.carlos_emr.carlos.services.security.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.util.ReflectionTestUtils;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -50,9 +71,12 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -107,9 +131,58 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), nullable(String.class)))
                 .thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt())).thenReturn(true);
+        io.github.carlos_emr.carlos.model.security.Secuserrole doctorRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
+        doctorRole.setRoleName("doctor");
+        when(security.getRoles(user)).thenReturn(List.of(doctorRole));
         action.securityInfoManager = security;
         // What the action used to fall back to: the other window's chart, opened last.
         session.setAttribute("casemgmt_DemoNo", "202");
+    }
+
+    @Test
+    void shouldUseTheAuthenticatedProviderForBothIssuesTabsAndTheEFormTimeline() {
+        createAndRegisterMock(IssueDAO.class);
+        createAndRegisterMock(CaseManagementNoteDAO.class);
+        createAndRegisterMock(SecUserRoleDao.class);
+        createAndRegisterMock(GroupNoteDao.class);
+        createAndRegisterMock(DemographicDao.class);
+        createAndRegisterMock(CaseManagementIssueNotesDao.class);
+        createAndRegisterMock(BillingONCHeader1Dao.class);
+        createAndRegisterMock(NoteService.class);
+        createAndRegisterMock(TicklerManager.class);
+        createAndRegisterMock(RolesManager.class);
+        createAndRegisterMock(ProgramManager.class);
+        createAndRegisterMock(AdmissionManager.class);
+        registerMock(CaseManagementManager.class, manager);
+        registerMock(ClientImageManager.class, images);
+        registerMock(SecurityInfoManager.class, security);
+        when(user.getLoggedInProviderNo()).thenReturn("HAR100");
+        when(user.getCurrentFacility()).thenReturn(new Facility());
+        var previous = ActionContext.getContext();
+        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        try (var eforms = mockStatic(EFormUtil.class); var paperForms = mockStatic(EctFormData.class)) {
+            var chart = new CaseManagementView2Action();
+            chart.setHideActiveIssue("true");
+            chart.setFilter_roles(new String[]{"a"});
+            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_oldCme", user, "101", "0");
+            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_newCme", user, "101", "0");
+            verify(manager).getIssues(101, false);
+            verify(manager).getIssues(101, null);
+            assertThat(request.getAttribute("Issues")).isNotNull();
+            assertThat(request.getAttribute("cme_issues")).isNotNull();
+
+            eforms.when(() -> EFormUtil.listPatientEForms(user, EFormUtil.DATE, EFormUtil.CURRENT, "101", null))
+                    .thenReturn(new ArrayList<>());
+            paperForms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(101)).thenReturn(new ArrayList<>());
+            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_newCmeNotes", "101", "0");
+            eforms.verify(() -> EFormUtil.listPatientEForms(user, EFormUtil.DATE, EFormUtil.CURRENT, "101", null));
+        } finally {
+            if (previous == null) {
+                ActionContext.clear();
+            } else {
+                previous.bind();
+            }
+        }
     }
 
     @Test
@@ -300,6 +373,36 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(session.getAttribute("casemgmt_DemoNo")).isEqualTo("202");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldOpenCurrentIssuesWithTheAuthorizedLogin_forEitherCaseManagementMode(boolean newCaseManagement) throws Exception {
+        request.setParameter("demographicNo", "101");
+        request.setParameter("tab", "Current Issues");
+        session.setAttribute("newCaseManagement", String.valueOf(newCaseManagement));
+        when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
+        doReturn("Authorized patient").when(action).getDemoName("101");
+        doReturn("46").when(action).getDemoAge("101");
+        doReturn("1980-01-02").when(action).getDemoDOB("101");
+        doNothing().when(action).viewCurrentIssuesTab_newCme(any(), anyString(), nullable(String.class));
+        doNothing().when(action).viewCurrentIssuesTab_oldCme(any(), anyString(), nullable(String.class));
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
+
+        try (var config = mockStatic(CarlosProperties.class)) {
+            config.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action.view()).isEqualTo(newCaseManagement ? "page.newcasemgmt.view" : "page.casemgmt.view");
+        }
+
+        // The tab gets the same login view() authorized for patient 101, not a second read of the session.
+        if (newCaseManagement) {
+            verify(action).viewCurrentIssuesTab_newCme(same(user), eq("101"), nullable(String.class));
+            verify(action, never()).viewCurrentIssuesTab_oldCme(any(), anyString(), nullable(String.class));
+        } else {
+            verify(action).viewCurrentIssuesTab_oldCme(same(user), eq("101"), nullable(String.class));
+            verify(action, never()).viewCurrentIssuesTab_newCme(any(), anyString(), nullable(String.class));
+        }
+    }
+
     private String readChart(String operation) throws Exception {
         return "viewNotes".equals(operation) ? action.viewNotes() : action.view();
     }
@@ -383,11 +486,91 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(manager);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "empty", "blank"})
+    void shouldReturnBadRequest_whenTheCppIssueSelectionIsIncomplete(String selection) throws Exception {
+        request.setParameter("demographicNo", "101");
+        if ("empty".equals(selection)) {
+            request.setParameter("issue_code", new String[0]);
+        } else if ("blank".equals(selection)) {
+            request.setParameter("issue_code", " ");
+        }
+
+        assertThat(action.listNotes()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(manager);
+    }
+
+    @Test
+    void shouldReturnForbidden_whenTheGenericIssueReadIsDenied() throws Exception {
+        request.setParameter("demographicNo", "101");
+        request.setParameter("issue_code", "SocHistory");
+        var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
+        var overrideRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        overrideRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_SocHistory"));
+        overrideRow.setPrivilege("o");
+        overrideRow.setPriority(0);
+        when(privilegeDao.findByObjectNames(List.of("_SocHistory"))).thenReturn(List.of(overrideRow));
+        when(security.hasPrivilege(user, "_SocHistory", "r", "101")).thenReturn(false);
+
+        assertThat(action.listNotes()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        verify(security).hasPrivilege(user, "_SocHistory", "r", "101");
+        verifyNoInteractions(manager);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "OMeds,_newCasemgmt.otherMeds",
+            "RiskFactors,_newCasemgmt.riskFactors",
+            "FamHistory,_newCasemgmt.familyHistory",
+            "MedHistory,_newCasemgmt.medicalHistory"
+    })
+    void shouldCompleteForbiddenResponse_whenACppListPrivilegeIsMissing(String code, String privilege) throws Exception {
+        request.setMethod("POST");
+        request.setParameter("method", "listNotes");
+        request.setParameter("demographicNo", "101");
+        request.setParameter("issue_code", new String[]{"SocHistory", code});
+        var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
+        when(privilegeDao.findByObjectNames(any())).thenReturn(List.of());
+        when(security.hasPrivilege(user, privilege, "r", "101")).thenReturn(false);
+
+        assertThat(action.execute()).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        assertThat(request.getAttribute("Notes")).isNull();
+        verify(security).hasPrivilege(user, privilege, "r", "101");
+        verifyNoInteractions(manager);
+    }
+
+    @Test
+    void shouldAuthorizeTheStoredCppCode_beforeReadingTheNotesForItsId() throws Exception {
+        request.setParameter("demographicNo", "101");
+        request.setParameter("issue_code", "MedHistory ");
+        var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
+        when(privilegeDao.findByObjectNames(any())).thenReturn(List.of());
+        var issue = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
+        issue.setCode("MedHistory");
+        when(manager.getIssueInfoByCode(eq("4249"), any(String[].class))).thenReturn(List.of(issue));
+        when(security.hasPrivilege(user, "_newCasemgmt.medicalHistory", "r", "101")).thenReturn(false);
+
+        assertThat(action.listNotes()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        assertThat(request.getAttribute("Notes")).isNull();
+        verify(manager, never()).getActiveNotes(anyString(), any(String[].class));
+    }
+
     @Test
     void shouldEncodeCppIssueFieldsIndependently_whenClinicalTextContainsDelimiters() throws Exception {
         request.setParameter("demographicNo", "101");
         request.setParameter("providerNo", "4249");
-        request.setParameter("issue_code", "Social");
+        request.setParameter("issue_code", new String[]{"MedHistory", "MedHistory", "normal"});
+        var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
+        when(privilegeDao.findByObjectNames(any())).thenReturn(List.of());
         var first = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
         first.setId(73L);
         first.setCode("A&B;#+é");
@@ -399,18 +582,25 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(manager.getIssueInfoByCode(eq("4249"), any(String[].class))).thenReturn(List.of(first, second));
         when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(List.of());
 
-        try (var constructed = org.mockito.Mockito.mockConstruction(
-                io.github.carlos_emr.carlos.services.security.SecurityManager.class,
-                (guard, context) -> when(guard.hasReadAccess("_Social", "doctor,4249")).thenReturn(true))) {
-            assertThat(action.listNotes()).isEqualTo("listNotes");
-            verify(constructed.constructed().get(0)).hasReadAccess("_Social", "doctor,4249");
-        }
+        when(security.hasPrivilege(user, "_newCasemgmt.medicalHistory", "r", "101")).thenReturn(true);
+        assertThat(action.listNotes()).isEqualTo("listNotes");
 
         assertThat(request.getAttribute("cppIssue")).isEqualTo(
                 "73;A%26B%3B%23%2B%C3%A9;%3Cunsafe%3E%3B%20plus%2B%20space;74;normal;plain");
         assertThat(request.getAttribute("issueIds")).isEqualTo("73,74");
         verify(manager).getActiveNotes("101", new String[]{"73", "74"});
         verify(security, org.mockito.Mockito.atLeastOnce()).isAllowedAccessToPatientRecord(user, 101);
+    }
+
+    @Test
+    void shouldRefuseWithoutSearching_whenTheSearchLoginIsMissing() {
+        request.setParameter("demographicNo", "101");
+        LoggedInInfo.setLoggedInInfoIntoSession(session, null);
+
+        // An explicit refusal, not a NullPointerException from the provider lookup.
+        assertThatThrownBy(() -> action.search()).isInstanceOf(SecurityException.class).hasMessage("missing required session");
+
+        verifyNoInteractions(manager);
     }
 
     @Test
@@ -444,5 +634,36 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
 
         assertThat(CaseManagementView2Action.offersDraftRestore(session, "101")).isFalse();
         assertThat(CaseManagementView2Action.offersDraftRestore(session, "101")).isTrue();
+    }
+
+    @Test
+    void shouldHonorPriorityNoRightsAndHandleBlankOrEmptyActiveRoles_inCaseManagementView() throws Exception {
+        var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
+        var denyRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        denyRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("restricted", "_newCasemgmt.medicalHistory"));
+        denyRow.setPrivilege("o");
+        denyRow.setPriority(1);
+        var grantRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        grantRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_newCasemgmt.medicalHistory"));
+        grantRow.setPrivilege("x");
+        grantRow.setPriority(0);
+        when(privilegeDao.findByObjectNames(List.of("_newCasemgmt.medicalHistory"))).thenReturn(List.of(denyRow, grantRow));
+        when(privilegeDao.findByObjectNames(List.of("_other"))).thenReturn(List.of());
+
+        assertThat(action.hasPrivilege("_newCasemgmt.medicalHistory", "doctor,restricted")).isFalse();
+        assertThat(action.hasPrivilege("_newCasemgmt.medicalHistory", "doctor")).isTrue();
+
+        // Blank active role names should not prevent opening the notes list.
+        var blankRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
+        blankRole.setRoleName("   ");
+        when(security.getRoles(user)).thenReturn(List.of(blankRole));
+        request.setParameter("demographicNo", "101");
+        request.setParameter("providerNo", "4249");
+        request.setParameter("issue_code", "other");
+        when(manager.getIssueInfoByCode(eq("4249"), any(String[].class))).thenReturn(List.of());
+        when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(List.of());
+        assertThat(action.listNotes()).isEqualTo("listNotes");
+
     }
 }

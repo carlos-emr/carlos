@@ -21,32 +21,56 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Security gate for the Provider Update admin page.
  *
- * <p>Requires either {@code _admin} or {@code _admin.userAdmin} read privilege.
- * POST method is enforced; non-POST requests receive HTTP 405.
- * All provider update logic is handled by the JSP.</p>
+ * <p>Requires either {@code _admin} or {@code _admin.userAdmin} write privilege and POST.
+ * Enforces target-provider authorization and multisite site-assignment boundaries through
+ * {@link UserAdminTargetValidator} so site-scoped and delegated administrators cannot update
+ * out-of-scope or privileged providers or assign sites outside their own assigned active sites.</p>
  *
  * @since 2026-04-05
  */
 public class ProviderUpdate2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient UserAdminTargetValidator targetValidator;
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ProviderUpdate2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(UserAdminTargetValidator.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the privilege checker
+     * @param targetValidator     UserAdminTargetValidator target-provider and site-assignment validator
+     */
+    public ProviderUpdate2Action(SecurityInfoManager securityInfoManager,
+                                 UserAdminTargetValidator targetValidator) {
+        this.securityInfoManager = securityInfoManager;
+        this.targetValidator = targetValidator;
+    }
+
     @Override
     public String execute() throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -54,15 +78,44 @@ public class ProviderUpdate2Action extends ActionSupport {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "r", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
         }
 
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
             return NONE;
         }
+
+        String providerNo = request.getParameter("provider_no");
+        if (!targetValidator.mayAdministerProvider(loggedInInfo, providerNo)) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        if (IsPropertiesOn.isMultisitesEnable() && targetValidator.isSiteScoped(loggedInInfo)) {
+            String[] sites = request.getParameterValues("sites");
+            if (sites != null) {
+                List<Integer> siteIds = new ArrayList<>(sites.length);
+                for (String rawSiteId : sites) {
+                    try {
+                        siteIds.add(Integer.valueOf(rawSiteId.trim()));
+                    } catch (NumberFormatException e) {
+                        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid site identifier");
+                        return NONE;
+                    }
+                }
+                if (!targetValidator.mayAssignSites(loggedInInfo, siteIds)) {
+                    throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                }
+            }
+        }
+
+        // Only an update that passed every check above tells ONE ID the provider changed, and only
+        // after providerupdate.jsp has written it: revoking first left a gap in which a ONE ID
+        // sign-in could finish against the record as it was before the edit.
+        OneIdProviderChangeInterceptor.schedule(request, loggedInInfo, providerNo);
 
         return SUCCESS;
     }

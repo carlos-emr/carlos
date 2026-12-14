@@ -28,16 +28,6 @@
 .b th {color:black;}
 </style>
 <script>
-	function search_provider(name) {
-		var url = '<html:rewrite action="/PMmodule/ProviderSearch"/>';
-			url += '?q=' + name;
-			url += '&formName=programManagerForm';
-			url += '&formElementId=provider.providerNo';
-			url += '&formElementName=providerName';
-		
-		window.open(url, 'provider_search','width=500, height=400, scrollbars=yes');
-	}
-
 	function deleteProvider(id) {
 		if(!confirm("Are you sure you want to delete the staff entry?")) {
 			return;
@@ -81,12 +71,12 @@
 	}
 	
 	function add_provider(form) {
-		if(form.elements['provider.providerNo'].value == 0) {
+		if (!form.elements['provider.providerNo'].value) {
 			alert('You must choose a provider');
 			return false;
 		}
+		form.elements['provider.id'].value = '';
 		form.elements['method'].value='save_provider';
-		form.elements['provider.id'].value=0;
 		form.submit();
 	}
 </script>
@@ -114,7 +104,7 @@
 
 
     <td>
-		<a href="javascript:void(0);" onclick="deleteProvider('${carlos:forJavaScript(provider.id)}');return false;"> Delete </a>
+		<a href="javascript:void(0);" onclick="deleteProvider('${carlos:forJavaScriptAttribute(provider.id)}');return false;"> Delete </a>
     </td>
     <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(provider.provider.formattedName))}" data-sort-type="${carlos:tableSortType(provider.provider.formattedName)}">${carlos:forHtml(provider.provider.formattedName)}</td>
     <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(provider.provider.phone))}" data-sort-type="${carlos:tableSortType(provider.provider.phone)}">${carlos:forHtml(provider.provider.phone)}</td>
@@ -123,11 +113,11 @@
 			<c:forEach var="team" items="${provider.teams}">
 				<tr>
 					<td>${carlos:forHtml(team.name)}</td>
-					<td><a href="javascript:void(0);" onclick="removeTeam('${carlos:forJavaScript(provider.id)}','${carlos:forJavaScript(team.id)}');return false;">Remove</a>
+					<td><a href="javascript:void(0);" onclick="removeTeam('${carlos:forJavaScriptAttribute(provider.id)}','${carlos:forJavaScriptAttribute(team.id)}');return false;">Remove</a>
 				</tr>
 			</c:forEach>
 		</table>
-		<select name="x" onchange="assignTeam('${carlos:forJavaScript(provider.id)}',this)">
+		<select name="x" onchange="assignTeam('${carlos:forJavaScriptAttribute(provider.id)}',this)">
 			<option value="" SELECTED></option>
 			<c:forEach var="team" items="${teams}">
 				<option value="${carlos:forHtmlAttribute(team.id)}">${carlos:forHtml(team.name)}</option>
@@ -135,7 +125,7 @@
 		</select>
     </td>
     <td>
-		<select name="x" onchange="assignRole('${carlos:forJavaScript(provider.id)}',this);">
+		<select name="x" onchange="assignRole('${carlos:forJavaScriptAttribute(provider.id)}',this);">
 			<option value="0">&nbsp;</option>
 			<c:forEach var="role" items="${roles}">
 				<c:choose>
@@ -156,32 +146,31 @@
 <br />
 <table width="100%" border="1" cellspacing="2" cellpadding="3">
 	<tr class="b">
-		<td width="20%">Provider:</td>
+		<td style="width: 20%;"><label for="program-staff-provider">Provider:</label></td>
 		<td>
-			<html:hidden property="provider.id" />
-			<html:hidden property="provider.providerNo" />
-			<%
- 			String providerName = (String) request.getAttribute("providerName");
-			if (providerName == null) {
-				providerName = "";
-			}
-			%>
-			<input type="text" name="providerName" size="30" value="<%=providerName%>" />
-			<input type="button" value="Search" onclick="search_provider(this.form.providerName.value);" />
+			<input type="hidden" name="provider.id" />
+			<select name="provider.providerNo" id="program-staff-provider">
+				<option value="">Select a provider</option>
+				<c:forEach var="candidate" items="${availableProviders}">
+					<option value="${carlos:forHtmlAttribute(candidate.providerNo)}" <c:if test="${candidate.providerNo == requestScope.staffProvider.providerNo}">selected</c:if>>${carlos:forHtmlContent(candidate.formattedName)}</option>
+				</c:forEach>
+			</select>
 		</td>
 	</tr>
 	<tr class="b">
-		<td width="20%">Role:</td>
+		<td style="width: 20%;"><label for="program-staff-role">Role:</label></td>
 		<td>
-			<html:select property="provider.roleId">
-				<html:options collection="roles" property="id" labelProperty="name" />
-			</html:select>
+			<select name="provider.roleId" id="program-staff-role">
+				<c:forEach var="role" items="${roles}">
+					<option value="${carlos:forHtmlAttribute(role.id)}" <c:if test="${role.id == requestScope.staffProvider.roleId}">selected</c:if>>${carlos:forHtmlContent(role.name)}</option>
+				</c:forEach>
+			</select>
 		</td>
 	</tr>
 	<tr>
 		<td colspan="2">
 			<input type="button" value="Save" onclick="add_provider(this.form)" />
-			<html:cancel />
+			<a href="${pageContext.request.contextPath}/PMmodule/ProgramManager?method=edit&amp;id=${carlos:forUriComponent(requestScope.id)}&amp;view.tab=Staff">Cancel</a>
 		</td>
 	</tr>
 </table>

@@ -101,6 +101,10 @@ public class BillingONReview2Action extends ActionSupport {
     }
 
     public String getClinic() throws IOException {
+        // The clinic row is billing metadata (billing numbers, addresses): billing read, checked before the lookup.
+        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", null)) {
+            throw new SecurityException("missing required sec object (_billing)");
+        }
         Clinic clinic = clinicDao.getClinic();
         String json = objectMapper.writeValueAsString(clinic);
         response.setContentType("application/json;charset=UTF-8");

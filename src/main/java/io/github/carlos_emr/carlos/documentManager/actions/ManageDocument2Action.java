@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.documentManager.DocumentLink;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
@@ -57,10 +58,14 @@ import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.HtmlResponse;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName;
+import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.RequestNegotiation;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -137,12 +142,37 @@ public class ManageDocument2Action extends ActionSupport {
 
     private final Logger log = MiscUtils.getLogger();
 
-    private final DocumentDao documentDao = SpringUtils.getBean(DocumentDao.class);
-    private final QueueDao queueDao = SpringUtils.getBean(QueueDao.class);
-    private final CtlDocumentDao ctlDocumentDao = SpringUtils.getBean(CtlDocumentDao.class);
-    private final transient OutboundEmailArchiveDao outboundEmailArchiveDao = SpringUtils.getBean(OutboundEmailArchiveDao.class);
-    private final ProviderInboxRoutingDao providerInboxRoutingDAO = SpringUtils.getBean(ProviderInboxRoutingDao.class);
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient DocumentDao documentDao;
+    private final transient QueueDao queueDao;
+    private final transient CtlDocumentDao ctlDocumentDao;
+    private final transient OutboundEmailArchiveDao outboundEmailArchiveDao;
+    private final transient ProviderInboxRoutingDao providerInboxRoutingDAO;
+    private final transient SecurityInfoManager securityInfoManager;
+
+    public ManageDocument2Action() {
+        this(
+                SpringUtils.getBean(DocumentDao.class),
+                SpringUtils.getBean(QueueDao.class),
+                SpringUtils.getBean(CtlDocumentDao.class),
+                SpringUtils.getBean(OutboundEmailArchiveDao.class),
+                SpringUtils.getBean(ProviderInboxRoutingDao.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    public ManageDocument2Action(
+            DocumentDao documentDao,
+            QueueDao queueDao,
+            CtlDocumentDao ctlDocumentDao,
+            OutboundEmailArchiveDao outboundEmailArchiveDao,
+            ProviderInboxRoutingDao providerInboxRoutingDAO,
+            SecurityInfoManager securityInfoManager) {
+        this.documentDao = documentDao;
+        this.queueDao = queueDao;
+        this.ctlDocumentDao = ctlDocumentDao;
+        this.outboundEmailArchiveDao = outboundEmailArchiveDao;
+        this.providerInboxRoutingDAO = providerInboxRoutingDAO;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     private static final String DOCUMENT_DIR = CarlosProperties.getInstance().getDocumentDirectory();
 
@@ -699,7 +729,7 @@ public class ManageDocument2Action extends ActionSupport {
         cmn.setUpdate_date(now);
         cmn.setObservation_date(now);
         cmn.setDemographic_no(demog);
-        HttpSession se = request.getSession();
+        HttpSession se = LoggedInInfo.requireHttpSession(request);
         String user_no = (String) se.getAttribute("user");
         String prog_no = new EctProgram(se).getProgram(user_no);
         WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(se.getServletContext());
@@ -1094,7 +1124,8 @@ public class ManageDocument2Action extends ActionSupport {
         // Deliberately left after the write, where it has no effect. These bytes are consumed
         // by <img> tags in showDocument and the annotation viewer; newly activating an
         // "attachment" disposition would turn an inline page image into a download prompt.
-        response.setHeader("Content-Disposition", "attachment;filename=\"" + sanitizeHeaderValue(d.getDocfilename()) + "\"");
+        response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(
+                IncomingDocumentStorageName.displayName(d.getDocfilename()), "document"));
     }
 
     /**
@@ -1147,7 +1178,7 @@ public class ManageDocument2Action extends ActionSupport {
 
         File outfile = hasCacheVersion2(d, pn);
         response.setContentType("image/png");
-        response.setHeader("Content-Disposition", "attachment;filename=\"" + sanitizeHeaderValue(name) + "\"");
+        response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(name, "document.png"));
 
         if (outfile != null) {
             setResponse(response, outfile);
@@ -1247,7 +1278,9 @@ public class ManageDocument2Action extends ActionSupport {
         contentType = d.getContenttype();
         filename = d.getDocfilename();
 
-        Path file = PathValidationUtils.validateExistingPath(new File(DOCUMENT_DIR, filename), PathValidationUtils.resolveConfiguredDirectory(DOCUMENT_DIR, "DOCUMENT_DIR")).toPath();
+        File documentDirectory = PathValidationUtils.resolveConfiguredDirectory(
+                CarlosProperties.getInstance().getProperty("DOCUMENT_DIR", DOCUMENT_DIR), "DOCUMENT_DIR");
+        Path file = PathValidationUtils.validateExistingPath(new File(documentDirectory, filename), documentDirectory).toPath();
 
         if (Files.exists(file)) {
             contentBytes = Files.readAllBytes(file);
@@ -1259,21 +1292,34 @@ public class ManageDocument2Action extends ActionSupport {
             }
         }
 
+        response.setHeader("X-Content-Type-Options", "nosniff");
+
         if (docxml != null && !docxml.trim().equals("")) {
-            // Legacy OSCAR 12 stored HTML document body. Rendering it as HTML is the documented
-            // behaviour for this _edoc-gated display route; encoding would defeat the feature.
-            // Writer (not OutputStream) is required so LogoutBroadcastFilter can append the
-            // cross-window logout listener.
-            String renderContentType = RequestNegotiation.isHtmlContentType(contentType)
-                    ? contentType
-                    : HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET;
-            HtmlResponse.writeStoredHtml(response, renderContentType, docxml);
+            // Generated Add Link pages contain only a validated top-level redirect. The stored name
+            // carries EDoc's save timestamp in front of "link"; matching the bare name sent every
+            // saved link to the sandboxed viewer, where the meta refresh is refused.
+            if (DocumentLink.isStoredLinkFileName(filename)) {
+                Optional<String> upgraded = DocumentLink.upgradeLegacyRedirectHtml(docxml);
+                // A former link page's script cannot run in the sandboxed viewer, so one whose
+                // address cannot be made a redirect would open blank: show its address instead.
+                docxml = upgraded.isPresent() ? upgraded.get()
+                        : DocumentLink.legacyLinkNoticeHtml(docxml, legacyLinkNotice()).orElse(docxml);
+                if (DocumentLink.isGeneratedRedirectHtml(docxml)) {
+                    response.setHeader("Content-Security-Policy", DocumentLink.LINK_REDIRECT_CSP);
+                    request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
+                    HtmlResponse.writeStoredHtml(response, HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, docxml);
+                    return;
+                }
+            }
+            writeStoredDocumentViewer(response, docxml);
             return;
         }
 
         // TODO: Right now this assumes it's a pdf which it shouldn't
-        if (contentType == null) {
+        if (contentType == null || contentType.isBlank()) {
             contentType = "application/octet-stream";
+        } else {
+            contentType = contentType.trim();
         }
 
         // The view is already audited above as read/document, keyed by the document id and filed
@@ -1281,18 +1327,23 @@ public class ManageDocument2Action extends ActionSupport {
         // with no contentId and the request's demoNo (usually absent): one view counted twice, under
         // two spellings of the content type, the second not findable from the patient.
 
-        // Preserve the inline filename for both uploaded HTML and binary document display paths.
-        response.setHeader("Content-Disposition", "inline; filename=\"" + sanitizeHeaderValue(filename) + "\"");
+        String mediaType = extractMediaType(contentType);
+        boolean isHtml = "text/html".equals(mediaType);
+        boolean isActiveMarkup = isActiveMarkupMediaType(mediaType);
+        if (isActiveMarkup) {
+            response.setHeader("Content-Security-Policy", "sandbox");
+        }
+        // Active markup is offered as a download; everything else keeps its inline display.
+        // A filed incoming PDF is stored under a unique name; offer the name it arrived with.
+        response.setHeader("Content-Disposition", ContentDispositionHeader.build(
+                isActiveMarkup ? "attachment" : "inline",
+                IncomingDocumentStorageName.displayName(filename), "document"));
         if (contentBytes == null) {
             response.setContentLength(0);
             return;
         }
-        if (RequestNegotiation.isHtmlContentType(contentType)) {
-            // Stored HTML document file (text/html content-type). Rendering the file contents as
-            // HTML is the documented behaviour for this _edoc-gated display route; encoding would
-            // defeat the feature. LogoutBroadcastFilter can only append the cross-window logout
-            // listener to writer-backed HTML, which is why this path uses the writer.
-            HtmlResponse.writeStoredHtml(response, contentType, contentBytes);
+        if (isHtml) {
+            writeStoredDocumentViewer(response, HtmlResponse.decodeStoredHtml(contentType, contentBytes));
             return;
         }
         response.setContentType(contentType);
@@ -1303,6 +1354,96 @@ public class ManageDocument2Action extends ActionSupport {
             outs.flush();
         }
     }
+
+    /**
+     * The explanation shown with a former link's address that cannot be opened, in the language the
+     * browser asked for: {@link LocaleUtils#getMessage(jakarta.servlet.ServletRequest, String)} tries
+     * each preference that has a bundle, then English, never the server's own locale.
+     */
+    private String legacyLinkNotice() {
+        return LocaleUtils.getMessage(request, "dms.link.legacyUnopenable");
+    }
+
+    /**
+     * Keeps the popup in the application origin so the logout listener can close it.
+     *
+     * <p>The stored body runs in an iframe whose sandbox grants only {@code allow-same-origin}:
+     * no scripts, forms, popups, plugins or top-level navigation, so stored markup stays inert.
+     * Same-origin access exists only so this viewer's own script can size the frame to the
+     * document. A fixed viewport-sized frame prints as a single clipped page; a frame as tall
+     * as its document prints every page. Sandbox flags persist across navigations inside the
+     * frame, so a link followed from the document is just as inert.</p>
+     */
+    private static void writeStoredDocumentViewer(HttpServletResponse response, String storedHtml) throws IOException {
+        response.setHeader("Cache-Control", "no-store");
+        String viewer = """
+                <!doctype html><html><head><meta charset="utf-8"><title>Document</title>
+                <link rel="icon" href="../images/favicon.ico">
+                <style>html,body{margin:0;height:100%}#storedDocument{display:block;width:100%;height:100%;border:0}                @media print{html,body{height:auto}}</style></head><body>
+                <iframe id="storedDocument" sandbox="allow-same-origin" title="Document" srcdoc="                """ + SafeEncode.forHtmlAttribute(storedHtml) + """
+                "></iframe>
+                <script>(function () {
+                  var frame = document.getElementById('storedDocument');
+                  function fit() {
+                    try {
+                      var doc = frame.contentDocument;
+                      if (!doc || !doc.documentElement) { return; }
+                      var height = Math.max(doc.documentElement.scrollHeight, doc.body ? doc.body.scrollHeight : 0);
+                      frame.style.height = Math.max(height, window.innerHeight) + 'px';
+                    } catch (e) { /* the frame stays viewport-sized */ }
+                  }
+                  frame.addEventListener('load', fit);
+                  window.addEventListener('beforeprint', fit);
+                  window.addEventListener('resize', fit);
+                }());</script></body></html>""";
+        HtmlResponse.writeStoredHtml(response, HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, viewer);
+    }
+
+    /**
+     * Extracts and lowercases the bare MIME media type without parameters or surrounding whitespace.
+     *
+     * @param contentType String non-null stored MIME type, optionally with parameters
+     * @return String normalized lowercase media type (e.g. {@code "text/html"})
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static String extractMediaType(String contentType) {
+        int semicolon = contentType.indexOf(';');
+        return (semicolon >= 0 ? contentType.substring(0, semicolon) : contentType)
+                .trim().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Identifies non-{@code text/html} active markup and scriptable MIME types (including all
+     * {@code *+xml} structured types such as SVG, XHTML, MathML, RDF, Atom, RSS, and XSLT, as well
+     * as raw XML/XSL, MHTML/RFC822 archives, and JavaScript) that can execute active content when
+     * rendered inline in an authenticated origin.
+     *
+     * @param mediaType String normalized lowercase MIME media type (without parameters)
+     * @return boolean {@code true} if the MIME type requires sandbox CSP and attachment disposition
+     */
+    private static boolean isActiveMarkupMediaType(String mediaType) {
+        return mediaType.endsWith("+xml")
+                || "text/xml".equals(mediaType)
+                || "application/xml".equals(mediaType)
+                || "text/xsl".equals(mediaType)
+                || "multipart/related".equals(mediaType)
+                || "message/rfc822".equals(mediaType)
+                || "application/html".equals(mediaType)
+                || JAVASCRIPT_MEDIA_TYPES.contains(mediaType);
+    }
+
+    /**
+     * Every "JavaScript MIME type essence" of the WHATWG MIME Sniffing standard. A browser runs a
+     * same-origin {@code <script src>} served with any of them, {@code nosniff} included, so a stored
+     * document carrying an alias such as {@code application/x-javascript} must be isolated as well.
+     */
+    private static final Set<String> JAVASCRIPT_MEDIA_TYPES = Set.of(
+            "application/ecmascript", "application/javascript", "application/x-ecmascript",
+            "application/x-javascript", "text/ecmascript", "text/javascript", "text/javascript1.0",
+            "text/javascript1.1", "text/javascript1.2", "text/javascript1.3", "text/javascript1.4",
+            "text/javascript1.5", "text/jscript", "text/livescript", "text/x-ecmascript",
+            "text/x-javascript");
 
     /**
      * Renders both document annotations/acknowledgements/ticklers and document description
@@ -1428,7 +1569,7 @@ public class ManageDocument2Action extends ActionSupport {
         String pdfName = request.getParameter("pdfName");
         String demographic_no = request.getParameter("demog");
         String observationDate = request.getParameter("observationDate");
-        String documentDescription = request.getParameter("documentDescription");
+        String documentDescription = java.util.Objects.toString(request.getParameter("documentDescription"), "");
         String docType = request.getParameter("docType");
         String docClass = request.getParameter("docClass");
         String docSubClass = request.getParameter("docSubClass");
@@ -1473,7 +1614,7 @@ public class ManageDocument2Action extends ActionSupport {
         // document.docdesc holds Document.DESCRIPTION_MAX_LENGTH characters and the packaged
         // database cuts a longer description off without an error. Measured as EDoc stores it
         // (trimmed) and refused before the queued file is read, moved or filed.
-        if (documentDescription != null && !Document.descriptionFits(documentDescription.trim())) {
+        if (!Document.descriptionFits(documentDescription.trim())) {
             IncomingDocumentCapacityResponse.filingDescriptionTooLong(request, response);
             return NONE;
         }
@@ -1523,9 +1664,9 @@ public class ManageDocument2Action extends ActionSupport {
                 IncomingDocumentCapacityResponse.filingRejected(request, response);
                 return NONE;
             }
-            String fileName = sourcePdfName;
+            String originalSanitized = sanitizeIncomingDocumentDestinationFileName(sourcePdfName);
             String user = (String) request.getSession().getAttribute("user");
-            EDoc newDoc = new EDoc(documentDescription, docType, fileName, "", user, user, source, 'A', formattedDate, "", "", "demographic", demographic_no, 0);
+            EDoc newDoc = new EDoc(documentDescription, docType, originalSanitized, "", user, user, source, 'A', formattedDate, "", "", "demographic", demographic_no, false);
 
             // if the document was added in the context of a program
             ProgramManager2 programManager = SpringUtils.getBean(ProgramManager2.class);
@@ -1537,9 +1678,6 @@ public class ManageDocument2Action extends ActionSupport {
             newDoc.setDocClass(docClass);
             newDoc.setDocSubClass(docSubClass);
             newDoc.setDocPublic("0");
-            fileName = newDoc.getFileName();
-            String originalSanitized = sanitizeIncomingDocumentDestinationFileName(fileName);
-
             String doc_no = "";
             String storedFileName = null;
             File destFile = null;
@@ -1550,8 +1688,11 @@ public class ManageDocument2Action extends ActionSupport {
             IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager, loggedInInfo, queueId1);
 
             io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision.requireMatch(sourceFile.toPath(), observedRevision);
+            // The display name is shared by many filings (scan.pdf); the stored name is unique by
+            // construction and keeps the display name recoverable for chart downloads.
+            String filingStamp = IncomingDocumentStorageName.stamp(java.time.LocalDateTime.now());
             for (int counter = 0; counter < MAX_INCOMING_DOCUMENT_MOVE_ATTEMPTS; counter++) {
-                String candidateFileName = incomingDestinationCandidate(originalSanitized, counter);
+                String candidateFileName = IncomingDocumentStorageName.candidate(originalSanitized, filingStamp, counter);
                 destFile = PathValidationUtils.validatePath(candidateFileName, saveDir);
                 try {
                     success = moveIncomingDocument(sourceFile, destFile);
@@ -1651,8 +1792,7 @@ public class ManageDocument2Action extends ActionSupport {
     }
 
     /**
-     * Sanitizes the generated destination filename. Missing generated metadata keeps
-     * the legacy timestamp fallback, but unsafe provided names are rejected.
+     * Keeps the validated incoming basename for chart display and rejects unsafe destinations.
      */
     private String sanitizeIncomingDocumentDestinationFileName(String fileName) {
         if (fileName == null || fileName.trim().isEmpty()) {
@@ -1660,7 +1800,7 @@ public class ManageDocument2Action extends ActionSupport {
         }
         rejectIncomingDocumentPathComponents(fileName);
 
-        String sanitizedFileName = fileName.replaceAll("[^a-zA-Z0-9._-]", "");
+        String sanitizedFileName = fileName.replaceAll("[^\\p{L}\\p{M}\\p{N} ._-]", "").strip();
         if (sanitizedFileName.trim().isEmpty()) {
             log.warn("Incoming document destination filename became empty after sanitization");
             throw new SecurityException("Invalid filename");
@@ -1706,22 +1846,6 @@ public class ManageDocument2Action extends ActionSupport {
         }
 
         return directory;
-    }
-
-    /** Produces a deterministic unused-name candidate; publication itself refuses clobbering. */
-    private String incomingDestinationCandidate(String originalFileName, int counter) {
-        if (counter == 0) {
-            return originalFileName;
-        }
-
-        String nameWithoutExt = originalFileName;
-        String extension = "";
-        int lastDot = originalFileName.lastIndexOf(".");
-        if (lastDot > 0) {
-            nameWithoutExt = originalFileName.substring(0, lastDot);
-            extension = originalFileName.substring(lastDot);
-        }
-        return nameWithoutExt + "_" + counter + extension;
     }
 
     /**
@@ -1853,7 +1977,8 @@ public class ManageDocument2Action extends ActionSupport {
                 return;
             }
             response.setContentType("application/pdf");
-            response.setHeader("Content-Disposition", "inline; filename=\"" + sanitizeHeaderValue(sanitizedPdfName + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf") + "\"");
+            response.setHeader("Content-Disposition", ContentDispositionHeader.inline(
+                    sanitizedPdfName + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf", "document.pdf"));
             try (InputStream input = Files.newInputStream(extracted.path())) {
                 input.transferTo(response.getOutputStream());
             }
@@ -2005,7 +2130,7 @@ public class ManageDocument2Action extends ActionSupport {
         String contentType = "application/pdf";
         response.setContentType(contentType);
         response.setContentLength((int) file.length());
-        response.setHeader("Content-Disposition", "inline; filename=\"" + sanitizeHeaderValue(sanitizedPdfName) + "\"");
+        response.setHeader("Content-Disposition", ContentDispositionHeader.inline(sanitizedPdfName, "document.pdf"));
 
         BufferedInputStream bfis = null;
         ServletOutputStream outs = response.getOutputStream();
@@ -2120,7 +2245,7 @@ public class ManageDocument2Action extends ActionSupport {
                     return;
                 }
                 response.setContentType(imageContentType(lowerName));
-                response.setHeader("Content-Disposition", "inline;filename=\"" + sanitizeHeaderValue(sanitizedPdfName) + "\"");
+                response.setHeader("Content-Disposition", ContentDispositionHeader.inline(sanitizedPdfName, "document"));
                 outs = response.getOutputStream();
                 bfis = new BufferedInputStream(new FileInputStream(imageFile));
                 bfis.transferTo(outs);
@@ -2138,7 +2263,7 @@ public class ManageDocument2Action extends ActionSupport {
                         CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR"), "INCOMINGDOCUMENT_DIR");
                 outfile = PathValidationUtils.validateExistingPath(outfile, incomingRoot);
                 response.setContentType("image/png");
-                response.setHeader("Content-Disposition", "inline;filename=\"" + sanitizeHeaderValue(sanitizedPdfName) + "\"");
+                response.setHeader("Content-Disposition", ContentDispositionHeader.inline(sanitizedPdfName, "document.png"));
                 outs = response.getOutputStream();
                 bfis = new BufferedInputStream(new FileInputStream(outfile));
                 bfis.transferTo(outs);
@@ -2357,32 +2482,6 @@ public class ManageDocument2Action extends ActionSupport {
         return response;
     }
     
-    /**
-     * Sanitizes a header value to prevent HTTP response splitting attacks.
-     * Removes all control characters including CR (\r) and LF (\n) that could
-     * be used to inject additional headers or split the HTTP response.
-     * 
-     * @param value The header value to sanitize
-     * @return The sanitized header value safe for use in HTTP headers
-     */
-    private String sanitizeHeaderValue(String value) {
-        if (value == null) {
-            return "";
-        }
-
-        // Remove all control characters including CR (\r) and LF (\n)
-        // This prevents HTTP response splitting attacks
-        // Also remove other control characters that could cause issues
-        String sanitized = value.replaceAll("[\r\n\u0000-\u001F\u007F-\u009F]", "");
-
-        // Ensure the filename is not empty after sanitization
-        if (sanitized.trim().isEmpty()) {
-            return "document";
-        }
-
-        return sanitized;
-    }
-
     /**
      * AJAX endpoint that returns a JSON array of distinct document descriptions matching
      * the {@code term} request parameter. Used by the document description typeahead in

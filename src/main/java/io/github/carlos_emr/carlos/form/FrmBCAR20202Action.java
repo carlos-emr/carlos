@@ -70,14 +70,34 @@ public class FrmBCAR20202Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private FormBCAR2020Dao bcar2020Dao = SpringUtils.getBean(FormBCAR2020Dao.class);
-    private final BCAR2020FormSaveService formSaveService = SpringUtils.getBean(BCAR2020FormSaveService.class);
-
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient FormBCAR2020Dao bcar2020Dao;
+    private final transient BCAR2020FormSaveService formSaveService;
+    private final transient SecurityInfoManager securityInfoManager;
     private final Logger logger = MiscUtils.getLogger();
     private final String RECORD_NAME = "BCAR2020";
 
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
     public FrmBCAR20202Action() {
+        this(SpringUtils.getBean(FormBCAR2020Dao.class),
+                SpringUtils.getBean(BCAR2020FormSaveService.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param bcar2020Dao FormBCAR2020Dao DAO for BCAR 2020 form records
+     * @param formSaveService BCAR2020FormSaveService service that persists BCAR 2020 versions
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     */
+    public FrmBCAR20202Action(FormBCAR2020Dao bcar2020Dao,
+            BCAR2020FormSaveService formSaveService,
+            SecurityInfoManager securityInfoManager) {
+        this.bcar2020Dao = bcar2020Dao;
+        this.formSaveService = formSaveService;
+        this.securityInfoManager = securityInfoManager;
     }
 
     public String execute() throws Exception {

@@ -74,6 +74,10 @@ function harness({ searchData = [{ description: ' Safe & Sound ', code: 'A"B', i
   context.chartContext = '';
   vm.createContext(context);
   vm.runInContext(chartHelper, context);
+  // The note lock settling helpers that the save paths wait on (whenNoteLockSettled, noteLockIsSettling).
+  vm.runInContext(source.slice(source.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), source.indexOf("    // Whether this window's editor is open on note element")), context);
+  // Checking the lock again after a late release asks the server; here that check ends at once.
+  context.retakeNoteLockAfterLateRelease = (nId, done) => done();
   vm.runInContext(block('    var changeIssueMsg;', '    var closeWithoutSaveMsg;')
     + block('    var disposeNoteIssueSearch =', '    var ajaxRequest;')
     + block('    function showFilter(', '    function filterCheckBox(')
@@ -203,19 +207,22 @@ test('Assign rejects edited suggestions and ignores repeat clicks while an issue
   assert.equal(h.updates.length, 0);
 });
 
-test('Change uses the same current fragment for both resolved and unresolved issues', () => {
+test('Change carries the persisted patient-issue ID from either row to the current form', () => {
   const h = harness();
   vm.runInContext(block('    var NOTE_ISSUE_FIELDS =', '    function restoreRenderedIssueChoice('), h.context);
   h.context.noteSwitchSavePending = false;
   h.context.issueUpdatesPending = 0;
   h.input.focus = () => {};
-  for (const name of ['changeDiagnosisResolved', 'changeDiagnosisUnresolved']) {
-    h.context[name]('3');
+  const issueList = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp'), 'utf8');
+  for (const [name, id] of [['changeDiagnosisResolved', '91'], ['changeDiagnosisUnresolved', '92']]) {
+    assert.ok(issueList.includes('data-case-issue-id='));
+    assert.ok(issueList.includes('onclick="return ' + name + "(this.getAttribute('data-case-issue-id'));"));
+    h.context[name](id);
     h.context.saveIssueId(h.input, { id: 12, textContent: 'Safety' });
     h.context.assignNoteIssue({});
     assert.equal(h.updates.at(-1).div, 'sig31');
     assert.equal(h.updates.at(-1).method, 'ajaxChangeDiagnosis');
-    assert.equal(h.note.change_diagnosis_id.value, '3');
+    assert.equal(h.note.elements.change_diagnosis_id.value, id);
   }
 });
 
@@ -312,6 +319,8 @@ test('an assignment without text changes is saved before changing the editor', (
 test('cancelling Exit after an assignment-only edit keeps the chart open', () => {
   const h = harness(); let closed = false; let stopped = false;
   vm.runInContext(block('    var closeWithoutSaveMsg;', '    // Bind each newly rendered editor'), h.context);
+  h.context.heldNoteInsertions = [];
+  h.context.noteSaveAwaitingConfirmation = false;
   h.context.lostNoteLock = false; h.context.origCaseNote = 'same'; h.context.$F = () => 'same';
   h.context.caseNote = 'editor'; h.context.origObservationDate = 'same date';
   h.fields.observationDate = { value: 'same date' }; h.context.noteIssuesChanged = true;
@@ -323,19 +332,23 @@ test('cancelling Exit after an assignment-only edit keeps the chart open', () =>
 
 test('toolbar Save retains the dirty editor and selected issues on a stale-revision 409', () => {
   const h = harness(); const requests = []; let restored = 0; let timers = 0; let replaced = 0;
+  vm.runInContext(block('function showAutosaveStatus(', 'function autosaveAcknowledged('), h.context);
   vm.runInContext(block('    function saveNoteAjax(', '    function savePage('), h.context);
-  Object.assign(h.context, { lostNoteLock: false, noteLockLostError: 'note lock lost', sessionExpiredError: 'session expired', DOMParser: class {}, chartActionUrl: path => '/carlos'+path, destroyNoteIssueAutocomplete() {}, caseNote: 'editor', caisiEnabled: false, deferNoteSaveUntilIssues: () => false,
+  Object.assign(h.context, { sessionExpiredError: 'session expired', DOMParser: class {}, chartActionUrl: path => '/carlos'+path, destroyNoteIssueAutocomplete() {}, caseNote: 'editor', caisiEnabled: false, deferNoteSaveUntilIssues: () => false,
     $F: () => 'dirty draft', clearAutoSaveTimer() {}, setTimer() { timers++; }, savingNoteError: 'Save failed',
+    noteLockLostError: 'Your note lock has been lost; copy your text and reopen the chart.', lostNoteLock: false,
+    draftSaveConflictMessage: 'Draft conflict',
     beginNoteSwitchSave: () => () => { restored++; }, Form: { serialize: () => 'note=dirty&issue=12' },
     CarlosAjax: { request: (url, options) => requests.push(options) } });
   h.fields.notCPP = { update() { replaced++; } };
+  h.fields.autosaveTime = { textContent: 'Draft saved', setAttribute(name, value) { this[name] = value; } };
   Object.assign(h.note, { method: {}, ajax: {}, chain: {}, includeIssue: {} });
   h.context.saveNoteAjax('save', 'list');
   assert.equal(replaced, 0, 'Editor must survive while Save is pending');
-  requests[0].onFailure({ status: 409, responseText: '<h1>Conflict</h1>' });
+  requests[0].onFailure({ status: 409, getResponseHeader: name => name === 'X-Carlos-Note-Lock-Lost' ? 'true' : null });
   requests[0].onComplete();
   assert.equal(replaced, 0); assert.equal(restored, 1); assert.equal(timers, 0);
-  assert.deepEqual(h.alerts, ['note lock lost']);
+  assert.deepEqual(h.alerts, [h.context.noteLockLostError]);
 });
 
 test('CPP save conflict reopens the filled dialog without replacing the saved row', () => {

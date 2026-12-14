@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/DemographicManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.1830985915493,
+    "instructions": 96.64607237422771,
+    "branches": 86.02941176470588,
+    "sourceBlob": "b7277b430d442abbc831171aaa1d76bc37df8688"
+  },
+  "evidenceSha256": "8468cd0be7b5d206592b579702feda2a671b55d251d785decdd535bfb37903a3"
+}

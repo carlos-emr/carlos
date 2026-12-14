@@ -107,11 +107,10 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         loggedInInfo.setIp("127.0.0.1");
 
         // Create a testable subclass
-        LoggedInInfo capturedInfo = loggedInInfo;
         service = new EFormService() {
             @Override
             protected LoggedInInfo getLoggedInInfo() {
-                return capturedInfo;
+                return loggedInInfo;
             }
         };
 
@@ -131,6 +130,47 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (oscarPropertiesMock != null) oscarPropertiesMock.close();
+    }
+
+    @Nested
+    class LibraryWriteAuthorization {
+
+        @BeforeEach
+        void grantClinicalWriteOnly() {
+            org.mockito.Mockito.reset(mockSecurityInfoManager);
+            when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(true);
+        }
+
+        @Test
+        void shouldDenyTemplateWrites_whenOnlyClinicalWriteHeld() {
+            EFormTo1 dto = new EFormTo1();
+            assertDenied(service.saveEForm(dto));
+            assertDenied(service.saveEForm("{}"));
+            assertDenied(service.updateEForm(1, dto));
+            assertDenied(service.updateEFormJson(1, "{}"));
+            org.mockito.Mockito.verifyNoInteractions(mockEFormDao);
+        }
+
+        @Test
+        void shouldDenyTemplateWrite_whenLoginIsMissing() {
+            loggedInInfo = null;
+            assertDenied(service.saveEForm(new EFormTo1()));
+            org.mockito.Mockito.verifyNoInteractions(mockEFormDao, mockSecurityInfoManager);
+        }
+
+        @Test
+        void shouldSaveTemplate_whenOnlyBroadAdminWriteHeld() {
+            when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+            EFormTo1 dto = buildValidEFormTo1("Library authorization test", "<html><body>Test form</body></html>");
+
+            assertThat(service.saveEForm(dto).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+            verify(mockEFormDao).persist(any(EForm.class));
+        }
+
+        private void assertDenied(RestResponse<EFormTo1> response) {
+            assertThat(response.getStatus()).isEqualTo(ResponseStatus.ERROR);
+            assertThat(response.getError().getMessage()).isEqualTo("Access Denied");
+        }
     }
 
     // ─── loadEForm ─────────────────────────────────────────────────────────────

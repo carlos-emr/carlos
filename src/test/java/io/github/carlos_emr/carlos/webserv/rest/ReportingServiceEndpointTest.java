@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
 import io.github.carlos_emr.carlos.commn.dao.PreventionReportDao;
+import io.github.carlos_emr.carlos.commn.model.DemographicSets;
 import io.github.carlos_emr.carlos.commn.model.EFormReportTool;
 import io.github.carlos_emr.carlos.commn.model.PreventionReport;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -142,6 +143,84 @@ class ReportingServiceEndpointTest extends CarlosRestTestBase {
             assertThat(wireJson.at("/total").intValue()).isEqualTo(0);
             assertThat(wireJson.at("/content").isArray()).isTrue();
             assertThat(wireJson.at("/content")).hasSize(0);
+        }
+    }
+
+    /**
+     * Patient-set names are free text, so one can hold a literal "%". The path form of the
+     * lookup cannot carry it (CanonicalRequestPathFilter refuses its {@code %25} escape, see
+     * CanonicalRequestPathFilterUnitTest), so the lookup also takes the name as a query parameter,
+     * under the same report privilege and per-patient filtering.
+     */
+    @Nested
+    @DisplayName("GET /reporting/demographicSets/demographicSet?name=")
+    class DemographicSetByQueryName {
+        private static final String NAME = "A1c over 8%";
+
+        @org.junit.jupiter.api.BeforeEach
+        void storeTheSet() {
+            when(mockDemographicSetsManager.getNames(any(LoggedInInfo.class))).thenReturn(List.of(NAME));
+            DemographicSets row = new DemographicSets();
+            row.setId(7);
+            row.setDemographicNo(42);
+            row.setName(NAME);
+            row.setEligibility("eligible");
+            when(mockDemographicSetsManager.getByNamePage(any(LoggedInInfo.class), eq(NAME), anyInt(), anyInt()))
+                    .thenAnswer(call -> ((Integer) call.getArgument(2)) == 0 ? List.of(row) : List.of());
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(any(), eq("_report"), eq("r"), eq("42"))).thenReturn(true);
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("42")))
+                    .thenReturn(true);
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
+        }
+
+        @Test
+        @DisplayName("should return the listed set when its name holds a percent sign")
+        void shouldReturnTheListedSet_whenItsNameHoldsAPercentSign() {
+            String listed = responseJson(request().path("/reporting/demographicSets/list").get())
+                    .at("/content/0").textValue();
+            assertThat(listed).isEqualTo(NAME);
+
+            Response response = request().path("/reporting/demographicSets/demographicSet")
+                    .query("name", listed).get();
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            var wireJson = responseJson(response);
+            assertThat(wireJson.at("/total").intValue()).isEqualTo(1);
+            assertThat(wireJson.at("/content/0/demographicNo").intValue()).isEqualTo(42);
+            assertThat(wireJson.at("/content/0/name").textValue()).isEqualTo(NAME);
+            org.mockito.Mockito.verify(mockDemographicSetsManager)
+                    .getByNamePage(any(LoggedInInfo.class), eq(NAME), eq(0), anyInt());
+        }
+
+        @Test
+        @DisplayName("should refuse the query lookup without the report privilege")
+        void shouldRefuseTheQueryLookup_whenReportPrivilegeIsDenied() {
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_report"), eq("r"),
+                    org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> request()
+                            .path("/reporting/demographicSets/demographicSet").query("name", NAME).get())
+                    .hasRootCauseInstanceOf(SecurityException.class);
+            org.mockito.Mockito.verifyNoInteractions(mockDemographicSetsManager);
+        }
+
+        @Test
+        @DisplayName("should answer 400 when the name is missing")
+        void shouldAnswer400_whenTheNameIsMissing() {
+            Response response = request().path("/reporting/demographicSets/demographicSet").get();
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            org.mockito.Mockito.verifyNoInteractions(mockDemographicSetsManager);
+        }
+
+        @Test
+        @DisplayName("should answer 400 when the name is empty")
+        void shouldAnswer400_whenTheNameIsEmpty() {
+            Response response = request().path("/reporting/demographicSets/demographicSet")
+                    .query("name", "").get();
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            org.mockito.Mockito.verifyNoInteractions(mockDemographicSetsManager);
         }
     }
 

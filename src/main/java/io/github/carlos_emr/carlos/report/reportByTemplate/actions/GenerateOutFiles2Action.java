@@ -39,6 +39,8 @@ import jakarta.servlet.http.HttpSession;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.SpreadsheetExport;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
+import io.github.carlos_emr.carlos.utility.ClientAbort;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -161,13 +163,27 @@ public class GenerateOutFiles2Action extends ActionSupport {
         if (csvFormat) {
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             response.setContentType("text/csv;charset=UTF-8");
+            response.setContentLength(csv.byteLength());
             response.setHeader("Content-Disposition", "attachment; filename=\"oscarReport.csv\"");
             response.setHeader("X-Content-Type-Options", "nosniff");
             response.setHeader("Cache-Control", "no-store");
             try {
                 csv.writeTo(response.getOutputStream()); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- CSV attachment response with text/csv UTF-8 content type and nosniff header, built from the server-kept report result; not an HTML response
-            } catch (Exception ioe) {
-                MiscUtils.getLogger().error("Error", ioe);
+            } catch (IOException | RuntimeException failure) {
+                if (ClientAbort.isClientAbort(failure)) {
+                    MiscUtils.getLogger().debug("Client disconnected during report CSV transfer");
+                    throw failure;
+                }
+                MiscUtils.getLogger().error("Report CSV transfer failed", failure);
+                if (response.isCommitted()) {
+                    throw failure;
+                }
+                response.reset();
+                response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                response.setHeader("Cache-Control", "no-store");
+                response.setHeader("X-Content-Type-Options", "nosniff");
+                response.setContentType("text/plain;charset=UTF-8");
+                response.getWriter().write(LocaleUtils.getMessage(request, "report.byTemplate.downloadFailed"));
             }
             // NONE tells Struts not to resolve a JSP result — required for all direct-response actions.
             return NONE;
@@ -233,6 +249,10 @@ public class GenerateOutFiles2Action extends ActionSupport {
         Object[] cells = new Object[record.size()];
         for (int i = 0; i < cells.length; i++) {
             String value = record.get(i);
+            // This server-kept CSV was produced by SpreadsheetCsv, which adds exactly
+            // one tab before guarded text (including every original leading tab).
+            // XLSX string cells cannot execute formulas, so restore the raw value.
+            if (value.startsWith("\t")) value = value.substring(1);
             Double numeric = header ? null : exactSpreadsheetNumber(value);
             cells[i] = numeric == null ? value : numeric;
         }
@@ -245,6 +265,8 @@ public class GenerateOutFiles2Action extends ActionSupport {
      * metadata, so only canonical decimal notation is eligible for numeric conversion.
      */
     private static Double exactSpreadsheetNumber(String value) {
+        // Restore legacy whitespace handling for numeric detection only; text stays exact.
+        value = value.trim();
         // At most 15 digits plus a sign and decimal separator; bound parsing work too.
         if (value.length() > 17 || !CANONICAL_DECIMAL.matcher(value).matches()) return null;
         BigDecimal decimal = new BigDecimal(value);

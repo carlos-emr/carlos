@@ -44,13 +44,13 @@ class RxRestPrescriptionRollbackIntegrationTest extends CarlosUnitTestBase {
         });
         var observed=mock(DrugDao.class,org.mockito.AdditionalAnswers.delegatesTo(drugs));
         var count=new AtomicInteger();
-        when(observed.addNewDrug(any())).thenAnswer(invocation->{
+        org.mockito.Mockito.doAnswer(invocation->{
             if(count.incrementAndGet()==2) {
                 assertThat(em.createQuery("select count(d) from Drug d where d.demographicId=1007",Long.class).getSingleResult()).isEqualTo(1L);
                 return false;
             }
             return drugs.addNewDrug(invocation.getArgument(0));
-        });
+        }).when(observed).addNewDrug(any());
         var factory=new ProxyFactory(new IsolatedRxManager(observed,headers)); factory.setProxyTargetClass(true);
         factory.addAdvice(new TransactionInterceptor(transactions,new AnnotationTransactionAttributeSource()));
         var manager=(RxManagerImpl)factory.getProxy();
@@ -65,6 +65,7 @@ class RxRestPrescriptionRollbackIntegrationTest extends CarlosUnitTestBase {
     }
     private static Drug drug(String name) {
         var drug=new Drug(); drug.setProviderNo("999998"); drug.setDemographicId(1007); drug.setBrandName(name);
+        drug.setPosition(1);
         drug.setSpecial("1 tab PO OD"); drug.setRxDate(java.sql.Date.valueOf("2026-01-01")); drug.setEndDate(java.sql.Date.valueOf("2026-02-01"));
         return drug;
     }

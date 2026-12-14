@@ -95,6 +95,66 @@ async function openChart(context, masterPage, recorder, timeout) {
   return chartPage;
 }
 
+// A chart reload can abort its pagehide lock-release beacon.
+function consumeUnloadBeacon(recorder, since) {
+  const added = recorder.requestFailures.splice(since);
+  recorder.requestFailures.push(...added.filter(entry => !(entry.resourceType === 'ping'
+    && entry.errorText === 'net::ERR_ABORTED' && new URL(entry.url).pathname.endsWith('/CaseManagementEntry'))));
+}
+
+// Keep the strict recorder's other failures visible. Reconcile only a failed request
+// and its successful replacement in the chart document that settled.
+function watchNavbarRecovery(chart, recorder, timeout = 20000) {
+  let requests = [];
+  let firstConsoleIssue = recorder.consoleIssues.length;
+  chart.on('framenavigated', frame => {
+    if (frame !== chart.mainFrame()) return;
+    requests = [];
+    firstConsoleIssue = recorder.consoleIssues.length;
+  });
+  chart.on('request', request => {
+    if (request.method() === 'POST' && request.resourceType() === 'xhr'
+        && /\/encounter\/display[A-Za-z]+$/.test(new URL(request.url()).pathname)
+        && !request.serviceWorker() && request.frame() === chart.mainFrame()) {
+      requests.push(request);
+    }
+  });
+
+  return async function waitForReloadedNavbars(since) {
+    await waitForNavbars(chart, timeout);
+    consumeUnloadBeacon(recorder, since);
+    const recovered = await chart.evaluate(() => Object.keys(window.carlosNavbarLoadState.modules)
+      .filter(name => window.carlosNavbarLoadState.modules[name].recovered));
+    const confirmed = [];
+    for (const failure of recorder.requestFailures) {
+      if (failure.errorText !== 'net::ERR_FAILED') continue;
+      const original = failure.requestRef?.deref();
+      if (!requests.includes(original)) continue;
+      const body = original.postData();
+      if (typeof body !== 'string') continue;
+      const name = new URLSearchParams(body).get('cmd');
+      if (!recovered.includes(name)) continue;
+      const attempts = requests.filter(request => request.url() === failure.url && request.postData() === body);
+      if (attempts.length !== 2 || attempts[0] !== original) continue;
+      const response = await attempts[1].response();
+      if (response?.status() === 200) confirmed.push({ failure, name });
+    }
+    // Remove by identity after matching so the console window can use its original indices.
+    const consoleMatches = new Set();
+    for (const { failure, name } of confirmed) {
+      const matches = recorder.consoleIssues.slice(firstConsoleIssue).filter(entry =>
+        entry.label === failure.label && entry.location?.url === failure.url
+        && entry.text === 'Failed to load resource: net::ERR_FAILED');
+      if (matches.length === 1 && confirmed.filter(entry => entry.failure.url === failure.url).length === 1) {
+        consoleMatches.add(matches[0]);
+      }
+      console.log(`  Recovered eChart navigation module after a network failure: ${name}`);
+    }
+    for (const { failure } of confirmed) recorder.requestFailures.splice(recorder.requestFailures.indexOf(failure), 1);
+    for (const entry of consoleMatches) recorder.consoleIssues.splice(recorder.consoleIssues.indexOf(entry), 1);
+  };
+}
+
 /**
  * Wait for navBarLoader() to finish injecting the modules.
  *
@@ -289,4 +349,4 @@ if (require.main === module) {
   runCheck({ name: 'echart-navbar-modules', run: main });
 }
 
-module.exports = { NAVBAR_SELECTOR, SKIP_ITEMS, main, openChart, waitForNavbars, watchPopupModuleRefresh };
+module.exports = { NAVBAR_SELECTOR, SKIP_ITEMS, main, openChart, waitForNavbars, watchNavbarRecovery, watchPopupModuleRefresh };

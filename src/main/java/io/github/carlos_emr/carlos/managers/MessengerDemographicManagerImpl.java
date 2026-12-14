@@ -80,7 +80,7 @@ public class MessengerDemographicManagerImpl implements MessengerDemographicMana
 
     private Demographic getAttachedDemographic(LoggedInInfo loggedInInfo, int demographicNo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, demographicNo)) {
-            throw new SecurityException("missing required sec object (_msg)");
+            throw new SecurityException("missing required sec object (_demographic)");
         }
         return demographicManager.getDemographic(loggedInInfo, demographicNo);
     }

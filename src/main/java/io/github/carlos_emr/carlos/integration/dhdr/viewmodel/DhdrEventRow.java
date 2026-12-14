@@ -1,0 +1,109 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.dhdr.viewmodel;
+
+/**
+ * One dispensing event as the DHDR page shows it (DHDR04.01 a to p and DHDR06.01 b to h for a
+ * drug; DHDR07.01 a to h for a pharmacy service). Every text field is already written as it is
+ * shown and is empty, never {@code null}, when the event did not carry it; the page writes each
+ * one as text.
+ *
+ * @param id                  String this row's identifier within the reply, for the page's own use
+ * @param groupKey            String the key the summary views group by (DHDR04.02, DHDR07.02)
+ * @param service             boolean whether this is a pharmacy service
+ * @param category            String the category, shown only when it is not "drug" or "service"
+ * @param dispensedDate       String a: the dispensed date
+ * @param dispensedDay        String the dispensed day, {@code yyyy-MM-dd}, for the date filter
+ * @param dispensedSort       long the dispensed date for ordering; {@link Long#MIN_VALUE} when absent
+ * @param pickupDate          String b: the pickup date
+ * @param genericName         String c: the generic name
+ * @param genericSort         String the name to sort and filter by: the generic name, else for a
+ *                            service its description, in lower case
+ * @param strength            String d: the strength, or the product description when the event
+ *                            carries only that
+ * @param strengthIsProductDescription boolean whether {@code strength} is a product description
+ * @param dosageForm          String e: the dosage form
+ * @param dose                String f: the dose
+ * @param frequency           String g: the frequency, worded
+ * @param instructions        String the pharmacy's own wording of the instructions
+ * @param daysSupply          String h: the days' supply
+ * @param quantity            String i: the quantity
+ * @param refillsRemaining    String j: the refills remaining
+ * @param quantityRemaining   String k: the quantity remaining
+ * @param prescriberFirstName String l: the prescriber's first name
+ * @param prescriberLastName  String m: the prescriber's last name
+ * @param prescriber          String the prescriber as "Last, First", for filtering
+ * @param prescriberPhone     String n: the prescriber's phone number
+ * @param pharmacyName        String o: the pharmacy
+ * @param pharmacyFax         String p: the pharmacy's fax number
+ * @param drugIdentifier      String detail b: the DIN or PIN
+ * @param drugIdentifierType  String "DIN" or "PIN", or empty
+ * @param reasonsForUse       String detail c: the reasons for use
+ * @param rxNumber            String detail d: the current prescription number
+ * @param otherRxNumber       String a second identifier of the dispense, when one was sent
+ * @param prescriberId        String detail e: the prescriber's licence number
+ * @param regulatoryBody      String detail f: the body that issued it
+ * @param pharmacist          String detail g: the dispensing pharmacist
+ * @param pharmacyPhone       String detail h: the pharmacy's phone number
+ * @param serviceType         String service c: the service type code
+ * @param serviceDescription  String service d: the service description
+ * @since 2026-12-08
+ */
+public record DhdrEventRow(
+        String id,
+        String groupKey,
+        boolean service,
+        String category,
+        String dispensedDate,
+        String dispensedDay,
+        long dispensedSort,
+        String pickupDate,
+        String genericName,
+        String genericSort,
+        String strength,
+        boolean strengthIsProductDescription,
+        String dosageForm,
+        String dose,
+        String frequency,
+        String instructions,
+        String daysSupply,
+        String quantity,
+        String refillsRemaining,
+        String quantityRemaining,
+        String prescriberFirstName,
+        String prescriberLastName,
+        String prescriber,
+        String prescriberPhone,
+        String pharmacyName,
+        String pharmacyFax,
+        String drugIdentifier,
+        String drugIdentifierType,
+        String reasonsForUse,
+        String rxNumber,
+        String otherRxNumber,
+        String prescriberId,
+        String regulatoryBody,
+        String pharmacist,
+        String pharmacyPhone,
+        String serviceType,
+        String serviceDescription) {
+}

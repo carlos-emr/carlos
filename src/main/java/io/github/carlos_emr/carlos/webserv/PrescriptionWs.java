@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.webserv;
 
-import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -37,7 +36,6 @@ import java.util.List;
 import jakarta.jws.WebParam;
 import jakarta.jws.WebService;
 
-import org.apache.cxf.annotations.GZIP;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
@@ -48,7 +46,6 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class PrescriptionWs extends AbstractWs {
     private static final String RX_OBJECT = "_rx";
 
@@ -69,8 +66,7 @@ public class PrescriptionWs extends AbstractWs {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         Prescription prescription = prescriptionManager.getPrescription(loggedInInfo, prescriptionId);
 
-        if (prescription != null) {
-            requirePrivilege(RX_OBJECT, "r", prescription.getDemographicId() != null ? prescription.getDemographicId().toString() : null);
+        if (prescription != null && checkPatientAccess(RX_OBJECT, "r", prescription.getDemographicId())) {
             List<Drug> drugs = prescriptionManager.getDrugsByScriptNo(loggedInInfo, prescription.getId(), false);
             return (PrescriptionTransfer.toTransfer(prescription, drugs));
         }
@@ -88,36 +84,30 @@ public class PrescriptionWs extends AbstractWs {
     public PrescriptionTransfer[] getPrescriptionUpdatedAfterDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
         requirePrivilege(RX_OBJECT, "r");
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        List<Prescription> prescriptions = prescriptionManager.getPrescriptionUpdatedAfterDate(loggedInInfo, updatedAfterThisDateExclusive, itemsToReturn);
-        return (PrescriptionTransfer.getTransfers(loggedInInfo, filterReadablePrescriptions(prescriptions)));
-    }
-
-    /**
-     * Drops prescriptions whose patient the caller may not read. Filtering rather than throwing, so
-     * a restricted patient's presence in the window is not revealed by a fault.
-     */
-    private List<Prescription> filterReadablePrescriptions(List<Prescription> prescriptions) {
-        List<Prescription> readable = new ArrayList<Prescription>();
-        if (prescriptions == null) {
-            return readable;
-        }
-        for (Prescription prescription : prescriptions) {
-            if (prescription != null && hasPrivilege(RX_OBJECT, "r", prescription.getDemographicId())) {
-                readable.add(prescription);
-            }
-        }
-        return readable;
+        List<Prescription> prescriptions = prescriptionManager.getPrescriptionUpdatedAfterDateForSync(loggedInInfo,
+                updatedAfterThisDateExclusive, itemsToReturn, rows -> readableRows(RX_OBJECT, rows, Prescription::getDemographicId));
+        return (PrescriptionTransfer.getTransfers(loggedInInfo, prescriptions));
     }
 
     public PrescriptionTransfer[] getPrescriptionsByProgramProviderDemographicDate(Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn) {
-        requirePrivilege(RX_OBJECT, "r", demographicId != null ? demographicId.toString() : null);
+        requirePrivilege(RX_OBJECT, "r");
+        if (demographicId != null) {
+            requirePatientAccess(RX_OBJECT, "r", demographicId);
+        }
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         List<Prescription> prescriptions = prescriptionManager.getPrescriptionsByProgramProviderDemographicDate(loggedInInfo, programId, providerNo, demographicId, updatedAfterThisDateExclusive, itemsToReturn);
+        if (demographicId == null) {
+            prescriptions = readableRows(RX_OBJECT, prescriptions, Prescription::getDemographicId);
+        }
         return (PrescriptionTransfer.getTransfers(loggedInInfo, prescriptions));
     }
 
     public PrescriptionTransfer[] getPrescriptionsByDemographicIdAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate, @WebParam(name = "demographicId") Integer demographicId) {
-        requirePrivilege(RX_OBJECT, "r", demographicId != null ? demographicId.toString() : null);
+        requirePrivilege(RX_OBJECT, "r");
+        if (demographicId == null || demographicId <= 0) {
+            return new PrescriptionTransfer[0];
+        }
+        requirePatientAccess(RX_OBJECT, "r", demographicId);
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         List<Prescription> prescriptions = prescriptionManager.getPrescriptionByDemographicIdUpdatedAfterDate(loggedInInfo, demographicId, lastUpdate.getTime());
         return (PrescriptionTransfer.getTransfers(loggedInInfo, prescriptions));

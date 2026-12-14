@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -93,10 +94,14 @@ public class ViewGenGroupReport2Action extends ActionSupport {
             return NONE;
         }
 
-        java.util.List<OhipReportGenerationService.FailedProvider> skipped =
-                ohipReportGenerationService.generateReport(loggedInInfo, request, OhipReportGenerationService.Mode.GROUP_REPORT);
-        // Surface per-provider rollbacks to the success page so the
-        // operator can re-run for the named providers.
+        var skipped = ohipReportGenerationService.generateReport(
+                loggedInInfo, request, OhipReportGenerationService.Mode.GROUP_REPORT);
+        // The hybrid SOLO_REPORT action forwards its failures on the same request.
+        if (request.getAttribute("skippedProviders") instanceof java.util.List<?> soloSkipped) {
+            skipped = java.util.stream.Stream.concat(
+                    soloSkipped.stream().map(OhipReportGenerationService.FailedProvider.class::cast),
+                    skipped.stream()).toList();
+        }
         request.setAttribute("skippedProviders", skipped);
 
         return SUCCESS;

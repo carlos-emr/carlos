@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a8de1b0a558c26a872a32ae5fd7bf10f4cda4f5c",
+  "comparisonSha256": "f143f873ab3eb818bac8cc111ddc08fb1e7bb6952adb5bde53c70a6f74522abd",
+  "baselineCommit": "746800f27736871422363eee91b24e17fe7488aa",
+  "baselineSourceTree": "a8de1b0a558c26a872a32ae5fd7bf10f4cda4f5c",
+  "baselineTestSourceTree": "4f75031bff9d029ec6465d22767a844febe7dae0",
+  "baselineReportSha256": "66fe061125b574e1aac47fa5663da0398381a434df406d3c2a5d798e8051e366",
+  "baselineLane": "PR 6443 focused JDK 25 medication renewal history, lab correction and BPMH strength regression tests",
+  "baselineTestCounts": {
+    "tests": 631,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "5a9f5bebf9657400c73e4d4ed37a43dd9cf6b77d5cdcc98e95af9d82ad18e36b",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.hl7.v2.OmpO09MedicationUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeMedicationMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolverUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationRenewalActionUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrugUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2HandlerUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsDataUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.GenericLabVersionFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.PatientMatchMeasurementsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.DrugStrengthUnitTest",
+    "io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBeanUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationRenewalHistory.java": {
+      "lines": 100.0,
+      "instructions": 94.1952506596306,
+      "branches": 76.5625,
+      "sourceBlob": "0204088c0ef676a2841c4325453fdcad7a5ad025"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.59813084112149,
+      "sourceBlob": "7a89d4d51a783a888f0ee1a366a12e36bbbac33b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 86.0,
+      "instructions": 86.56716417910448,
+      "branches": 85.45454545454545,
+      "sourceBlob": "62a02f9a5155f5ba69e0d98e3fc3b3557f2cf7f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "lines": 92.20055710306407,
+      "instructions": 92.19247928616953,
+      "branches": 76.09649122807018,
+      "sourceBlob": "ef45d775835d24a791b97f5e0271ec12a6de3174"
+    }
+  },
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationRenewalHistory.java": {
+      "coveredLines": 119,
+      "missedLines": 0,
+      "coveredInstructions": 714,
+      "missedInstructions": 44,
+      "coveredBranches": 98,
+      "missedBranches": 30
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "coveredLines": 202,
+      "missedLines": 0,
+      "coveredInstructions": 1111,
+      "missedInstructions": 0,
+      "coveredBranches": 211,
+      "missedBranches": 3
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "coveredLines": 129,
+      "missedLines": 21,
+      "coveredInstructions": 696,
+      "missedInstructions": 108,
+      "coveredBranches": 94,
+      "missedBranches": 16
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "coveredLines": 331,
+      "missedLines": 28,
+      "coveredInstructions": 2893,
+      "missedInstructions": 245,
+      "coveredBranches": 347,
+      "missedBranches": 109
+    }
+  }
+}

@@ -14,7 +14,8 @@
  * Asserts: the appointment link (by its appointment_no) renders in the day view with
  * its E link, in the week view under today's column WITHOUT the E link (obs. 13), after
  * the month cell for today links back, in the Flip View row for today as a booking in
- * its time slot, and in the zoom view; every view's URL carries the expected
+ * its time slot, and in the zoom view; the Flip View radio's hidden label reads the view
+ * title, an em dash (U+2014) and the provider name (#6305); every view's URL carries the expected
  * displaymode/dboperation/provider parameters; the multiplier moves a week ahead and
  * Alt+T returns to today; 2W, 4W, 3M and 6M each move that far ahead (the page's own
  * week and month arithmetic) whatever the multiplier holds. Fixtures: the session's owned patient and one `appointment`
@@ -89,13 +90,16 @@ async function workflow(s) {
     sql.execute(`DELETE FROM property WHERE provider_no=${providerKey} AND name=${h.sqlString(WEEKENDS_PROPERTY)};
       INSERT INTO property(provider_no,name,value) VALUES (${providerKey},${h.sqlString(WEEKENDS_PROPERTY)},'true')`);
   }
+  const schedule = s.schedule;
+  const site = schedule.locator('select[name="site"]');
+  const selectedSite = await site.count() ? await site.inputValue() : 'none';
+  const location = selectedSite === 'none' ? '' : selectedSite;
   appointmentNo = sql.value(`INSERT INTO appointment (provider_no, appointment_date, start_time, end_time, name, demographic_no,
       notes, reason, location, resources, type, style, billing, status, createdatetime, updatedatetime, creator, lastupdateuser)
     VALUES (${providerKey}, CURDATE(), ${h.sqlString(start)}, ${h.sqlString(end)}, ${h.sqlString(marker)}, ${patient},
-      '', 'FAKE schedule-views check', '', '', NULL, '', '', 't', NOW(), NOW(), ${h.sqlString(s.config.testUser)}, ${providerKey});
+      '', 'FAKE schedule-views check', ${h.sqlString(location)}, '', NULL, '', '', 't', NOW(), NOW(), ${h.sqlString(s.config.testUser)}, ${providerKey});
     SELECT LAST_INSERT_ID()`);
   h.assert(/^[1-9]\d*$/.test(appointmentNo), 'The appointment fixture was not created');
-  const schedule = s.schedule;
   const apptLink = () => schedule.locator(`a.apptLink[onclick*="appointment_no=${appointmentNo}&"]`);
   const apptCell = () => schedule.locator('td.appt').filter({has: apptLink()});
   const dayHeader = () => schedule.locator(`b > a[href*="year=${year}&month=${month}&day=${day}&view=0&displaymode=day"]`).first();
@@ -138,6 +142,48 @@ async function workflow(s) {
     h.assert((await cell.locator('span.date').innerText()).trim() === String(day), "Today's month cell does not show its day number");
     await clickAndAwaitReload(schedule, cell, {label: 'month cell'});
     await assertDayView('month cell');
+  });
+  await s.step('refreshing the day sheet after a booking moves updates the provider count and the appointment together', async () => {
+    const countLink = schedule.locator(`a[onclick^="goZoomView('${provider}',"]`);
+    async function displayedCount() {
+      const match = /\((\d+)\)\s*$/.exec(await countLink.innerText());
+      h.assert(match, 'The provider column must show its appointment count');
+      return Number(match[1]);
+    }
+    const owned = `appointment_no=${appointmentNo} AND demographic_no=${patient} AND provider_no=${providerKey} AND name=${h.sqlString(marker)}`;
+    await assertDayView('before the concurrent move');
+    const before = await displayedCount();
+    try {
+      h.assert(sql.value(`UPDATE appointment SET appointment_date=${h.sqlString(nextWeek)} WHERE ${owned}
+        AND appointment_date=${h.sqlString(today)}; SELECT ROW_COUNT()`) === '1', 'The external edit did not move the owned booking');
+      await schedule.reload({waitUntil: 'load'});
+      h.assert(await displayedCount() === before - 1 && await apptLink().count() === 0,
+        'The refreshed count and appointment links must both reflect the moved booking');
+    } finally {
+      sql.execute(`UPDATE appointment SET appointment_date=${h.sqlString(today)} WHERE ${owned} AND appointment_date=${h.sqlString(nextWeek)}`);
+    }
+    await schedule.reload({waitUntil: 'load'});
+    await assertDayView('after the booking returns');
+    h.assert(await displayedCount() === before, 'The restored booking must appear in the provider count');
+  });
+  await s.step('the Flip View radio label names the view, an em dash and the provider', async () => {
+    // appointmentprovideradminday.jsp:1743 labels the radio with schedule.scheduleflipview.title,
+    // "&#8212;" and the column's provider name; 72fedd972c50 (#6305) wrote the dash as that entity
+    // because a literal em dash in a page Jasper reads as ISO-8859-1 printed as mojibake.
+    const radio = schedule.locator(`input[name="flipview"][onclick*="goFilpView('${provider}')"]`);
+    h.assert(await radio.count() === 1, 'The day sheet has no single Flip View radio for the provider column');
+    const id = await radio.getAttribute('id');
+    h.assert(/^flipview\d+$/.test(id || ''), `The Flip View radio has no flipview<n> id: ${id}`);
+    const label = schedule.locator(`label[for="${id}"]`);
+    h.assert(await label.count() === 1, 'The Flip View radio has no label');
+    // The label is visually hidden, so read its text content rather than its rendered text.
+    const text = await label.evaluate(node => node.textContent);
+    // The zoom link in the same column header (line 1752) prints the same name, then " (<count>) ".
+    const zoom = await schedule.locator(`a[onclick*="goZoomView('${provider}'"]`).first().evaluate(node => node.textContent);
+    const name = zoom.trim().replace(/\s*\(\d+\)$/, '');
+    h.assert(name.length > 0, 'The zoom link does not show the provider name');
+    const expected = `${bundleMessage('schedule.scheduleflipview.title', 'Flip View')} — ${name}`;
+    h.assert(text === expected, `The Flip View label reads ${JSON.stringify(text)}, not ${JSON.stringify(expected)}`);
   });
   await s.step('Flip View shows the provider column with the booking in its slot', async () => {
     await clickAndAwaitReload(schedule, schedule.locator(`input[name="flipview"][onclick*="goFilpView('${provider}')"]`), {label: 'Flip View'});

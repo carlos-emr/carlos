@@ -29,10 +29,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,6 +62,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LoginCheckLoginLockExpiryUnitTest {
 
     private static final String WAN_IP = "203.0.113.5";
+    /** A second WAN client, used to prove a username lockout is scoped to the failing address. */
+    private static final String OTHER_WAN_IP = "203.0.113.6";
     /** Matches the login_local_ip prefix configured below, so it is LAN-exempt. */
     private static final String LAN_IP = "10.255.0.7";
     private static final String USER_NAME = "lockexpiryuser";
@@ -109,7 +115,14 @@ class LoginCheckLoginLockExpiryUnitTest {
         lockList.remove(OTHER_USER_NAME);
         // The IP-keyed fallback mode tracks under the address instead of the username.
         lockList.remove(WAN_IP);
+        lockList.remove(OTHER_WAN_IP);
         lockList.remove(LAN_IP);
+        // Username-mode entries are keyed by account and address; unlock clears every address.
+        LoginCheckLogin loginCheck = new LoginCheckLogin();
+        loginCheck.unlock(USER_NAME);
+        loginCheck.unlock(OTHER_USER_NAME);
+        loginCheck.unlock("LockExpiryUser");
+        loginCheck.unlock("LOCKEXPIRYUSER");
     }
 
     /**
@@ -132,8 +145,28 @@ class LoginCheckLoginLockExpiryUnitTest {
         return trackedEntry(USER_NAME);
     }
 
+    /** The username-mode entry for {@code userName} at {@link #WAN_IP}. */
     private static LoginInfoBean trackedEntry(String userName) {
-        return (LoginInfoBean) LoginList.getLoginListInstance().get(userName);
+        return accountEntry(userName, WAN_IP);
+    }
+
+    private static LoginInfoBean accountEntry(String userName, String address) {
+        return (LoginInfoBean) LoginList.getLoginListInstance()
+                .get(new LoginCheckLogin.AccountAddressKey(userName, address));
+    }
+
+    /** The IP-mode entry, keyed by the client address alone. */
+    private static LoginInfoBean addressEntry(String address) {
+        return (LoginInfoBean) LoginList.getLoginListInstance().get(address);
+    }
+
+    /** The names the Unlock Account screen would list. */
+    private static List<String> listedLocks() {
+        List<String> names = new ArrayList<>();
+        for (Object listed : new LoginCheckLogin().findLockList()) {
+            names.add((String) listed);
+        }
+        return names;
     }
 
     /** Backdates the tracking window so it looks older than {@code login_max_duration}. */
@@ -142,9 +175,13 @@ class LoginCheckLoginLockExpiryUnitTest {
     }
 
     private static void expireTrackingWindow(String userName) {
+        expire(trackedEntry(userName));
+    }
+
+    private static void expire(LoginInfoBean entry) {
         GregorianCalendar past = new GregorianCalendar();
         past.add(Calendar.MINUTE, -(MAX_DURATION_MINUTES + 1));
-        trackedEntry(userName).setStarttime(past);
+        entry.setStarttime(past);
     }
 
     @Test
@@ -222,7 +259,7 @@ class LoginCheckLoginLockExpiryUnitTest {
         CarlosProperties.getInstance().setProperty("login_lock", "false");
         LoginCheckLogin loginCheck = recordFailuresUntilBlocked();
 
-        assertThat(trackedEntry(WAN_IP)).isNotNull();
+        assertThat(addressEntry(WAN_IP)).isNotNull();
         assertThat(loginCheck.isBlock(WAN_IP, USER_NAME)).isTrue();
     }
 
@@ -233,10 +270,10 @@ class LoginCheckLoginLockExpiryUnitTest {
         LoginCheckLogin loginCheck = recordFailuresUntilBlocked();
         assertThat(loginCheck.isBlock(WAN_IP, USER_NAME)).isTrue();
 
-        expireTrackingWindow(WAN_IP);
+        expire(addressEntry(WAN_IP));
 
         assertThat(loginCheck.isBlock(WAN_IP, USER_NAME)).isFalse();
-        assertThat(trackedEntry(WAN_IP)).isNull();
+        assertThat(addressEntry(WAN_IP)).isNull();
     }
 
     @Test
@@ -260,6 +297,7 @@ class LoginCheckLoginLockExpiryUnitTest {
 
         loginCheck.updateLoginList(LAN_IP, USER_NAME);
 
+        assertThat(accountEntry(USER_NAME, LAN_IP)).isNull();
         assertThat(trackedEntry(USER_NAME)).isNull();
     }
 
@@ -272,5 +310,141 @@ class LoginCheckLoginLockExpiryUnitTest {
         loginCheck.updateLoginList(LAN_IP, USER_NAME);
 
         assertThat(LoginList.getLoginListInstance().get(LAN_IP)).isNull();
+    }
+
+    @Test
+    @DisplayName("should leave the account open to another address when one address locked it")
+    void shouldLeaveAccountOpen_fromAnotherAddress() {
+        LoginCheckLogin loginCheck = recordFailuresUntilBlocked();
+        assertThat(loginCheck.isBlock(WAN_IP, USER_NAME)).isTrue();
+
+        // A remote caller who knows a clinician's username must not be able to lock that
+        // clinician out of every other address: only the failing address is refused.
+        LoginCheckLogin otherAddress = new LoginCheckLogin();
+        assertThat(otherAddress.isBlock(OTHER_WAN_IP, USER_NAME)).isFalse();
+        for (int attempt = 0; attempt < MAX_FAILED_TIMES - 1; attempt++) {
+            otherAddress.updateLoginList(OTHER_WAN_IP, USER_NAME);
+        }
+        assertThat(otherAddress.isBlock(OTHER_WAN_IP, USER_NAME)).isFalse();
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, USER_NAME)).isTrue();
+
+        otherAddress.updateLoginList(OTHER_WAN_IP, USER_NAME);
+        assertThat(otherAddress.isBlock(OTHER_WAN_IP, USER_NAME)).isTrue();
+    }
+
+    @Test
+    @DisplayName("should count every letter-case spelling of a username as one account")
+    void shouldCountCaseVariantsTogether_whenUserNameCaseDiffers() {
+        // The security table's collation matches user names case-insensitively, so each
+        // spelling reaches the same password; separate counters would multiply the allowance.
+        LoginCheckLogin loginCheck = new LoginCheckLogin();
+        assertThat(loginCheck.isBlock(WAN_IP, USER_NAME)).isFalse();
+        loginCheck.updateLoginList(WAN_IP, "LockExpiryUser");
+        loginCheck.updateLoginList(WAN_IP, "LOCKEXPIRYUSER");
+        loginCheck.updateLoginList(WAN_IP, USER_NAME);
+
+        assertThat(loginCheck.isBlock(WAN_IP, "lockExpiryUser")).isTrue();
+    }
+
+    @Test
+    @DisplayName("should list and unlock address entries beside account entries after login_lock changes")
+    void shouldKeepAddressEntriesApart_whenBothLockModesHaveEntries() {
+        recordFailuresUntilBlocked();
+        CarlosProperties.getInstance().setProperty("login_lock", "false");
+        LoginCheckLogin loginCheck = new LoginCheckLogin();
+        loginCheck.updateLoginList(OTHER_WAN_IP, USER_NAME);
+
+        // Address entries are listed as they are; account entries follow, once per name.
+        assertThat(listedLocks()).containsSubsequence(OTHER_WAN_IP, USER_NAME);
+        assertThat(loginCheck.unlock(USER_NAME)).isTrue();
+        assertThat(listedLocks()).contains(OTHER_WAN_IP).doesNotContain(USER_NAME);
+        assertThat(loginCheck.unlock(OTHER_WAN_IP)).isTrue();
+        assertThat(listedLocks()).doesNotContain(OTHER_WAN_IP);
+    }
+
+    @Test
+    @DisplayName("should list a username once and unlock it from every address")
+    void shouldListOnceAndUnlockEveryAddress_whenLockedFromTwoAddresses() {
+        recordFailuresUntilBlocked();
+        LoginCheckLogin otherAddress = new LoginCheckLogin();
+        for (int attempt = 0; attempt < MAX_FAILED_TIMES; attempt++) {
+            otherAddress.updateLoginList(OTHER_WAN_IP, USER_NAME);
+        }
+        otherAddress.updateLoginList(OTHER_WAN_IP, OTHER_USER_NAME);
+        assertThat(otherAddress.isBlock(OTHER_WAN_IP, USER_NAME)).isTrue();
+
+        // The Unlock Account screen lists and posts back plain usernames.
+        assertThat(listedLocks()).containsOnlyOnce(USER_NAME).containsOnlyOnce(OTHER_USER_NAME);
+        assertThat(new LoginCheckLogin().unlock(USER_NAME)).isTrue();
+        assertThat(listedLocks()).contains(OTHER_USER_NAME);
+
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, USER_NAME)).isFalse();
+        assertThat(new LoginCheckLogin().isBlock(OTHER_WAN_IP, USER_NAME)).isFalse();
+        assertThat(listedLocks()).doesNotContain(USER_NAME);
+        assertThat(new LoginCheckLogin().unlock(USER_NAME)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {",10.255", "192.168,,10.255", " ,10.255", "10.255, "})
+    @DisplayName("should keep WAN addresses under lockout when the local prefix list has a blank entry")
+    void shouldKeepTrackingWanAddresses_whenLocalPrefixListHasBlankEntry(String localPrefixes) {
+        // An empty prefix matched every address with startsWith(""), so one stray comma
+        // exempted the whole internet from lockout and from the remote PIN.
+        CarlosProperties.getInstance().setProperty("login_local_ip", localPrefixes);
+
+        assertThat(LoginCheckLogin.ipFound(WAN_IP)).isFalse();
+        assertThat(LoginCheckLogin.ipFound(LAN_IP)).isTrue();
+        recordFailuresUntilBlocked();
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, USER_NAME)).isTrue();
+    }
+
+    @Test
+    @DisplayName("should match a local prefix written with spaces around it")
+    void shouldMatchLocalPrefix_whenEntryHasSurroundingSpaces() {
+        CarlosProperties.getInstance().setProperty("login_local_ip", "192.168 , 10.255 ");
+
+        assertThat(LoginCheckLogin.ipFound(LAN_IP)).isTrue();
+        assertThat(LoginCheckLogin.ipFound("192.168.4.4")).isTrue();
+        assertThat(LoginCheckLogin.ipFound(WAN_IP)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   ", " , "})
+    @DisplayName("should treat every address as WAN when no local prefix is configured")
+    void shouldTreatEveryAddressAsWan_whenLocalPrefixListIsBlank(String localPrefixes) {
+        // carlos.properties ships "login_local_ip =": an empty or blank list means no local range.
+        CarlosProperties.getInstance().setProperty("login_local_ip", localPrefixes);
+
+        assertThat(LoginCheckLogin.ipFound(LAN_IP)).isFalse();
+        assertThat(LoginCheckLogin.ipFound(WAN_IP)).isFalse();
+        LoginCheckLogin loginCheck = new LoginCheckLogin();
+        for (int attempt = 0; attempt < MAX_FAILED_TIMES; attempt++) {
+            loginCheck.updateLoginList(LAN_IP, USER_NAME);
+        }
+        assertThat(loginCheck.isBlock(LAN_IP, USER_NAME)).isTrue();
+    }
+
+    @Test
+    @DisplayName("should treat every address as WAN when login_local_ip is unset")
+    void shouldTreatEveryAddressAsWan_whenLocalPrefixListIsUnset() {
+        CarlosProperties.getInstance().remove("login_local_ip");
+
+        assertThat(LoginCheckLogin.ipFound(LAN_IP)).isFalse();
+        assertThat(LoginCheckLogin.ipFound(WAN_IP)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should key the username lockout by folded name and address")
+    void shouldMatchLockKeys_byFoldedNameAndAddress() {
+        LoginCheckLogin.AccountAddressKey key = new LoginCheckLogin.AccountAddressKey("LockExpiryUser", WAN_IP);
+
+        assertThat(key).isEqualTo(new LoginCheckLogin.AccountAddressKey(USER_NAME, WAN_IP))
+                .hasSameHashCodeAs(new LoginCheckLogin.AccountAddressKey(USER_NAME, WAN_IP))
+                .isNotEqualTo(new LoginCheckLogin.AccountAddressKey(USER_NAME, OTHER_WAN_IP))
+                .isNotEqualTo(new LoginCheckLogin.AccountAddressKey(OTHER_USER_NAME, WAN_IP))
+                .isNotEqualTo(USER_NAME);
+        assertThat(key.displayName).isEqualTo("LockExpiryUser");
+        assertThat(new LoginCheckLogin.AccountAddressKey(null, WAN_IP).foldedName).isEmpty();
+        assertThat(LoginCheckLogin.foldUserName("LockExpiryUser")).isEqualTo(USER_NAME);
     }
 }

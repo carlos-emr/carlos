@@ -50,8 +50,27 @@ public class ManageCss2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private CSSStylesDAO cssStylesDao = (CSSStylesDAO) SpringUtils.getBean(CSSStylesDAO.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient CSSStylesDAO cssStylesDao;
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ManageCss2Action() {
+        this(SpringUtils.getBean(CSSStylesDAO.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param cssStylesDao CSSStylesDAO the injected collaborator
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public ManageCss2Action(CSSStylesDAO cssStylesDao, SecurityInfoManager securityInfoManager) {
+        this.cssStylesDao = cssStylesDao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /** Dispatch the legacy style-management screen to render, save, or delete flows. */
     public String execute() throws Exception {

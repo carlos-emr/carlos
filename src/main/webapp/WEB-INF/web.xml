@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <web-app version="6.0" xmlns="https://jakarta.ee/xml/ns/jakartaee"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd">
+         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd"
+         metadata-complete="true">
 
   <display-name>CARLOS</display-name>
   <absolute-ordering />
@@ -57,38 +58,45 @@
         <dispatcher>ASYNC</dispatcher>
     </filter-mapping>
 
-        <filter>
-		   <filter-name>monitoring</filter-name>
-		   <filter-class>net.bull.javamelody.MonitoringFilter</filter-class>
-		   <async-supported>true</async-supported>
-		   <init-param>
-				<param-name>system-actions-enabled</param-name>
-				<param-value>false</param-value>
-			</init-param>
-			<init-param>
-				<param-name>disabled</param-name>
-				<param-value>false</param-value>
-			</init-param>
-        </filter>
-        <filter-mapping>
-			<filter-name>monitoring</filter-name>
-			<url-pattern>/*</url-pattern>
-			<dispatcher>REQUEST</dispatcher>
-			<dispatcher>ASYNC</dispatcher>
-        </filter-mapping>
+    <!-- ResponseDefaultsFilter MUST run before the edge guards (RateLimitFilter, CanonicalRequestPath),
+         monitoring, and Struts execution so every response — including 400/429 edge refusals and
+         Struts action responses — receives UTF-8 defaults, Cache-Control, and security headers
+         (X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy,
+         X-Permitted-Cross-Domain-Policies). It touches neither JDBC nor request bodies. -->
+    <filter>
+        <filter-name>ResponseDefaultsFilter</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter</filter-class>
+        <init-param>
+            <param-name>noCacheEndings</param-name>
+            <param-value>.jsp,.jsf,.json</param-value>
+        </init-param>
+    </filter>
+    <filter-mapping>
+        <filter-name>ResponseDefaultsFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+        <dispatcher>ERROR</dispatcher>
+    </filter-mapping>
 
-    <!-- ==================== WAF Layer (runs before all application filters) ====================
-         All WAF components are disabled by default — enable via carlos.properties:
-           WAF_RATE_LIMIT_ENABLED=true    (per-IP rate limiting with path tiers)
-           WAF_GEOIP_ENABLED=true         (GeoIP country filtering)
-           WAF_DROP_LIST_ENABLED=true     (Spamhaus DROP list, requires WAF_GEOIP_ENABLED)
-           WAF_ENABLED=true               (request inspection: SQLi, XSS, traversal, bots)
+    <!-- ==================== WAF & Edge Path Layer (runs before monitoring & app filters) ====================
+         XforwardHeaderFilter, RateLimitFilter and CanonicalRequestPathFilter run ahead of
+         monitoring (issues #6588 / #6854) so that:
+           1. XforwardHeaderFilter resolves the real client IP from trusted proxies first, ensuring
+              RateLimitFilter, CanonicalRequestPathFilter logging, and JavaMelody's /monitoring
+              allowed-addr-pattern check all evaluate the real client address.
+           2. RateLimitFilter (configured via WAF_RATE_LIMIT_ENABLED / WAF_RATE_LIMIT_MODE and
+              WAF_TRUSTED_PROXY_IPS / WAF_TRUSTED_PROXY_CIDRS in carlos.properties) drops excess
+              requests with 429 before monitoring or downstream filters run.
+           3. CanonicalRequestPathFilter refuses non-canonical paths with 400 before monitoring
+              or any path-based security filter inspects them.
+         Request inspection is the reverse proxy's job (ModSecurity with the OWASP CRS in the
+         packaged deployments); CARLOS has no in-application inspection filter.
     -->
 
     <!-- XforwardHeaderFilter: resolves real client IP from X-Forwarded-For only when the
-         immediate peer is a configured trusted proxy. Mapped first in the WAF layer so that
-         all subsequent filters (including RateLimitFilter) use the trusted client IP rather
-         than blindly trusting a spoofable header. -->
+         immediate peer is a configured trusted proxy. Mapped first in the edge layer so that
+         all subsequent filters (including RateLimitFilter and monitoring) use the trusted client
+         IP rather than blindly trusting a spoofable header. -->
     <filter>
         <filter-name>XforwardHeader</filter-name>
         <filter-class>io.github.carlos_emr.carlos.app.XforwardHeaderFilter</filter-class>
@@ -112,6 +120,59 @@
         <url-pattern>/*</url-pattern>
     </filter-mapping>
 
+    <!-- CanonicalRequestPath refuses (400) a request whose raw path names something other than what
+         the container will run: a path parameter (;x), an encoded dot, slash, backslash, percent or
+         semicolon, a dot segment, or a control character. It runs after XforwardHeader and
+         RateLimitFilter (so probe floods count toward rate limits and log the real client IP) and
+         before monitoring and every filter that decides by path (RootEntryRedirect, CSRFGuard,
+         HttpMethodGuard, LoginFilter) and before Struts, so none of them can be shown one name
+         while another runs. REQUEST only: forwards and includes carry server-built paths. -->
+    <filter>
+        <filter-name>CanonicalRequestPath</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.app.CanonicalRequestPathFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>CanonicalRequestPath</filter-name>
+        <url-pattern>/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
+
+    <filter>
+        <filter-name>monitoring</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.app.CarlosMonitoringFilter</filter-class>
+        <async-supported>true</async-supported>
+        <!-- The monitoring page is read-only (no GC, heap dump, session kill or cache
+             purge) and answers loopback callers only. XforwardHeaderFilter runs above so
+             allowed-addr-pattern evaluates the real client IP when behind a trusted proxy,
+             while the Debian nginx site also refuses /monitoring at the edge.
+             CarlosMonitoringFilter disables PayloadNameRequestWrapper so SOAP XML and
+             GWT-RPC request streams are never read, marked, or buffered by monitoring.
+             An operator can override either value with -Djavamelody.system-actions-enabled or
+             -Djavamelody.allowed-addr-pattern. -->
+        <init-param>
+            <param-name>system-actions-enabled</param-name>
+            <param-value>false</param-value>
+        </init-param>
+        <init-param>
+            <param-name>allowed-addr-pattern</param-name>
+            <param-value>127\.0\.0\.1|0:0:0:0:0:0:0:1|::1</param-value>
+        </init-param>
+        <init-param>
+            <param-name>disabled</param-name>
+            <param-value>false</param-value>
+        </init-param>
+        <init-param>
+            <param-name>url-exclude-pattern</param-name>
+            <param-value>/oneId/.*</param-value>
+        </init-param>
+    </filter>
+    <filter-mapping>
+        <filter-name>monitoring</filter-name>
+        <url-pattern>/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+        <dispatcher>ASYNC</dispatcher>
+    </filter-mapping>
+
     <!-- DbConnectionFilter is the request boundary for legacy JDBC cleanup (issue #5305). It MUST
          be the first application filter: every filter below it, the Struts action, the JSP it
          forwards to and any servlet run inside its try/finally, so the thread's legacy connection,
@@ -127,23 +188,6 @@
         <url-pattern>/*</url-pattern>
     </filter-mapping>
 
-    <!-- ResponseDefaultsFilter MUST be ordered before Struts execution. Struts action requests
-         do not reach later filters once Struts executes them, so this filter must stay ahead of
-         the Struts prepare/execute pair to guarantee encoding, caching, and security headers on
-         Struts responses. -->
-	<filter>
-		<filter-name>ResponseDefaultsFilter</filter-name>
-		<filter-class>io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter</filter-class>
-		<init-param>
-			<param-name>noCacheEndings</param-name>
-			<param-value>.jsp,.jsf,.json</param-value>
-		</init-param>
-    </filter>
-    <filter-mapping>
-		<filter-name>ResponseDefaultsFilter</filter-name>
-		<url-pattern>/*</url-pattern>
-	</filter-mapping>
-
     <!-- Forward bare context-root and /index requests directly to the internal login JSP.
          This replaces the old public index welcome files and must run before Struts so
          "/" never falls through to container welcome-file resolution. The same filter
@@ -154,6 +198,20 @@
     </filter>
     <filter-mapping>
         <filter-name>RootEntryRedirectFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
+
+    <!-- Zero-SQL Ontario ONE ID protocol boundary filter: strips legacy CARLOS auth/locale
+         parameters on /oneId/* before CSRFGuard or LoginFilter inspect them, and wraps passive
+         cross-site endpoints (POST /oneId/callback, POST /oneId/backchannelLogout, GET
+         /oneId/logoutReturn) in SessionCreationForbiddenRequestWrapper. -->
+    <filter>
+        <filter-name>OneIdProtocolBoundaryFilter</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.integration.oneid.filter.OneIdProtocolBoundaryFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>OneIdProtocolBoundaryFilter</filter-name>
         <url-pattern>/*</url-pattern>
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
@@ -236,6 +294,20 @@
         <dispatcher>REQUEST</dispatcher>
         <dispatcher>FORWARD</dispatcher>
         <dispatcher>ASYNC</dispatcher>
+    </filter-mapping>
+
+    <!-- Multi-node Ontario ONE ID Direct Login grant enforcement filter:
+         zero-SQL fast path when ONEID_PRIMARY_GRANT_HANDLE is absent (ordinary password sessions).
+         Validates Direct ONE ID grants after CdsImportMaintenanceFilter and before
+         UserActivityFilter, Struts, servlets, and CXFServlet /ws/*. -->
+    <filter>
+        <filter-name>OneIdGrantEnforcementFilter</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.integration.oneid.filter.OneIdGrantEnforcementFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>OneIdGrantEnforcementFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
 
     <!-- UserActivityFilter applies the session inactivity policy (autoRefresh=true and heartbeat
@@ -338,7 +410,7 @@
 		-->
 		<init-param>
 			<param-name>exclusions</param-name>
-			<param-value>/logoutPage,/status/SessionHeartbeat,/eform/efmformadd_data,/eform/efmshowform_data,/eform/efmformrtl_templates,/eform/efmformrtl_templates.jsp,/eform/displayImage,/eform/displayImage.do</param-value>
+			<param-value>/logoutPage,/status/SessionHeartbeat,/oneId/logoutReturn,/eform/efmformadd_data,/eform/efmshowform_data,/eform/efmformrtl_templates,/eform/efmformrtl_templates.jsp,/eform/displayImage,/eform/displayImage.do</param-value>
 		</init-param>
 	</filter>
 
@@ -381,6 +453,10 @@
     <dispatcher>REQUEST</dispatcher>
   </filter-mapping>
 
+    <!-- Keep the same session lock across servlet request wrappers. -->
+    <listener>
+        <listener-class>org.springframework.web.util.HttpSessionMutexListener</listener-class>
+    </listener>
     <listener>
         <listener-class>io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanRequestListener</listener-class>
     </listener>
@@ -436,6 +512,18 @@
     </filter>
     <!-- filter-mapping for CSRFGuard is declared earlier in the file, before struts2,
          so CSRF validation runs for all Struts action requests. -->
+    <!-- JavaScriptServlet creates a session and a master token for any caller. The gate
+         answers callers whose session holds no login state with an inert script and never
+         creates a session. -->
+    <filter>
+        <filter-name>CsrfGuardScriptSessionGate</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.app.CsrfGuardScriptSessionGateFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>CsrfGuardScriptSessionGate</filter-name>
+        <url-pattern>/csrfguard</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
     <servlet>
         <servlet-name>CsrfServlet</servlet-name>
         <servlet-class>org.owasp.csrfguard.servlet.JavaScriptServlet</servlet-class>
@@ -474,16 +562,6 @@
     <!-- XforwardHeaderFilter declaration and mapping are in the WAF layer section above,
          before RateLimitFilter, so real client IP is resolved for all WAF and application filters. -->
 
-	<servlet>
-		<servlet-name>UploadDocument</servlet-name>
-		<servlet-class>io.github.carlos_emr.DocumentMgtUploadServlet</servlet-class>
-		<load-on-startup>0</load-on-startup>
-		<multipart-config>
-			<max-file-size>52428800</max-file-size>
-			<max-request-size>52428800</max-request-size>
-			<file-size-threshold>1048576</file-size-threshold>
-		</multipart-config>
-	</servlet>
 	<servlet>
 		<servlet-name>pdfCreator</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServlet</servlet-class>
@@ -619,10 +697,6 @@
 
 
 	<servlet-mapping>
-		<servlet-name>UploadDocument</servlet-name>
-		<url-pattern>/servlet/io.github.carlos_emr.DocumentMgtUploadServlet</url-pattern>
-	</servlet-mapping>
-	<servlet-mapping>
 		<servlet-name>pdfCreator</servlet-name>
 		<url-pattern>/form/createpdf</url-pattern>
 	</servlet-mapping>
@@ -692,6 +766,10 @@
     <cookie-config>
       <http-only>true</http-only>
       <secure>true</secure>
+      <attribute>
+        <attribute-name>SameSite</attribute-name>
+        <attribute-value>Lax</attribute-value>
+      </attribute>
     </cookie-config>
     <tracking-mode>COOKIE</tracking-mode>
   </session-config>
@@ -706,6 +784,14 @@
   </security-role>
 
 	 <security-constraint>
+        <web-resource-collection>
+            <web-resource-name>Retired combined cardiovascular risk calculator</web-resource-name>
+            <url-pattern>/encounter/calculators/riskcalc/*</url-pattern>
+        </web-resource-collection>
+        <auth-constraint/>
+    </security-constraint>
+
+    <security-constraint>
 	     <web-resource-collection>
 	             <web-resource-name>Monitoring</web-resource-name>
 	             <url-pattern>/monitoring</url-pattern>

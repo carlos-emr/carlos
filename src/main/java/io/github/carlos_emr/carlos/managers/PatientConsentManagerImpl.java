@@ -80,6 +80,18 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
     private static final String LOG_CONSENT_ID = " ConsentId: ";
     private static final String LOG_CONSENT_TYPE_ID = " ConsentTypeId: ";
 
+    /**
+     * Names the legacy unchecked denial without changing its message or REST mapping.
+     * A SecurityException would select a different mapper and change the response contract.
+     */
+    private static final class ConsentPermissionException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        private ConsentPermissionException() {
+            super("Unauthorised Access. Object[_demographic]");
+        }
+    }
+
     @Autowired
     private ConsentDao consentDao;
 
@@ -155,7 +167,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
     public boolean addConsent(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId, boolean explicit, boolean optOut) {
 
         if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.WRITE, demographic_no)) {
-            throw new SecurityException("missing required sec object (_demographic)");
+            throw new ConsentPermissionException();
         }
 
         return addEditConsentRecord(loggedinInfo, demographic_no, consentTypeId, explicit, optOut);
@@ -180,7 +192,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
      */
     public boolean addEditConsentRecord(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId, boolean explicit, boolean optOut) {
         if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.WRITE, demographic_no)) {
-            throw new SecurityException("missing required sec object (_demographic)");
+            throw new ConsentPermissionException();
         }
 
         LogAction.addLogSynchronous(loggedinInfo, "PatientConsentManager.createConsent", " Demographic: " + demographic_no);
@@ -315,7 +327,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
     public void optoutConsent(LoggedInInfo loggedinInfo, int consentId) {
 
         if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
+            throw new ConsentPermissionException();
         }
 
         Consent consent = consentDao.find(consentId);
@@ -377,9 +389,9 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
             throw new SecurityException("missing required sec object (_admin)");
         }
 
-        LogAction.addLog(loggedinInfo.getLoggedInProviderNo(), "PatientConsentManager.addConsentType", consentType.getType(), consentType.toString());
-
         consentTypeDao.persist(consentType);
+        LogAction.addLog(loggedinInfo.getLoggedInProviderNo(), "PatientConsentManager.addConsentType",
+                consentType.getType(), "consentTypeId=" + consentType.getId());
         return consentType;
     }
 
@@ -439,13 +451,26 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
     }
 
     /**
+     * Read access to a patient's consents. A number of zero or below names no patient (the "no
+     * patient" sentinel of eForm template previews and the new-patient intake form) and has no
+     * consents, so it is checked against the general {@code _demographic} object, as it was before
+     * {@link SecurityInfoManager} began refusing non-positive patient numbers. Writes stay
+     * patient-scoped: there is no patient to record a consent for.
+     */
+    private boolean canReadConsents(LoggedInInfo loggedinInfo, int demographic_no) {
+        return demographic_no <= 0
+                ? securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.READ, null)
+                : securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.READ, demographic_no);
+    }
+
+    /**
      * Returns a list of patient consents given by a specified patient for a specific ConsentType program.
      * Find the ConsentType object first with getConsentType( String type )
      */
     @Transactional(propagation = Propagation.SUPPORTS)
     public Consent getConsentByDemographicAndConsentType(LoggedInInfo loggedinInfo, int demographic_no, ConsentType consentType) {
-        if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.READ, demographic_no)) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        if (!canReadConsents(loggedinInfo, demographic_no)) {
+            throw new ConsentPermissionException();
         }
 
         if (consentType == null) {
@@ -465,8 +490,8 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
     @Transactional(propagation = Propagation.SUPPORTS)
     public List<Consent> getAllConsentsByDemographic(LoggedInInfo loggedinInfo, int demographic_no) {
 
-        if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.READ, demographic_no)) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        if (!canReadConsents(loggedinInfo, demographic_no)) {
+            throw new ConsentPermissionException();
         }
 
         // The chart shows these and writes the shown choice back on every save, so it must show the
@@ -657,7 +682,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
     public void deleteConsent(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId) {
         // Clearing a consent changes the chart, so it needs write privilege on the patient, as saving one does.
         if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.WRITE, demographic_no)) {
-            throw new SecurityException("missing required sec object (_demographic)");
+            throw new ConsentPermissionException();
         }
 
         ConsentType consentType = getConsentTypeByConsentTypeId(consentTypeId);

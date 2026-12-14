@@ -47,6 +47,7 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -62,7 +63,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * The callback path now evicts the Spring cache directly so legacy JPA writes
  * cannot leave stale appointment-status entries pinned until TTL expiry.</p>
  */
-
+@Service
 public class AppointmentStatusMgrImpl implements AppointmentStatusMgr {
 
     private static final Logger logger = MiscUtils.getLogger();

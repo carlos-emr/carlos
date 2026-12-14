@@ -70,6 +70,32 @@ import static org.mockito.Mockito.*;
 @Tag("prescription")
 public class PrescriptionManagerUnitTest extends PrescriptionUnitTestBase {
 
+    @Test
+    void shouldApplyConsent_beforeSelectingVisibleSyncRecords() {
+        Date after = new Date(1000);
+        Prescription first = mock(Prescription.class);
+        Prescription second = mock(Prescription.class);
+        when(first.getId()).thenReturn(1);
+        when(second.getId()).thenReturn(2);
+        when(first.getLastUpdateDate()).thenReturn(new Date(2000));
+        when(second.getLastUpdateDate()).thenReturn(new Date(2000));
+        when(mockPrescriptionDao.findByUpdateDateAndId(after, Integer.MAX_VALUE, 3)).thenReturn(List.of(first, second));
+        when(mockPatientConsentManager.filterProviderSpecificConsent(eq(mockLoggedInInfo), anyList()))
+                .thenAnswer(call -> {
+                    var rows = call.<List<Prescription>>getArgument(1);
+                    rows.removeFirst();
+                    return rows;
+                });
+
+        List<Prescription> visible = prescriptionManager.getPrescriptionUpdatedAfterDateForSync(mockLoggedInInfo, after, 2,
+                rows -> {
+                    assertThat(rows).containsExactly(second);
+                    return rows;
+                });
+
+        assertThat(visible).containsExactly(second);
+    }
+
     @Mock
     private PrescriptionDao mockPrescriptionDao;
 

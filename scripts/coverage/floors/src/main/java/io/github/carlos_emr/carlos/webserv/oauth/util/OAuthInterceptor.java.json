@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "a965476eea098f2eaa1fcae8b0b801b045017aa0"
+  },
+  "evidenceSha256": "46271c1a159dd4881cd452f0d24623da5decc1c3178ebbbf9d536c691fbd4f6b"
+}

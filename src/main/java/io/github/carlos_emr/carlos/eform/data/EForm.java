@@ -43,7 +43,6 @@ import org.apache.logging.log4j.Logger;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
-import org.jsoup.parser.TokenQueue;
 import org.jsoup.select.Elements;
 import org.owasp.encoder.Encode;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
@@ -81,6 +80,20 @@ public class EForm extends EFormBase {
     private String parentAjaxId = null;
     private String eform_link = null;
     private HashMap<String, String> fieldValues = new HashMap<String, String>();
+    /**
+     * The named fields of the first database-tag pass, in document order, until {@link #readFieldValues} puts their
+     * values in {@link #fieldValues}. A select is kept by where it starts: its value takes the HTML parser.
+     */
+    private final List<FieldReading> fieldReadings = new ArrayList<>();
+    /**
+     * The form parsed once, for every database-tagged select of the pass under way, and its length then. A pass
+     * fills its fields in document order, so the edits it has made all lie before the next select: that select's
+     * place in the parse is its place now less the form's growth since (see {@link #selectEdit}).
+     */
+    private EFormSelectMarkup.ParsedForm selectParse;
+    private boolean selectParseFailed;
+    /** How many times this form was parsed for its selects (to fill them, or to read what they submit). */
+    private int selectParses;
     private int needValueInForm = 0;
     private boolean setAP2nd = false;
     /** Every submitted value by field name while {@link #setValues} runs; a multiple select reads it. */
@@ -88,6 +101,9 @@ public class EForm extends EFormBase {
     private static final String INPUT_TAG = "input";
     private static final String HIDDEN_INPUT_TYPE = "hidden";
     private static final String VALUE_ATTRIBUTE = "value";
+    private static final String NAME_ATTRIBUTE = "name";
+    /** The named elements a save writes submitted values into, as it always has. */
+    private static final String VALUE_FIELDS = "input[name], select[name], textarea[name], div[name]";
     private static final String SCRIPT_TAG = "script";
     private static final String LEGACY_JQUERY_SOURCE = "jquery-1.12.0.min.js";
     private static final String LEGACY_JQUERY_DISPLAY_PATH = "/eform/jquery-1.12.0.min.js";
@@ -280,32 +296,28 @@ public class EForm extends EFormBase {
     }
 
     public void setAction(boolean unset) {
-        // sets action= in the form
+        var startTag = EFormSelectMarkup.firstLiveFormStartTag(this.formHtml);
+        if (startTag == null) return;
         StringBuilder html = new StringBuilder(this.formHtml);
-        int index = StringBuilderUtils.indexOfIgnoreCase(html, "<form", 0);
-        int endtag = html.indexOf(">", index + 1);
-        // Remove existing action, method, and name attributes from the form tag.
-        if (index < 0) return;
+        int index = startTag.start().pos();
+        int endtag = startTag.end().pos() - 1;
 
         int pointer, pointer2;
         while (((pointer = StringBuilderUtils.indexOfIgnoreCase(html, " action=", index)) >= 0) && (pointer < endtag)) {
             pointer2 = nextSpot(html, pointer + 1);
             html = html.delete(pointer, pointer2);
-            endtag = html.indexOf(">", index + 1);
+            endtag -= pointer2 - pointer;
         }
         while (((pointer = StringBuilderUtils.indexOfIgnoreCase(html, " method=", index)) >= 0) && (pointer < endtag)) {
             pointer2 = nextSpot(html, pointer + 1);
             html = html.delete(pointer, pointer2);
-            endtag = html.indexOf(">", index + 1);
+            endtag -= pointer2 - pointer;
         }
         pointer = StringBuilderUtils.indexOfIgnoreCase(html, " name=", index);
         String name = "name=\"saveEForm\" ";
         if ((pointer >= 0) && (pointer < endtag)) {
-            pointer2 = nextSpot(html, pointer + 1);
-            endtag = html.indexOf(">", index + 1);
             name = "";
         }
-        if (index < 0) return;
         if (unset) {
             this.formHtml = html.toString();
             return;
@@ -326,7 +338,7 @@ public class EForm extends EFormBase {
     public void setSubmissionToken(String token) {
         String parameter = io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.PARAMETER;
         getDocument().select("input[name=" + parameter + "]").remove();
-        Element form = getDocument().selectFirst("form");
+        Element form = EFormSelectMarkup.firstLiveForm(getDocument());
         if (form != null) {
             form.appendElement(INPUT_TAG).attr("type", HIDDEN_INPUT_TYPE).attr("name", parameter).attr(VALUE_ATTRIBUTE, token);
         }
@@ -345,31 +357,57 @@ public class EForm extends EFormBase {
      * option under the same name, so the caller may also pass every value it received in
      * {@code submittedValues}; a name missing from that map falls back to its single value.</p>
      *
+     * <p>The form is parsed once, every value is written into the parsed document, and the
+     * document becomes text again once, at the end. A field is an {@code input}, {@code select},
+     * {@code textarea} or {@code div} element whose {@code name} is a submitted name, compared as
+     * the browser sent it. The fields used to be found by scanning the form's text while each
+     * write handed back the whole form re-serialised: the scan kept its character offset from the
+     * previous text, and every field the offset jumped over kept its template content, so a saved
+     * form could reopen with fields blank that the user had filled in (issue #6988). A name that
+     * the parser writes differently from the template, such as one containing {@code &}, was
+     * missed the same way.</p>
+     *
+     * <p>Where several fields share a name the value still goes to the first of them, written as
+     * each one's own kind of control in turn; that is unchanged. A form in which no submitted name
+     * is a field keeps its text exactly as it was.</p>
+     *
      * @param names submitted field names
      * @param values the value of each name, in the same order
      * @param submittedValues every submitted value by field name, for {@code <select multiple>}
+     * @throws NullPointerException when this eForm has no HTML, as when its template was not found
      */
     public void setValues(ArrayList<String> names, ArrayList<String> values, Map<String, List<String>> submittedValues) {
         if (names.size() != values.size()) return;
+        // Edits an earlier step left in the parsed document become text first, so that a form
+        // with nothing to write can be put back exactly as it was.
+        String unsaved = Objects.requireNonNull(super.getFormHtml(), "eForm has no HTML to write values into");
+        if (unsaved.isBlank()) return;
+        Map<String, String> valueByName = new HashMap<>();
+        for (int i = names.size() - 1; i >= 0; i--) {
+            valueByName.put(names.get(i), values.get(i)); // the first value of a repeated name stands
+        }
         this.submittedSelectValues = submittedValues == null ? Map.of() : submittedValues;
         try {
-            StringBuilder html = new StringBuilder(this.formHtml);
-            int pointer = -1;
-            while ((pointer = getFieldIndex(html, pointer + 1)) >= 0) {
-                String fieldHeader = getFieldHeader(html, pointer);
-                String fieldName = EFormUtil.removeQuotes(EFormUtil.getAttribute("name", fieldHeader));
-                int i;
-                if ((i = names.indexOf(fieldName)) < 0) continue;
-
-                String val = values.get(i);
-                pointer = nextSpot(html, pointer);
-
-                /*
-                 * TODO: Remove the use of pointer completely from this method and update values using the org.jsoup.nodes.Document
-                 */
-                html = putValue(val, getFieldType(fieldHeader), fieldName, pointer, html);
+            List<Element> fields = new ArrayList<>();
+            Map<String, Element> firstFieldByName = new HashMap<>();
+            for (Element field : getDocument().select(VALUE_FIELDS)) {
+                String fieldName = field.attr(NAME_ATTRIBUTE);
+                if (!valueByName.containsKey(fieldName)) continue;
+                fields.add(field);
+                firstFieldByName.putIfAbsent(fieldName, field);
             }
-            this.formHtml = html.toString();
+            if (fields.isEmpty()) {
+                // Nothing to write. Drop the parse, or the form would be stored reformatted.
+                super.setFormHtml(unsaved);
+                return;
+            }
+            for (Element field : fields) {
+                String fieldName = field.attr(NAME_ATTRIBUTE);
+                writeSubmittedValue(firstFieldByName.get(fieldName), fieldName, submittedFieldType(field),
+                        valueByName.get(fieldName));
+            }
+            // Back to text: the steps that follow a save edit the text, not the document.
+            super.getFormHtml();
         } finally {
             this.submittedSelectValues = Map.of();
         }
@@ -404,7 +442,7 @@ public class EForm extends EFormBase {
                         /*
                          * TODO: Remove the use of pointer completely from this method and update values using the org.jsoup.nodes.Document
                          */
-                        html = putValue(values.get(i), OPENER_VALUE, fieldName, pointer, html);
+                        html = putValue(values.get(i), OPENER_VALUE, pointer, html);
         }
         formHtml = html.toString();
     }
@@ -415,6 +453,8 @@ public class EForm extends EFormBase {
         EFormLoader.getInstance();
         String marker = EFormLoader.getMarker(); // default: marker: "oscarDB="
         for (int i = 0; i < 2; i++) { // run the following twice if "count"-type field is found
+            selectParse = null; // each pass parses the form as it then stands, once, and only if it fills a select
+            selectParseFailed = false;
             int markerLoc = -1;
             while ((markerLoc = getFieldIndex(html, markerLoc + 1)) >= 0) {
                 log.debug("===============START CYCLE===========");
@@ -464,8 +504,14 @@ public class EForm extends EFormBase {
                 log.debug("=================End Cycle==============");
             }
             formHtml = html.toString();
-            if (needValueInForm > 0) setAP2nd = true;
-            else i = 2;
+            if (needValueInForm > 0) {
+                // A database tag reads other fields ({name}): their values now, from the form as this pass left it.
+                readFieldValues(html);
+                setAP2nd = true;
+            } else {
+                fieldReadings.clear(); // no database tag reads them: a select is never parsed for its value
+                break;
+            }
         }
     }
 
@@ -510,7 +556,7 @@ public class EForm extends EFormBase {
                         /*
                          * TODO: Remove the use of pointer completely from this method and update values using the org.jsoup.nodes.Document
                          */
-                        html = putValue(onclick, type, fieldName, pointer, html);
+                        html = putValue(onclick, type, pointer, html);
 
             log.debug("Opener ==== {}", markerLoc);
             log.debug("=================End Opener Cycle==============");
@@ -1048,11 +1094,12 @@ public class EForm extends EFormBase {
         return curAP;
     }
 
-    /*
-    * TODO: Remove the use of pointer completely from this method and update values using the org.jsoup.nodes.Document
-    */
-	private StringBuilder putValue(String value, String type, String fieldName, int pointer, StringBuilder html) {
-        // inserts value= into tag or textarea
+    /**
+     * Inserts an opener attribute or an {@code onclick} handler into a field's tag, at
+     * {@code pointer}. Submitted values do not come through here: {@link #setValues} writes them
+     * into the parsed document.
+     */
+    private StringBuilder putValue(String value, String type, int pointer, StringBuilder html) {
         if (type.equals("onclick") || type.equals("onclick_append")) {
             if (type.equals("onclick_append")) {
                 if (html.charAt(pointer - 1) == '"') pointer -= 1;
@@ -1063,8 +1110,6 @@ public class EForm extends EFormBase {
             html.insert(pointer, " " + value);
         } else if (type.equals(OPENER_VALUE)) {
             html.insert(pointer, " " + OPENER_VALUE + "=\"" + value + "\"");
-		} else {
-            html = putValueUsingDocument(fieldName, type, value);
         }
         return html;
     }
@@ -1084,9 +1129,31 @@ public class EForm extends EFormBase {
         return submitted.isBlank() && authored != null && authored.contains(fdidMarker);
     }
 
-    private StringBuilder putValueUsingDocument(String fieldName, String type, String value) {
-        Element field = getDocument().selectFirst("[name=\"" + TokenQueue.escapeCssIdentifier(fieldName) + "\"]");
-        if (field == null) return new StringBuilder(getFormHtml());
+    /**
+     * The kind of control a field is, in the words {@link #writeSubmittedValue} knows. A browser
+     * treats an input without a {@code type}, or with an empty one, as a text input, and reads
+     * the attribute without regard to letter case: {@code type="TEXT"} and {@code type="Checkbox"}
+     * are common in older eForms and were not saved while the case was kept. Only ASCII letters
+     * are folded, as the browser folds them: a full Unicode fold would read a non-ASCII letter
+     * such as the Kelvin sign as {@code k} and write a value into a control the browser does not
+     * treat as that kind.
+     */
+    private static String submittedFieldType(Element field) {
+        String tag = field.normalName();
+        if ("textarea".equals(tag) || "select".equals(tag)) return tag;
+        String type = field.attr("type").trim();
+        return type.isEmpty() ? "text" : Ascii.toLowerCase(type);
+    }
+
+    /**
+     * Writes one submitted value into a field of the parsed form.
+     *
+     * @param field the field that holds the value: the first field of that name
+     * @param fieldName the submitted name
+     * @param type the kind of control being written; a kind not listed here is left alone
+     * @param value the submitted value
+     */
+    private void writeSubmittedValue(Element field, String fieldName, String type, String value) {
         switch (type) {
             case "text":
             case HIDDEN_INPUT_TYPE:
@@ -1102,8 +1169,12 @@ public class EForm extends EFormBase {
                 field.attr("checked", "checked");
                 break;
             case "radio":
-                // For radio buttons, find all radios with the same name and check the correct one based on value
-                for (Element radio : getDocument().select("input[type=radio][name=\"" + TokenQueue.escapeCssIdentifier(fieldName) + "\"]")) {
+                // The group is every radio of that name: check the submitted one, clear the rest.
+                // Search the form itself: an earlier write can detach the field passed in (text
+                // written into a div of another name drops the radios inside it), and a detached
+                // element has no owner document.
+                for (Element radio : getDocument().select("input[type=radio]")) {
+                    if (!fieldName.equals(radio.attr(NAME_ATTRIBUTE))) continue;
                     if (value.equals(radio.attr(VALUE_ATTRIBUTE))) {
                         radio.attr("checked", "checked");
                     } else {
@@ -1118,8 +1189,6 @@ public class EForm extends EFormBase {
             default:
                 // Do nothing for unknown types
         }
-
-		return new StringBuilder(getFormHtml());
     }
 
     /**
@@ -1133,12 +1202,12 @@ public class EForm extends EFormBase {
      * selects nothing: the template default it replaces is still cleared.</p>
      */
     private static void selectSubmittedOptions(Element select, List<String> submittedValues) {
-        List<Element> options = select.select("option");
+        List<Element> options = EFormSelectMarkup.ownedOptions(select);
         List<String> wanted = select.hasAttr("multiple") ? submittedValues : submittedValues.subList(0, 1);
         Set<Element> chosen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (String value : wanted) {
-            Element match = firstUnclaimedOption(options, value, chosen, true);
-            if (match == null) match = firstUnclaimedOption(options, value, chosen, false);
+            Element match = firstUnclaimedOption(select, options, value, chosen, true);
+            if (match == null) match = firstUnclaimedOption(select, options, value, chosen, false);
             if (match != null) chosen.add(match);
         }
         for (Element option : options) {
@@ -1150,22 +1219,23 @@ public class EForm extends EFormBase {
         }
     }
 
-    private static Element firstUnclaimedOption(List<Element> options, String value, Set<Element> claimed, boolean enabledOnly) {
+    private static Element firstUnclaimedOption(Element select, List<Element> options, String value,
+            Set<Element> claimed, boolean enabledOnly) {
         for (Element option : options) {
-            if (claimed.contains(option) || (enabledOnly && option.hasAttr("disabled"))) continue;
+            if (claimed.contains(option) || (enabledOnly && EFormSelectMarkup.isDisabled(option, select))) continue;
             if (submittedOptionValue(option).equals(value)) return option;
         }
         return null;
     }
 
     /**
-     * The value a browser submits for an option: its {@code value} attribute when it has one,
-     * otherwise its text with whitespace stripped and collapsed. jsoup reads a missing attribute
-     * as an empty string, which is why the attribute alone cannot be compared: every value-less
-     * option would then equal a blank submission.
+     * The value a browser submits for an option ({@link EFormSelectMarkup#submittedValue}): its {@code value}
+     * attribute when it has one, otherwise its text with only HTML white space stripped and collapsed, so a
+     * no-break space stays as the browser posted it. jsoup reads a missing attribute as an empty string, which
+     * is why the attribute alone cannot be compared: every value-less option would then equal a blank submission.
      */
     private static String submittedOptionValue(Element option) {
-        return option.hasAttr(VALUE_ATTRIBUTE) ? option.attr(VALUE_ATTRIBUTE) : option.text();
+        return EFormSelectMarkup.submittedValue(option);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -1286,17 +1356,101 @@ public class EForm extends EFormBase {
             pointer = html.indexOf(">", pointer) + 1;
             html.insert(pointer, SafeEncode.forHtml(output));
         } else if (type.equals("select")) {
-            int selectEnd = StringBuilderUtils.indexOfIgnoreCase(html, "</select>", pointer);
-            if (selectEnd >= 0) {
-                int valueLoc = nextIndex(html, " value=" + output, " value=\"" + output, pointer);
-                if (valueLoc < 0 || valueLoc > selectEnd) return html;
-                pointer = nextSpot(html, valueLoc);
-                html = html.insert(pointer, " selected");
-            }
+            // The option a browser would submit as exactly the output, found with an HTML parser (see
+            // EFormSelectMarkup): never a prefix of a longer value, never a pattern built from the value, an
+            // entity-encoded template value ("Smith &amp; Sons") matches the raw output ("Smith & Sons"), and
+            // only the select that holds this database tag is touched. A single select shows the LAST option
+            // marked selected, so the template's own default after the matching option would hide the stored
+            // value. Single selects with a non-empty value pick a matching option. For an empty
+            // value, the first option with a value attribute retains the legacy default behavior.
+            EFormSelectMarkup.SelectEdit edit = selectEdit(html, pointer, output);
+            if (edit == null) return html;
+            edit.applyTo(html);
         } else { //type=input
             html.insert(pointer, " value=\"" + SafeEncode.forHtmlAttribute(output) + "\"");
         }
         return (html);
+    }
+
+    /**
+     * The select edit for a database tag's output, or null. A template is administrator-authored markup of any
+     * quality: whatever the HTML parser makes of it, the form must still open, so a failure here leaves the
+     * select exactly as the template has it (the same result as "no matching option"). Only the exception's
+     * class is logged, never the markup or the value, which can hold patient data.
+     */
+    private EFormSelectMarkup.SelectEdit selectEdit(StringBuilder html, int pointer, String output) {
+        if (selectParseFailed) return null;
+        // The pass parses the form once, at its first select, and reads every later select from that parse: a
+        // form of any number of database-tagged selects costs one parse, not one each. Only a failed PARSE ends
+        // the pass's selects; a select that cannot be read or placed is left as the template has it, alone.
+        if (selectParse == null) {
+            try {
+                selectParses++;
+                selectParse = EFormSelectMarkup.parseForm(html);
+            } catch (RuntimeException e) {
+                selectParseFailed = true;
+                log.warn("eForm selects left unchanged: the form's markup could not be parsed ({})",
+                        e.getClass().getSimpleName());
+                return null;
+            }
+        }
+        try {
+            // What the pass has changed since lies before this select, so its place in the parse is its place
+            // now less the form's growth.
+            int growth = html.length() - selectParse.length();
+            EFormSelectMarkup.SelectEdit edit = EFormSelectMarkup.edit(selectParse, pointer - growth, output);
+            if (edit == null) return null;
+            EFormSelectMarkup.SelectEdit moved = edit.shifted(growth);
+            if (moved.fits(html)) return moved;
+            // Never an edit that does not land exactly where it was read. Nothing of the markup or the value is
+            // logged: both can hold patient data.
+            log.warn("eForm select left unchanged: its edit did not land where it was read");
+            return null;
+        } catch (RuntimeException e) {
+            log.warn("eForm select left unchanged: its markup could not be read ({})", e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** How many times this form was parsed for its selects (the bounded-work test reads it). */
+    int selectParses() {
+        return selectParses;
+    }
+
+    /** A named field of the first pass: its value, or, for a select, where its start tag begins (else -1). */
+    private record FieldReading(String name, String value, int selectStart) {
+    }
+
+    /**
+     * Puts the first pass's field values where {@link #findValueInForm} reads them for a database tag that names
+     * another field ({@code {name}}), in document order, so a later non-blank value of a name wins, as before. A
+     * select's value is what a browser submits for it ({@link EFormSelectMarkup#submittedValues}), and all the
+     * selects are read from one parse of the form as the pass left it: only a form with such a tag is parsed for
+     * them, once. A first-pass edit changes only the field being filled, after its start, so the start kept for an
+     * earlier select still holds.
+     */
+    private void readFieldValues(StringBuilder html) {
+        List<Integer> selectStarts = new ArrayList<>();
+        for (FieldReading reading : fieldReadings) {
+            if (reading.selectStart() >= 0) selectStarts.add(reading.selectStart());
+        }
+        if (!selectStarts.isEmpty()) selectParses++; // one parse reads every select
+        Map<Integer, String> submitted = submittedSelectValuesAt(html, selectStarts);
+        for (FieldReading reading : fieldReadings) {
+            String value = reading.selectStart() < 0 ? reading.value() : submitted.get(reading.selectStart());
+            if (!StringUtils.isBlank(value)) fieldValues.put(reading.name(), value);
+        }
+        fieldReadings.clear();
+    }
+
+    /** What a browser submits for the selects starting at {@code selectStarts}; as {@link #selectEdit}, never throws. */
+    private static Map<Integer, String> submittedSelectValuesAt(StringBuilder html, List<Integer> selectStarts) {
+        try {
+            return EFormSelectMarkup.submittedValues(html, selectStarts);
+        } catch (RuntimeException e) {
+            log.warn("eForm select values not read: the form's markup could not be read ({})", e.getClass().getSimpleName());
+            return Map.of();
+        }
     }
 
     /**
@@ -1443,11 +1597,6 @@ public class EForm extends EFormBase {
         }
     }
 
-    private String getFieldHeader(String html, int fieldIndex) {
-        StringBuilder sb_html = new StringBuilder(html);
-        return getFieldHeader(sb_html, fieldIndex);
-    }
-
     private String getFieldHeader(StringBuilder html, int fieldIndex) {
         //fieldHeader: <input name=... type=... ... >, <select name=... ...>, etc.
         if (html == null || fieldIndex < 0) return "";
@@ -1487,17 +1636,11 @@ public class EForm extends EFormBase {
                 if (StringUtils.isBlank(checked) || !checked.equalsIgnoreCase("checked")) return;
             }
         } else if (header.toLowerCase().startsWith("<select ")) {
-            String selects = html.substring(fieldIndex, html.indexOf("</select>", fieldIndex));
-            int pos = selects.indexOf("<option ", 0);
-            while (pos >= 0) {
-                String option = getFieldHeader(selects, pos);
-                String selected = EFormUtil.removeQuotes(EFormUtil.getAttribute("selected", option));
-                if (!StringUtils.isBlank(selected) && selected.equalsIgnoreCase("selected")) {
-                    value = EFormUtil.removeQuotes(EFormUtil.getAttribute(VALUE_ATTRIBUTE, option));
-                    break;
-                }
-                pos = selects.indexOf("<option ", pos + 1);
-            }
+            // What a browser submits for the select (the prefill's own calculation, so a dependent database tag
+            // binds the submitted value and not the markup's raw spelling) takes the HTML parser: kept by where
+            // the select starts, and read only if a database tag needs it (readFieldValues).
+            fieldReadings.add(new FieldReading(name.toLowerCase(), null, fieldIndex));
+            return;
         } else if (header.toLowerCase().startsWith("<textarea ")) {
             int fieldEnd = html.indexOf("</textarea>", fieldIndex);
             value = html.substring(fieldIndex + header.length(), fieldEnd).trim();
@@ -1505,7 +1648,7 @@ public class EForm extends EFormBase {
             else if (value.startsWith("\r\n")) value = value.substring(2); // remove 1st line break, WINDOWS style
         }
         name = name.toLowerCase();
-        if (!StringUtils.isBlank(value)) fieldValues.put(name, value);
+        if (!StringUtils.isBlank(value)) fieldReadings.add(new FieldReading(name, value, -1));
     }
 
     private String getRefFid(String eform_name) {
@@ -1652,7 +1795,7 @@ public class EForm extends EFormBase {
         for (EctFormData.PatientForm form : attachedForms) {
             Map<String, String> additionalProperties = new HashMap<>();
             additionalProperties.put("data-formName", form.getFormName());
-            additionalProperties.put("data-formDate", form.getEdited());
+            additionalProperties.put("data-formDate", StringUtils.defaultString(form.getEdited()));
             addHiddenInputElement("entry_formNo" + form.getFormId(), null, "delegateOldFormAttachment", null, additionalProperties);
             addHiddenInputElement("delegate_formNo" + form.getFormId(), "formNo", "delegateAttachment", form.getFormId(), null);
         }
@@ -1673,7 +1816,7 @@ public class EForm extends EFormBase {
      * @param subject the subject to supply; {@code null} is treated as empty
      */
     public void ensureSubjectInput(String subject) {
-        Element form = getDocument().selectFirst("form");
+        Element form = EFormSelectMarkup.firstLiveForm(getDocument());
         if (form != null && form.selectFirst("[name=subject]") == null) {
             // Jsoup escapes attribute values when serializing; keep the original text here.
             form.appendElement(INPUT_TAG).attr("type", HIDDEN_INPUT_TYPE).attr("name", "subject")
@@ -1711,7 +1854,7 @@ public class EForm extends EFormBase {
      * a duplicate id.
      */
     public void ensureNewFormInput() {
-        Element form = getDocument().selectFirst("form");
+        Element form = EFormSelectMarkup.firstLiveForm(getDocument());
         if (form == null) {
             return;
         }

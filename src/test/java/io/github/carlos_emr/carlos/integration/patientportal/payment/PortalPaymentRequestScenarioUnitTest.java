@@ -33,6 +33,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
@@ -139,7 +140,7 @@ class PortalPaymentRequestScenarioUnitTest {
         when(headers.find(INVOICE)).thenReturn(invoice);
         when(headers.find((Object) Integer.valueOf(INVOICE))).thenReturn(invoice);
         when(headers.findForUpdate(INVOICE)).thenReturn(invoice);
-        when(payments.find3rdPartyPaymentsByBillingNo(INVOICE)).thenAnswer(call -> List.copyOf(ledger));
+        when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(INVOICE)).thenAnswer(call -> List.copyOf(ledger));
         when(extensions.getAccountVal(INVOICE, BillingONExtDao.KEY_GST)).thenReturn(BigDecimal.ZERO);
         BillingOnInvoiceTotalsService totals = new BillingOnInvoiceTotalsService(headers, payments);
         service = new PortalPaymentRequestService(dao, headers, totals, extensions,
@@ -220,8 +221,29 @@ class PortalPaymentRequestScenarioUnitTest {
         // total - payments - discounts + credits, exactly the figure the payments screen shows.
         BigDecimal expected = new BigDecimal("100.00").subtract(new BigDecimal("60.00"))
                 .subtract(new BigDecimal("10.00")).add(new BigDecimal("5.00"));
-        assertThat(BillingONPaymentDao.calculateLedgerBalance(invoice.getTotal(), ledger)).isEqualByComparingTo(expected);
+        assertThat(BillingOnInvoiceTotalsService.ledgerBalance(invoice.getTotal(), BillingPaymentLedger.of(invoice, ledger)))
+                .isEqualByComparingTo(expected);
         assertThat(sendRequest().getAmountCents()).isEqualTo(3500);
+    }
+
+    @Test
+    void shouldCountAnOscar19Payment_thatOnlyItsLinkedRowRecords() {
+        // OSCAR 19's correction page left a payment row's totals at zero and kept the amount in a
+        // linked billing_on_ext row. The staff screen counts it through the ledger, and the request
+        // must ask for the same balance: 100.00 - 60.00, not the whole invoice.
+        BillingONPayment imported = new BillingONPayment();
+        imported.setId(7);
+        imported.setBillingNo(INVOICE);
+        BillingONExt linked = new BillingONExt();
+        linked.setBillingNo(INVOICE);
+        linked.setPaymentId(7);
+        linked.setKeyVal(BillingONExtDao.KEY_PAYMENT);
+        linked.setValue("60.00");
+        imported.getBillingONExtItems().add(linked);
+        ledger.add(imported);
+        invoice.setPaid(new BigDecimal("60.00"));
+
+        assertThat(sendRequest().getAmountCents()).isEqualTo(4000);
     }
 
     @Test
@@ -322,8 +344,13 @@ class PortalPaymentRequestScenarioUnitTest {
                 // A discount lowers what is owing; a credit adds to it (shouldAddACredit_toWhatIsOwing).
                 new Case("cleared by a discount", () -> payment("60.00", "40.00", "0.00", "0.00"), PATIENT,
                         PortalPaymentRequestException.Reason.NOTHING_OWING),
-                // Owing 0.004: something is owing, but it rounds to 0 cents, below the portal's least.
-                new Case("less than a cent owing", () -> payment("99.996", "0.00", "0.00", "0.00"), PATIENT,
+                // Owing 0.004: something is owing, but it rounds to 0 cents, below the portal's least. The
+                // ledger reads each payment in whole cents (as the staff screen does), so the fraction of a
+                // cent is in the invoice total.
+                new Case("less than a cent owing", () -> {
+                    invoice.setTotal(new BigDecimal("100.004"));
+                    payment("100.00", "0.00", "0.00", "0.00");
+                }, PATIENT,
                         PortalPaymentRequestException.Reason.AMOUNT_OUT_OF_RANGE),
                 new Case("more than the portal takes", () -> invoice.setTotal(new BigDecimal("100000.01")), PATIENT,
                         PortalPaymentRequestException.Reason.AMOUNT_OUT_OF_RANGE),

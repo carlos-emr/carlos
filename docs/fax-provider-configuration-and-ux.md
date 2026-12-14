@@ -1,5 +1,8 @@
 # Fax Provider Configuration & UX Notes
 
+For beta 11 first-time middleware relay setup (no pre-existing CARLOS fax deployments require migration), configure TLS on any remote relay before entering its HTTPS URL with the site and fax passwords. Changing the relay URL, provider type, relay username, or fax account requires fresh credentials; an unchanged account can retain its masked password. Remote relays require HTTPS, while the disposable loopback package test uses an explicit HTTP opt-in that applies only when every pinned address is loopback.
+
+
 ## Purpose
 This document captures the operational and developer context for the fax provider abstraction
 in CARLOS, with emphasis on SRFax behavior and admin configuration UX.
@@ -137,9 +140,12 @@ that is intentional, and pre-import error rows do not suppress the retry.
   **Scheduler Stopped (Fatal Error)** (stopped with a recorded error).
 - Saving a configuration with an active account auto-starts the scheduler.
 - Inbound account-level poll failures (provider listing or client setup) retry after
-  1, 2, 4, 8, 16 and 32 minutes, then at most once per hour. Only the first
-  failure and recovery are logged at WARN. Other accounts and already-downloaded local imports
-  continue on their normal schedule. Individual document errors keep their existing handling.
+  1, 2, 4, 8, 16 and 32 minutes, then at most once per hour. The first failure
+  in each outage is logged once at ERROR so error monitoring can detect it. Once retries
+  reach the hourly cap, each failed retry logs a WARN with its consecutive failure count.
+  Recovery is logged once at WARN. These messages omit provider response text and stack traces.
+  Other accounts and already-downloaded local imports continue on their normal schedule.
+  Individual document errors keep their existing handling.
 - **Configure Fax** displays failing inbound accounts, consecutive failed polls, the first
   failure time and the next retry time. Refresh after a retry to see recovery. Correcting
   credentials takes effect at the next scheduled retry. The state is local to this application

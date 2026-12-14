@@ -38,7 +38,7 @@
  *
  * Responsibilities:
  *   • Parse OAuth params from Authorization/query/form via OAuth1ParamParser.
- *   • Verify signature (HMAC-SHA1/PLAINTEXT) with OAuth1SignatureVerifier.
+ *   • Verify signature (HMAC-SHA1/HMAC-SHA256) with OAuth1SignatureVerifier on the INITIATE leg.
  *   • Create and persist a RequestToken; return form-encoded response per RFC 5849.
  *
  * Context / Why Changed:
@@ -58,6 +58,7 @@
 
 package io.github.carlos_emr.carlos.login;
 
+import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Leg;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Request;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1SignatureVerifier;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Exception;
@@ -113,7 +114,7 @@ public class OscarRequestTokenService {
         cfg.setConsumerSecret(client.getSecret());
         cfg.setApplicationURI(req.getRequestURL().toString());
         try {
-            verifier.verifySignature(req, cfg);
+            verifier.verifySignature(req, cfg, OAuth1Leg.INITIATE);
         } catch (IllegalArgumentException _) {
             throw new OAuth1Exception(401, "invalid_signature");
         }
@@ -137,8 +138,8 @@ public class OscarRequestTokenService {
 
         reg.setCallback(cbToStore);   // <-- store plain URL now (not encoded)
 
-        // OAuth1ParamParser leaves query and Authorization-header values percent-encoded (it only maps
-        // '+' to a space), so "demographic.read%20provider.read" would read as one unknown scope and,
+        // OAuth1ParamParser leaves a query-string scope percent-encoded (it only maps '+' to a space;
+        // a header scope arrives decoded), so "demographic.read%20provider.read" would read as one unknown scope and,
         // under enforcement (#4419), refuse every multi-scope request. Scopes are plain ASCII
         // tokens, so one percent-decode is safe whichever source the value came from.
         // OAuthScopes.parseScopeString decodes once and drops empty tokens, so stray whitespace is not

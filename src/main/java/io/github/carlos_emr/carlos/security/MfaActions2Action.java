@@ -29,8 +29,8 @@ package io.github.carlos_emr.carlos.security;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,7 +42,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * This class handles actions related to Multi-Factor Authentication (MFA).
- * It provides functionality to reset the MFA secret for a user.
+ * It provides functionality to reset the MFA secret for a user within the
+ * acting administrator's privilege and site scope.
  */
 public final class MfaActions2Action extends ActionSupport {
 
@@ -51,9 +52,38 @@ public final class MfaActions2Action extends ActionSupport {
 
     public static final String METHOD_RESET_MFA = "resetMfa";
 
-    private final SecurityManager securityManager = SpringUtils.getBean(SecurityManager.class);
-    private final MfaManager mfaManager = SpringUtils.getBean(MfaManager.class);
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityManager securityManager;
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient AccountAccessRevocationService accountAccessRevocationService;
+    private final transient UserAdminTargetValidator targetValidator;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public MfaActions2Action() {
+        this(SpringUtils.getBean(SecurityManager.class),
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(AccountAccessRevocationService.class),
+                SpringUtils.getBean(UserAdminTargetValidator.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityManager SecurityManager security account manager
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     * @param accountAccessRevocationService AccountAccessRevocationService active access revocation service
+     * @param targetValidator UserAdminTargetValidator target-scope and privilege-ceiling validator
+     */
+    public MfaActions2Action(SecurityManager securityManager,
+            SecurityInfoManager securityInfoManager,
+            AccountAccessRevocationService accountAccessRevocationService,
+            UserAdminTargetValidator targetValidator) {
+        this.securityManager = securityManager;
+        this.securityInfoManager = securityInfoManager;
+        this.accountAccessRevocationService = accountAccessRevocationService;
+        this.targetValidator = targetValidator;
+    }
 
     public String execute() {
         String method = request.getParameter("method");
@@ -67,13 +97,15 @@ public final class MfaActions2Action extends ActionSupport {
      * Resets the MFA secret for the security record identified by the {@code securityId} request
      * parameter.
      *
-     * <p>This is a privileged mutation of another account's authentication state. It must be reached
-     * by POST only — a GET would let the operation be triggered without a CSRF token (CSRFGuard
-     * validates non-GET requests) — and requires security-administration write privilege. Without
-     * these checks any authenticated user could reset an arbitrary account's MFA by supplying its
-     * {@code securityId}.
+     * <p>Requires POST, {@code _admin w} or {@code _admin.userAdmin w}, and target-provider
+     * authorization through {@link UserAdminTargetValidator}.</p>
      *
-     * @return {@link #NONE}; a 405 status is set instead when the request is not a POST.
+     * <p>The secret reset and the deletion of the login's SOAP and OAuth grants commit together
+     * ({@link AccountAccessRevocationService#resetMfaAndRevoke}); the login's browser sessions end
+     * after that commit.</p>
+     *
+     * @return {@link #NONE}; a 405 status is set when the request is not a POST, and 409 when the
+     *         login changed after it was loaded
      */
     // IMPROPER_UNICODE: case-insensitive comparison of the literal HTTP method name, not user-identity folding.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
@@ -104,12 +136,41 @@ public final class MfaActions2Action extends ActionSupport {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        Security security = this.securityManager.find(loggedInInfo, securityIdValue);
-        if (security == null) {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+        jakarta.servlet.http.HttpSession currentSession = request.getSession(false);
+        Object actingSecurityCode = currentSession != null
+                ? currentSession.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE)
+                : null;
+        // An administrator resetting their own MFA keeps no session: every session of that login ends.
+        jakarta.servlet.http.HttpSession keepSession = Integer.valueOf(securityIdValue).equals(actingSecurityCode)
+                ? null
+                : currentSession;
+        // The target check, the secret reset and the deletion of the login's grants share the
+        // staff-administration lock and one transaction; browser sessions end after it commits.
+        // A failure rolls the reset back and propagates.
+        return targetValidator.changeStaffLogin(loggedInInfo, () -> {
+            Security security = this.securityManager.find(loggedInInfo, securityIdValue);
+            if (security == null) {
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            }
+            if (!targetValidator.mayAdministerProvider(loggedInInfo, security.getProviderNo())) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+            if (!this.accountAccessRevocationService.resetMfaAndRevoke(loggedInInfo, security, keepSession)) {
+                // The login changed after it was loaded; nothing was reset.
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                return NONE;
+            }
+            // Ontario ONE ID: advance this login's account generation and revoke its ONE ID grants
+            // in the same transaction as the reset, so a failure rolls the reset back too.
+            if (new io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability().isOntarioBillingRegion()
+                    && SpringUtils.getBeanFactory() != null
+                    && SpringUtils.getBeanFactory().containsBean("oneIdLifecycleInvalidationService")) {
+                SpringUtils.getBean(
+                        io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class)
+                        .onMfaReset(securityIdValue, loggedInInfo.getLoggedInProviderNo(), request.getRemoteAddr());
+            }
             return NONE;
-        }
-        this.mfaManager.resetMfaSecret(loggedInInfo, security);
-        return NONE;
+        });
     }
 }

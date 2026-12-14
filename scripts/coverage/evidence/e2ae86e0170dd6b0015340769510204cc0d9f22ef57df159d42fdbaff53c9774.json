@@ -1,0 +1,1272 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9cc074774d8888ff7d0f087f5a0f4400dd078ba4",
+  "comparisonSha256": "fb2915aeee46b22abc52d215375f8e886eac5b8ee3bc84be149edb1f7b26283c",
+  "baselineCommit": "d924ce9e4257c2d60cf78f0c6f788eea85cc51c7",
+  "baselineSourceTree": "9cc074774d8888ff7d0f087f5a0f4400dd078ba4",
+  "baselineReportSha256": "83e54b6e30e8da527591c64bd6661fe106d45bd65cacf63c6a804acd9a1551d0",
+  "baselineLane": "Issue #3043 OpenJDK 25.0.5 focused H2/Spring Maven test jacoco:report execution (368 test suites, 6702 tests, 0 failures, 0 errors, 1 prerequisite skip) across all 147 migrated 2Action/tag/service classes, JaCoCo 0.8.16. Existing higher historical floors are retained. Establishes source freshness and PR regression evidence; does not qualify the complete native-lane release coverage union.",
+  "baselineTestCounts": {
+    "tests": 6702,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "baselineTestReportsSha256": "93c1a904b9445ef8b832979950a42e682c6fc4003a9deb3144d95b70db76b58f",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.web.AdminGroupActionsTest",
+    "io.github.carlos_emr.carlos.admin.web.AuditLogPurgeActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.BillingSettings2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.DemographicMergeRecord2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.FixRolesOnNotes2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.LogReport2ActionTest",
+    "io.github.carlos_emr.carlos.admin.web.LotNrAddRecord2ActionTest",
+    "io.github.carlos_emr.carlos.admin.web.ManageFlowsheets2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderAddRoleWriteUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeRoleWriteGuardUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderRecordWriteGateUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderTemplate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.UnLock2ActionLockListIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.web.UnLock2ActionUnitTest",
+    "io.github.carlos_emr.carlos.app.Alpha20MutationCsrfIntegrationTest",
+    "io.github.carlos_emr.carlos.app.ClinicalProseWafExclusionRegressionTest",
+    "io.github.carlos_emr.carlos.app.CsrfGuardScriptSessionGateFilterUnitTest",
+    "io.github.carlos_emr.carlos.app.HttpMethodGuardFilterUnitTest",
+    "io.github.carlos_emr.carlos.app.ProseSinkEncodingRegressionTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.app.security.UploadActionBindingSecurityUnitTest",
+    "io.github.carlos_emr.carlos.app.security.UploadActionCallbackValidationUnitTest",
+    "io.github.carlos_emr.carlos.appointment.AppointmentArchiveBeforeStatusWriteRegressionTest",
+    "io.github.carlos_emr.carlos.appointment.gate.ViewAppointment2ActionTest",
+    "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest",
+    "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentSelfPost2ActionTest",
+    "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWrite2ActionTest",
+    "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentAddRecord2ActionSubmissionUnitTest",
+    "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentAuditUnitTest",
+    "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentStaleEditFormUnitTest",
+    "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentTextBoundsUnitTest",
+    "io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionServiceUnitTest",
+    "io.github.carlos_emr.carlos.appt.ApptStatusDataNextStatusUnitTest",
+    "io.github.carlos_emr.carlos.appt.status.service.impl.AppointmentStatusMgrImplUnitTest",
+    "io.github.carlos_emr.carlos.appt.status.web.AppointmentStatus2ActionStrutsBindingIntegrationTest",
+    "io.github.carlos_emr.carlos.appt.status.web.AppointmentStatus2ActionUnitTest",
+    "io.github.carlos_emr.carlos.appt.web.AppointmentType2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billing.CA.ON.util.DisplayInvoiceLogo2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormBillTypeSave2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormService2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ManageCss2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.UntestedBillingActionPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContextFilterUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContextUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeysUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.common.EChartNoteEntryDateComparatorUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.common.NoteAuditDataUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementAppointmentArchiveIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementCPPDAOIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementCppExtPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementCppRevisionTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAOIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueNoteOrderingIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueUpdateDateIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementLegacyNoteAuthorUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementLegacyNoteRevisionIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDraftCleanupIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteExtDAOIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLegacyFlagsIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAOIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteRevisionIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CdsExportNoteAccessDaoUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDAOIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDeleteUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.IssueDAOIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.ProviderServiceCountsIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAOIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.model.CaseManagementEntityEqualityUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteUnknownSourceUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.print.OscarChartPrinterBlankFieldsUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.print.OscarChartPrinterUnicodeUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementAppointmentArchiveUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementIssueProgramIdUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementLastSavedProgramUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManagerImplAmendmentAuditTrailUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementNoteRevisionUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementNoteRoleFilterUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintAllergiesUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintAssemblyUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintConcurrencyUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintLabsUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintLockedNotesUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintMessengerNotesUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintMrpUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintPdfUnicodeUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintSelectedNotesUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintSizeLimitUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintVisibilityIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementProgramAccessUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementTmpSaveRestoreUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementTmpSaveTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.ChartPrintDateRangeUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.ChartPrintHeaderBlankValuesUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CppTextLoaderUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.DefaultNoteServiceFormDatesUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.DefaultNoteServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.PdfFooterStampersUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionExceptionUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.WrappedFooterStamperUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.util.ExtPrintRegistryUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementAutoSaveRegressionTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementAutosaveContextUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementCompactSaveTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementCppSaveRegressionTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementDurationStrutsBindingIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEmptyStateRegressionTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2ActionSanitizationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryRequestIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementGroupNoteDisplayRoleUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementGroupNoteHistoryIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementGroupNoteHistoryUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementIssueHistoryAccessUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementIssueWriteAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementNoteHistoryAccessUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementNoteHistoryAuditUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementNoteRevisionConflictUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementNoteWriteAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementObservationDateUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewFilterUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewGroupNoteAccessIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewNoteAccessUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewStaleNotePreferencesUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseNoteTextareaWrapRegressionTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ChartIssueIdentityJspIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ChartNotesAjaxPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ChartNotesPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ChartPrintReadAccessUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ChartSessionCarrierSourceUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ClientImage2ActionTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CppMetadataEncodingUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.EChartCdsSourceLinksRegressionTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.EChartFoldedNoteExpandScriptRegressionTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.EChartLayoutRegressionTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.EChartStaleNoteSingleLineScriptRegressionTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.EncounterHeaderPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.EncounterLayoutSessionEndedMessageJspIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ExtPrintRegistry2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.GroupNoteSelect2ActionUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.GroupNoteSelectionAnonymousIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.GroupNoteSelectionConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.GroupNoteSelectionPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.GroupNoteSelectionRollbackIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.LegacyNavigationPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.NoteBrowserDocumentMutationStrutsConfigUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.NoteBrowserDocumentMutationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.NoteBrowserDocumentResourceAccessUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.NoteBrowserJspSecurityRegressionTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayUnknownSourceUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.NoteObservationDateJspRegressionTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.NoteObservationDateUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ShowHistoryJspEncodingRegressionTest",
+    "io.github.carlos_emr.carlos.demographic.PatientLockReadRoutesUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportAppointmentMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportAppointmentOccurrenceServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDocumentRepresentationUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportHistoryCurrentContextUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportHistoryImportedEditUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportImmunizationMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportImmunizationOccurrenceServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportImportedDocumentEditUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeHistoryMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeReportAssemblyUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeReportMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportPreventionClassifierUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2ActionMergeUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicWebUnmergeIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.AddEditHtmlDocumentJspIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.AddEditHtmlDocumentJspRegressionTest",
+    "io.github.carlos_emr.carlos.documentManager.AttachDocumentJspIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipServiceUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.AttachmentSelectionAccessUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.ConsultAttachmentJspRegressionTest",
+    "io.github.carlos_emr.carlos.documentManager.ConvertToEdocIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.ConvertToEdocRenderIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.ConvertToEdocRenderUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.ConvertToEdocUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentAttachLabUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentAttachUnavailableConsultUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManagerConsultAccessUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManagerImplConsultAttachmentUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManagerImplLabGroupingUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManagerImplLabsNotIncludedUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManagerImplUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentCommentPromptRegressionTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentDescriptionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentLinkUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentListAccessUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentMetadataJspOutputEncodingRegressionTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentReportJspRegressionTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentReviewAtomicAuditIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentReviewServiceUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.EDocUtilDocumentInfoHtmlUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.EDocUtilEditDocumentPageCountUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.EDocUtilRefileQueueUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.EDocUtilTempPathLogUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.EDocUtilTicklerHtmlUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.EditDocumentJspIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.InboxIndexJspIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocExtractionIntegrityUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocUtilExtractListUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocUtilExtractionSafetyUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocUtilPathValidationTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocUtilUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocumentAssetRegressionTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponseUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLockUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocumentPublicationUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocumentQueuePreferenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocumentRevisionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityServiceUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.PendingDocumentsJspRegressionTest",
+    "io.github.carlos_emr.carlos.documentManager.StoredDocumentRenderLeaseUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.StoredDocumentRevisionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.StoredDocumentWriteAccessUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.TicklerAttachmentServiceUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.TicklerDocumentAccessUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentServiceUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.AddEditDocument2ActionAtomicUploadUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.AddEditDocument2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.AddEditHtml2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.AnnotateDocument2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.CombinePDF2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManage2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DmsQueueFilingPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentDelete2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentPreview2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentRefile2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentReviewPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentTextBoxes2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentTextBoxesConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUndelete2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2ActionFilenameValidationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUploadSendToProviderUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.FaxDocument2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.InboxReportIdentityUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.MetadataDocumentPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.RemoveUnavailableHrm2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.SaveAnnotatedDocument2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.SplitDocument2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.SplitDocumentPdfWorkUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.SplitDocumentPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentComposerUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentFilingUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfSynchronousAdmissionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTaskUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.annotation.DocumentAnnotationParserUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.annotation.DocumentPatientLinkProgramAccessUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.annotation.DocumentWordBoxesUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReferenceUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentParametersUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.gate.MultiPageDocDisplayAccessPolicyUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.gate.StoredDocumentViewAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.gate.ViewDocumentBrowserRead2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.gate.ViewDocumentRead2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.gate.ViewDocumentReportRead2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.gate.ViewDocumentWrite2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.gate.ViewIncomingDocuments2ActionUnitTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReportUnitTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormRenderMessageUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayActionReloadUrlUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayMsgUrlUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRequestIsolationUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPanelPrivilegeRegressionUnitTest",
+    "io.github.carlos_emr.carlos.form.BCAR2020FormSaveTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.form.ClinicalFormJasperRenderingUnitTest",
+    "io.github.carlos_emr.carlos.form.FrmBCAR20202ActionPageRouteUnitTest",
+    "io.github.carlos_emr.carlos.form.FrmBCAR20202ActionPatientAccessUnitTest",
+    "io.github.carlos_emr.carlos.form.RhWorkflowPagesRegressionUnitTest",
+    "io.github.carlos_emr.carlos.form.pageUtil.FrmFormRHPrevention2ActionUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HrmReportViewerPopupRegressionTest",
+    "io.github.carlos_emr.carlos.integration.dhir.SubmitImmunization2ActionTest",
+    "io.github.carlos_emr.carlos.login.Login2ActionForcedPasswordResetUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginCheckLoginLockExpiryUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginCheckLoginUnlockUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginJspMigrationRegressionTest",
+    "io.github.carlos_emr.carlos.login.gate.SelectFacility2ActionUnitTest",
+    "io.github.carlos_emr.carlos.login.gate.ViewForcePasswordReset2ActionUnitTest",
+    "io.github.carlos_emr.carlos.messenger.config.pageUtil.MsgMessengerAdmin2ActionTest",
+    "io.github.carlos_emr.carlos.messenger.gate.ViewAttachmentFrameset2ActionTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgAdjustAttachments2ActionTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgClearMessage2ActionTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgCreateMessage2ActionTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayDemographicMessages2ActionUnitTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessages2ActionTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessages2ActionDeleteGuardUnitTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessages2ActionQuoteUnitTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessages2ActionUnitTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgPreviewPDF2ActionTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgReDisplayMessages2ActionTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgSavedMessageAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgTransferPostItems2ActionTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgTransferSelectItems2ActionTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgViewCreateMessage2ActionTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgViewMessage2ActionTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgViewMessage2ActionUnitTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgViewMessageByPosition2ActionUnitTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgViewPDF2ActionUnitTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.SentMessageJspIntegrationTest",
+    "io.github.carlos_emr.carlos.messenger.tld.MsgNewMessageTagUnitTest",
+    "io.github.carlos_emr.carlos.prescript.RxUpdateFormJspRegressionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccessUnitTest",
+    "io.github.carlos_emr.carlos.prescript.gate.ViewAddRxComment2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.gate.ViewChartDrugProfile2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.gate.ViewCompleteMedRec2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.gate.ViewEditFavorites2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.gate.ViewPreview22ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.gate.ViewRenalDosing2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.gate.ViewStaticScript2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.gate.ViewUpdateForm2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteFailureUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateDrugref2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prevention.gate.PreventionGate2ActionTest",
+    "io.github.carlos_emr.carlos.prevention.pageUtil.AddPrevention2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintLoaderIntegrationTest",
+    "io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prevention.web.VaccineCatalogue2ActionUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.DisplayPersonalInfoAppointment2ActionUnitTest",
+    "io.github.carlos_emr.carlos.schedule.web.Schedule2ActionsTest",
+    "io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeMethodUnitTest",
+    "io.github.carlos_emr.carlos.sec.LoginFilterUnitTest",
+    "io.github.carlos_emr.carlos.security.Alpha20RequestAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.security.MfaActions2ActionUnitTest",
+    "io.github.carlos_emr.carlos.services.security.SecurityManagerHasReadAccessUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043ConstructorInjectionUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043FieldShimRegressionUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043SpringLifecycleIntegrationTest",
+    "io.github.carlos_emr.carlos.test.examples.Struts2ActionModernTest",
+    "io.github.carlos_emr.carlos.tickler.StrutsTicklerConfigTest",
+    "io.github.carlos_emr.carlos.tickler.TicklerAddDocumentPatientJspRegressionTest",
+    "io.github.carlos_emr.carlos.tickler.TicklerAddOverdueConsultationJspRegressionTest",
+    "io.github.carlos_emr.carlos.tickler.TicklerCommentProviderJspRegressionTest",
+    "io.github.carlos_emr.carlos.tickler.TicklerMultisiteProviderRenderUnitTest",
+    "io.github.carlos_emr.carlos.tickler.TicklerPopupRoutingRegressionTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoAggregateIntegrationTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoFindIntegrationTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoQueryIntegrationTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoUnitTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoWriteIntegrationTest",
+    "io.github.carlos_emr.carlos.tickler.gate.TicklerGateActionTest",
+    "io.github.carlos_emr.carlos.tickler.gate.ViewTicklerDemoMainPatientLockUnitTest",
+    "io.github.carlos_emr.carlos.tickler.manager.SimpleTicklerManagerTest",
+    "io.github.carlos_emr.carlos.tickler.manager.TicklerManagerUnitTest",
+    "io.github.carlos_emr.carlos.tickler.model.TicklerLazyFetchMigrationUnitTest",
+    "io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerAdd2ActionUnitTest",
+    "io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerDemoMain2ActionTest",
+    "io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerMain2ActionTest",
+    "io.github.carlos_emr.carlos.tickler.pageUtil.EditTickler2ActionUnitTest",
+    "io.github.carlos_emr.carlos.tickler.pageUtil.ForwardDemographicTickler2ActionUnitTest",
+    "io.github.carlos_emr.carlos.tickler.pageUtil.TicklerDraftLocalizationUnitTest",
+    "io.github.carlos_emr.carlos.tickler.pageUtil.TicklerEditVersionUnitTest",
+    "io.github.carlos_emr.carlos.tickler.pageUtil.TicklerFormSaveIntegrationTest",
+    "io.github.carlos_emr.carlos.tickler.pageUtil.TicklerList2ActionUnitTest",
+    "io.github.carlos_emr.carlos.tickler.web.AddTickler2ActionTest",
+    "io.github.carlos_emr.carlos.utility.ResponseSanitizationFilterUnitTest",
+    "io.github.carlos_emr.carlos.utility.SonarPathTraversalExclusionPolicyUnitTest",
+    "io.github.carlos_emr.carlos.web.AdministrationNavigationRegressionTest",
+    "io.github.carlos_emr.carlos.webserv.WsUtilsLockoutUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuth1ThreeLeggedFlowUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorAuditLoggingUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RecordUxServiceUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/AdminSaveMyGroup2Action.java": {
+      "sourceBlob": "1db96d89efa76fb14326f366759c8dcf8dd2ef32",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/AuditLogPurge2Action.java": {
+      "sourceBlob": "08605092f6e9f010a1d6b6d80309193e57a8cb3c",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 88.88888888888889
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/BillingSettings2Action.java": {
+      "sourceBlob": "dd2fd232508619c7c084e71337c5a472d058ce07",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/DemographicMergeRecord2Action.java": {
+      "sourceBlob": "a75bd565f1bdf3e15ecd6b8a7bf972e932a04770",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/FixRolesOnNotes2Action.java": {
+      "sourceBlob": "570d36926f11f805efd6c2b59f13f7d30b99b8fc",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/GroupNoAcl2Action.java": {
+      "sourceBlob": "339234aa6b2bdb356b021e9fd6680f08a3fd6137",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/LogReport2Action.java": {
+      "sourceBlob": "a41657df85d0b5f62d61d5862a9e66f0167b3c96",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/LotNrAddRecord2Action.java": {
+      "sourceBlob": "566b1337cc93e3ed6420528b19e535e5cd1f0147",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/LotNrDeleteRecord2Action.java": {
+      "sourceBlob": "8d07bcc9343e4ccef16a707dc95e492769b86ceb",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/LotNrSearchResults2Action.java": {
+      "sourceBlob": "dd4950fe5d4a9dd3f7db70f1f50d68f972f1cf1f",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ManageFlowsheets2Action.java": {
+      "sourceBlob": "e50c7d689ab7e9a44449df3b3d14c9ed9578dd28",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ManageFlowsheetsUpload2Action.java": {
+      "sourceBlob": "74c82d915d8a07e00b4b49668ed398e0f7b70881",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2Action.java": {
+      "sourceBlob": "82b5be8a835aa96e5e0d42295db83084dca7d50f",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderAddRole2Action.java": {
+      "sourceBlob": "a8eb50ac614e13e962b03d409bc3cd76029a0875",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderPrivilege2Action.java": {
+      "sourceBlob": "0863b5eb5de0c391fc2ed829cb158e4fa5618ba0",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRole2Action.java": {
+      "sourceBlob": "fed106a3da0db10372cdfb01e219edda0407deb4",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderTemplate2Action.java": {
+      "sourceBlob": "bdca7a1b660d5ce5df0f34f8385389adae1ce8c2",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2Action.java": {
+      "sourceBlob": "38480ac6d90e5162c32fe10c65b04960f8e731be",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ResourceBaseUrl2Action.java": {
+      "sourceBlob": "a99dda1ed14fee0aa29456ae3c7df35cd916da1e",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/SecuritySearchResults2Action.java": {
+      "sourceBlob": "75182aeea9ff2a9d762375db22d0504a851b224f",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/UnLock2Action.java": {
+      "sourceBlob": "a6f003309883eb12eb009c9812901a2e336f10c1",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/UpdateDemographicProvider2Action.java": {
+      "sourceBlob": "810a4724408ffcc7d843a57acac51228b772d7ef",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/gate/ViewAppointment2Action.java": {
+      "sourceBlob": "cd9bcf8fd605d7b63c7d193a5f1f942ad71cd231",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/gate/ViewAppointmentSelfPost2Action.java": {
+      "sourceBlob": "663f821fab804b3b09b4c15d88055e481ecb2def",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 91.66666666666667
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/gate/ViewAppointmentWrite2Action.java": {
+      "sourceBlob": "d937b881cb5358b2206573bf1fe3c0349a0233d7",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/pageUtil/AppointmentAddRecord2Action.java": {
+      "sourceBlob": "0368d152abce2bc08e50e74af22378a835fb9d4d",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/pageUtil/AppointmentCutRecord2Action.java": {
+      "sourceBlob": "835e5dda618d9680a5fe6624b5058f6b2b6868c1",
+      "lines": 73.6842105263158,
+      "instructions": 81.15942028985508,
+      "branches": 75.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/pageUtil/AppointmentDeleteRecord2Action.java": {
+      "sourceBlob": "eff8b08ab4d558a035edc22536a35dc057b454df",
+      "lines": 73.6842105263158,
+      "instructions": 80.59701492537313,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/pageUtil/AppointmentUpdateRecord2Action.java": {
+      "sourceBlob": "94ad1ddf29f4cd9ac056e204a83b9fcea55272e5",
+      "lines": 89.10891089108911,
+      "instructions": 89.81670061099797,
+      "branches": 63.23529411764706
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appt/status/service/impl/AppointmentStatusMgrImpl.java": {
+      "sourceBlob": "124865632d396ade8935e3f0a833ba8ea11f22a1",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appt/status/web/AppointmentStatus2Action.java": {
+      "sourceBlob": "dca4ccf6cc4667397d88a244869354ff4cd952ab",
+      "lines": 100.0,
+      "instructions": 91.66666666666667,
+      "branches": 50.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appt/web/AppointmentType2Action.java": {
+      "sourceBlob": "3723544dee794173a6331f8159879b2f0f1fd4fc",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/ON/util/DisplayInvoiceLogo2Action.java": {
+      "sourceBlob": "5540e5ac2884e3f84ad59ec83763726ae6e7ee5d",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/InrBillingRecordUpdate2Action.java": {
+      "sourceBlob": "a13ca0439056c8aa82931bd5da3f461bc7ee4255",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ManageBillingFormAdd2Action.java": {
+      "sourceBlob": "0067db49266c60ed9c6c4f741872efb06fe1fd29",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ManageBillingFormBillTypeSave2Action.java": {
+      "sourceBlob": "73831a6bd32dc659e11adfe431a631f4466ea296",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ManageBillingFormDelete2Action.java": {
+      "sourceBlob": "225bf394bdaeab4ca9a8000bb1853b528705a17a",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ManageBillingFormDiag2Action.java": {
+      "sourceBlob": "8f43b0229b250d2fec91bd59add38b1665951329",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ManageBillingFormPremium2Action.java": {
+      "sourceBlob": "f7256f940df5ed1dae4239d26131efd0ff7e629b",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ManageBillingFormPremiumDelete2Action.java": {
+      "sourceBlob": "d949b6b9a2cfed40c8cfd04d479d1f6ece679ee9",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ManageBillingFormService2Action.java": {
+      "sourceBlob": "4146b178e67a04a83a36b963dcc4a3318437fef3",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 66.66666666666667
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ManageBillingLocationSave2Action.java": {
+      "sourceBlob": "381471311a1fb44470522be4f74a96eeebbfb024",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ManageCss2Action.java": {
+      "sourceBlob": "fb0ae4ff455268f3014b33bcdee7a7e9d3f9d0ee",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MoveMohFiles2Action.java": {
+      "sourceBlob": "4a4b6f00d9b57b1b500e6b5b83d702cef35daea7",
+      "lines": 50.0,
+      "instructions": 38.297872340425535,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "sourceBlob": "215a1c833e14d7b628cee326433fb44b005527b6",
+      "lines": 100.0,
+      "instructions": 98.33465503568597,
+      "branches": 86.73469387755102
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "sourceBlob": "c56ac1a30935c5ea221da9a8c5982c7e16a8af3b",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocument2Action.java": {
+      "sourceBlob": "a067544bbed454d0d4cd34c94cc068c04907b0c4",
+      "lines": 100.0,
+      "instructions": 99.4140625,
+      "branches": 91.89189189189189
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditHtml2Action.java": {
+      "sourceBlob": "2f9497bf6a9f0b0c0affe191988be42c5cda21b8",
+      "lines": 72.54901960784314,
+      "instructions": 72.28464419475655,
+      "branches": 65.625
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/CombinePDF2Action.java": {
+      "sourceBlob": "d25306ef70dd30bdc5f7715878df7b7d87a5c835",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2Action.java": {
+      "sourceBlob": "e31e77f1107de8d2e51e6a4e15f41ef1ee218536",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreview2Action.java": {
+      "sourceBlob": "0188d4ba5be4dd8ed6dd7319e6e36e6868976885",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentUpload2Action.java": {
+      "sourceBlob": "d22f63032683bc50e742226281438e32ba508450",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/FaxDocument2Action.java": {
+      "sourceBlob": "caef4cb37627c3679b6c9f223905e8c82071ac24",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java": {
+      "sourceBlob": "baf0b635445b7c5aeefc6898ab0cba707fe4669b",
+      "lines": 62.06896551724138,
+      "instructions": 53.71024734982332,
+      "branches": 80.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocument2Action.java": {
+      "sourceBlob": "5023cba72a977cbbcedf515319e18df077fb02ef",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAction.java": {
+      "sourceBlob": "daf7735b46b288e29c575cb73a2777b4b3c7a5ab",
+      "lines": 94.44444444444444,
+      "instructions": 95.81151832460733,
+      "branches": 90.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayContacts2Action.java": {
+      "sourceBlob": "444d747b1d649916d3f2d9af0e794d1347e0a8e4",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDx2Action.java": {
+      "sourceBlob": "d1498311fe21f46c2780ac4197a53cb3d390be53",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDxAction.java": {
+      "sourceBlob": "8ad8565e717693824fa4df9e03708580339d8ee8",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayEconsult2Action.java": {
+      "sourceBlob": "26c63f744b9bb1e2965f2d245af8c18ddf378217",
+      "lines": 85.71428571428571,
+      "instructions": 80.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayHRM2Action.java": {
+      "sourceBlob": "c16dd6a10b87e3787a020582977493f6143a1dac",
+      "lines": 75.0,
+      "instructions": 66.66666666666667,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMeasurements2Action.java": {
+      "sourceBlob": "2043c745ee5d3be3ebfaed4c2dc054504844ee4c",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMsg2Action.java": {
+      "sourceBlob": "fb95934416ef0ce14a3d8604c11d39293f9fc816",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayPregnancy2Action.java": {
+      "sourceBlob": "d0f95d4c7db532bd43cc71b7e586b6270f10eea7",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmBCAR20202Action.java": {
+      "sourceBlob": "543edbb015d7fd38883e428d0af236ecdedd338a",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmFormRHPrevention2Action.java": {
+      "sourceBlob": "765e654a3a555fb9ec25bdbeaa8417c055f4f109",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhir/SubmitImmunization2Action.java": {
+      "sourceBlob": "287bae3a5fa758efd666e8d62988816bad1b3965",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "sourceBlob": "186ace5370f4d11e8ecb6cf201c2cbe629b72968",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/config/pageUtil/MsgMessengerAdmin2Action.java": {
+      "sourceBlob": "a3cc60466e87cdda7323e80995bbd815a6752872",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/config/pageUtil/MsgMessengerCreateGroup2Action.java": {
+      "sourceBlob": "12e5eed340bb6bd8adabb86ca160ca51bcfbe99c",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/gate/ViewAttachmentFrameset2Action.java": {
+      "sourceBlob": "3c22f1d0aed5e5fae8dff37b4f38d67228da09de",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/ImportDemographic2Action.java": {
+      "sourceBlob": "ccd8fbe48616a7c3a372748e402698bf37552bd4",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgAdjustAttachments2Action.java": {
+      "sourceBlob": "85a683f1ff8a923b75eedca283d582c54f9885ea",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgClearMessage2Action.java": {
+      "sourceBlob": "c0701c684f088c965bec90e388d825d8bf376a9d",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessage2Action.java": {
+      "sourceBlob": "592fd90847927a59f2cd08ead7be70581a92a169",
+      "lines": 98.30508474576271,
+      "instructions": 98.27856025039124,
+      "branches": 91.95402298850574
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgDisplayDemographicMessages2Action.java": {
+      "sourceBlob": "5502acad29bfcb1fbf17683e0a18c50aed103dea",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgDisplayMessages2Action.java": {
+      "sourceBlob": "cd3fc2d2eb987381e9f13d932d14b07ca45069f9",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgHandleMessages2Action.java": {
+      "sourceBlob": "241cee50cba3d08b7133908ca8e25f412dd41084",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgPreviewPDF2Action.java": {
+      "sourceBlob": "f070f3406009e941e841edceb2f625d8ca1290c7",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgReDisplayMessages2Action.java": {
+      "sourceBlob": "337bfa383e2dc4ef38d7660e35a67d7b962d09e4",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgSendDemographicMessage2Action.java": {
+      "sourceBlob": "fd6df365b7208363b570601775cb9c95da710ab1",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgTransferPostItems2Action.java": {
+      "sourceBlob": "364a74caae214a5bcabdcdd24119737e1b35bb13",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgTransferSelectItems2Action.java": {
+      "sourceBlob": "8be31ac5c1271a33d67aca122bfa07412db3de84",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgViewAttachment2Action.java": {
+      "sourceBlob": "612bd020554fefe657355d15f096a937e1116ee3",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgViewCreateMessage2Action.java": {
+      "sourceBlob": "3f6f5b680579e1838aa3462e4d089adb98d335c2",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgViewMessage2Action.java": {
+      "sourceBlob": "11db93fe57fc2af72f9b54e1c58a42674778a521",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgViewMessageByPosition2Action.java": {
+      "sourceBlob": "96d116553bcf6e9180a500c9d11216790964e3ae",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgViewPDF2Action.java": {
+      "sourceBlob": "aa78160b5455fa5f560438f92a0d49f874523552",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgViewPDFAttachment2Action.java": {
+      "sourceBlob": "1eecd3aedbf1f626467262b4b493b1f62c5c56b8",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgWriteToEncounter2Action.java": {
+      "sourceBlob": "167722a09da97fb7462db2893954f0ac7a75b1c2",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/tld/MsgNewMessageTag.java": {
+      "sourceBlob": "9fce3f15b4ef3984ba9ceba42591f4868ed46bcf",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewAddRxComment2Action.java": {
+      "sourceBlob": "35e7b962bd301bdf8d0d226cad87eda4853a5313",
+      "lines": 36.0,
+      "instructions": 30.63063063063063,
+      "branches": 30.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewChartDrugProfile2Action.java": {
+      "sourceBlob": "41a386073a6eb7cbd2f63c9db5e50660c4f9caff",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewCompleteMedRec2Action.java": {
+      "sourceBlob": "765170bf1da0508dfb143e47b76faa0380278017",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewDisplayMedHistory2Action.java": {
+      "sourceBlob": "1b3c4a515026b8117ed831ca67504782b5dee179",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewDisplayRxRecord2Action.java": {
+      "sourceBlob": "daaa93491b2d05f71a977d023716a17659761d5e",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewDrugPrice2Action.java": {
+      "sourceBlob": "824fe94204f05e578b3073c5bea579c9d763ccac",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewEditFavorites2Action.java": {
+      "sourceBlob": "b6bcbd7f1d4f99589f6f4ec9c1503c9e01f7765b",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewInteractionDisplay2Action.java": {
+      "sourceBlob": "07186f3a54078f0dbfc00f10bd61b79f418655fd",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewLimitedUseCode2Action.java": {
+      "sourceBlob": "5a01150f428b2e476fdb64264a267688dcab585b",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewListDrugs2Action.java": {
+      "sourceBlob": "b3d8257c96ee2d60c93bde54a69a214a1d45a12d",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewManagePharmacy22Action.java": {
+      "sourceBlob": "e04173495dfbf329d0eea22ea347ff85729c2a41",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewPreview22Action.java": {
+      "sourceBlob": "3ed71d95bc79c4ba8740ad80fac9e06c2a437424",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewPrint2Action.java": {
+      "sourceBlob": "5e9667cea6cafe6c9b7797aff525f8a39154a147",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewPrintDrugProfile22Action.java": {
+      "sourceBlob": "f493b67a56f2cdbd2004227ff622eb1ed32cd77d",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewRenalDosing2Action.java": {
+      "sourceBlob": "31dea9935cd905995200a573450b6b52190ba56f",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewSetDefaultAddr2Action.java": {
+      "sourceBlob": "c321348848abb6329bd7cd25831afa7813690ad9",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewShowPreviousPrints2Action.java": {
+      "sourceBlob": "a04e51fb4018e7f68fe527cdbbb3cc289099996a",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewSideLinksEditFavorites22Action.java": {
+      "sourceBlob": "f89ca4569411db26d01fb1594bf28e6c5c723363",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewSideLinksNoEditFavorites22Action.java": {
+      "sourceBlob": "60450528767b72b419b32b1df9fae59fe897a72e",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewSideLinksNoEditFavorites2Action.java": {
+      "sourceBlob": "379c4a529af63cf645baa27e645d80552db5ee3a",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewStaticScript2Action.java": {
+      "sourceBlob": "184a4f170603ac402e5c43fddf316612f7f0c5d9",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewTopLinks2Action.java": {
+      "sourceBlob": "402f6aaed5ed4681ab245bc336701900a3f54a10",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewUpdateForm2Action.java": {
+      "sourceBlob": "7d87928a9fa59d96d6a8c508d17ebcf01143a5a7",
+      "lines": 33.333333333333336,
+      "instructions": 25.806451612903224,
+      "branches": 12.5
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewUpdateHiddenResources2Action.java": {
+      "sourceBlob": "70af5fbc108145a67d86478532b92a0d99209221",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewViewPharmacy2Action.java": {
+      "sourceBlob": "8ec36e1168e4fb29439af3f5dc2819a3ca2111e3",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/gate/AbstractPreventionGate2Action.java": {
+      "sourceBlob": "71ab594417e7ac5950328121c0698e617a8e0990",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPrevention2Action.java": {
+      "sourceBlob": "5d712fe06cbc2c5222a16937280b963aa28c2e29",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/PreventionReport2Action.java": {
+      "sourceBlob": "3432dc28836ee2e1a4467d0aa567d05c7ab86c9c",
+      "lines": 88.0,
+      "instructions": 94.1747572815534,
+      "branches": 71.42857142857143
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/web/VaccineCatalogue2Action.java": {
+      "sourceBlob": "5843ac56ed7cd74ec86ee306351b02fc8270a184",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/DisplayPersonalInfoAppointment2Action.java": {
+      "sourceBlob": "5b14d8c3021f8dfb85c756f9d786bc8e2e1faf41",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/PrintAppointmentReceipt2Action.java": {
+      "sourceBlob": "b285af1f1b41444abe35d00a6961f2ae5902125a",
+      "lines": 29.41176470588235,
+      "instructions": 18.46153846153846,
+      "branches": 0.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCreateDate2Action.java": {
+      "sourceBlob": "dad8580f17b3fb348773bd8ef336b6629e3db0eb",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateFinal2Action.java": {
+      "sourceBlob": "80e90c759d3c23c3b70f0bf8cd627a3445a7bd39",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDatePopup2Action.java": {
+      "sourceBlob": "5fd95fd421c604863e39195ec9668961969e5fd8",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSave2Action.java": {
+      "sourceBlob": "e7036759cee45aaf75a6a190d3aa37d4747c915e",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDisplayTemplate2Action.java": {
+      "sourceBlob": "4f93f392954ccf993fe7495ba109f72f001a7fcd",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleEditTemplate2Action.java": {
+      "sourceBlob": "c70cf75a9ae08c11fa5d84b364a4a1495a1ef039",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleFlipView2Action.java": {
+      "sourceBlob": "11e77b77982346e53bab80245a295f29aa2ce93d",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleHolidaySetting2Action.java": {
+      "sourceBlob": "22eff9c79ce122b414170717e855738a736a3c25",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleTemplateApplying2Action.java": {
+      "sourceBlob": "93109a28f396076e5519ac0ed7b6fd106fd761b9",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleTemplateCodeSetting2Action.java": {
+      "sourceBlob": "26e9d9be02630ecbb2e475dfbada7474ef71646c",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleTemplateSetting2Action.java": {
+      "sourceBlob": "f502d92fa2cfff2fa3cb4defb1615b8f681b6a8e",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/MfaActions2Action.java": {
+      "sourceBlob": "ca61d0879a8974e5d2fe20359f3e4b337f63cb64",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/TicklerData.java": {
+      "sourceBlob": "250a02b5cc61697b475fb7cca277bee02d941230",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/gate/ViewAddTickler2Action.java": {
+      "sourceBlob": "2a89677440462057b489e205d78f5be74bae2a4b",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/gate/ViewIndex2Action.java": {
+      "sourceBlob": "38561ba8723443b56e1bf8bdccbf17d8a6b1dbe5",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/gate/ViewTicklerDemoMain2Action.java": {
+      "sourceBlob": "ac62bf0df99dc25f45a4ecbf05d98607e7654f4e",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/gate/ViewTicklerEdit2Action.java": {
+      "sourceBlob": "e9e3fc87e0b6bce1cb5a87e9eae7fa29991d9c63",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/gate/ViewTicklerMain2Action.java": {
+      "sourceBlob": "560186fa83dec820ba90d106dff2cf98d3a7e097",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/gate/ViewTicklerSuggestedText2Action.java": {
+      "sourceBlob": "18f11112b8f47070c74d586eae85b4fc7458d346",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/AddTickler2Action.java": {
+      "sourceBlob": "a6f0a95a6edaef100c6da4abf01d6f58ae1e509e",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/DbTicklerAdd2Action.java": {
+      "sourceBlob": "b563d95afb76c1061ae4330264466c343b157d90",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/DbTicklerDemoMain2Action.java": {
+      "sourceBlob": "e428683f167226cef13f638496110c8e69b96226",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/DbTicklerMain2Action.java": {
+      "sourceBlob": "860ce9dc4078f96bbba221125e163331cb11cc8f",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/EditTickler2Action.java": {
+      "sourceBlob": "90965c5c27e7ad1c4847ad538810aa8c8b245f04",
+      "lines": 81.57894736842105,
+      "instructions": 86.84210526315789,
+      "branches": 90.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/TicklerList2Action.java": {
+      "sourceBlob": "73b7852993d1419840d58d64b9c38cb4a4af9325",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    }
+  }
+}

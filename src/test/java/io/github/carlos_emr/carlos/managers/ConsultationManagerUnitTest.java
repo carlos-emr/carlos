@@ -732,6 +732,27 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldSkipHrmLoader_whenNoReportsAreAttached() {
+            try (MockedStatic<HRMUtil> loader = Mockito.mockStatic(HRMUtil.class)) {
+                assertThat(consultationManager.getAttachedHRMDocuments(mockLoggedInInfo,
+                        TEST_DEMOGRAPHIC_NO.toString(), TEST_REQUEST_ID.toString(), List.of())).isEmpty();
+                loader.verifyNoInteractions();
+            }
+        }
+
+        @Test
+        void shouldAvoidFalseDenialAudit_whenOptionalHrmReadIsUnavailable() {
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_hrm", "r", (String) null)).thenReturn(false);
+            try (MockedStatic<HRMUtil> loader = Mockito.mockStatic(HRMUtil.class)) {
+                assertThat(consultationManager.getAttachedHRMDocuments(mockLoggedInInfo,
+                        TEST_DEMOGRAPHIC_NO.toString(), TEST_REQUEST_ID.toString(),
+                        List.of(new ConsultDocs(TEST_REQUEST_ID, 128, ConsultDocs.DOCTYPE_HRM, TEST_PROVIDER_NO))))
+                        .isEmpty();
+                loader.verifyNoInteractions();
+            }
+        }
+
+        @Test
         @DisplayName("should match attached HRM documents by Integer value")
         void shouldMatchAttachedHrmDocuments_whenIdsExceedIntegerCacheRange() {
             // Given
@@ -1062,6 +1083,26 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     @DisplayName("Outstanding Consultations")
     @Tag("read")
     class OutstandingConsultations {
+
+        @Test
+        @DisplayName("a December referral becomes outstanding only after its January anniversary")
+        void shouldAdvanceIntoNextYear_whenCheckingDecemberReferral() {
+            Date referral = java.sql.Date.valueOf("2025-12-31");
+            Date due = java.sql.Date.valueOf("2026-01-31");
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, referral)).isFalse();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, due)).isFalse();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, java.sql.Date.valueOf("2026-02-01"))).isTrue();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(null, due)).isFalse();
+        }
+
+        @Test
+        @DisplayName("a month-end referral uses the last day of a shorter month")
+        void shouldUseLastDayOfFebruary_whenCheckingJanuaryMonthEnd() {
+            Date referral = java.sql.Date.valueOf("2024-01-31");
+            Date due = java.sql.Date.valueOf("2024-02-29");
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, due)).isFalse();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, java.sql.Date.valueOf("2024-03-01"))).isTrue();
+        }
 
         @Test
         @DisplayName("should return true when consultation referral date is more than one month old")

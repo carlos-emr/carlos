@@ -146,6 +146,7 @@ class RxAuditRowContentUnitTest {
         when(drug.getDemographicId()).thenReturn(DEMOGRAPHIC_NO);
         when(drug.getAuditString()).thenReturn(DRUG_TEXT);
         when(dependency(DrugDao.class).find(id)).thenReturn(drug);
+        when(dependency(DrugDao.class).archiveIfActive(eq(id), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any())).thenReturn(1);
         return drug;
     }
 

@@ -28,6 +28,7 @@
 
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.security.NoteLockSessionHandoff;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
@@ -61,6 +62,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException;
 import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint;
 import io.github.carlos_emr.carlos.casemgmt.service.ChartPrintDateRange;
@@ -99,13 +101,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     HttpServletResponse response = ServletActionContext.getResponse();
     private static Logger logger = MiscUtils.getLogger();
 
-    private CaseManagementNoteDAO caseManagementNoteDao = (CaseManagementNoteDAO) SpringUtils.getBean(CaseManagementNoteDAO.class);
-    private CaseManagementIssueDAO caseManagementIssueDao = (CaseManagementIssueDAO) SpringUtils.getBean(CaseManagementIssueDAO.class);
-    private CaseManagementNoteExtDAO caseManagementNoteExtDao = (CaseManagementNoteExtDAO) SpringUtils.getBean(CaseManagementNoteExtDAO.class);
-    private IssueDAO issueDao = (IssueDAO) SpringUtils.getBean(IssueDAO.class);
-    private CasemgmtNoteLockDao casemgmtNoteLockDao = SpringUtils.getBean(CasemgmtNoteLockDao.class);
-    private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private transient CaseManagementNoteDAO caseManagementNoteDao;
+    private transient CaseManagementIssueDAO caseManagementIssueDao;
+    private transient CaseManagementNoteExtDAO caseManagementNoteExtDao;
+    private transient IssueDAO issueDao;
+    private transient CasemgmtNoteLockDao casemgmtNoteLockDao;
+    private transient TicklerManager ticklerManager;
+    private transient SecurityInfoManager securityInfoManager;
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -160,7 +162,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     static final Set<String> POST_ONLY_METHODS = Set.of(
             "save", "saveAndExit", "autosave", "cancel", "ajaxsave",
             "issueNoteSave", "issueNoteSaveJson", "ticklerSaveNote",
-            "isNoteEdited", "updateNoteLock", "releaseNoteLock",
+            "isNoteEdited", "updateNoteLock", "renewNoteLock", "releaseNoteLock",
             "makeIssue", "issueAdd", "submitChangeDiagnosis", "ajaxChangeDiagnosis",
             "issueChange", "issueDelete");
 
@@ -191,7 +193,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     private static final Set<String> ALLOWED_CHAIN_RESULT_NAMES = Set.of("list", "view", ISSUE_LIST_AJAX_RESULT);
     private static final Set<String> NOTE_WRITE_METHODS = Set.of(
             "issueNoteSave", "issueNoteSaveJson", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote");
-    private static final Set<String> NOTE_LOCK_METHODS = Set.of("isNoteEdited", "updateNoteLock");
+    private static final Set<String> NOTE_LOCK_METHODS = Set.of("isNoteEdited", "updateNoteLock", "renewNoteLock");
     private static final String AUTHORIZED_NOTE_PROGRAM = CaseManagementEntry2Action.class.getName() + ".authorizedNoteProgram";
 
     public String execute() throws Exception {
@@ -373,7 +375,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         candidate.setIssue(replacement);
         candidate.setIssue_id(replacement.getId());
         candidate.setType(replacement.getType());
-        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo user = LoggedInInfo.requireLoggedInInfoFromSession(request);
         if (!candidate.isWriteAccess(user.getLoggedInProviderNo(), currentIssueProgram(user))) {
             throw new SecurityException("missing required sec object (_casemgmt.issues)");
         }
@@ -394,6 +396,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return isNoteEdited();
         } else if ("updateNoteLock".equals(method)) {
             return updateNoteLock();
+        } else if ("renewNoteLock".equals(method)) {
+            return renewNoteLock();
         } else if ("issueNoteSaveJson".equals(method)) {
             return issueNoteSaveJson();
         } else if ("issueNoteSave".equals(method)) {
@@ -517,7 +521,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         long beginning = start;
         long current = 0;
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) {
+        if (session == null || session.getAttribute("userrole") == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return null;
         }
@@ -588,6 +592,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         cform.setDemoNo(demono);
         CaseManagementNote note = null;
+        // The provider's unsaved text, when this chart opens on a restored draft.
+        String restoredDraft = null;
 
         String nId = request.getParameter("noteId");
         int requestedNoteId = 0;
@@ -669,6 +675,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                     ? caseManagementMgr.getNote(String.valueOf(tmpsavenote.getNoteId())) : null;
             if (original != null && !authorizeEditorNoteReference(loggedInInfo, demono, programIdString, original)) return NONE;
             note = restoreDraftNote(original, tmpsavenote.getNote(), providerNo, demono);
+            restoredDraft = note.getNote();
             if (original == null) {
                 // Keep the draft text even if its original note no longer exists. Render it
                 // as a new note so the save and lock paths do not reuse the orphaned ID.
@@ -742,44 +749,14 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         /* set issue checked list */
 
         // get issues for current demographic, based on providers rights
-        Boolean useNewCaseMgmt = Boolean.valueOf((String) session.getAttribute("newCaseManagement"));
-
-                List<CheckBoxBean> checkedList = null;
-        if (useNewCaseMgmt) {
-
-            CaseManagementView2Action caseManagementViewAction = new CaseManagementView2Action();
-            ArrayList<CheckBoxBean> checkBoxBeanList = new ArrayList<CheckBoxBean>();
-            caseManagementViewAction.addLocalIssues(providerNo, checkBoxBeanList, demographicNo, false, programId);
-
-            caseManagementViewAction.sortIssuesByOrderId(checkBoxBeanList);
-
-                        checkedList = checkBoxBeanList;
-            Iterator itr = note.getIssues().iterator();
-            while (itr.hasNext()) {
-                int id = ((CaseManagementIssue) itr.next()).getId().intValue();
-                SetChecked(checkedList, id);
-            }
-
-        } else // old CME
-        {
-            CaseManagementView2Action caseManagementViewAction = new CaseManagementView2Action();
-            ArrayList<CheckBoxBean> checkBoxBeanList = new ArrayList<CheckBoxBean>();
-            caseManagementViewAction.addLocalIssues(providerNo, checkBoxBeanList, demographicNo, false, programId);
-
-                        checkedList = checkBoxBeanList;
-
-            for (CaseManagementIssue cmi : note.getIssues()) {
-                setChecked_oldCme(checkedList, cmi);
-            }
-        }
+        boolean useNewCaseMgmt = Boolean.parseBoolean((String) session.getAttribute("newCaseManagement"));
 
         current = System.currentTimeMillis();
 
-        cform.setIssueCheckList(checkedList);
+        cform.setIssueCheckList(issueCheckList(useNewCaseMgmt, note, providerNo, demographicNo, programId));
 
         cform.setSign("off");
-        if (!note.isIncludeissue()) cform.setIncludeIssue("off");
-        else cform.setIncludeIssue("on");
+        cform.setIncludeIssue(includeIssueSetting(note));
 
         String chain = request.getParameter("chain");
 
@@ -807,8 +784,29 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
 
         if (casemgmtNoteLock.isLocked()) {
+            // Another provider is editing the note this chart was about to open. As in OSCAR 19 the
+            // chart opens a new note instead, and the note list says why once. The new note is this
+            // provider's own editor and takes its own lock: left holding the other provider's lock,
+            // every save and autosave of it was refused (#6992).
             note = makeNewNote(providerNo, demono, request);
+            if (restoredDraft != null) {
+                // The draft was this provider's unsaved edit of the note now being edited elsewhere.
+                // A blank note would have its first autosave replace that draft; carry the text into
+                // the new note, as is done for a draft whose note no longer exists.
+                note.setNote(restoredDraft);
+            }
+            // Everything the form was given above described the note that is being edited
+            // elsewhere. The new note is saved now, so it must not carry that note's ticked
+            // issues or its include-issues setting, and the page has to treat it as a new note.
+            caseManagementMgr.getEditors(note);
             cform.setCaseNote(note);
+            cform.setIssueCheckList(issueCheckList(useNewCaseMgmt, note, providerNo, demographicNo, programId));
+            cform.setIncludeIssue(includeIssueSetting(note));
+            request.setAttribute("newNote", "true"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- a literal, not user input
+            request.setAttribute("issueStatusChanged", "false"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- a literal, not user input
+            note_id = 0L;
+            casemgmtNoteLock = isNoteEdited(note_id, demographicNo, providerNo, ipAddress, session.getId());
+            session.setAttribute(ChartSessionKeys.noteLockedElsewhere(demono), Boolean.TRUE); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- a constant under a digits-only patient key
         }
         // A successful chart replacement may open a different editor. Retire only
         // the originating editor's lock, after acquiring its replacement, and bind
@@ -1010,43 +1008,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return restored;
     }
 
-    static synchronized CasemgmtNoteLock isNoteEdited(Long note_id, Integer demographicNo, String providerNo, String ipAddress, String sessionId) {
-        CasemgmtNoteLockDao casemgmtNoteLockDao = SpringUtils.getBean(CasemgmtNoteLockDao.class);
-        CasemgmtNoteLock casemgmtNoteLock = casemgmtNoteLockDao.findByNoteDemo(demographicNo, note_id);
-
-        //We determine the lock status of the note
-        if (casemgmtNoteLock != null) {
-            //it has a lock; check if lock is same user
-            if (Objects.equals(casemgmtNoteLock.getProviderNo(), providerNo)) {
-                //Same user has this note open elsewhere
-                casemgmtNoteLock.setLockedBySameUser(true);
-            } else if (note_id != 0) {
-                //Another user is editing same note
-                casemgmtNoteLock.setLocked(true);
-            } else if (note_id == 0) {
-                logger.debug("STATIC isNoteEdited CREATING LOCK NOTE ID 0 DEMO: " + demographicNo + " PROVIDER: " + providerNo);
-                casemgmtNoteLock = new CasemgmtNoteLock();
-                casemgmtNoteLock.setDemographicNo(demographicNo);
-                casemgmtNoteLock.setIpAddress(ipAddress);
-                casemgmtNoteLock.setNoteId(note_id);
-                casemgmtNoteLock.setProviderNo(providerNo);
-                casemgmtNoteLock.setSessionId(sessionId);
-                casemgmtNoteLock.setLockAcquired(new Date());
-                casemgmtNoteLockDao.persist(casemgmtNoteLock);
-            }
-        } else {
-            logger.debug("STATIC isNoteEdited CREATING NEW LOCK DEMO: " + demographicNo + " PROVIDER: " + providerNo);
-            casemgmtNoteLock = new CasemgmtNoteLock();
-            casemgmtNoteLock.setDemographicNo(demographicNo);
-            casemgmtNoteLock.setIpAddress(ipAddress);
-            casemgmtNoteLock.setNoteId(note_id);
-            casemgmtNoteLock.setProviderNo(providerNo);
-            casemgmtNoteLock.setSessionId(sessionId);
-            casemgmtNoteLock.setLockAcquired(new Date());
-            casemgmtNoteLockDao.persist(casemgmtNoteLock);
-        }
-
-        return casemgmtNoteLock;
+    /**
+     * Answers who is editing a note, taking its lock for this editor when it is free. The rules,
+     * including when an unrenewed lock stops counting, are {@link NoteLockLease}'s.
+     */
+    static CasemgmtNoteLock isNoteEdited(Long note_id, Integer demographicNo, String providerNo, String ipAddress, String sessionId) {
+        return NoteLockLease.acquire(SpringUtils.getBean(CasemgmtNoteLockDao.class), note_id, demographicNo,
+                providerNo, ipAddress, sessionId, System.currentTimeMillis(), NoteLockLease.timeoutMillis());
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
@@ -1111,9 +1079,17 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
         Long noteId = authorizedNoteLockReference(value, demoNo, loggedInInfo);
         if (noteId == null) return NONE;
-        CasemgmtNoteLock casemgmtNoteLock = cached == null
-                ? casemgmtNoteLockDao.findByNoteDemo(Integer.valueOf(demoNo), noteId)
-                : cached.getId() == null ? null : casemgmtNoteLockDao.find(cached.getId());
+        CasemgmtNoteLock casemgmtNoteLock;
+        if (cached != null) {
+            casemgmtNoteLock = cached.getId() == null ? null : casemgmtNoteLockDao.find(cached.getId());
+        } else if (noteId == 0L) {
+            // Every provider writing a new note holds a lock on note 0; recover this provider's own.
+            casemgmtNoteLock = NoteLockLease.findNewNoteLock(casemgmtNoteLockDao, Integer.valueOf(demoNo),
+                    loggedInInfo.getLoggedInProviderNo(), session.getId(), System.currentTimeMillis(),
+                    NoteLockLease.timeoutMillis());
+        } else {
+            casemgmtNoteLock = casemgmtNoteLockDao.findByNoteDemo(Integer.valueOf(demoNo), noteId);
+        }
         if (casemgmtNoteLock == null) {
             logger.warn("updateNoteLock: lock not found - lock may have been released");
             return null;
@@ -1129,12 +1105,81 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return NONE;
         }
         // A provider may recover their own editor from another session, never another provider's.
+        // The row above was this provider's when it was read. If it had gone idle, another
+        // provider asking for the note can be handed it before the write below; writing the whole
+        // row would then take the note back from them unseen. Move it only while it is still the
+        // row that was read, and answer as for any other lock that changed hands.
+        Date now = new Date();
+        if (casemgmtNoteLockDao.moveToSession(casemgmtNoteLock.getId(), casemgmtNoteLock.getProviderNo(),
+                casemgmtNoteLock.getSessionId(), request.getRemoteAddr(), session.getId(), now) != 1) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
         casemgmtNoteLock.setIpAddress(request.getRemoteAddr());
         casemgmtNoteLock.setSessionId(session.getId());
+        // This window is the editor from now on; its lease starts here.
+        casemgmtNoteLock.setLockAcquired(now);
         logger.debug("UPDATING LOCK DEMO {} LOCK IP {}", LogSafe.sanitize(demoNo), LogSafe.sanitize(casemgmtNoteLock.getIpAddress()));
-        casemgmtNoteLockDao.merge(casemgmtNoteLock);
         storeCachedNoteLock(session, "casemgmtNoteLock" + demoNo, casemgmtNoteLock);
         return null;
+    }
+
+    /**
+     * The open editor's periodic report that it is still there, which keeps its note lock from
+     * going idle (see {@link NoteLockLease}). It renews only a lock this session already holds on
+     * the named note and never takes one.
+     *
+     * <p>Answers 204 when the lock was renewed. When this session does not hold the lock there
+     * is nothing to renew and the answer is 200, with {@code X-Carlos-Note-Lock-Lost} when the
+     * loss is certain. That is not an error: the report runs unseen in every open editor and only
+     * asks. The editor is told its lock is gone where it always was, by its next save or draft
+     * save, which is refused.</p>
+     *
+     * @return NONE after setting the HTTP status
+     */
+    public String renewNoteLock() {
+        if (!requireNoteLockAccess()) return NONE;
+        String demoNo = EncounterPatientContext.requireDemographicNo(request);
+        Long noteId = compactNoteReference(request.getParameter("noteId"));
+        if (noteId == null) return NONE;
+        // Finding the lock this session holds renews its lease, as it does for a save.
+        boolean renewed = ownedNoteLock(demoNo, noteId, true) != null;
+        response.setStatus(renewed ? HttpServletResponse.SC_NO_CONTENT : HttpServletResponse.SC_OK);
+        return NONE;
+    }
+
+    /**
+     * The patient's issues as the editor's check list, with the issues of one note ticked.
+     *
+     * @param useNewCaseMgmt whether the session uses the current chart (issues in their display
+     *        order, matched by id) or the old one (matched by issue code)
+     * @param note the note the editor is about to show; a new note ticks nothing
+     * @param providerNo the signed-in provider, whose rights decide which issues are listed
+     * @param demographicNo the patient
+     * @param programId the chart's program, or null
+     * @return a new list on every call, so a second note never inherits the first one's ticks
+     */
+    private List<CheckBoxBean> issueCheckList(boolean useNewCaseMgmt, CaseManagementNote note, String providerNo,
+                                              Integer demographicNo, Integer programId) {
+        CaseManagementView2Action caseManagementViewAction = new CaseManagementView2Action();
+        ArrayList<CheckBoxBean> checkedList = new ArrayList<CheckBoxBean>();
+        caseManagementViewAction.addLocalIssues(providerNo, checkedList, demographicNo, false, programId);
+        if (useNewCaseMgmt) {
+            caseManagementViewAction.sortIssuesByOrderId(checkedList);
+            for (CaseManagementIssue cmi : note.getIssues()) {
+                SetChecked(checkedList, cmi.getId().intValue());
+            }
+        } else { // old CME
+            for (CaseManagementIssue cmi : note.getIssues()) {
+                setChecked_oldCme(checkedList, cmi);
+            }
+        }
+        return checkedList;
+    }
+
+    /** The form's include-issues setting for the note the editor is about to show. */
+    private static String includeIssueSetting(CaseManagementNote note) {
+        return note.isIncludeissue() ? "on" : "off";
     }
 
     private void setChecked_oldCme(List<CheckBoxBean> checkedList, CaseManagementIssue cmi) {
@@ -1169,7 +1214,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String issueAlphaCode = request.getParameter("issue_code");
         String archived = request.getParameter("archived");
 
-        if (!hasNoteLock(demographicNo)) {
+        CasemgmtNoteLock chartLock = heldNoteLock(demographicNo);
+        if (chartLock == null) {
             logger.debug("issueNoteSaveJson rejected: no valid lock for demographic {}", LogSafe.sanitize(demographicNo));
             return null;
         }
@@ -1290,7 +1336,15 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
 
         try {
-            note = caseManagementMgr.saveNoteRevision(cpp, note, providerNo, null, null, null).note();
+            CaseManagementNote submitted = note;
+            CaseManagementCPP chartSummary = cpp;
+            note = saveWhileHoldingNoteLock(chartLock,
+                    () -> caseManagementMgr.saveNoteRevision(chartSummary, submitted, providerNo, null, null, null)).note();
+        } catch (NoteLockLostException lost) {
+            // As when the lock was already gone before the save started.
+            logger.debug("issueNoteSaveJson rejected: lock lost before the save for demographic {}",
+                    LogSafe.sanitize(demographicNo));
+            return null;
         } catch (RuntimeException e) {
             if (!StaleNoteRevisionException.isConflict(e)) throw e;
             response.setStatus(HttpServletResponse.SC_CONFLICT);
@@ -1360,7 +1414,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         String demo = getDemographicNo(request);
 
-        if (!hasNoteLock(demo)) {
+        CasemgmtNoteLock chartLock = heldNoteLock(demo);
+        if (chartLock == null) {
             logger.debug("issueNoteSave rejected: no valid lock for demographic {}", demo);
             return "windowCloseError";
         }
@@ -1675,10 +1730,17 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         List<CaseManagementNoteExt> submittedExtensions = readSubmittedCppExtensions(extNames, extKeys);
         String savedStr;
         try {
-            var savedRevision = caseManagementMgr.saveCppNoteRevision(
-                    note, userName, lastSavedNoteString, notePositions, submittedExtensions);
+            // The lock checked above is checked again inside the save's transaction and held
+            // until it commits, as for the full and compact saves.
+            CaseManagementNote submitted = note;
+            var savedRevision = saveWhileHoldingNoteLock(chartLock, () -> caseManagementMgr.saveCppNoteRevision(
+                    submitted, userName, lastSavedNoteString, notePositions, submittedExtensions));
             note = savedRevision.note();
             savedStr = savedRevision.legacyChartText();
+        } catch (NoteLockLostException lost) {
+            // As when the lock was already gone before the save started.
+            logger.debug("issueNoteSave rejected: lock lost before the save for demographic {}", demo);
+            return "windowCloseError";
         } catch (RuntimeException e) {
             if (!StaleNoteRevisionException.isConflict(e)) throw e;
             response.setStatus(HttpServletResponse.SC_CONFLICT);
@@ -1860,6 +1922,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
         CasemgmtNoteLock selectedLock = fullFormNoteLock(demo, note);
         if (selectedLock == null) return -1L;
+        List<CheckBoxBean> checklist = sessionFrm.getIssueCheckList();
+        List<CheckBoxBean> checkedlist = checklist == null ? null : new ArrayList<>(checklist);
+        boolean deletingById = removedIssue != null && "true".equals(request.getParameter("issueSelectionById"));
+        if (!deletingById && !matchesRenderedIssueChecklist(checkedlist)) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return -1L;
+        }
         String noteTxt = this.getCaseNote_note();
         noteTxt = StringUtils.trimToNull(noteTxt);
         if (noteTxt == null || noteTxt.equals("")) return -1L;
@@ -1941,7 +2010,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         // this goes into the database casemgmt_issue table
         List<CaseManagementIssue> issuelist = new ArrayList<CaseManagementIssue>();
 
-        List<CheckBoxBean> checkedlist = sessionFrm.getIssueCheckList();
         // this is for debugging, please keep it for future development
         // System.out.println("Checkedlist from sessionFrm: " + Arrays.toString(checkedlist));
         // this gets attached to the CaseManagementNote object
@@ -2029,13 +2097,25 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         note.setUpdate_date(now);
 
         try {
-            note = removedIssue == null
-                    ? caseManagementMgr.saveCaseManagementNote(loggedInInfo, note, issuelist, cpp, ongoing, verify,
-                        request.getLocale(), now, userName, providerNo, request.getRemoteAddr(), lastSavedNoteString,
-                        ChartProgramContext.resolve(request))
-                    : caseManagementMgr.saveCaseManagementNote(loggedInInfo, note, issuelist, cpp, ongoing, verify,
-                        request.getLocale(), now, userName, providerNo, request.getRemoteAddr(), lastSavedNoteString,
-                        ChartProgramContext.resolve(request), removedIssue);
+            // The lock found above is checked again inside the save's transaction and held until
+            // it commits, so a save that was overtaken by a takeover stores nothing.
+            CaseManagementNote submitted = note;
+            CaseManagementCPP chartSummary = cpp;
+            String ongoingIssues = ongoing;
+            boolean verified = verify;
+            String draftProgram = ChartProgramContext.resolve(request);
+            note = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, () -> removedIssue == null
+                    ? caseManagementMgr.saveCaseManagementNote(loggedInInfo, submitted, issuelist, chartSummary, ongoingIssues,
+                        verified, request.getLocale(), now, userName, providerNo, request.getRemoteAddr(),
+                        lastSavedNoteString, draftProgram)
+                    : caseManagementMgr.saveCaseManagementNote(loggedInInfo, submitted, issuelist, chartSummary, ongoingIssues,
+                        verified, request.getLocale(), now, userName, providerNo, request.getRemoteAddr(),
+                        lastSavedNoteString, draftProgram, removedIssue),
+                    CaseManagementNote::getId);
+        } catch (NoteLockLostException lost) {
+            response.setHeader("X-Carlos-Note-Lock-Lost", "true");
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return -1;
         } catch (RuntimeException e) {
             if (!StaleNoteRevisionException.isConflict(e)) throw e;
             response.setStatus(HttpServletResponse.SC_CONFLICT);
@@ -2056,10 +2136,10 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         this.setCaseNote(note);
         sessionFrm.setCaseNote(note);
 
-        // Another program window can own the patient's cached lock. Update only the
-        // exact target lock authorized before this full save, without moving its lock.
+        // Another program window can own the patient's cached lock. Only the exact lock this
+        // full save ran under follows the note to its new revision; its stored row was pointed
+        // there inside the save's transaction.
         selectedLock.setNoteId(note.getId());
-        casemgmtNoteLockDao.merge(selectedLock);
         CasemgmtNoteLock cached = (CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock" + demo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- own-session lock keyed by validated patient
         if (cached != null && Objects.equals(cached.getId(), selectedLock.getId())) {
             // Do not reinstall an older editor's cache over one published during this read.
@@ -2082,6 +2162,25 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         caseManagementIssue.setCertain(ISSUE_CERTAIN.equals(issueDisplay.certain));
         caseManagementIssue.setMajor(ISSUE_MAJOR.equals(issueDisplay.major));
         caseManagementIssue.setResolved(ISSUE_RESOLVED.equals(issueDisplay.resolved));
+    }
+
+    /** Validates the rendered order before applying positional issue selections. */
+    private boolean matchesRenderedIssueChecklist(List<CheckBoxBean> checklist) {
+        String[] rendered = request.getParameterValues("renderedIssueIdentity");
+        if (rendered == null) {
+            // A missing checkbox can clear a link, so a nonempty checklist always needs its identities.
+            return (checklist == null || checklist.isEmpty()) && request.getParameterMap().keySet().stream()
+                    .noneMatch(name -> name.startsWith("issueCheckList[") && name.endsWith("].checked"));
+        }
+
+        int size = checklist == null ? 0 : checklist.size();
+        if (rendered.length != size + 1 || !"".equals(rendered[0])) return false;
+        for (int index = 0; index < size; index++) {
+            CaseManagementIssue issue = checklist.get(index).getIssue();
+            String identity = Objects.toString(issue.getId(), "") + ":" + Objects.toString(issue.getIssue_id(), "");
+            if (!identity.equals(rendered[index + 1])) return false;
+        }
+        return true;
     }
 
     // The case-insensitive comparison reads a fixed editor checkbox token. Issue authorization
@@ -2336,7 +2435,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) return "expired";
+        if (session == null || session.getAttribute("userrole") == null) return "expired";
         String noteTxt = StringUtils.trimToNull(request.getParameter("noteTxt"));
         if (noteTxt == null) return null;
         String demo = getDemographicNo(request);
@@ -2386,13 +2485,18 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return null;
         }
 
-        List<CheckBoxBean> checkedlist = sessionFrm.getIssueCheckList();
+        List<CheckBoxBean> checklist = sessionFrm.getIssueCheckList();
+        List<CheckBoxBean> checkedlist = checklist == null ? null : new ArrayList<>(checklist);
         int numIssues;
         try {
             numIssues = Integer.parseInt(request.getParameter("numIssues"));
             if (checkedlist == null || numIssues < 0 || numIssues > checkedlist.size()) throw new NumberFormatException();
         } catch (NumberFormatException invalidForm) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return null;
+        }
+        if (!matchesRenderedIssueChecklist(checkedlist)) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
             return null;
         }
         NoteTimes times = readNoteTimes();
@@ -2450,7 +2554,15 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         CaseManagementManager.CompactSaveResult saved;
         try {
-            saved = caseManagementMgr.saveCompactNoteRevision(loggedInInfo, note, issues, program);
+            // As for the full form: the lock is checked again inside the save's transaction.
+            CaseManagementNote submitted = note;
+            saved = caseManagementMgr.saveWithOwnedNoteLock(selectedLock,
+                    () -> caseManagementMgr.saveCompactNoteRevision(loggedInInfo, submitted, issues, program),
+                    result -> result.note().getId());
+        } catch (NoteLockLostException lost) {
+            response.setHeader("X-Carlos-Note-Lock-Lost", "true");
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return null;
         } catch (RuntimeException error) {
             if (!StaleNoteRevisionException.isConflict(error)) throw error;
             response.setStatus(HttpServletResponse.SC_CONFLICT);
@@ -2461,8 +2573,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         caseManagementMgr.getEditors(note);
         sessionFrm.setCaseNote(note);
         sessionFrm.setIssueCheckList(stagedCheckboxes);
+        // The stored lock row followed the note to this revision inside the save's transaction.
         selectedLock.setNoteId(note.getId());
-        casemgmtNoteLockDao.merge(selectedLock);
         CasemgmtNoteLock cachedLock = (CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock" + demo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- own-session patient lock cache
         if (cachedLock != null && Objects.equals(cachedLock.getId(), selectedLock.getId())) {
             // Update the captured cache object without reinstalling it over a newer editor's cache.
@@ -2497,6 +2609,16 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     private static void storeCachedNoteLock(HttpSession session, String key, CasemgmtNoteLock lock) {
         synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
             session.setAttribute(key, lock); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- server-owned note lock under its authenticated patient cache key
+        }
+    }
+
+    /** Puts the row in place of a stale cached copy of it, unless a newer editor has replaced that copy. */
+    private static void replaceCachedNoteLockIfCurrent(HttpSession session, String key, CasemgmtNoteLock stale,
+                                                       CasemgmtNoteLock row) {
+        synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
+            if (session.getAttribute(key) == stale) {
+                session.setAttribute(key, row); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- the database row of the lock this session holds, under its authenticated patient cache key
+            }
         }
     }
 
@@ -2547,20 +2669,54 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
     /** Resolves this editor's persisted lock without replacing another window's patient cache. */
     private CasemgmtNoteLock ownedNoteLock(String patient, long selectedId) {
-        String sessionId = request.getSession().getId();
-        String provider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
-        CasemgmtNoteLock cached = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock" + patient); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- authorized patient's cached lock
+        return ownedNoteLock(patient, selectedId, false);
+    }
+
+    private CasemgmtNoteLock ownedNoteLock(String patient, long selectedId, boolean autosave) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return null;
+        }
+        String sessionId = session.getId();
+        String provider = LoggedInInfo.requireLoggedInInfoFromSession(request).getLoggedInProviderNo();
+        CasemgmtNoteLock cached = (CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock" + patient); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- authorized patient's cached lock
         try {
+            // A credential change may have rotated this session's identifier and failed to move its
+            // locks. Retry that move first; while it is still pending, the lease is not known to be
+            // lost, so answer an unmarked conflict and let the editor retry.
+            if (!NoteLockSessionHandoff.resumePending(casemgmtNoteLockDao, session)) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                return null;
+            }
+            // A request that proves this editor holds its lock is also proof that the editor is
+            // open, so each one renews the lease; a renewal that finds the row gone to another
+            // editor at that moment is a lost lock like any other.
+            long now = System.currentTimeMillis();
             if (cached != null && cached.getNoteId() != null && Math.max(0L, cached.getNoteId()) == selectedId) {
                 CasemgmtNoteLock stored = casemgmtNoteLockDao.find(cached.getId());
-                if (ownsNoteLock(cached, patient, selectedId, provider, sessionId)
-                        && ownsNoteLock(stored, patient, selectedId, provider, sessionId)) return stored;
+                // The row holds the lock; the cached copy only names it. "Continue in this window"
+                // moves the lock (updateNoteLock) while the chart opens the note (edit) in a second
+                // request. An edit that read the row just before the move can store its copy, which
+                // still names the window the lock came from, just after the move stored its own. The
+                // row is then this session's and the copy is stale: believe the row and correct the copy.
+                if (ownsNoteLock(stored, patient, selectedId, provider, sessionId)
+                        && NoteLockLease.renew(casemgmtNoteLockDao, stored, now)) {
+                    if (!ownsNoteLock(cached, patient, selectedId, provider, sessionId)) {
+                        replaceCachedNoteLockIfCurrent(session, "casemgmtNoteLock" + patient,
+                                cached, stored);
+                    }
+                    return stored;
+                }
             } else {
                 // A separate program's editor has a separate form but shares the patient
                 // lock cache. Its own database lock remains usable by this same session.
                 for (CasemgmtNoteLock stored : casemgmtNoteLockDao.findBySession(sessionId)) {
-                    if (ownsNoteLock(stored, patient, selectedId, provider, sessionId)) return stored;
+                    if (ownsNoteLock(stored, patient, selectedId, provider, sessionId)
+                            && NoteLockLease.renew(casemgmtNoteLockDao, stored, now)) return stored;
                 }
+            }
+            if (!autosave || matchesAutosaveSelection(patient, selectedId, null)) {
+                response.setHeader("X-Carlos-Note-Lock-Lost", "true");
             }
         } catch (RuntimeException failedLockRead) {
             logger.warn("Note lock validation failed ({})", failedLockRead.getClass().getSimpleName());
@@ -2576,42 +2732,84 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 && Objects.equals(provider, lock.getProviderNo()) && Objects.equals(sessionId, lock.getSessionId());
     }
 
+    private boolean isChartSessionExpired() {
+        HttpSession session = request.getSession(false);
+        return session == null || session.getAttribute("userrole") == null;
+    }
+
     /**
      * Checks whether the current HTTP session holds a valid note lock for the given demographic.
-     * Performs two validations:
-     * <ol>
-     *   <li>The database lock's session ID matches the session-stored lock's session ID
-     *       (detects if another window/session has taken over the lock)</li>
-     *   <li>The current request's session ID matches the session-stored lock's session ID
-     *       (detects session ID staleness after rotation or migration)</li>
-     * </ol>
+     * The session-stored lock names the row; the row decides. The lock is held when that row still
+     * exists and names the current request's session, which fails when another window or session
+     * has taken the lock over and when this session's identifier has changed since. A stored copy
+     * that still names the window a "continue in this window" move took the lock from (see
+     * {@link #ownedNoteLock(String, long, boolean)}) is replaced by the row.
      *
      * @param demo String the demographic number to check lock ownership for
      * @return boolean true if this session owns the lock, false otherwise
      */
     private boolean hasNoteLock(String demo) {
-        HttpSession session = request.getSession();
+        return heldNoteLock(demo) != null;
+    }
+
+    /**
+     * The chart window's note lock as it is stored now, when this session holds it
+     * ({@link #hasNoteLock}). A CPP save hands it to
+     * {@link CaseManagementManager#saveWithOwnedNoteLock} so that the check holds until the save
+     * commits: an idle lock can otherwise be handed to another editor between the check and the
+     * commit ({@code CasemgmtNoteLockDao.claimIdle}).
+     *
+     * @param demo String the demographic number to check lock ownership for
+     * @return CasemgmtNoteLock the stored lock, or null when this session does not hold it
+     */
+    private CasemgmtNoteLock heldNoteLock(String demo) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return null;
+        }
         CasemgmtNoteLock casemgmtNoteLockSession = (CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock" + demo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session lock keyed by demographic scope
         try {
             if (casemgmtNoteLockSession == null) {
-                return false;
+                return null;
             }
             CasemgmtNoteLock casemgmtNoteLock = casemgmtNoteLockDao.find(casemgmtNoteLockSession.getId());
-            if (casemgmtNoteLock == null) {
-                return false;
+            String currentSessionId = session.getId();
+            // The stored row decides, not the session's copy of it: a "continue in this window" move
+            // leaves the copy naming the window the lock was taken from (release/2026.08, #7019).
+            if (casemgmtNoteLock == null || !Objects.equals(currentSessionId, casemgmtNoteLock.getSessionId())) {
+                return null;
             }
-            String currentSessionId = request.getSession().getId();
-            return Objects.equals(casemgmtNoteLock.getSessionId(), casemgmtNoteLockSession.getSessionId())
-                && Objects.equals(currentSessionId, casemgmtNoteLockSession.getSessionId());
+            if (!Objects.equals(currentSessionId, casemgmtNoteLockSession.getSessionId())) {
+                replaceCachedNoteLockIfCurrent(session, "casemgmtNoteLock" + demo, casemgmtNoteLockSession,
+                        casemgmtNoteLock);
+            }
+            return casemgmtNoteLock;
         } catch (Exception e) {
             logger.warn("Lock check failed unexpectedly ({})", e.getClass().getSimpleName());
-            return false;
+            return null;
         }
     }
 
+    /**
+     * Runs a CPP save while the chart window still holds its note lock, inside the save's own
+     * transaction. A CPP item is a note of its own, not the note the lock is on, so the lock stays
+     * on the note it names.
+     *
+     * @throws NoteLockLostException when the lock went to another editor before the save; nothing
+     *         is stored
+     */
+    private <T> T saveWhileHoldingNoteLock(CasemgmtNoteLock chartLock, java.util.concurrent.Callable<T> save)
+            throws Exception {
+        Long lockedNote = chartLock.getNoteId();
+        return caseManagementMgr.saveWithOwnedNoteLock(chartLock, save, saved -> lockedNote);
+    }
+
     private void releaseNoteLock(String providerNo, Integer demographicNo, Long noteId) {
-        logger.debug("REMOVING LOCK FOR PROVIDER " + providerNo + " DEMO " + demographicNo + " NOTE ID " + noteId);
-        casemgmtNoteLockDao.removeForSession(providerNo, demographicNo, noteId, request.getSession().getId());
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            logger.debug("REMOVING LOCK FOR PROVIDER " + providerNo + " DEMO " + demographicNo + " NOTE ID " + noteId);
+            casemgmtNoteLockDao.removeForSession(providerNo, demographicNo, noteId, session.getId());
+        }
     }
 
     /**
@@ -2624,10 +2822,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     public String releaseNoteLock() {
         if (!requireNoteReleasePost()) return NONE;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        HttpSession session = request.getSession(false);
+        if (loggedInInfo == null || session == null) return NONE;
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         String demoNo = getDemographicNo(request);
         String noteId = request.getParameter("noteId");
-        HttpSession session = request.getSession();
         ChartProgramContext.formKey(request, demoNo);
 
         try {
@@ -2645,7 +2844,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                     && Objects.equals(casemgmtNoteLockSession.getNoteId(), selectedNote)
                     && Objects.equals(casemgmtNoteLockSession.getProviderNo(), providerNo)
                     && Objects.equals(casemgmtNoteLockSession.getSessionId(), session.getId())) {
-                removeCachedNoteLockIfCurrent(session, "casemgmtNoteLock" + demoNo, casemgmtNoteLockSession);
+                String cacheKey = "casemgmtNoteLock" + demoNo;
+                CasemgmtNoteLock stillHeld = newestHeldNoteLock(session.getId(), selectedPatient, providerNo);
+                if (stillHeld == null) {
+                    removeCachedNoteLockIfCurrent(session, cacheKey, casemgmtNoteLockSession);
+                } else {
+                    replaceCachedNoteLockIfCurrent(session, cacheKey, casemgmtNoteLockSession, stillHeld);
+                }
             }
 
         } catch (Exception e) {
@@ -2653,6 +2858,27 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
 
         return null;
+    }
+
+    /**
+     * The newest lock this session still holds on the patient's notes for this provider, or null.
+     * A release can remove the cached lock while an editor in this session is still open on
+     * another of the patient's notes: an Edit that took another note's free lock while the open
+     * note had unsaved text gives that lock back when the user keeps the open note
+     * (newCaseManagementView.js.jsp, abandonSwitch), and another program window's editor shares
+     * the patient's cache. CPP saves and issue deletes find the chart's lock only through that
+     * cache ({@link #heldNoteLock}), so the cache is pointed at the row that editor still holds
+     * rather than left empty. Each open editor renews its row about once a minute, which keeps it
+     * the newest.
+     */
+    private CasemgmtNoteLock newestHeldNoteLock(String sessionId, int patient, String provider) {
+        return casemgmtNoteLockDao.findBySession(sessionId).stream()
+                .filter(held -> Objects.equals(held.getDemographicNo(), patient)
+                        && Objects.equals(provider, held.getProviderNo()))
+                .max(Comparator.comparing(CasemgmtNoteLock::getLockAcquired,
+                                Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparing(CasemgmtNoteLock::getId, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .orElse(null);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -2668,7 +2894,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         String demoNo = getDemographicNo(request);
 
-        if (session.getAttribute("userrole") == null) return "expired";
+        if (session == null || session.getAttribute("userrole") == null) return "expired";
 
         request.setAttribute("change_flag", "false");
 
@@ -2772,11 +2998,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     public String cancel() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) return "expired";
+        if (session == null || session.getAttribute("userrole") == null) return "expired";
 
         String programNo = ChartProgramContext.resolve(request);
 
@@ -2801,7 +3027,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         logger.debug("addNewIssue");
 
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) return "expired";
+        if (session == null || session.getAttribute("userrole") == null) return "expired";
 
         request.setAttribute("change_flag", "true");
         String demono = getDemographicNo(request);
@@ -2825,7 +3051,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
     public String issueList() throws Exception {
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) {
+        if (session == null || session.getAttribute("userrole") == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return null;
         }
@@ -2849,7 +3075,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     public String issueSearch() {
         logger.debug("issueSearch");
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         HttpSession session = request.getSession();
@@ -2948,7 +3174,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) return "expired";
+        if (session == null || session.getAttribute("userrole") == null) return "expired";
 
         String changeDiagnosis = request.getParameter("change_diagnosis");
         if (changeDiagnosis != null && changeDiagnosis.equalsIgnoreCase("true")) {
@@ -3083,7 +3309,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
     public String changeDiagnosis() {
         logger.debug("changeDiagnosis");
-        if (request.getSession().getAttribute("userrole") == null) return "expired";
+        if (isChartSessionExpired()) return "expired";
 
         // Carry the patient issue's identity, not its list position, to the IssueSearch page (#6090).
         Long caseIssueId = parsePositiveIssueId(request.getParameter(CASE_ISSUE_ID_PARAM));
@@ -3107,7 +3333,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     public String submitChangeDiagnosis() {
         if (!requireIssueWriteAccess()) return NONE;
         logger.debug("submitChangeDiagnosis");
-        if (request.getSession().getAttribute("userrole") == null) return "expired";
+        if (isChartSessionExpired()) return "expired";
 
         request.setAttribute("change_flag", "true");
         request.setAttribute("from", sanitizeFromParam(request.getParameter("from")));
@@ -3199,7 +3425,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         logger.debug("ajaxChangeDiagnosis");
 
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) return "expired";
+        if (session == null || session.getAttribute("userrole") == null) return "expired";
 
         String demono = getDemographicNo(request);
         String sessionFrmName = ChartProgramContext.formKey(request, demono);
@@ -3254,7 +3480,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         logger.debug("issueDelete");
 
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) {
+        if (session == null || session.getAttribute("userrole") == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return null;
         }
@@ -3353,7 +3579,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) {
+        if (session == null || session.getAttribute("userrole") == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }
@@ -3502,7 +3728,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     public String notehistory() {
-        if (request.getSession().getAttribute("userrole") == null) return "expired";
+        if (isChartSessionExpired()) return "expired";
         AuthorizedNoteHistory access = authorizedNoteHistory();
         return access == null ? refuseNoteHistory() : prepareNoteHistoryView(access);
     }
@@ -3630,7 +3856,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     public String issuehistory() {
-        if (request.getSession().getAttribute("userrole") == null) return "expired";
+        if (isChartSessionExpired()) return "expired";
 
         String demono = authorizedHistoryPatient();
         if (demono == null) return refuseNoteHistory();
@@ -3683,8 +3909,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     public String history() {
-        HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) return "expired";
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("userrole") == null) return "expired";
 
         AuthorizedNoteHistory access = authorizedNoteHistory();
         if (access == null) return refuseNoteHistory();
@@ -3706,6 +3932,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return "historyview";
     }
 
+    /**
+     * Saves the selected chart draft while its note lease is still owned. A 409 carries
+     * {@code X-Carlos-Note-Lock-Lost: true} only when the current editor's lease is confirmed
+     * absent. A lookup failure or superseded selection returns an unmarked 409.
+     *
+     * @return null after setting the HTTP status
+     */
     public String autosave() {
         logger.debug("autosave");
 
@@ -3720,8 +3953,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return null;
         }
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
-
         String demographicNo;
         try {
             demographicNo = EncounterPatientContext.requireDemographicNo(request);
@@ -3749,58 +3980,71 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return null;
         }
 
-        if (!hasNoteLock(demographicNo)) {
-            response.setStatus(HttpServletResponse.SC_CONFLICT);
-            return null;
-        }
+        Integer reference = authorizedAutosaveNoteReference(loggedInInfo, demographicNo, programId, noteId);
+        if (reference == null) return null;
 
-        if (!authorizeAutosaveNoteReference(loggedInInfo, demographicNo, programId, noteId)) return null;
+        CaseManagementNote editor = getCaseNote();
+        CasemgmtNoteLock lock = ownedNoteLock(demographicNo, reference, true);
+        if (lock == null) return null;
 
         try {
-            caseManagementMgr.replaceTmpSave(providerNo, demographicNo, programId, noteId, note);
+            if (!caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, note)) {
+                if (matchesAutosaveSelection(demographicNo, reference, null)) {
+                    response.setHeader("X-Carlos-Note-Lock-Lost", "true");
+                }
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                return null;
+            }
         } catch (Exception e) {
             logger.warn("Encounter autosave failed ({})", e.getClass().getSimpleName());
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return null;
         }
 
-        this.getCaseNote().setNote(note);
+        editor.setNote(note);
 
         response.setStatus(HttpServletResponse.SC_OK);
         return null;
     }
 
     /** A draft may refer only to this chart's authorized, selected note; a new note uses zero. */
-    private boolean authorizeAutosaveNoteReference(LoggedInInfo login, String patient, String program, String rawId) {
+    private Integer authorizedAutosaveNoteReference(LoggedInInfo login, String patient, String program, String rawId) {
         int reference;
         try {
             reference = rawId == null || rawId.isEmpty() ? 0 : Integer.parseInt(rawId);
         } catch (NumberFormatException invalidReference) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return null;
+        }
+        CaseManagementNote selected = reference > 0 ? caseManagementMgr.getNote(Integer.toString(reference)) : null;
+        if (reference > 0 && !canReadAutosaveNote(login, patient, program, selected)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return null;
+        }
+        int selectedId = Math.max(0, reference);
+        if (!matchesAutosaveSelection(patient, selectedId, selected)) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return null;
+        }
+        return selectedId;
+    }
+
+    private boolean canReadAutosaveNote(LoggedInInfo login, String patient, String program, CaseManagementNote note) {
+        return note != null && patient.equals(note.getDemographic_no()) && ("0".equals(program)
+                || !caseManagementMgr.filterNotes(login, login.getLoggedInProviderNo(), List.of(note), program).isEmpty());
+    }
+
+    private boolean matchesAutosaveSelection(String patient, long reference, CaseManagementNote selected) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
             return false;
         }
-        CaseManagementNote selected = null;
-        if (reference > 0) {
-            selected = caseManagementMgr.getNote(Integer.toString(reference));
-            if (selected == null || !patient.equals(selected.getDemographic_no())
-                    || (!"0".equals(program) && caseManagementMgr.filterNotes(login,
-                    login.getLoggedInProviderNo(), List.of(selected), program).isEmpty())) {
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                return false;
-            }
-        }
-        CaseManagementEntryFormBean form = (CaseManagementEntryFormBean) request.getSession()
-                .getAttribute(ChartProgramContext.formKey(request, patient));
-        if (form != null) {
-            CaseManagementNote current = form.getCaseNote();
-            long expected = current == null || current.getId() == null ? 0 : Math.max(0, current.getId());
-            if (expected != Math.max(0, reference) || (selected != null
-                    && !Objects.equals(current.getProgram_no(), selected.getProgram_no()))) {
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                return false;
-            }
-        }
-        return true;
+        CaseManagementEntryFormBean form = (CaseManagementEntryFormBean) session.getAttribute(ChartProgramContext.formKey(request, patient));
+        if (form == null) return true;
+        CaseManagementNote current = form.getCaseNote();
+        long expected = current == null || current.getId() == null ? 0 : Math.max(0, current.getId());
+        return expected == reference && (selected == null
+                || Objects.equals(current.getProgram_no(), selected.getProgram_no()));
     }
 
     public String restore() throws Exception {
@@ -3969,13 +4213,18 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         boolean printPreventions = request.getParameter("printPreventions") != null && request.getParameter("printPreventions").equalsIgnoreCase("true");
         boolean printAllergies = request.getParameter("printAllergies") != null && request.getParameter("printAllergies").equalsIgnoreCase("true");
 
-        java.util.Set<String> projectedCategories = new java.util.HashSet<>();
-        if (printAllNotes || noteIds.length>0) projectedCategories.add("ClinicalNotes");
-        if (printCPP) projectedCategories.addAll(java.util.Set.of("PersonalHistory", "FamilyHistory", "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds"));
-        if (printRx) projectedCategories.add("MedicationsAndTreatments");
-        if (printLabs) projectedCategories.add("LaboratoryResults");
-        if (printPreventions) projectedCategories.add("Immunizations");
-        if (printAllergies) projectedCategories.add("AllergiesAndAdverseReactions");
+        // Each printed section's own read boundary comes before anything that reads that section, the CDS
+        // check included: its answer would otherwise tell a reader without it that imported data exists.
+        String unreadableSection = CaseManagementPrint.unreadablePrintedSection(
+                object -> securityInfoManager.hasPrivilege(loggedInInfo, object, SecurityInfoManager.READ, patient),
+                printRx, printLabs, printPreventions, printAllergies);
+        if (unreadableSection != null) {
+            sendPrintError(HttpServletResponse.SC_FORBIDDEN, "missing required sec object (" + unreadableSection + ")");
+            return NONE;
+        }
+
+        java.util.Set<String> projectedCategories = CaseManagementPrint.printedCdsCategories(printAllNotes, noteIds,
+                printCPP, printRx, printLabs, printPreventions, printAllergies);
         if (!projectedCategories.isEmpty()) {
             try {
                 SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class)
@@ -4159,7 +4408,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
      */
     protected HashMap getCPPIssues(HttpServletRequest request, String providerNo) {
         HttpSession session = request.getSession();
-        HashMap<String, Issue> issues = (HashMap<String, Issue>) session.getAttribute("CPPIssues");
+        HashMap<String, Issue> issues = session == null ? null : (HashMap<String, Issue>) session.getAttribute("CPPIssues");
         if (issues == null) {
             String[] issueCodes = {"SocHistory", "MedHistory", "Concerns", "Reminders", "FamHistory"};
             issues = new HashMap<String, Issue>();
@@ -4168,7 +4417,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 issues.put(issue, i.get(0));
             }
 
-            session.setAttribute("CPPIssues", issues); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+            if (session != null) {
+                session.setAttribute("CPPIssues", issues); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+            }
         }
         return issues;
     }
@@ -4499,9 +4750,46 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     protected String relateIssueString = "Issues related to this note:";
-    protected CaseManagementManager caseManagementMgr = SpringUtils.getBean(CaseManagementManager.class);
-    protected ClientImageManager clientImageMgr = SpringUtils.getBean(ClientImageManager.class);
-    protected ProviderManager providerMgr = SpringUtils.getBean(ProviderManager.class);
+    protected transient CaseManagementManager caseManagementMgr;
+    protected transient ClientImageManager clientImageMgr;
+    protected transient ProviderManager providerMgr;
+
+    public CaseManagementEntry2Action() {
+        this(
+                SpringUtils.getBean(CaseManagementNoteDAO.class),
+                SpringUtils.getBean(CaseManagementIssueDAO.class),
+                SpringUtils.getBean(CaseManagementNoteExtDAO.class),
+                SpringUtils.getBean(IssueDAO.class),
+                SpringUtils.getBean(CasemgmtNoteLockDao.class),
+                SpringUtils.getBean(TicklerManager.class),
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(CaseManagementManager.class),
+                SpringUtils.getBean(ClientImageManager.class),
+                SpringUtils.getBean(ProviderManager.class));
+    }
+
+    public CaseManagementEntry2Action(
+            CaseManagementNoteDAO caseManagementNoteDao,
+            CaseManagementIssueDAO caseManagementIssueDao,
+            CaseManagementNoteExtDAO caseManagementNoteExtDao,
+            IssueDAO issueDao,
+            CasemgmtNoteLockDao casemgmtNoteLockDao,
+            TicklerManager ticklerManager,
+            SecurityInfoManager securityInfoManager,
+            CaseManagementManager caseManagementMgr,
+            ClientImageManager clientImageMgr,
+            ProviderManager providerMgr) {
+        this.caseManagementNoteDao = caseManagementNoteDao;
+        this.caseManagementIssueDao = caseManagementIssueDao;
+        this.caseManagementNoteExtDao = caseManagementNoteExtDao;
+        this.issueDao = issueDao;
+        this.casemgmtNoteLockDao = casemgmtNoteLockDao;
+        this.ticklerManager = ticklerManager;
+        this.securityInfoManager = securityInfoManager;
+        this.caseManagementMgr = caseManagementMgr;
+        this.clientImageMgr = clientImageMgr;
+        this.providerMgr = providerMgr;
+    }
     /** Canonical explicit patient, null when invalid, or a trusted internal-forward attribute when absent. */
     protected String getDemographicNo(HttpServletRequest request) {
         if (request.getParameterValues("demographicNo") == null

@@ -27,6 +27,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import javax.xml.XMLConstants;
@@ -53,6 +54,25 @@ import org.xml.sax.SAXException;
 @Tag("unit")
 @Tag("fast")
 class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
+
+    /**
+     * {@code /loginResource/*} is a plain servlet serving the clinic's login-page images.
+     * Struts must leave every name under it alone: a {@code .webp} or extensionless logo matches
+     * no static extension, so without the prefix Struts claims it and answers 404 first.
+     */
+    @Test
+    void shouldLeaveLoginResourceServlet_toItsServlet() throws Exception {
+        String exclusion = collectConstants(parseXml(resolveProjectPath(STRUTS_XML)))
+                .get("struts.action.excludePattern");
+        for (String context : List.of("", "/carlos")) {
+            for (String asset : List.of("clinicLogo.png", "clinicLogo.webp", "supportLogo")) {
+                assertThat((context + "/loginResource/" + asset).matches(exclusion)).isTrue();
+            }
+            for (String action : List.of("/login", "/loginResourceAdmin", "/admin/loginResource")) {
+                assertThat((context + action).matches(exclusion)).isFalse();
+            }
+        }
+    }
 
     @Test
     void shouldServeMohStylesheets_withoutBypassingBillingActions() throws Exception {
@@ -117,6 +137,46 @@ class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
     }
 
     /**
+     * Struts 7.5's fetchMetadata interceptor refuses a cross-site POST navigation by returning the
+     * bare result name {@code "403"} without setting a status. Without a mapping for that name the
+     * refusal fails as an unresolvable result instead of an HTTP 403, so carlos-default, which every
+     * module package extends, maps it to a real 403 error.
+     */
+    @Test
+    @DisplayName("carlos-default should map the fetchMetadata refusal to an HTTP 403")
+    void shouldMapFetchMetadataRefusal_toForbiddenStatus()
+            throws IOException, ParserConfigurationException, SAXException {
+        Document parent = parseXml(resolveProjectPath(STRUTS_XML));
+        Element forbidden = null;
+        NodeList packages = parent.getElementsByTagName("package");
+        for (int i = 0; i < packages.getLength(); i++) {
+            Element pkg = (Element) packages.item(i);
+            if (!"carlos-default".equals(pkg.getAttribute("name"))) {
+                continue;
+            }
+            NodeList globalResults = pkg.getElementsByTagName("global-results");
+            for (int g = 0; g < globalResults.getLength(); g++) {
+                NodeList results = ((Element) globalResults.item(g)).getElementsByTagName("result");
+                for (int r = 0; r < results.getLength(); r++) {
+                    Element result = (Element) results.item(r);
+                    if ("403".equals(result.getAttribute("name"))) {
+                        forbidden = result;
+                    }
+                }
+            }
+        }
+        Element declared = Objects.requireNonNull(forbidden, "carlos-default should declare a global \"403\" result");
+        assertThat(declared.getAttribute("type")).isEqualTo("httpheader");
+        Map<String, String> params = new LinkedHashMap<>();
+        NodeList paramNodes = declared.getElementsByTagName("param");
+        for (int i = 0; i < paramNodes.getLength(); i++) {
+            Element param = (Element) paramNodes.item(i);
+            params.put(param.getAttribute("name"), param.getTextContent().trim());
+        }
+        assertThat(params).containsEntry("error", "403");
+    }
+
+    /**
      * Every module package must extend {@code carlos-default} (declared in struts.xml), not
      * {@code struts-default} directly, and an action that names a stack must name one of the two
      * CARLOS stacks. Those stacks are struts-default's {@code defaultStack} and {@code basicStack}
@@ -155,9 +215,12 @@ class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
             declaredInterceptors.put(interceptor.getAttribute("name"), interceptor.getAttribute("class"));
         }
         assertThat(declaredInterceptors)
-                .as("carlos-default should declare exactly the CARLOS exception interceptor")
-                .containsExactly(Map.entry("carlosException",
-                        "io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptor"));
+                .as("carlos-default should declare exactly the CARLOS exception and i18n interceptors")
+                .containsExactly(
+                        Map.entry("carlosException",
+                                "io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptor"),
+                        Map.entry("carlosI18n",
+                                "io.github.carlos_emr.carlos.app.CarlosI18nInterceptor"));
 
         java.io.InputStream stockConfig = Thread.currentThread().getContextClassLoader().getResourceAsStream("struts-default.xml");
         assertThat(stockConfig).as("struts-default.xml should be on the test classpath (struts2-core)").isNotNull();
@@ -165,16 +228,16 @@ class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
         Map<String, List<String>> stockStacks = describeStacks(strutsDefault);
         Map<String, List<String>> carlosStacks = describeStacks(parent);
         assertThat(carlosStacks.keySet()).containsExactlyInAnyOrder("carlosDefaultStack", "carlosBasicStack");
-        List<String> expectedDefaultStack = withCarlosException(stockStacks.get("defaultStack"));
+        List<String> expectedDefaultStack = withCarlosInterceptors(stockStacks.get("defaultStack"));
         // COOP is set by the servlet filter for actions, static resources, forwards and errors.
         // Struts' coop interceptor would overwrite it and sever legitimate popup openers.
         assertThat(expectedDefaultStack).anyMatch(entry -> entry.startsWith("coop "));
         expectedDefaultStack.removeIf(entry -> entry.startsWith("coop "));
         assertThat(carlosStacks)
-                .as("carlosDefaultStack must replace exception logging and delegate COOP to the servlet filter")
+                .as("carlosDefaultStack must replace exception logging and i18n, and delegate COOP to the servlet filter")
                 .containsEntry("carlosDefaultStack", expectedDefaultStack)
                 .as("carlosBasicStack must be struts-default's basicStack with carlosException in the exception slot")
-                .containsEntry("carlosBasicStack", withCarlosException(stockStacks.get("basicStack")));
+                .containsEntry("carlosBasicStack", withCarlosInterceptors(stockStacks.get("basicStack")));
 
         NodeList defaultRefs = carlosDefault.getElementsByTagName("default-interceptor-ref");
         assertThat(defaultRefs.getLength()).isEqualTo(1);
@@ -497,11 +560,17 @@ class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
         return stacks;
     }
 
-    private static List<String> withCarlosException(List<String> stockStack) {
+    private static List<String> withCarlosInterceptors(List<String> stockStack) {
         assertThat(stockStack).as("struts-default.xml should be readable from the Struts jar").isNotNull();
         List<String> expected = new ArrayList<>();
         for (String entry : stockStack) {
-            expected.add("exception".equals(entry) ? "carlosException" : entry);
+            if ("exception".equals(entry)) {
+                expected.add("carlosException");
+            } else if ("i18n".equals(entry)) {
+                expected.add("carlosI18n");
+            } else {
+                expected.add(entry);
+            }
         }
         return expected;
     }

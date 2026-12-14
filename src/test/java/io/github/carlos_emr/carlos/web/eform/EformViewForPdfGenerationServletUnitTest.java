@@ -135,6 +135,33 @@ class EformViewForPdfGenerationServletUnitTest {
         assertThat(request.getSession(false)).isNull();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "forwarded via {0}")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "X-Forwarded-For", "Forwarded", "X-Real-IP", "X-Forwarded-Host", "X-Forwarded-Proto"})
+    @DisplayName("should reject a loopback renderer request that arrived through a proxy")
+    void shouldRejectRendererRequest_whenRequestWasForwarded(String header) throws Exception {
+        // Behind a same-host proxy every remote request has a loopback TCP peer, so the
+        // address check alone cannot tell the renderer from a remote browser. The renderer talks
+        // to Tomcat directly and never sends forwarding headers.
+        RequestDispatcher dispatcher = mock(RequestDispatcher.class);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/eformViewForPdfGenerationServlet") {
+            @Override
+            public RequestDispatcher getRequestDispatcher(String path) {
+                return dispatcher;
+            }
+        };
+        request.setRemoteAddr("127.0.0.1");
+        request.addHeader(header, "203.0.113.7");
+        request.setParameter("providerId", "999998");
+        installLoggedInInfo(request, "999998");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        new EformViewForPdfGenerationServlet().doGet(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        org.mockito.Mockito.verifyNoInteractions(dispatcher);
+    }
+
     private static void installLoggedInInfo(MockHttpServletRequest request, String providerNo) {
         Provider provider = new Provider();
         provider.setProviderNo(providerNo);

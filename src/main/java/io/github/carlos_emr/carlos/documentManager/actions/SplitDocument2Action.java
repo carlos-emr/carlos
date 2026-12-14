@@ -52,9 +52,25 @@ import java.util.Set;
 
 /** Stored-document page operations. A capacity refusal always precedes publication/persistence. */
 public class SplitDocument2Action extends ActionSupport {
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final DocumentDao documentDao = SpringUtils.getBean(DocumentDao.class);
-    private final transient OutboundEmailArchiveDao outboundEmailArchiveDao = SpringUtils.getBean(OutboundEmailArchiveDao.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient DocumentDao documentDao;
+    private final transient OutboundEmailArchiveDao outboundEmailArchiveDao;
+
+    public SplitDocument2Action() {
+        this(
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(DocumentDao.class),
+                SpringUtils.getBean(OutboundEmailArchiveDao.class));
+    }
+
+    public SplitDocument2Action(
+            SecurityInfoManager securityInfoManager,
+            DocumentDao documentDao,
+            OutboundEmailArchiveDao outboundEmailArchiveDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.documentDao = documentDao;
+        this.outboundEmailArchiveDao = outboundEmailArchiveDao;
+    }
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -62,7 +78,7 @@ public class SplitDocument2Action extends ActionSupport {
     @Override public String execute() throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
-            return reject(405, false, false, "Document changes require POST");
+            return reject(HttpServletResponse.SC_METHOD_NOT_ALLOWED, false, false, "Document changes require POST");
         }
         String method = request.getParameter("method");
         if ("split".equals(method)) return split();
@@ -86,7 +102,7 @@ public class SplitDocument2Action extends ActionSupport {
     private String perform(SplitDocumentPdfWork.Operation operation) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
-            return reject(405, false, false, "Document changes require POST");
+            return reject(HttpServletResponse.SC_METHOD_NOT_ALLOWED, false, false, "Document changes require POST");
         }
         SplitDocumentPdfWork.Publication publication = null;
         try {

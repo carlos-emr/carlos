@@ -137,7 +137,7 @@
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <script type="text/javascript" src="<%= request.getContextPath()%>/js/global.js"></script>
-    <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+    <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
     <title><fmt:message key="oscarRx.DisplayRxRecord.title"/></title>
     <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
     <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
@@ -310,7 +310,7 @@
                 </tr>
                 <tr>
                     <td class="label">Repeats:</td>
-                    <td><carlos:encode value='<%= String.valueOf(drug.getRepeat()) %>' context="html"/>
+                    <td><%= SafeEncode.forHtmlContent(drug.getRepeat() != null ? String.valueOf(drug.getRepeat()) : null) %>
                     </td>
                 </tr>
                 <tr style="height:15px">

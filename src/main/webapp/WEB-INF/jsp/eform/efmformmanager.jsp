@@ -34,6 +34,7 @@
 <%@ page import="io.github.carlos_emr.carlos.eform.*, java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormEditorResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.eform.EFormLibraryAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -257,13 +258,15 @@
             <%
                 LoggedInInfo tableLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
                 SecurityInfoManager tableSecurityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-                boolean tableIsEFormAdmin = tableSecurityInfoManager.hasPrivilege(tableLoggedInInfo, "_admin.eform", SecurityInfoManager.WRITE, null);
+                boolean tableIsEFormAdmin = EFormLibraryAccess.canWrite(tableSecurityInfoManager, tableLoggedInInfo);
+                boolean tableCanReadTemplates = tableSecurityInfoManager.hasPrivilege(tableLoggedInInfo, "_eform",
+                        SecurityInfoManager.READ, null);
 
                 ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listEFormsWithEditor(orderBy, EFormUtil.CURRENT);
                 for (int i = 0; i < eForms.size(); i++) {
                     HashMap<String, ? extends Object> curForm = eForms.get(i);
                     boolean canDelete = tableIsEFormAdmin;
-                    EFormEditorResolver.EditorKind editorKind = tableIsEFormAdmin
+                    EFormEditorResolver.EditorKind editorKind = tableIsEFormAdmin && tableCanReadTemplates
                             ? (EFormEditorResolver.EditorKind) curForm.get("editorKind")
                             : EFormEditorResolver.EditorKind.HTML;
             %>
@@ -271,9 +274,13 @@
                 <td><%if (curForm.get("formFileName") != null && curForm.get("formFileName").toString().length() != 0) {%><i
                         class="fa-solid fa-file" title="<%=SafeEncode.forHtmlAttribute((String) curForm.get("formFileName"))%>"></i><%}%></td>
                 <td title="<%=SafeEncode.forHtmlAttribute((String) curForm.get("formName"))%>">
+                    <% if (tableCanReadTemplates) { %>
                     <a href="#"
                        onclick="newWindow('<%= request.getContextPath() %>/eform/efmshowform_data?fid=<%=SafeEncode.forJavaScript((String) curForm.get("fid"))%>', '<%="Form"+i%>'); return false;"><%=SafeEncode.forHtmlContent((String) curForm.get("formName"))%>
                     </a>
+                    <% } else { %>
+                    <%=SafeEncode.forHtmlContent((String) curForm.get("formName"))%>
+                    <% } %>
                 </td>
                 <td><%=SafeEncode.forHtmlContent((String) curForm.get("formSubject"))%>
                 </td>
@@ -291,7 +298,7 @@
                              regenerates every script and would drop a hand-authored form's custom code.
                              Every other form keeps the HTML source editor as its Edit action.
                              EFormEditorResolver makes that call (see docs/eform-editor-routing.md); the
-                             visual editor needs _admin.eform write, so without it every row stays HTML. --%>
+                             visual editor uses the same library write privilege as the manager. --%>
                         <% if (editorKind == EFormEditorResolver.EditorKind.VISUAL) { %>
                         <a class="btn btn-link eformVisualEditorLink"
                            href="<%= request.getContextPath() %>/eform/visualEformEditor?fid=<%= SafeEncode.forHtmlAttribute((String) curForm.get("fid"))%>"
@@ -319,10 +326,12 @@
                         <% } %>
 
 
+                        <% if (tableCanReadTemplates) { %>
                         <a class="btn btn-link"
                            href='<%= request.getContextPath() %>/eform/manageEForm?method=exportEForm&fid=<%=SafeEncode.forHtmlAttribute((String) curForm.get("fid"))%>'
                            title='<fmt:message key="eform.uploadhtml.btnExport"/> <%=SafeEncode.forHtmlAttribute((String) curForm.get("formName"))%>'><i
                                 class="fa-solid fa-download" title="<fmt:message key="eform.uploadhtml.btnExport"/>"></i></a>
+                        <% } %>
 
 
                         <% if (canDelete) { %>

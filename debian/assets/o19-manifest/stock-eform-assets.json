@@ -19,7 +19,7 @@
   "assets": {
     "blank.rtl": {
       "policy": "seeded",
-      "sha256": "ae18b14b8c28991e5f14788c3427f65eaa25ff8dce5f8a5124acf45e76c8c2fe"
+      "sha256": "5a0ff62bf6b9d778fad985dc17a80a43ed34578c15cbead0667ecbcd802646ff"
     },
     "editControl2.js": {
       "policy": "managed",

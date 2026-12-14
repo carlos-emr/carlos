@@ -38,12 +38,17 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
+import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -93,15 +98,18 @@ public class MrpRoutingService {
     private final DemographicDao demographicDao;
     private final ProviderDao providerDao;
     private final HrmProviderRoutingService hrmProviderRoutingService;
+    private final PlatformTransactionManager transactions;
 
     public MrpRoutingService(ProviderLinkingRulesService providerLinkingRulesService,
                              DemographicDao demographicDao,
                              ProviderDao providerDao,
-                             HrmProviderRoutingService hrmProviderRoutingService) {
+                             HrmProviderRoutingService hrmProviderRoutingService,
+                             PlatformTransactionManager transactions) {
         this.providerLinkingRulesService = providerLinkingRulesService;
         this.demographicDao = demographicDao;
         this.providerDao = providerDao;
         this.hrmProviderRoutingService = hrmProviderRoutingService;
+        this.transactions = transactions;
     }
 
     /**
@@ -154,9 +162,23 @@ public class MrpRoutingService {
         return created;
     }
 
-    /** Saves the patient and reconciles provider access as one transaction across all versions. */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    /** Saves the match and provider access atomically, then files any newly matched HL7 measurements. */
     public void matchPatientLab(String labNo, String labType, Integer demographicNo, String actorProviderNo) {
+        var transaction = new TransactionTemplate(transactions);
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        TransactionCallback<Void> match = status -> {
+            matchWithinTransaction(labNo, labType, demographicNo, actorProviderNo);
+            return null;
+        };
+        if ("HL7".equals(labType)) {
+            LabMeasurementFilingService.executeWithFiling(transaction, match);
+        } else {
+            // PathNet links can share their caller's transaction and do not file HL7 measurements.
+            transaction.execute(match);
+        }
+    }
+
+    private void matchWithinTransaction(String labNo, String labType, Integer demographicNo, String actorProviderNo) {
         if (demographicNo == null || demographicNo <= 0 || demographicDao.getDemographicById(demographicNo) == null) {
             throw new IllegalArgumentException("Patient does not exist");
         }

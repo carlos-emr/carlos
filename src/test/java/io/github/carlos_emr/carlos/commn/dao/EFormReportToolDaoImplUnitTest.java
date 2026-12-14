@@ -22,6 +22,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Date;
 import java.util.Collections;
+import java.util.List;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
@@ -89,6 +90,36 @@ class EFormReportToolDaoImplUnitTest {
                 .hasMessageContaining("Invalid report tool name");
 
         verifyNoInteractions(mockEntityManager);
+    }
+
+    @Test
+    void shouldRejectFieldName_beforeCreatingTableSql() {
+        EFormReportTool reportTool = new EFormReportTool();
+        reportTool.setName("report_2026");
+
+        assertThatThrownBy(() -> dao.addNew(reportTool, new EForm(), List.of("safe_field", "existing-field"), "101"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid eForm field name: only letters, digits, and underscores are allowed.");
+
+        verifyNoInteractions(mockEntityManager);
+        assertThat(reportTool.getTableName()).isNull();
+    }
+
+    @Test
+    void shouldCreateTable_whenFieldNamesAreIdentifiers() {
+        EFormReportTool reportTool = new EFormReportTool();
+        reportTool.setName("report_2026");
+        Query query = mock(Query.class);
+        when(mockEntityManager.createNativeQuery(anyString())).thenReturn(query);
+
+        dao.addNew(reportTool, new EForm(), List.of("safe_field", "answer_2"), "101");
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(mockEntityManager).createNativeQuery(sql.capture());
+        assertThat(sql.getValue()).startsWith("CREATE TABLE " + reportTool.getTableName())
+                .contains(",`safe_field` text", ",`answer_2` text");
+        verify(query).executeUpdate();
+        verify(mockEntityManager).persist(reportTool);
     }
 
     @Test

@@ -165,11 +165,21 @@ public class InboxResultsDaoImpl implements InboxResultsDao {
      * discipline, which the Inbox views show in their Discipline column, and its saved
      * description ({@code document.docdesc}); a blank value of either is returned as none. The
      * clinic's Inbox date preference picks the received or observation date
-     * for filtering, display and order. A failure is logged and the rows built so far are
-     * returned.</p>
+     * for filtering, display and order. Query failures propagate; browser callers may
+     * explicitly display recoverable row omissions.</p>
      */
     @SuppressWarnings("unchecked")
     public ArrayList<LabResultData> populateDocumentResultsData(String providerNo, String demographicNo, String patientFirstName,
+                                                                String patientLastName, String patientHealthNumber, String status, boolean isPaged, Integer page,
+                                                                Integer pageSize, boolean mixLabsAndDocs, Boolean isAbnormal, Date startDate, Date endDate,
+                                                                Date acknowledgedSince) {
+        return readDocumentResults(providerNo, demographicNo, patientFirstName, patientLastName,
+                patientHealthNumber, status, isPaged, page, pageSize, mixLabsAndDocs, isAbnormal,
+                startDate, endDate, acknowledgedSince).requireComplete();
+    }
+
+    @SuppressWarnings("unchecked")
+    public InboxDocumentResults readDocumentResults(String providerNo, String demographicNo, String patientFirstName,
                                                                 String patientLastName, String patientHealthNumber, String status, boolean isPaged, Integer page,
                                                                 Integer pageSize, boolean mixLabsAndDocs, Boolean isAbnormal, Date startDate, Date endDate,
                                                                 Date acknowledgedSince) {
@@ -194,6 +204,7 @@ public class InboxResultsDaoImpl implements InboxResultsDao {
 
         SystemPreferencesDao systemPreferencesDao = SpringUtils.getBean(SystemPreferencesDao.class);
         ArrayList<LabResultData> labResults = new ArrayList<LabResultData>();
+        int omittedRows = 0;
         String sql = "";
         String dateSearchType = "serviceObservation";
 
@@ -238,6 +249,12 @@ public class InboxResultsDaoImpl implements InboxResultsDao {
                 isDocAbnormalSql = " AND (doc.abnormal = FALSE OR doc.abnormal IS NULL) ";
             }
         }
+        // A deleted document keeps its routing rows so it can be restored, but it is not an inbox item. Leave it out
+        // before LIMIT: a page that held only deleted documents came back empty, and the Inbox took an empty page for
+        // the end of the list and never asked for the active documents after it. Every query shape below appends
+        // this fragment with its document alias; a routing row with no document row (doc.status NULL) still reaches
+        // the loop, which reports it as unreadable.
+        isDocAbnormalSql = " AND (doc.status IS NULL OR doc.status <> 'D') " + isDocAbnormalSql;
         // Acknowledging stamps the routing row, so the acknowledgement bound sits on the routing
         // row (alias plr in every subquery that reads one), never on the document's own dates.
         String routingStatusSql = ("".equals(status) ? " IS NOT NULL " : " = :status ")
@@ -560,6 +577,17 @@ public class InboxResultsDaoImpl implements InboxResultsDao {
 
             List<Object[]> result = query.getResultList();
             for (Object[] r : result) {
+                String documentValue = getStringValue(r[docNoLoc]);
+                Integer documentNo = parseDocumentNumber(documentValue);
+                if (documentNo == null) { omittedRows++; continue; }
+                DocumentDao documentDao = SpringUtils.getBean(DocumentDao.class);
+                Document document = documentDao.find(documentNo.intValue());
+                if (document == null) { omittedRows++; continue; }
+                // A deleted document keeps its routing rows so that it can be restored. It is not
+                // an inbox item, and not a row the inbox failed to read: counting it warned "results
+                // are incomplete" on every load of that page. The query already leaves deleted documents
+                // out; this catches one deleted between the query and this read.
+                if (document.getStatus() == 'D') { continue; }
                 LabResultData lbData = new LabResultData(LabResultData.DOCUMENT);
                 lbData.labType = LabResultData.DOCUMENT;
 
@@ -593,8 +621,6 @@ public class InboxResultsDaoImpl implements InboxResultsDao {
                 }
                 lbData.accessionNumber = "";
 
-                DocumentDao documentDao = (DocumentDao) SpringUtils.getBean(DocumentDao.class);
-                Document document = documentDao.findActiveByDocumentNo(Integer.parseInt(getStringValue(r[docNoLoc]))).get(0);
                 Date contentDateTime = document.getContentdatetime();
 
                 // Set result status based on document abnormal flag
@@ -676,10 +702,16 @@ public class InboxResultsDaoImpl implements InboxResultsDao {
                 labResults.add(lbData);
             }
 
-        } catch (Exception e) {
-            logger.error("exception in DOCPopulate:", e);
+        } catch (jakarta.persistence.PersistenceException | org.springframework.dao.DataAccessException e) {
+            throw new IllegalStateException("Could not read inbox documents", e);
         }
-        return labResults;
+        return new InboxDocumentResults(labResults, omittedRows);
+    }
+
+    private static Integer parseDocumentNumber(String value) {
+        if (value == null || !value.matches("[1-9][0-9]{0,9}")) return null;
+        try { return Integer.valueOf(value); }
+        catch (NumberFormatException invalid) { return null; }
     }
 
     private String getStringValue(Object value) {

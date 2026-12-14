@@ -21,6 +21,7 @@
 <fmt:setBundle basename="oscarResources"/>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
+<%@ page import="io.github.carlos_emr.carlos.form.FormPropertyEncoder" %>
 <%@ page import="io.github.carlos_emr.carlos.form.data.FrmData" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
@@ -66,7 +67,7 @@
         <!-- the following script defines the Calendar.setup helper function, which makes
                adding a calendar a matter of 1 or 2 lines of code. -->
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
     </head>
 
     <script type="text/javascript" language="Javascript">
@@ -269,16 +270,13 @@
             var str_date = getDataField(source.name, "date_");
             if (str_date.length < 10) return;
             var yyyy = str_date.substring(0, str_date.indexOf("/"));
-            var mm = eval(str_date.substring(eval(str_date.indexOf("/") + 1), str_date.lastIndexOf("/")) - 1);
-            var dd = str_date.substring(eval(str_date.lastIndexOf("/") + 1));
-            //var dd = str_date.substring(0, str_date.indexOf("/"));
-            //var mm = eval(str_date.substring(eval(str_date.indexOf("/")+1), str_date.lastIndexOf("/")) - 1);
-            //var yyyy  = str_date.substring(eval(str_date.lastIndexOf("/")+1));
+            var mm = parseInt(str_date.substring(str_date.indexOf("/") + 1, str_date.lastIndexOf("/")), 10) - 1;
+            var dd = str_date.substring(str_date.lastIndexOf("/") + 1);
             var check_date = new Date(yyyy, mm, dd);
-            str_date = "<%=props.getProperty("dateOfBirth")%>";
+            str_date = "<%= FormPropertyEncoder.propJs(props, "dateOfBirth") %>";
             var yyyy = str_date.substring(0, str_date.indexOf("/"));
-            var mm = eval(str_date.substring(eval(str_date.indexOf("/") + 1), str_date.lastIndexOf("/")) - 1);
-            var dd = str_date.substring(eval(str_date.lastIndexOf("/") + 1));
+            var mm = parseInt(str_date.substring(str_date.indexOf("/") + 1, str_date.lastIndexOf("/")), 10) - 1;
+            var dd = str_date.substring(str_date.lastIndexOf("/") + 1);
             var start = new Date(yyyy, mm, dd);
 
             if (check_date.getUTCHours() != start.getUTCHours()) {
@@ -289,19 +287,15 @@
                 }
             }
 
-            var day = eval((check_date.getTime() - start.getTime() + delta) / (24 * 60 * 60 * 1000));
-            //alert(day);
+            var day = (check_date.getTime() - start.getTime() + delta) / (24 * 60 * 60 * 1000);
             var year = Math.floor(day / 365);
-            var yearday = (Math.floor((day % 365) / 36.5));
+            var yearday = Math.floor((day % 365) / 36.5);
             source.value = year + "." + yearday;
-            //var week = Math.floor(day/7);
-            //var weekday = day%7;
-            //source.value = week + "w+" + weekday;
         }
 
         function getDataField(name, prefix) {
             var temp = ""; //age_1; date_1 - date_8
-            var n1 = name.substring(eval(name.indexOf("_") + 1));
+            var n1 = name.substring(name.indexOf("_") + 1);
             name = prefix + n1;
             //alert(name);
 
@@ -338,11 +332,11 @@
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
-        <input type="hidden" name="dateOfBirth" value="<carlos:encode value='<%= props.getProperty("dateOfBirth", "") %>' context="htmlAttribute"/>"/>
+        <input type="hidden" name="dateOfBirth" value="<%= FormPropertyEncoder.propAttr(props, "dateOfBirth") %>"/>
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= FormPropertyEncoder.propAttr(props, "demographic_no", "0") %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= FormPropertyEncoder.propAttr(props, "formCreated") %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -383,10 +377,10 @@
                             <tr>
                                 <td align="right">Name <input type="text" name="patientName"
                                                               size="50" maxlength="80"
-                                                              value="<%= props.getProperty("patientName", "") %>"
+                                                              value="<%= FormPropertyEncoder.propAttr(props, "patientName") %>"
                                                               @oscar.formDB/>
                                     Record # <input type="text" name="recordNo" size="10"
-                                                    maxlength="10" value="<%= props.getProperty("recordNo", "") %>"
+                                                    maxlength="10" value="<%= FormPropertyEncoder.propAttr(props, "recordNo") %>"
                                                     @oscar.formDB/></td>
                             </tr>
                         </table>
@@ -396,14 +390,14 @@
                                 <td nowrap>Mother's Stature</td>
                                 <td><input type="text" name="motherStature" size="50"
                                            maxlength="80"
-                                           value="<%= props.getProperty("motherStature", "") %>"
+                                           value="<%= FormPropertyEncoder.propAttr(props, "motherStature") %>"
                                            @oscar.formDB/></td>
                             </tr>
                             <tr>
                                 <td nowrap>Father's Stature</td>
                                 <td><input type="text" name="fatherStature" size="50"
                                            maxlength="80"
-                                           value="<%= props.getProperty("fatherStature", "") %>"
+                                           value="<%= FormPropertyEncoder.propAttr(props, "fatherStature") %>"
                                            @oscar.formDB/></td>
                             </tr>
                         </table>
@@ -439,26 +433,26 @@
                             <tr align="center">
                                 <td nowrap><input type="text" name="date_<%=i%>"
                                                   id="date_<%=i%>" readonly size="8" maxlength="10"
-                                                  value="<%= props.getProperty("date_"+i, "") %>" @oscar.formDB
+                                                  value="<%= FormPropertyEncoder.propAttr(props, "date_"+i) %>" @oscar.formDB
                                                   dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif" id="date_<%=i%>_cal">
                                 </td>
                                 <td><input type="text" name="age_<%=i%>"
                                            onDblClick="calcAge(this)" size="1" maxlength="5"
-                                           value="<%= props.getProperty("age_"+i, "") %>" @oscar.formDB/></td>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "age_"+i) %>" @oscar.formDB/></td>
                                 <td><input type="text" name="stature_<%=i%>"
                                            onDblClick="htEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<%= props.getProperty("stature_"+i, "") %>" @oscar.formDB/>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "stature_"+i) %>" @oscar.formDB/>
                                 </td>
                                 <td><input type="text" name="weight_<%=i%>"
                                            onDblClick="wtEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<%= props.getProperty("weight_"+i, "") %>" @oscar.formDB/>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "weight_"+i) %>" @oscar.formDB/>
                                 </td>
                                 <td><input type="text" name="comment_<%=i%>" size="20"
-                                           maxlength="25" value="<%= props.getProperty("comment_"+i, "") %>"
+                                           maxlength="25" value="<%= FormPropertyEncoder.propAttr(props, "comment_"+i) %>"
                                            @oscar.formDB/></td>
                                 <td><input type="text" name="bmi_<%=i%>"
                                            onDblClick="calcBMIMetric(this)" size="1" maxlength="5"
-                                           value="<%= props.getProperty("bmi_"+i, "") %>" @oscar.formDB/></td>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "bmi_"+i) %>" @oscar.formDB/></td>
                             </tr>
                             <% } %>
                             <tr class="Head">
@@ -497,26 +491,26 @@
                             <tr align="center">
                                 <td nowrap><input type="text" name="date_<%=i%>"
                                                   id="date_<%=i%>" readonly size="8" maxlength="10"
-                                                  value="<%= props.getProperty("date_"+i, "") %>" @oscar.formDB
+                                                  value="<%= FormPropertyEncoder.propAttr(props, "date_"+i) %>" @oscar.formDB
                                                   dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif" id="date_<%=i%>_cal">
                                 </td>
                                 <td><input type="text" name="age_<%=i%>"
                                            onDblClick="calcAge(this)" size="1" maxlength="5"
-                                           value="<%= props.getProperty("age_"+i, "") %>" @oscar.formDB/></td>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "age_"+i) %>" @oscar.formDB/></td>
                                 <td><input type="text" name="stature_<%=i%>"
                                            onDblClick="htEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<%= props.getProperty("stature_"+i, "") %>" @oscar.formDB/>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "stature_"+i) %>" @oscar.formDB/>
                                 </td>
                                 <td><input type="text" name="weight_<%=i%>"
                                            onDblClick="wtEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<%= props.getProperty("weight_"+i, "") %>" @oscar.formDB/>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "weight_"+i) %>" @oscar.formDB/>
                                 </td>
                                 <td><input type="text" name="comment_<%=i%>" size="20"
-                                           maxlength="25" value="<%= props.getProperty("comment_"+i, "") %>"
+                                           maxlength="25" value="<%= FormPropertyEncoder.propAttr(props, "comment_"+i) %>"
                                            @oscar.formDB/></td>
                                 <td><input type="text" name="bmi_<%=i%>"
                                            onDblClick="calcBMIMetric(this)" size="1" maxlength="5"
-                                           value="<%= props.getProperty("bmi_"+i, "") %>" @oscar.formDB/></td>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "bmi_"+i) %>" @oscar.formDB/></td>
                             </tr>
                             <% } %>
                             <tr class="Head">
@@ -557,26 +551,26 @@
                             <tr align="center">
                                 <td nowrap><input type="text" name="date_<%=i%>"
                                                   id="date_<%=i%>" readonly size="8" maxlength="10"
-                                                  value="<%= props.getProperty("date_"+i, "") %>" @oscar.formDB
+                                                  value="<%= FormPropertyEncoder.propAttr(props, "date_"+i) %>" @oscar.formDB
                                                   dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif" id="date_<%=i%>_cal">
                                 </td>
                                 <td><input type="text" name="age_<%=i%>"
                                            onDblClick="calcAge(this)" size="1" maxlength="5"
-                                           value="<%= props.getProperty("age_"+i, "") %>" @oscar.formDB/></td>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "age_"+i) %>" @oscar.formDB/></td>
                                 <td><input type="text" name="stature_<%=i%>"
                                            onDblClick="htEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<%= props.getProperty("stature_"+i, "") %>" @oscar.formDB/>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "stature_"+i) %>" @oscar.formDB/>
                                 </td>
                                 <td><input type="text" name="weight_<%=i%>"
                                            onDblClick="wtEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<%= props.getProperty("weight_"+i, "") %>" @oscar.formDB/>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "weight_"+i) %>" @oscar.formDB/>
                                 </td>
                                 <td><input type="text" name="comment_<%=i%>" size="20"
-                                           maxlength="25" value="<%= props.getProperty("comment_"+i, "") %>"
+                                           maxlength="25" value="<%= FormPropertyEncoder.propAttr(props, "comment_"+i) %>"
                                            @oscar.formDB/></td>
                                 <td><input type="text" name="bmi_<%=i%>"
                                            onDblClick="calcBMIMetric(this)" size="1" maxlength="5"
-                                           value="<%= props.getProperty("bmi_"+i, "") %>" @oscar.formDB/></td>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "bmi_"+i) %>" @oscar.formDB/></td>
                             </tr>
                             <% } %>
                             <tr class="Head">
@@ -615,26 +609,26 @@
                             <tr align="center">
                                 <td nowrap><input type="text" name="date_<%=i%>"
                                                   id="date_<%=i%>" readonly size="8" maxlength="10"
-                                                  value="<%= props.getProperty("date_"+i, "") %>" @oscar.formDB
+                                                  value="<%= FormPropertyEncoder.propAttr(props, "date_"+i) %>" @oscar.formDB
                                                   dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif" id="date_<%=i%>_cal">
                                 </td>
                                 <td><input type="text" name="age_<%=i%>"
                                            onDblClick="calcAge(this)" size="1" maxlength="5"
-                                           value="<%= props.getProperty("age_"+i, "") %>" @oscar.formDB/></td>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "age_"+i) %>" @oscar.formDB/></td>
                                 <td><input type="text" name="stature_<%=i%>"
                                            onDblClick="htEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<%= props.getProperty("stature_"+i, "") %>" @oscar.formDB/>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "stature_"+i) %>" @oscar.formDB/>
                                 </td>
                                 <td><input type="text" name="weight_<%=i%>"
                                            onDblClick="wtEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<%= props.getProperty("weight_"+i, "") %>" @oscar.formDB/>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "weight_"+i) %>" @oscar.formDB/>
                                 </td>
                                 <td><input type="text" name="comment_<%=i%>" size="20"
-                                           maxlength="25" value="<%= props.getProperty("comment_"+i, "") %>"
+                                           maxlength="25" value="<%= FormPropertyEncoder.propAttr(props, "comment_"+i) %>"
                                            @oscar.formDB/></td>
                                 <td><input type="text" name="bmi_<%=i%>"
                                            onDblClick="calcBMIMetric(this)" size="1" maxlength="5"
-                                           value="<%= props.getProperty("bmi_"+i, "") %>" @oscar.formDB/></td>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "bmi_"+i) %>" @oscar.formDB/></td>
                             </tr>
                             <% } %>
                             <tr class="Head">
@@ -675,26 +669,26 @@
                             <tr align="center">
                                 <td nowrap><input type="text" name="date_<%=i%>"
                                                   id="date_<%=i%>" readonly size="8" maxlength="10"
-                                                  value="<%= props.getProperty("date_"+i, "") %>" @oscar.formDB
+                                                  value="<%= FormPropertyEncoder.propAttr(props, "date_"+i) %>" @oscar.formDB
                                                   dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif" id="date_<%=i%>_cal">
                                 </td>
                                 <td><input type="text" name="age_<%=i%>"
                                            onDblClick="calcAge(this)" size="1" maxlength="5"
-                                           value="<%= props.getProperty("age_"+i, "") %>" @oscar.formDB/></td>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "age_"+i) %>" @oscar.formDB/></td>
                                 <td><input type="text" name="stature_<%=i%>"
                                            onDblClick="htEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<%= props.getProperty("stature_"+i, "") %>" @oscar.formDB/>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "stature_"+i) %>" @oscar.formDB/>
                                 </td>
                                 <td><input type="text" name="weight_<%=i%>"
                                            onDblClick="wtEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<%= props.getProperty("weight_"+i, "") %>" @oscar.formDB/>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "weight_"+i) %>" @oscar.formDB/>
                                 </td>
                                 <td><input type="text" name="comment_<%=i%>" size="20"
-                                           maxlength="25" value="<%= props.getProperty("comment_"+i, "") %>"
+                                           maxlength="25" value="<%= FormPropertyEncoder.propAttr(props, "comment_"+i) %>"
                                            @oscar.formDB/></td>
                                 <td><input type="text" name="bmi_<%=i%>"
                                            onDblClick="calcBMIMetric(this)" size="1" maxlength="5"
-                                           value="<%= props.getProperty("bmi_"+i, "") %>" @oscar.formDB/></td>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "bmi_"+i) %>" @oscar.formDB/></td>
                             </tr>
                             <% } %>
                             <tr class="Head">
@@ -733,26 +727,26 @@
                             <tr align="center">
                                 <td nowrap><input type="text" name="date_<%=i%>"
                                                   id="date_<%=i%>" readonly size="8" maxlength="10"
-                                                  value="<%= props.getProperty("date_"+i, "") %>" @oscar.formDB
+                                                  value="<%= FormPropertyEncoder.propAttr(props, "date_"+i) %>" @oscar.formDB
                                                   dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif" id="date_<%=i%>_cal">
                                 </td>
                                 <td><input type="text" name="age_<%=i%>"
                                            onDblClick="calcAge(this)" size="1" maxlength="5"
-                                           value="<%= props.getProperty("age_"+i, "") %>" @oscar.formDB/></td>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "age_"+i) %>" @oscar.formDB/></td>
                                 <td><input type="text" name="stature_<%=i%>"
                                            onDblClick="htEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<%= props.getProperty("stature_"+i, "") %>" @oscar.formDB/>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "stature_"+i) %>" @oscar.formDB/>
                                 </td>
                                 <td><input type="text" name="weight_<%=i%>"
                                            onDblClick="wtEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<%= props.getProperty("weight_"+i, "") %>" @oscar.formDB/>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "weight_"+i) %>" @oscar.formDB/>
                                 </td>
                                 <td><input type="text" name="comment_<%=i%>" size="20"
-                                           maxlength="25" value="<%= props.getProperty("comment_"+i, "") %>"
+                                           maxlength="25" value="<%= FormPropertyEncoder.propAttr(props, "comment_"+i) %>"
                                            @oscar.formDB/></td>
                                 <td><input type="text" name="bmi_<%=i%>"
                                            onDblClick="calcBMIMetric(this)" size="1" maxlength="5"
-                                           value="<%= props.getProperty("bmi_"+i, "") %>" @oscar.formDB/></td>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "bmi_"+i) %>" @oscar.formDB/></td>
                             </tr>
                             <% } %>
                             <tr class="Head">

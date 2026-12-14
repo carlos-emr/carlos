@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "9b4516922f3ff6308b060df0c8e914c8470c56d2"
+  },
+  "evidenceSha256": "935decaa9fd32e7d07ed4cf68c0295d4805056f0ae189f604e7c191f65e611bb"
+}

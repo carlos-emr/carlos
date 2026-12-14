@@ -127,8 +127,11 @@ class PortalBookingPrompt2ActionOfferingControlsUnitTest {
         assertThat(json.get("providers")).hasSize(2);
         assertThat(json.get("providers").get(0).get("providerNo").asText()).isEqualTo("101");
         assertThat(json.get("providers").get(0).get("name").asText()).isEqualTo("Alpha, Ann");
+        assertThat(json.get("providers").get(1).get("providerNo").asText()).isEqualTo("102");
+        assertThat(json.get("providers").get(1).get("name").asText()).isEqualTo("Zeta, Zoe");
         // Only a number and a name: nothing about their schedule, patients or settings.
         assertThat(json.get("providers").get(0).size()).isEqualTo(2);
+        assertThat(json.get("providers").get(1).size()).isEqualTo(2);
         // It reads CARLOS only: nothing goes to the portal, and nothing is audited as a change.
         verify(portal, never()).createBookingPrompt(org.mockito.ArgumentMatchers.anyInt(), any(), any());
     }

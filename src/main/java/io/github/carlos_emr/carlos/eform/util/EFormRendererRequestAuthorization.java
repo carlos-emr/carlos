@@ -92,7 +92,7 @@ public final class EFormRendererRequestAuthorization {
      */
     // FindSecBugs SERVLET_HEADER: header presence only rejects a grant; the opaque capability cookie is independently checked.
     @SuppressFBWarnings(value = "SERVLET_HEADER", justification = "header presence only rejects a grant; an independent opaque capability cookie is required")
-    static boolean wasForwarded(HttpServletRequest request) {
+    public static boolean wasForwarded(HttpServletRequest request) {
         for (String header : FORWARDING_HEADERS) {
             String value = request.getHeader(header);
             if (value != null && !value.isBlank()) {
@@ -118,8 +118,16 @@ public final class EFormRendererRequestAuthorization {
         return null;
     }
 
+    /**
+     * Exchanges the one-time bootstrap token for a render session, or {@code null} when the request
+     * came through a proxy. The check runs before the exchange so a forwarded request
+     * cannot consume the token the real renderer is about to present.
+     */
     static EFormRenderTokenService.RenderSession exchangeBootstrap(
             HttpServletRequest request, EFormRenderTokenService.RenderToken token) {
+        if (wasForwarded(request)) {
+            return null;
+        }
         return EFormRenderTokenService.getInstance().exchange(token, readCookie(request));
     }
 

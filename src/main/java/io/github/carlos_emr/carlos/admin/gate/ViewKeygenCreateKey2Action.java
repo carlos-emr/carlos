@@ -80,6 +80,10 @@ public final class ViewKeygenCreateKey2Action extends ActionSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
+    public ViewKeygenCreateKey2Action() {
+        this(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
     /**
      * Created by Struts through the Spring object factory, which supplies the manager.
      *

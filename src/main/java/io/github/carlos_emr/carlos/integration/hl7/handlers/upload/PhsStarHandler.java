@@ -92,7 +92,7 @@ public class PhsStarHandler implements MessageHandler {
                 sb.append(line);
                 sb.append("\n");
             }
-            handler.init(sb.toString());
+            handler.init(sb.toString(), loggedInInfo, ipAddr);
 
             return ("success");
         } catch (SecurityException e) {

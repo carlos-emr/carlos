@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,11 +38,14 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -72,6 +76,9 @@ class ProviderProperty2ActionAppointmentCardUnitTest extends CarlosUnitTestBase 
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
         request.getSession().setAttribute("user", PROVIDER);
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         when(userProperties.getProp(anyString(), anyString())).thenReturn(null);
         action = new ProviderProperty2Action();
     }
@@ -138,5 +145,29 @@ class ProviderProperty2ActionAppointmentCardUnitTest extends CarlosUnitTestBase 
         assertThat(shown("name")).isEqualTo("FAKE Old Clinic");
         assertThat(blank.getValue()).isEmpty();
         verify(userProperties, never()).saveProp(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void shouldSaveAppointmentCardPreferences_forTheAuthenticatedProvider() {
+        request.setMethod("POST");
+        UserProperty name = new UserProperty();
+        name.setValue("Synthetic clinic");
+        action.setAppointmentCardName(name);
+
+        assertThat(action.saveAppointmentCardPrefs()).isEqualTo("genAppointmentCardPrefs");
+
+        verify(userProperties).saveProp(argThat(property -> PROVIDER.equals(property.getProviderNo())
+                && "appointmentCardName".equals(property.getName())
+                && "Synthetic clinic".equals(property.getValue())));
+    }
+
+    @Test
+    void shouldRefusePreferenceAccess_whenTheAuthenticatedSessionIsMissing() {
+        request.setMethod("POST");
+        request.getSession().invalidate();
+
+        assertThatThrownBy(action::saveAppointmentCardPrefs).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(action::viewDisplayDocumentAs).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(userProperties);
     }
 }

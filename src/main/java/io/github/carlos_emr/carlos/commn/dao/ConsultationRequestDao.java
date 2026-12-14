@@ -44,6 +44,9 @@ import io.github.carlos_emr.carlos.consultation.dto.ConsultationMrpOptionDto;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultationRequestListItemDTO;
 
 public interface ConsultationRequestDao extends AbstractDao<ConsultationRequest> {
+    /** Complete patient-scoped history, including completed records and records without a linked provider. */
+    List<ConsultationRequest> findByDemographicNo(Integer demographicNo);
+
 
     /**
      * Returns scalar rows with the same filters, visibility, order and paging as
@@ -73,8 +76,19 @@ public interface ConsultationRequestDao extends AbstractDao<ConsultationRequest>
 
     int getCountReferralsAfterCutOffDateAndNotCompleted(Date referralDateCutoff, String sendto);
 
+    /**
+     * @deprecated since 2026.08; use {@link #getConsultationListRows(Integer)}, which returns
+     *     {@code List<ConsultationListRow>} instead of {@code List<ConsultationRequest>}
+     */
+    @Deprecated(since = "2026.08", forRemoval = false)
     List<ConsultationRequest> getConsults(Integer demoNo);
 
+    /**
+     * @deprecated since 2026.08; construct a {@link ConsultationListFilterDto} and use
+     *     {@link #getConsultationListRows(ConsultationListFilterDto)}, which returns
+     *     {@code List<ConsultationListRow>} instead of {@code List<ConsultationRequest>}
+     */
+    @Deprecated(since = "2026.08", forRemoval = false)
     List<ConsultationRequest> getConsults(String team, boolean showCompleted, Date startDate, Date endDate, String orderby, String desc, String searchDate, Integer offset, Integer limit);
 
     /**
@@ -86,7 +100,10 @@ public interface ConsultationRequestDao extends AbstractDao<ConsultationRequest>
      * @param filter ConsultationListFilterDto the list filters; must not be null
      * @return List of matching requests, at most {@code MAX_LIST_RETURN_SIZE} rows
      * @since 2026-09-30
+     * @deprecated since 2026.08; use {@link #getConsultationListRows(ConsultationListFilterDto)}, which
+     *     returns {@code List<ConsultationListRow>} instead of {@code List<ConsultationRequest>}
      */
+    @Deprecated(since = "2026.08", forRemoval = false)
     List<ConsultationRequest> getConsults(ConsultationListFilterDto filter);
 
     /**
@@ -138,6 +155,9 @@ public interface ConsultationRequestDao extends AbstractDao<ConsultationRequest>
      * @since 2026-04-11
      */
     List<ConsultationRequestListItemDTO> findConsultationDTOsByDemographicId(Integer demographicId);
+    /** Gets the current consultation patient for attachment authorization without locking the row. */
+    Integer findAttachmentPatient(Integer id);
+
     ConsultationRequest lockForAttachmentSync(Integer id);
 
 }

@@ -96,6 +96,16 @@ class RxWebServiceRegressionTest {
         assertThat(response.getMessage()).contains("Could not add");
     }
 
+    @Test
+    void shouldReturnAStructuredFailure_whenMedicationPersistenceCannotBeConfirmed() {
+        var failure = org.junit.jupiter.api.Assertions.assertThrows(jakarta.ws.rs.InternalServerErrorException.class,
+                () -> service.addDrug(createDrugTransfer(4), 1));
+        assertThat(failure.getResponse().getStatus()).isEqualTo(500);
+        var body = (DrugResponse) failure.getResponse().getEntity();
+        assertThat(body.isSuccess()).isFalse();
+        assertThat(body.getMessage()).contains("Review the chart").doesNotContain("synthetic internal detail");
+    }
+
     private static DrugTo1 createDrugTransfer(int drugId) {
         DrugTo1 drug = new DrugTo1();
         Date today = new Date();
@@ -151,6 +161,7 @@ class RxWebServiceRegressionTest {
 
         @Override
         public Drug addDrug(LoggedInInfo info, Drug drug) {
+            if (drug.getId() == 4) throw new jakarta.persistence.PersistenceException("synthetic internal detail");
             return drug.getId() == 1 ? drug : null;
         }
 
@@ -167,7 +178,7 @@ class RxWebServiceRegressionTest {
 
         @Override
         public Drug getAsDomainObject(LoggedInInfo info, DrugTo1 transferObject) {
-            if (transferObject.getDrugId() > 2) {
+            if (transferObject.getDrugId() == 3) {
                 throw new ConversionException("invalid drug");
             }
             Drug drug = new Drug();

@@ -17,7 +17,7 @@ This page is the guide for people who maintain the code. Fonts are covered by
 | Entry point | `HtmlPdfRenderService.render(HtmlPdfRenderRequest)` returns an `HtmlPdfRenderResult` (the PDF bytes and the degradations) or throws `PDFGenerationException` |
 | Engine | Flying Saucer 10.7.0 (`org.xhtmlrenderer`) writing through OpenPDF 3.0.3; PDFBox 3.0.8 reads the output back for checks; jsoup 1.23.2 parses and cleans the HTML; ICU4J reorders right-to-left text |
 | Output | US Letter, 10 mm margins, 0.8 zoom (wide content is shrunk to fit, without limit), DejaVu Sans for every font family, WenQuanYi Micro Hei and Symbola for the characters DejaVu lacks |
-| Callers | `ConvertToEdoc` (forms, HRM, email) and `Doc2PDF` (Messenger). New code injects `HtmlPdfRenderService` |
+| Callers | `ConvertToEdoc` (forms, HRM, email), `Doc2PDF` (Messenger), `CdsExportDataSummaryPdfService` (CDS summary), and `PatientLetterPdfService` (patient letters and previews). New code injects `HtmlPdfRenderService` |
 | Not used for | Saved eForms that run scripts: `EFormBrowserPdfService` (headless Chromium) prints those. JasperReports and the hand-written OpenPDF printers are separate (see the font policy) |
 | Never | Fetches anything over the network, reads a file outside the directories the caller allows, prints a form control's hidden value or a password, or logs a path, a URL or document text |
 | Failure | Is the last resort. A layout that fails is retried in safe mode (the author's styles removed) and then as plain text, with a note printed on the page; only a document that cannot be printed at all throws |
@@ -302,7 +302,7 @@ without its images.
 ## 7 — Degradations and what an operator does
 
 `HtmlPdfRenderService` writes one line per render, with the fixed token `htmlpdf-render`, the source
-(`FORM`, `HRM`, `EMAIL`, `MESSENGER`), the mode that succeeded, the duration and the degradation names
+(`FORM`, `HRM`, `EMAIL`, `MESSENGER`, `CDS_DATA_SUMMARY`, `PATIENT_LETTER`), the mode that succeeded, the duration and the degradation names
 (never a path or content), at the level of the most serious degradation:
 
 ```

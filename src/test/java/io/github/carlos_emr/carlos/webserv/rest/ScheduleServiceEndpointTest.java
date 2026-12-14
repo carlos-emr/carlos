@@ -47,9 +47,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentSearchDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
@@ -108,6 +111,42 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo,42)).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), any(), any(), any()))
             .thenReturn(true);
+    }
+
+    @Test
+    void shouldReturnVisibleRows_whenMonthContainsRestrictedAppointments() {
+        registerMock(DemographicDao.class, mock(DemographicDao.class));
+        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        Appointment slot = monthlyAppointment(1, 0, "FAKE-slot");
+        Appointment visible = monthlyAppointment(2, 42, "FAKE-visible");
+        Appointment deniedByChart = monthlyAppointment(3, 43, "FAKE-private-chart");
+        Appointment deniedByScope = monthlyAppointment(4, 44, "FAKE-private-scope");
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r", "44"))
+                .thenReturn(false);
+        when(mockAppointmentManager.findMonthlyAppointments(mockLoggedInInfo, "101", 2026, 7))
+                .thenReturn(List.of(slot, deniedByChart, visible, deniedByScope));
+
+        try (Response response = request().path("/schedule/fetchMonthly/101/2026/7").get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            var json = responseJson(response);
+            assertThat(json.path("appointments")).hasSize(2);
+            assertThat(json.at("/appointments/0/id").intValue()).isEqualTo(1);
+            assertThat(json.at("/appointments/1/id").intValue()).isEqualTo(2);
+            assertThat(json.toString()).contains("FAKE-visible").doesNotContain("FAKE-private");
+        }
+        verify(mockSecurityInfoManager, never()).isAllowedAccessToPatientRecord(mockLoggedInInfo, 0);
+    }
+
+    private static Appointment monthlyAppointment(int id, int patient, String marker) {
+        Appointment appointment = new Appointment();
+        appointment.setId(id);
+        appointment.setDemographicNo(patient);
+        appointment.setReason(marker + "-reason");
+        appointment.setNotes(marker + "-notes");
+        appointment.setAppointmentDate(java.sql.Date.valueOf("2026-08-12"));
+        appointment.setStartTime(java.sql.Time.valueOf("09:00:00"));
+        appointment.setEndTime(java.sql.Time.valueOf("09:30:00"));
+        return appointment;
     }
 
     @Test
@@ -248,8 +287,14 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
                 mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
         registerMock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class,
                 mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class));
-        when(mockScheduleManager.updateAppointment(any(), eq(42), eq("1000"), any()))
-                .thenThrow(new io.github.carlos_emr.carlos.managers.AppointmentUpdateException(reason));
+        if (path.endsWith("updateAppointment")) {
+            when(mockScheduleManager.updateAppointment(any(), eq(42), eq("1000"), any()))
+                    .thenThrow(new io.github.carlos_emr.carlos.managers.AppointmentUpdateException(reason));
+        } else {
+            when(mockScheduleManager.updateAppointment(any(), eq(42), eq("1000"),
+                    any(io.github.carlos_emr.carlos.managers.ScheduleManager.AppointmentUpdateAction.class), any()))
+                    .thenThrow(new io.github.carlos_emr.carlos.managers.AppointmentUpdateException(reason));
+        }
         try (Response response = request().path(path)
                 .post("{\"id\":42,\"editVersion\":\"1000\",\"reason\":\"FAKE-edit\"}")) {
             assertThat(response.getStatus()).isEqualTo(status);
@@ -276,6 +321,17 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
     @Nested
     @DisplayName("GET /schedule/fetchProvidersApptsCount/{sDate}/{eDate}")
     class GetProviderAppointmentCounts {
+
+        @Test
+        void shouldReturnForbidden_whenCallerLacksAppointmentRead() {
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r", null))
+                    .thenReturn(false);
+
+            try (Response response = request().path("/schedule/fetchProvidersApptsCount/2026-11-01/2026-11-30").get()) {
+                assertThat(response.getStatus()).isEqualTo(403);
+            }
+            verifyNoInteractions(mockScheduleManager);
+        }
 
         @ParameterizedTest
         @CsvSource({
@@ -524,6 +580,38 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
             assertThat(wire.toString()).doesNotContain("PRIVATE_BILLING_HIN");
             org.mockito.Mockito.verifyNoInteractions(mockBillingONCHeader1Dao);
         }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"BC", "AB", ""})
+    @DisplayName("should return appointment history without reading Ontario billing outside Ontario (#3642)")
+    void shouldReturnHistoryWithoutOntarioBilling_whenBillingRegionIsNotOntario(String region) {
+        registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class, mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
+        registerMock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class, mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class));
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_billing", "r", (String) null)).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_billing", "r", "42")).thenReturn(true);
+        var appointment = new io.github.carlos_emr.carlos.commn.model.Appointment();
+        appointment.setId(23);
+        appointment.setDemographicNo(42);
+        when(mockAppointmentManager.getAppointmentHistoryWithoutDeleted(any(), eq(42), anyInt(), anyInt())).thenReturn(List.of(appointment));
+        var properties = io.github.carlos_emr.CarlosProperties.getInstance();
+        String previous = properties.getProperty("billregion");
+        properties.setProperty("billregion", region);
+        try {
+            var response = request().path("/schedule/42/appointmentHistory").post("{}");
+            assertThat(response.getStatus()).isEqualTo(200);
+            var wire = responseJson(response);
+            assertThat(wire.at("/appointments/0/id").intValue()).isEqualTo(23);
+            assertThat(wire.at("/appointments/0/billingDetail").isMissingNode()
+                    || wire.at("/appointments/0/billingDetail").isNull()).isTrue();
+        } finally {
+            if (previous == null) {
+                properties.remove("billregion");
+            } else {
+                properties.setProperty("billregion", previous);
+            }
+        }
+        org.mockito.Mockito.verifyNoInteractions(mockBillingONCHeader1Dao);
     }
 
     @Test

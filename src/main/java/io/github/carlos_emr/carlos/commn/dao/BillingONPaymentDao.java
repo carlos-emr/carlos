@@ -60,6 +60,17 @@ public interface BillingONPaymentDao extends AbstractDao<BillingONPayment> {
      */
     List<BillingONPayment> find3rdPartyPaymentsByBillingNoWithExtItems(Integer billingNo);
 
+    /**
+     * {@link #find3rdPartyPaymentsByBillingNoWithExtItems(Integer)} for several invoices in one
+     * query: every payment row of each invoice with its {@code billingONExtItems} loaded, ordered
+     * by invoice, then payment id. For callers that build a {@code BillingPaymentLedger} per
+     * invoice across a list, such as the payment report.
+     *
+     * @param billingNos the invoices; {@code null} or empty returns an empty list
+     * @return the payment rows, possibly empty
+     */
+    List<BillingONPayment> find3rdPartyPaymentsByBillingNosWithExtItems(List<Integer> billingNos);
+
     /** Load all payment rows tied to one billing number. */
     List<BillingONPayment> listPaymentsByBillingNo(Integer billingNo);
 
@@ -116,21 +127,6 @@ public interface BillingONPaymentDao extends AbstractDao<BillingONPayment> {
             paidTotal = paidTotal.add(amtPaid);
         }
         return paidTotal;
-    }
-
-    /**
-     * The third-party ledger balance: what the staff payments screen shows as the invoice's balance,
-     * {@code total - payments - discounts + credits}. A discount (write-off) reduces what is owed just
-     * as a payment does, so a $100 invoice with $80 paid and a $20 discount owes $0.00. Anything that
-     * asks a patient for money must use this figure, never the payment total alone.
-     */
-    static BigDecimal calculateLedgerBalance(BigDecimal invoiceTotal, List<BillingONPayment> paymentRecords) {
-        BigDecimal balance = invoiceTotal == null ? BigDecimal.ZERO : invoiceTotal;
-        for (BillingONPayment bPay : paymentRecords) {
-            balance = balance.subtract(bPay.getTotal_payment()).subtract(bPay.getTotal_discount())
-                    .add(bPay.getTotal_credit());
-        }
-        return balance;
     }
 
     /** Utility used by legacy callers and tests to total refund amounts in memory. */

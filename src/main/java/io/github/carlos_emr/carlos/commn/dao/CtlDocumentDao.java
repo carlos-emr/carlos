@@ -42,6 +42,8 @@ public interface CtlDocumentDao extends AbstractDao<CtlDocument>, CdsExportPatie
 
     public List<CtlDocument> findByDocumentNoAndModule(Integer ctlDocNo, String module);
 
+    List<CtlDocument> findDemographicLinksByDocumentNos(Collection<Integer> documentNos);
+
     /**
      * Finds every module link for the supplied document numbers.
      * Null document numbers and duplicate values are ignored. A null, empty, or

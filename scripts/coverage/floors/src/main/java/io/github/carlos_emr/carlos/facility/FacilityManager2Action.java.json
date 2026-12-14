@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/facility/FacilityManager2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d5856a69a567cedf9457dc60287e96159aa4fd74"
+  },
+  "evidenceSha256": "4d29f5129a9e69faff9fdfb93803c1dee8e7c21ba0218e3133b8f39662dfd82b"
+}

@@ -57,6 +57,10 @@ class DemographicLoggedInInfoSessionGuard2ActionUnitTest extends CarlosWebTestBa
     @MethodSource("affectedActionClasses")
     void shouldThrowSecurityException_whenLoggedInInfoSessionAttributeIsMissing(String actionClassName) throws Exception {
         setSessionAttribute(LOGGED_IN_INFO_SESSION_KEY, null);
+        if (actionClassName.endsWith(".DeleteDemographicRelationship2Action")
+                || actionClassName.endsWith(".DemographicMergeRecord2Action")) {
+            mockRequest.setMethod("POST");
+        }
 
         ActionSupport action = instantiateAction(actionClassName);
 

@@ -95,6 +95,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     private RoleProgramAccessDAO roleProgramAccessDAO;
     private RolesManager roleManager;
     private CaseManagementTmpSaveDao caseManagementTmpSaveDao;
+    @Autowired
+    private CasemgmtNoteLockDao casemgmtNoteLockDao;
     private AdmissionManager admissionManager;
 
     @Autowired
@@ -1237,6 +1239,34 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         // separately from an action committed the deletion even when the replacement failed.
         deleteTmpSave(providerNo, demographicNo, programId);
         tmpSave(providerNo, demographicNo, programId, noteId, note);
+    }
+
+    @Override
+    public boolean replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note) {
+        String provider = observed.getProviderNo();
+        Integer patient = observed.getDemographicNo();
+        if (!casemgmtNoteLockDao.lockOwnedNote(observed.getId(), provider, patient,
+                observed.getNoteId(), observed.getSessionId())) {
+            return false;
+        }
+        replaceTmpSave(provider, patient.toString(), programId, noteId, note);
+        return true;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public <T> T saveWithOwnedNoteLock(CasemgmtNoteLock observed, java.util.concurrent.Callable<T> save,
+                                       java.util.function.Function<T, Long> savedNoteId) throws Exception {
+        // Read for update: from here to the commit nobody can be handed this lock, and a lock
+        // that already went to another editor ends the save before it writes anything.
+        if (!casemgmtNoteLockDao.lockOwnedNote(observed.getId(), observed.getProviderNo(),
+                observed.getDemographicNo(), observed.getNoteId(), observed.getSessionId())) {
+            throw new NoteLockLostException();
+        }
+        T saved = save.call();
+        casemgmtNoteLockDao.pointAtRevision(observed.getId(), observed.getProviderNo(), observed.getSessionId(),
+                savedNoteId.apply(saved));
+        return saved;
     }
 
     @Override

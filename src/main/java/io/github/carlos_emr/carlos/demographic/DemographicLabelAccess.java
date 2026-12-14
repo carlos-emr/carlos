@@ -25,6 +25,7 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 /** Authorizes the patient used by label queries before loading any report data. */
 final class DemographicLabelAccess {
@@ -33,24 +34,27 @@ final class DemographicLabelAccess {
     /**
      * Returns the authorized canonical patient ID, or null after an authorized
      * caller supplies an invalid ID. Access denial takes precedence over HTTP 400.
+     *
+     * <p>Three checks, in this order. A login without chart-wide {@code _demographic} read is
+     * refused before the identifier is looked at, so an invalid identifier tells it nothing. An
+     * identifier that is not a canonical positive patient number (a typo, a HIN, or an alias such
+     * as {@code 00123}, which JDBC would match to patient 123) is then answered 400. Last, the
+     * canonical number gets the patient-specific read check, which also refuses a lockout on that
+     * patient.</p>
+     *
+     * <p>The identifier is never handed to the privilege check before it is validated:
+     * {@code SecurityInfoManager} refuses any non-canonical patient number outright (#6958), so
+     * doing so answered an authorized caller's typo with 403, as if access were the problem.</p>
      */
     static String authorizeRead(LoggedInInfo loggedInInfo, String requestedId,
             HttpServletResponse response, SecurityInfoManager securityInfoManager) throws IOException {
-        requireRead(loggedInInfo, requestedId, securityInfoManager);
-        final String demographicNo;
-        try {
-            int parsed = Integer.parseInt(requestedId);
-            if (parsed <= 0) throw new NumberFormatException("Non-positive patient ID");
-            demographicNo = Integer.toString(parsed);
-        } catch (NumberFormatException ex) {
+        requireRead(loggedInInfo, null, securityInfoManager);
+        String demographicNo = PatientRecordAccess.canonicalizePositiveDemographicNo(requestedId);
+        if (demographicNo == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid patient identifier");
             return null;
         }
-        // JDBC numeric comparisons accept alternate spellings such as 00123. Check
-        // the canonical ACL too so an alias cannot bypass a patient-specific denial.
-        if (!demographicNo.equals(requestedId)) {
-            requireRead(loggedInInfo, demographicNo, securityInfoManager);
-        }
+        requireRead(loggedInInfo, demographicNo, securityInfoManager);
         return demographicNo;
     }
 

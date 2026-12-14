@@ -229,4 +229,24 @@ class GeneratePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report)");
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "BUSY, 503",
+            "NOT_PRINTABLE, 500",
+            "TOO_MANY_PAGES, 500"
+    })
+    void shouldMapRenderReasonToHttpStatus_whenRenderingFails(
+            io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException.Reason reason,
+            int expectedStatus) throws Exception {
+        request.addParameter("demos", "1");
+        request.addParameter("reportLetter", "7");
+        when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull()))
+                .thenThrow(new io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException(reason));
+
+        assertThat(new GeneratePatientLetters2Action().execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(response.getStatus()).isEqualTo(expectedStatus);
+        assertThat(request.getAttribute("letterGenerationFailed")).isEqualTo(Boolean.TRUE);
+        assertThat(response.getContentType()).isNull();
+    }
 }

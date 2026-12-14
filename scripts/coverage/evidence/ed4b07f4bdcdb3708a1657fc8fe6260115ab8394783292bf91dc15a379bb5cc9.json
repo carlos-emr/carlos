@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c4226893493b47ea9f763c8b65d250fcda84c8ce",
+  "comparisonSha256": "6b9cc2b646a911a19030430f105bef54ed77fec4c570e7f26826531b55eb23bb",
+  "baselineCommit": "4ae3f72c60fd8501ecc48afdbf005205c6b27a43",
+  "baselineSourceTree": "c4226893493b47ea9f763c8b65d250fcda84c8ce",
+  "baselineReportSha256": "f22de7c5ab93d0826e443def7f0ff29e0dc5a79b1019cc795f91b0fb58a072ef",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 31,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.web.AdminGroupActionsTest",
+    "io.github.carlos_emr.carlos.commn.service.MyGroupMembershipServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.service.MyGroupMembershipServiceUnitTest",
+    "io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembers2ActionUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/service/MyGroupMembershipService.java": {
+      "lines": 90.9090909090909,
+      "instructions": 93.33333333333333,
+      "branches": 66.66666666666667,
+      "sourceBlob": "ff3964856bfba947c5eb8e3551d6e641a642dce1"
+    }
+  },
+  "exclusions": {}
+}

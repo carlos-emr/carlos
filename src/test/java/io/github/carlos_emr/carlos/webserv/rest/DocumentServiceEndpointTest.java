@@ -23,9 +23,12 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.util.List;
 
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.core.Response;
@@ -43,6 +46,7 @@ import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DocumentTo1;
 
 /**
@@ -79,6 +83,11 @@ class DocumentServiceEndpointTest extends CarlosRestTestBase {
         return service;
     }
 
+    @Override
+    protected List<Object> additionalServerProviders() {
+        return List.of(new SecurityExceptionMapper());
+    }
+
     @BeforeEach
     void setUpSecurity() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), any(), any(), any()))
@@ -93,6 +102,22 @@ class DocumentServiceEndpointTest extends CarlosRestTestBase {
         doc.setProviderNo("999");
         doc.setContentType("application/pdf");
         return doc;
+    }
+
+    @Test
+    void shouldReturnForbidden_whenManagerDeniesPatientDocumentWrite() throws IOException {
+        when(mockDocumentManager.createDocument(eq(mockLoggedInInfo), any(Document.class), eq(123),
+                eq("999"), any(byte[].class))).thenThrow(new SecurityException("Patient document write access denied"));
+        DocumentTo1 document = createValidDocumentTo1();
+        document.setQueue(1);
+
+        for (String route : List.of("saveDocumentToDemographic", "uploadPendingDocuments")) {
+            try (Response response = request().path("/document/" + route).post(Entity.json(document))) {
+                assertThat(response.getStatus()).as(route).isEqualTo(403);
+                assertThat(responseJson(response).path("code").textValue()).isEqualTo("SECURITY_ERROR");
+            }
+        }
+        verify(mockDocumentManager, never()).addDocumentToQueue(any(), any(), any());
     }
 
     /** Tests for POST /document/saveDocumentToDemographic endpoint. */

@@ -78,6 +78,15 @@ public final class CdsPreparedMedicationDefaults {
         if (!prescription.has("strengthText")) prescription.putNull("strengthText");
         else if (!prescription.get("strengthText").isNull()
                 && !prescription.get("strengthText").isTextual()) throw invalid();
+        if (!prescription.has("writtenDirections")) prescription.putNull("writtenDirections");
+        else if (!prescription.get("writtenDirections").isNull()) {
+            var directions = prescription.get("writtenDirections");
+            if (!directions.isObject() || directions.size() != 1 || !directions.has("text")
+                    || !directions.get("text").isNull() && !directions.get("text").isTextual()) throw invalid();
+        }
+        if (!prescription.has("medicationComponents")) prescription.putNull("medicationComponents");
+        else if (!prescription.get("medicationComponents").isNull()
+                && !prescription.get("medicationComponents").isTextual()) throw invalid();
         JsonNode amount = prescription.get("duration"), unit = prescription.get("durationUnit");
         if (amount == null || unit == null) throw invalid();
         if (amount.isNull() != unit.isNull()) throw invalid();

@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -91,8 +92,16 @@ class DocumentServiceRegressionTest {
     }
 
     @Test
+    void shouldRefuseSave_whenCallerLacksDocumentWrite() {
+        assertThatThrownBy(() -> service.saveDocumentToDemographic(validDocument()))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        verifyNoInteractions(documentManager);
+    }
+
+    @Test
     @DisplayName("should return bad request when save payload has null file contents")
     void shouldReturnBadRequest_whenSavePayloadHasNullFileContents() {
+        grantDocumentWriteAccess();
         DocumentTo1 document = validDocument();
         document.setFileContents(null);
 
@@ -105,6 +114,7 @@ class DocumentServiceRegressionTest {
     @Test
     @DisplayName("should return bad request when save payload has empty file contents")
     void shouldReturnBadRequest_whenSavePayloadHasEmptyFileContents() {
+        grantDocumentWriteAccess();
         DocumentTo1 document = validDocument();
         document.setFileContents(new byte[0]);
 
@@ -117,6 +127,7 @@ class DocumentServiceRegressionTest {
     @Test
     @DisplayName("should return bad request when save document filename validation is wrapped")
     void shouldReturnBadRequest_whenSaveDocumentFilenameValidationIsWrapped() throws Exception {
+        grantDocumentWriteAccess();
         String validationMessage = "unsafe filename ../secret.pdf";
         when(documentManager.createDocument(eq(loggedInInfo), any(Document.class), eq(DEMOGRAPHIC_NO),
                 eq(PROVIDER_NO), eq(FILE_CONTENTS)))
@@ -166,10 +177,14 @@ class DocumentServiceRegressionTest {
     }
 
     private void grantPendingDocumentWriteAccess() {
+        grantDocumentWriteAccess();
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
+        when(programManager2.getCurrentProgramInDomain(loggedInInfo, PROVIDER_NO)).thenReturn(null);
+    }
+
+    private void grantDocumentWriteAccess() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, ""))
                 .thenReturn(true);
-        when(programManager2.getCurrentProgramInDomain(loggedInInfo, PROVIDER_NO)).thenReturn(null);
     }
 
     private static DocumentTo1 validPendingDocument() {

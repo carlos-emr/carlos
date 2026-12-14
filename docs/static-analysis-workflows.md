@@ -424,10 +424,10 @@ heap (`java.lang.OutOfMemoryError: Java heap space`). It failed this way on ever
 `main`, `develop` and `release/2026.08`. Pull-request analyses are incremental and stayed green, so
 the failure appeared only after merge.
 
-`pom.xml` sets `sonar.scanner.javaOpts` (`-Xmx8g`). The plugin passes top-level POM properties to the
-engine launcher, so the setting applies to push and pull-request runs alike, and the workflow needs
-no change. If the branch analysis runs out of heap again, raise this value. The hosted runner has
-16 GB, and the Maven JVM that launches the scanner also needs memory.
+`pom.xml` sets `sonar.scanner.javaOpts` (`-Xmx8g`) for both branch and pull-request analyses.
+Large release PRs can exhaust a 4 GiB heap during Java taint analysis. The workflow runs
+`mvn verify` first using two test forks. After that JVM exits, a fresh Maven process with a 2 GiB
+heap starts the scanner against the compiled classes and JaCoCo report on the same 16 GiB runner.
 
 ---
 

@@ -229,7 +229,7 @@ async function workflow(s) {
       s.context.waitForEvent('page', { timeout: 20000 }),
       s.context.waitForEvent('response', { timeout: 20000, predicate: r => r.request().method() === 'POST'
         && new URL(r.url()).pathname.endsWith('/billing/CA/ON/ViewGenRADesc') }),
-      row.locator('a', { hasText: 'Report' }).click(),
+      row.locator('button', { hasText: 'Report' }).click(),
     ]);
     h.wireStrictPage(report, 'ra-report', s.recorder);
     await report.waitForLoadState('domcontentloaded');

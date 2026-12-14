@@ -52,6 +52,25 @@ class PortalEmailDelivery2ActionUnitTest extends CarlosUnitTestBase {
         stored.setPortalDeliveryState(EmailLog.PortalDeliveryState.READY);
         execute("GET", "45");
         assertThat(request.getAttribute("recoveryView")).isEqualTo("WAIT");
+        assertThat(request.getAttribute("stoppedBeforeAnyPassword")).isEqualTo(false);
+    }
+
+    @Test void shouldSayNoPasswordWasCreated_forAnEmailStoppedBecausePasswordsWereOff() throws Exception {
+        stored.setStatus(EmailLog.EmailStatus.FAILED);
+        stored.setPortalDeliveryState(EmailLog.PortalDeliveryState.REVOKED);
+        stored.setErrorMessage(PortalEmailDeliveryService.PASSWORDS_OFF);
+        execute("GET", "45");
+        assertThat(request.getAttribute("recoveryView")).isEqualTo("REVOKED");
+        assertThat(request.getAttribute("stoppedBeforeAnyPassword")).isEqualTo(true);
+    }
+
+    @Test void shouldSayThePasswordWasRevoked_forAnEmailWhosePasswordWasRevoked() throws Exception {
+        stored.setStatus(EmailLog.EmailStatus.FAILED);
+        stored.setPortalDeliveryState(EmailLog.PortalDeliveryState.REVOKED);
+        stored.setPortalSecretId(77L);
+        execute("GET", "45");
+        assertThat(request.getAttribute("recoveryView")).isEqualTo("REVOKED");
+        assertThat(request.getAttribute("stoppedBeforeAnyPassword")).isEqualTo(false);
     }
 
     @Test void shouldRecoverThenRedirectToTheReadOnlyPage_forPost() throws Exception {

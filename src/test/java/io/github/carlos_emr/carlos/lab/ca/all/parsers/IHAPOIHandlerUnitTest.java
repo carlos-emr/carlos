@@ -35,6 +35,8 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -44,6 +46,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import ca.uhn.hl7v2.HL7Exception;
@@ -87,6 +90,53 @@ class IHAPOIHandlerUnitTest {
             throw new RuntimeException("Failed to load IHAPOI test data", e);
         }
         return messages.stream();
+    }
+
+    /**
+     * An Interior Health report names its department in OBR-24. A code the handler's list does not
+     * name (HL7 table 0074 has many, such as CH for chemistry or HM for haematology) used to throw
+     * from {@code SENDING_APPLICATION.valueOf}, and the upload, which stores the discipline, discarded
+     * the whole file. It files as LAB, the lookup's own fallback; a listed code keeps its key.
+     */
+    @ParameterizedTest
+    @CsvSource({"CH, LAB", "HM, LAB", "MIC, LAB", "BBK, BBK", "MB, MB", "OE, HR", "IHARAD, RAD", "PTH, PTH"})
+    @DisplayName("should file an unlisted department code as LAB and keep a listed code's key")
+    void shouldMapDepartmentCodeToDiscipline_forListedAndUnlistedCodes(String code, String discipline)
+            throws Exception {
+        IHAPOIHandler handler = createHandler(withDepartmentCode(sample("chemistry_lab.txt"), code));
+
+        assertThat(handler.getDiscipline()).isEqualTo(discipline + ":" + handler.getObservationHeader(0, 0));
+    }
+
+    private static String sample(String name) throws IOException {
+        URL url = Thread.currentThread().getContextClassLoader().getResource("IHAPOI_test_data.zip");
+        assertThat(url).as("IHAPOI test archive").isNotNull();
+        try (ZipFile zipFile = new ZipFile(url.getPath())) {
+            ZipEntry entry = zipFile.getEntry("IHAPOI_test_data/" + name);
+            assertThat(entry).as(name).isNotNull();
+            try (InputStream is = zipFile.getInputStream(entry)) {
+                return IOUtils.toString(is, "UTF-8");
+            }
+        }
+    }
+
+    /** Puts {@code code} in OBR-24 of every OBR segment, leaving the rest of the message as it was. */
+    private static String withDepartmentCode(String hl7Body, String code) {
+        Matcher obr = Pattern.compile("(?m)^OBR\\|.*$").matcher(hl7Body);
+        StringBuilder out = new StringBuilder();
+        int rewritten = 0;
+        while (obr.find()) {
+            List<String> fields = new ArrayList<>(List.of(obr.group().split("\\|", -1)));
+            while (fields.size() <= 24) {
+                fields.add("");
+            }
+            fields.set(24, code);
+            obr.appendReplacement(out, Matcher.quoteReplacement(String.join("|", fields)));
+            rewritten++;
+        }
+        obr.appendTail(out);
+        assertThat(rewritten).as("OBR segments rewritten").isPositive();
+        return out.toString();
     }
 
     private IHAPOIHandler createHandler(String hl7Body) throws HL7Exception {

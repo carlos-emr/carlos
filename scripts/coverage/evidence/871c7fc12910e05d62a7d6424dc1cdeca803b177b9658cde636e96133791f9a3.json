@@ -1,0 +1,222 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9f01250f891057a435b01bd1a62e231f456bc2c2",
+  "comparisonSha256": "5a575f2e9fe84ea47119e5df7dd9b43ea3d4906e6434e87dc1fd97e633e9e8e5",
+  "baselineCommit": "e2002def19f14cdcd82f0f61107eae2671d0e97e",
+  "baselineSourceTree": "9f01250f891057a435b01bd1a62e231f456bc2c2",
+  "baselineReportSha256": "43dff32d8559e05d17dde6493dfb9e08e34ed66223096a93d3580b651fec3d7b",
+  "baselineLane": "Focused OpenJDK 25.0.5.1 and Maven Surefire tests with JaCoCo 0.8.16 for #3059 legacy GET mutator guards and contract enrollment",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/UpdateDemographicProvider2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "99b26d518525df0be2ebdf71357dee0171a17624"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4b5acd6baf21239d8798f46d9285372bc614223d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DeleteDemographicRelationship2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "95c359c38420e8349e4a44683a77c7892d224396"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditHtml2Action.java": {
+      "lines": 100.0,
+      "instructions": 99.2156862745098,
+      "branches": 96.875,
+      "sourceBlob": "6833df1d3c370a06fbabd3c7a6d45d963558f9f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocument2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "153162a88ea87aac4f16bc0f5485747c76dc48d9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddGroup2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "57f2c2e66cd27cdce0ac0a78c044925fd8ed8895"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddToGroup2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "966c1cdab0313eeb91b3a6a7b28be2fb0fdddf12"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DeleteGroup2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3c23b79f51d4b5ace36eb3dc4a5ed8962aab130d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/ManageEForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b02875b4cc063633a291c9dc7e1946768d4485af"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/RemEForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8b1a32e3818cc38ed2872e4326832dbe6662c323"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/RemoveFromGroup2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "519c1657ba0c4790e50c770a6dd65dd618c103d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/RestoreEForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f159e7db6f673074da618a2713dea54d44be33e2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/upload/HtmlUpload2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "adb134f729d0f28227669438d292a2fd07ff5375"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/upload/ImageUpload2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "245b7b9f96ce47594c858acdb4b95b6a3b8b5961"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddDepartment2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "20cf3bc77e7573216294335433ac55b06ad41e50"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddInstitution2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "38285c3603bbd9163dc6c20dccd39385a6f37bd2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddService2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1b3e8d4133d714e22adc7995eeb148056a39b823"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddSpecialist2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f9fb89fc95a61706d2c255619125afbb7613b5f8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConDeleteServices2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "710bfa5a268eda63868bdcf9b7a30e65b58cf2b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConDisplayInstitution2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9582f0ffc79ba03a9b8b03e4b1d973858c963358"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConDisplayService2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0167c0c911c1275d0678e352b8291998733165d8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConEditDepartments2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "157747f115e44b58e0555e63f686397a72612c4e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConEditInstitutions2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1d7d17fdf60c48d03b2125988a59687d3c835e31"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConEditSpecialists2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "231cda527987b88b9ad512e45840c7101ecc3012"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConEnableReqResp2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "234af0f97e574407d934783c053edc06bfdb1982"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateDrugref2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b1b49da1ade812064e9c8d68f9945fb370493df8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTAddGroup2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "522991222137d45cb64da967f7ec95a48e415841"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTAddToGroup2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bca78b8fe59e90a355375ffef30edce96a3622ec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTDeleteGroup2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4cb57356bd11c988e7b568f582edf1534a2ef1da"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTRemoveFromGroup2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "caa72c68fd1a72ed6c51d3d392d8fdbd287213e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/www/DefaultEncounterIssue2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a32c37eb1fd31727552dfcf9bf5b0aad6a248641"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/www/IssueAdmin2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b3ff99c0dfe58692fb5d4dda7d09d8cddf7672d9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/www/MessageBannerAction.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7714ab45d8fc46d603d846cd1060b3ae20289fd3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/www/OrganizationMessage2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7b622e8e81ed59d138e53ef057dec7d4bc814a8b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/www/SystemMessage2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3c935a53f33a25ad0a32869fb45f381804539e56"
+    }
+  }
+}

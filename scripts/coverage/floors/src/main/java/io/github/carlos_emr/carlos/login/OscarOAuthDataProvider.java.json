@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/login/OscarOAuthDataProvider.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "2014981693fc25cf7cc587b3395e8ee825c2e9c5"
+  },
+  "evidenceSha256": "46271c1a159dd4881cd452f0d24623da5decc1c3178ebbbf9d536c691fbd4f6b"
+}

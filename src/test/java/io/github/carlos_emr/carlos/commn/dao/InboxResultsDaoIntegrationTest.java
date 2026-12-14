@@ -112,6 +112,7 @@ public class InboxResultsDaoIntegrationTest extends CarlosTestBase {
 
     private Integer createDemographic() {
         Demographic demo = new Demographic();
+            demo.setPrefName("");
         demo.setFirstName("Test");
         demo.setLastName("Patient");
         demo.setHin("1234567890");
@@ -410,6 +411,58 @@ public class InboxResultsDaoIntegrationTest extends CarlosTestBase {
             LabResultData lrd = result.get(0);
             assertThat(lrd.labType).isEqualTo(LabResultData.DOCUMENT);
             assertThat(lrd.segmentID).isEqualTo(String.valueOf(doc.getDocumentNo()));
+        }
+
+        @Test
+        @DisplayName("should leave a deleted document out without reporting an incomplete page")
+        void shouldSkipDeletedDocument_withoutReportingIncompletePage() {
+            // Given: a document still routed, unread, to the provider, and one deleted afterwards;
+            // deleting keeps the routing so that the document can be restored.
+            Document kept = createDocument("lab", PROVIDER_NO, 'A');
+            createCtlDocument("demographic", demoId, kept.getDocumentNo());
+            createProviderLabRouting(PROVIDER_NO, kept.getDocumentNo(), "DOC", "N");
+            Document deleted = createDocument("lab", PROVIDER_NO, 'D');
+            createCtlDocument("demographic", demoId, deleted.getDocumentNo());
+            createProviderLabRouting(PROVIDER_NO, deleted.getDocumentNo(), "DOC", "N");
+
+            // When
+            InboxDocumentResults result = inboxResultsDao.readDocumentResults(
+                    PROVIDER_NO, String.valueOf(demoId), "", "", "", "N",
+                    false, null, null, false, null, null, null, null);
+
+            // Then
+            assertThat(result.items()).extracting(row -> row.segmentID)
+                    .containsExactly(String.valueOf(kept.getDocumentNo()));
+            assertThat(result.omittedRows()).isZero();
+        }
+
+        /**
+         * CodeRabbit on #7019: deleted documents were dropped after LIMIT, so a page that held only deleted
+         * documents came back empty and the Inbox stopped paging before the active documents after it. Each query
+         * shape now leaves them out before LIMIT: with one document per page, page 0 is the active one.
+         */
+        @ParameterizedTest(name = "mixLabsAndDocs={0}, onePatient={1}")
+        @CsvSource({"false, true", "true, true", "false, false", "true, false"})
+        @DisplayName("should page past deleted documents to the active one")
+        void shouldPagePastDeletedDocuments_toTheActiveOne(boolean mixLabsAndDocs, boolean onePatient) {
+            // Given: an active document, then a deleted one that sorts first (same dates, higher number).
+            Document kept = createDocument("lab", PROVIDER_NO, 'A');
+            createCtlDocument("demographic", demoId, kept.getDocumentNo());
+            createProviderLabRouting(PROVIDER_NO, kept.getDocumentNo(), "DOC", "N");
+            Document deleted = createDocument("lab", PROVIDER_NO, 'D');
+            createCtlDocument("demographic", demoId, deleted.getDocumentNo());
+            createProviderLabRouting(PROVIDER_NO, deleted.getDocumentNo(), "DOC", "N");
+            assertThat(deleted.getDocumentNo()).isGreaterThan(kept.getDocumentNo());
+
+            // When
+            InboxDocumentResults page0 = inboxResultsDao.readDocumentResults(
+                    PROVIDER_NO, onePatient ? String.valueOf(demoId) : null, "", "", "", "N",
+                    true, 0, 1, mixLabsAndDocs, null, null, null, null);
+
+            // Then
+            assertThat(page0.items()).extracting(row -> row.segmentID)
+                    .containsExactly(String.valueOf(kept.getDocumentNo()));
+            assertThat(page0.omittedRows()).isZero();
         }
 
         @Test
@@ -751,6 +804,7 @@ public class InboxResultsDaoIntegrationTest extends CarlosTestBase {
 
         private Integer createPatientWithoutHin(String lastName) {
             Demographic demo = new Demographic();
+            demo.setPrefName("");
             demo.setFirstName("Nohin");
             demo.setLastName(lastName);
             demo.setHin(null);

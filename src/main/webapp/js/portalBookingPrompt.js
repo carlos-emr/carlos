@@ -335,7 +335,10 @@
         function promptState(prompt) {
             // A request in the read state says "Read" once, not "Read · Read".
             if (prompt.state === 'read') { return message('state.read'); }
-            return message('state.' + prompt.state) + ' · ' + message(prompt.readAt ? 'read' : 'unread');
+            const state = message('state.' + prompt.state) + ' · ' + message(prompt.readAt ? 'read' : 'unread');
+            // This is a review prompt, not evidence that staff have not already followed up.
+            return ['declined_all', 'expired'].includes(prompt.state)
+                ? state + ' · ' + message('reviewFollowUp') : state;
         }
         function cell(text) {
             const node = document.createElement('td'); node.textContent = text; return node;
@@ -490,7 +493,10 @@
             // What to say when the action refused before anything reached the portal.
             let refusalKey = 'notSent';
             try {
-                const body = await post(Object.assign({ method: 'create' }, createParams(pending)));
+                // createParams copies named fields only, so nothing else in the stored request is posted.
+                const createRequest = createParams(pending);
+                createRequest.method = 'create';
+                const body = await post(createRequest);
                 if (!validPrompt(body.prompt) || typeof body.created !== 'boolean'
                         || body.prompt.urgency !== pending.urgency
                         || body.prompt.appointmentType !== pending.appointmentType) {
@@ -554,6 +560,9 @@
             offerProvider.addEventListener('change', update);
             [offerAfter, offerWithin].forEach(input => input.addEventListener('input', () => {
                 clearTimeout(windowTimer);
+                // A lookup still in flight asked about an earlier window: its answer is ignored, so it
+                // cannot restore the choice during the typing pause.
+                providersRequest++;
                 // The list on screen belongs to the previous window. Its choice is set aside at once, and
                 // comes back only if the new list has it, so nothing is sent from a stale list while the
                 // new window waits out the typing and the lookup.

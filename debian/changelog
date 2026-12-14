@@ -1,3 +1,45 @@
+carlos-emr (2026.09.0~snapshot33) resolute; urgency=medium
+
+  * Prepare 2026.08.0-beta11 from the 2026.08 maintenance branch.
+  * Require complete clinical fax attachments, verify installed test results,
+    and qualify concurrent corrected lab uploads on Ontario and BC schemas.
+  * Protect existing Tomcat mounts on upgrade and verify release assets before
+    publishing the Debian packages.
+
+  * Preserve encounter notes, appointment and prescription details, patient
+    privacy choices, lab routing and the clinic follow-up workflows.
+  * Preserve longer OSCAR billing identifiers, lab disciplines and measurement
+    mapping types on import. Include the companion preflight and recovery changes.
+
+ -- CARLOS EMR Maintainers <michael@maplecreekmedical.ca>  Sun, 06 Dec 2026 11:56:35 -0500
+
+carlos-emr (2026.09.0~snapshot32) resolute; urgency=medium
+
+  * Prepare 2026.08.0-beta10 with carlos-ctl 1.3.7 and DrugRef 1.0.1. The
+    beta 9 release stopped before draft creation. This build stamps the WAR
+    in writable staging and records the Debian prerelease version before
+    attestation.
+  * Build carlos-emr-drugref from a DrugRef release cut from drugref2026's
+    main. The build refuses a published tag that names another commit, and
+    a WAR that is not stamped with the release.
+  * DrugRef 1.0.1 bundles no library with a published advisory. It drops
+    commons-beanutils (CVE-2025-48734), which it never used, and updates
+    commons-lang3 (CVE-2025-48924), the PostgreSQL JDBC driver, Spring
+    Framework and Log4j.
+
+ -- CARLOS EMR Maintainers <michael@maplecreekmedical.ca>  Wed, 25 Nov 2026 20:06:00 -0500
+
+carlos-emr (2026.09.0~snapshot31) resolute; urgency=medium
+
+  * Prepare 2026.08.0-beta9 from release/2026.08. Release builds stamp this
+    changelog with the exact Debian version derived from the tag.
+  * Ship carlos-ctl 1.3.6 with OSCAR 19 document preflight, billing and text
+    reconciliation, bounded audit-log checks and private import diagnostics.
+  * Apply provider-site billing restrictions in multisite mode. Restore OHIP
+    provider choices and disk history in single-site clinics after import.
+
+ -- CARLOS EMR Maintainers <michael@maplecreekmedical.ca>  Tue, 24 Nov 2026 20:37:00 -0500
+
 carlos-emr (2026.09.0~snapshot30) resolute; urgency=medium
 
   * Prepare 2026.08.0-beta8 with the OSCAR 19 import compatibility fix.
@@ -8,6 +50,16 @@ carlos-emr (2026.09.0~snapshot30) resolute; urgency=medium
   * Ship physical ON/BC schema contracts and the format-3 import manifest for
     the new signature column. Pin carlos-ctl 1.3.3 for source provenance,
     eForm collision handling and final verification of restored files.
+
+  * Harden deferred installation and restored configuration startup without
+    changing the published carlos-ctl dependency or its calling conventions.
+  * Preserve operator nginx state, saved debconf choices and the published
+    Tomcat conffile payloads during upgrades.
+  * Correct configuration provenance, audit purge recovery and release
+    qualification binding to the artifacts actually published.
+  * Stop only the port 80/443 services the operator approved: the stop run
+    is given the units of the plan that was shown and leaves, and reports,
+    anything that took a port while the question was open (#6060).
 
  -- CARLOS EMR Maintainers <michael@maplecreekmedical.ca>  Mon, 09 Nov 2026 13:00:00 +0000
 

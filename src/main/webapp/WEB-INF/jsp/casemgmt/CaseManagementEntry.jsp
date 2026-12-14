@@ -234,7 +234,11 @@
                     if (legacyAutosaveStopped) return;
                     if (legacyAutosaveAcknowledged(xhr, autosaveUrl)) {
                         showLegacyAutosaveStatus('saved', '${carlos:forJavaScriptBlock(draftSavedLabel)}');
-                    } else if (xhr.status === 409) {
+                    } else if (xhr.status === 409 && xhr.getResponseHeader('X-Carlos-Note-Lock-Lost') === 'true') {
+                        // Only a confirmed loss stops autosave. An unmarked 409 (a session handoff
+                        // still pending, a lock read that failed) leaves the lock with this editor,
+                        // and these autosaves are the only thing that renews its lease: stopping
+                        // them would let the note go idle and be handed to someone else.
                         legacyAutosaveStopped = true;
                         showLegacyAutosaveStatus('conflict', '${carlos:forJavaScriptBlock(draftSaveConflictLabel)}');
                     } else {
@@ -320,8 +324,12 @@
         </c:if>
         <input type="hidden" name="addIssue" value="null"/>
         <%-- Patient issue (casemgmt_issue id) a Delete or Change Issue button targets; never a row position (#6090). --%>
-        <input type="hidden" name="caseIssueId" value=""/>
         <input type="hidden" name="issueSelectionById" value="true"/>
+        <input type="hidden" name="renderedIssueIdentity" value=""/>
+        <c:forEach var="renderedIssue" items="${caseManagementEntryForm.issueCheckList}">
+            <input type="hidden" name="renderedIssueIdentity"
+                   value="${carlos:forHtmlAttribute(renderedIssue.issue.id)}:${carlos:forHtmlAttribute(renderedIssue.issue.issue_id)}"/>
+        </c:forEach>
 
         <b><fmt:message key="casemanagementEntry.clientname"/>
             <I>
@@ -381,13 +389,14 @@
 
         <tr style="background-color: ${counter % 2 == 0 ? '#EEEEFF' : 'white'}; text-align: center;">
             <td>
-                <input type="checkbox" name="${cbb.issue.id > 0 ? 'selectedCaseIssueId' : 'selectedCatalogIssueId'}"
+                <input type="checkbox" id="issue-check-${status.index}" name="${cbb.issue.id > 0 ? 'selectedCaseIssueId' : 'selectedCatalogIssueId'}"
                        value="<carlos:encode value='${cbb.issue.id > 0 ? cbb.issue.id : cbb.issue.issue_id}' context='htmlAttribute'/>"
                        onchange="setChangeFlag(true);"
+                       ${cbb.checked eq 'on' ? 'checked' : ''}
                        ${checkBoxDisabled ? 'disabled' : ''} />
             </td>
             <td style="${cbb.issueDisplay.priority eq 'allergy' ? 'background-color: yellow;' : ''}">
-                ${cbb.issueDisplay.description}
+                <label for="issue-check-${status.index}"><c:out value="${cbb.issueDisplay.description}"/></label>
             </td>
             <td>
                 <select name="issueCheckList[${status.index}].issueDisplay.acute" ${disabled ? 'disabled' : ''}>
@@ -420,15 +429,13 @@
             <td>
                 <c:if test="${cbb.issueDisplay.location eq 'local'}">
                     <c:if test="${!cbb.used}">
-                        <button type="submit" 
-                                onclick="this.form.method.value='issueDelete'; this.form.caseIssueId.value=this.getAttribute('data-case-issue-id');"
-                                data-case-issue-id="<carlos:encode value='${cbb.issue.id}' context='htmlAttribute'/>">
+                        <button type="submit" name="caseIssueId" value="${carlos:forHtmlAttribute(cbb.issue.id)}"
+                                onclick="this.form.method.value='issueDelete';">
                             Delete
                         </button>
                     </c:if>
-                    <button type="submit" 
-                            onclick="this.form.method.value='changeDiagnosis'; this.form.caseIssueId.value=this.getAttribute('data-case-issue-id');"
-                            data-case-issue-id="<carlos:encode value='${cbb.issue.id}' context='htmlAttribute'/>">
+                    <button type="submit" name="caseIssueId" value="${carlos:forHtmlAttribute(cbb.issue.id)}"
+                            onclick="this.form.method.value='changeDiagnosis';">
                         Change Issue
                     </button>
                 </c:if>

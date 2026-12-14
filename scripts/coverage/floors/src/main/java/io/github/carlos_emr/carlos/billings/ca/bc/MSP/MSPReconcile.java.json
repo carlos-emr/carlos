@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 78.92,
+    "instructions": 76.85,
+    "branches": 69.23076923076923,
+    "sourceBlob": "9dcf8b574d07c482d02957efbb6551421bc6d680"
+  },
+  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
+}

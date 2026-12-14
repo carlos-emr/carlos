@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c9f5e00a851a97c7e9d3b41eb4d2c47f5a0920ff",
+  "comparisonSha256": "d751973b886cc0b2e70e05d4347a5e1724694c7cfa0f763af4a91d3ad4fe1644",
+  "baselineCommit": "3c1af88f3be8b750241ecc2e73f601ddff2fd8d3",
+  "baselineSourceTree": "c9f5e00a851a97c7e9d3b41eb4d2c47f5a0920ff",
+  "baselineTestSourceTree": "9a34960f634aa49a68dab0a0d11884897bdf829b",
+  "baselineLane": "PR #6578 (issue #6525, HTML patient letter templates): focused Ubuntu 26.04 OpenJDK 25 and Apache Maven 3.9.12 Surefire H2 run with JaCoCo 0.8.16 measuring the 21 executable Java sources changed by this PR against the reviewed base and recording the nonexecutable package-info.java exclusion.",
+  "baselineReportSha256": "96973d62ede3d77926b60385250472e96299209e88a607b271c78283ac07e043",
+  "baselineExecutionDataSha256": "374633a21df5bd51eaa0bfc230b81d06f4c5ea0750f7c2788ca023945ede8c76",
+  "baselineTestCounts": {
+    "tests": 558,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "628968cb5624ae1f922cfa0ae32eae9b6438ff64161b46e85968f0fd919d454c",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.RejectionReportTemplateUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPdfServiceUnitTest",
+    "io.github.carlos_emr.carlos.report.JasperExporterCompatibilityUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ManageLettersUnitTest",
+    "io.github.carlos_emr.carlos.report.data.PatientLetterBatchServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.report.export.BcPdfTemplatesUnitTest",
+    "io.github.carlos_emr.carlos.report.letter.PatientLetterArchitectureUnitTest",
+    "io.github.carlos_emr.carlos.report.letter.PatientLetterCssUnitTest",
+    "io.github.carlos_emr.carlos.report.letter.PatientLetterHtmlComposerUnitTest",
+    "io.github.carlos_emr.carlos.report.letter.PatientLetterImageUnitTest",
+    "io.github.carlos_emr.carlos.report.letter.PatientLetterPdfServiceRenderUnitTest",
+    "io.github.carlos_emr.carlos.report.letter.PatientLetterPdfServiceUnitTest",
+    "io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccessUnitTest",
+    "io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParserPlaceholderUnitTest",
+    "io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParserStructureUnitTest",
+    "io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParserStyleUnitTest",
+    "io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoaderUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLetters2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.DownloadPatientLetters2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.GenerateEnvelopes2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.GeneratePatientLetters2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLetters2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetter2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.ViewManageLetters2ActionUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/OscarDocumentCreator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bc1100a0469860a34a9e35840124402bbb154081"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/dto/HtmlPdfRenderSource.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7de4a67f1ac8b9facf6c6742ed91787a998889cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ManageLetters.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "24225a634411a64834a58b65369ced6cce4941ce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/PatientLetterBatchService.java": {
+      "lines": 93.75,
+      "instructions": 91.19496855345912,
+      "branches": 72.72727272727273,
+      "sourceBlob": "b6a3cbd3b6b46a4f95b737c2a5c177c2bcf8bbae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterCss.java": {
+      "lines": 89.01515151515152,
+      "instructions": 90.19218025182239,
+      "branches": 76.37795275590551,
+      "sourceBlob": "4cab84c14bcd5872228b71cbe814aa4e8916d926"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterHtmlComposer.java": {
+      "lines": 99.02912621359224,
+      "instructions": 98.82352941176471,
+      "branches": 83.33333333333333,
+      "sourceBlob": "9b815f493384c1170039d1ab509ace8c2a4bff02"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterImage.java": {
+      "lines": 82.75862068965517,
+      "instructions": 93.22033898305085,
+      "branches": 80.0,
+      "sourceBlob": "db65b3532db4c44f7629691b7fd213c76abdfd29"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterPdfService.java": {
+      "lines": 76.53061224489795,
+      "instructions": 81.79271708683473,
+      "branches": 67.24137931034483,
+      "sourceBlob": "e9ed5f1406b17b2a49603cb4a3b65daa4c2c0eae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterRenderException.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "72b0c130bf680b613a90d37d097c226a5515df4b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterTemplateAccess.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5d64de409b2801c81e58115cadcd35686f8cba96"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterTemplateDto.java": {
+      "lines": 100.0,
+      "instructions": 90.0,
+      "branches": 50.0,
+      "sourceBlob": "888204fe8cc698dcb37968056fc2199e585070d6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterTemplateException.java": {
+      "lines": 68.57142857142857,
+      "instructions": 82.46753246753246,
+      "branches": 29.41176470588235,
+      "sourceBlob": "f8c8ec0552d7ea82ef1617a8b6f5a4d360d6907f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterTemplateParser.java": {
+      "lines": 92.88537549407114,
+      "instructions": 94.35084241823587,
+      "branches": 79.8913043478261,
+      "sourceBlob": "b9b00c148ff2ce5226b55ee6c50a933f8614984b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterTemplateVocabulary.java": {
+      "lines": 93.96551724137932,
+      "instructions": 96.26436781609195,
+      "branches": 76.59574468085107,
+      "sourceBlob": "753c6b0e4834dc7faa6161bd72993bcdd2651d3c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterTokenLoader.java": {
+      "lines": 93.61702127659575,
+      "instructions": 96.3917525773196,
+      "branches": 78.57142857142857,
+      "sourceBlob": "12dc967cba839207be335a1bb53187445af48a13"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/DeletePatientLetters2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8d1bead99ced4dbfe8701d0cab892c6d8c180ce7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/DownloadPatientLetters2Action.java": {
+      "lines": 69.23076923076923,
+      "instructions": 72.72727272727273,
+      "branches": 75.0,
+      "sourceBlob": "362fe016d6b9b12ba0fbbb4b60466c2448df2ccd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/GeneratePatientLetters2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fc9ae29044b679243ecad93015023a402035fdd1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/ManagePatientLetters2Action.java": {
+      "lines": 87.8048780487805,
+      "instructions": 87.6470588235294,
+      "branches": 90.0,
+      "sourceBlob": "31a4f49d1b7d680db419dfe0b3321319e7a49292"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/PreviewPatientLetter2Action.java": {
+      "lines": 81.81818181818181,
+      "instructions": 85.53719008264463,
+      "branches": 63.333333333333336,
+      "sourceBlob": "4e7d64274da982b6adb0ad7965f25670336d9817"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/ViewManageLetters2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "934da8e9ad7df616def11c2ac11b44befe4fc0ce"
+    }
+  },
+  "exclusions": {
+    "src/main/java/io/github/carlos_emr/carlos/report/letter/package-info.java": {
+      "reason": "Package documentation only (Javadoc, no annotations): it has no executable Java bytecode. The package boundary and classes it documents are exercised by the package's unit tests.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/report/letter/PatientLetterArchitectureUnitTest.java"
+      ]
+    }
+  },
+  "exclusionSourceBlobs": {
+    "src/main/java/io/github/carlos_emr/carlos/report/letter/package-info.java": "d4c9f8ecc41a001e10efc60374d24d84853e2211"
+  },
+  "zeroCoverageWaivers": {}
+}

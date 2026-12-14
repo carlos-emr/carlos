@@ -51,11 +51,18 @@ test('calendar dates use 1-based months and reject impossible days', () => {
 });
 
 test('inline doses accept plain decimals and the card display of a computed dose', () => {
-  for (const dose of ['1', '0.5', '.25', '2.', '0.33333334', ' 1.5 ', '']) assert.equal(v.isDoseAmount(dose), true, dose);
+  for (const dose of ['1', '0.5', '.25', '2.0', '0.33333334', ' 1.5 ', '']) assert.equal(v.isDoseAmount(dose), true, dose);
+});
+
+test('a plain decimal outside the new-entry limit must match this stored bound', () => {
+  const stored = '0.0000000001';
+  assert.equal(v.isDoseAmount(stored, stored), true);
+  assert.equal(v.isDoseAmount(stored, '1'), false);
+  assert.equal(v.isDoseAmount('1e-10', '1e-10'), false);
 });
 
 test('inline doses refuse text, signs, exponents and non-finite values', () => {
-  for (const dose of ['abc', 'one', '1/2', '-1', '+1', '1e3', 'NaN', 'Infinity', '1,5', '1 tab']) {
+  for (const dose of ['abc', 'one', '1/2', '-1', '+1', '1e3', 'NaN', 'Infinity', '1,5', '1 tab', '0', '.0', '0.00', '5.']) {
     assert.equal(v.isDoseAmount(dose), false, dose);
   }
 });
@@ -63,4 +70,47 @@ test('inline doses refuse text, signs, exponents and non-finite values', () => {
 test('messages quote the prescriber input, every placeholder', () => {
   assert.equal(v.format('The date "{0}" ({0}) is wrong', ' 2026-02-31 '), 'The date "2026-02-31" (2026-02-31) is wrong');
   assert.equal(v.format('No input "{0}"', null), 'No input ""');
+});
+
+test('showDoseNotation retains advisory until every field sharing the status span is unambiguous', () => {
+  assert.equal(v.usesAmbiguousDoseNotation('Take .5 tab daily'), true);
+  assert.equal(v.usesAmbiguousDoseNotation('Take .5.'), true);
+  assert.equal(v.usesAmbiguousDoseNotation('Take 1.0. Then rest.'), true);
+  assert.equal(v.usesAmbiguousDoseNotation('Recorded 0.5.'), false);
+  assert.equal(v.usesAmbiguousDoseNotation('Recorded 1.0.25'), false);
+  assert.equal(v.usesAmbiguousDoseNotation('Take 1.0 tab daily'), true);
+  assert.equal(v.usesAmbiguousDoseNotation('Take 0.5 tab daily'), false);
+  assert.equal(v.usesAmbiguousDoseNotation('Take 1.5 tab daily'), false);
+
+  const status = { textContent: '', dataset: { message: 'Check dose notation' } };
+  const previousDocument = global.document;
+  global.document = { getElementById: id => (id === 'rxDoseNotation_1' ? status : null) };
+  try {
+    const instructions = { id: 'instructions_1', value: 'Take .5 tab po bid' };
+    const maximum = { id: 'maximum_1', value: '1.0' };
+
+    v.showDoseNotation(instructions, 'rxDoseNotation_1');
+    assert.equal(status.textContent, 'Check dose notation');
+
+    v.showDoseNotation(maximum, 'rxDoseNotation_1');
+    assert.equal(status.textContent, 'Check dose notation');
+
+    maximum.value = '1';
+    v.showDoseNotation(maximum, 'rxDoseNotation_1');
+    assert.equal(status.textContent, 'Check dose notation', 'instructions_1 still uses .5');
+
+    instructions.value = 'Take 0.5 tab po bid';
+    v.showDoseNotation(instructions, 'rxDoseNotation_1');
+    assert.equal(status.textContent, '');
+  } finally {
+    global.document = previousDocument;
+  }
+});
+
+test('an unchanged OSCAR unknown bound is accepted only with a recorded positive opposite bound', () => {
+  for (const opposite of ['2', '0.25']) assert.equal(v.isDoseAmount('-1', '-1', opposite), true);
+  for (const opposite of ['', undefined, '0', '-1', 'Infinity', 'text']) {
+    assert.equal(v.isDoseAmount('-1', '-1', opposite), false);
+  }
+  assert.equal(v.isDoseAmount('-1', '2', '3'), false);
 });

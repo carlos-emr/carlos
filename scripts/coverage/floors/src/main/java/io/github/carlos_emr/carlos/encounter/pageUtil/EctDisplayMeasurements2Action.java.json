@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMeasurements2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "2336d106d031a760c788a1d01e5cb409807f11b8"
+  },
+  "evidenceSha256": "5db543395de672a83680408f5ce90acde3cb0a2b140280e16a06b62a8d0bb26e"
+}

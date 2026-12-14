@@ -49,8 +49,27 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class ProviderTemplate2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private EncounterTemplateDao encounterTemplateDao = SpringUtils.getBean(EncounterTemplateDao.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient EncounterTemplateDao encounterTemplateDao;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ProviderTemplate2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(EncounterTemplateDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param encounterTemplateDao EncounterTemplateDao the injected collaborator
+     */
+    public ProviderTemplate2Action(SecurityInfoManager securityInfoManager, EncounterTemplateDao encounterTemplateDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.encounterTemplateDao = encounterTemplateDao;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")

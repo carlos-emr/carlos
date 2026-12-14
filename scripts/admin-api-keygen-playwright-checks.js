@@ -354,12 +354,12 @@ async function workflow(s) {
     h.assert(!problems.length, `Key manager buttons do not reach their routes: ${problems.join('; ')}`);
   });
 
-  // The precondition of the pinned step below, in a step of its own: a probe service name that is already taken
-  // would make the refusal and the row count mean nothing, and must not read as the known failure.
-  await s.step('no key pair is registered under the probe service name', async () => {
-    h.assert(sql.value(`SELECT COUNT(*) FROM publicKeys WHERE service=${h.sqlString(probeService)}`) === '0',
-      'A key pair is already registered under the probe service name');
-  });
+    // The precondition of the refusal step below, in a step of its own: a probe service name that is already taken
+    // would make the refusal and the row count mean nothing, and must not read as a refusal failure.
+    await s.step('no key pair is registered under the probe service name', async () => {
+      h.assert(sql.value(`SELECT COUNT(*) FROM publicKeys WHERE service=${h.sqlString(probeService)}`) === '0',
+        'A key pair is already registered under the probe service name');
+    });
 
   // Finding 163 / #6055. The route is the one the Create New Key button opened in the step above (so
   // it exists and is served by the application); the request is the same address with a name, sent as

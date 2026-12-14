@@ -94,11 +94,13 @@ class DemographicChartScriptletEncodingUnitTest {
         // A configured text snippet gets its stored value in value="", once for each column.
         assertThat(StringUtils.countMatches(jsp,
                 ".replace(\"value=\\\"\\\"\", \"value=\\\"\" + SafeEncode.forHtmlAttribute(")).isEqualTo(2);
-        // A configured select is matched as plain text, never as a pattern, once for each column.
+        // A configured select is never matched as a pattern, nor against the template's source text: both
+        // columns select the saved value by the option's decoded value (DemographicCustomFieldSelect).
         assertThat(jsp).doesNotContain("propDemoExtForm[k].replaceAll(")
-                .doesNotContain("propDemoExtForm[k + 1].replaceAll(");
-        Matcher select = Pattern.compile("propDemoExtForm\\[k( \\+ 1)?\\]\\.replace\\(\"value=\\\\\"\" \\+ "
-                + "StringUtils\\.trimToEmpty\\(.*\\+ \" selected\"\\)\\);").matcher(jsp);
+                .doesNotContain("propDemoExtForm[k + 1].replaceAll(")
+                .doesNotContain("+ \" selected\"");
+        Matcher select = Pattern.compile("DemographicCustomFieldSelect\\.markSaved\\(propDemoExtForm\\[k( \\+ 1)?\\], "
+                + "demoExt\\.get\\(propDemoExt\\[k( \\+ 1)?\\]\\.replace\\(' ', '_'\\)\\)\\)").matcher(jsp);
         int selectBranches = 0;
         while (select.find()) {
             selectBranches++;
@@ -117,10 +119,13 @@ class DemographicChartScriptletEncodingUnitTest {
         String form = Files.readString(EDIT_FORM_CLINICAL_JSP);
         String view = Files.readString(EDIT_VIEW_JSP);
 
+        // The five care-team lists (MRP, nurse, midwife, resident, enrolled-to) render
+        // CareTeamProviderOptions rows, which carry the provider number and the "last,first" name.
         assertThat(StringUtils.countMatches(form,
-                "<option value=\"<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>\"")).isEqualTo(5);
+                "<option value=\"<%=SafeEncode.forHtmlAttribute(option.providerNo())%>\"")).isEqualTo(5);
         assertThat(StringUtils.countMatches(form,
-                "<%=SafeEncode.forHtmlContent(p.getLastName() + \",\" + p.getFirstName())%>")).isEqualTo(5);
+                "<%=SafeEncode.forHtmlContent(option.name())%>")).isEqualTo(5);
+        assertThat(form).doesNotContain("<%=option.providerNo()%>").doesNotContain("<%=option.name()%>");
         assertThat(StringUtils.countMatches(form, ">><%=SafeEncode.forHtmlContent(status)%>")).isEqualTo(2);
         assertThat(StringUtils.countMatches(form, "<%=SafeEncode.forHtmlContent(_p.getName())%>")).isEqualTo(2);
         assertThat(form)

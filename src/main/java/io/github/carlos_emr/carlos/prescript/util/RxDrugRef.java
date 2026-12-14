@@ -61,6 +61,23 @@ public class RxDrugRef {
     public static int CAT_AI_GENERIC = 18;
 
     private static final Logger logger = MiscUtils.getLogger();
+    /** A complete interaction check cannot fit in one DrugRef request. */
+    public static final class InteractionLimitException extends IllegalArgumentException {
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
+        private final Integer maxCodes;
+
+        public InteractionLimitException(Integer maxCodes) {
+            super("DrugRef interaction request exceeds the per-request limit"
+                    + (maxCodes == null ? "" : " (" + maxCodes + " ATC entries)"));
+            this.maxCodes = maxCodes;
+        }
+
+        public Integer getMaxCodes() {
+            return maxCodes;
+        }
+    }
+    private static final List<Map<String, Object>> NO_MATCH_SUGGESTION = List.of(Map.of("id", 0, "name", "None found"));
 
     private String server_url = null;
 
@@ -100,9 +117,9 @@ public class RxDrugRef {
      *
      * @param DIN     String the Drug Identification Number to look up
      * @param boolVal Boolean whether to include additional product details in the response
-     * @return Hashtable&lt;String, Object&gt; drug data keyed by field name, or null if no product carries the DIN
+     * @return Hashtable&lt;String, Object&gt; drug data keyed by field name, or null if the result cannot verify the DIN
      * @throws Exception if the DrugRef service is unavailable, returns a non-zero fault, or answers with
-     *         something other than a list
+     *         a malformed or ambiguous result
      * @since 2026-02-26
      */
     public Hashtable<String, Object> getDrugByDIN(String DIN, Boolean boolVal) throws Exception {
@@ -117,14 +134,21 @@ public class RxDrugRef {
         if (answer == null || "".equals(answer)) {
             return null;
         }
-        if (!(answer instanceof Vector)) {
+        if (!(answer instanceof Vector<?> results)) {
             throw new IllegalStateException("DrugRef: unexpected get_drug_by_DIN answer (" + answer.getClass().getSimpleName() + ")");
         }
-        Vector<Hashtable<String, Object>> vec = (Vector<Hashtable<String, Object>>) answer;
-        if (vec.isEmpty()) {
+        if (results.isEmpty()) {
             return null;
         }
-        return vec.get(0);
+        if (results.size() != 1 || !(results.getFirst() instanceof Hashtable<?, ?> product)) {
+            throw new IllegalStateException("DrugRef: expected a single product from get_drug_by_DIN");
+        }
+        // Older DrugRef catalogues can resolve a product row ID against the search table.
+        if (DIN == null || DIN.isBlank() || !DIN.equals(product.get("regional_identifier"))) {
+            logger.warn("DrugRef: product DIN could not be verified");
+            return null;
+        }
+        return (Hashtable<String, Object>) product;
     }
 
     /**
@@ -543,14 +567,28 @@ public class RxDrugRef {
      * @since 2026-02-26
      */
     public Vector list_drug_element3(String searchStr, boolean rightWildcardOnly) throws Exception {
-        Vector params = new Vector();
-        params.addElement(searchStr);
+        Vector vec = (Vector) searchElements(searchStr, rightWildcardOnly, null);
+        return vec == null ? new Vector<>() : vec;
+    }
+
+    /**
+     * Searches the live catalogue for autocomplete. An explicit no-result fault uses the same
+     * placeholder as DrugRef's successful no-match response. A missing result remains null.
+     *
+     * @param searchStr the search term
+     * @param rightWildcardOnly whether to match only the beginning of each name
+     * @return catalogue rows, including a single no-match row, or null for a missing response
+     * @throws Exception if the remote call fails
+     */
+    public List<?> searchDrugSuggestions(String searchStr, boolean rightWildcardOnly) throws Exception {
+        return (List<?>) searchElements(searchStr, rightWildcardOnly, NO_MATCH_SUGGESTION);
+    }
+
+    private Object searchElements(String searchStr, boolean rightWildcardOnly, Object noResult) throws Exception {
+        Vector<String> params = new Vector<>();
+        params.add(searchStr);
         String method = rightWildcardOnly ? "list_search_element3_right" : "list_search_element3";
-        Vector vec = (Vector) callWebserviceLite(method, params);
-        if (vec == null) {
-            return new Vector<>();
-        }
-        return vec;
+        return callWebserviceLite(method, params, noResult);
     }
 
     /**
@@ -779,28 +817,29 @@ public class RxDrugRef {
      * @throws Exception            if a network, parse, or timeout error occurs
      */
     private Object callWebserviceLite(String procedureName, Vector params) throws Exception {
-        Object object = null;
+        return callWebserviceLite(procedureName, params, null);
+    }
+
+    private Object callWebserviceLite(String procedureName, Vector params, Object noResult) throws Exception {
         try {
             SimpleXmlRpcClient server = new SimpleXmlRpcClient(server_url);
-            object = server.execute(procedureName, params);
+            return server.execute(procedureName, params);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new Exception("DrugRef: call interrupted for procedure '" + procedureName + "'");
         } catch (XmlRpcFaultException exception) {
             if (exception.code == 0) {
-                // Fault code 0 means "no result found" — log at warn level and return null
                 logger.warn("DrugRef: no result (fault code 0) for procedure '{}'", procedureName);
-            } else {
-                logger.error("DrugRef: XML-RPC fault code={} calling '{}'", exception.code, procedureName);
-                throw new XmlRpcFaultException(exception.code,
-                        "DrugRef: XML-RPC fault code=" + exception.code + " calling '" + procedureName + "'");
+                return noResult;
             }
+            logger.error("DrugRef: XML-RPC fault code={} calling '{}'", exception.code, procedureName);
+            throw new XmlRpcFaultException(exception.code,
+                    "DrugRef: XML-RPC fault code=" + exception.code + " calling '" + procedureName + "'");
         } catch (Exception exception) {
             String failureType = exception.getClass().getSimpleName();
             logger.error("DrugRef: call failed for procedure '{}'; failureType={}", procedureName, failureType);
             throw new Exception("DrugRef: call failed for '" + procedureName + "' (" + failureType + ")");
         }
-        return object;
     }
 
     /**
@@ -856,12 +895,14 @@ public class RxDrugRef {
             if (sources.containsKey("Error")) {
                 throw new Exception("DrugRef: 'interactions_byATC' is not available");
             }
-            // DrugRef keys interactions by source name and leaves out a source that found none,
-            // so an empty struct is "no interactions". Anything else must be the Holbrook list:
-            // a source whose lookup failed answers with its own {"Error": ...} struct here.
+            // Older DrugRef releases omit a source that found no matches. Current
+            // releases return its empty list and distinguish input limits from outages.
             Object holbrook = sources.get("Holbrook Drug Interactions");
             if (holbrook instanceof Vector) {
                 vec = (Vector) holbrook;
+            } else if (holbrook instanceof Map<?, ?> error && "ATC_LIST_TOO_LARGE".equals(error.get("Code"))) {
+                Object limit = error.get("MaxCodes");
+                throw new InteractionLimitException(limit instanceof Integer max && max > 0 ? max : null);
             } else if (!sources.isEmpty()) {
                 throw new Exception("DrugRef: 'interactions_byATC' returned no interaction list");
             }

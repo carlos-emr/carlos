@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/fax/action/Fax2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "0b00e4bd3b4281bbc9b17e7ddf10f3bea11e70bd"
+  },
+  "evidenceSha256": "fb1f954c3db29f93f43e33d2ca7f5552b5ef6ea98dcde4f4a814343cb58dddd2"
+}

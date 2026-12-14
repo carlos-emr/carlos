@@ -1,0 +1,65 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "eae3949a12ad6c91e198e1ccc2dc23ca2ced4282",
+  "baselineLane": "Java 25 medication import, archive, REST, prescribing, pharmacy message, medication-history PDF and persistence tests. All 3494 cases across 54 suites passed. The measured production class files match a separate compilation. Existing release thresholds are retained.",
+  "baselineReportSha256": "2bb64b06ac152c74166fc05cc887a3b72c9c812ccd61d8b67a6bebbed755ea57",
+  "baselineSourceTree": "cffac40a4661735af9d395b861344ad7a63a5e4a",
+  "baselineTestSourceTree": "2e41250e233d29700e88d70bcdf5916a985c0d57",
+  "comparisonSha256": "8fd9ba123db4d71cd1032e64087b51fdbc62f30f1a403d453f6fe82962798856",
+  "exclusions": {},
+  "executionDataSha256": "e2d7d8c1f9be83240dfee42c4602451220928bd25f4047bed204798c2f88cc7d",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java": {
+      "branches": 96.5909090909091,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "32ed4b9ac442dc490dbc7e1a563f80176ad70ae9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "branches": 88.18181818181819,
+      "instructions": 98.24938574938575,
+      "lines": 99.24812030075188,
+      "sourceBlob": "a536d252d269ea1e2e6fe6f231a284b2383003a4"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java": {
+      "previousEvidenceSha256": "8e11ba0061b881be9931f3c7f0012b6b878a1ca0a41e2c5b349c8e83eab8f50b",
+      "previousSourceBlob": "b287cebfd11190b6c2d69a8eb9f678275c8c3a5d",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "previousEvidenceSha256": "1fb0447a551c873f35077ddfc1f7505bad20f269e77139a7d5a006695848542d",
+      "previousSourceBlob": "d1d5fbc6cde7c0a9a7e5dd8509a7b2de953dc3c3",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "cffac40a4661735af9d395b861344ad7a63a5e4a",
+  "verificationInputs": [
+    {
+      "name": "Exact and legacy duration calculations, favourite supply capacity, mixed prescription batches, archived medication strength and printed history",
+      "selectedProductionClassCount": 16,
+      "selectedProductionClassSetSha256": "91ea9f3085bc8a06c14ac80967eebc6094984045afe840b875c9a15f5b282d7d",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 3494
+      },
+      "surefireReportSetSha256": "4d1ae3a2f2d0987d2b4ecbfad54574154777c8d0e243146200184bf953e6af9c",
+      "surefireXmlFiles": 54
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

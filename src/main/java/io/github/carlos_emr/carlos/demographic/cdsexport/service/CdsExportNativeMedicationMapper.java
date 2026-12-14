@@ -23,9 +23,11 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver.State;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportMedicationDto.Field;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto.Outcome;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.util.*;
@@ -111,7 +113,7 @@ public final class CdsExportNativeMedicationMapper {
      * DrugName of a row whose stored name is longer than the element (BN holds 255 characters,
      * DrugName 120). The name is never clipped: it is the first line of Notes, after this label.
      */
-    static final String LONG_NAME = "Drug name longer than 120 characters (see Notes)";
+    static final String LONG_NAME = CdsNativeExtensionContract.MEDICATION_LONG_NAME;
 
     /** One rule for both sides: a CARLOS importer restores the name from this composition. */
     static final String LONG_NAME_LABEL = CdsNativeExtensionContract.MEDICATION_LONG_NAME_LABEL;
@@ -171,8 +173,6 @@ public final class CdsExportNativeMedicationMapper {
      * becomes ProblemCode when it fits, and every reason the chart shows travels in
      * {@code CARLOS.Medication.Reasons.v1} ({@link CdsExportMedicationReasonMapper}).
      */
-    // FindSecBugs IMPROPER_UNICODE: Upper-cases a prescription frequency to see whether it already says PRN; clinical display text, not an identity or authorization decision.
-    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "upper-cases a prescription frequency to see whether it already says PRN; clinical display text, not an identity or authorization decision")
     public Result map(
             int patient,
             CdsExportCapturedTextRowDto row,
@@ -181,8 +181,23 @@ public final class CdsExportNativeMedicationMapper {
             CdsExportCapturedTextRowDto referenceRow,
             List<CdsExportCapturedTextRowDto> reasonRows)
             throws IOException {
+        return map(patient, row, precision, providers, referenceRow, reasonRows, State.CONFIRMED);
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: Upper-cases a prescription frequency to see whether it already says PRN; clinical display text, not an identity or authorization decision.
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "upper-cases a prescription frequency to see whether it already says PRN; clinical display text, not an identity or authorization decision")
+    Result map(
+            int patient,
+            CdsExportCapturedTextRowDto row,
+            List<CdsExportCapturedTextRowDto> precision,
+            Map<String, CdsExportCapturedTextRowDto> providers,
+            CdsExportCapturedTextRowDto referenceRow,
+            List<CdsExportCapturedTextRowDto> reasonRows,
+            State dispensingUnit)
+            throws IOException {
+        boolean dispensingUnitConfirmed = dispensingUnit == State.CONFIRMED;
         var candidate =
-                new CdsExportMedicationMapper().candidate(patient, row, precision, providers);
+                new CdsExportMedicationMapper().candidate(patient, row, precision, providers, dispensingUnitConfirmed);
         var values = new EnumMap<Field, String>(Field.class);
         values.putAll(candidate.values());
         var fields = new LinkedHashMap<>(candidate.assessments());
@@ -190,12 +205,17 @@ public final class CdsExportNativeMedicationMapper {
         // A native row can hold the import's provenance columns: the Rx page's long-term toggle
         // (RxWriteScript2Action.updateLongTermStatus) saves a copy of an imported prescription
         // with them (Prescription.syncDrug) and archives the imported row. The copy is a
-        // prescription of this chart like any other, so it is exported by the native rules and
-        // never held (it held the patient as CDS_EXPORT_NATIVE_MEDICATION_REQUIRES_REVIEW):
+        // prescription of this chart. A surviving dispense unit on such a row still needs evidence.
         // cds_dose_text is the dose the Rx page shows (Prescription.getDosageDisplay) and is
         // Dosage; a cds_currentness that agrees with the status is its witness; any other
         // value, and a cds_projection_incomplete flag of 1, travels exactly in the residual
         // (UNMAPPED_NATIVE_VALUE is a carried rule) with the rest of the row.
+        String quantityUnit = dispensingUnitConfirmed && RxUtil.hasUnitName(source.get("unitName")) ? source.get("unitName") : null;
+        if (source.get("cds_currentness") != null && quantityUnit != null) {
+            // An imported row without a matching retained receipt can still contain the old dose-unit copy.
+            throw new io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportMappingReviewException(
+                    "CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
+        }
         boolean archived = flag(source.get("archived"));
         String custom = source.get("customName"), brand = source.get("BN");
         // RxPrescriptionData.isCustom/getDrugName gives an authored custom name precedence.
@@ -262,26 +282,6 @@ public final class CdsExportNativeMedicationMapper {
                 doseUnit(source.get("unit"), source.get("dosage"), source.get("drug_form"));
         values.remove(Field.DosageUnitOfMeasure);
         if (doseUnit != null) values.put(Field.DosageUnitOfMeasure, doseUnit);
-        String quantityUnit = source.get("unitName");
-        if (populated(quantityUnit)
-                && !quantityUnit.equals(source.get("unit"))
-                && values.containsKey(Field.Quantity)) {
-            // On the Rx page unitName is the quantity's unit (or the Mitte duration unit), never
-            // a dose unit: "100" with unitName "mL" was authored as "100 mL", and Mitte "1" with
-            // "month" as "1 month"; a bare number would misstate the amount dispensed. The CDS
-            // importer copies the dose unit into both unit and unitName, so an equal pair is
-            // that copy (kept by re-prescribing an imported drug), not a quantity unit.
-            // A unit holding a character XML cannot carry is written with U+FFFD in its place,
-            // as every other value is; the stored unitName travels exactly in the residual, and
-            // a CARLOS importer restores it once Quantity proves it.
-            String authored =
-                    CdsExportXmlText.element(values.get(Field.Quantity) + " " + quantityUnit.strip());
-            if (codePoints(authored) <= Field.Quantity.maximum())
-                values.put(Field.Quantity, authored);
-            // An amount that no longer fits with its unit is left out, never written as a bare
-            // number that would misstate the amount dispensed (residual).
-            else values.remove(Field.Quantity);
-        }
         String status = source.get("rxStatus");
         boolean knownStatus =
                 status != null
@@ -413,7 +413,17 @@ public final class CdsExportNativeMedicationMapper {
         }
         var details = new LinkedHashMap<String, Object>();
         details.put("version", 1);
-        details.put("fields", source);
+        if (dispensingUnitConfirmed) {
+            details.put("fields", source);
+        } else {
+            // The raw unit stays in the carrier. Only its authenticated origin can establish a dose copy.
+            var context = new LinkedHashMap<>(source);
+            context.put("cds_dispense_unit_copied", dispensingUnit == State.HISTORICAL_DOSE_COPY
+                    ? "1" : CdsNativeExtensionContract.UNCONFIRMED_DISPENSE_UNIT_ORIGIN);
+            details.put("fields", context);
+        }
+        // The declaration also preserves a recorded unit when no amount was supplied.
+        details.put("quantityUnit", quantityUnit);
         details.put("exactNumbers", row.exactNumbers());
         // The date-precision rows (year-only or year-month dates) behind this drug's dates.
         details.put(
@@ -441,7 +451,6 @@ public final class CdsExportNativeMedicationMapper {
         // No length bound and no character refused: write() carries this JSON through
         // CdsExportResidualJson, where a character XML cannot carry (a control character, U+FFFE,
         // U+FFFF) is its JSON escape and decodes to the stored value exactly.
-        String metadata = JsonMapper.builder().build().writeValueAsString(details);
         var reasons = new CdsExportMedicationReasonMapper().map(patient, row, reasonRows);
         if (reasons.problemCode() != null)
             values.put(Field.ProblemCode, reasons.problemCode());
@@ -461,6 +470,11 @@ public final class CdsExportNativeMedicationMapper {
                         firstIngredient == null ? null : firstIngredient.unit(),
                         outsidePrescriber ? null : candidate.prescriber(),
                         values);
+        String ingredients = source.get("medication_components");
+        if (ingredients != null) {
+            details.put("medicationProduct", Map.of("fingerprint", value.ingredientFingerprint(ingredients)));
+        }
+        String metadata = JsonMapper.builder().build().writeValueAsString(details);
         try {
             CdsExportMedicationXmlWriter.validate(value);
         } catch (io.github.carlos_emr.carlos.demographic.cdsexport.support
@@ -518,8 +532,8 @@ public final class CdsExportNativeMedicationMapper {
      * {@code unitName} is the quantity unit and is handled with Quantity.
      */
     static String doseUnit(String unit, String strength, String form) {
-        if (!populated(unit)) return null;
-        String recorded = unit.strip();
+        String recorded = RxUtil.recordedDispenseUnit(unit);
+        if (recorded == null) return null;
         var strengthUnits = new java.util.HashSet<String>();
         if (populated(strength)) {
             var matcher = STRENGTH_UNIT.matcher(strength);

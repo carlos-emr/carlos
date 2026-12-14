@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2b6016a20309e10a4156ef0b277fc000fa3e2902",
+  "comparisonSha256": "4e64bca55d54704c75090c3154dfc156862e0c9405d88736ede3c043667a7cc8",
+  "baselineCommit": "9debfa5f2f59a65a99b81b546b324468e4490c35",
+  "baselineSourceTree": "2b6016a20309e10a4156ef0b277fc000fa3e2902",
+  "baselineTestSourceTree": "2b0b1b512caf2300e1c8472cf29586d18e2d6a91",
+  "baselineReportSha256": "349499e1fbff3233fcb6bffe83eb2cb5004a78dff33b4df8d537a425c326a289",
+  "baselineLane": "Focused JDK 25 and JaCoCo BPMH unit tests, including case-sensitive microgram and microlitre headings on PR #6443.",
+  "baselineTestCounts": {
+    "tests": 201,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "520bbbfd8b3fc6c3b986b14411818883b43bce2c020b9d11281dacc82e6c7390",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrugUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2HandlerUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.61111111111111,
+      "sourceBlob": "985c1187b9d543ca75e8395817be094b128161ea"
+    }
+  },
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "coveredLines": 205,
+      "missedLines": 0,
+      "coveredInstructions": 1127,
+      "missedInstructions": 0,
+      "coveredBranches": 213,
+      "missedBranches": 3
+    }
+  }
+}

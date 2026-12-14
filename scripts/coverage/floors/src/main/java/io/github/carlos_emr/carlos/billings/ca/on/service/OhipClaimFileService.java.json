@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.3225806451613,
+    "instructions": 89.73509933774834,
+    "branches": 100.0,
+    "sourceBlob": "34e12b87f76c8eefe4f04216c3afa77b83f863c0"
+  },
+  "evidenceSha256": "a12dba53fd0759d0c1c2f5da682683e2f1ed40e4e1637671899ed4fb0e251e70"
+}

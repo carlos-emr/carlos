@@ -81,9 +81,33 @@ public class EditTickler2Action extends ActionSupport {
     private static final String CLOSE_RESULT = "close";
     /** HTTP 409: the form was rendered from an older version of the tickler ({@link TicklerEditVersion}). */
     static final String STALE_RESULT = "staleRefused";
-    private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private TicklerAttachmentService ticklerAttachmentService = SpringUtils.getBean(TicklerAttachmentService.class);
+    private final transient TicklerManager ticklerManager;
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient TicklerAttachmentService ticklerAttachmentService;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public EditTickler2Action() {
+        this(SpringUtils.getBean(TicklerManager.class),
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(TicklerAttachmentService.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param ticklerManager TicklerManager the injected collaborator
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param ticklerAttachmentService TicklerAttachmentService the injected collaborator
+     */
+    public EditTickler2Action(TicklerManager ticklerManager,
+            SecurityInfoManager securityInfoManager,
+            TicklerAttachmentService ticklerAttachmentService) {
+        this.ticklerManager = ticklerManager;
+        this.securityInfoManager = securityInfoManager;
+        this.ticklerAttachmentService = ticklerAttachmentService;
+    }
 
     /**
      * Dispatches POST submissions to the tickler editor or suggested-text updater.

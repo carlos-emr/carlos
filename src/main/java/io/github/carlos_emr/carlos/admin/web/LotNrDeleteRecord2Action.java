@@ -46,8 +46,27 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class LotNrDeleteRecord2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private PreventionsLotNrsDao preventionsLotNrsDao = SpringUtils.getBean(PreventionsLotNrsDao.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient PreventionsLotNrsDao preventionsLotNrsDao;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public LotNrDeleteRecord2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(PreventionsLotNrsDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param preventionsLotNrsDao PreventionsLotNrsDao the injected collaborator
+     */
+    public LotNrDeleteRecord2Action(SecurityInfoManager securityInfoManager, PreventionsLotNrsDao preventionsLotNrsDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.preventionsLotNrsDao = preventionsLotNrsDao;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")

@@ -106,7 +106,8 @@ public class EFormBase {
      * the marker rather than a finished URL.</p>
      */
     public void setImagePath(String contextPath) {
-        formHtml = EFormAssetReferences.normalizeBareAssetReferences(formHtml);
+        formHtml = EFormAssetReferences.normalizeBareAssetReferences(
+                EFormAssetReferences.foldLiteralMarkerLeadingSlash(formHtml));
         String output = contextPath + "/eform/displayImage?imagefile=";
         StringBuilder html = new StringBuilder(formHtml);
         int pointer = StringBuilderUtils.indexOfIgnoreCase(html, imageMarker, 0);

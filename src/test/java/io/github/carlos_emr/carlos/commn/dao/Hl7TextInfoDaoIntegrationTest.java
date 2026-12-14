@@ -95,6 +95,15 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
         return info;
     }
 
+    @Test
+    void shouldBreakTopNTiesByUniqueId_whenLabNumbersRepeat() {
+        Hl7TextInfo first = new Hl7TextInfo(); first.setLabNumber(1900610000); first.setReportStatus("F"); first.setResultStatus("A");
+        Hl7TextInfo second = new Hl7TextInfo(); second.setLabNumber(1900610000); second.setReportStatus("F"); second.setResultStatus("N");
+        hl7TextInfoDao.persist(first); hl7TextInfoDao.persist(second);
+        assertThat(hl7TextInfoDao.findRecentLabStatuses(1)).containsExactly(new Hl7TextInfoDao.LabStatus(1900610000, "N"));
+        assertThat(hl7TextInfoDao.findRecentLabStatuses(0)).isEmpty();
+    }
+
     @Nested
     @DisplayName("CRUD operations")
     class CrudOperations {
@@ -173,7 +182,7 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
                 status, false, 0, 100, true, null, true, true, null, null);
         assertThat(results).hasSize(1);
         assertThat(((Number) results.get(0)[1]).intValue()).isEqualTo(9834001);
-        assertThat(results.get(0)[14]).isEqualTo(status);
+        assertThat(String.valueOf(results.get(0)[14])).isEqualTo(status);
     }
 
 
@@ -191,6 +200,7 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
 
         private Integer createDemographic(String lastName, String hin) {
             Demographic demo = new Demographic();
+            demo.setPrefName("");
             demo.setFirstName("Nohin");
             demo.setLastName(lastName);
             demo.setHin(hin);
@@ -319,6 +329,7 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
 
         private Integer createPatient() {
             Demographic demo = new Demographic();
+            demo.setPrefName("");
             demo.setFirstName("Acksince");
             demo.setLastName("Patient");
             demo.setSex("F");
@@ -367,6 +378,80 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
     }
 
     /**
+     * The Inbox's Normal/Abnormal choice in every query shape. The two shapes that list one
+     * patient's labs ignored it, so filtering a patient's inbox to Abnormal still listed every lab
+     * (#6926). A lab without a result status counts as normal, as in the other shapes.
+     */
+    @Nested
+    @DisplayName("Normal/Abnormal choice in every Inbox query shape")
+    @Tag("filter")
+    class NormalAbnormalChoice {
+
+        private static final String PROVIDER = "778802";
+
+        private int routeLab(int labNo, String resultStatus, Integer demographicNo) {
+            Hl7TextInfo info = createHl7TextInfo("ABN-" + labNo, "Abnormal", "Fixture", "");
+            info.setLabNumber(labNo);
+            info.setResultStatus(resultStatus);
+            hibernateTemplate.flush();
+            ProviderLabRoutingModel routing = new ProviderLabRoutingModel();
+            routing.setLabNo(labNo);
+            routing.setLabType("HL7");
+            routing.setProviderNo(PROVIDER);
+            routing.setStatus("N");
+            routing.setTimestamp(new Timestamp(System.currentTimeMillis()));
+            entityManager.persist(routing);
+            if (demographicNo != null) {
+                entityManager.persist(new PatientLabRouting(labNo, "HL7", demographicNo));
+            }
+            entityManager.flush();
+            return labNo;
+        }
+
+        private Integer createPatient() {
+            Demographic demo = new Demographic();
+            demo.setPrefName("");
+            demo.setFirstName("Abnormal");
+            demo.setLastName("Patient");
+            demo.setSex("F");
+            demo.setProviderNo(PROVIDER);
+            demo.setPatientStatus("AC");
+            demo.setPatientStatusDate(new Date());
+            demo.setDateJoined(new Date());
+            hibernateTemplate.save(demo);
+            hibernateTemplate.flush();
+            return demo.getDemographicNo();
+        }
+
+        @ParameterizedTest(name = "{0}, mixLabsAndDocs={1}")
+        @CsvSource({"provider,true", "provider,false", "patient,true", "patient,false",
+                "nameSearch,true", "nameSearch,false", "unmatched,true", "unmatched,false"})
+        @DisplayName("should list only abnormal labs for Abnormal and only the others for Normal")
+        void shouldApplyNormalAbnormalChoice_inEveryInboxQueryShape(String shape, boolean mixLabsAndDocs) {
+            Integer patient = "patient".equals(shape) ? createPatient() : null;
+            int abnormal = routeLab(9837001, "A", patient);
+            int normal = routeLab(9837002, "N", patient);
+            int noStatus = routeLab(9837003, null, patient);
+            String demographicNo = "patient".equals(shape) ? String.valueOf(patient) : "unmatched".equals(shape) ? "0" : null;
+            String lastName = "nameSearch".equals(shape) ? "Fixture" : "";
+            boolean nameSearch = !lastName.isEmpty();
+
+            List<Object[]> all = hl7TextInfoDao.findLabAndDocsViaMagic(PROVIDER, demographicNo, "", lastName, "",
+                    "N", false, 0, 100, mixLabsAndDocs, null, true, nameSearch, null, null, null);
+            List<Object[]> abnormalOnly = hl7TextInfoDao.findLabAndDocsViaMagic(PROVIDER, demographicNo, "", lastName, "",
+                    "N", false, 0, 100, mixLabsAndDocs, Boolean.TRUE, true, nameSearch, null, null, null);
+            List<Object[]> normalOnly = hl7TextInfoDao.findLabAndDocsViaMagic(PROVIDER, demographicNo, "", lastName, "",
+                    "N", false, 0, 100, mixLabsAndDocs, Boolean.FALSE, true, nameSearch, null, null, null);
+
+            assertThat(all).extracting(row -> ((Number) row[1]).intValue())
+                    .containsExactlyInAnyOrder(abnormal, normal, noStatus);
+            assertThat(abnormalOnly).extracting(row -> ((Number) row[1]).intValue()).containsExactly(abnormal);
+            assertThat(normalOnly).extracting(row -> ((Number) row[1]).intValue())
+                    .containsExactlyInAnyOrder(normal, noStatus);
+        }
+    }
+
+    /**
      * A lab routed to two providers (a lab forwarding rule adds the second routing row) has one
      * routing row per provider. Only the provider filter narrowed that to one row per lab, so an
      * Any provider search listed the lab once per provider in every query shape but the mixed
@@ -406,6 +491,7 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
 
         private Integer createPatient() {
             Demographic demo = new Demographic();
+            demo.setPrefName("");
             demo.setFirstName("Tworoutes");
             demo.setLastName("Patient");
             demo.setSex("F");
@@ -441,7 +527,7 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
             // Any provider is the whole clinic, so other labs could be listed too; only this one counts.
             List<Object[]> lab = rows.stream().filter(row -> ((Number) row[1]).intValue() == 9837001).toList();
             assertThat(lab).as("the lab is listed once, not once per routing row").hasSize(1);
-            assertThat(lab.get(0)[14]).isEqualTo("N");
+            assertThat(String.valueOf(lab.get(0)[14])).isEqualTo("N");
         }
 
         @ParameterizedTest(name = "mixLabsAndDocs={0}")
@@ -456,9 +542,9 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
                     "", false, 0, 100, mixLabsAndDocs, null, true, false, null, null, null);
 
             assertThat(first).extracting(row -> ((Number) row[1]).intValue()).containsExactly(9837002);
-            assertThat(first.get(0)[14]).isEqualTo("A");
+            assertThat(String.valueOf(first.get(0)[14])).isEqualTo("A");
             assertThat(second).extracting(row -> ((Number) row[1]).intValue()).containsExactly(9837002);
-            assertThat(second.get(0)[14]).isEqualTo("N");
+            assertThat(String.valueOf(second.get(0)[14])).isEqualTo("N");
         }
     }
 
@@ -479,6 +565,8 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
             LocalDateTime received = LocalDateTime.parse((receivedTimestamp.length() == 10
                     ? receivedTimestamp + " 00:00:00" : receivedTimestamp).replace(' ', 'T'));
             Hl7TextMessage message = new Hl7TextMessage();
+            message.setBase64EncodedeMessage("U3ludGhldGlj");
+            message.setServiceName("synthetic"); message.setType("HL7");
             ReflectionTestUtils.setField(message, "created", Timestamp.valueOf(received));
             entityManager.persist(message);
             entityManager.flush();

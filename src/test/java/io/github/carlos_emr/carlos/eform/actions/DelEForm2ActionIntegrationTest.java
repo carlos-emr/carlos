@@ -86,7 +86,7 @@ class DelEForm2ActionIntegrationTest extends CarlosWebTestBase {
     void shouldRejectDelete_whenProviderLacksAdminEFormPrivilege() {
         assertThatThrownBy(() -> action.execute())
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing required sec object (_admin.eform)");
+                .hasMessageContaining("missing required sec object (_admin.eform or _admin)");
     }
 
     @Test

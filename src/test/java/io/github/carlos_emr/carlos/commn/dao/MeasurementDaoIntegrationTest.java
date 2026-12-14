@@ -520,6 +520,16 @@ public class MeasurementDaoIntegrationTest extends CarlosTestBase {
             // Then
             assertThat(result).isEmpty();
         }
+
+        @Test
+        void shouldContinueById_whenMeasurementsShareACreationTimestamp() {
+            Date timestamp = java.sql.Timestamp.valueOf("2026-03-04 14:30:12");
+            Measurement first = createAndPersistWithCreateDate(DEMO_NO, "BP", "120/80", today, timestamp);
+            Measurement second = createAndPersistWithCreateDate(DEMO_NO_2, "BP", "118/76", today, timestamp);
+
+            assertThat(measurementDao.findByCreateDateAndId(timestamp, first.getId(), 1))
+                    .extracting(Measurement::getId).containsExactly(second.getId());
+        }
     }
 
     @Nested

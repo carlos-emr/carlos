@@ -23,8 +23,9 @@ So the visual editor is the default only for forms it can be shown to own.
 | `CONVERTIBLE` | a marker whose fingerprint no longer matches (changed outside the editor since), a form the editor saved before the marker existed (`<div id="eform_container">` opening with `<form id="inputForm">`), or the eForm Generator's page structure (`id="page1"` and an `id="BGImage…"` image) | HTML source editor (unchanged) | **Open in Visual eForm Editor** (`fa-object-group`), which warns that scripts are not kept |
 | `HTML` | anything else, including blank markup | HTML source editor (unchanged) | nothing |
 
-A user without `_admin.eform` write cannot open the visual editor, so every row stays `HTML` for them.
-The HTML editor (`/eform/efmformmanageredit?fid=<id>`) is unchanged and still reachable from every row.
+Both editors require [library write access](eform-library-privilege.md). Users with that access can open
+the HTML editor (`/eform/efmformmanageredit?fid=<id>`) from every library row. Opening an existing
+template in the visual editor also requires clinical eForm read access.
 
 ### Why a fingerprint
 
@@ -53,9 +54,10 @@ that the marker is stamped after the last rewrite of the source.
 - `/eform/visualEformEditor` opens blank, to create a new eForm (the **Create eForm** menu still opens
   it in a new tab).
 - `/eform/visualEformEditor?fid=<id>` opens that form pre-loaded. `ViewVisualEFormEditor2Action`
-  requires `_admin.eform` write (and `_eform` write when an fid is given, since the editor saves the
-  form back), accepts GET/HEAD only, answers **400** for an fid that is not a positive decimal `int` and
-  **404** for a missing or deleted form, and hands the page only the parsed integer. Loading and saving go through `/ws/rs/eform`, which enforces `_eform` read/write itself.
+  requires [library write access](eform-library-privilege.md) and `_eform` read for a pre-load.
+  It accepts GET/HEAD, answers **400** for an invalid ID and **404** for a missing or deleted
+  template, and hands the JSP only the parsed integer. Loading through `/ws/rs/eform` requires
+  `_eform` read. Saving through that service requires library write access.
 - Saving a pre-loaded form updates it (`PUT /ws/rs/eform/<fid>/json`); it never creates a copy.
 - The editor attaches itself to a stored form only after that form converted onto the canvas. A
   refused conversion ("unable to convert … lacks any recognisable background images / page

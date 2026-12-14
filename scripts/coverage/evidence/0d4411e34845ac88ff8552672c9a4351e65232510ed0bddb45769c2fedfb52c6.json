@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5f3697a7a991a2fbd6ca61583fc4dae3494363ea",
+  "comparisonSha256": "d8618f3682cfd3cefcd5f09b438a8f6383f678b91fe9f098f333a772f45fceee",
+  "baselineCommit": "d0e1e1d85ef96f25609a2de3057ded7d75d6801a",
+  "baselineSourceTree": "5f3697a7a991a2fbd6ca61583fc4dae3494363ea",
+  "baselineReportSha256": "5548432fdd9528b2c9df50a6931b1fa5643505a485203c6724dcea306914a08a",
+  "baselineLane": "Focused JDK 25 and JaCoCo 0.8.16 Java unit and H2 integration tests for PR #6443 review fixes.",
+  "baselineTestCounts": {
+    "tests": 541,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the SHA-256-bound XML inventory.",
+  "baselineTestReportsSha256": "2b1c258f5557936c4b9fe0f4e5c249515852db003c0af64751750e63486acd40",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportClinicalOccurrenceServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportMedicationFieldReconcilerUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportMedicationRetainedAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeMedicationMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalNormalizationServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolverUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationResidualReaderUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceContextRestorationUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.CmlCorrectedVersionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsDataUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportClinicalOccurrenceService.java": {
+      "lines": 86.66666666666667,
+      "instructions": 88.09648662821185,
+      "branches": 64.15094339622641,
+      "sourceBlob": "582eff3ed81129cb040057e8db3848424298bca6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "lines": 90.61135371179039,
+      "instructions": 90.33552151714078,
+      "branches": 76.16487455197132,
+      "sourceBlob": "3ce0946a1b5031c621ccfdc90250cd96b5f5be90"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 97.03703703703704,
+      "instructions": 94.92017416545718,
+      "branches": 94.31818181818181,
+      "sourceBlob": "3efee62fb9d2ecfebd7bdcbe91791758f104b90d"
+    }
+  }
+}

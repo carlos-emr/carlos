@@ -1,0 +1,205 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.eform.actions;
+
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormGroupDao;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.eform.EFormExportZip;
+import io.github.carlos_emr.carlos.eform.data.EForm;
+import io.github.carlos_emr.carlos.eform.upload.HtmlUpload2Action;
+import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedConstruction;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * Unit tests verifying POST enforcement, Allow headers, and preserved authorized
+ * write and read paths across eForm group, remove, restore, manage, and upload actions.
+ *
+ * @since 2026-12-04
+ */
+@Tag("unit")
+@Tag("fast")
+class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
+
+    private SecurityInfoManager securityInfoManager;
+    private EFormGroupDao eFormGroupDao;
+    private EFormDataDao eFormDataDao;
+    private LoggedInInfo loggedInInfo;
+    private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
+    private MockedStatic<ServletActionContext> servletContextMock;
+    private MockedStatic<LoggedInInfo> loggedInInfoMock;
+
+    @BeforeEach
+    void setUp() {
+        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
+        eFormGroupDao = createAndRegisterMock(EFormGroupDao.class);
+        eFormDataDao = createAndRegisterMock(EFormDataDao.class);
+        createAndRegisterMock(EFormDao.class);
+        loggedInInfo = mock(LoggedInInfo.class);
+        request = new MockHttpServletRequest("POST", "/carlos/eform/action");
+        request.setContextPath("/carlos");
+        response = new MockHttpServletResponse();
+
+        servletContextMock = mockStatic(ServletActionContext.class);
+        servletContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+        loggedInInfoMock = mockStatic(LoggedInInfo.class);
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(loggedInInfo);
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (loggedInInfoMock != null) {
+            loggedInInfoMock.close();
+        }
+        if (servletContextMock != null) {
+            servletContextMock.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD"})
+    void shouldRejectNonPostWithAllowPost_forAllUnconditionalEFormMutators(String httpMethod) throws Exception {
+        request.setMethod(httpMethod);
+        List<ActionSupport> actions = List.of(
+                new AddGroup2Action(),
+                new AddToGroup2Action(),
+                new DeleteGroup2Action(),
+                new RemoveFromGroup2Action(),
+                new RemEForm2Action(),
+                new HtmlUpload2Action(),
+                new ImageUpload2Action(),
+                new RestoreEForm2Action(securityInfoManager));
+
+        for (ActionSupport action : actions) {
+            response.reset();
+            assertThat(action.getClass().getMethod("execute").invoke(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        }
+        verifyNoInteractions(securityInfoManager, eFormGroupDao, eFormDataDao);
+    }
+
+    @Test
+    void shouldExecuteAuthorizedPosts_forEFormGroupAndRemoveActions() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.eform", "w", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(true);
+
+        AddGroup2Action addGroup = new AddGroup2Action();
+        addGroup.setGroupName("FAKE-GROUP");
+        assertThat(addGroup.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(eFormGroupDao).addActiveFormIfMissing("FAKE-GROUP", 0);
+
+        AddToGroup2Action addToGroup = new AddToGroup2Action();
+        addToGroup.setGroupName("FAKE-GROUP");
+        addToGroup.setFid("42");
+        assertThat(addToGroup.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(eFormGroupDao).addActiveFormIfMissing("FAKE-GROUP", 42);
+
+        request.setParameter("group_name", "FAKE-GROUP");
+        assertThat(new DeleteGroup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(eFormGroupDao).deleteByName("FAKE-GROUP");
+
+        request.setParameter("groupName", "FAKE-GROUP");
+        request.setParameter("fid", "42");
+        assertThat(new RemoveFromGroup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(eFormGroupDao).deleteByNameAndFormId("FAKE-GROUP", 42);
+
+        EFormData existing = new EFormData();
+        existing.setCurrent(true);
+        when(eFormDataDao.find(99)).thenReturn(existing);
+        request.setParameter("fdid", "99");
+        assertThat(new RemEForm2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(existing.isCurrent()).isFalse();
+        verify(eFormDataDao).merge(existing);
+    }
+
+    @Test
+    void shouldThrowSecurityException_whenPostUnauthorizedForRemEForm() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(false);
+        RemEForm2Action action = new RemEForm2Action();
+
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_eform)");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD"})
+    void shouldRejectNonPost_forManageEFormImportWhileAllowingExport(String httpMethod) throws Exception {
+        request.setMethod(httpMethod);
+        request.setParameter("method", "importEForm");
+
+        assertThat(new ManageEForm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(securityInfoManager);
+
+        response.reset();
+        request.setMethod("GET");
+        request.removeAllParameters();
+        request.setParameter("fid", "7");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", null)).thenReturn(true);
+
+        try (MockedConstruction<EForm> formMock = mockConstruction(EForm.class, (mock, ctx) -> {
+            when(mock.getFormName()).thenReturn("FAKE Export");
+        });
+                MockedConstruction<EFormExportZip> zipMock = mockConstruction(EFormExportZip.class)) {
+            assertThat(new ManageEForm2Action().execute()).isNull();
+            assertThat(formMock.constructed()).hasSize(1);
+            assertThat(zipMock.constructed()).hasSize(1);
+            verify(zipMock.constructed().get(0)).exportForms(any(), eq(response.getOutputStream()));
+        }
+    }
+
+    @Test
+    void shouldSkipValidationOnGet_andValidateFormNameOnAuthorizedPostForHtmlUpload() {
+        request.setMethod("GET");
+        HtmlUpload2Action getAction = new HtmlUpload2Action();
+        getAction.validate();
+        assertThat(getAction.getFieldErrors()).isEmpty();
+        verifyNoInteractions(securityInfoManager);
+
+        request.setMethod("POST");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.eform", "w", null)).thenReturn(true);
+        HtmlUpload2Action postAction = new HtmlUpload2Action();
+        postAction.setFormName("");
+        postAction.validate();
+        assertThat(postAction.getFieldErrors()).containsKey("formName");
+    }
+}

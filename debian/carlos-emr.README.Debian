@@ -151,11 +151,16 @@ inputs, including how to skip the Maven compile with a prebuilt WAR).
   /etc/carlos-emr/tls/                   the served certificate and key
   /etc/carlos-emr/archive-keyring/       the keys that decrypt archived patient
                                          email (created on first start; see 7.)
+  /etc/carlos-emr/oneid-keystores/       ONE ID private keystores; set
+                                         oneid.keystore.dir to this directory
   /etc/nginx/sites-available/carlos-emr  the front door (conffile)
+  /etc/nginx/conf.d/carlos-emr-*.conf    its rate limits and the declarations
+                                         the site needs (conffiles)
   /etc/mysql/mariadb.conf.d/60-carlos-emr.cnf   MariaDB settings (conffile)
 
   /var/lib/carlos-emr/CarlosDocument/     PATIENT DOCUMENTS
-  /var/lib/carlos-emr/catalina/          Tomcat's writable state
+  /var/lib/carlos-emr/catalina/          Tomcat CATALINA_BASE (root-owned; only
+                                         work/, temp/, prefs/ are carlos-writable)
   /var/lib/carlos-emr/heapdumps/         JVM heap dumps (PHI — see below)
   /var/log/carlos-emr/tomcat/            application, container and access logs
   /var/log/carlos-emr/modsec/            ModSecurity audit and debug logs
@@ -427,6 +432,16 @@ deliberately whether your site needs them, and if so add the narrowest
 exclusion that works to your own local-exclusions-before-crs.conf and record
 why you made that trade.
 
+The CSRF token argument (CSRF-TOKEN) is exempted from the SQLi and XSS
+families only in a request whose every CSRF-TOKEN value has the token's own
+shape (32 letters and digits, A-Z and 0-9, in eight dash-separated groups
+of four; crs-overrides.conf, ids 10150-10151), because its dashes score as SQL
+characters at higher paranoia levels. Any other value is inspected like every
+other argument. Earlier packages exempted the argument on every request from
+RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf, which let a payload in it through
+on GET and on the routes CSRFGuard does not check. If dpkg kept a locally
+edited copy of that file on upgrade, delete its two `!ARGS:CSRF-TOKEN` lines.
+
 For anything else, the supported response is: reproduce it, read
 `carlos-ctl waf tail` for the rule id and the matched variable, and add the
 NARROWEST exclusion that works to one of YOUR OWN exclusion files:
@@ -446,6 +461,81 @@ second turns the rule off for the whole application. After editing, run
 SQL-injection probe is still blocked.
 
 Do not leave a system holding patient data in detect-only mode.
+
+What the front door refuses before the rule set sees it
+
+  * Plain HTTP (port 80) answers only the configured name. A request for
+    CARLOS_SERVER_NAME is redirected to https://CARLOS_SERVER_NAME with the
+    same path and query string; the target host is the configured name,
+    never the client's Host header. Any other Host, or none, goes to the
+    port-80 default server. When that is this package's catch-all (the usual
+    case), a request naming the address it arrived on (192.0.2.10, or an
+    IPv6 address in brackets such as [2001:db8::5]) is redirected to HTTPS on
+    that address with the same path and query string, so typing the LAN
+    address still works, and any other Host has its connection closed without
+    a response (nginx's 444). An IPv6 address must be typed in its shortest
+    form, as nginx writes it: [2001:db8:0::5] gets the 444.
+    That catch-all carries no default_server flag, so it cannot collide with
+    another site: if you kept your own default site on port 80 (the postinst
+    leaves a customised /etc/nginx/sites-enabled/default in place), or another
+    site loads before it on port 80, that site answers unknown names AND
+    requests by IP address instead, so http://<LAN address>/ reaches that site,
+    not CARLOS; use https://<LAN address>/ or have that site redirect. HTTPS
+    is unchanged.
+
+  * /carlos/monitoring and everything below it (the JavaMelody monitoring
+    pages) answers 404. To open it to an administration network, create
+    /etc/carlos-emr/nginx/monitoring-access.conf holding one EXACT-match
+    location (exact, so nothing below the page is opened with it):
+
+        location = /carlos/monitoring {
+            allow 192.168.10.0/24;
+            deny all;
+            include /etc/nginx/snippets/carlos-emr-headers.conf;
+            proxy_pass http://carlos_backend;
+            include /etc/carlos-emr/nginx/proxy-params.conf;
+        }
+
+    then run `sudo nginx -t && sudo systemctl reload nginx`. The site includes
+    that file only when it exists, and the package never writes it. The page
+    still asks for a Tomcat account in the "monitoring" role, which this
+    package does not create. Delete the file and reload to close it again.
+
+  * The session REST API, /carlos/ws/rs, is rate-limited per client address
+    (carlos_wsrest in conf.d/carlos-emr-limits.conf: 50 requests a second,
+    bursts of 200; excess answers 429), far above what a whole clinic behind
+    one NAT address sends. SOAP token revocation, /carlos/ws/rs/soapTokens,
+    has a budget of its own (carlos_wsrevoke: 1 request a second, bursts of
+    20), so the rest of the REST traffic from the same address cannot use it
+    up and have nginx refuse an administrator's revocation. The budget is
+    counted before CARLOS checks who is asking, so a flood aimed at the
+    revocation route itself, from the administrator's own address, can still
+    exhaust it. If a revocation answers 429, change the account's password
+    (Administration > User Management > Search/Edit/Delete Security Records).
+    That invalidates every SOAP token the account holds for good. The page is
+    outside this nginx budget, but CARLOS's own per-address allowance
+    (WAF_RATE_LIMIT_DEFAULT_REQUESTS in carlos.properties: 3000 requests a
+    minute) counts it, so a flood that also reaches the application from the
+    same address can have the page answer 429 as well. Then use the page from
+    an address the flood is not coming from, such as another network or a VPN.
+    As a last resort, set WAF_RATE_LIMIT_MODE=detect in
+    /etc/carlos-emr/carlos.properties and run `sudo carlos-ctl restart`:
+    CARLOS's own rate limiter then refuses nothing, for any address, until you
+    set it back to enforce and restart again. nginx's limits and the login
+    lockout stay. An expiry date of today or earlier, set on the same page,
+    also stops every token at once, but only while the date stays: the tokens
+    are not deleted. Before you clear the date or move it later, change the
+    password or revoke the tokens, or wait the 24 hours after which every
+    token lapses. A future expiry date stops nothing until it arrives.
+
+  * A path segment that is empty or a dot segment and carries a ";" parameter
+    (/carlos/;x/login, /carlos/x/.;y/../login) answers 400: Tomcat strips the
+    parameter and would serve a path other than the one nginx's own rules
+    (the login rate limit, the monitoring refusal) checked. Tomcat itself
+    answers 400 to the same shapes, to encoded dot segments and encoded
+    control characters (rejectSuspiciousURIs), and to a raw " < > or ` in a
+    query string. Integrations must percent-encode those; browsers already
+    encode the first three.
 
 
 6. The database and its schema
@@ -896,6 +986,22 @@ the restart runs after every package in the transaction is configured. apt
 returns only after the application (and DrugRef, if installed) answers, so a
 `carlos-ctl check` straight afterwards reflects the finished system.
 
+Tomcat itself is NOT part of this package and is not updated by it. The EMR
+runs on Ubuntu's own Tomcat 11 libraries (libtomcat11-java, tomcat11-common),
+so Tomcat security fixes reach you through Ubuntu's security updates, not
+through a CARLOS release. The package requires at least
+11.0.27~us1-0ubuntu1~26.04.1, the Tomcat 11.0.27 security update Ubuntu 26.04
+publishes in resolute-security and resolute-updates (the release pocket alone
+has 11.0.18, so an install from a release-only mirror cannot satisfy it);
+fixes from later upstream releases (11.0.29 and after) arrive when Ubuntu
+backports them. Keep the resolute-security pocket enabled
+(unattended-upgrades does this by default) and, if you apply updates by
+hand, include Tomcat:
+    sudo apt-get update
+    sudo apt-get install --only-upgrade libtomcat11-java tomcat11-common
+    sudo carlos-ctl restart
+The restart matters: the running JVM keeps the old jars until it restarts.
+
 Upgrading from 2026.08.0-alpha13 or earlier: the eForm renderer, then its own
 package, is now part of carlos-emr, and no transitional package is shipped,
 so apt must remove the old renderer package. Run the upgrade WITHOUT
@@ -929,6 +1035,53 @@ See docs/cds-import-operator-guide.md for recovering such an import afterwards.
 Your conffiles are offered as three-way merges. Your credential files are left
 alone. Read /usr/share/carlos-emr/skel/ afterwards to see whether new settings
 are available that your files predate.
+
+Keeping your own /etc/nginx/conf.d/carlos-emr-limits.conf is safe. What the
+front door needs beyond 2026.08.0-beta10's limits file arrives in a new file,
+/etc/nginx/conf.d/carlos-emr-site-http.conf (the client-address key, the
+Content-Security-Policy map and the OAuth connection zones), and what the ONE ID
+sign-in routes need (their query-free access log format and their rate and
+connection zones) arrives in another,
+/etc/nginx/conf.d/carlos-emr-oneid-http.conf. A copy kept from
+an earlier release lacks zones the site uses: from 2026.08.0-beta9 or earlier,
+carlos_wsrest, carlos_wsrevoke, carlos_wssoap and carlos_wssoap_conn, and
+older alphas lack more. Configure declares each such zone with this release's
+default in /etc/nginx/conf.d/carlos-emr-limits-missing.conf and names it.
+Zones you declare yourself are left out of that file: those in nginx.conf,
+conf.d and the enabled sites are read directly, and one declared anywhere else
+is dropped as soon as "nginx -t" reports it declared twice. The package
+rewrites that file at every configure. To tune one of its zones, copy its line
+into your limits file, delete carlos-emr-limits-missing.conf (nginx refuses a
+zone declared twice), then run "sudo nginx -t" and
+"sudo systemctl reload nginx". The packaged defaults are in
+/usr/share/carlos-emr/skel/carlos-emr-limits.conf. Your limits keep counting
+by the bare client address until you merge the new key into your copy;
+"sudo nginx -t" checks the result. A deleted limits file is not replaced, as it
+also declares the upstream the site proxies to; configure says so, and
+"sudo cp /usr/share/carlos-emr/skel/carlos-emr-limits.conf /etc/nginx/conf.d/"
+restores it.
+
+Earlier packages copied a 15-second db_remove_abandoned_timeout into
+/etc/carlos-emr/carlos.properties. On upgrade, configure removes that setting
+once when it is a single literal 15 and launch verification confirms that
+removing it restores the packaged 360-second default. The normal package
+restart applies the change. Configure
+preserves custom values, duplicate definitions and service-user home overrides.
+
+Configure checks the effective systemd unit after reloading the manager. It
+reads the packaged defaults, the file selected by -Dcarlos_override_properties
+in CARLOS_JAVA_OPTS (or the managed file above), and any service-user home
+carlos.properties override in application startup order. It checks the installed
+Tomcat launch scripts and deployment descriptors against package checksums.
+
+If the timeout still resolves to 15 or the launch cannot be verified, configure
+prints a warning. An offline manager, a customized launcher or deployment, or
+startup options that cannot be read as literal settings require manual
+verification. To adopt the 360-second default, remove the effective override
+or set it to 360, then run `sudo carlos-ctl restart`.
+For a site-specific timeout, set db_remove_abandoned_timeout in the effective
+carlos.properties and run `sudo carlos-ctl restart`. Choose a value above the
+longest legitimate query or transaction.
 
 If a migration fails, the service will not start (the boot-time validate gate
 is doing its job). Fix the cause, run `carlos-ctl db-migrate`, then
@@ -1197,17 +1350,28 @@ nginx will not start: port 80 or 443 is already in use
   Nextcloud snap Ubuntu Server's installer offers serves 80/443) or a unit you
   wrote. An interactive install ASKS first (carlos-emr/stop-port-conflicts,
   listing each service), with a default of no. A non-interactive install
-  leaves other services running unless explicitly preseeded true:
+  uses the saved/preseeded answer, with false as the fresh-install default:
 
       echo 'carlos-emr carlos-emr/stop-port-conflicts boolean true' | sudo debconf-set-selections
 
   If accepted, each service stopped is disabled, or masked when it cannot be disabled,
   and a note names it; nothing is uninstalled, and the note gives the command
-  that brings it back once it has been moved to other ports. What was stopped,
+  that brings it back once it has been moved to other ports. Only the services
+  the question listed are stopped: one that took port 80 or 443 while the
+  question was open is left running and reported as "NOT stopped". What was stopped,
   or declined, is in the install output, /var/log/apt/term.log and the
   journal (journalctl -t carlos-emr). Non-interactive runs already decline by
-  default unless explicitly preseeded true. Interactive runs ask again on every
+  default on fresh installs. Older installs can retain true from the previous
+  installer default or an earlier answer. That retained true is announced before
+  stopping services; preseed false to revoke it before an unattended upgrade.
+  Interactive runs ask again on every
   configure that finds a conflict; preseeding false does not suppress the question.
+  A socket that stays active keeps its triggered services running. Units whose
+  stop could also stop other systemd units are left for manual handling. The
+  installer also leaves snap apps with socket or timer activators running.
+  The installer uses a mask if disabling a unit could also disable linked
+  units. If an older carlos-ctl reports a conflict after confirmation, use
+  sudo dpkg-reconfigure carlos-emr to review and approve the stop plan.
 
   Named but left running: containers and the container engines (stopping one
   stops every container), programs started by hand (an nginx started outside

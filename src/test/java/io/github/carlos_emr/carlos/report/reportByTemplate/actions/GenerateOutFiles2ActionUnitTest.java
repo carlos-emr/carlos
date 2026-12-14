@@ -22,10 +22,12 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -35,7 +37,9 @@ import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObject;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
 
+import org.apache.catalina.connector.ClientAbortException;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -48,6 +52,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -55,10 +60,13 @@ import org.springframework.mock.web.MockHttpSession;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.WriteListener;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -72,14 +80,79 @@ import static org.mockito.Mockito.when;
 @Tag("report")
 class GenerateOutFiles2ActionUnitTest extends CarlosUnitTestBase {
 
+    private static java.util.stream.Stream<String> rawTextCells() {
+        return java.util.stream.Stream.of("+1 555-0123", "- see note", "@FAKE", "=1+1",
+                "\tFAKE literal tab", "\t\tFAKE two tabs", "\rFAKE return", "\nFAKE newline",
+                " \t@FAKE spaced", "\uFEFF=1+1", "\uFF1D1+1", "\uFF0BFAKE", "\uFF0DFAKE", "\uFF20FAKE",
+                " ordinary whitespace ", "literal\tinternal tab", " 00123 ", "\t12345678901234567",
+                " -0 ", " 1e20 ", " 1.23456789012345678 ");
+    }
+
+    private static String guardedCsv(String header, String value) throws IOException {
+        var text = new StringBuilder();
+        try (var csv = new org.apache.commons.csv.CSVPrinter(text, org.apache.commons.csv.CSVFormat.DEFAULT)) {
+            csv.printRecord(io.github.carlos_emr.carlos.utility.SpreadsheetCsv.sanitizeCell(header));
+            csv.printRecord(io.github.carlos_emr.carlos.utility.SpreadsheetCsv.sanitizeCell(value));
+        }
+        return text.toString();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("rawTextCells")
+    void shouldRestoreRawTextInXlsx_withoutTurningItIntoAFormula(String raw) throws Exception {
+        requestDownload("getXLS", runReport(guardedCsv("value", raw)), "0");
+        assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+        try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new ByteArrayInputStream(response.getContentAsByteArray()))) {
+            var cell = workbook.getSheetAt(0).getRow(1).getCell(0);
+            assertThat(cell.getCellType()).isEqualTo(org.apache.poi.ss.usermodel.CellType.STRING);
+            assertThat(cell.getStringCellValue()).isEqualTo(raw);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" 12.50", "42 ", "\t-12.50\r\n", " 0 "})
+    void shouldRetainLegacyNumericDetection_forWhitespacePaddedCanonicalNumbers(String raw) throws Exception {
+        requestDownload("getXLS", runReport(guardedCsv(" 2026 ", raw)), "0");
+        assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+        try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new ByteArrayInputStream(response.getContentAsByteArray()))) {
+            var sheet = workbook.getSheetAt(0);
+            assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo(" 2026 ");
+            var cell = sheet.getRow(1).getCell(0);
+            assertThat(cell.getCellType()).isEqualTo(org.apache.poi.ss.usermodel.CellType.NUMERIC);
+            assertThat(cell.getNumericCellValue()).isEqualTo(Double.parseDouble(raw.trim()));
+        }
+    }
+
+    @Test
+    void shouldRestoreRawHeaderTextInXlsx_whileKeepingItAStringCell() throws Exception {
+        requestDownload("getXLS", runReport(guardedCsv("=FAKE header", "FAKE body")), "0");
+        assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+        try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new ByteArrayInputStream(response.getContentAsByteArray()))) {
+            var cell = workbook.getSheetAt(0).getRow(0).getCell(0);
+            assertThat(cell.getCellType()).isEqualTo(org.apache.poi.ss.usermodel.CellType.STRING);
+            assertThat(cell.getStringCellValue()).isEqualTo("=FAKE header");
+        }
+    }
+
+    @Test
+    void shouldRetainTheCsvGuardExactly_whenTheRequestedDownloadIsCsv() throws Exception {
+        String guarded = guardedCsv("=FAKE header", "+1 555-0123");
+        requestDownload("getCSV", runReport(guarded), "0");
+        assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getContentAsByteArray()).isEqualTo(guarded.getBytes(StandardCharsets.UTF_8));
+    }
+
     private static final String PROVIDER = "999998";
 
     /**
      * CSVs as the reporters produce them, and the SHA-256 of the files the previous action built when the
      * result page posted exactly this CSV back: the CSV bytes, and, for the XLSX, the sorted map of each ZIP
      * entry to the SHA-256 of its contents (entry contents are deterministic; ZIP timestamps are not). The
-     * digests were taken from the posted-CSV action before it changed, so a match means the download is
-     * unchanged.
+     * digests were taken from the posted-CSV action. CSV digests and three workbook digests remain
+     * unchanged; #5917 updates only the guarded-cell workbook to its reviewed raw-cell representation.
      */
     private static final String[][] PREVIOUS_GENERATION = {
         {"name,amount\r\nsynthetic,12.50\r\n",
@@ -89,9 +162,10 @@ class GenerateOutFiles2ActionUnitTest extends CarlosUnitTestBase {
             + "00123,12345678901234567,1.23456789012345678,=1+1,-001,1e20,-0,1234567890123456\r\n",
             "cba822dae55cbdb01efc0a10373c444b9fea7785f79d363e19bff06c38c9a507",
             "9361bfa114927ae5f1c1da5436f3e757fcec49fea9228a831ef3043695049bd3"},
+        // #5917: CSV stays byte-identical; this workbook now restores raw header/formula text.
         {"\"\t=header\",multiline,amount\r\n\"\t=1+1\",\"Zo\u00eb,\"\"text\"\"\r\nnext\",-12.50\r\n",
             "8831d434cc046ba4af718dd1aa95295ff2a136836a98de18da515ebc17c39cbd",
-            "bff3c4ef23752a915b9f583ff40f1106bdd2f60d05a16f559800790fdfb6c8f4"},
+            "abfd2a230bae7ed1137e91e2f9332bc6f630ad159d1742a9eafe80b1a3305d72"},
         {"arabic,fullwidth,2026,count\r\n\u0661\u0662,\uff11\uff12,42,999999999999999\r\n",
             "e6b0859d01564448d9f31034d7f45b4a134036af439e483df8862b5d4b2fbe54",
             "57c4ee0621ea63f1c8eebbeece3694581edb192c737788cfd4e1764d0a94b090"},
@@ -198,13 +272,14 @@ class GenerateOutFiles2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
 
+            assertThat(response.getContentLength()).isEqualTo(response.getContentAsByteArray().length);
             assertThat(sha256(response.getContentAsByteArray())).isEqualTo(PREVIOUS_GENERATION[corpus][1]);
         }
 
         @ParameterizedTest(name = "corpus {0}")
         @ValueSource(ints = {0, 1, 2, 3})
-        @DisplayName("should send the same XLSX workbook the posted-CSV export produced for the same data")
-        void shouldSendTheSameXlsxWorkbook_asThePreviousGeneration(int corpus) throws Exception {
+        @DisplayName("should match reviewed XLSX fixtures, including restored raw guarded cells")
+        void shouldMatchReviewedXlsxWorkbooks_forUnchangedAndCorrectedRawCellFixtures(int corpus) throws Exception {
             requestDownload("getXLS", runReport(PREVIOUS_GENERATION[corpus][0]), "0");
 
             assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
@@ -453,6 +528,18 @@ class GenerateOutFiles2ActionUnitTest extends CarlosUnitTestBase {
     class Failures {
 
         @Test
+        void shouldRefuseBeforeWriting_whenKeptCsvExceedsTheWorksheetRowLimit() throws Exception {
+            // Two MiB of real CSV reaches the preflight guard without constructing a workbook.
+            String rows = "a\n".repeat(io.github.carlos_emr.carlos.report.SpreadsheetExport.MAX_ROWS + 1);
+            requestDownload("getXLS", runReport(rows), "0");
+
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            assertThat(response.getHeader("Content-Disposition")).isNull();
+            assertThat(response.getContentAsByteArray()).isEmpty();
+        }
+
+        @Test
         @DisplayName("should answer 400 with no attachment when a kept CSV cannot be parsed for the XLSX")
         void shouldRejectMalformedCsv_whenGeneratingXlsx() throws Exception {
             requestDownload("getXLS", runReport("\"unterminated"), "0");
@@ -479,16 +566,94 @@ class GenerateOutFiles2ActionUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should end the request without a page when the CSV cannot be written to the client")
-        void shouldEndWithoutPage_whenCsvWriteFails() throws Exception {
-            requestDownload("getCSV", runReport("name\r\n"), "0");
-            HttpServletResponse failingResponse = mock(HttpServletResponse.class);
-            when(failingResponse.getOutputStream()).thenThrow(new IOException("synthetic client disconnect"));
+        void shouldReturnAVisibleErrorAndAllowRetry_whenACsvWriteFailsBeforeCommit() throws Exception {
+            String csv = "name\r\nZoë\r\n";
+            requestDownload("getCSV", runReport(csv), "0");
+            HttpServletResponse failingResponse = mock(HttpServletResponse.class, delegatesTo(response));
+            when(failingResponse.getOutputStream()).thenThrow(new IOException("synthetic server write failure"));
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
 
-            // NONE: Struts must not render a page into a download whose headers are already set.
             assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
-            verify(failingResponse).setHeader("Content-Disposition", "attachment; filename=\"oscarReport.csv\"");
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getHeader("Content-Disposition")).isNull();
+            assertThat(response.getHeader("Content-Length")).isNull();
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getContentType()).startsWith("text/plain");
+            assertThat(response.getContentAsString()).contains("report download failed").doesNotContain("Zoë");
+
+            MockHttpServletResponse retry = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(retry);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(retry.getStatus()).isEqualTo(200);
+            assertThat(retry.getContentAsByteArray()).containsExactly(csv.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Test
+        void shouldReturnALocalizedErrorAndAllowRetry_whenTheAcquiredStreamFailsOnItsFirstWrite() throws Exception {
+            String csv = "name\r\nZoë\r\n";
+            requestDownload("getCSV", runReport(csv), "0");
+            request.addHeader("Accept-Language", "fr-CA");
+            request.addPreferredLocale(Locale.CANADA_FRENCH);
+            FailingServletOutputStream stream = new FailingServletOutputStream(0);
+            ResponseSanitizationFilter filter = new ResponseSanitizationFilter();
+            filter.init(new MockFilterConfig());
+            filter.doFilter(request, response, (incoming, outgoing) -> {
+                assertThat(outgoing).isNotSameAs(response);
+                HttpServletResponse failingResponse = new HttpServletResponseWrapper((HttpServletResponse) outgoing) {
+                    @Override
+                    public ServletOutputStream getOutputStream() throws IOException {
+                        super.getOutputStream();
+                        return stream;
+                    }
+                };
+                servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
+                assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            });
+            assertThat(stream.failed).isTrue();
+            assertThat(stream.transferred.size()).isZero();
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            assertThat(response.getHeader("Content-Disposition")).isNull();
+            assertThat(response.getContentLength()).isEqualTo(response.getContentAsByteArray().length);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getContentType()).startsWith("text/plain");
+            assertThat(response.getCharacterEncoding()).isEqualToIgnoringCase("UTF-8");
+            assertThat(response.getContentAsString()).startsWith("Le téléchargement du rapport a échoué.")
+                    .doesNotContain("Zoë", "synthetic client disconnect");
+
+            MockHttpServletResponse retry = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(retry);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(retry.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(retry.getContentAsByteArray()).isEqualTo(csv.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Test
+        void shouldAbortTheTransferWithoutAppendingAnErrorBody_whenTheCsvIsAlreadyCommitted() throws Exception {
+            requestDownload("getCSV", runReport("name\r\nFAKE row\r\n"), "0");
+            HttpServletResponse partial = mock(HttpServletResponse.class);
+            when(partial.isCommitted()).thenReturn(true);
+            FailingServletOutputStream stream = new FailingServletOutputStream(2);
+            when(partial.getOutputStream()).thenReturn(stream);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(partial);
+
+            assertThatThrownBy(() -> new GenerateOutFiles2Action().execute())
+                    .isInstanceOf(IOException.class).hasMessage("synthetic client disconnect");
+            assertThat(stream.transferred.toString(StandardCharsets.UTF_8)).isEqualTo("na");
+            verify(partial, never()).reset();
+            verify(partial, never()).getWriter();
+        }
+
+        @Test
+        void shouldPropagateATomcatClientAbort_withoutWritingAnErrorPage() throws Exception {
+            requestDownload("getCSV", runReport("name\r\nFAKE row\r\n"), "0");
+            HttpServletResponse disconnected = mock(HttpServletResponse.class);
+            ClientAbortException abort = new ClientAbortException("synthetic browser cancellation");
+            when(disconnected.getOutputStream()).thenThrow(abort);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(disconnected);
+
+            assertThatThrownBy(() -> new GenerateOutFiles2Action().execute()).isSameAs(abort);
+            verify(disconnected, never()).reset();
+            verify(disconnected, never()).getWriter();
         }
 
         @Test
@@ -534,7 +699,7 @@ class GenerateOutFiles2ActionUnitTest extends CarlosUnitTestBase {
     /** A response stream that fails after {@code failAfter} bytes and records commit-causing calls. */
     private static final class FailingServletOutputStream extends ServletOutputStream {
         private final int failAfter;
-        private int written;
+        private final ByteArrayOutputStream transferred = new ByteArrayOutputStream();
         private int flushes;
         private int closes;
         private boolean failed;
@@ -550,11 +715,12 @@ class GenerateOutFiles2ActionUnitTest extends CarlosUnitTestBase {
 
         @Override
         public void write(byte[] bytes, int offset, int length) throws IOException {
-            if (failed || written + length > failAfter) {
+            int accepted = Math.min(failAfter - transferred.size(), length);
+            transferred.write(bytes, offset, accepted);
+            if (failed || accepted < length) {
                 failed = true;
                 throw new IOException("synthetic client disconnect");
             }
-            written += length;
         }
 
         @Override

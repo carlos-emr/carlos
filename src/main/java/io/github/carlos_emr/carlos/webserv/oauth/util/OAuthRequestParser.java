@@ -1,6 +1,8 @@
 package io.github.carlos_emr.carlos.webserv.oauth.util;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.MediaType;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Enumeration;
@@ -26,9 +28,16 @@ import java.util.Map;
  *   and interceptors don’t duplicate fragile string handling.
  *
  * Notes:
- *   • Prioritizes Authorization header values over query/form parameters.
- *   • Decoding is done with UTF-8; exceptions are swallowed to avoid
- *     blocking on malformed input.
+ *   • This is the single source of OAuth protocol values: the signature
+ *     verifier, the /ws/services interceptor and OAuth1ParamParser (the
+ *     /ws/oauth endpoints) all read them here, so an endpoint can never look up
+ *     a different consumer, token or verifier than the signature covered.
+ *   • Precedence: only the first Authorization header with the OAuth scheme
+ *     (case-insensitive, RFC 7235) is read; within it the first occurrence of
+ *     a name wins. Query/form oauth_* parameters fill in only names the header
+ *     did not supply (first value wins).
+ *   • Header values are percent-decoded once with UTF-8; a malformed escape is
+ *     kept as sent, which can only make the signature fail.
  *   • Utility class only; cannot be instantiated.
  */
 
@@ -50,38 +59,43 @@ public final class OAuthRequestParser {
     }
 
     /**
-     * Extracts all OAuth1 parameters (those prefixed oauth_) from
-     * the Authorization header (if present) and then from query/form
-     * parameters as a fallback.
+     * Extracts the OAuth1 protocol parameters: every parameter of the first Authorization header that uses
+     * the OAuth scheme, then {@code oauth_*} query/form parameters for names the header did not supply.
+     *
+     * @return the decoded values in encounter order; a name maps to the first value seen
      */
     public static Map<String, String> extractOAuthParameters(HttpServletRequest req) {
         Map<String, String> params = new LinkedHashMap<>();
 
-        // 1) Pull from every "Authorization" header
+        // 1) The first Authorization header carrying the OAuth scheme. A request may only carry one set of
+        //    credentials; later headers are ignored rather than merged, and within the header the first
+        //    occurrence of a name wins, so no reader can be steered to a different value than another.
         Enumeration<String> authHeaders = req.getHeaders("Authorization");
-        while (authHeaders.hasMoreElements()) {
+        while (authHeaders != null && authHeaders.hasMoreElements()) {
             String header = authHeaders.nextElement();
-            if (header != null && header.startsWith("OAuth ")) {
-                // strip off "OAuth "
-                String raw = header.substring("OAuth ".length());
-                // split on commas not inside quotes
-                for (String pair : raw.split("\\s*,\\s*")) {
-                    String[] kv = pair.split("=", 2);
-                    if (kv.length == 2) {
-                        String key = kv[0].trim();
-                        String val = kv[1].trim();
-                        // remove surrounding quotes if present
-                        if (val.startsWith("\"") && val.endsWith("\"")) {
-                            val = val.substring(1, val.length() - 1);
-                        }
-                        // URL-decode
-                        try {
-                            val = URLDecoder.decode(val, StandardCharsets.UTF_8.name());
-                        } catch (Exception ignored) { }
-                        params.put(key, val);
+            if (!isOAuthScheme(header)) {
+                continue;
+            }
+            String raw = header.substring(OAUTH_SCHEME.length());
+            // Values are percent-encoded (RFC 5849 s3.5.1), so a literal comma never appears inside one.
+            for (String pair : raw.split(",")) {
+                String[] kv = pair.split("=", 2);
+                if (kv.length == 2) {
+                    String key = kv[0].trim();
+                    String val = kv[1].trim();
+                    // remove surrounding quotes if present
+                    if (val.length() >= 2 && val.startsWith("\"") && val.endsWith("\"")) {
+                        val = val.substring(1, val.length() - 1);
                     }
+                    try {
+                        val = URLDecoder.decode(val, StandardCharsets.UTF_8);
+                    } catch (IllegalArgumentException malformedEscape) {
+                        // Keep the value as sent; it then fails signature verification.
+                    }
+                    params.putIfAbsent(key, val);
                 }
             }
+            break;
         }
 
         // 2) Pull from query/form parameters as fallback (do not override header entries)
@@ -95,27 +109,27 @@ public final class OAuthRequestParser {
     }
 
     /**
-     * Pulls the oauth_signature value out of an OAuth "Authorization" header.
-     * Returns null if none found.
+     * Whether a request's content type makes its body parameters part of the signature base string:
+     * exactly {@code application/x-www-form-urlencoded}, parameters such as charset allowed (RFC 5849
+     * s3.4.1.3.1).
      */
-    public static String extractSignatureFromHeader(String authzHeader) {
-        if (authzHeader == null || !authzHeader.startsWith("OAuth ")) {
-            return null;
+    public static boolean isFormUrlEncoded(String contentType) {
+        if (contentType == null) {
+            return false;
         }
-        // strip "OAuth "
-        String[] pairs = authzHeader.substring("OAuth ".length()).split("\\s*,\\s*");
-        for (String pair : pairs) {
-            if (pair.startsWith("oauth_signature=")) {
-                // key=value
-                String v = pair.split("=", 2)[1]
-                              .replaceAll("^\"|\"$", ""); // trim quotes
-                try {
-                    return URLDecoder.decode(v, StandardCharsets.UTF_8.name());
-                } catch (Exception e) {
-                    return v;
-                }
-            }
+        try {
+            return MediaType.APPLICATION_FORM_URLENCODED.equalsTypeAndSubtype(MediaType.parseMediaType(contentType));
+        } catch (IllegalArgumentException invalidContentType) {
+            return false;
         }
-        return null;
+    }
+
+    private static final String OAUTH_SCHEME = "OAuth ";
+
+    /** The auth-scheme token is case-insensitive (RFC 7235 s2.1). */
+    // FindSecBugs IMPROPER_UNICODE: ASCII auth-scheme token compared case-insensitively; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "ASCII auth-scheme token compared case-insensitively; locale-safe hardening tracked in #2496")
+    private static boolean isOAuthScheme(String header) {
+        return header != null && header.regionMatches(true, 0, OAUTH_SCHEME, 0, OAUTH_SCHEME.length());
     }
 }

@@ -34,6 +34,7 @@ import java.util.ArrayDeque;
 import java.util.Date;
 import java.util.Deque;
 import java.util.Iterator;
+import java.util.List;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.Filter;
@@ -47,11 +48,15 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -134,6 +139,38 @@ public class LoginFilter implements Filter {
 
     private static final String LOGOUT_PATH = "/logout";
 
+    /** Session marker stamped only when {@link SecurityTokenManager#handleToken} authenticates a request. */
+    private static final String TOKEN_AUTH_SESSION_ATTR = LoginFilter.class.getName() + ".securityTokenAuthenticated";
+
+    /** Tri-state result of per-request account liveness verification. */
+    private enum LivenessStatus {
+        LIVE, DEAD, UNAVAILABLE
+    }
+
+    /** Cached liveness resolver resolved lazily via SpringUtils (container-instantiated filter). */
+    private final java.util.concurrent.atomic.AtomicReference<AccountLivenessResolver> accountLivenessResolver =
+            new java.util.concurrent.atomic.AtomicReference<>();
+
+    /** CXF authenticates writes to these endpoints and bounds the form body before binding it. */
+    private static final String[] OAUTH_ENDPOINTS = {"/ws/oauth", "/ws/services"};
+
+    /** Configured context path captured from {@link jakarta.servlet.ServletContext} on init, if available. */
+    private volatile String configuredContextPath;
+
+    /** Package-private injection hook for unit tests. */
+    void setAccountLivenessResolver(AccountLivenessResolver accountLivenessResolver) {
+        this.accountLivenessResolver.set(accountLivenessResolver);
+    }
+
+    private AccountLivenessResolver resolveAccountLivenessResolver() {
+        AccountLivenessResolver resolver = this.accountLivenessResolver.get();
+        if (resolver == null) {
+            resolver = SpringUtils.getBean(AccountLivenessResolver.class);
+            this.accountLivenessResolver.set(resolver);
+        }
+        return resolver;
+    }
+
     /**
      * URLs exempt from authentication requirement.
      *
@@ -143,7 +180,6 @@ public class LoginFilter implements Filter {
      *   <li>Login/logout pages ({@code /index}, {@code /logoutPage}, {@code /logout}, {@code /login})</li>
      *   <li>Forced password-reset entrypoints ({@code /forcepasswordreset}, {@code /forcepasswordresetSubmit})</li>
      *   <li>Public static resources (images, CSS, JavaScript, fonts)</li>
-     *   <li>Lab upload endpoints (for external lab system integration)</li>
      *   <li>PDF generation servlets (for external document generation)</li>
      *   <li>Web services (/ws/* for SOAP/REST APIs)</li>
      *   <li>CSRF Guard endpoints (/csrfguard)</li>
@@ -152,6 +188,10 @@ public class LoginFilter implements Filter {
      *
      * <p>SECURITY NOTE: Any URL added to this list will be publicly accessible
      * without authentication. Ensure no PHI-exposing endpoints are included.
+     * The lab upload routes, {@code /signature_pad/}, {@code /LabViewForPdfGenerationServlet} and
+     * {@code /oscarFacesheet/token_error.jsp} were removed: each needs a session, and an
+     * exemption only let an anonymous caller start an upload or mint a session. Never restore a
+     * sessionless lab upload without verifying its signature before anything is written.
      * Exempting a POST endpoint from this filter does not exempt it from CSRFGuard; for example,
      * {@code /forcepasswordresetSubmit} must remain CSRF-protected and must validate the staged
      * credential-cache token before changing a password.
@@ -161,7 +201,7 @@ public class LoginFilter implements Filter {
             "/images/Logo.png",
             "/images/favicon.ico",
             "/images/OSCAR-LOGO.gif",
-            "/images/cloud-bg.svg",
+            "/images/carlos-logo.png",
             "/library/bootstrap/",
             "/library/jquery/",
             // Flatpickr backs the /share/calendar/ shim below; both are static widget assets
@@ -176,15 +216,12 @@ public class LoginFilter implements Filter {
             // the runtime signature stamp, which needed its own explicit allowance for the same
             // reason. LoginFilterUnitTest pins both.
             "/library/flatpickr/",
-            "/signature_pad/",
             "/share/css/",
             // Static calendar widget assets (no PHI): legacy eForms reference them relatively, and
             // the sessionless browser-PDF renderer must fetch them like /share/css/ above.
             "/share/calendar/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
-            "/lab/CMLlabUpload",
-            "/lab/newLabUpload",
             "/login",
             "/logoutPage",
             LOGOUT_PATH,
@@ -193,8 +230,6 @@ public class LoginFilter implements Filter {
             "/forcepasswordresetSubmit",
             "/loginfailed",
             "/eformViewForPdfGenerationServlet",
-            "/LabViewForPdfGenerationServlet",
-            "/oscarFacesheet/token_error.jsp",
             "/ws/",
             // Session-less renderer surface (loopback-only). These routes are exempt from the login
             // redirect because each servlet performs its OWN authorization: the render page accepts a
@@ -216,7 +251,19 @@ public class LoginFilter implements Filter {
 		"/mfa/",
 		// Heartbeat endpoint must be reachable without an active session so windows
 		// can detect server-side logout/timeout even after the session has been destroyed
-		"/status/SessionHeartbeat"
+		"/status/SessionHeartbeat",
+		// Public/pre-auth Ontario ONE ID protocol endpoints (each enforces Ontario region,
+		// HTTP method allowlist, and single-use attempt/pre-auth grant state internally;
+		// authenticated routes /oneId/connect, /oneId/linkStart, /oneId/linkConfirm remain protected).
+		"/oneId/login",
+		"/oneId/callback",
+		"/oneId/callbackContinue",
+		"/oneId/directChallenge",
+		"/oneId/uaoSelect",
+		"/oneId/jwks",
+		"/oneId/status",
+		"/oneId/logoutReturn",
+		"/oneId/backchannelLogout"
     };
 
     private static final String[] PENDING_FACILITY_SELECTION_URLS = {
@@ -227,7 +274,7 @@ public class LoginFilter implements Filter {
             "/images/Logo.png",
             "/images/favicon.ico",
             "/images/OSCAR-LOGO.gif",
-            "/images/cloud-bg.svg",
+            "/images/carlos-logo.png",
             "/library/bootstrap/",
             "/library/jquery/",
             "/library/flatpickr/",
@@ -262,6 +309,7 @@ public class LoginFilter implements Filter {
             "/images/Logo.png",
             "/images/favicon.ico",
             "/images/OSCAR-LOGO.gif",
+            "/images/carlos-logo.png",
             "/library/bootstrap/",
             "/library/jquery/",
             "/share/css/",
@@ -273,8 +321,6 @@ public class LoginFilter implements Filter {
             "/index",
             "/loginfailed",
             "/eformViewForPdfGenerationServlet",
-            "/LabViewForPdfGenerationServlet",
-            "/oscarFacesheet/token_error.jsp",
             "/ws/",
             // Session-less renderer surface (loopback-only). These routes must not refresh the
             // authenticated session's inactivity timer (this list controls the timer only, not the
@@ -319,6 +365,35 @@ public class LoginFilter implements Filter {
     };
 
     /**
+     * Public static files the sign-in flow's shared frame is drawn with
+     * ({@code login-shell-head.jspf}, {@code login-brand-panel.jspf} and the favicon), which a
+     * session past its inactivity limit may still fetch instead of being redirected.
+     *
+     * <p>The inactivity redirect lands on {@code /logoutPage} while the session is still signed in
+     * and still over the limit: the page itself is exempt above, and only the {@code POST /logout}
+     * it sends half a second later ends the session. Without this list every file the page loads
+     * would be answered with another redirect to {@code /logoutPage}, so the page would show
+     * unstyled and without its logo. Every entry is already served to anonymous visitors through
+     * {@link #EXEMPT_URLS}, so a timed-out session learns nothing it could not fetch without a
+     * session, and every entry is also in {@link #EXEMPT_URLS_FOR_REQUEST_TIMEOUT}, so fetching
+     * one never restarts the timer of the session being logged out. Keep this list to static
+     * files; a page or an action here would outlive the timeout. {@link UserActivityFilter} asks
+     * {@link #isSignInFrameAsset} the same question.</p>
+     *
+     * <p>A file entry matches only that file, without the path-info allowance the other lists
+     * give their entries ({@code /images/carlos-logo.png/x} is redirected); an entry ending in
+     * {@code /} matches the files inside that directory. Package-private for the unit test that
+     * checks every entry is public and off the timer.</p>
+     */
+    static final List<String> SIGN_IN_FRAME_ASSETS = List.of(
+            "/images/favicon.ico",
+            "/images/carlos-logo.png",
+            "/share/css/login-shell.css",
+            "/css/Roboto.css",
+            // The Roboto faces Roboto.css and login-shell.css name.
+            "/css/font/Roboto/");
+
+    /**
      * Initializes the filter on application startup.
      *
      * <p>Logs filter initialization for debugging and audit purposes.
@@ -328,6 +403,9 @@ public class LoginFilter implements Filter {
      */
     public void init(FilterConfig config) throws ServletException {
         logger.info("Starting Filter : " + getClass().getSimpleName());
+        if (config != null) {
+            configuredContextPath = ContainerRequestPath.configuredContextPath(config.getServletContext());
+        }
         String limitProp = CarlosProperties.getInstance().getProperty("INACTIVITY_LIMIT_MINS");
         if (limitProp == null || limitProp.trim().isEmpty()) {
             logger.warn("INACTIVITY_LIMIT_MINS not configured, using default: 60 minutes");
@@ -385,8 +463,11 @@ public class LoginFilter implements Filter {
         // Cast to HTTP-specific interfaces for session and redirect support
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
-        String contextPath = httpRequest.getContextPath();
-        String requestURI = httpRequest.getRequestURI();
+        String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
+        // Exemptions are judged against the path the container mapped and Struts dispatches
+        // (S2-086), not the raw URI: /carlos/ws/%2e%2e/admin/x starts with the exempt /ws/ prefix
+        // as sent, but Tomcat decodes and normalises it to /admin/x, which is what runs.
+        String requestURI = contextPath + ContainerRequestPath.of(httpRequest);
         String InActivityLimitInMins = CarlosProperties.getInstance().getProperty("INACTIVITY_LIMIT_MINS");
         if (InActivityLimitInMins == null || InActivityLimitInMins.trim().isEmpty()) {
             InActivityLimitInMins = "60";
@@ -394,7 +475,8 @@ public class LoginFilter implements Filter {
 
         // Handle token-based authentication (for API/service requests)
         SecurityTokenManager stm = SecurityTokenManager.getInstance();
-        if (stm != null) {
+        boolean tokenAuthenticatedRequest = false;
+        if (stm != null && !isOAuthWrite(httpRequest.getMethod(), requestURI, contextPath)) {
             // Client requesting new token (request_token=true)
             if (request.getParameter("request_token") != null && request.getParameter("request_token").equals("true")) {
                 stm.requestToken(httpRequest, httpResponse, chain);
@@ -411,11 +493,40 @@ public class LoginFilter implements Filter {
                     auditRejectedTokenAuthentication(httpRequest.getRemoteAddr());
                     return;
                 }
+                tokenAuthenticatedRequest = true;
             }
         }
 
         // Retrieve existing session without creating new one
         HttpSession session = httpRequest.getSession(false);
+        if (tokenAuthenticatedRequest && session != null) {
+            try {
+                session.setAttribute(TOKEN_AUTH_SESSION_ATTR, Boolean.TRUE);
+            } catch (IllegalStateException e) {
+                logger.debug("Session already invalidated after token authentication");
+                session = null;
+            }
+        }
+        // Re-verify login and provider liveness on every authenticated session request.
+        // A transient lookup failure answers 503 while preserving the session so a DB blip does
+        // not mass-logout clinicians and discard unsaved notes, while still allowing logout routes
+        // so clinicians on shared workstations can always sign out.
+        if (session != null && hasAuthenticatedUser(session)) {
+            LivenessStatus status = checkLoginLiveness(session);
+            if (status == LivenessStatus.UNAVAILABLE) {
+                if (!inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)) {
+                    httpResponse.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                    return;
+                }
+            } else if (status == LivenessStatus.DEAD) {
+                try {
+                    session.invalidate();
+                } catch (IllegalStateException _) {
+                    logger.debug("Session already invalidated during liveness check");
+                }
+                session = null;
+            }
+        }
         // Redirect to logout page if no valid authenticated session exists
         if (session == null || !hasAuthenticatedUser(session)) {
 
@@ -455,9 +566,12 @@ public class LoginFilter implements Filter {
                     long thisRequest = thisRequestDate.getTime();
                     timeSinceLastRequest = thisRequest - lastRequest;
                     logger.debug("lastRequestDate.getTime() " + lastRequestDate.getTime() + " thisRequestDate.getTime() " + thisRequestDate.getTime() + " -- " + timeSinceLastRequest);
-                    // Redirect to logout if inactivity limit exceeded (unless already on logout/login page)
-                    if (timeSinceLastRequest > timeBeforeExpire && !inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)) {
-                        httpResponse.sendRedirect(contextPath + "/logoutPage");
+                    // Redirect to logout if inactivity limit exceeded, unless already on a logout or
+                    // login page or fetching a file those pages are drawn with.
+                    if (timeSinceLastRequest > timeBeforeExpire
+                            && !inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)
+                            && !isSignInFrameAsset(requestURI, contextPath)) {
+                        httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/logoutPage"));
                         return;
                     }
                 }
@@ -470,6 +584,13 @@ public class LoginFilter implements Filter {
                     session.setAttribute("last_request_time", thisRequestDate);
                 }
             } catch (Exception e) {
+                // Parameters the container could not decode are a fault of this request, not of
+                // the inactivity check: answer the request and leave the session signed in (#6991).
+                var malformed = io.github.carlos_emr.carlos.app.MalformedRequestParameters.in(e);
+                if (malformed != null) {
+                    io.github.carlos_emr.carlos.app.MalformedRequestParameters.refuse(malformed, httpRequest, httpResponse);
+                    return;
+                }
                 if (inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)) {
                     logger.warn("ERROR checking for last activity on timeout-redirect-exempt public page; "
                                     + "skipping redirect to avoid loop. Limit Activity: {} uri={}",
@@ -484,7 +605,7 @@ public class LoginFilter implements Filter {
                         logger.warn("Unable to invalidate session after inactivity check failure: uri={}",
                                 LogSafe.sanitizeUri(httpRequest.getRequestURI()), invalidateFailure);
                     }
-                    httpResponse.sendRedirect(contextPath + "/logoutPage");
+                    httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/logoutPage"));
                     return;
                 } else {
                     logger.warn("Unable to redirect after inactivity check failure because response is already committed: uri={}",
@@ -498,7 +619,7 @@ public class LoginFilter implements Filter {
             logger.warn("Rejected authenticated route before facility selection: uri={}, user={}",
                     LogSafe.sanitizeUri(httpRequest.getRequestURI()),
                     LogSafe.sanitize(String.valueOf(session.getAttribute("user"))));
-            httpResponse.sendRedirect(contextPath + "/select_facility");
+            httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/select_facility"));
             return;
         }
 
@@ -551,6 +672,42 @@ public class LoginFilter implements Filter {
     public static boolean isExemptFromInactivityTimer(String requestURI, String contextPath) {
         return requestURI != null && matchesExemption(requestURI, contextPath == null ? "" : contextPath,
                 EXEMPT_URLS_FOR_REQUEST_TIMEOUT);
+    }
+
+    private static boolean isOAuthWrite(String method, String requestURI, String contextPath) {
+        // A servlet parameter lookup makes Tomcat consume the form before CXF can check the
+        // consent session or enforce the body limit. Only skip the legacy token parameter probe.
+        return !"GET".equals(method) && !"HEAD".equals(method)
+                && matchesExemption(requestURI, contextPath, OAUTH_ENDPOINTS);
+    }
+
+    /**
+     * Reports whether {@code requestURI} is one of the public static files the sign-in flow's
+     * shared frame is drawn with ({@link #SIGN_IN_FRAME_ASSETS}), which a session past its
+     * inactivity limit may still fetch, so that the logout page it is sent to renders styled.
+     * {@code UserActivityFilter} uses the same list, so neither timer redirects them.
+     *
+     * @param requestURI the full request URI, including the context path
+     * @param contextPath the servlet context path
+     * @return {@code true} when the URI names one of those files
+     * @since 2026-12-09
+     */
+    public static boolean isSignInFrameAsset(String requestURI, String contextPath) {
+        if (requestURI == null) {
+            return false;
+        }
+        String context = contextPath == null ? "" : contextPath;
+        String uri = normalizeUri(requestURI);
+        for (String asset : SIGN_IN_FRAME_ASSETS) {
+            String fullAsset = context + asset;
+            boolean matches = asset.endsWith("/")
+                    ? uri.startsWith(fullAsset) && uri.length() > fullAsset.length()
+                    : uri.equals(fullAsset);
+            if (matches) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean matchesExemption(String requestURI, String contextPath, String[] exemptUrls) {
@@ -667,7 +824,16 @@ public class LoginFilter implements Filter {
      * @return {@code true} only when a non-blank {@code user} attribute is present
      */
     private static boolean hasAuthenticatedUser(HttpSession session) {
-        Object user = session.getAttribute("user");
+        Object user;
+        try {
+            if (Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION))) {
+                return false;
+            }
+            user = session.getAttribute("user");
+        } catch (IllegalStateException e) {
+            logger.debug("Session already invalidated while reading user attribute");
+            return false;
+        }
         if (user == null) {
             return false;
         }
@@ -677,6 +843,45 @@ public class LoginFilter implements Filter {
         return !(user instanceof String userValue) || !userValue.isBlank();
     }
 
+    /**
+     * Evaluates whether the login (or token-authenticated provider) backing an authenticated
+     * session is still live.
+     *
+     * @param session HttpSession non-null authenticated session
+     * @return LivenessStatus {@code LIVE} when live; {@code DEAD} when dead, invalidated, or missing
+     *         its security code; {@code UNAVAILABLE} when the lookup failed with an exception
+     */
+    private LivenessStatus checkLoginLiveness(HttpSession session) {
+        Object code;
+        Object tokenAuthenticated;
+        Object userAttr;
+        try {
+            code = session.getAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE);
+            tokenAuthenticated = session.getAttribute(TOKEN_AUTH_SESSION_ATTR);
+            userAttr = session.getAttribute("user");
+        } catch (IllegalStateException _) {
+            logger.debug("Session already invalidated while reading liveness attributes");
+            return LivenessStatus.DEAD;
+        }
+        try {
+            if (code instanceof Integer securityNo) {
+                return resolveAccountLivenessResolver().isLoginLive(securityNo)
+                        ? LivenessStatus.LIVE
+                        : LivenessStatus.DEAD;
+            }
+            if (Boolean.TRUE.equals(tokenAuthenticated) && userAttr instanceof String providerNo) {
+                return resolveAccountLivenessResolver().isProviderLive(providerNo)
+                        ? LivenessStatus.LIVE
+                        : LivenessStatus.DEAD;
+            }
+        } catch (RuntimeException e) {
+            logger.error("Account liveness lookup failed; returning 503 and keeping session", e);
+            return LivenessStatus.UNAVAILABLE;
+        }
+        logger.warn("Rejecting authenticated session without security code");
+        return LivenessStatus.DEAD;
+    }
+
     private boolean requiresFacilitySelection(HttpSession session) {
         return session != null
                 && hasAuthenticatedUser(session)
@@ -684,13 +889,9 @@ public class LoginFilter implements Filter {
     }
 
     private boolean isFacilitySelectionAllowed(String requestURI, String contextPath) {
-        String normalizedUri = normalizeUri(requestURI);
-        // The chooser's own files need exact matches, without the route matcher's PATH_INFO allowance.
-        if (normalizedUri.equals(contextPath + "/css/caisi_css.css")
-                || normalizedUri.equals(contextPath + "/js/global.js")) {
-            return true;
-        }
-        return inListOfExemptions(normalizedUri, contextPath, PENDING_FACILITY_SELECTION_URLS);
+        // Everything the facility chooser loads (the sign-in frame's stylesheet, fonts and logo)
+        // is on this list; nothing else is reachable until a facility is chosen.
+        return inListOfExemptions(normalizeUri(requestURI), contextPath, PENDING_FACILITY_SELECTION_URLS);
     }
 
     /**

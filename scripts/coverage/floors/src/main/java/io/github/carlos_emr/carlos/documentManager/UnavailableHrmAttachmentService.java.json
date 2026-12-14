@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/UnavailableHrmAttachmentService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 89.23076923076923,
+    "branches": 67.85714285714286,
+    "sourceBlob": "bee3efb0e4ad06ba0b9977496217c890fb9b6c79"
+  },
+  "evidenceSha256": "3f7f6ac5a82bb43450be2a1053f026faa801efa3af3ddf67abd6809ead862197"
+}

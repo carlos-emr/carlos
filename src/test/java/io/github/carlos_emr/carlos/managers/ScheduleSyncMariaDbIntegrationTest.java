@@ -75,6 +75,10 @@ class ScheduleSyncMariaDbIntegrationTest {
         doAnswer(call -> { assertSnapshot(); rawLimits.add(call.getArgument(5)); return call.callRealMethod(); })
                 .when(appointments).findByProgramProviderDemographicDateAndId(any(),any(),any(),any(),anyInt(),anyInt());
         security = mock(SecurityInfoManager.class); consent = mock(PatientConsentManager.class);
+        when(security.hasPrivilege(any(), eq("_appointment"), eq("r"), isNull())).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(any(), eq("_appointment"), eq("r"), nullable(String.class)))
+                .thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         when(security.hasPrivilege(any(),eq("_appointment.UpdatedAfterDate"),eq("x"),isNull())).thenReturn(true);
         when(consent.filterProviderSpecificConsent(any(),anyList())).thenAnswer(call -> call.getArgument(1));
         actor = mock(LoggedInInfo.class); when(actor.getLoggedInProviderNo()).thenReturn("FAKE");
@@ -162,7 +166,7 @@ class ScheduleSyncMariaDbIntegrationTest {
         assertThat(rawLimits).isNotEmpty().allMatch(limit -> limit<=500);
     }
     @Test void shouldContinuePastConsentBlockedRows_withoutReturningAFalseEmptyNativePage() throws Exception {
-        seed(9); when(security.hasPrivilege(any(),any(),any(),isNull())).thenReturn(false);
+        seed(9); when(security.hasPrivilege(any(), eq("_appointment.UpdatedAfterDate"), eq("x"), isNull())).thenReturn(false);
         when(consent.filterProviderSpecificConsent(any(),anyList())).thenAnswer(call -> {
             List<Appointment> rows=call.getArgument(1); return rows.stream().filter(row -> row.getId()>=8).toList();
         });
@@ -173,7 +177,8 @@ class ScheduleSyncMariaDbIntegrationTest {
         assertThat(second.items()).extracting(Appointment::getId).containsExactly(9); assertThat(second.hasMore()).isFalse();
     }
     @Test void shouldKeepASingleRepeatableReadSnapshot_acrossNativeBatchQueries() throws Exception {
-        seed(6); when(security.hasPrivilege(any(),any(),any(),isNull())).thenReturn(false); var calls=new AtomicInteger();
+        seed(6); when(security.hasPrivilege(any(), eq("_appointment.UpdatedAfterDate"), eq("x"), isNull())).thenReturn(false);
+        var calls=new AtomicInteger();
         when(consent.filterProviderSpecificConsent(any(),anyList())).thenAnswer(call -> {
             if (calls.incrementAndGet()==1) {
                 long reader=em.unwrap(Session.class).doReturningWork(connection -> {
@@ -195,7 +200,7 @@ class ScheduleSyncMariaDbIntegrationTest {
             assertSnapshot(); if (calls.incrementAndGet()==2) throw new PersistenceException("Synthetic native query failure");
             return call.callRealMethod();
         }).when(appointments).findByUpdateDateAndId(any(),anyInt(),anyInt());
-        when(security.hasPrivilege(any(),any(),any(),isNull())).thenReturn(false);
+        when(security.hasPrivilege(any(), eq("_appointment.UpdatedAfterDate"), eq("x"), isNull())).thenReturn(false);
         when(consent.filterProviderSpecificConsent(any(),anyList())).thenAnswer(call -> {
             List<Appointment> rows=call.getArgument(1); return rows.stream().filter(row -> row.getId()==1).toList();
         });

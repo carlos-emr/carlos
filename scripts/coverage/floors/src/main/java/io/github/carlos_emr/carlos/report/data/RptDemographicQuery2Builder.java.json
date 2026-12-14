@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/RptDemographicQuery2Builder.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.82608695652173,
+    "instructions": 98.41269841269842,
+    "branches": 81.57894736842105,
+    "sourceBlob": "32faa98c1345932a4691df37c11a99b302f3a9d6"
+  },
+  "evidenceSha256": "46c315ea10620deb4bc8677fdba872a440ee10a03456234949aac78a112b672c"
+}

@@ -88,6 +88,7 @@ public class RxUpdateDrugref2Action extends ActionSupport {
         // — and no privilege probe — can hang off the wrong method. See the GET/HEAD rejection
         // contract in CLAUDE.md.
         if (mutating && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }

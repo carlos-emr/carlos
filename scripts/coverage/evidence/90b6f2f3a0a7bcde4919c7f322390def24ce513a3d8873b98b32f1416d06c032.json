@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "84f55416bed3d8ece28777e4a22c61de1a533aa5",
+  "baselineSourceTree": "84f55416bed3d8ece28777e4a22c61de1a533aa5",
+  "comparisonSha256": "f430abe244dbebd491f090087cae8c9c38f472f67f7632511e1bc770728bc38a",
+  "baselineCommit": "56b25f591a2f4e914c1506746f5aa66de727aa8c",
+  "baselineReportSha256": "3a7fbec032dd425bbd991ba4f4a5715435fb2234ee067af2de5103fda49eb688",
+  "baselineLane": "286 Java unit, contract, policy, and H2 integration cases across HelpHtmlSanitizerUnitTest (6), ProviderView2ActionUnitTest (10), ProviderView2ActionIntegrationTest (2), AntenatalPlannerCheckedFieldsUnitTest (5), AntenatalPlannerCheckedFieldsIntegrationTest (1), MutatorActionGetRejectionContractUnitTest (236), UserPreference2ActionFormHtmlUnitTest (7), JspOutputEncodingPolicyUnitTest (6), and AdministrationNavigationRegressionTest (13) passed with JaCoCo instrumentation after PR review fixes.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/HelpHtmlSanitizer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0c835ccbd4a8b33cbc5f036a44648bf897f15f58"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderView2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "da97dbb4ee9af63299e38aef31328e77e59eb56b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/AntenatalPlannerCheckedFields.java": {
+      "lines": 93.54838709677419,
+      "instructions": 94.61538461538461,
+      "branches": 100.0,
+      "sourceBlob": "77f4fb1bdb220ab42cc6b33e82bec821d023fb26"
+    }
+  },
+  "exclusions": {}
+}

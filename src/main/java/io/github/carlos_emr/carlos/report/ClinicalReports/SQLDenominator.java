@@ -38,6 +38,7 @@ import java.util.List;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
+import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 
 /**
  * This is for straight SQLDenominators  not sure if it should return a more specialised list
@@ -68,25 +69,39 @@ public class SQLDenominator implements Denominator {
         this.resultString = str;
     }
 
+    public SQLDenominator copy() {
+        SQLDenominator clone = new SQLDenominator();
+        clone.id = this.id;
+        clone.name = this.name;
+        clone.sql = this.sql;
+        clone.resultString = this.resultString;
+        clone.replaceKeys = this.replaceKeys == null ? null : this.replaceKeys.clone();
+        return clone;
+    }
+
     public List getDenominatorList() {
         ArrayList list = new ArrayList();
         try {
-
             List<Object> paramValues = new ArrayList<>();
+            String executedSql;
             if (replaceableValues != null) {
                 MiscUtils.getLogger().debug("has replaceablevalues {}", replaceableValues.size());
                 MiscUtils.getLogger().debug("before replace \n{}", sql);
-                exeSql = replaceAllParameterized(sql, replaceableValues, paramValues);
+                executedSql = replaceAllParameterized(sql, replaceableValues, paramValues);
             } else {
                 MiscUtils.getLogger().debug("doesn't have replaceablevalues");
-                exeSql = sql;
+                executedSql = sql;
                 MiscUtils.getLogger().debug("sql {}", sql);
             }
 
-            MiscUtils.getLogger().debug("SQL Statement: " + exeSql);
-            list.addAll(ConfiguredReportQuery.identifierColumn(exeSql, resultString, paramValues.toArray()));
+            MiscUtils.getLogger().debug("SQL Statement: " + executedSql);
+            list.addAll(ConfiguredReportQuery.identifierColumn(executedSql, resultString, paramValues.toArray()));
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Clinical report denominator query failed", e);
+            // A row, size or time refusal is the user's to fix: RunClinicalReport2Action logs it once as a
+            // warning and the error page names the limit. Only other failures are errors here.
+            if (ReportLimitNotice.find(e) == null) {
+                MiscUtils.getLogger().error("Clinical report denominator query failed", e);
+            }
             throw new IllegalStateException("Clinical report could not be completed; narrow the filters or retry", e);
         }
         return list;

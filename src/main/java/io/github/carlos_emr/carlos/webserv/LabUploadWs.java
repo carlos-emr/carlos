@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.webserv;
 
-import org.apache.cxf.annotations.GZIP;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.enumerator.LabType;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -83,7 +82,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class LabUploadWs extends AbstractWs {
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -170,6 +168,9 @@ public class LabUploadWs extends AbstractWs {
 
         try {
             audit = importLab(fileName, contents, labType, oscarProviderNo);
+        } catch (ParseException rejected) {
+            return com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("success", 0)
+                    .put("message", rejected.getMessage()).put("audit", "").toString();
         } catch (Exception e) {
             logger.error("Lab upload failed: {}", LogSafe.exceptionTrace(e));
             returnMessage = "{\"success\":0,\"message\":\"Lab upload failed\", \"audit\":\"\"}";
@@ -243,6 +244,7 @@ public class LabUploadWs extends AbstractWs {
                             @WebParam(name = "contents") byte[] contents,
                             @WebParam(name = "oscar_provider_no") String oscarProviderNo) {
         requirePrivilege("_lab", "w");
+        requirePrivilege("_edoc", "w");
         String returnMessageHandler = "{\"success\":0,\"message\":\"\"}";
 
         try (ByteArrayInputStream is = new ByteArrayInputStream(contents)) {
@@ -269,6 +271,7 @@ public class LabUploadWs extends AbstractWs {
                                           @WebParam(name = "contents") byte[] contents,
                                           @WebParam(name = "oscar_provider_no") String oscarProviderNo) {
         requirePrivilege("_lab", "w");
+        requirePrivilege("_edoc", "w");
         String returnMessageHandler = "{\"success\":0,\"message\":\"\"}";
         try (ByteArrayInputStream is = new ByteArrayInputStream(contents)) {
             String filePath = Utilities.saveFile(is, fileName);
@@ -424,7 +427,7 @@ public class LabUploadWs extends AbstractWs {
             throw new SQLException("Lab has already been uploaded");
         }
         if (outcome != FileUploadCheck.StoreOutcome.STORED) {
-            throw new ParseException("Failed to parse lab", 0);
+            throw new ParseException(java.util.Objects.requireNonNullElse(msgHandler.getRejectionReason(), "Failed to parse lab"), 0);
         }
         // This contains one line; preserve the SOAP response format.
         retVal = audit.get().replace("\n", "").replace("\r", "");

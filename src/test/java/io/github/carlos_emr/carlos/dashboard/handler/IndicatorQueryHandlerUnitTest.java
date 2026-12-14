@@ -152,9 +152,20 @@ class IndicatorQueryHandlerUnitTest {
     }
 
     @Test
-    @DisplayName("should return built query matching expected SQL string")
+    @DisplayName("should build parameterized JDBC query with ordered bind values")
     void shouldReturnBuiltQuery_matchingExpectedSqlString() {
-        assertThat(indicatorQueryHandler.getQuery()).isEqualTo(EXPECTED_QUERY);
+        AbstractQueryHandler.BoundQuery bound = indicatorQueryHandler.getBoundQuery();
+        assertThat(bound).isNotNull();
+        assertThat(indicatorQueryHandler.getQuery()).isEqualTo(bound.sql());
+        assertThat(bound.sql()).isEqualTo(EXPECTED_QUERY
+                .replace("fin.a1c > 2", "fin.a1c > ?")
+                .replace("fin.a1c > 0", "fin.a1c > ?")
+                .replace("DATE('12-12-2012')", "DATE(?)")
+                .replace("providerNo LIKE ''", "providerNo LIKE ?")
+                .replace("LIKE \"250\"", "LIKE ?")
+                .replace("30 <=", "? <=")
+                .replace("75 >=", "? >="));
+        assertThat(bound.parameters()).containsExactly(2L, 0L, "12-12-2012", "", "250", 30L, 75L);
     }
 
     @Test
@@ -170,6 +181,18 @@ class IndicatorQueryHandlerUnitTest {
     }
 
     @Test
+    void shouldKeepOriginalCounts_whenDisplayUsesPercentages() {
+        var counts = new java.util.LinkedHashMap<String, Object>();
+        counts.put("first", 2);
+        counts.put("second", 6);
+
+        var plots = IndicatorQueryHandler.createGraphPlots(List.of(counts), false).getFirst();
+
+        assertThat(plots).extracting(GraphPlot::getNumerator).containsExactly(25.0, 75.0);
+        assertThat(counts).containsEntry("first", 2).containsEntry("second", 6);
+    }
+
+    @Test
     @DisplayName("should return graph plots with total numerator of 14")
     void shouldReturnGraphPlots_withTotalNumeratorOf14() {
         Double total = 0.0;
@@ -181,5 +204,35 @@ class IndicatorQueryHandlerUnitTest {
             total = total + subtotal;
         }
         assertThat(total).isEqualTo(Double.valueOf(14));
+    }
+
+    @Test
+    @DisplayName("createOriginalGraphPlots emits strict JSON for several rows, odd labels and null values")
+    void shouldEmitStrictJson_forOriginalGraphPlotsOfAnyShape() throws Exception {
+        java.util.Map<String, Object> first = new java.util.LinkedHashMap<>();
+        first.put("A", new java.math.BigDecimal("1"));
+        first.put("it's \"B\"", 2L);
+        java.util.Map<String, Object> second = new java.util.LinkedHashMap<>();
+        second.put("C", null);
+        second.put("D", 3.5);
+
+        String json = IndicatorQueryHandler.createOriginalGraphPlots(List.of(first, second));
+
+        com.fasterxml.jackson.databind.JsonNode tree = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
+        assertThat(tree.get("results")).hasSize(4);
+        assertThat(tree.at("/results/0/A").asInt()).isEqualTo(1);
+        assertThat(tree.at("/results/1").fieldNames().next()).isEqualTo("it's \"B\"");
+        assertThat(tree.at("/results/1").elements().next().asInt()).isEqualTo(2);
+        assertThat(tree.at("/results/2/C").isNull()).isTrue();
+        assertThat(tree.at("/results/3/D").asDouble()).isEqualTo(3.5);
+    }
+
+    @Test
+    @DisplayName("createOriginalGraphPlots is valid JSON with no rows or a row without columns")
+    void shouldEmitEmptyResults_whenThereAreNoRowsOrColumns() throws Exception {
+        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        assertThat(mapper.readTree(IndicatorQueryHandler.createOriginalGraphPlots(List.of())).get("results")).isEmpty();
+        assertThat(mapper.readTree(IndicatorQueryHandler.createOriginalGraphPlots(List.of(new HashMap<String, Object>())))
+                .get("results")).isEmpty();
     }
 }

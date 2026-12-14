@@ -40,6 +40,71 @@ class CdsClinicalNormalizationServiceUnitTest {
     @TempDir Path directory;
     private final CdsClinicalNormalizationService service = new CdsClinicalNormalizationService(new CdsFieldParser());
 
+    @Test
+    void shouldRequireDoseUnitReview_whenAStandardOnlyMedicationUsesTheLegacyNullMarker() throws Exception {
+        var fields = new LinkedHashMap<>(Map.of("Strength/Amount", "5", "Strength/UnitOfMeasure", "mg",
+                "Dosage", "1", "Route", "PO", "Frequency", "BID", "Quantity", "30", "NumberOfRefills", "0"));
+        fields.put("DosageUnitOfMeasure", "tablet");
+        assertThat(service.medication(medication(fields)).sourceRequiresReconciliation()).isFalse();
+        for (String raw : java.util.List.of("null", " NuLl ", "  ")) {
+            fields.put("DosageUnitOfMeasure", raw);
+            var received = service.medication(medication(fields));
+            assertThat(received.doseUnit()).isNull();
+            assertThat(received.sourceRequiresReconciliation()).isTrue();
+            assertThat(received.diagnostics()).extracting(diagnostic -> diagnostic.code())
+                    .contains("CDS_RX_RECONCILIATION_REQUIRED");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"10.50 mL", "10.50\tmL", "10.50\u00a0mL"})
+    void shouldKeepTheRecordedDecimalAndUnit_whenTheStandardQuantityNamesAKnownUnit(String written) throws Exception {
+        var value = service.medication(medication(Map.of("Quantity", written)));
+        assertThat(value.quantity()).isEqualTo("10.50");
+        assertThat(value.quantityUnit()).isEqualTo("mL");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {".5", "5.", "2.3.4", "+1", "-1", "1e2", "١٢", "1 2"})
+    void shouldFlagQuantityForReview_whenItsTextHasNonstandardNumberSyntax(String written) throws Exception {
+        var record = medication(Map.of("Quantity", written));
+        assertThatThrownBy(() -> service.medication(record))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_NUMERIC_VALUE_REQUIRES_REVIEW");
+                    assertThat(error.field()).isEqualTo("Quantity");
+                });
+    }
+
+    @Test
+    void shouldPreserveDecimalQuantityText_whenCheckingForWholeRefills() throws Exception {
+        var accepted = service.medication(medication(Map.of("Quantity", "00.50", "NumberOfRefills", "0")));
+        assertThat(accepted.quantity()).isEqualTo("00.50");
+        assertThat(accepted.repeats()).isZero();
+        var fractionalRefills = medication(Map.of("NumberOfRefills", "1.0"));
+        assertThatThrownBy(() -> service.medication(fractionalRefills))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_NUMERIC_VALUE_REQUIRES_REVIEW");
+                    assertThat(error.field()).isEqualTo("NumberOfRefills");
+                });
+    }
+
+    @Test
+    void shouldRequireReview_whenAStandardQuantityHasAnUnknownUnit() throws Exception {
+        var unknown = medication(Map.of("Quantity", "10.50 as directed"));
+        assertThatThrownBy(() -> service.medication(unknown))
+                .isInstanceOf(CdsClinicalException.class).hasMessageContaining("CDS_NUMERIC_VALUE_REQUIRES_REVIEW");
+    }
+
+    @Test
+    void shouldIdentifyTheQuantityField_whenTheStandardQuantityExceedsStorage() throws Exception {
+        var oversized = medication(Map.of("Quantity", "x".repeat(1025)));
+        assertThatThrownBy(() -> service.medication(oversized)).isInstanceOfSatisfying(
+                io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsInputException.class, error -> {
+            assertThat(error.code()).isEqualTo("CDS_TARGET_TEXT_CAPACITY_EXCEEDED");
+            assertThat(error.sourceXPath()).isEqualTo("MedicationsAndTreatments/Quantity");
+        });
+    }
+
     @ParameterizedTest
     @CsvSource({"New,NEW", "Active,CURRENT", "Suspended,SUSPENDED", "Aborted,HISTORICAL",
             "Completed,HISTORICAL", "Obsolete,HISTORICAL", "Nullified,HISTORICAL"})
@@ -67,6 +132,63 @@ class CdsClinicalNormalizationServiceUnitTest {
         var source = medication(Map.of("PrescriptionStatus", "Active", "PastMedications/ynIndicatorsimple", "Y"));
         assertThatThrownBy(() -> service.medication(source)).isInstanceOf(CdsClinicalException.class)
                 .hasMessageContaining("CDS_MEDICATION_STATE_CONFLICT");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PrescriptionStatus,Pending,CDS_RX_STATUS_UNRECOGNIZED",
+            "TreatmentType,Intermittent,CDS_TREATMENT_TYPE_UNRECOGNIZED"})
+    void shouldFlagTheSuppliedField_whenMedicationClassificationIsUnrecognized(
+            String field, String value, String code) throws Exception {
+        var source = medication(Map.of(field, value));
+        assertThatThrownBy(() -> service.medication(source))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo(code);
+                    assertThat(error.field()).isEqualTo(field);
+                });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Aborted", "Completed", "Obsolete", "Nullified"})
+    void shouldFlagConflictingHistory_whenAHistoricalStatusExplicitlyDeniesPastUse(String status) throws Exception {
+        var source = medication(Map.of("PrescriptionStatus", status, "PastMedications/boolean", "false"));
+        assertThatThrownBy(() -> service.medication(source))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_MEDICATION_STATE_CONFLICT");
+                    assertThat(error.field()).isEqualTo("PastMedications");
+                });
+    }
+
+    @Test
+    void shouldRequireAnIdentity_whenMedicationNameAndIdentifierAreBothMissing() throws Exception {
+        var missing = CdsClinicalFixture.record(directory, "MedicationsAndTreatments", Map.of("Quantity", "3"));
+        assertThatThrownBy(() -> service.medication(missing))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_RX_IDENTITY_REQUIRES_REVIEW");
+                    assertThat(error.field()).isEqualTo("DrugName");
+                });
+        var identified = CdsClinicalFixture.record(directory, "MedicationsAndTreatments",
+                Map.of("DrugIdentificationNumber", "01234567"));
+        assertThat(service.medication(identified).din()).isEqualTo("01234567");
+    }
+
+    @Test
+    void shouldFlagConflictingRepresentations_whenPastUseHasBothIndicatorChoices() throws Exception {
+        var source = medication(Map.of("PastMedications/ynIndicatorsimple", "Y", "PastMedications/boolean", "false"));
+        assertThatThrownBy(() -> service.medication(source))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_INDICATOR_CHOICE_CONFLICT");
+                    assertThat(error.field()).isEqualTo("PastMedications");
+                });
+    }
+
+    @Test
+    void shouldRejectAnUnrecognizedBoolean_whenPastUseHasAnExplicitValue() throws Exception {
+        var source = medication(Map.of("PastMedications/boolean", "maybe"));
+        assertThatThrownBy(() -> service.medication(source))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_INDICATOR_INVALID");
+                    assertThat(error.field()).isEqualTo("PastMedications");
+                });
     }
 
     @Test
