@@ -27,6 +27,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,6 +38,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -560,7 +562,7 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
         login.setId(42);
         login.setProviderNo("100");
         // A login row without an id cannot be revoked by key and is skipped in both passes.
-        when(securityDao.findByProviderNo("100")).thenReturn(java.util.Arrays.asList(login, null, new Security()));
+        when(securityDao.findByProviderNo("100")).thenReturn(Arrays.asList(login, null, new Security()));
         when(sessions.invalidateUserSessions(42, null))
                 .thenReturn(1)
                 .thenThrow(new IllegalStateException("Session store failed"));
@@ -575,9 +577,9 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
             callbacks.getFirst().afterCommit();
 
             // The repeat after commit failed while ending sessions; the stale answers still go.
-            verify(sessions, org.mockito.Mockito.times(2)).invalidateUserSessions(42, null);
-            verify(liveness, org.mockito.Mockito.times(2)).evict(42, "100");
-            verify(liveness, org.mockito.Mockito.times(2)).evict(null, "100");
+            verify(sessions, times(2)).invalidateUserSessions(42, null);
+            verify(liveness, times(2)).evict(42, "100");
+            verify(liveness, times(2)).evict(null, "100");
             assertThat(service.wasRevokedSince(42, "100", before)).isTrue();
         } finally {
             TransactionSynchronizationManager.clearSynchronization();

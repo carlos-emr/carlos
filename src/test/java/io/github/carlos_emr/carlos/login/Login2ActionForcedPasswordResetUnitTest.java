@@ -852,7 +852,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         when(mfaManager.isMfaRegistrationRequired(security.getId())).thenReturn(false);
 
         try (MockedStatic<MfaManager> mfaManagerStatic = mockStatic(MfaManager.class);
-             MockedConstruction<LoginCheckLogin> ignored = mockConstruction(LoginCheckLogin.class,
+             MockedConstruction<LoginCheckLogin> loginChecks = mockConstruction(LoginCheckLogin.class,
                 (mock, context) -> {
                     when(mock.auth(USERNAME, password, "2026", request.getRemoteAddr()))
                             .thenReturn(new String[]{"999998", "Test", "Provider", "", "doctor", "0"});
@@ -868,6 +868,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             String result = action.execute();
 
             assertThat(result).isEqualTo("mfaHandler");
+            assertThat(loginChecks.constructed()).hasSize(1);
             assertThat(request.getSession(false)).isNotNull();
             assertThat(request.getSession(false).getAttribute(Login2Action.PENDING_MFA_AUTH_ATTR))
                     .isEqualTo(Boolean.TRUE);
