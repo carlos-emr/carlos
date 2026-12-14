@@ -42,7 +42,7 @@ function audit(name, collect) {
   test(name, () => {
     const differences = collect();
     // Limit output to public schedule codes. No patient or provider tables are read.
-    console.log(name, 'differences', differences.length,'sample', differences.slice(0,10).join(','));
+    console.log(name, 'differences', differences.length,'codes', differences.join(','));
     assert.equal(differences.length,0);
   });
 }
