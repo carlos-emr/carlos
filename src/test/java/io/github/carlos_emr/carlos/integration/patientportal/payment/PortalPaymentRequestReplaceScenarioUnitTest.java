@@ -249,8 +249,12 @@ class PortalPaymentRequestReplaceScenarioUnitTest {
         // Staff cannot race the replacement with a send of their own meanwhile.
         assertThatThrownBy(this::sendRequest).isInstanceOfSatisfying(PortalPaymentRequestException.class,
                 refused -> assertThat(refused.reason()).isEqualTo(PortalPaymentRequestException.Reason.REPLACEMENT_PENDING));
+        // And the staff screen says so instead of offering a Send that can only be refused.
+        assertThat(service.sendRefusal(PATIENT, INVOICE)).contains(PortalPaymentRequestException.Reason.REPLACEMENT_PENDING);
 
         retryPass();
+        assertThat(service.sendRefusal(PATIENT, INVOICE)).as("replaced: the new request is open").isNotEqualTo(
+                java.util.Optional.of(PortalPaymentRequestException.Reason.REPLACEMENT_PENDING));
 
         assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
         assertThat(rows().getFirst().getStatus()).isEqualTo(PortalPaymentRequest.OPEN);

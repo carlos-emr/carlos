@@ -437,7 +437,8 @@ public class PortalPaymentRequestService {
     /**
      * Why {@link #send} would refuse this invoice for this patient now, or empty when it would not.
      * These are send()'s own checks, in its order: the patient's invoice, a settlement key to report
-     * the payment with later, the patient as the payer, something owing, and an amount the portal takes. The staff screen hides the Send control and
+     * the payment with later, the patient as the payer, something owing, an amount the portal takes, and no request of
+     * this patient's being replaced after a balance change. The staff screen hides the Send control and
      * says this reason, so it never offers a control that can only be refused; before this, a paid-off
      * invoice still showed Send and only the server's {@code nothing_owing} stopped it.
      *
@@ -470,6 +471,12 @@ public class PortalPaymentRequestService {
             if (amountCents < PatientPortalPaymentRequestRequest.MIN_AMOUNT_CENTS
                     || amountCents > PatientPortalPaymentRequestRequest.MAX_AMOUNT_CENTS) {
                 return PortalPaymentRequestException.Reason.AMOUNT_OUT_OF_RANGE;
+            }
+            // CARLOS is replacing this patient's request after a balance change: send() refuses meanwhile.
+            for (PortalPaymentRequest row : requests.findByBillingNo(billingNo)) {
+                if (row.getDemographicNo() == demographicNo && PortalPaymentRequest.REPLACING.equals(row.getStatus())) {
+                    return PortalPaymentRequestException.Reason.REPLACEMENT_PENDING;
+                }
             }
             return null;
         }));

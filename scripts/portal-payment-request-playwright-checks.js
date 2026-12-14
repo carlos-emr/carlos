@@ -135,7 +135,38 @@ async function run({ throwIfCancelled }) {
     await screen.getByText('Payment requests are off until the portal payment settlement key is set up', {exact: false}).waitFor();
     assert.equal(await screen.locator('[data-role=create]').isHidden(), true);
     await screen.close();
-    console.log('2 staff payment request states (not payer, paid-off invoice, lost acknowledgement, portal server error, expired, moved invoice, paid not yet on the portal, no settlement key) passed');
+    // 7. A payment changed the balance (review F2). While CARLOS replaces the request: it reads "Being
+    // replaced", with no Withdraw, and Send is hidden with the reason said.
+    screen = await panelWith('replacing', () => [200, {ok: true, eligible: false, refusal: 'replacement_pending',
+      liveForOtherPatient: 0, requests: [
+        {id: 8, status: 'replacing', category: 'other', amountCents: 10000, dueOn: '2026-12-20', createdAt: '2026-12-01T10:00:00Z'}]}]);
+    await screen.getByText('Being replaced (balance changed)', {exact: true}).waitFor();
+    await screen.getByText('CARLOS is replacing this invoice', {exact: false}).waitFor();
+    assert.equal(await screen.locator('[data-role=create]').isHidden(), true);
+    assert.equal(await screen.getByRole('button', {name: 'Withdraw'}).count(), 0);
+    await screen.close();
+    // 7b. Replaced: the old request reads "Replaced (balance changed)" under the new one, and only the new
+    // one can be withdrawn.
+    screen = await panelWith('replaced', () => [200, {ok: true, eligible: true, liveForOtherPatient: 0, requests: [
+      {id: 9, status: 'open', category: 'other', amountCents: 4000, dueOn: '2026-12-20', createdAt: '2026-12-02T10:00:00Z'},
+      {id: 8, status: 'replaced', category: 'other', amountCents: 10000, dueOn: '2026-12-20', createdAt: '2026-12-01T10:00:00Z'}]}]);
+    const replacedRow = screen.getByRole('row').filter({hasText: '$100.00'});
+    const newRow = screen.getByRole('row').filter({hasText: '$40.00'});
+    await replacedRow.getByText('Replaced (balance changed)', {exact: true}).waitFor();
+    await newRow.getByText('Sent to the patient', {exact: true}).waitFor();
+    assert.equal(await replacedRow.getByRole('button').count(), 0);
+    assert.equal(await newRow.getByRole('button', {name: 'Withdraw'}).count(), 1);
+    await screen.close();
+    // 7c. Withdrawn but not asked again (a new balance over the portal's maximum): staff are told to collect
+    // it another way.
+    screen = await panelWith('replacedonly', () => [200, {ok: true, eligible: false, refusal: 'amount_out_of_range',
+      liveForOtherPatient: 0, requests: [
+        {id: 8, status: 'replaced', category: 'other', amountCents: 10000, dueOn: '2026-12-20', createdAt: '2026-12-01T10:00:00Z'}]}]);
+    await screen.getByText('so CARLOS withdrew the earlier request', {exact: false}).waitFor();
+    await screen.getByText('collect it from the patient another way', {exact: false}).waitFor();
+    assert.equal(await screen.locator('[data-role=create]').isHidden(), true);
+    await screen.close();
+    console.log('2 staff payment request states (not payer, paid-off invoice, lost acknowledgement, portal server error, expired, moved invoice, paid not yet on the portal, no settlement key, being replaced, replaced, withdrawn without a new request) passed');
   } finally {
     await browser.close();
   }
