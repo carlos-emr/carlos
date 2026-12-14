@@ -270,6 +270,14 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(ticklers);
     }
 
+    @Test void shouldRefuse_whenThePatientRecordIsNotAccessible() {
+        // Every permission holds; only the record-level access check (e.g. a restricted chart) says no.
+        when(security.isAllowedAccessToPatientRecord(user, 3001)).thenReturn(false);
+        assertThatThrownBy(() -> context.load(user, 42, request)).isInstanceOf(SecurityException.class);
+        reader.verifyNoInteractions();
+        verifyNoInteractions(ticklers, notes);
+    }
+
     @Test void shouldRejectDocument_whenMislinkedOrUnavailable() {
         document.setDocumentNo(43);
         assertThatThrownBy(() -> context.load(user, 42, request)).isInstanceOf(SecurityException.class);
