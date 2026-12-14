@@ -233,4 +233,17 @@ class ScheduleWeekLinkUnitTest {
                     .startsWith("/provider/providercontrol?year=2026&month=10&day=4&");
         }
     }
+
+    @Test
+    void shouldLimitSingleProviderRequests_toActiveTeamAndSiteMembersWithoutRestrictions() {
+        var active = java.util.List.of("1", "2", "3", "4");
+        var denied = java.util.Set.of("4");
+        var team = java.util.List.of("1", "2", "4");
+        var site = java.util.List.of("1", "3", "4");
+        assertThat(ScheduleWeekLink.monthProviders(active, denied, true, team, true, site)).containsExactly("1");
+        assertThat(ScheduleWeekLink.monthProviders(active, denied, false, null, false, null))
+                .containsExactly("1", "2", "3");
+        assertThat(ScheduleWeekLink.monthProviders(active, denied, false, null, true, java.util.List.of())).isEmpty();
+        assertThat(ScheduleWeekLink.monthProviders(active, denied, true, null, false, null)).isEmpty();
+    }
 }

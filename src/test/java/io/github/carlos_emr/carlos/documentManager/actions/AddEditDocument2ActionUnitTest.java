@@ -1912,4 +1912,15 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
             throw new IOException("simulated write failure");
         }
     }
+
+    @Test
+    void shouldRequireQueueAccess_beforeReadingTheUploadedFile() {
+        request.setMethod("POST");
+        request.setParameter("queue", "981");
+        org.assertj.core.api.Assertions.assertThatThrownBy(action::html5MultiUpload)
+                .isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verify(mockSecurityInfoManager).hasPrivilege(
+                mockLoggedInInfo, "_queue.981", "r", (String) null);
+        assertThat(request.getSession().getAttribute("preferredQueue")).isNull();
+    }
 }

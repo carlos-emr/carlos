@@ -484,7 +484,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 sbFilename.append(".pdf");
 
                 // set the Cache-Control header
-                res.setHeader("Cache-Control", "max-age=0");
+                res.setHeader("Cache-Control", "no-store");
                 res.setDateHeader("Expires", 0);
 
                 res.setContentType("application/pdf");

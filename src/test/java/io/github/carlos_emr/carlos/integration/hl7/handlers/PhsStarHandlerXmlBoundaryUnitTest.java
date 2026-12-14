@@ -200,4 +200,37 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
         assertThat(existing.phoneNumberAsNumber().stored()).isEqualTo("+16045550123;ext=22");
         assertThat(existing.faxNumberAsNumber().stored()).isEqualTo("+16045550124");
     }
+
+    @Test
+    void shouldOmitTheIdentifier_whenMultipleChartsMatch() {
+        var id = new io.github.carlos_emr.carlos.integration.hl7.model.PatientId("synthetic-id", "unit", "MR");
+        var duplicate = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        org.mockito.Mockito.when(demographicDao.getClientsByChartNo("synthetic-id"))
+                .thenReturn(java.util.List.of(duplicate, duplicate));
+        assertThatThrownBy(() -> handler.doKeyMatching(java.util.Map.of("MR", id)))
+                .isInstanceOf(ca.uhn.hl7v2.HL7Exception.class).hasMessageNotContaining("synthetic-id");
+        assertThat(handler.convertToDate("bad-date")).isNull();
+    }
+
+    @Test
+    void shouldRejectAnUnconfiguredRoot_beforeReadingTheMessage(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        var source = java.nio.file.Files.createFile(dir.resolve("in.hl7"));
+        var cleaned = new java.util.concurrent.atomic.AtomicInteger();
+        try (var properties = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+            var config = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+            properties.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(config);
+            org.mockito.Mockito.when(config.getProperty("DOCUMENT_DIR")).thenReturn("  ");
+            var uploader = new io.github.carlos_emr.carlos.integration.hl7.handlers.upload.PhsStarHandler() {
+                @Override
+                protected void cleanUpload(int fileId) {
+                    cleaned.set(fileId);
+                }
+            };
+            assertThatThrownBy(() -> uploader.parse(null, "unit", source.toString(), 17, "127.0.0.1"))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(cleaned.get()).isEqualTo(17);
+            assertNoRecordTouched();
+        }
+    }
 }

@@ -216,6 +216,9 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action",
                         "_demographic", "w"),
                 Arguments.of(
+                        "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2Action",
+                        "_edoc", "w"),
+                Arguments.of(
                         "io.github.carlos_emr.carlos.integration.dhir.SubmitImmunization2Action",
                         "_prevention", "w"),
                 Arguments.of(

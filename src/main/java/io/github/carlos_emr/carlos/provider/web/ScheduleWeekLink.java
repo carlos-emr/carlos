@@ -162,4 +162,15 @@ public final class ScheduleWeekLink {
                 + "&displaymode=day&dboperation=searchappointmentday&viewall=1"
                 + "&weekView=true&provider_no=" + provider;
     }
+
+    /** Restrict both the month selector and its data to the same active providers. */
+    public static java.util.Set<String> monthProviders(java.util.Collection<String> active,
+            java.util.Set<String> restricted, boolean teamOnly, java.util.Collection<String> team,
+            boolean siteOnly, java.util.Collection<String> site) {
+        var visible = new java.util.LinkedHashSet<>(active);
+        visible.removeAll(restricted);
+        if (teamOnly) visible.retainAll(team == null ? java.util.Set.of() : team);
+        if (siteOnly) visible.retainAll(site == null ? java.util.Set.of() : site);
+        return visible;
+    }
 }
