@@ -107,4 +107,45 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
         verify(access).requireInbox(mockLoggedInInfo);
         org.mockito.Mockito.verify(access, org.mockito.Mockito.never()).canRead(mockLoggedInInfo, 22, "HL7", 42);
     }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void shouldReturnTheNewestReadableRows_whenLabsAndDocumentsAdvanceIndependently(int limit) {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("41");
+        var first = new java.util.ArrayList<LabResultData>();
+        for (int id = 1; id <= 20; id++) first.add(report(id, false, 5));
+        first.add(report(23, true, 1));
+        var next = report(21, false, 4);
+        when(access.canRead(mockLoggedInInfo, 23, "DOC", 42)).thenReturn(true);
+        when(access.canRead(mockLoggedInInfo, 21, "HL7", 42)).thenReturn(true);
+        when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenAnswer(call -> {
+            var page = new InboxManagerResponse();
+            int number = call.<InboxManagerQuery>getArgument(1).getPage();
+            page.setLabdocs(switch (number) {
+                case 0 -> first;
+                case 2 -> List.of(next);
+                case 3 -> List.of();
+                default -> throw new AssertionError("Unexpected inbox page " + number);
+            });
+            return page;
+        });
+        try (Response response = request().path("/inbox/mine").query("limit", limit).get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            var items = responseJson(response).path("inbox");
+            assertThat(items).hasSize(limit);
+            assertThat(items.get(0).path("id").asInt()).isEqualTo(21);
+            if (limit == 2) assertThat(items.get(1).path("id").asInt()).isEqualTo(23);
+        }
+    }
+
+    private LabResultData report(int id, boolean document, int day) {
+        var item = mock(LabResultData.class);
+        when(item.getSegmentID()).thenReturn(Integer.toString(id));
+        when(item.getLabPatientId()).thenReturn("42");
+        when(item.isDocument()).thenReturn(document);
+        if (!document) when(item.getLabType()).thenReturn("HL7");
+        lenient().when(item.getDateObj()).thenReturn(java.sql.Date.valueOf(java.time.LocalDate.of(2026, 11, day)));
+        lenient().when(item.compareTo(any(LabResultData.class))).thenCallRealMethod();
+        return item;
+    }
 }

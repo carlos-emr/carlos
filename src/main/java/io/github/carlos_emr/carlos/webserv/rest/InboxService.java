@@ -29,7 +29,10 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 
@@ -41,6 +44,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.inbox.InboxManagerQuery;
 import io.github.carlos_emr.carlos.inbox.InboxManagerResponse;
 import io.github.carlos_emr.carlos.managers.InboxManager;
@@ -65,13 +69,17 @@ public class InboxService extends AbstractServiceImpl {
     @Autowired
     private InboxReportAccessService access;
 
+    private enum Source { DOCUMENT, LAB, HRM }
+
+    private record Candidate(LabResultData report, Integer id, Integer patient) {}
+
     /**
      * Lists the logged-in provider's new (unacknowledged) inbox items: up to 20 readable labs
      * and documents, mixed, as the Inbox's "all" view selects them.
      *
      * <p>Each item's {@code discipline} is a document's type, in full, or a lab's discipline
      * display string; it is empty for a document saved without a type (#5685). The response's
-     * {@code total} counts every new item routed to the provider, not just this page.</p>
+     * {@code total} counts readable new items across pages.</p>
      *
      * @param limit requested page size, with a default and maximum of 20
      * @return the page of items with the provider's total count of new items
@@ -98,26 +106,39 @@ public class InboxService extends AbstractServiceImpl {
 
 
         int maximum = limit <= 0 ? 20 : Math.min(limit, 20);
-        List<InboxTo1> responseItems = new ArrayList<>();
+        // Documents, labs and HRM reports have independent offsets. Filling a page with
+        // documents says nothing about the next readable lab after a filtered batch.
+        var candidates = new ArrayList<Candidate>();
+        var counts = new EnumMap<Source, Integer>(Source.class);
         var seen = new java.util.HashSet<String>();
-        // InboxManager uses one-based page numbers after the initial page (0 and 1 both mean first).
-        for (int page = 0; responseItems.size() < maximum; page++) {
+        for (int page = 0; ; page++) {
+            // The manager treats both 0 and 1 as its first page.
             query.setPage(page == 0 ? 0 : page + 1);
             InboxManagerResponse response = inboxManager.getInboxResults(loggedInInfo, query);
-            List<LabResultData> labDocs = response.getLabdocs();
-            int seenBefore = seen.size();
-            for (LabResultData result : labDocs) {
-                Integer id = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(result.getSegmentID());
-                Integer patient = io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.number(result.getLabPatientId());
+            var advancing = EnumSet.noneOf(Source.class);
+            for (LabResultData result : response.getLabdocs().stream().sorted().toList()) {
                 String type = result.isDocument() ? LabResultData.DOCUMENT : result.getLabType();
-                if (!seen.add(type + ":" + id) || !access.canRead(loggedInInfo, id, type, patient)) continue;
-                responseItems.add(toInboxItem(result, id, patient));
-                if (responseItems.size() == maximum) break;
+                Source source = result.isDocument() ? Source.DOCUMENT
+                        : LabResultData.HRM.equals(type) ? Source.HRM : Source.LAB;
+                if (counts.getOrDefault(source, 0) >= maximum) continue;
+                Integer id = HRMReportAccess.number(result.getSegmentID());
+                if (!seen.add(type + ":" + id)) continue;
+                advancing.add(source);
+                Integer patient = HRMReportAccess.number(result.getLabPatientId());
+                if (access.canRead(loggedInInfo, id, type, patient)) {
+                    candidates.add(new Candidate(result, id, patient));
+                    counts.merge(source, 1, Integer::sum);
+                }
             }
-            // Accessions are collapsed after the DAO's limit. A short page can still have a successor.
-            // An empty or repeated page gives us no new report IDs and ends the search.
-            if (seen.size() == seenBefore) break;
+            // A short batch may reflect accession collapsing. Only an empty or repeated
+            // source page, or a full quota for that source, lets us stop looking.
+            if (advancing.stream().allMatch(source -> counts.getOrDefault(source, 0) >= maximum)) break;
         }
+        List<InboxTo1> responseItems = candidates.stream()
+                .sorted(Comparator.comparing(Candidate::report))
+                .limit(maximum)
+                .map(item -> toInboxItem(item.report(), item.id(), item.patient()))
+                .toList();
 
         InboxResponse resp = new InboxResponse();
         resp.setContent(responseItems);
