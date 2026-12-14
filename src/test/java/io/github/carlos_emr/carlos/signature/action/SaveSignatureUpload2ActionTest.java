@@ -431,6 +431,31 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
     @DisplayName("saveToDB branch")
     class SaveToDbBranch {
 
+        @Test
+        void shouldReturnSavedIdOnce_whenRetryFollowsLostResponse() throws Exception {
+            primeIpadUpload();
+            mockRequest.setParameter("demographicNo", "42");
+            var signed = mock(DigitalSignature.class);
+            when(signed.getId()).thenReturn(711);
+            when(mockDigitalSignatureManager.processAndSaveDigitalSignature(mockLoggedInInfo, signatureKey, 42,
+                    ModuleType.CONSULTATION)).thenReturn(signed);
+            action.execute();
+            String nextToken = mockResponse.getHeader("X-Carlos-Next-Signature");
+            assertThat(nextToken).matches("[0-9a-f]{32}").isNotEqualTo(signatureKey);
+            assertThat(DigitalSignatureUtils.find(mockRequest.getSession(), "999998", nextToken)).isNotNull();
+            mockResponse = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+            action.execute();
+            assertThat(mockResponse.getContentAsString()).contains("711");
+            verify(mockDigitalSignatureManager).processAndSaveDigitalSignature(mockLoggedInInfo, signatureKey, 42,
+                    ModuleType.CONSULTATION);
+            mockRequest.setParameter("signatureImage", "data:image/png;base64,AAAB");
+            mockResponse = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+            action.execute();
+            assertThat(mockResponse.getStatus()).isEqualTo(409);
+        }
+
         private void primeIpadUpload() {
             String dataUri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABAQAAAAA3bvkkAAAAC0lEQVR42mNgAAIAAAUAAeImBZsAAAAASUVORK5CYII=";
             mockRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, signatureKey);
@@ -443,9 +468,12 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
         @DisplayName("should return 400 when demographicNo is non-numeric")
         void shouldReturn400_whenDemographicNoIsNotInteger() throws Exception {
             primeIpadUpload();
+            var capture = DigitalSignatureUtils.find(mockRequest.getSession(), "999998", signatureKey);
+            capture.write(new byte[]{1, 2});
             mockRequest.setParameter("demographicNo", "not-a-number");
 
             action.execute();
+            assertThat(capture.read()).isNull();
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             verifyNoInteractions(mockDigitalSignatureManager);
@@ -460,6 +488,7 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
                 mockRequest.setMethod("POST");
                 servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
                 servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+                signatureKey = DigitalSignatureUtils.issue(mockRequest.getSession(), "999998", ModuleType.CONSULTATION, 42);
                 primeIpadUpload();
                 if (patient != null) {
                     mockRequest.setParameter("demographicNo", patient);

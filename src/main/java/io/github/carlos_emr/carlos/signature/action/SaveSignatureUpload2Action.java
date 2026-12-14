@@ -92,27 +92,14 @@ public final class SaveSignatureUpload2Action extends ActionSupport {
             return NONE;
         }
 
-        String signatureId = "";
-        String uploadSource = request.getParameter("source");
-        String imageString = request.getParameter("signatureImage");
-        String demographic = request.getParameter("demographicNo");
-        boolean saveToDB = "true".equals(request.getParameter("saveToDB"));
-        String signatureKey = request.getParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY);
-        ModuleType moduleType = ModuleType.getByName(request.getParameter(ModuleType.class.getSimpleName()));
-        Integer demographicNo = null;
-        if (saveToDB || (demographic != null && !demographic.isEmpty())) {
-            try {
-                demographicNo = Integer.parseInt(demographic);
-            } catch (NumberFormatException e) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographicNo");
-                return NONE;
-            }
-            if (demographicNo <= 0) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "A patient is required to save a signature");
-                return NONE;
-            }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", (String) null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", (String) null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", (String) null)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
         }
-
+        String signatureId = "";
+        String signatureKey = request.getParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY);
         if (signatureKey != null && !signatureKey.matches("[a-zA-Z0-9]+")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid signature key");
             return NONE;
@@ -124,23 +111,42 @@ public final class SaveSignatureUpload2Action extends ActionSupport {
         }
 
         var session = request.getSession(false);
-        var capture = DigitalSignatureUtils.find(session, loggedInInfo.getLoggedInProviderNo(), signatureKey);
+        var capture = DigitalSignatureUtils.forUpload(session, loggedInInfo.getLoggedInProviderNo(), signatureKey);
         if (capture == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }
+        if (!capture.beginUpload()) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
         boolean keepForPreview = false;
         try {
+            String uploadSource = request.getParameter("source");
             if ("cancel".equals(uploadSource)) {
                 response.setStatus(HttpServletResponse.SC_NO_CONTENT);
                 return NONE;
             }
-            if ((request.getParameter(ModuleType.class.getSimpleName()) != null && capture.module() != moduleType)
-                    || (demographicNo != null && capture.patient() != demographicNo)
-                    || !capture.writable(loggedInInfo, securityInfoManager)) {
+            String declaredModule = request.getParameter(ModuleType.class.getSimpleName());
+            if (!capture.writable(loggedInInfo, securityInfoManager)
+                    || (declaredModule != null && capture.module() != ModuleType.getByName(declaredModule))) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
+            boolean saveToDB = "true".equals(request.getParameter("saveToDB"));
+            String demographic = request.getParameter("demographicNo");
+            if (saveToDB || (demographic != null && !demographic.isEmpty())) {
+                Integer patient = patientNumber(demographic);
+                if (patient == null) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographicNo");
+                    return NONE;
+                }
+                if (capture.patient() != patient) {
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    return NONE;
+                }
+            }
+            String imageString = request.getParameter("signatureImage");
             byte[] data;
             if ("IPAD".equalsIgnoreCase(uploadSource)) {
                 if (imageString == null || imageString.isEmpty()) {
@@ -174,24 +180,41 @@ public final class SaveSignatureUpload2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
                 return NONE;
             }
-            capture.write(data);
             if (saveToDB) {
-                DigitalSignature signature = SpringUtils.getBean(DigitalSignatureManager.class)
-                        .processAndSaveDigitalSignature(loggedInInfo, signatureKey, demographicNo, capture.module());
-                if (signature == null) {
-                    response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Save failed");
+                // The next drawing needs a different token. On persistence failure the pad
+                // retains its canvas and can retry with this replacement as well.
+                response.setHeader("X-Carlos-Next-Signature", DigitalSignatureUtils.issue(session,
+                        loggedInInfo.getLoggedInProviderNo(), capture.module(), capture.patient()));
+                Integer saved;
+                try {
+                    saved = capture.savedId(data);
+                } catch (IllegalArgumentException conflict) {
+                    response.sendError(HttpServletResponse.SC_CONFLICT);
                     return NONE;
                 }
-                signatureId = String.valueOf(signature.getId());
+                if (saved == null) {
+                    capture.write(data);
+                    DigitalSignature signature = SpringUtils.getBean(DigitalSignatureManager.class)
+                            .processAndSaveDigitalSignature(loggedInInfo, signatureKey, capture.patient(), capture.module());
+                    if (signature == null || signature.getId() == null) {
+                        response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                        return NONE;
+                    }
+                    saved = signature.getId();
+                    capture.remember(data, saved);
+                }
+                signatureId = saved.toString();
             } else {
+                capture.write(data);
                 keepForPreview = true;
             }
         } catch (IOException | RuntimeException e) {
             MiscUtils.getLogger().error("Signature processing failed ({})", e.getClass().getSimpleName());
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Save failed");
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return NONE;
         } finally {
             if (!keepForPreview) capture.discard();
+            capture.endUpload();
         }
 
         response.setStatus(HttpServletResponse.SC_OK);
@@ -207,6 +230,15 @@ public final class SaveSignatureUpload2Action extends ActionSupport {
             out.write("\"/>");
         }
         return NONE;
+    }
+
+    private static Integer patientNumber(String value) {
+        try {
+            int number = Integer.parseInt(value);
+            return number > 0 ? number : null;
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
     }
 
     private static final int MAX_UPLOAD_BYTES = DigitalSignatureUtils.MAX_UPLOAD_BYTES;

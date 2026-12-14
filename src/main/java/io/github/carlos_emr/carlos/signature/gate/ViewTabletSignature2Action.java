@@ -69,6 +69,9 @@ public final class ViewTabletSignature2Action extends ActionSupport {
         // Legacy eForms open the pad with just a patient number. Other modules provide a capture.
         boolean created = token == null;
         if (created) {
+            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", (String) null)) {
+                throw new SecurityException("Signature capture unavailable");
+            }
             if (declared != null && ModuleType.getByName(declared) != ModuleType.E_FORM) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;

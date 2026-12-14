@@ -191,6 +191,16 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return selection;
     }
 
+    private boolean missingSubmittedSignature(LoggedInInfo actor, boolean manual, String submitted, String token,
+                                              int patient, Integer consultation) {
+        if (manual && submitted.matches("[0-9a-f]{32}")
+                && !consultationSignatureService.wasManualSignatureCaptured(actor, token)) {
+            rejectForm(patient, consultation, "The signature is no longer available. Please sign again before saving.");
+            return true;
+        }
+        return false;
+    }
+
     private void rejectForm(int demographicId, Integer consultationRequestId, String message) {
         request.setAttribute("demographicId", String.valueOf(demographicId));
         if (consultationRequestId != null) request.setAttribute("reqId", String.valueOf(consultationRequestId));
@@ -674,7 +684,8 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 
                 ConsultationConsultantSelection consultant = resolveConsultant(loggedInInfo, demographicId,
                         null, professionalSpecialistDao);
-                if (consultant == null) return INPUT;
+                if (consultant == null || missingSubmittedSignature(loggedInInfo, newSignature, trimmedSignatureImg,
+                        manualSignatureRequestId, demographicId, null)) return INPUT;
 
                 // Before the signature and the consultation are written (issue #5272).
                 if (!postedDatesAreValid(format)) {
@@ -820,7 +831,8 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 
             ConsultationConsultantSelection consultant = resolveConsultant(loggedInInfo, demographicId,
                     consultationRequestId, professionalSpecialistDao);
-            if (consultant == null) return INPUT;
+            if (consultant == null || missingSubmittedSignature(loggedInInfo, newSignature, trimmedSignatureImg,
+                    manualSignatureRequestId, demographicId, consultationRequestId)) return INPUT;
 
             // Before the archive copy, the signature and the merge are written (issue #5272).
             if (!postedDatesAreValid(format)) {

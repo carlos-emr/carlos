@@ -1849,6 +1849,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
             byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
             assertThat(resolved).isEqualTo(padBytes);
+            assertThat(io.github.carlos_emr.carlos.utility.DigitalSignatureUtils.find(session, "999998", key)).isNull();
             verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
         } finally {
             session.invalidate();

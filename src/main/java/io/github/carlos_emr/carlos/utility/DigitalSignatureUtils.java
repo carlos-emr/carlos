@@ -28,6 +28,9 @@
 package io.github.carlos_emr.carlos.utility;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -60,6 +63,10 @@ public final class DigitalSignatureUtils {
             .removalListener((String key, Capture capture, RemovalCause reason) -> capture.destroy())
             .build();
 
+    // A lost HTTP response can be retried without persisting the same image twice.
+    private static final Cache<String, Capture> SAVED = Caffeine.newBuilder()
+            .maximumSize(10000).expireAfterWrite(Duration.ofMinutes(15)).build();
+
     private DigitalSignatureUtils() { }
 
     /** Issue a 128-bit identifier for one authenticated provider, patient and purpose. */
@@ -80,6 +87,15 @@ public final class DigitalSignatureUtils {
             owner.add(capture);
         }
         return token;
+    }
+
+    /** Completed captures are available only for retries of the exact same upload. */
+    public static Capture forUpload(HttpSession session, String provider, String token) {
+        Capture pending = find(session, provider, token);
+        if (pending != null || session == null || token == null) return pending;
+        Capture saved = SAVED.getIfPresent(token);
+        return saved != null && saved.provider.equals(provider)
+                && session.getAttribute(SESSION_CAPTURES) == saved.owner ? saved : null;
     }
 
     /** Only the issuing session retains the actual server-side object. */
@@ -125,7 +141,11 @@ public final class DigitalSignatureUtils {
         private final int patient;
         private Path directory;
         private Path file;
+        private SeekableByteChannel channel;
         private boolean closed;
+        private final java.util.concurrent.atomic.AtomicBoolean uploading = new java.util.concurrent.atomic.AtomicBoolean();
+        private byte[] savedDigest;
+        private Integer savedId;
 
         private Capture(SessionCaptures owner, String token, String provider, ModuleType module, int patient) {
             this.owner = owner;
@@ -157,33 +177,71 @@ public final class DigitalSignatureUtils {
         }
 
         /** Save only a complete, bounded upload in an owner-only directory. */
+        /** Claim the whole upload through persistence. Concurrent requests must retry. */
+        public boolean beginUpload() {
+            return uploading.compareAndSet(false, true);
+        }
+
+        public void endUpload() {
+            uploading.set(false);
+        }
+
+        public synchronized Integer savedId(byte[] bytes) {
+            if (savedId == null) return null;
+            if (!java.security.MessageDigest.isEqual(savedDigest, digest(bytes))) {
+                throw new IllegalArgumentException("Capture already saved with different content");
+            }
+            return savedId;
+        }
+
+        public synchronized void remember(byte[] bytes, int id) {
+            savedDigest = digest(bytes);
+            savedId = id;
+            SAVED.put(token, this);
+        }
+
+        private static byte[] digest(byte[] bytes) {
+            try {
+                return java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+            } catch (java.security.NoSuchAlgorithmException unavailable) {
+                throw new IllegalStateException(unavailable);
+            }
+        }
+
         public synchronized void write(byte[] bytes) throws IOException {
             if (closed || LIVE.getIfPresent(token) != this || bytes.length == 0 || bytes.length > MAX_UPLOAD_BYTES) {
                 throw new IOException("Signature capture unavailable");
             }
-            if (directory == null) {
+            if (channel == null) {
                 directory = Files.createTempDirectory("carlos-sign-",
                         PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
-            }
-            if (file == null) {
                 file = Files.createTempFile(directory, "capture-", ".jpg",
                         PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                // Unlink before writing any ink. On POSIX the last close, including process exit,
+                // releases the underlying file even when no session or cache callback runs.
+                channel = Files.newByteChannel(file, StandardOpenOption.READ, StandardOpenOption.WRITE);
+                Files.delete(file);
+                Files.delete(directory);
+                file = null;
+                directory = null;
             }
-            Files.write(file, bytes);
+            channel.truncate(0).position(0);
+            ByteBuffer source = ByteBuffer.wrap(bytes);
+            while (source.hasRemaining()) channel.write(source);
         }
 
-        /** Return the current draft only while this session's capture is live. */
         public synchronized byte[] read() throws IOException {
-            if (closed || file == null || LIVE.getIfPresent(token) != this) {
-                return null;
+            if (closed || channel == null || LIVE.getIfPresent(token) != this) return null;
+            long size = channel.size();
+            if (size <= 0 || size > MAX_UPLOAD_BYTES) return null;
+            ByteBuffer result = ByteBuffer.allocate((int) size);
+            channel.position(0);
+            while (result.hasRemaining()) {
+                if (channel.read(result) < 0) throw new IOException("Incomplete signature capture");
             }
-            try (var stream = Files.newInputStream(file)) {
-                byte[] bytes = stream.readNBytes(MAX_UPLOAD_BYTES + 1);
-                return bytes.length == 0 || bytes.length > MAX_UPLOAD_BYTES ? null : bytes;
-            }
+            return result.array();
         }
 
-        /** Atomically claim the capture for one persistence attempt. */
         public synchronized byte[] take() throws IOException {
             try {
                 return read();
@@ -203,6 +261,7 @@ public final class DigitalSignatureUtils {
             closed = true;
             owner.active.remove(this);
             try {
+                if (channel != null) channel.close();
                 if (file != null) Files.deleteIfExists(file);
                 if (directory != null) Files.deleteIfExists(directory);
             } catch (IOException e) {

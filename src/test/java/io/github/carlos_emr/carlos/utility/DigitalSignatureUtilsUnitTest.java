@@ -29,9 +29,6 @@ import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpSession;
@@ -55,13 +52,16 @@ class DigitalSignatureUtilsUnitTest extends CarlosUnitTestBase {
         var capture = DigitalSignatureUtils.find(session, "999998", token);
         assertThat(capture.read()).isNull();
         capture.write(new byte[]{1, 2, 3});
-        Path path = (Path) ReflectionTestUtils.getField(capture, "file");
-        assertThat(Files.getPosixFilePermissions(path.getParent())).isEqualTo(PosixFilePermissions.fromString("rwx------"));
-        assertThat(Files.getPosixFilePermissions(path)).isEqualTo(PosixFilePermissions.fromString("rw-------"));
+        var channel = (java.nio.channels.SeekableByteChannel) ReflectionTestUtils.getField(capture, "channel");
+        assertThat(channel.isOpen()).isTrue();
+        assertThat(ReflectionTestUtils.getField(capture, "file")).isNull();
+        assertThat(ReflectionTestUtils.getField(capture, "directory")).isNull();
+        assertThat(capture.beginUpload()).isTrue();
+        assertThat(capture.beginUpload()).isFalse();
+        capture.endUpload();
         assertThat(capture.read()).containsExactly(1, 2, 3);
         session.invalidate();
-        assertThat(path).doesNotExist();
-        assertThat(path.getParent()).doesNotExist();
+        assertThat(channel.isOpen()).isFalse();
         assertThat(capture.read()).isNull();
         assertThat(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY).isEqualTo("signatureRequestId");
     }
@@ -86,7 +86,7 @@ class DigitalSignatureUtilsUnitTest extends CarlosUnitTestBase {
         byte[] payload = new byte[size];
         new java.security.SecureRandom().nextBytes(payload);
         capture.write(payload);
-        Path path = (Path) ReflectionTestUtils.getField(capture, "file");
+        var channel = (java.nio.channels.SeekableByteChannel) ReflectionTestUtils.getField(capture, "channel");
         var savedKey = ReflectionTestUtils.getField(EncryptionUtils.class, "SECRET_KEY_SPEC");
         try {
             var key = javax.crypto.KeyGenerator.getInstance("AES").generateKey();
@@ -97,7 +97,7 @@ class DigitalSignatureUtilsUnitTest extends CarlosUnitTestBase {
             assertThat(EncryptionUtils.decrypt(saved.getSignatureImage())).isEqualTo(payload);
             assertThat(saved.getModuleType()).isEqualTo(ModuleType.E_FORM);
             verify(dao).persist(saved);
-            assertThat(path).doesNotExist();
+            assertThat(channel.isOpen()).isFalse();
             assertThat(DigitalSignatureUtils.storeDigitalSignatureFromTempFileToDB(actor, token, 42)).isNull();
         } finally {
             ReflectionTestUtils.setField(EncryptionUtils.class, "SECRET_KEY_SPEC", savedKey);

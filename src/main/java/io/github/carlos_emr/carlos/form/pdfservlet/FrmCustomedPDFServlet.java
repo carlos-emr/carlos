@@ -1723,12 +1723,14 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             if (capture != null && capture.module() == ModuleType.PRESCRIPTION
                     && capture.patient() == demographicId && capture.writable(loggedInInfo, securityInfoManager)) {
                 try {
-                    byte[] image = capture.read();
+                    byte[] image = capture.take();
                     if (image != null && isRenderableImage(image)) {
                         return image;
                     }
                 } catch (IOException failure) {
                     logger.warn("Unable to read prescription capture");
+                } finally {
+                    capture.discard();
                 }
             }
         }

@@ -1161,6 +1161,25 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepTheFormAndAskForANewSignature_whenSubmittedDrawingExpired() throws Exception {
+        ConsultationRequest[] persisted = capturePersistedConsultationRequest();
+        String token = "1234567812345678123456781234abcd";
+        action.setSubmission("Submit");
+        action.setService("1");
+        action.setSpecialist("7");
+        action.setSignatureImg(token);
+        request.setParameter("newSignature", "true");
+        request.setParameter("newSignatureImg", token);
+        when(consultationSignatureService.resolveManualSignatureRequestId(token, token)).thenReturn(token);
+        when(consultationSignatureService.wasManualSignatureCaptured(loggedInInfo, token)).thenReturn(false);
+
+        assertThat(action.execute()).isEqualTo("input");
+        assertThat(persisted[0]).isNull();
+        assertThat(request.getAttribute("errorMessage").toString()).contains("sign again");
+        assertThat(request.getAttribute("consultationSubmittedValues")).isNotNull();
+    }
+
+    @Test
     @DisplayName("warns the provider but still saves when a manual signature cannot be persisted on create")
     void shouldWarnButStillSave_whenManualFailsOnCreate() throws Exception {
         ConsultationRequest[] persisted = capturePersistedConsultationRequest();
