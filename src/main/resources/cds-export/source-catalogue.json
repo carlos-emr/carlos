@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "5d6388f8d711283ef7d4adae8ce78e9533bef75da06140a389200efaacffff4d"
+      "physicalContractSha256": "380db28844c6655a1de66c1c895ca5d4777e571d2e2ee1d3967595ec8f650d38"
     },
     "bc": {
-      "physicalContractSha256": "ceba1b6c1294f79979251c46c077edd3a6add4a00861d03ca69b41cd3536a119"
+      "physicalContractSha256": "a3bc26fa6a2add30b96cbf337eb1d64837ce97390896187fcda37d62bf47bc69"
     }
   },
   "tables": {
