@@ -57,6 +57,15 @@ class Convert(unittest.TestCase):
         self.assertEqual(["f1"], [e["id"] for e in facts["NHSSYN902"]])
         self.assertNotIn("NHSSYN903", facts)
 
+    def test_a_list_bullet_is_not_a_star_but_a_star_against_the_text_or_after_a_bullet_is(self):
+        text = "* Bulleted fact one.\n- Bulleted fact two.\n• Bulleted fact three.\n*Starred fact.\n* ★ Bulleted starred fact.\n*\n"
+        facts, summary = a.convert(NOTES, self.verdicts(), {"901-add": {"note": "901", "text": text}}, LABELS)
+        added = [e for e in facts["NHSSYN901"] if e["source"] == "added"]
+        self.assertEqual(["Bulleted fact one.", "Bulleted fact two.", "Bulleted fact three.", "Starred fact.", "Bulleted starred fact."],
+                         [e["statement"] for e in added])
+        self.assertEqual([False, False, False, True, True], [e["critical"] for e in added])
+        self.assertEqual(5, summary[0]["added"])
+
     def test_a_fact_without_an_answer_is_pending_never_kept_and_refuses_the_run(self):
         answers = self.verdicts()
         del answers["901-2"]
