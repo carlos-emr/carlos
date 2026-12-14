@@ -1664,8 +1664,10 @@ class CdsExportNativeCaptureServiceUnitTest {
                 .extracting(row -> row.table())
                 .containsExactlyInAnyOrder("cds_import_field", "cds_import_unit");
         assertThat(decoded.getFirst().fields()).hasSize(17);
-        assertThat(decoded.getLast().fields()).hasSize(14);
-        assertThat(decoded.getLast().fields()).containsEntry("native_baseline", null);
+        assertThat(decoded.getLast().fields())
+                .hasSize(15)
+                .containsEntry("native_baseline", null)
+                .containsEntry("appointment_target", null);
     }
 
     @Test
