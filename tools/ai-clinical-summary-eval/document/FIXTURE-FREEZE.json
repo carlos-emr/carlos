@@ -6,7 +6,43 @@
     "holdout_documents": 11,
     "pdf_files_hashed": 5
   },
+  "draft_tools_changed": {
+    "commits": [
+      "2748bbf70483b583ef2273adac8e9d7c09ae35fa",
+      "fe3c6d6e6e322d278157a4095a204d171fd4d5bb",
+      "d0c7b850987a2f0f0c38dbee2f4cd7380e3c926d",
+      "7b6a5bffbb4c47c6531e49b681db281acd5d3c33"
+    ],
+    "note": "The v1 freeze, its \"draft_tools\" hashes and the baseline outputs are unchanged: they describe source_commit. Later work on the summary (the pre-screen, reviewer filtering, the negation check, gateway changes) changed four frozen draft tools. Their new versions are recorded here, separately, so the freeze check still fails on any other change. They are not the v1 candidate: no v1 result describes them. Each commit listed is the last one that changed one of these files.",
+    "recorded_utc": "2026-12-14T17:26:34Z",
+    "sha256": {
+      "document_distill.py": "a4d114b26db88b906996d06caf25dce1f1cf4fc572f60d346fc7e5a5a6a4e91b",
+      "document_fidelity.py": "78fe6c3dc59a2c3e0ca05f25e596973e08062b4f05d6e3696f996f3f20b50e29",
+      "document_summary.py": "9baf6949cbe8454e41cd824feaf604e98941df9450c7a82426fc697c3c309306",
+      "openrouter_agent.py": "1725fc80922d785551cb206ce297f7a09f74ef37247960af36564d49e1a2fb00"
+    }
+  },
   "frozen_utc": "2026-12-01T14:40:21Z",
+  "java_carried": {
+    "commits": [
+      "e788e9b6e6cc0b7fe99b0ddbd74e161d706fc115",
+      "e897ef6f1ba3e08a46070fa21b284c85cb9edc18",
+      "e3a49c522a4452f766fc499a40f6d6348fbacdee",
+      "5f4a056e73f386ba5b64fc1a1095f9c4493afa71",
+      "7e48c227233d149a7bb4431256e85e37f82431cd",
+      "11466c96206d7930b7ea5abcea900ccf1112e2e3"
+    ],
+    "note": "The v1 freeze, its \"java\" hashes and the baseline outputs are unchanged: they describe source_commit. The summary work carried into this branch after the freeze changed all six frozen Java files. Their new versions are recorded here, separately, so the freeze check still fails on any other change. They are not the v1 candidate: no v1 result describes them. Each commit listed is the last one that changed one of these files.",
+    "recorded_utc": "2026-12-14T17:26:34Z",
+    "sha256": {
+      "DocumentSummary.java": "81baeb820237cf68949a183ed6976af53193c6d9c5df8da2f7b32abff67aa1cd",
+      "DocumentSummaryFidelityValidator.java": "d952bfd84130fc967f5446186d86d948d4efbcf2f32404de7280c0c754c23eb8",
+      "DocumentSummaryReviewBinding.java": "dacaf79425fc978a297042917ea2d1b205f567d175f68f0fba97a4c656f0e109",
+      "DocumentSummaryReviewContext.java": "0089c6d9beb28912412ef94b38740f63e3c5c98fcb9d1ce013c1ab088ac34d9b",
+      "DocumentSummaryReviewSession.java": "7b2697eaaf172f32d660775db18f89a9f06cd257599be140f3340acb034e43b1",
+      "DocumentSummaryService.java": "fc3e18f7ec97bcb8bb630a480a01d05eb45692dd0a1e581b3282695d0779365f"
+    }
+  },
   "model": {
     "id": "qwen/qwen3.5-35b-a3b",
     "provider": "parasail",
@@ -25,6 +61,16 @@
   },
   "model_identity": "openrouter:qwen/qwen3.5-35b-a3b:parasail:temp0:reasoning0:predict4096:balanced-reviewed",
   "outputs_seen": false,
+  "prompts_changed": {
+    "commits": [
+      "d9f7d8b04f0d08d278f69e92323453f6e2d448ce"
+    ],
+    "note": "The v1 freeze, its \"prompt_review\" hash and the baseline outputs are unchanged: they describe source_commit. After the freeze the draft review prompt gained one instruction: compare every negation in a cited passage with the point that cites it. The new prompt is recorded here, separately, so the freeze check still fails on any other change. It is not the v1 candidate: no v1 result describes it.",
+    "recorded_utc": "2026-12-14T17:26:34Z",
+    "sha256": {
+      "prompt_review": "156a2e7a30bce5349c2da2685c7c1461b49391c8223de538567f2cf97bb72771"
+    }
+  },
   "policy": {
     "a_changed_hash_is_a_new_candidate": true,
     "development_may_be_tuned_on": true,

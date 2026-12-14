@@ -18,6 +18,22 @@ import build_freeze as bf  # noqa: E402
 FREEZE = json.loads((HERE / "FIXTURE-FREEZE.json").read_text(encoding="utf-8"))
 
 
+def drift(digests, frozen_key, recorded_key):
+    """The names whose digest matches neither their v1 hash (under FREEZE["sha256"]) nor their own recorded later hash.
+
+    v1's hashes stay the record of source_commit. FREEZE[recorded_key]["sha256"] names what changed after the freeze
+    and the hash that change left; a name may match either, a name it does not list only v1. frozen_key is the group
+    of files under FREEZE["sha256"], or None for the prompts, whose v1 hashes sit directly under it.
+    """
+    frozen = FREEZE["sha256"] if frozen_key is None else FREEZE["sha256"][frozen_key]
+    recorded = FREEZE[recorded_key]["sha256"]
+    return sorted(name for name, digest in digests.items()
+                  if digest != frozen.get(name) and digest != recorded.get(name))
+
+
+RECORDS = (("java_carried", "java"), ("draft_tools_changed", "draft_tools"), ("prompts_changed", None))
+
+
 class FrozenFixtures(unittest.TestCase):
     def test_documents_are_unchanged(self):
         notes, _ = bf.agent.committed_notes()
@@ -42,18 +58,39 @@ class FrozenFixtures(unittest.TestCase):
         h = FREEZE["sha256"]
         self.assertEqual(bf.sha(bf.document.PROMPT), h["prompt_document_summary"])
         self.assertEqual(bf.sha(bf.distill.CONTEXT_PROMPT), h["prompt_context"])
-        self.assertEqual(bf.sha(bf.distill.REVIEW_PROMPT), h["prompt_review"])
+        self.assertEqual(drift({"prompt_review": bf.sha(bf.distill.REVIEW_PROMPT)}, None, "prompts_changed"), [])
         self.assertEqual(bf.sha(json.dumps(bf.document.SCHEMA, sort_keys=True)), h["schema_document_summary"])
         self.assertEqual(bf.file_sha(bf.RESOURCES / "document-summary-prompt.txt"), h["resource_prompt_file"])
         self.assertEqual(bf.file_sha(bf.RESOURCES / "document-summary-schema.json"), h["resource_schema_file"])
-        for name, digest in h["java"].items():
-            self.assertEqual(bf.file_sha(bf.JAVA / name), digest, name)
-        for name, digest in h["draft_tools"].items():
-            self.assertEqual(bf.file_sha(bf.DRAFT / name), digest, name)
+        self.assertEqual(drift({name: bf.file_sha(bf.JAVA / name) for name in h["java"]}, "java", "java_carried"), [])
+        self.assertEqual(drift({name: bf.file_sha(bf.DRAFT / name) for name in h["draft_tools"]},
+                               "draft_tools", "draft_tools_changed"), [])
         for name, digest in h["runner"].items():
             self.assertEqual(bf.file_sha(HERE / name), digest, name)
         for name, digest in h["scorer"].items():
             self.assertEqual(bf.file_sha(HERE / "scorer" / name), digest, name)
+
+    def test_records_only_restate_frozen_names_with_new_hashes(self):
+        for recorded_key, frozen_key in RECORDS:
+            record = FREEZE[recorded_key]
+            frozen = FREEZE["sha256"] if frozen_key is None else FREEZE["sha256"][frozen_key]
+            self.assertTrue(record["commits"], recorded_key)
+            self.assertTrue(set(record["sha256"]) <= set(frozen), recorded_key)
+            for name, digest in record["sha256"].items():
+                self.assertNotEqual(digest, frozen[name], name)
+
+    def test_a_hash_that_is_neither_frozen_nor_recorded_is_drift(self):
+        for recorded_key, frozen_key in RECORDS:
+            frozen = FREEZE["sha256"] if frozen_key is None else FREEZE["sha256"][frozen_key]
+            recorded = FREEZE[recorded_key]["sha256"]
+            name = sorted(recorded)[0]
+            self.assertEqual(drift({name: frozen[name]}, frozen_key, recorded_key), [])
+            self.assertEqual(drift({name: recorded[name]}, frozen_key, recorded_key), [])
+            self.assertEqual(drift({name: "0" * 64}, frozen_key, recorded_key), [name])
+            # A recorded hash belongs to its own name: it is drift for any other.
+            other = next((n for n in sorted(recorded) if n != name), None)
+            if other:
+                self.assertEqual(drift({other: recorded[name]}, frozen_key, recorded_key), [other])
 
     def test_chart_cases_are_unchanged(self):
         for name, entry in FREEZE["sha256"]["chart_cases"].items():
