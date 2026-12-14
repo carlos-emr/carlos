@@ -273,8 +273,32 @@ class MobilePersistenceIntegrationTest {
                 s.setRollbackOnly();
             });
             assertThat(dao.token(MobileProof.digest(token))).isNotNull();
-            tx.executeWithoutResult(s -> service.authenticate(config, token,
-                    new MobileProof(key, MobileProof.random()), staff.getIp(), true));
+            // Both logout requests validate before either deletes the grant. Only the
+            // transaction that removed it can report success and publish an audit event.
+            var loggingOut = org.mockito.Mockito.spy(dao);
+            var readyToDelete = new CyclicBarrier(2);
+            org.mockito.Mockito.doAnswer(call -> {
+                readyToDelete.await(20, TimeUnit.SECONDS);
+                return call.callRealMethod();
+            }).when(loggingOut).remove(id);
+            var logoutService = new MobileGrantsService(loggingOut, identity, admin, metrics);
+            java.util.concurrent.Callable<Integer> logout = () -> {
+                try {
+                    tx.executeWithoutResult(s -> logoutService.authenticate(config, token,
+                            new MobileProof(key, MobileProof.random()), staff.getIp(), true));
+                    return 204;
+                } catch (MobileError rejected) {
+                    assertThat(rejected.code).isEqualTo("invalid_token");
+                    return rejected.status;
+                }
+            };
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                var first = pool.submit(logout);
+                var secondLogout = pool.submit(logout);
+                assertThat(java.util.List.of(first.get(40, TimeUnit.SECONDS), secondLogout.get(40, TimeUnit.SECONDS)))
+                        .containsExactlyInAnyOrder(204, 401);
+            }
+            assertThat(dao.deliveries()).singleElement().extracting(MobileDao.Event::operation).isEqualTo("logout");
             assertThat(dao.token(MobileProof.digest(token))).isNull();
             var event = dao.deliveries().getFirst();
             assertThat(event.login()).isEqualTo(17);
@@ -329,6 +353,7 @@ class MobilePersistenceIntegrationTest {
             assertThat(dao.list(0)).hasSize(1);
             assertThat(tx.execute(s -> dao.invalidateRegistration()).intValue()).isOne();
             assertThat(dao.list(0)).isEmpty();
+            exerciseReplacementDuringCleanup(tx, sql, config, dao, key);
             exerciseDisabledCleanup(sql, props, config, dao, admin);
         }
     }
@@ -354,6 +379,34 @@ class MobilePersistenceIntegrationTest {
                 .isEqualTo(501);
         var plan = sql.queryForMap("EXPLAIN SELECT id FROM cds_import_unit WHERE appointment_target='7219'");
         assertThat(plan.get("key")).isEqualTo("idx_cds_appointment_target");
+    }
+
+    private static void exerciseReplacementDuringCleanup(TransactionTemplate tx, JdbcTemplate sql,
+                                                         MobileSettings.Config config, MobileDao dao, String key) {
+        long now = Instant.now().getEpochSecond();
+        var previous = dao.enrol(new MobileDao.Device(key, 17, "720001", 3, now + 600, false,
+                config.clientId(), dao.client().epoch()), 17, now);
+        var observing = new MobileDao(sql.getDataSource());
+        var reader = org.mockito.Mockito.spy(sql);
+        org.springframework.test.util.ReflectionTestUtils.setField(observing, "db", reader);
+        var replacement = new java.util.concurrent.atomic.AtomicReference<String>();
+        var other = new TransactionTemplate(java.util.Objects.requireNonNull(tx.getTransactionManager()));
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        org.mockito.Mockito.doAnswer(call -> {
+            Object candidates = call.callRealMethod();
+            assertThat(candidates).isEqualTo(java.util.List.of(previous));
+            other.executeWithoutResult(status -> {
+                assertThat(dao.withdraw(previous)).isTrue();
+                long epoch = dao.register(config, String.join(" ", MobileSettings.SCOPES), "17");
+                replacement.set(dao.enrol(new MobileDao.Device(key, 17, "720001", 3, now + 600, false,
+                        config.clientId(), epoch), 17, now));
+            });
+            return candidates;
+        }).when(reader).queryForList(org.mockito.ArgumentMatchers.startsWith("SELECT d.assignment_id"),
+                org.mockito.ArgumentMatchers.eq(String.class), org.mockito.ArgumentMatchers.eq(config.clientId()));
+        tx.executeWithoutResult(status -> observing.clean(config.clientId(), now));
+        assertThat(replacement.get()).isNotNull().isNotEqualTo(previous);
+        assertThat(dao.withdraw(replacement.get())).isTrue();
     }
 
     private static void exerciseDisabledCleanup(JdbcTemplate sql, Properties props, MobileSettings.Config config,
@@ -446,6 +499,12 @@ class MobilePersistenceIntegrationTest {
         String refresh1 = (String) issued1.get("refresh_token");
         assertThat(refresh1).isNotBlank();
 
+        // Make the original exchange observably earlier without sleeping for a clock tick.
+        var grant = dao.token(MobileProof.digest(token1));
+        long exchanged = grant.issued() - 600;
+        sql.update("UPDATE mobile_authorization SET issued_at=? WHERE flow_id=?", exchanged, grant.id());
+        assertThat(dao.list(0)).filteredOn(row -> grant.id().equals(row.grant()))
+                .singleElement().extracting(MobileDao.Listing::issued).isEqualTo(exchanged);
         // Rotate refresh token once
         var issued2 = tx.execute(s -> service.token(config, Map.of(
                 "grant_type", "refresh_token", "client_id", MobileSettings.CLIENT, "refresh_token", refresh1),
@@ -454,6 +513,8 @@ class MobilePersistenceIntegrationTest {
         String refresh2 = (String) issued2.get("refresh_token");
         assertThat(token2).isNotEqualTo(token1);
         assertThat(refresh2).isNotEqualTo(refresh1);
+        assertThat(dao.list(0)).filteredOn(row -> grant.id().equals(row.grant()))
+                .singleElement().extracting(MobileDao.Listing::issued).isEqualTo(exchanged);
         fixture.refused(token1);
         assertThat(fixture.access(token2).actor().getLoggedInSecurity().getId()).isEqualTo(17);
 

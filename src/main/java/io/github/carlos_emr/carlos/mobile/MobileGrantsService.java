@@ -347,7 +347,7 @@ public class MobileGrantsService {
         var actor = resolved.actor();
         dao.reserve(proof, now, 401, actor.getLoggedInSecurity().getId());
         if (logout) {
-            dao.remove(flow.id());
+            if (!dao.remove(flow.id())) throw new MobileError(401, "invalid_token");
             administration.queue(actor.getLoggedInProviderNo(), "logout", flow.id(),
                     flow.device().facility(), actor.getLoggedInSecurity().getId());
             return null;

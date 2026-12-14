@@ -330,10 +330,10 @@ public class MobileDao {
         changed(db.update("""
                 UPDATE mobile_authorization
                 SET scopes = ?, token_hash = ?, refresh_token_hash = ?, prior_refresh_hash = ?,
-                    issued_at = ?, expires_at = ?, refresh_expires_at = ?,
+                    expires_at = ?, refresh_expires_at = ?,
                     lastUpdateUser = ?, lastUpdateDate = CURRENT_TIMESTAMP
                 WHERE flow_id = ? AND refresh_token_hash = ? AND refresh_expires_at > ? AND session_expires_at > ?
-                """, scopes, newTokenHash, newRefreshHash, priorRefreshHash, now, accessExpiry, refreshExpiry,
+                """, scopes, newTokenHash, newRefreshHash, priorRefreshHash, accessExpiry, refreshExpiry,
                 Integer.toString(login), id, priorRefreshHash, now, now));
     }
 
@@ -454,24 +454,24 @@ public class MobileDao {
     int drainClientDevices(String clientId, boolean skipLocked) {
         int total = 0;
         String lockSql = skipLocked
-                ? "SELECT jkt FROM mobile_device WHERE jkt IN (:ids) FOR UPDATE SKIP LOCKED"
-                : "SELECT jkt FROM mobile_device WHERE jkt IN (:ids) FOR UPDATE";
+                ? "SELECT assignment_id FROM mobile_device WHERE assignment_id IN (:ids) FOR UPDATE SKIP LOCKED"
+                : "SELECT assignment_id FROM mobile_device WHERE assignment_id IN (:ids) FOR UPDATE";
         for (int pass = 0; pass < 20; pass++) {
-            var keys = db.queryForList("""
-                    SELECT d.jkt
+            var assignments = db.queryForList("""
+                    SELECT d.assignment_id
                     FROM mobile_device d
                     JOIN mobile_client c ON c.client_id = d.client_id
                     WHERE d.client_id = ? AND (c.enabled = 0 OR d.client_epoch <> c.epoch)
                     ORDER BY d.jkt
                     LIMIT 250
                     """, String.class, clientId);
-            if (keys.isEmpty()) break;
-            var locked = namedDb.queryForList(lockSql, Map.of("ids", keys), String.class);
+            if (assignments.isEmpty()) break;
+            var locked = namedDb.queryForList(lockSql, Map.of("ids", assignments), String.class);
             if (locked.isEmpty()) break;
             // A key can be re-enrolled between selection and locking. Recheck ownership
             // and epoch under the device locks before removing any assignments.
             total += namedDb.update("""
-                    DELETE FROM mobile_device WHERE jkt IN (:ids) AND client_id = :client
+                    DELETE FROM mobile_device WHERE assignment_id IN (:ids) AND client_id = :client
                       AND EXISTS (SELECT 1 FROM mobile_client c WHERE c.client_id = :client
                                   AND (c.enabled = 0 OR c.epoch <> mobile_device.client_epoch))
                     """, Map.of("ids", locked, "client", clientId));
