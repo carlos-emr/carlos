@@ -54,8 +54,17 @@ public final class PendingMfaChallengeCache {
         return INSTANCE;
     }
 
-    String store(PendingMfaChallenge challenge) {
+    private static final int MAX_CHALLENGES_PER_ACCOUNT = 3;
+
+    /** Returns null when the account already has three live challenges on this node. */
+    synchronized String store(PendingMfaChallenge challenge) {
         Objects.requireNonNull(challenge, "challenge must not be null");
+        long active = cache.asMap().values().stream()
+                .filter(value -> value.securityNo().equals(challenge.securityNo()))
+                .limit(MAX_CHALLENGES_PER_ACCOUNT).count();
+        if (active >= MAX_CHALLENGES_PER_ACCOUNT) {
+            return null;
+        }
         String token = generateToken();
         cache.put(token, challenge);
         return token;

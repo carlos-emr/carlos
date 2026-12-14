@@ -173,6 +173,28 @@ class PendingMfaChallengeCacheUnitTest {
         assertThat(cache.consume(token)).isNull();
     }
 
+    @Test
+    void shouldLimitLiveChallenges_perAccountUntilConsumedOrExpired() {
+        AtomicLong nanos = new AtomicLong();
+        PendingMfaChallengeCache cache = new PendingMfaChallengeCache(nanos::get);
+        String first = cache.store(challenge());
+        assertThat(cache.store(challenge())).isNotNull();
+        assertThat(cache.store(challenge())).isNotNull();
+        assertThat(cache.store(challenge())).isNull();
+        assertThat(cache.store(new PendingMfaChallengeCache.PendingMfaChallenge(
+                12346, "999998", new String[]{"999998", "Test"}, "secret"))).isNotNull();
+        assertThat(cache.consume(first)).isNotNull();
+        String replacement = cache.store(challenge());
+        assertThat(replacement).isNotNull();
+        assertThat(cache.store(challenge())).isNull();
+        nanos.addAndGet(TimeUnit.MINUTES.toNanos(5));
+        assertThat(cache.peek(replacement)).isNull();
+        for (int i = 0; i < 3; i++) {
+            assertThat(cache.store(challenge())).isNotNull();
+        }
+        assertThat(cache.store(challenge())).isNull();
+    }
+
     private static PendingMfaChallengeCache.PendingMfaChallenge challenge() {
         return new PendingMfaChallengeCache.PendingMfaChallenge(
                 12345, "999998", new String[]{"999998", "Test"}, "secret");

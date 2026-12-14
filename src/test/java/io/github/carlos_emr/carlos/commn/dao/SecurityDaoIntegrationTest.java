@@ -36,6 +36,13 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.support.TransactionTemplate;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -61,6 +68,69 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Test
+    @Tag("create")
+    @Tag("update")
+    @Tag("delete")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldSerializeFirstUseAndBackoff_acrossIndependentMfaSessions() throws Exception {
+        var transaction = new TransactionTemplate(transactionManager);
+        var accounts = transaction.execute(status -> {
+            Security first = createSecurity("955101", "mfa-step-one", "first");
+            Security second = createSecurity("955102", "mfa-step-two", "second");
+            first.setForcePasswordReset(false);
+            second.setForcePasswordReset(false);
+            first.setUsingMfa(true);
+            second.setUsingMfa(true);
+            return List.of(first, second);
+        });
+        Security first = accounts.getFirst();
+        Security other = accounts.getLast();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CyclicBarrier(2);
+            java.util.concurrent.Callable<MfaAttempt> verify = () -> {
+                start.await(10, TimeUnit.SECONDS);
+                return securityDao.recordMfaAttempt(first, 42L);
+            };
+            var left = executor.submit(verify);
+            var right = executor.submit(verify);
+            assertThat(List.of(left.get(15, TimeUnit.SECONDS), right.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(MfaAttempt.ACCEPTED, MfaAttempt.INVALID);
+            assertThat(securityDao.recordMfaAttempt(first, 41L)).isEqualTo(MfaAttempt.INVALID);
+            assertThat(securityDao.recordMfaAttempt(first, null)).isEqualTo(MfaAttempt.INVALID);
+            assertThat(securityDao.recordMfaAttempt(first, null)).isEqualTo(MfaAttempt.INVALID);
+            assertThat(securityDao.recordMfaAttempt(first, null)).isEqualTo(MfaAttempt.BLOCKED);
+            assertThat(securityDao.recordMfaAttempt(first, 43L)).isEqualTo(MfaAttempt.BLOCKED);
+            assertThat(securityDao.recordMfaAttempt(other, 42L)).isEqualTo(MfaAttempt.ACCEPTED);
+            transaction.executeWithoutResult(status ->
+                    entityManager.createNativeQuery("UPDATE security SET mfa_last_failure_ms = 1 WHERE security_no = ?1")
+                            .setParameter(1, first.getId()).executeUpdate());
+            assertThat(securityDao.recordMfaAttempt(first, 42L)).isEqualTo(MfaAttempt.INVALID);
+            assertThat(securityDao.recordMfaAttempt(first, 43L)).isEqualTo(MfaAttempt.ACCEPTED);
+            assertThat(securityDao.find(first.getId()).recentMfaFailures(System.currentTimeMillis())).isZero();
+            first.setProviderNo("955103");
+            assertThat(securityDao.recordMfaAttempt(first, 44L)).isEqualTo(MfaAttempt.BLOCKED);
+            first.setProviderNo("955101");
+            first.setMfaSecret("changed");
+            assertThat(securityDao.recordMfaAttempt(first, 44L)).isEqualTo(MfaAttempt.BLOCKED);
+            first.setMfaSecret(null);
+            transaction.executeWithoutResult(status ->
+                    entityManager.find(Security.class, other.getId()).setUsingMfa(false));
+            assertThat(securityDao.recordMfaAttempt(other, 43L)).isEqualTo(MfaAttempt.BLOCKED);
+            transaction.executeWithoutResult(status ->
+                    entityManager.find(Security.class, other.getId()).setForcePasswordReset(true));
+            assertThat(securityDao.recordMfaAttempt(other, 43L)).isEqualTo(MfaAttempt.BLOCKED);
+            first.setPassword("stale");
+            assertThat(securityDao.recordMfaAttempt(first, 44L)).isEqualTo(MfaAttempt.BLOCKED);
+        } finally {
+            transaction.executeWithoutResult(status -> accounts.forEach(
+                    account -> entityManager.remove(entityManager.find(Security.class, account.getId()))));
+        }
+    }
 
     private Security createSecurity(String providerNo, String userName, String password) {
         Security sec = new Security();
