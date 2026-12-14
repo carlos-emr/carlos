@@ -554,6 +554,37 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should drop cached liveness when ending sessions fails after a provider status change commits")
+    void shouldEvictLiveness_whenEndingSessionsFailsAfterProviderStatusCommit() {
+        Security login = new Security();
+        login.setId(42);
+        login.setProviderNo("100");
+        // A login row without an id cannot be revoked by key and is skipped in both passes.
+        when(securityDao.findByProviderNo("100")).thenReturn(java.util.Arrays.asList(login, null, new Security()));
+        when(sessions.invalidateUserSessions(42, null))
+                .thenReturn(1)
+                .thenThrow(new IllegalStateException("Session store failed"));
+        long before = service.currentRevocationEpoch();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            Revoked revoked = service.revokeProvider(actor, "100", Reason.PROVIDER_DEACTIVATED, null);
+
+            assertThat(revoked.sessions()).isEqualTo(1);
+            var callbacks = TransactionSynchronizationManager.getSynchronizations();
+            assertThat(callbacks).hasSize(1);
+            callbacks.getFirst().afterCommit();
+
+            // The repeat after commit failed while ending sessions; the stale answers still go.
+            verify(sessions, org.mockito.Mockito.times(2)).invalidateUserSessions(42, null);
+            verify(liveness, org.mockito.Mockito.times(2)).evict(42, "100");
+            verify(liveness, org.mockito.Mockito.times(2)).evict(null, "100");
+            assertThat(service.wasRevokedSince(42, "100", before)).isTrue();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
     void shouldShareAttemptLimit_acrossSelfServiceRequestsForOneLogin() {
         Security verified = actor.getLoggedInSecurity();
         verified.setPin("525043");
