@@ -2243,6 +2243,26 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             assertThat(second.getRole()).isEqualTo("UNKNOWN");
             assertThat(rows.subList(1, rows.size())).extracting(DemographicContact::getContactName)
                     .containsOnly("Error: Contact Support");
+
+            Contact contact = new Contact();
+            contact.setFirstName("Local");
+            contact.setLastName("Contact");
+            var specialist = new ProfessionalSpecialist();
+            specialist.setFirstName("Current");
+            specialist.setLastName("Specialist");
+            specialist.setSpecialtyType("1");
+            when(mockContactDao.find(3)).thenReturn(contact);
+            when(mockProfessionalSpecialistDao.find(4)).thenReturn(specialist);
+            when(mockDemographicDao.getClientByDemographicNo(5)).thenReturn(new Demographic(5, "Client", "Test"));
+            var invalid = contactRow(DemographicContact.TYPE_CONTACT, "99999999999999999", "unknown");
+            fourth.setRole("4");
+            withContactDao(() -> Contact2Action.fillContactNames(List.of(third, fourth, fifth, invalid)));
+            assertThat(third.getContactName()).isEqualTo(contact.getFormattedName());
+            assertThat(third.getDetails()).isSameAs(contact);
+            assertThat(fourth.getContactName()).isEqualTo(specialist.getFormattedName());
+            assertThat(fourth.getRole()).isEqualTo("First Role");
+            assertThat(fifth.getContactName()).contains("Client");
+            assertThat(invalid.getContactName()).isEqualTo("Error: Contact Support");
         } finally {
             Contact2Action.providerDao = previousProviders;
             Contact2Action.contactSpecialtyDao = previousSpecialties;
