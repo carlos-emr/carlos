@@ -313,8 +313,12 @@ def main(argv):
 
 
 def run(command):
+    # close_fds=False: the command must inherit its caller's descriptors. The postinst holds carlos-ctl's
+    # database-ownership lock on fd 9, and carlos-ctl reuses that descriptor; closed, db-users opens the
+    # lock afresh, collides with its own caller and refuses. The keeper's own files (its lock, the
+    # properties it reads) are opened non-inheritable, as Python does by default, so none of them leaks.
     try:
-        return subprocess.call(command)
+        return subprocess.call(command, close_fds=False)
     except OSError as error:
         print(f"carlos-emr-properties-keeper: cannot run {command[0]}: {error.strerror}", file=sys.stderr)
         return 127

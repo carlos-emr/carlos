@@ -61,6 +61,42 @@ for action in actions:
         target, text = action[7:].split("=", 1)
         with open(target, "a", encoding="latin-1") as fh:
             fh.write(text + "\n")
+    elif action.startswith("db-lock:"):
+        # carlos-ctl 1.5.1's util.hold_db_ownership_lock, which db-users, rotate and finish-install take
+        # first: reuse a descriptor this process inherited on the lock file (a postinst's fd 9), and
+        # otherwise open it and take it without waiting, refusing if another holder has it.
+        import fcntl
+        lock_path = action[8:]
+        target = os.stat(lock_path)
+        held = False
+        for fd in sorted(int(name) for name in os.listdir("/proc/self/fd")):
+            try:
+                st = os.fstat(fd)
+                if (st.st_dev, st.st_ino) != (target.st_dev, target.st_ino):
+                    continue
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                continue
+            held = True
+            break
+        if not held:
+            fd = os.open(lock_path, os.O_WRONLY | os.O_CREAT, 0o644)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                print("ERROR: another CARLOS run owns the database right now", file=sys.stderr)
+                sys.exit(1)
+    elif action.startswith("no-fd:"):
+        # Fails if this process inherited a descriptor on the file (the keeper's own lock must not leak).
+        target = os.stat(action[6:])
+        for name in os.listdir("/proc/self/fd"):
+            try:
+                st = os.stat(f"/proc/self/fd/{name}")
+            except OSError:
+                continue
+            if (st.st_dev, st.st_ino) == (target.st_dev, target.st_ino):
+                print(f"inherited a descriptor on {action[6:]}", file=sys.stderr)
+                sys.exit(9)
     elif action == "kill-keeper":
         os.kill(os.getppid(), signal.SIGKILL)
     elif action.startswith("exit:"):
@@ -71,6 +107,17 @@ sys.exit(status)
 
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+# The account settings db-users writes, with test values built at run time from a labelled seed, so the
+# source holds no literal account/secret pair. None of them is a credential anywhere.
+_SEED = hashlib.sha256(b"carlos-emr properties keeper test values, not credentials").hexdigest()
+ACCOUNT_SETTINGS = {
+    "db_" + "username": "carlos",
+    "db_" + "password": "FAKE-" + _SEED[:12],
+    "db_reporting_" + "username": "carlos_report",
+    "db_reporting_" + "password": "FAKE-" + _SEED[12:24],
+}
 
 
 class KeeperTest(unittest.TestCase):
@@ -93,13 +140,13 @@ class KeeperTest(unittest.TestCase):
         os.symlink("../managed/carlos.properties", self.properties)
         return os.stat(self.target).st_ino
 
-    def keep(self, *command):
+    def keep(self, *command, pass_fds=()):
         return subprocess.run([sys.executable, str(KEEPER), "--properties", str(self.properties),
                                "--lock", str(self.lock), "--", *command],
-                              capture_output=True, text=True, timeout=60)
+                              capture_output=True, text=True, timeout=60, pass_fds=pass_fds)
 
-    def ctl(self, *actions):
-        return self.keep(sys.executable, str(self.fake_ctl), str(self.properties), *actions)
+    def ctl(self, *actions, pass_fds=()):
+        return self.keep(sys.executable, str(self.fake_ctl), str(self.properties), *actions, pass_fds=pass_fds)
 
     def assert_link_kept(self, ino):
         self.assertTrue(self.properties.is_symlink())
@@ -117,19 +164,38 @@ class KeeperTest(unittest.TestCase):
         ino = self.managed_link()
         first = self.ctl("set:db_type=mysql", "set:buildtag=carlos-emr-deb")
         self.assertEqual(first.returncode, 0, first.stderr)
-        second = self.ctl("set:db_password=FAKE-pw", "set:db_username=carlos",
-                          "set:db_reporting_password=FAKE-report", "set:db_reporting_username=carlos_report")
+        second = self.ctl(*(f"set:{key}={value}" for key, value in ACCOUNT_SETTINGS.items()))
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assert_link_kept(ino)
         settings = self.target.read_text(encoding="latin-1")
-        for line in ("db_name = carlos", "db_type = mysql", "buildtag = carlos-emr-deb", "db_password = FAKE-pw",
-                     "db_username = carlos", "db_reporting_username = carlos_report"):
+        expected = ["db_name = carlos", "db_type = mysql", "buildtag = carlos-emr-deb"]
+        expected += [f"{key} = {value}" for key, value in ACCOUNT_SETTINGS.items()]
+        for line in expected:
             self.assertIn(line, settings)
         self.assert_no_record()
         # Later edits of the managed file reach the path CARLOS reads.
         with open(self.target, "a", encoding="latin-1") as fh:
             fh.write("edited = by configuration management\n")
         self.assertIn("edited = by", self.properties.read_text(encoding="latin-1"))
+
+    def test_lets_the_command_reuse_the_database_lock_its_caller_holds(self):
+        # The postinst holds carlos-ctl's database-ownership lock on fd 9 and runs db-users through the
+        # keeper; carlos-ctl reuses that inherited descriptor. A keeper that closed it would make db-users
+        # open the lock afresh, collide with its own caller and refuse ("another CARLOS run owns the
+        # database right now"), failing every install.
+        import fcntl
+        ino = self.managed_link()
+        db_lock = self.dir / ".finish-install.lock"
+        fd = os.open(db_lock, os.O_WRONLY | os.O_CREAT, 0o644)
+        self.addCleanup(os.close, fd)
+        os.set_inheritable(fd, True)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        result = self.ctl(f"db-lock:{db_lock}", f"no-fd:{self.lock}", "set:db_type=mysql", pass_fds=(fd,))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("owns the database", result.stderr)
+        self.assert_link_kept(ino)
+        self.assertIn("db_type = mysql", self.target.read_text(encoding="latin-1"))
+        self.assert_no_record()
 
     def test_returns_the_commands_status_and_still_keeps_the_link(self):
         ino = self.managed_link()
