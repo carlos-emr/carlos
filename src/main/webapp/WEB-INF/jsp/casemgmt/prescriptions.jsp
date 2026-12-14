@@ -45,7 +45,7 @@
     if (!authed) {
         return;
     }
-    var prescriber = io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
+    io.github.carlos_emr.carlos.utility.LoggedInInfo prescriber = io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
     if (prescriber == null || prescriber.getLoggedInProviderNo() == null) {
         response.sendError(403);
         return;
