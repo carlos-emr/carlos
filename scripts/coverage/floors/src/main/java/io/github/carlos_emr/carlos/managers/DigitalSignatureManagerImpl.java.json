@@ -3,10 +3,42 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/DigitalSignatureManagerImpl.java",
   "kind": "floor",
   "floor": {
-    "lines": 55.55555555555556,
-    "instructions": 51.0,
+    "lines": 57.45,
+    "instructions": 53.33,
     "branches": 100.0,
-    "sourceBlob": "0876f406ccf2e46dca238b5e2d4cc61f996c77f9"
+    "missedLines": [
+      87,
+      115,
+      117,
+      118,
+      123,
+      128,
+      224,
+      243,
+      249,
+      261,
+      263,
+      265,
+      275,
+      276,
+      299,
+      310,
+      314,
+      318,
+      320,
+      322
+    ],
+    "missedBranchLines": [
+      77,
+      115,
+      117,
+      118,
+      217,
+      223,
+      275
+    ],
+    "executableLines": 47,
+    "sourceBlob": "335ba722843264c6b641fba64078704be526cafa"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "305a1b3abd4b3d3eb8c4e5c295593116c33b4b27a52c055773a7e0fef6744b62"
 }

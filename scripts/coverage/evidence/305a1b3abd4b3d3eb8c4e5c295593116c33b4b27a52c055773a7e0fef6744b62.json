@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "049b27057f195a1a61a6afea08d18ff6ebf486c5",
+  "comparisonSha256": "5e69c5e648c1fd266f23d40cc25ff8f7db24e53b7ae513026d44e6875093c714",
+  "baselineCommit": "61e76daaaf29b5674d79fa8d22eaab6f51bd7b61",
+  "baselineSourceTree": "049b27057f195a1a61a6afea08d18ff6ebf486c5",
+  "baselineReportSha256": "b017eed0d453025069f86ccf4fc74ac315e9a8a6133bacdd864e07e818cc70a0",
+  "baselineLane": "Focused signature, consultation, eForm signature and fax cover-page checks (unit, H2 integration and JSP regression). Temurin 25.0.5+8, JaCoCo 0.8.16, one Surefire fork. The complete release lane is separate.",
+  "baselineTestCounts": {
+    "tests": 250,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestRunCommit": "61e76daaaf29b5674d79fa8d22eaab6f51bd7b61",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted Surefire manifest, one <sha256>  <filename> line per report",
+  "baselineTestReportsSha256": "13cc72d8dae8b864dea4e0c547cf26ec78690a029045e344457d995aa3b1c2f2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationSignatureService.java": {
+      "lines": 100.0,
+      "instructions": 97.85,
+      "branches": 88.89,
+      "missedLines": [],
+      "missedBranchLines": [
+        273,
+        302
+      ],
+      "executableLines": 18,
+      "sourceBlob": "8a5175e5a6fb45901f687c7447f06f42c3752366"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DigitalSignatureManagerImpl.java": {
+      "lines": 57.45,
+      "instructions": 53.33,
+      "branches": 50.0,
+      "missedLines": [
+        87,
+        115,
+        117,
+        118,
+        123,
+        128,
+        224,
+        243,
+        249,
+        261,
+        263,
+        265,
+        275,
+        276,
+        299,
+        310,
+        314,
+        318,
+        320,
+        322
+      ],
+      "missedBranchLines": [
+        77,
+        115,
+        117,
+        118,
+        217,
+        223,
+        275
+      ],
+      "executableLines": 47,
+      "sourceBlob": "335ba722843264c6b641fba64078704be526cafa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/signature/action/SaveSignatureUpload2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 55,
+      "sourceBlob": "8779422b42004964e50d1f19419af93762ffad74"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/DigitalSignatureUtils.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        227
+      ],
+      "executableLines": 71,
+      "sourceBlob": "bce6033f1c8c16bfd6ab6feb5bdd85f1941d865a"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

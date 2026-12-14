@@ -3,10 +3,16 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationSignatureService.java",
   "kind": "floor",
   "floor": {
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "66953c6baf2e7c32721694252c9d1b286c56d3f0"
+    "lines": 100.0,
+    "instructions": 97.85,
+    "branches": 88.89,
+    "missedLines": [],
+    "missedBranchLines": [
+      273,
+      302
+    ],
+    "executableLines": 18,
+    "sourceBlob": "8a5175e5a6fb45901f687c7447f06f42c3752366"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "305a1b3abd4b3d3eb8c4e5c295593116c33b4b27a52c055773a7e0fef6744b62"
 }
