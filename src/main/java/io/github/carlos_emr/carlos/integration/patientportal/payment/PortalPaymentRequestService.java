@@ -561,7 +561,7 @@ public class PortalPaymentRequestService {
             return paid.stream().filter(row -> row.getDemographicNo() == header.getDemographicNo()).toList();
         });
         int reported = 0;
-        for (PortalPaymentRequest row : waiting == null ? List.<PortalPaymentRequest>of() : waiting) {
+        for (PortalPaymentRequest row : waiting) {
             try {
                 // The same report the retry sends: by operation, so a request whose create answer
                 // was lost is still found, and a request withdrawn at the portal stops retrying.
@@ -761,6 +761,9 @@ public class PortalPaymentRequestService {
                 || header.getDemographicNo() != replaced.getDemographicNo() || !patientIsPayer(header)) {
             return;
         }
+        // Defensive only: today recordReplaced's replacing check is what keeps one open request (a
+        // second pass finds the row recorded and returns), but a new path that reaches here with
+        // another request still unsettled must not add a second.
         for (PortalPaymentRequest row : requests.findUnsettledForUpdate(billingNo)) {
             if (row.getDemographicNo() == replaced.getDemographicNo()) {
                 return;

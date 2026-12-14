@@ -71,9 +71,9 @@
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 <section id="portalPaymentRequest" class="portal-payment-request" style="margin:8px 0;padding:6px;border:1px solid #999;background:#f4f4ff;"
          data-endpoint="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/demographic/portalPaymentRequest"
-         data-patient="<%= portalPaymentPatient %>"
-         data-billing="<%= portalPaymentBilling %>"
-         data-may-write="<%= portalPaymentMayWrite %>">
+         data-patient="<carlos:encode value='<%= String.valueOf(portalPaymentPatient) %>' context='htmlAttribute'/>"
+         data-billing="<carlos:encode value='<%= String.valueOf(portalPaymentBilling) %>' context='htmlAttribute'/>"
+         data-may-write="<carlos:encode value='<%= String.valueOf(portalPaymentMayWrite) %>' context='htmlAttribute'/>">
     <h3 style="margin:0 0 4px 0;font-family:Helvetica,Arial,sans-serif;">REQUEST PAYMENT THROUGH THE PATIENT PORTAL</h3>
     <p style="margin:0 0 6px 0;">The patient is asked to pay the balance owing now. The amount is read from this invoice when you send it,
         and the patient reads it in the portal under Messages with the clinic's payment instructions. The portal takes no payment: record

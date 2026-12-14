@@ -31,7 +31,9 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -56,15 +58,18 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.mockito.invocation.Invocation;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -86,7 +91,8 @@ class PortalPaymentRequestReplaceScenarioUnitTest {
     private static final PatientPortalStaffContext STAFF = new PatientPortalStaffContext("999998", "FAKE Provider",
             Set.of(PatientPortalStaffContext.PERMISSION_PAYMENT_MANAGE));
 
-    private final PortalPaymentRequestScenarioUnitTest.MemoryDao dao = new PortalPaymentRequestScenarioUnitTest.MemoryDao();
+    // A spy only so a test can read the order of its row locks among the invoice's; it behaves as the table.
+    private final PortalPaymentRequestScenarioUnitTest.MemoryDao dao = spy(new PortalPaymentRequestScenarioUnitTest.MemoryDao());
     private final BillingONCHeader1Dao headers = mock(BillingONCHeader1Dao.class);
     private final BillingONPaymentDao payments = mock(BillingONPaymentDao.class);
     private final BillingONExtDao extensions = mock(BillingONExtDao.class);
@@ -108,10 +114,15 @@ class PortalPaymentRequestReplaceScenarioUnitTest {
         when(headers.findForUpdate(INVOICE)).thenReturn(invoice);
         when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(INVOICE)).thenAnswer(call -> List.copyOf(ledger));
         when(extensions.getAccountVal(INVOICE, BillingONExtDao.KEY_GST)).thenReturn(BigDecimal.ZERO);
-        BillingOnInvoiceTotalsService totals = new BillingOnInvoiceTotalsService(headers, payments);
-        service = new PortalPaymentRequestService(dao, headers, totals, extensions,
-                new TransactionTemplate(mock(PlatformTransactionManager.class)), () -> portal, CLOCK, () -> key);
+        service = serviceAt(CLOCK);
         when(portal.createPaymentRequest(eq(PATIENT), any(), same(STAFF))).thenAnswer(call -> confirmed(call.getArgument(1)));
+    }
+
+    /** The service over the same table, invoice and portal, as it runs at another time. */
+    private PortalPaymentRequestService serviceAt(Clock clock) {
+        return new PortalPaymentRequestService(dao, headers, new BillingOnInvoiceTotalsService(headers, payments),
+                extensions, new TransactionTemplate(mock(PlatformTransactionManager.class)), () -> portal, clock,
+                () -> key);
     }
 
     private PatientPortalPaymentRequestDto.Creation confirmed(PatientPortalPaymentRequestRequest wire) {
@@ -263,6 +274,67 @@ class PortalPaymentRequestReplaceScenarioUnitTest {
         order.verify(portal, times(2)).withdrawPaymentOperation(eq(PATIENT), eq(old.getOperationId()), any(), any(),
                 same(settlementKey));
         order.verify(portal).createPaymentRequestAsJob(eq(PATIENT), any(), same(settlementKey));
+    }
+
+    @Test
+    void shouldWithdrawNotExpire_whenAReplacingRequestPassesItsDueDateBeforeTheRetry() {
+        PortalPaymentRequest old = sendRequest();
+        when(portal.withdrawPaymentOperation(eq(PATIENT), any(), any(), any(), same(settlementKey)))
+                .thenThrow(portalDown())
+                .thenReturn(new PaymentWithdrawalReceipt(old.getPortalRequestId(), false));
+        portalCreatesAsJob();
+        payment("60.00");
+        paymentSaved();
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACING);
+
+        // The portal stays down past the old request's due date. Expired here, it would stay open at
+        // the portal asking for the old amount: it is still CARLOS's to withdraw.
+        PortalPaymentRequestService later = serviceAt(Clock.fixed(Instant.parse("2026-12-21T15:00:00Z"), ZoneOffset.UTC));
+        assertThatThrownBy(() -> later.send(STAFF, "999998", PATIENT, INVOICE, "uninsured_service",
+                LocalDate.parse("2027-01-20"))).isInstanceOfSatisfying(PortalPaymentRequestException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(PortalPaymentRequestException.Reason.REPLACEMENT_PENDING));
+        assertThat(old.getStatus()).as("a staff send leaves it replacing").isEqualTo(PortalPaymentRequest.REPLACING);
+        assertThat(rows()).containsExactly(old);
+
+        // The retry, with expiry on, withdraws it at the portal instead of closing it only here.
+        new PortalPaymentRetryJob(later, () -> true, () -> true, () -> false).runOnce();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
+        verify(portal, times(2)).withdrawPaymentOperation(eq(PATIENT), eq(old.getOperationId()), any(), any(),
+                same(settlementKey));
+        // Its due date passed, so no request for the new balance follows: staff choose a new date.
+        assertThat(rows()).containsExactly(old);
+        verify(portal, never()).createPaymentRequestAsJob(anyInt(), any(), any());
+    }
+
+    @Test
+    void shouldLockTheInvoiceBeforeTheRequest_whenRecordingTheWithdraw() {
+        PortalPaymentRequest old = sendRequest();
+        portalWithdrawsAny();
+        portalCreatesAsJob();
+        payment("60.00");
+
+        paymentSaved();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
+        // Once the portal confirmed the withdraw, the invoice is locked before the request, the order
+        // send() and the payment save take them in, so two of them never each hold one lock and wait
+        // for the other. Read from every call to the invoice table and the request table, in order.
+        List<Invocation> calls = Stream.of(portal, headers, dao)
+                .flatMap(mock -> mockingDetails(mock).getInvocations().stream())
+                .sorted(Comparator.comparingInt(Invocation::getSequenceNumber))
+                .toList();
+        int withdrawn = calls.stream().map(call -> call.getMethod().getName()).toList()
+                .indexOf("withdrawPaymentOperation");
+        assertThat(withdrawn).isNotNegative();
+        List<String> locks = calls.subList(withdrawn + 1, calls.size()).stream()
+                .filter(call -> call.getMethod().getName().equals("findForUpdate")
+                        || call.getMock() == headers && call.getMethod().getName().equals("find"))
+                .map(call -> (call.getMock() == headers ? "invoice " : "request ") + call.getMethod().getName()
+                        + " " + call.getArgument(0))
+                .limit(2)
+                .toList();
+        assertThat(locks).containsExactly("invoice findForUpdate " + INVOICE, "request findForUpdate " + old.getId());
     }
 
     @Test
