@@ -75,6 +75,9 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     @Autowired
     private OscarAppointmentDao oscarAppointmentDao;
 
+    @Autowired
+    private ScheduleDateDao scheduleDateDao;
+
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -147,6 +150,19 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldLockTheSameProviderForBothWriters_whenInsertingUnderTheScheduleLock() {
+        createAndPersistProvider(PROVIDER_NO, "FAKE", "Provider");
+        assertThat(scheduleDateDao.lockProviderForScheduleChange(PROVIDER_NO_2)).isFalse();
+        assertThat(scheduleDateDao.lockProviderForScheduleChange(PROVIDER_NO)).isTrue();
+        Appointment row = createTestAppointment(today, PROVIDER_NO, 1, "t");
+        oscarAppointmentDao.persist(row);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(oscarAppointmentDao.findDayForBooking(PROVIDER_NO, today))
+                .extracting(Appointment::getId).containsExactly(row.getId());
+    }
+
+    @Test
     @Tag("read")
     @Tag("query")
     void shouldCountOverlappingBookingsOnly_whenCheckingAvailability() {
@@ -158,6 +174,8 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "C", nextMinute, time1000);
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "t", time1000, time1100);
         entityManager.clear();
+        assertThat(oscarAppointmentDao.findDayForBooking(PROVIDER_NO, today))
+                .hasSize(3).allMatch(row -> PROVIDER_NO.equals(row.getProviderNo()));
         assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, lastMinute, time1000)).isTrue();
         assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time0900, time1100)).isTrue();
         assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, nextMinute, time1000)).isFalse();
@@ -167,10 +185,35 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     @Test
     @Tag("read")
     @Tag("query")
-    void shouldIgnoreOnlyUppercaseCancelledStatuses_whenCheckingAvailability() {
+    void shouldCheckOnlyTheOccupiedPortionsOfEachDay_whenAVisitCrossesMidnight() {
+        var overnight = createAndPersistWithTimes(today, PROVIDER_NO, 1, "t",
+                java.sql.Time.valueOf("23:30:00"), java.sql.Time.valueOf("00:29:00"));
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "t", time0900, time1000);
+        createAndPersistWithTimes(today, PROVIDER_NO_2, 1, "t",
+                java.sql.Time.valueOf("23:30:00"), java.sql.Time.valueOf("01:29:00"));
+        entityManager.clear();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time1100, time1200)).isFalse();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time1300, java.sql.Time.valueOf("23:30:00"))).isFalse();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time1300, java.sql.Time.valueOf("23:31:00"))).isTrue();
+        var after = java.sql.Time.valueOf("00:30:00");
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, tomorrow, java.sql.Time.valueOf("00:29:00"), after)).isTrue();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, tomorrow, after, time1100)).isFalse();
+        assertThat(oscarAppointmentDao.findDayForAvailability(PROVIDER_NO, tomorrow)).extracting(Appointment::getId)
+                .containsExactly(overnight.getId());
+        assertThat(oscarAppointmentDao.findDayForBooking(PROVIDER_NO, tomorrow)).extracting(Appointment::getId)
+                .containsExactly(overnight.getId());
+    }
+
+    @Test
+    @Tag("read")
+    @Tag("query")
+    void shouldIgnoreUppercaseCancelledAndNoShowStatuses_whenCheckingAvailability() {
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "CS", time0900, time1000);
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "CV", time1100, time1200);
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "c", time1300, time1400);
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "N", time0900, time1000);
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "NS", time0900, time1000);
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "NV", time1100, time1200);
         entityManager.clear();
 
         assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time0900, time1000)).isFalse();

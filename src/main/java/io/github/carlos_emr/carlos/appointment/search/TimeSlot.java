@@ -28,8 +28,12 @@
  */
 package io.github.carlos_emr.carlos.appointment.search;
 
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Calendar;
 import java.util.Comparator;
+
+import io.github.carlos_emr.carlos.managers.AppointmentSearchManager.AppointmentSearchException;
 
 public class TimeSlot {
     String providerNo = null;
@@ -77,6 +81,23 @@ public class TimeSlot {
 
     public void setAvailableApptTime(Calendar availableApptTime) {
         this.availableApptTime = availableApptTime;
+    }
+
+    /** The provider grid and appointment TIME columns use local wall time. */
+    public LocalDateTime clockStart() {
+        return availableApptTime.toInstant().atZone(availableApptTime.getTimeZone().toZoneId()).toLocalDateTime();
+    }
+
+    /** Apply elapsed time as BookingWs does, then count through the last stored minute.
+     * A clock transition exactly at the exclusive end belongs to the next visit.
+     */
+    public int occupiedClockMinutes(Integer elapsedMinutes) {
+        if (elapsedMinutes == null || elapsedMinutes < 1 || elapsedMinutes > 24 * 60) {
+            throw new AppointmentSearchException("Invalid appointment duration");
+        }
+        var start = availableApptTime.toInstant().atZone(availableApptTime.getTimeZone().toZoneId());
+        var last = start.plusMinutes(elapsedMinutes - 1L).toLocalDateTime();
+        return Math.toIntExact(ChronoUnit.MINUTES.between(start.toLocalDateTime(), last) + 1);
     }
 
     public Character getCode() {

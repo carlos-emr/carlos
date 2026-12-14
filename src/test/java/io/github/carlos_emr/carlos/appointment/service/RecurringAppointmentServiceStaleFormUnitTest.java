@@ -10,8 +10,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -30,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentEditConflict;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -44,6 +47,7 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
 
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
     private final AppointmentArchiveDao archives = mock(AppointmentArchiveDao.class);
+    private final ScheduleDateDao scheduleDates = mock(ScheduleDateDao.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final Appointment anchor = new Appointment();
@@ -63,12 +67,28 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
         anchor.setUpdateDateTime(new java.util.Date(6000));
         when(appointments.findForUpdate(61)).thenReturn(anchor);
         when(appointments.findRecurringSeries(eq(anchor), any())).thenReturn(List.of(anchor));
-        service = new RecurringAppointmentService(appointments, archives, security);
+        service = new RecurringAppointmentService(appointments, archives, security, scheduleDates);
         values = new HashMap<>(Map.of("appointment_no", "61", "provider_no", "999998",
                 "appointment_date", "2027-01-31", "start_time", "10:00", "end_time", "10:14",
                 "keyword", "FAKE-PATIENT,Check", "status", "t", "groupappt", "Group Update",
                 "everyNum", "1", "everyUnit", "week"));
         values.put("endDate", "14/02/2027");
+    }
+
+    @Test
+    void shouldLockTheProviderBeforeTheAnchorAndSeries_whenAddingRepeats() {
+        values.put("groupappt", "Add Group Appointment");
+        anchor.setName(values.get("keyword"));
+        anchor.setStatus("t");
+        when(scheduleDates.lockProviderForScheduleChange("999998")).thenReturn(true);
+
+        assertThat(service.apply(user, values, 0)).isEqualTo(2);
+
+        var order = inOrder(scheduleDates, appointments);
+        order.verify(scheduleDates).lockProviderForScheduleChange("999998");
+        order.verify(appointments).findForUpdate(61);
+        order.verify(appointments).findRecurringSeries(anchor, Date.valueOf("2027-02-14"));
+        order.verify(appointments, times(2)).persist(any(Appointment.class));
     }
 
     @Test
@@ -104,6 +124,7 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(updated).isEqualTo(1);
         assertThat(anchor.getStatus()).isEqualTo("t");
         verify(appointments).merge(anchor);
+        verifyNoInteractions(scheduleDates);
     }
 
     @Test

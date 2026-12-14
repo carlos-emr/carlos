@@ -141,8 +141,38 @@ return 400. The historical spelling of `checkProvAvali` is part of the path.
 The response contains only `{"available":true}` or `{"available":false}`.
 The provider must be active and working for the whole interval. Holidays,
 missing or closed schedules and overlapping bookings block availability.
-Cancelled appointments (`C`, `CS`, `CV`) do not block a slot. The lowercase custom
-status `c` still blocks it. The check does not reserve time.
+Cancelled appointments (`C`, `CS`, `CV`) and no-shows (`N`, `NS`, `NV`) release
+the slot. The lowercase custom status `c` still blocks it. An interval spanning
+a missing local time during the spring clock change is unavailable. The check does not reserve time.
+
+On the autumn clock change, a repeated local time is offered once, at its later
+offset. The appointment table stores a local date and time without an offset and
+cannot distinguish two bookings for the repeated time. The later occurrence
+keeps consecutive slots through the end of the repeated hour. Visit lengths
+use elapsed minutes. In Toronto a two-hour visit starting at 00:30 on the
+autumn change date ends at 01:30 standard time.
+
+An existing visit from 23:30 through 00:29 occupies the final 30 minutes of
+its start date and the first 30 minutes of the next date. Search, reservation
+and the availability check include visits carried over from the previous day.
+New SOAP offers still have to fit within one schedule day.
+
+SOAP search and reservation require an active provider and apply the same
+cancellation and no-show rules.
+Both use the duration configured for the selected provider on the patient's
+care team. Search checks every minute of that duration even when optional
+filters are absent. A booking from 09:07 through 09:10 blocks a 09:00–09:30
+offer on a 15-minute grid. A booking starting at 09:30 leaves that offer open.
+
+Under the provider lock, the start code must still match
+the offer and every slot must be working, free and eligible for that appointment
+type. A visit can span different codes when the type allows both.
+
+Direct entries from the UI, REST and ScheduleWs take the same provider lock
+on insert. Adding repeats takes that lock before locking the original appointment
+and its series. Staff can still intentionally enter overlapping appointments.
+The reservation check cannot prevent a subsequent override or an import that
+writes directly to the database.
 
 ### Lab upload verification
 

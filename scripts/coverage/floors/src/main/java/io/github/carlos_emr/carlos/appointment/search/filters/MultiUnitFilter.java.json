@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/search/filters/MultiUnitFilter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "0e8173f2f2f549b4a58a03dc9ef451757e2c861a"
+  },
+  "evidenceSha256": "96dc0f87e9236417a43663764873e30b85fa54fc007596925a43cffa5a5adeec"
+}
