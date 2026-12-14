@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import java.math.BigDecimal;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -338,7 +339,9 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseExponentNotation_whenValidatingSubmittedFees() {
-        assertThatThrownBy(() -> BillingReProcessBill2Action.feeAmount("P", null, "1e9", null))
+        assertThatThrownBy(() -> BillingReProcessBill2Action.feeAmount("P", null, "1", null, "1e9", null))
+                .isInstanceOf(NumberFormatException.class);
+        assertThatThrownBy(() -> BillingReProcessBill2Action.feeAmount("P", "10.00", "1e3", null, null, null))
                 .isInstanceOf(NumberFormatException.class);
     }
 
@@ -347,6 +350,16 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
             "P,,90071992547409.925,99.99,90071992547409.93", "P,,,1.005,1.01", "P,,,,0.00"})
     void shouldPreserveExactDecimalAmounts_whenSwitchingToPrivateFees(
             String mode, String fee, String submitted, String form, String expected) {
-        assertThat(BillingReProcessBill2Action.feeAmount(mode, fee, submitted, form)).isEqualTo(expected);
+        assertThat(BillingReProcessBill2Action.feeAmount(mode, fee, "1", null, submitted, form)).isEqualTo(expected);
+    }
+
+    /** Matches adjustBill.jsp calculateFee: unit fee x units, then GST on the line when flagged. */
+    @ParameterizedTest
+    @CsvSource({"30.00,2,,60.00", "30.00,'',,30.00", "12.345,3,,37.04", "30.00,2,5,63.00",
+            "30.00,1.5,5,47.25", "10.00,3,0,30.00"})
+    void shouldApplyUnitsAndGst_whenSwitchingToPrivateFees(String fee, String units, String gst, String expected) {
+        BigDecimal percent = gst == null ? null : new BigDecimal(gst);
+        assertThat(BillingReProcessBill2Action.feeAmount("P", fee, units, percent, "99.99", "88.88"))
+                .isEqualTo(expected);
     }
 }

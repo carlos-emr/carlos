@@ -228,6 +228,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
 
             String billingServiceCode = frm.getService_code(); //f
             String privateFee = null;
+            BigDecimal privateGstPercent = null;
             String payment_mode = frm.getPaymentMode(); //f
             String serviceDate = frm.getServiceDate(); //f
             String serviceToDate = frm.getServiceToDay(); //f
@@ -354,6 +355,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
                         if (privateCodeRecord != null && privateCodeRecord.length == 1) {
                             billingServiceCode = "A" + billingServiceCode;
                             privateFee = privateCodeRecord[0];
+                            privateGstPercent = gstPercentFor(billingServiceCode, serviceDate);
 
                         }
                     }
@@ -362,7 +364,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
                 throw new RuntimeException("BILLING BC - " + new java.util.Date().toString() + " - billingmaster_no " + billingmasterNo + " doesnt't seem to have a type");
             }
 
-            String billingServicePrice = feeAmount(payment_mode, privateFee,
+            String billingServicePrice = feeAmount(payment_mode, privateFee, billingUnit, privateGstPercent,
                     request.getParameter("billingAmount"), frm.getBillingAmount());
             if (!preservePhysician) bill.setProviderOhipNo(practitionerNo);
             bill.setBillingDate(MyDateFormat.getSysDate(serviceDate));
@@ -572,16 +574,59 @@ public class BillingReProcessBill2Action extends ActionSupport {
     }
 
 
-    static String feeAmount(String paymentMode, String privateFee, String submitted, String formAmount) {
+    /**
+     * The line amount to store.
+     *
+     * <p>The submitted amount is the editor's total ({@code adjustBill.jsp} {@code calculateFee}):
+     * the unit fee times the units, plus GST when the code carries it. When the bill has just been
+     * switched to Bill Patient, that total was worked out from the MSP fee, so the line is worked
+     * out again the same way from the private unit fee.</p>
+     *
+     * @param paymentMode the form's payment mode; {@code E} stores no amount
+     * @param privateFee  the private unit fee, or {@code null} to keep the submitted total
+     * @param units       the billed units; blank counts as one
+     * @param gstPercent  GST to add to a private line, or {@code null} when the code carries none
+     * @param submitted   the posted total
+     * @param formAmount  the bound form's total, used when nothing was posted
+     * @return the amount at two decimal places
+     * @throws NumberFormatException if an amount or the units is not a plain decimal
+     */
+    static String feeAmount(String paymentMode, String privateFee, String units, BigDecimal gstPercent,
+                            String submitted, String formAmount) {
         if ("E".equals(paymentMode)) return "0.00";
-        String amount = privateFee;
-        if (amount == null) amount = StringUtils.isNullOrEmpty(submitted) ? formAmount : submitted;
+        if (privateFee != null) {
+            BigDecimal line = plainDecimal(privateFee)
+                    .multiply(StringUtils.isNullOrEmpty(units) ? BigDecimal.ONE : plainDecimal(units));
+            if (gstPercent != null && gstPercent.signum() > 0) {
+                line = line.add(line.multiply(gstPercent).movePointLeft(2));
+            }
+            return line.setScale(2, RoundingMode.HALF_UP).toPlainString();
+        }
+        String amount = StringUtils.isNullOrEmpty(submitted) ? formAmount : submitted;
         if (StringUtils.isNullOrEmpty(amount)) return "0.00";
-        // The fee fields are ordinary decimal amounts. Avoid expanding exponent notation.
+        return plainDecimal(amount).setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    /** The fee fields are ordinary decimal amounts. Avoid expanding exponent notation. */
+    private static BigDecimal plainDecimal(String amount) {
         if (amount.indexOf('E') >= 0 || amount.indexOf('e') >= 0) {
             throw new NumberFormatException("Expected a decimal billing amount");
         }
-        return new BigDecimal(amount.trim()).setScale(2, RoundingMode.HALF_UP).toPlainString();
+        return new BigDecimal(amount.trim());
+    }
+
+    /**
+     * GST for a private code, as the bill editor applies it: the clinic's current rate when the
+     * code's fee schedule entry in force on the service date is GST-flagged.
+     */
+    private BigDecimal gstPercentFor(String privateCode, String serviceDate) {
+        java.util.Date date = MyDateFormat.getSysDate(serviceDate);
+        if (date == null) return null;
+        var dao = SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class);
+        boolean flagged = dao.findGst(privateCode, date).stream()
+                .anyMatch(service -> Boolean.TRUE.equals(service.getGstFlag()));
+        return flagged ? SpringUtils.getBean(io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService.class)
+                .getCurrentPercent() : null;
     }
 
     private String[] getServiceCodePrice(String billingServiceCode, boolean usePrefix) {
