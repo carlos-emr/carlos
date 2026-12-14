@@ -20,14 +20,11 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicExtDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.WaitingListDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Admission" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Appointment" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicArchive" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicExtArchive" %>
 
@@ -46,6 +43,8 @@
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicRelationship" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.ProvinceNames" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditHelper" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.QuickBookingService" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.ScheduleManager" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.Util" %>
 
 
@@ -62,7 +61,6 @@
 
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramManager" %>
-<%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
@@ -197,9 +195,6 @@
     }
     public String isProgramSelected(List<Admission> admissions, Integer programId) {
         return DemographicEditHelper.isProgramSelected(admissions, programId);
-    }
-    public int timeStrToMins(String timeStr) {
-        return DemographicEditHelper.timeStrToMins(timeStr);
     }
 %>
 <%
@@ -809,9 +804,9 @@
                                                                     <h3><i class="fa-solid fa-user-doctor" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgInternalProviders"/></h3>
                                                                     <div class="provider-schedule">
                                                                         <ul>
-                                                                            <%-- timeStrToMins() is now in DemographicEditHelper and available via preamble --%>
+
                                                                             <% // ===== quick appointment booking =====
-                                                                                // database access object, data objects for looking things up
+                                                                                ScheduleManager quickSchedule = SpringUtils.getBean(ScheduleManager.class);
 
 
                                                                                 String[] twoLetterDate = {"", "Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"};
@@ -862,94 +857,24 @@
                                                                                         int qApptMonth = (qApptCal.get(Calendar.MONTH) + 1);
                                                                                         int qApptDay = qApptCal.get(Calendar.DAY_OF_MONTH);
                                                                                         String qApptWkDay = twoLetterDate[qApptCal.get(Calendar.DAY_OF_WEEK)];
-                                                                                        String qCurDate = qApptYear + "-" + qApptMonth + "-" + qApptDay;
-
-                                                                                        // get timecode string template associated with this day, number of minutes each slot represents
-                                                                                        ScheduleTemplateDao dao = SpringUtils.getBean(ScheduleTemplateDao.class);
-                                                                                        List<Object> timecodeResult = dao.findTimeCodeByProviderNo2(thisProvNo, ConversionUtils.fromDateString(qCurDate));
-
-                                                                                        // if theres a template on this day, continue
-                                                                                        if (!timecodeResult.isEmpty()) {
-
-                                                                                            String timecode = StringUtils.trimToEmpty(String.valueOf(timecodeResult.get(0)));
-
-                                                                                            int timecodeInterval = 1440 / timecode.length();
-
-                                                                                            // build schedArr, which has 1s where template slots are
-                                                                                            int[] schedArr = new int[timecode.length()];
-                                                                                            String schedChar;
-                                                                                            for (int i = 0; i < timecode.length(); i++) {
-                                                                                                schedChar = "" + timecode.charAt(i);
-                                                                                                if (!schedChar.equals("_")) {
-                                                                                                    if (templateMap.get("" + timecode.charAt(i)) != null) {
-                                                                                                        schedArr[i] = 1;
-                                                                                                    }
-                                                                                                }
+                                                                                        java.time.LocalDate quickDay = java.time.LocalDate.of(qApptYear, qApptMonth, qApptDay);
+                                                                                        List<QuickBookingService.Offer> visits =
+                                                                                                QuickBookingService.offers(quickSchedule, thisProvNo, quickDay, templateMap);
+                                                                                        if (!visits.isEmpty()) {
+                                                                                            String label = quickDay + "," + qApptWkDay + " " + qApptMonth + "-" + qApptDay;
+                                                                                            Map<String, String> times = new TreeMap<>();
+                                                                                            for (QuickBookingService.Offer visit : visits) {
+                                                                                                times.put(visit.start() + "," + visit.code(), request.getContextPath()
+                                                                                                        + "/appointment/addappointment?demographic_no=" + demographic.getDemographicNo()
+                                                                                                        + "&name=" + SafeEncode.forUriComponent(demographic.getLastName() + "," + demographic.getFirstName())
+                                                                                                        + "&provider_no=" + SafeEncode.forUriComponent(thisProvNo)
+                                                                                                        + "&bFirstDisp=true&year=" + qApptYear + "&month=" + qApptMonth + "&day=" + qApptDay
+                                                                                                        + "&start_time=" + visit.start() + "&end_time=" + visit.through()
+                                                                                                        + "&duration=" + visit.duration() + "&search=true");
                                                                                             }
-
-                                                                                            // get list of appointments on this day
-                                                                                            int start_index, end_index;
-                                                                                            OscarAppointmentDao apptDao = SpringUtils.getBean(OscarAppointmentDao.class);
-                                                                                            // put 0s in schedArr where appointments are
-                                                                                            for (Appointment appt : apptDao.findByProviderAndDayandNotStatuses(thisProvNo, ConversionUtils.fromDateString(qCurDate), new String[]{"N", "C"})) {
-                                                                                                start_index = timeStrToMins(StringUtils.trimToEmpty(ConversionUtils.toTimeString(appt.getStartTime()))) / timecodeInterval;
-                                                                                                end_index = timeStrToMins(StringUtils.trimToEmpty(ConversionUtils.toTimeString(appt.getEndTime()))) / timecodeInterval;
-
-                                                                                                // very late appts may push us past the time range we care about
-                                                                                                // trying to invalidate these times will lead to a ArrayIndexOutOfBoundsException
-                                                                                                // fix this so we stay within the bounds of schedArr
-                                                                                                if (end_index > (timecode.length() - 1)) {
-                                                                                                    end_index = timecode.length() - 1;
-                                                                                                }
-
-                                                                                                // protect against the dual case as well
-                                                                                                if (start_index < 0) {
-                                                                                                    start_index = 0;
-                                                                                                }
-
-                                                                                                // handle appts of duration longer than template interval
-                                                                                                for (int i = start_index; i <= end_index; i++) {
-                                                                                                    schedArr[i] = 0;
-                                                                                                }
-                                                                                            }
-
-                                                                                            // list slots that can act as start times for appointments of template specified length
-                                                                                            boolean enoughRoom;
-                                                                                            boolean validDay = false;
-                                                                                            int templateDuration, startHour, startMin;
-                                                                                            String startTimeStr, endTimeStr, sortDateStr;
-                                                                                            String timecodeChar;
-                                                                                            for (int i = 0; i < timecode.length(); i++) {
-                                                                                                if (schedArr[i] == 1) {
-                                                                                                    enoughRoom = true;
-                                                                                                    timecodeChar = "" + timecode.charAt(i);
-                                                                                                    templateDuration = Integer.parseInt(templateMap.get(timecodeChar));
-                                                                                                    for (int n = 0; n < templateDuration / timecodeInterval; n++) {
-                                                                                                        if (((i + n) < (schedArr.length - 1)) && (schedArr[i + n] != 1)) {
-                                                                                                            enoughRoom = false;
-                                                                                                        }
-                                                                                                    }
-                                                                                                    if (enoughRoom) {
-                                                                                                        validDay = true;
-                                                                                                        sortDateStr = qApptYear + "-" + String.format("%02d", qApptMonth) + "-" + String.format("%02d", qApptDay);
-                                                                                                        if (!provMap.get(thisProv).containsKey(sortDateStr + "," + qApptWkDay + " " + qApptMonth + "-" + qApptDay)) {
-                                                                                                            provMap.get(thisProv).put(sortDateStr + "," + qApptWkDay + " " + qApptMonth + "-" + qApptDay, new TreeMap<>());
-                                                                                                        }
-                                                                                                        startHour = i * timecodeInterval / 60;
-                                                                                                        startMin = i * timecodeInterval % 60;
-                                                                                                        startTimeStr = String.format("%02d", startHour) + ":" + String.format("%02d", startMin);
-                                                                                                        endTimeStr = String.format("%02d", startHour) + ":" + String.format("%02d", startMin + timecodeInterval - 1);
-
-                                                                                                        provMap.get(thisProv).get(sortDateStr + "," + qApptWkDay + " " + qApptMonth + "-" + qApptDay).put(startTimeStr + "," + timecodeChar, request.getContextPath() + "/appointment/addappointment?demographic_no=" + demographic.getDemographicNo() + "&name=" + SafeEncode.forUriComponent(demographic.getLastName() + "," + demographic.getFirstName()) + "&provider_no=" + thisProvNo + "&bFirstDisp=true&year=" + qApptYear + "&month=" + qApptMonth + "&day=" + qApptDay + "&start_time=" + startTimeStr + "&end_time=" + endTimeStr + "&duration=" + templateDuration + "&search=true");
-                                                                                                    }
-                                                                                                }
-                                                                                            }
-
-                                                                                            if (validDay) {
-                                                                                                numDays++;
-                                                                                            }
+                                                                                            provMap.get(thisProv).put(label, times);
+                                                                                            numDays++;
                                                                                         }
-
                                                                                         // look at the next day
                                                                                         qApptCal.add(Calendar.DATE, 1);
                                                                                         maxLookahead--;

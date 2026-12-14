@@ -877,6 +877,49 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             when(mockScheduleTemplateDao.find(key)).thenReturn(template);
         }
 
+        @Test
+        void shouldCheckAllOccupiedMinutes_whenOfferingMasterRecordVisits() {
+            var visit = new Appointment();
+            visit.setAppointmentDate(date);
+            visit.setStartTime(java.sql.Time.valueOf("10:04:00"));
+            visit.setEndTime(java.sql.Time.valueOf("10:10:00"));
+            when(mockOscarAppointmentDao.findDayForAvailability(TEST_PROVIDER, date)).thenReturn(List.of(visit));
+            template.setTimecode("_".repeat(39) + "11" + "_".repeat(55));
+            for (String status : List.of("C", "CS", "CV", "N")) {
+                visit.setStatus(status);
+                assertThat(quickVisits("20")).as(status).containsExactly(
+                        new QuickBookingService.Offer("09:45", "10:04", "1", 20));
+            }
+            for (String status : Arrays.asList("D", "c", "n", "B", null)) {
+                visit.setStatus(status);
+                assertThat(quickVisits("20")).as(status).isEmpty();
+                assertThat(quickVisits("19")).as(status).containsExactly(
+                        new QuickBookingService.Offer("09:45", "10:03", "1", 19));
+            }
+            template.setTimecode("_".repeat(39) + "1" + "_".repeat(56));
+            assertThat(quickVisits("19")).isEmpty();
+        }
+
+        @Test
+        void shouldIncludeTheLastFullSlot_whenQuickBookingHasExactlyEnoughRoom() {
+            template.setTimecode("_".repeat(95) + "1");
+            assertThat(quickVisits("15")).containsExactly(new QuickBookingService.Offer("23:45", "23:59", "1", 15));
+            assertThat(quickVisits("16")).isEmpty();
+            for (String length : List.of("", "invalid", "-1", "0", "2147483647")) {
+                assertThat(quickVisits(length)).isEmpty();
+            }
+            for (String grid : Arrays.asList(null, "", " ", "invalid", "_".repeat(96))) {
+                template.setTimecode(grid);
+                assertThat(quickVisits("15")).isEmpty();
+            }
+            when(mockScheduleDateDao.findByProviderNoAndDate(TEST_PROVIDER, date)).thenReturn(null);
+            assertThat(quickVisits("15")).isEmpty();
+        }
+
+        private List<QuickBookingService.Offer> quickVisits(String length) {
+            return QuickBookingService.offers(scheduleManager, TEST_PROVIDER, day, Map.of("1", length));
+        }
+
         private boolean available() {
             return scheduleManager.isProviderAvailable(TEST_PROVIDER, day, LocalTime.of(9, 0), LocalTime.of(9, 30));
         }
