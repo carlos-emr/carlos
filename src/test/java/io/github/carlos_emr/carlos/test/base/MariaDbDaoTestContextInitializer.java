@@ -103,6 +103,10 @@ public class MariaDbDaoTestContextInitializer
             factory.getBeanDefinition("databaseInitializer").getPropertyValues().add("enabled", !migrated);
             if (!migrated) {
                 var fixtures = new ResourceDatabasePopulator(new ClassPathResource("test-lookup-tables.sql"));
+                // Hibernate creates the receipt table without MariaDB's generated appointment key.
+                // Use the production expression and index here just as the Flyway schema does.
+                fixtures.addScript(new ClassPathResource(
+                        "db/migration/common/V1.0.59.82__index_cds_appointment_receipts.sql"));
                 // H2 CHAR values are case-sensitive. Match the installed appointment-code
                 // collation instead of inheriting MariaDB's case-insensitive text default.
                 fixtures.addScript(new ByteArrayResource(("ALTER TABLE scheduletemplatecode MODIFY COLUMN code "
