@@ -34,7 +34,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -169,9 +168,6 @@ class SaveSignatureUpload2ActionIssuedKeyUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRememberEachDistinctCapture_whenTheSamePadIsUsedToDrawAgain() throws Exception {
-        Facility facility = mock(Facility.class);
-        when(facility.getId()).thenReturn(4);
-        when(mockLoggedInInfo.getCurrentFacility()).thenReturn(facility);
         DigitalSignature first = mock(DigitalSignature.class);
         DigitalSignature changed = mock(DigitalSignature.class);
         when(first.getId()).thenReturn(101);

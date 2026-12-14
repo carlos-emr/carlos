@@ -280,9 +280,10 @@ public final class SaveSignatureUpload2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Save failed");
                 return NONE;
             }
-            var facility = loggedInInfo.getCurrentFacility();
+            // The clinic's one facility id, which is what the saved signature row carries.
             var identity = new DigitalSignatureUtils.UploadIdentity(signatureKey, demographicNo,
-                    loggedInInfo.getLoggedInProviderNo(), facility == null ? null : facility.getId(), moduleType, digest);
+                    loggedInInfo.getLoggedInProviderNo(),
+                    io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId(), moduleType, digest);
             var previous = receipts.lookup(request.getSession(false), identity);
             if (!previous.issued()) {
                 deleteQuietly(safeTarget);

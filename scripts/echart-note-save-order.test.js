@@ -308,8 +308,7 @@ test('save-on-switch serializes before disabling controls and tears down only af
 // noteIssues in the signature, so deleting that issue subtree alone left their
 // names and IDs active in the next note's full-form Save.
 function durationTeardown(values) {
-  const durationNames = ['hourOfEncounterTime', 'minuteOfEncounterTime',
-    'hourOfEncTransportationTime', 'minuteOfEncTransportationTime'];
+  const durationNames = ['hourOfEncounterTime', 'minuteOfEncounterTime'];
   const signatures = [];
   function signature(id, times) {
     const node = { id, children: [], querySelectorAll(selector) {
@@ -328,7 +327,7 @@ function durationTeardown(values) {
     return node;
   }
   const retiring = signature('sig101', values);
-  const current = signature('sig202', ['3', '21', '4', '32']);
+  const current = signature('sig202', ['3', '21']);
   const parent = {id: 'n101', insertAdjacentHTML() {}, style: {}};
   const editor = {id: 'editor101', parentNode: parent};
   const fields = {editor101: editor, n101: parent, edit101: {insertAdjacentHTML() {}}, editWarn101: {value: 'false'}};
@@ -350,16 +349,16 @@ function durationTeardown(values) {
   return {context, retiring, current, durationNames, get, events};
 }
 
-for (const values of [['1', '12', '2', '34'], ['', '', '', '']]) {
+for (const values of [['1', '12'], ['', '']]) {
   for (const saving of [true, false]) {
     test(`retiring ${saving ? 'a saved' : 'an unchanged'} note removes optional duration fields before the next note saves ${JSON.stringify(values)}`, () => {
       const h = durationTeardown(values);
       const nextControls = [...h.current.children];
       h.context.finishChangeToView('editor101', saving, 'clinical note');
-      assert.deepEqual(h.retiring.children.slice(0, 4).map(node => node.textContent), values,
+      assert.deepEqual(h.retiring.children.slice(0, 2).map(node => node.textContent), values,
         'the previous note retains its exact displayed duration as text');
-      assert.ok(h.retiring.children.slice(0, 4).every(node => node.nodeType === 3));
-      assert.equal(h.retiring.children[4].name, 'unrelated', 'other signature fields remain untouched');
+      assert.ok(h.retiring.children.slice(0, 2).every(node => node.nodeType === 3));
+      assert.equal(h.retiring.children[2].name, 'unrelated', 'other signature fields remain untouched');
       assert.deepEqual(h.current.children, nextControls, 'the next editor retains its exact controls');
       const serialized = new URLSearchParams(h.retiring.children.concat(h.current.children)
         .filter(node => node.tagName === 'INPUT' && !node.disabled).map(node => [node.name, node.value]));

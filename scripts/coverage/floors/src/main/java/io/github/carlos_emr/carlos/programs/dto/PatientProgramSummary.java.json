@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/programs/dto/PatientProgramSummary.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 87.5,
+    "instructions": 86.66666666666667,
+    "branches": 100.0,
+    "sourceBlob": "72f95527103883ab08cc1c052c2a628bf51f7b91"
+  },
+  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+}

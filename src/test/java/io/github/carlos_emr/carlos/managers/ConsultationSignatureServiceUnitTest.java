@@ -25,7 +25,10 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.mockito.MockedStatic;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.utility.DigitalSignatureUtils;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -84,6 +87,9 @@ class ConsultationSignatureServiceUnitTest {
 
     private final MockHttpSession session = new MockHttpSession();
 
+    @Mock
+    private SystemPreferencesDao systemPreferencesDao;
+    private MockedStatic<SpringUtils> springUtilsMock;
     private ConsultationSignatureService service;
     private boolean hadEformImagesDir;
     private Object originalEformImagesDir;
@@ -95,10 +101,9 @@ class ConsultationSignatureServiceUnitTest {
         originalEformImagesDir = props.get("EFORM_IMAGES_DIR");
         props.setProperty("EFORM_IMAGES_DIR", tempDir.toString());
 
-        Facility facility = new Facility();
-        facility.setId(11);
-        facility.setEnableDigitalSignatures(true);
-        when(loggedInInfo.getCurrentFacility()).thenReturn(facility);
+        springUtilsMock = org.mockito.Mockito.mockStatic(SpringUtils.class);
+        springUtilsMock.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(systemPreferencesDao);
+        when(systemPreferencesDao.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)).thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(loggedInInfo.getSession()).thenReturn(session);
 
@@ -107,6 +112,7 @@ class ConsultationSignatureServiceUnitTest {
 
     @AfterEach
     void tearDown() {
+        if (springUtilsMock != null) { springUtilsMock.close(); }
         CarlosProperties props = CarlosProperties.getInstance();
         if (hadEformImagesDir) {
             props.put("EFORM_IMAGES_DIR", originalEformImagesDir);
@@ -122,14 +128,14 @@ class ConsultationSignatureServiceUnitTest {
         Files.write(tempDir.resolve("consult_sig_123456.png"), stampBytes);
         DigitalSignature saved = new DigitalSignature();
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_con"), eq("w"), isNull())).thenReturn(true);
-        when(digitalSignatureManager.saveDigitalSignature(11, "123456", 44, stampBytes, ModuleType.CONSULTATION))
+        when(digitalSignatureManager.saveDigitalSignature(1, "123456", 44, stampBytes, ModuleType.CONSULTATION))
                 .thenReturn(saved);
 
         ConsultationStampOutcome result = service.saveConsultationStamp(loggedInInfo, "123456", 44);
 
         assertThat(result.isSaved()).isTrue();
         assertThat(result.signature()).isSameAs(saved);
-        verify(digitalSignatureManager).saveDigitalSignature(11, "123456", 44, stampBytes, ModuleType.CONSULTATION);
+        verify(digitalSignatureManager).saveDigitalSignature(1, "123456", 44, stampBytes, ModuleType.CONSULTATION);
     }
 
     @Test
@@ -142,7 +148,7 @@ class ConsultationSignatureServiceUnitTest {
 
         assertThat(result.status()).isEqualTo(ConsultationStampOutcome.Status.NOT_PERMITTED);
         verify(digitalSignatureManager, never()).saveDigitalSignature(
-                eq(11), eq("123456"), eq(44), org.mockito.ArgumentMatchers.any(), eq(ModuleType.CONSULTATION));
+                eq(1), eq("123456"), eq(44), org.mockito.ArgumentMatchers.any(), eq(ModuleType.CONSULTATION));
     }
 
     @Test
@@ -159,7 +165,7 @@ class ConsultationSignatureServiceUnitTest {
     @Test
     @DisplayName("returns SIGNATURES_DISABLED when the facility has digital signatures off")
     void shouldReturnDisabled_whenFacilitySignaturesOff() {
-        loggedInInfo.getCurrentFacility().setEnableDigitalSignatures(false);
+        when(systemPreferencesDao.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)).thenReturn(false);
 
         ConsultationStampOutcome result = service.saveConsultationStamp(loggedInInfo, "999998", 44);
 
@@ -173,9 +179,6 @@ class ConsultationSignatureServiceUnitTest {
         assertThat(service.saveConsultationStamp(null, "999998", 44).status())
                 .isEqualTo(ConsultationStampOutcome.Status.NO_SESSION);
 
-        when(loggedInInfo.getCurrentFacility()).thenReturn(null);
-        assertThat(service.saveConsultationStamp(loggedInInfo, "999998", 44).status())
-                .isEqualTo(ConsultationStampOutcome.Status.NO_SESSION);
     }
 
     @Test
@@ -288,7 +291,7 @@ class ConsultationSignatureServiceUnitTest {
     @DisplayName("returns ERROR when stamp persistence yields no signature")
     void shouldReturnError_whenPersistenceReturnsNull() throws Exception {
         Files.write(tempDir.resolve("consult_sig_999998.png"), new byte[] {1, 2, 3});
-        when(digitalSignatureManager.saveDigitalSignature(eq(11), eq("999998"), eq(44), any(), eq(ModuleType.CONSULTATION)))
+        when(digitalSignatureManager.saveDigitalSignature(eq(1), eq("999998"), eq(44), any(), eq(ModuleType.CONSULTATION)))
                 .thenReturn(null);
 
         ConsultationStampOutcome result = service.saveConsultationStamp(loggedInInfo, "999998", 44);
@@ -301,7 +304,7 @@ class ConsultationSignatureServiceUnitTest {
     @DisplayName("returns ERROR when stamp persistence throws")
     void shouldReturnError_whenPersistenceThrows() throws Exception {
         Files.write(tempDir.resolve("consult_sig_999998.png"), new byte[] {1, 2, 3});
-        when(digitalSignatureManager.saveDigitalSignature(eq(11), eq("999998"), eq(44), any(), eq(ModuleType.CONSULTATION)))
+        when(digitalSignatureManager.saveDigitalSignature(eq(1), eq("999998"), eq(44), any(), eq(ModuleType.CONSULTATION)))
                 .thenThrow(new RuntimeException("db down"));
 
         ConsultationStampOutcome result = service.saveConsultationStamp(loggedInInfo, "999998", 44);

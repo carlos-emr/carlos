@@ -163,7 +163,7 @@ public class ConsultationSignatureService {
             // "signature expected but silently not saved" condition is diagnosable
             // without debug logging, yet normal consult-form views stay quiet.
             MiscUtils.getLogger().warn("Consultation stamp not saved (" + invalidSessionOutcome.status()
-                + "); check session facility and Administration > Facility > Enable Digital Signatures");
+                + "); check session and Administration > System Management > Manage Clinic Info > Enable Digital Signatures");
             return invalidSessionOutcome;
         }
         if (!canUseProviderStamp(loggedInInfo, providerNo)) {
@@ -182,7 +182,7 @@ public class ConsultationSignatureService {
 
         try {
             DigitalSignature saved = digitalSignatureManager.saveDigitalSignature(
-                    loggedInInfo.getCurrentFacility().getId(),
+                    io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId(),
                     providerNo,
                     demographicNo,
                     imageData,
@@ -279,7 +279,7 @@ public class ConsultationSignatureService {
                 return null;
             }
         } else {
-            // Stamp preview: enforce the same facility/authorization gating as saveConsultationStamp so
+            // Stamp preview: enforce the same clinic/authorization gating as saveConsultationStamp so
             // a preview cannot embed a stamp that the save path would suppress.
             if (validateDigitalSignatureSession(loggedInInfo) != null
                     || !canUseProviderStamp(loggedInInfo, signatureProviderNo)) {
@@ -293,17 +293,15 @@ public class ConsultationSignatureService {
 
     @SuppressWarnings("java:S1168")
     private ConsultationStampOutcome validateDigitalSignatureSession(LoggedInInfo loggedInInfo) {
-        // Keep these at debug: this validator is also called on the stamp-PREVIEW path
-        // (resolvePreviewSignatureImage), which runs on normal consult-form views, so a
-        // warn here would spam logs on every view when a facility legitimately runs with
-        // signatures disabled. The genuine "signature expected but not saved" warn is
-        // emitted by saveConsultationStamp (an actual save attempt) instead.
-        if (loggedInInfo == null || loggedInInfo.getCurrentFacility() == null) {
-            MiscUtils.getLogger().debug("No facility in session - consultation stamp not saved");
+        if (loggedInInfo == null) {
+            MiscUtils.getLogger().debug("No session - consultation stamp not saved");
             return ConsultationStampOutcome.of(ConsultationStampOutcome.Status.NO_SESSION);
         }
-        if (!loggedInInfo.getCurrentFacility().isEnableDigitalSignatures()) {
-            MiscUtils.getLogger().debug("Digital signatures disabled for facility - consultation stamp not saved");
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        if (prefs == null || !prefs.isReadBooleanPreference(
+                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)) {
+            MiscUtils.getLogger().debug("Digital signatures disabled for clinic - consultation stamp not saved");
             return ConsultationStampOutcome.of(ConsultationStampOutcome.Status.SIGNATURES_DISABLED);
         }
         return null;

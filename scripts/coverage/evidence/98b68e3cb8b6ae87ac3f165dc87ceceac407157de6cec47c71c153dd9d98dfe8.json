@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a192878b6e32a0d2dd4e709cd559b7bcabe5aca4",
+  "comparisonSha256": "0acbf5f89e7b3d79a66cdd1d5ce0290729a3269c1a951a9ed0b3f76a6f8841ab",
+  "baselineCommit": "711c05b93d4ea96fa3df93d50396faa34dbf89bf",
+  "baselineSourceTree": "a192878b6e32a0d2dd4e709cd559b7bcabe5aca4",
+  "baselineReportSha256": "74294952b36b32ff7c54d5c94a360fa0081c711f4cbd4956b27db60e97928484",
+  "baselineLane": "Focused visual eForm regression run on JDK 25 and JUnit Platform 6.1.3 with JaCoCo 0.8.16. Compiled the changed sources and 12 selected test classes with javac using the Maven test classpath. Includes EFormDaoIntegrationTest, EFormServiceUnitTest, EFormServiceEndpointTest, PDF page, image publication, eForm instance, editor, import and PDF servlet tests. The changed-line comparison uses the reviewed release base. Existing higher floors are retained.",
+  "baselineTestCounts": {
+    "tests": 414,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "a321e1480f41d15af916ea93682f6e5382ec44ed234751d1616ccb617882c5c5",
+  "baselineTestReportsDigestMethod": "SHA-256 over TEST-*.xml reports, one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "711c05b93d4ea96fa3df93d50396faa34dbf89bf",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7c44f58e6ec2486a26c0fee8854bbcab51be140d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDaoImpl.java": {
+      "lines": 78.78787878787878,
+      "instructions": 77.14285714285714,
+      "branches": 76.92307692307692,
+      "sourceBlob": "7b86af57e8f428cef7b7da6b0051bc3ec201114e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "lines": 92.66055045871559,
+      "instructions": 93.37606837606837,
+      "branches": 89.36170212765957,
+      "sourceBlob": "67e033414cf1b7ca4d55cdbf5b2ca4cab676a745"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

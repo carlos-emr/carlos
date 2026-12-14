@@ -211,9 +211,16 @@ public class DigitalSignatureManagerImpl implements DigitalSignatureManager {
         return digitalSignature;
     }
 
+    private boolean isDigitalSignaturesEnabled() {
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        return prefs != null && prefs.isReadBooleanPreference(
+                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures);
+    }
+
     @Override
     public DigitalSignature processAndSaveDigitalSignature(LoggedInInfo loggedInInfo, String signatureRequestId, Integer demographicNo, ModuleType moduleType) {
-        if (!loggedInInfo.getCurrentFacility().isEnableDigitalSignatures()) {
+        if (!isDigitalSignaturesEnabled()) {
             return null;
         }
         // Only a capture made for a page of this session is saved.
@@ -244,7 +251,7 @@ public class DigitalSignatureManagerImpl implements DigitalSignatureManager {
             }
 
             return this.saveDigitalSignature(
-                    loggedInInfo.getCurrentFacility().getId(),
+                    io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId(),
                     loggedInInfo.getLoggedInProviderNo(),
                     demographicNo,
                     image,
@@ -265,8 +272,8 @@ public class DigitalSignatureManagerImpl implements DigitalSignatureManager {
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     @Override
     public DigitalSignature saveStampSignature(LoggedInInfo loggedInInfo, String providerNo, Integer demographicNo, ModuleType moduleType) {
-        if (!loggedInInfo.getCurrentFacility().isEnableDigitalSignatures()) {
-            logger.debug("Digital signatures disabled for facility — stamp not saved");
+        if (!isDigitalSignaturesEnabled()) {
+            logger.debug("Digital signatures disabled for clinic — stamp not saved");
             return null;
         }
 
@@ -304,7 +311,7 @@ public class DigitalSignatureManagerImpl implements DigitalSignatureManager {
                 return null;
             }
             return this.saveDigitalSignature(
-                    loggedInInfo.getCurrentFacility().getId(),
+                    io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId(),
                     providerNo, demographicNo, imageData, moduleType
             );
         } catch (SecurityException e) {

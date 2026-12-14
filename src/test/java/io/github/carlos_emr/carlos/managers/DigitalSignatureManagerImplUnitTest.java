@@ -21,8 +21,11 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.utility.ClinicFacilityFallback;
 import io.github.carlos_emr.carlos.utility.DigitalSignatureUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -233,8 +236,11 @@ class DigitalSignatureManagerImplUnitTest {
         Path capture = Path.of(DigitalSignatureUtils.getTempFilePath(requestId));
         Files.write(capture, PNG_MAGIC);
 
-        try (MockedStatic<EncryptionUtils> encryption = mockStatic(EncryptionUtils.class)) {
+        try (MockedStatic<EncryptionUtils> encryption = mockStatic(EncryptionUtils.class);
+             MockedStatic<SpringUtils> _ = signaturesEnabled();
+             MockedStatic<ClinicFacilityFallback> clinic = mockStatic(ClinicFacilityFallback.class)) {
             encryption.when(() -> EncryptionUtils.encrypt(any(byte[].class))).thenReturn(new byte[] {9});
+            clinic.when(ClinicFacilityFallback::getDefaultFacilityId).thenReturn(11);
 
             DigitalSignature saved = new DigitalSignatureManagerImpl(dao)
                     .processAndSaveDigitalSignature(loggedInInfo(session), requestId, 1373, ModuleType.PRESCRIPTION);
@@ -258,7 +264,8 @@ class DigitalSignatureManagerImplUnitTest {
         Path capture = Path.of(DigitalSignatureUtils.getTempFilePath(otherSessionsId));
         Files.write(capture, PNG_MAGIC);
 
-        try {
+        // Signatures are on, so only the session check can be what refuses this capture.
+        try (MockedStatic<SpringUtils> _ = signaturesEnabled()) {
             DigitalSignature saved = new DigitalSignatureManagerImpl(dao)
                     .processAndSaveDigitalSignature(loggedInInfo(new MockHttpSession()), otherSessionsId, 1373,
                             ModuleType.PRESCRIPTION);
@@ -271,13 +278,19 @@ class DigitalSignatureManagerImplUnitTest {
     }
 
     private static LoggedInInfo loggedInInfo(MockHttpSession session) {
-        Facility facility = new Facility();
-        facility.setId(11);
-        facility.setEnableDigitalSignatures(true);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-        when(loggedInInfo.getCurrentFacility()).thenReturn(facility);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(loggedInInfo.getSession()).thenReturn(session);
         return loggedInInfo;
+    }
+
+    /** Turns the clinic's digital-signature preference on for the manager; close it after the test. */
+    private static MockedStatic<SpringUtils> signaturesEnabled() {
+        SystemPreferencesDao preferences = mock(SystemPreferencesDao.class);
+        when(preferences.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures))
+                .thenReturn(true);
+        MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
+        springUtils.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(preferences);
+        return springUtils;
     }
 }
