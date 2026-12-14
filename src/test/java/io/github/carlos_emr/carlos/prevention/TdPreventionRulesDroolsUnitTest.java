@@ -549,6 +549,59 @@ class TdPreventionRulesDroolsUnitTest {
         assertThat(fireRules(adult).getWarnings()).doesNotContain(NEEDS_TD, REPEAT_TD, ADULT_TDAP);
     }
 
+    // No refused or "ineligible" tetanus record restarts the 10-year Td clock (owner's decision, #5048): the Td rules
+    // count doses given only, so a declined Td, Td-IPV or Tdap-IPV leaves the reminder due 10 years after the last
+    // dose given. Each adult here had the adult Tdap 15 years ago, so the Td rules decide.
+
+    /** A record of the given type dated the given years ago, saved as refused or "ineligible". */
+    private static PreventionItem declined(String type, int yearsAgo, boolean ineligible) {
+        io.github.carlos_emr.carlos.commn.model.Prevention record = new io.github.carlos_emr.carlos.commn.model.Prevention();
+        record.setPreventionType(type);
+        record.setPreventionDate(yearsAgo(yearsAgo));
+        if (ineligible) {
+            record.setIneligible(true);
+        } else {
+            record.setRefused(true);
+        }
+        return new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null));
+    }
+
+    @Test
+    void shouldStillRemindOfARepeatTd_whenATdWasRefusedThreeYearsAfterATwelveYearOldTd() {
+        Prevention adult = adultWith("Td", 12, "Tdap", 15);
+        adult.addPreventionItem(declined("Td", 3, false));
+        assertThat(fireRules(adult).getWarnings()).containsOnlyOnce(REPEAT_TD).doesNotContain(NEEDS_TD, ADULT_TDAP);
+    }
+
+    @Test
+    void shouldStillRemindOfARepeatTd_whenATdWasRecordedIneligibleThreeYearsAfterATwelveYearOldTd() {
+        Prevention adult = adultWith("Td", 12, "Tdap", 15);
+        adult.addPreventionItem(declined("Td", 3, true));
+        assertThat(fireRules(adult).getWarnings()).containsOnlyOnce(REPEAT_TD).doesNotContain(NEEDS_TD, ADULT_TDAP);
+    }
+
+    @Test
+    void shouldStillAskForATd_whenATdIpvWasRefusedThreeYearsAfterATwelveYearOldTdIpv() {
+        Prevention adult = adultWith("Td-IPV", 12, "Tdap", 15);
+        adult.addPreventionItem(declined("Td-IPV", 3, false));
+        assertThat(fireRules(adult).getWarnings()).containsOnlyOnce(NEEDS_TD).doesNotContain(REPEAT_TD, ADULT_TDAP);
+    }
+
+    @Test
+    void shouldStillAskForATd_whenATdapIpvWasRecordedIneligibleThreeYearsAfterATwelveYearOldTdIpv() {
+        Prevention adult = adultWith("Td-IPV", 12, "Tdap", 15);
+        adult.addPreventionItem(declined("Tdap-IPV", 3, true));
+        assertThat(fireRules(adult).getWarnings()).containsOnlyOnce(NEEDS_TD).doesNotContain(REPEAT_TD, ADULT_TDAP);
+    }
+
+    @Test
+    void shouldAskForAFirstTd_whenTheOnlyTdRecordIsARefusal() {
+        // A refused Td is not a Td on file: the first-Td reminder, not the repeat, after a 12-year-old Td-IPV.
+        Prevention adult = adultWith("Td-IPV", 12, "Tdap", 15);
+        adult.addPreventionItem(declined("Td", 3, false));
+        assertThat(fireRules(adult).getWarnings()).containsOnlyOnce(NEEDS_TD).doesNotContain(REPEAT_TD, ADULT_TDAP);
+    }
+
     // The teen Tdap ("Tdap 1", "Tdap 2") stops for a Tdap given, for a refused or "ineligible" Tdap dated at 14 or
     // later, and for a Tdap marked "never remind" (#5048, as the header's clinical sign-off says: a teen who cannot
     // have the Tdap is not reminded again).
