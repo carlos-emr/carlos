@@ -46,12 +46,6 @@ class LookupEntityCopyFactoryUnitTest {
     }
 
     @Test
-    @DisplayName("should copy all Facility fields")
-    void shouldCopyAllFacilityFields_forAllInstanceFields() throws Exception {
-        assertCopyFactoryCopiesAllFields(Facility.class, Facility::copyOf);
-    }
-
-    @Test
     @DisplayName("should copy all ScheduleTemplateCode fields")
     void shouldCopyAllScheduleTemplateCodeFields_forAllInstanceFields() throws Exception {
         assertCopyFactoryCopiesAllFields(ScheduleTemplateCode.class, ScheduleTemplateCode::copyOf);
@@ -170,26 +164,9 @@ class LookupEntityCopyFactoryUnitTest {
     }
 
     @Test
-    @DisplayName("should defensively copy Facility lastUpdated")
-    void shouldDefensivelyCopyFacilityLastUpdated_withIndependentDateInstance() throws Exception {
-        Facility source = populated(Facility.class);
-
-        Facility copy = Facility.copyOf(source);
-
-        Field lastUpdated = Facility.class.getDeclaredField("lastUpdated");
-        lastUpdated.setAccessible(true);
-        Date sourceLastUpdated = (Date) lastUpdated.get(source);
-        Date copyLastUpdated = (Date) lastUpdated.get(copy);
-        assertThat(copyLastUpdated)
-                .isEqualTo(sourceLastUpdated)
-                .isNotSameAs(sourceLastUpdated);
-    }
-
-    @Test
     @DisplayName("should return null when source is null")
     void shouldReturnNull_whenSourceIsNull() {
         assertThat(AppointmentType.copyOf(null)).isNull();
-        assertThat(Facility.copyOf(null)).isNull();
         assertThat(ScheduleTemplateCode.copyOf(null)).isNull();
         assertThat(AppointmentStatus.copyOf(null)).isNull();
         assertThat(MeasurementType.copyOf(null)).isNull();

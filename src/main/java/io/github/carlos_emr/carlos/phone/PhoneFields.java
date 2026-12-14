@@ -44,8 +44,6 @@ public final class PhoneFields {
     private static final String REFERRAL = MODEL + "Billingreferral";
     private static final String THIRD_PARTY = "io.github.carlos_emr.carlos.billing.CA.ON.model.Billing3rdPartyAddress";
     private static final String INSTITUTION = MODEL + "Institution";
-    private static final String FACILITY = MODEL + "Facility";
-    private static final String PROGRAM = "io.github.carlos_emr.carlos.PMmodule.model.Program";
 
     /** Where moved text goes for a record that has a notes field. */
     private record Notes(String table, String column, String key) {
@@ -72,7 +70,7 @@ public final class PhoneFields {
         return ALL;
     }
 
-    /** The contact fields: the 46 fields of the spec's scope table, in its order. */
+    /** The contact fields: the active fields of the spec's scope table, in its order. */
     public static List<PhoneField> contact() {
         return ALL.stream().filter(f -> f.category() == Category.CONTACT).toList();
     }
@@ -234,12 +232,6 @@ public final class PhoneFields {
                 "WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddInstitution.jsp#phone"));
         list.add(contact("Institution", "fax", FAX, "Fax", INSTITUTION_NOTES, INSTITUTION,
                 "WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddInstitution.jsp#fax"));
-        list.add(contact("Facility", "contactPhone", PHONE, "Contact phone", null, FACILITY,
-                "WEB-INF/jsp/PMmodule/Admin/Facility/EditFacility.jsp#facility.contactPhone"));
-        list.add(contact("program", "phone", PHONE, "Phone", null, PROGRAM,
-                "WEB-INF/jsp/PMmodule/Admin/ProgramEdit/general.jsp#program.phone"));
-        list.add(contact("program", "fax", FAX, "Fax", null, PROGRAM,
-                "WEB-INF/jsp/PMmodule/Admin/ProgramEdit/general.jsp#program.fax"));
 
         // ---- Setting: which of the patient's numbers is preferred; not a number. ----
         list.add(new PhoneField("demographicExt", "value", "phone_preference", null, Category.SETTING, null,
@@ -255,6 +247,10 @@ public final class PhoneFields {
         list.add(freeText("professionalSpecialists", "annotation"));
         list.add(freeText("pharmacyInfo", "notes"));
         list.add(freeText("Institution", "annotation"));
+        // Retired CAISI/PMmodule Facility and Program tables (schema columns retained; editors retired).
+        list.add(freeText("Facility", "contactPhone"));
+        list.add(freeText("program", "phone"));
+        list.add(freeText("program", "fax"));
         // Holds values such as 911 or an instruction.
         list.add(freeText("program", "emergencyNumber"));
         list.add(freeTextKey("property", "invoice_payee_info"));

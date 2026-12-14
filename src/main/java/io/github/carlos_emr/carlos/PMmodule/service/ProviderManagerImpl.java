@@ -30,33 +30,24 @@
  */
 package io.github.carlos_emr.carlos.PMmodule.service;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.AgencyDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
-import io.github.carlos_emr.carlos.PMmodule.model.Agency;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @Transactional
 public class ProviderManagerImpl implements ProviderManager {
     private ProviderDao providerDao;
-    private AgencyDao agencyDao;
     private ProgramProviderDAO programProviderDAO;
     private SecUserRoleDao secUserRoleDao;
 
     public void setProviderDao(ProviderDao providerDao) {
         this.providerDao = providerDao;
-    }
-
-    public void setAgencyDao(AgencyDao agencyDao) {
-        this.agencyDao = agencyDao;
     }
 
     public void setProgramProviderDAO(ProgramProviderDAO dao) {
@@ -101,18 +92,6 @@ public class ProviderManagerImpl implements ProviderManager {
 
     public List<ProgramProvider> getProgramDomainByFacility(String providerNo, Integer facilityId) {
         return programProviderDAO.getProgramDomainByFacility(providerNo, facilityId);
-    }
-
-    public List<Facility> getFacilitiesInProgramDomain(String providerNo) {
-        return programProviderDAO.getFacilitiesInProgramDomain(providerNo);
-    }
-
-
-    public List<Agency> getAgencyDomain(String providerNo) {
-        Agency localAgency = agencyDao.getLocalAgency();
-        List<Agency> agencies = new ArrayList<Agency>();
-        agencies.add(localAgency);
-        return agencies;
     }
 
     public List<Provider> getProvidersByType(String type) {

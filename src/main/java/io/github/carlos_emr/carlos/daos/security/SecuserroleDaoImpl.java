@@ -36,7 +36,6 @@ import java.util.Map;
 
 import org.apache.logging.log4j.Logger;
 import jakarta.persistence.EntityManager;
-import io.github.carlos_emr.carlos.PMmodule.web.formbean.StaffForm;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 
@@ -298,36 +297,6 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
             throw re;
         }
 
-    }
-
-    @Override
-    public List searchByCriteria(StaffForm staffForm) {
-
-        logger.debug("Search staff instance .");
-        try {
-
-            String orgcd = staffForm.getOrgcd();
-            String fname = staffForm.getFirstName();
-            String lname = staffForm.getLastName();
-            boolean hasFname = fname != null && fname.length() > 0;
-            boolean hasLname = lname != null && lname.length() > 0;
-
-            String baseHql = "select a from Secuserrole a, LstOrgcd b where b.code = :orgcd and b.codecsv like '%' || a.orgcd || ',%' and not (a.orgcd like 'R%' or a.orgcd like 'O%')";
-            String hql = baseHql;
-            if (hasFname) hql = hql.concat(" and lower(a.providerFName) like :fname");
-            if (hasLname) hql = hql.concat(" and lower(a.providerLName) like :lname");
-
-            Map<String, Object> params = new HashMap<>();
-            params.put("orgcd", orgcd);
-            if (hasFname) params.put("fname", "%" + fname.toLowerCase() + "%");
-            if (hasLname) params.put("lname", "%" + lname.toLowerCase() + "%");
-
-            return JpqlQueryHelper.find(entityManager(), hql, params);
-
-        } catch (RuntimeException re) {
-            logger.error("Search staff failed", re);
-            throw re;
-        }
     }
 
     @Override

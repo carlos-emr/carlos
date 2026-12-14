@@ -193,7 +193,6 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         doReturn("").when(fixture.action).getDemoDOB(anyString());
         var issue = fixture.form.getIssueCheckList().getFirst().getIssue();
         var properties = mock(io.github.carlos_emr.CarlosProperties.class);
-        when(properties.isCaisiLoaded()).thenReturn(true);
         try (var config = mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
             config.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
 
@@ -202,7 +201,6 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
 
         assertThat(fixture.action.response.getStatus()).isEqualTo(200);
         verify(fixture.manager).deleteIssueById(issue);
-        verify(fixture.manager).removeIssueFromCPP("101", issue);
         assertThat(fixture.form.getIssueCheckList()).isEmpty();
         assertThat(note.getNote()).isEqualTo("Unsaved editor text");
         verify(fixture.manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),

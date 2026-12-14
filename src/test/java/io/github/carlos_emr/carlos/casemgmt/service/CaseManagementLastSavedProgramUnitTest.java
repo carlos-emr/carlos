@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.common.EChartNoteEntry;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -240,34 +239,6 @@ class CaseManagementLastSavedProgramUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(IllegalStateException.class).hasMessage("database unavailable");
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldFilterTimelineBeforePaging_whenTheOtherFacilityIsOutsideTheSelectedContext(boolean session) {
-        var login = mock(LoggedInInfo.class);
-        when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
-        var physicalFacility = new Facility();
-        physicalFacility.setId(4);
-        if (session) when(login.getCurrentFacility()).thenReturn(physicalFacility);
-        var programs = mock(ProgramManager.class);
-        var selected = new Program();
-        selected.setFacilityId(4);
-        var outside = new Program();
-        outside.setFacilityId(5);
-        when(programs.getProgram(7L)).thenReturn(selected);
-        when(programs.getProgram(7)).thenReturn(selected);
-        when(programs.getProgram(8)).thenReturn(outside);
-        ReflectionTestUtils.setField(manager, "programManager", programs);
-        var properties = mock(CarlosProperties.class);
-        when(properties.isProgramsEnabled()).thenReturn(true);
-        when(properties.isFacilityFilteringEnabled()).thenReturn(true);
-
-        try (var prop = org.mockito.Mockito.mockStatic(CarlosProperties.class)) {
-            prop.when(CarlosProperties::getInstance).thenReturn(properties);
-            var inside = timelineEntry(7);
-            assertThat(manager.filterNotes1(login, List.of(inside, timelineEntry(8)), "7"))
-                    .containsExactly(inside);
-        }
-    }
 
     @Test
     void shouldKeepLegacyAndProgramTimelineNotes_whenProgramsAreDisabled() {
