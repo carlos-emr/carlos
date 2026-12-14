@@ -1,0 +1,256 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e07c51d4f7a5457abbc464f81059e81c972801ea",
+  "comparisonSha256": "38a0288d333cab3bc2905b41cbd4bdeb8253976cb5e69c474e94a1eeca0f94f4",
+  "baselineCommit": "f5c7a0fe0825cf5b4c2a1debd0f08f5a72aebd38",
+  "baselineSourceTree": "e07c51d4f7a5457abbc464f81059e81c972801ea",
+  "baselineReportSha256": "51da70d548da911417d28ed732c7156eded4cb2d3197024b3b8a0fa550aafe89",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 signature. 2221 tests, 3 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "lines": 100.0,
+      "instructions": 99.22254616132167,
+      "branches": 95.89041095890411,
+      "missedLines": [],
+      "missedBranchLines": [
+        483,
+        493,
+        730,
+        1114,
+        1132,
+        1314
+      ],
+      "executableLines": 194,
+      "sourceBlob": "f3fda14df46116e12a14d920cf5241f882a27ade"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2Action.java": {
+      "lines": 89.81481481481481,
+      "instructions": 90.65343258891646,
+      "branches": 82.75862068965517,
+      "missedLines": [
+        433,
+        446,
+        447,
+        465,
+        472,
+        491,
+        492,
+        494,
+        495,
+        496,
+        497,
+        498,
+        499,
+        518,
+        853,
+        862,
+        863,
+        958,
+        960,
+        1173,
+        1348,
+        1349
+      ],
+      "missedBranchLines": [
+        197,
+        432,
+        438,
+        449,
+        471,
+        490,
+        517,
+        566,
+        575,
+        577,
+        584,
+        834,
+        852,
+        1172,
+        1347
+      ],
+      "executableLines": 216,
+      "sourceBlob": "807b8463e3a8b828d6aef2d5147a595e2bcce22f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "lines": 91.52542372881356,
+      "instructions": 94.84978540772532,
+      "branches": 79.54545454545455,
+      "missedLines": [
+        400,
+        401,
+        402,
+        1730,
+        1731
+      ],
+      "missedBranchLines": [
+        189,
+        275,
+        361,
+        404,
+        1723,
+        1724,
+        1727
+      ],
+      "executableLines": 59,
+      "sourceBlob": "5f3b33dbb5f6afeecaa405c9843f0b78b5751b3c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/library/eforms/gate/ViewSignatureControl2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 3,
+      "sourceBlob": "f0e336cefa0ce6f6f83799d7e7b92c144e7dd134"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationSignatureService.java": {
+      "lines": 86.66666666666667,
+      "instructions": 95.45454545454545,
+      "branches": 75.0,
+      "missedLines": [
+        316,
+        317
+      ],
+      "missedBranchLines": [
+        265,
+        311
+      ],
+      "executableLines": 15,
+      "sourceBlob": "9c1cc99ec3eb5ca27ac37d8f5b12c05c2d2a7bc9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DigitalSignatureManagerImpl.java": {
+      "lines": 68.0,
+      "instructions": 62.546816479400746,
+      "branches": 50.0,
+      "missedLines": [
+        85,
+        113,
+        115,
+        116,
+        121,
+        126,
+        234,
+        235,
+        245,
+        246,
+        269,
+        280,
+        284,
+        288,
+        290,
+        292
+      ],
+      "missedBranchLines": [
+        75,
+        113,
+        115,
+        116,
+        215,
+        225,
+        226,
+        227,
+        231,
+        245
+      ],
+      "executableLines": 50,
+      "sourceBlob": "cd1edfc9d57e48f5c45d16eb1fa58d2aeb969100"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/signature/action/SaveSignatureUpload2Action.java": {
+      "lines": 92.6829268292683,
+      "instructions": 92.72151898734177,
+      "branches": 85.18518518518519,
+      "missedLines": [
+        97,
+        98,
+        99,
+        120,
+        121,
+        176
+      ],
+      "missedBranchLines": [
+        96,
+        97,
+        119,
+        138,
+        152,
+        175,
+        199
+      ],
+      "executableLines": 82,
+      "sourceBlob": "18aa32351a00d459b604266b0db1529cb384b095"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/signature/gate/ViewTabletSignature2Action.java": {
+      "lines": 80.76923076923077,
+      "instructions": 80.32786885245902,
+      "branches": 53.84615384615385,
+      "missedLines": [
+        76,
+        77,
+        81,
+        82,
+        83
+      ],
+      "missedBranchLines": [
+        75,
+        87,
+        89,
+        90
+      ],
+      "executableLines": 26,
+      "sourceBlob": "5bfe5a72cd9551b0fff062bde83eda9948f5eae5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/ui/servlet/ImageRenderingServlet.java": {
+      "lines": 75.0,
+      "instructions": 67.94871794871794,
+      "branches": 66.66666666666667,
+      "missedLines": [
+        242,
+        267,
+        268,
+        273,
+        393
+      ],
+      "missedBranchLines": [
+        252,
+        258,
+        266,
+        337
+      ],
+      "executableLines": 20,
+      "sourceBlob": "a20f2cef16e35f38e2a06823b3bd569a09986bcc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/DigitalSignatureUtils.java": {
+      "lines": 95.6896551724138,
+      "instructions": 92.98892988929889,
+      "branches": 71.91011235955057,
+      "missedLines": [
+        75,
+        206,
+        207,
+        267,
+        268
+      ],
+      "missedBranchLines": [
+        74,
+        95,
+        97,
+        98,
+        103,
+        123,
+        173,
+        175,
+        176,
+        212,
+        215,
+        234,
+        236,
+        240,
+        265,
+        266
+      ],
+      "executableLines": 116,
+      "sourceBlob": "c4f0e68a3754aab8451d9b1f53ebbd84837e09fa"
+    }
+  }
+}
