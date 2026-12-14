@@ -207,15 +207,14 @@ public class ConsultationWebService extends AbstractServiceImpl {
     public AbstractSearchResponse<ConsultationRequestSearchResult> searchRequests(ObjectNode json) {
         AbstractSearchResponse<ConsultationRequestSearchResult> rp = new AbstractSearchResponse<ConsultationRequestSearchResult>();
 
-        int count = consultationManager.getConsultationCount(convertRequestJSON(json));
-
-        if (count > 0) {
-            List<ConsultationRequestSearchResult> items = consultationManager.search(getLoggedInInfo(), convertRequestJSON(json));
-            //convert items to a ConsultationRequestSearchResult object
-            rp.setContent(items);
-            rp.setTotal(count);
+        LoggedInInfo actor = getLoggedInInfo();
+        if (actor == null || !securityInfoManager.hasPrivilege(actor, "_con", "r", (String) null)) {
+            throw new SecurityException("missing required sec object (_con)");
         }
-
+        var filter = convertRequestJSON(json);
+        var page = consultationManager.searchPage(actor, filter);
+        rp.setContent(page.items());
+        rp.setTotal(page.total());
         return rp;
     }
 
@@ -441,14 +440,14 @@ public class ConsultationWebService extends AbstractServiceImpl {
     public AbstractSearchResponse<ConsultationResponseSearchResult> searchResponses(ObjectNode json) {
         AbstractSearchResponse<ConsultationResponseSearchResult> rp = new AbstractSearchResponse<ConsultationResponseSearchResult>();
 
-        int count = consultationManager.getConsultationCount(convertResponseJSON(json));
-
-        if (count > 0) {
-            List<ConsultationResponseSearchResult> items = consultationManager.search(getLoggedInInfo(), convertResponseJSON(json));
-            //convert items to a ConsultationResponseSearchResult object
-            rp.setContent(items);
-            rp.setTotal(count);
+        LoggedInInfo actor = getLoggedInInfo();
+        if (actor == null || !securityInfoManager.hasPrivilege(actor, "_con", "r", (String) null)) {
+            throw new SecurityException("missing required sec object (_con)");
         }
+        var filter = convertResponseJSON(json);
+        var page = consultationManager.searchPage(actor, filter);
+        rp.setContent(page.items());
+        rp.setTotal(page.total());
         return rp;
     }
 
@@ -713,10 +712,10 @@ public class ConsultationWebService extends AbstractServiceImpl {
         filter.setMrpNo(readProviderNo(json.get("mrpNo")));
         // Issue #3976: same Consultant filter as the Consultations list page (specialist specId).
         filter.setConsultantId(json.get("consultantId") != null ? json.get("consultantId").asInt() : null);
-        filter.setNumToReturn(json.get("numToReturn") != null ? json.get("numToReturn").asInt() : null);
+        filter.setNumToReturn(json.path("numToReturn").asInt(20));
         filter.setReferralEndDate(convertJSONDate(json.get("referralEndDate") != null ? json.get("referralEndDate").asText() : null));
         filter.setReferralStartDate(convertJSONDate(json.get("referralStartDate") != null ? json.get("referralStartDate").asText() : null));
-        filter.setStartIndex(json.get("startIndex") != null ? json.get("startIndex").asInt() : null);
+        filter.setStartIndex(json.path("startIndex").asInt(0));
         filter.setStatus(json.get("status") != null ? json.get("status").asInt() : null);
         filter.setTeam(json.get("team") != null ? json.get("team").asText() : null);
 
@@ -743,12 +742,12 @@ public class ConsultationWebService extends AbstractServiceImpl {
         filter.setAppointmentStartDate(convertJSONDate(json.get("appointmentStartDate") != null ? json.get("appointmentStartDate").asText() : null));
         filter.setDemographicNo(json.get("demographicNo") != null ? json.get("demographicNo").asInt() : null);
         filter.setMrpNo(readProviderNo(json.get("mrpNo")));
-        filter.setNumToReturn(json.get("numToReturn") != null ? json.get("numToReturn").asInt() : null);
+        filter.setNumToReturn(json.path("numToReturn").asInt(20));
         filter.setReferralEndDate(convertJSONDate(json.get("referralEndDate") != null ? json.get("referralEndDate").asText() : null));
         filter.setReferralStartDate(convertJSONDate(json.get("referralStartDate") != null ? json.get("referralStartDate").asText() : null));
         filter.setResponseEndDate(convertJSONDate(json.get("responseEndDate") != null ? json.get("responseEndDate").asText() : null));
         filter.setResponseStartDate(convertJSONDate(json.get("responseStartDate") != null ? json.get("responseStartDate").asText() : null));
-        filter.setStartIndex(json.get("startIndex") != null ? json.get("startIndex").asInt() : null);
+        filter.setStartIndex(json.path("startIndex").asInt(0));
         filter.setStatus(json.get("status") != null ? json.get("status").asInt() : null);
         filter.setTeam(json.get("team") != null ? json.get("team").asText() : null);
 

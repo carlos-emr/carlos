@@ -246,7 +246,16 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             injectDependency(service, "specialistDao", mock(ProfessionalSpecialistDao.class));
         }
 
+        @Test
+        void shouldEnforceRecordRestrictions_evenWhenNoOptionalCategoriesAreIncluded() {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", 42)).thenReturn(true);
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(false);
+            assertClinicalAuthorizationDenied(List.of());
+            verify(demographics, never()).getDemographic(loggedInInfo, 42);
+        }
+
         private void authorizeRecord() {
+            org.mockito.Mockito.lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", 42)).thenReturn(true);
             var patient = new Demographic(42, "Test", "Patient");
             patient.setYearOfBirth("1970"); patient.setMonthOfBirth("01"); patient.setDateOfBirth("01");
@@ -726,10 +735,10 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should request record-level 'w' for the demographicNo and throw 403 when denied for DELETE /demographics/{id}")
-        void shouldThrowForbidden_whenWritePrivilegeDenied_forDelete() {
+        @DisplayName("should request record-level 'd' for the demographicNo and throw 403 when denied for DELETE /demographics/{id}")
+        void shouldThrowForbidden_whenDeletePrivilegeDenied_forDelete() {
             assertThrowsWithStatus(() -> service.deleteDemographicData(42), Response.Status.FORBIDDEN);
-            verifyRecordPrivilegeRequested("w", 42);
+            verifyRecordPrivilegeRequested("d", 42);
         }
     }
 }

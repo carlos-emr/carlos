@@ -249,6 +249,12 @@ public class DemographicService extends AbstractServiceImpl {
 
     /** Record-level privilege check — enforces patient-specific access control. */
     private LoggedInInfo requireDemographicPrivilege(String action, Integer demographicNo) {
+        LoggedInInfo actor = requireDemographicModule(action, demographicNo);
+        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.requireChart(actor, securityInfoManager, demographicNo);
+        return actor;
+    }
+
+    private LoggedInInfo requireDemographicModule(String action, Integer demographicNo) {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         if (loggedInInfo == null) {
             throw new WebApplicationException(Response.status(Response.Status.UNAUTHORIZED).entity("Unauthorized").build());
@@ -314,7 +320,7 @@ public class DemographicService extends AbstractServiceImpl {
     @Path("/{dataId}")
     @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
     public DemographicTo1 getDemographicData(@PathParam("dataId") Integer id, @QueryParam("includes[]") List<String> include) throws PatientDirectiveException {
-        LoggedInInfo loggedInInfo = requireDemographicPrivilege("r", id);
+        LoggedInInfo loggedInInfo = requireDemographicModule("r", id);
         // CXF binds query parameters independently of the servlet parameter map.
         if (getHttpServletRequest().getAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS) instanceof OAuthScopes.DemographicAccess access) {
             String denial = access.denialReason(include);
@@ -341,7 +347,7 @@ public class DemographicService extends AbstractServiceImpl {
                 categories.addAll(type.sourceCategories);
             }
         }
-        if (!categories.isEmpty() && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo))
+        if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo))
             throw new SecurityException("Access Denied");
         return Set.copyOf(categories);
     }
@@ -872,7 +878,7 @@ public class DemographicService extends AbstractServiceImpl {
     @DELETE
     @Path("/{dataId}")
     public DemographicTo1 deleteDemographicData(@PathParam("dataId") Integer id) {
-        LoggedInInfo loggedInInfo = requireDemographicPrivilege("w", id);
+        LoggedInInfo loggedInInfo = requireDemographicPrivilege("d", id);
         Demographic demo = demographicManager.getDemographic(loggedInInfo, id);
         if (demo == null) {
             throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).entity("Demographic record not found: " + id).build());

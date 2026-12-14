@@ -3,20 +3,23 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationManagerImpl.java",
   "kind": "floor",
   "floor": {
-    "lines": 93.1,
+    "lines": 94.87179487179488,
     "instructions": 97.22222222222223,
     "branches": 100.0,
     "missedLines": [
       176,
       177,
-      419,
-      420
+      220,
+      254
     ],
     "missedBranchLines": [
-      604
+      186,
+      219,
+      253,
+      661
     ],
-    "executableLines": 31,
-    "sourceBlob": "072ea55f9fbd846af73508706d709ee4a761af48"
+    "executableLines": 63,
+    "sourceBlob": "9ba2d6f1c6a76f7c816f2fe40725d342aea71624"
   },
-  "evidenceSha256": "8a2a59c92238543665ffc25ca0cc6e826d2a325fa39b1ee42df41c211255134e"
+  "evidenceSha256": "023715b905e646d0d8515701ab5ab2c1484a67f04f6efd796e8493ba4cc2a14a"
 }
