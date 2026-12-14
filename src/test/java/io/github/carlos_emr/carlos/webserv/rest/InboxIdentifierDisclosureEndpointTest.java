@@ -113,9 +113,9 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
     void shouldReturnTheNewestReadableRows_whenLabsAndDocumentsAdvanceIndependently(int limit) {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("41");
         var first = new java.util.ArrayList<LabResultData>();
-        for (int id = 1; id <= 20; id++) first.add(report(id, false, 5));
-        first.add(report(23, true, 1));
-        var next = report(21, false, 4);
+        for (int id = 1; id <= 20; id++) first.add(report(id, "HL7", 5));
+        first.add(report(23, "DOC", 1));
+        var next = report(21, "HL7", 4);
         when(access.canRead(mockLoggedInInfo, 23, "DOC", 42)).thenReturn(true);
         when(access.canRead(mockLoggedInInfo, 21, "HL7", 42)).thenReturn(true);
         when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenAnswer(call -> {
@@ -138,12 +138,35 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
         }
     }
 
-    private LabResultData report(int id, boolean document, int day) {
+    @org.junit.jupiter.api.Test
+    void shouldMergeHospitalReportsIndependently_whenLabsHaveAlreadyFilledTheLimit() {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("41");
+        var lab = report(11, "HL7", 2);
+        var filtered = report(12, "HRM", 5);
+        var newer = report(13, "HRM", 4);
+        when(access.canRead(mockLoggedInInfo, 11, "HL7", 42)).thenReturn(true);
+        when(access.canRead(mockLoggedInInfo, 13, "HRM", 42)).thenReturn(true);
+        when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenAnswer(call -> {
+            int number = call.<InboxManagerQuery>getArgument(1).getPage();
+            var page = new InboxManagerResponse();
+            page.setLabdocs(number == 0 ? List.of(filtered, lab) : List.of(newer));
+            return page;
+        });
+        try (Response response = request().path("/inbox/mine").query("limit", 1).get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            var items = responseJson(response).path("inbox");
+            assertThat(items).hasSize(1);
+            assertThat(items.get(0).path("id").asInt()).isEqualTo(13);
+        }
+    }
+
+    private LabResultData report(int id, String type, int day) {
+        boolean document = "DOC".equals(type);
         var item = mock(LabResultData.class);
         when(item.getSegmentID()).thenReturn(Integer.toString(id));
         when(item.getLabPatientId()).thenReturn("42");
         when(item.isDocument()).thenReturn(document);
-        if (!document) when(item.getLabType()).thenReturn("HL7");
+        if (!document) when(item.getLabType()).thenReturn(type);
         lenient().when(item.getDateObj()).thenReturn(java.sql.Date.valueOf(java.time.LocalDate.of(2026, 11, day)));
         lenient().when(item.compareTo(any(LabResultData.class))).thenCallRealMethod();
         return item;

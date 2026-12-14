@@ -1112,6 +1112,9 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             var slot = new TimeSlot(TEST_PROVIDER, null, new java.util.GregorianCalendar(2026, 7, 12, 9, 0), '1');
             var clinic = mock(SearchConfig.class);
             var provider = mock(io.github.carlos_emr.carlos.appointment.search.Provider.class);
+            var work = new DayWorkSchedule();
+            work.getTimeSlots().put(slot.getAvailableApptTime(), slot.getCode());
+            var searchFilter = new io.github.carlos_emr.carlos.appointment.search.filters.FutureApptFilter();
             var future = new FilterDefinition();
             future.setFilterClassName("FutureAppt");
             future.getParams().put("buffer", "60");
@@ -1127,6 +1130,8 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
                 when(clinic.getFilter()).thenReturn(useOverride ? List.of() : List.of(future));
                 for (String confirmation : List.of("08:00:00", "08:01:00", "09:05:00")) {
                     future.getParams().put("nowDate", "2026-08-12 07:00:00");
+                    assertThat(searchFilter.filterAvailableTimeSlots(clinic, TEST_PROVIDER, TEST_PROVIDER, 1L,
+                            work, List.of(slot), slot.getAvailableApptTime(), future.getParams())).containsExactly(slot);
                     assertThat(FilterDefinition.allowsConfirmation(clinic, provider, slot)).isTrue();
                     org.mockito.Mockito.doAnswer(call -> {
                         future.getParams().put("nowDate", "2026-08-12 " + confirmation);
@@ -1134,9 +1139,38 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
                     }).when(mockScheduleDateDao).lockProviderForScheduleChange(TEST_PROVIDER);
                     assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, new Security(), request, '1',
                             Set.of('1'), () -> FilterDefinition.allowsConfirmation(clinic, provider, slot))).isFalse();
+                    assertThat(searchFilter.filterAvailableTimeSlots(clinic, TEST_PROVIDER, TEST_PROVIDER, 1L,
+                            work, List.of(slot), slot.getAvailableApptTime(), future.getParams())).isEmpty();
                 }
             }
             verify(mockOscarAppointmentDao, never()).persist(any());
+        }
+
+        @Test
+        void shouldApplyTheSameOpenAccessWindow_whenSearchingAndConfirming() {
+            var slot = new TimeSlot(TEST_PROVIDER, null, new java.util.GregorianCalendar(2026, 7, 12, 9, 0), 'o');
+            var clinic = mock(SearchConfig.class);
+            var provider = mock(io.github.carlos_emr.carlos.appointment.search.Provider.class);
+            var work = new DayWorkSchedule();
+            var open = new FilterDefinition();
+            open.setFilterClassName("OpenAccess");
+            when(provider.getFilter()).thenReturn(List.of(open));
+            var search = new io.github.carlos_emr.carlos.appointment.search.filters.OpenAccessFilter();
+            var start = slot.getAvailableApptTime();
+            open.setParams(Map.of("nowDate", "2026-08-11 09:00:00"));
+            // No matching schedule code means this filter alone does not restrict the start.
+            assertThat(search.filterAvailableTimeSlots(clinic, TEST_PROVIDER, TEST_PROVIDER, 1L,
+                    work, List.of(slot), start, open.getParams())).containsExactly(slot);
+            work.getTimeSlots().put(start, 'o');
+            assertThat(search.filterAvailableTimeSlots(clinic, TEST_PROVIDER, TEST_PROVIDER, 1L,
+                    work, List.of(slot), start, open.getParams())).isEmpty();
+            assertThat(FilterDefinition.allowsConfirmation(clinic, provider, slot)).isFalse();
+            open.setParams(Map.of("nowDate", "2026-08-11 09:01:00"));
+            assertThat(search.filterAvailableTimeSlots(clinic, TEST_PROVIDER, TEST_PROVIDER, 1L,
+                    work, List.of(slot), start, open.getParams())).containsExactly(slot);
+            assertThat(FilterDefinition.allowsConfirmation(clinic, provider, slot)).isTrue();
+            open.setParams(Map.of("nowDate", "2026-08-10 09:00:00", "codes", "B"));
+            assertThat(FilterDefinition.allowsConfirmation(clinic, provider, slot)).isTrue();
         }
 
         @Test
