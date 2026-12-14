@@ -71,6 +71,7 @@
 
         if (numRecord == 0) {
             DemographicAccessory da = new DemographicAccessory();
+            da.setDemographicNo(Integer.valueOf(param[0]));
             da.setContent(content);
             demographicAccessoryDao.persist(da);
         } else {

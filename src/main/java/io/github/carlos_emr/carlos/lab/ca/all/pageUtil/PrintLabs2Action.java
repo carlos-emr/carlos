@@ -92,6 +92,7 @@ public class PrintLabs2Action extends ActionSupport {
         LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.READ, LogConst.CON_HL7_LAB, segmentID, request.getRemoteAddr(), "");
 
         try {
+            response.setHeader("Cache-Control", "no-store");
             MessageHandler handler = Factory.getHandler(segmentID);
             // Sanitize patient name for Content-Disposition header to prevent header injection (CRLF, quotes)
             String safeName = handler.getPatientName().replaceAll("[\\r\\n\"\\\\]", "").replaceAll("\\s", "_");
@@ -105,7 +106,7 @@ public class PrintLabs2Action extends ActionSupport {
                 response.setHeader("Content-Disposition", "attachment; filename=\"" + safeName + "_LabReport.pdf\"");
 
                 //first write to a file
-                File f = File.createTempFile("labReport", ".pdf");
+                File f = io.github.carlos_emr.carlos.utility.PathValidationUtils.createSecureTempFile("labReport", ".pdf");
                 try {
                     LabPDFCreator pdf;
                     try (FileOutputStream fos = new FileOutputStream(f)) {

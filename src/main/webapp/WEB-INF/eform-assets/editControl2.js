@@ -1026,8 +1026,11 @@ jQuery(document).ready(function(){
 			sigHTML:"../signature_pad/tabletSignature?inWindow=true&saveToDB=true&demographicNo=",
 			demographicNo:demographicNo,
 			refreshImage: function (e) {
-				var html = "<img src='"+e.storedImageUrl+"&r="+ Math.floor(Math.random()*1001) +"'></img>";
-				doHtml(html);		
+                var source = storedSignatureUrl(e.storedImageUrl);
+                if (!source) return;
+                var image = document.createElement("img");
+                image.src = source;
+                doHtml(image.outerHTML);
 			},
 		signatureInput: "#signatureInput"	
     	});

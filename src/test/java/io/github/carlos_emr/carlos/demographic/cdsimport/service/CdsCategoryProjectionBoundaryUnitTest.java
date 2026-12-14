@@ -58,6 +58,8 @@ class CdsCategoryProjectionBoundaryUnitTest {
                 service, "legacyProjection", new CdsLegacyProjectionService(records));
         ReflectionTestUtils.setField(service, "rxManager", rx);
         assertThrows(AccessDeniedException.class, () -> service.getAllDrugs(42));
+        when(security.hasPrivilege(info, "_rx", "r", 42)).thenReturn(true);
+        assertThrows(AccessDeniedException.class, () -> service.getAllDrugs(42));
         verifyNoInteractions(records, rx);
     }
 
@@ -68,6 +70,7 @@ class CdsCategoryProjectionBoundaryUnitTest {
         when(records.hasSourceFields(42, Set.of("MedicationsAndTreatments"))).thenReturn(true);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_rx", "r", 42)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(info, 42)).thenReturn(true);
         RxManager rx = mock(RxManager.class);
         RxWebService service =
                 new RxWebService() {

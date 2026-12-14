@@ -321,7 +321,10 @@
             // window.name. Pre-existing; fixing it needs a decision on what name to send.
             selectProviderCustom('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>', name);
             <%} else {%>
-            selectProvider('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>');
+            // Finish loading the page's shared scripts before the automatic POST navigates away.
+            document.addEventListener('DOMContentLoaded', function () {
+                selectProvider('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>');
+            }, { once: true });
             <%}%>
             //-->
         </SCRIPT>

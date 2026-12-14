@@ -41,35 +41,27 @@ import io.github.carlos_emr.carlos.managers.DayWorkSchedule;
 public class MultiUnitFilter implements AvailableTimeSlotFilter {
 
     @Override
-    public List<TimeSlot> filterAvailableTimeSlots(SearchConfig clinic, String mrp, String providerId, Long appointmentTypeId, DayWorkSchedule dayWorkScheduleTransfer, List<TimeSlot> currentlyAllowedTimeSlots, Calendar date, Map<String, String> params) {
-        int timeSlotLen = dayWorkScheduleTransfer.getTimeSlotDurationMin();
-        // allowed time codes
-        ArrayList<TimeSlot> filteredResults = new ArrayList<TimeSlot>();
-        for (int i = 0; i < currentlyAllowedTimeSlots.size(); i++) {
-            TimeSlot entry = currentlyAllowedTimeSlots.get(i);
-            Calendar apptStartTime = entry.getAvailableApptTime();
-            Character code = entry.getCode();
-            int apptLength = clinic.getAppointmentDuration(mrp, providerId, appointmentTypeId, code);
+    public List<TimeSlot> filterAvailableTimeSlots(SearchConfig clinic, String mrp, String providerId,
+            Long appointmentTypeId, DayWorkSchedule schedule, List<TimeSlot> slots, Calendar date, Map<String, String> params) {
+        return select(clinic, mrp, providerId, appointmentTypeId, schedule, slots, (slot, duration) -> true);
+    }
 
-            if (apptLength > timeSlotLen) {
-                Calendar nextAppt = (Calendar) apptStartTime.clone();
-                int apptBlockLen = timeSlotLen;
-                for (int j = (i + 1); j < currentlyAllowedTimeSlots.size(); j++) {
-                    apptBlockLen = apptBlockLen + timeSlotLen;
-
-                    TimeSlot nextTimeSlot = currentlyAllowedTimeSlots.get(j);
-                    nextAppt.add(Calendar.MINUTE, timeSlotLen);
-                    if (nextAppt.equals(nextTimeSlot.getAvailableApptTime()) && (apptLength <= apptBlockLen)) {
-                        filteredResults.add(entry);
-                        i = j;  // Move the loop index to end of the multi slot appt
-                        break;
-                    }
-                }
-            } else {
-                filteredResults.add(entry);
+    /** Advance past a visit only when the entire interval can actually be offered. */
+    public List<TimeSlot> select(SearchConfig clinic, String mrp, String providerId, Long appointmentTypeId,
+                                 DayWorkSchedule schedule, List<TimeSlot> slots,
+                                 java.util.function.BiPredicate<TimeSlot, Integer> available) {
+        List<TimeSlot> results = new ArrayList<>();
+        int slotMinutes = schedule.requireTimeSlotDurationMin();
+        for (int i = 0; i < slots.size(); i++) {
+            TimeSlot slot = slots.get(i);
+            Integer duration = clinic.getAppointmentDuration(mrp, providerId, appointmentTypeId, slot.getCode());
+            int last = SufficientContiguousTimeFilter.lastSlot(slots, i, slotMinutes, duration);
+            if (last >= 0 && available.test(slot, duration)) {
+                results.add(slot);
+                i = last; // Multi-unit offers must not reuse the same grid slots.
             }
         }
-        return (filteredResults);
+        return results;
     }
 
     public List<TimeSlot> filterAvailableTimeSlots2(SearchConfig clinic, String mrp, String providerId, Long appointmentTypeId, DayWorkSchedule dayWorkScheduleTransfer, List<TimeSlot> currentlyAllowedTimeSlots, Calendar date, Map<String, String> params) {

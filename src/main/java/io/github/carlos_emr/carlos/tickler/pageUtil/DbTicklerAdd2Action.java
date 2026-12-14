@@ -36,11 +36,9 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
-import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
-import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action;
@@ -299,19 +297,12 @@ public final class DbTicklerAdd2Action extends ActionSupport {
                 // Resolve the provider's default program and CAISI role for the note
                 String progNo = new EctProgram(request.getSession()).getProgram(loggedInProvider.getProviderNo());
                 cmn.setProgram_no(progNo);
-                CaseManagementEntry2Action.determineNoteRole(cmn, loggedInProvider.getProviderNo(), moduleId);
-
                 CaseManagementManager caseManagementMgr = SpringUtils.getBean(CaseManagementManager.class);
-                caseManagementMgr.saveNoteSimple(cmn);
-
-                // Link the encounter note to this tickler
-                CaseManagementNoteLink noteLink = new CaseManagementNoteLink();
-                noteLink.setNoteId(cmn.getId());
-                noteLink.setTableId(Long.valueOf(ticklerNo));
-                noteLink.setTableName(CaseManagementNoteLink.TICKLER);
-                CaseManagementNoteLinkDAO noteLinkDao = SpringUtils.getBean(CaseManagementNoteLinkDAO.class);
-                noteLinkDao.save(noteLink);
-
+                if (!io.github.carlos_emr.carlos.casemgmt.service.SignedEncounterNoteAccess.allowed(
+                        securityInfoManager, caseManagementMgr, loggedInInfo, Integer.parseInt(moduleId), progNo)) {
+                    throw new SecurityException("missing required sec object (_casemgmt.notes)");
+                }
+                CaseManagementEntry2Action.determineNoteRole(cmn, loggedInProvider.getProviderNo(), moduleId);
                 // Associate with TicklerNote issue so it appears in the encounter CPP section
                 IssueDAO issueDao = SpringUtils.getBean(IssueDAO.class);
                 Issue issue = issueDao.findIssueByTypeAndCode("system", "TicklerNote");
@@ -343,11 +334,11 @@ public final class DbTicklerAdd2Action extends ActionSupport {
                         caseManagementIssueDao.saveIssue(cmi);
                     }
                     cmn.getIssues().add(cmi);
-                    caseManagementMgr.saveNoteSimple(cmn);
                 } else {
                     MiscUtils.getLogger().warn(
                             "TicklerNote issue not found in database — tickler note saved without issue link");
                 }
+                caseManagementMgr.saveTicklerNote(cmn, ticklerNo);
             } catch (Exception e) {
                 MiscUtils.getLogger().error(
                         "Failed to write tickler to encounter for ticklerNo=" + ticklerNo, e);

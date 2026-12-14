@@ -75,8 +75,42 @@ public final class OAuthScopes {
      */
     public static final String UNMAPPED_ENDPOINT = "unmapped endpoint";
 
+    /** Whether a scoped consultation request may also store a patient document. */
+    public static final String DOCUMENT_WRITE_GRANTED = OAuthScopes.class.getName() + ".documentWrite";
+
     /** Request-local decision for a scoped eForm revision that also updates a consultation. */
     public static final String CONSULTATION_WRITE_GRANTED = OAuthScopes.class.getName() + ".consultationWrite";
+
+    /** Request-local policy for the clinical details on a demographic read. */
+    public static final String DEMOGRAPHIC_ACCESS = OAuthScopes.class.getName() + ".demographicAccess";
+
+    /** Check both the servlet query and the exact include list CXF binds to the resource. */
+    public record DemographicAccess(boolean restricted, List<String> granted) {
+        private static final Map<String, String> CLINICAL_SCOPES = Map.of(
+                "allergies", "allergy.read", "measurements", "measurement.read",
+                "notes", "note.read", "medications", "rx.read");
+
+        public DemographicAccess {
+            granted = List.copyOf(granted);
+        }
+
+        /** Returns the first refusal code, or null when the complete selection is allowed. */
+        public String denialReason(List<String> includes) {
+            for (String include : includes) {
+                String scope = CLINICAL_SCOPES.get(include);
+                if (scope == null) {
+                    continue;
+                }
+                if (restricted) {
+                    return "restricted_endpoint";
+                }
+                if (!isSatisfiedBy(scope, granted)) {
+                    return "insufficient_scope";
+                }
+            }
+            return null;
+        }
+    }
 
     /**
      * Roots that deliberately need no scope. {@code oauth} is {@code OAuthStatusService}

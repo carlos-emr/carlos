@@ -51,7 +51,14 @@ server_name() {
 }
 
 current_mode() {
-    [ -r "${MODE_FILE}" ] && cat "${MODE_FILE}" || printf 'selfsigned'
+    if [ -e "${MODE_FILE}" ] || [ -L "${MODE_FILE}" ]; then
+        cat "${MODE_FILE}" || printf 'unknown'
+    elif [ -e "${FULLCHAIN}" ] || [ -e "${PRIVKEY}" ] || [ -L "${FULLCHAIN}" ] || [ -L "${PRIVKEY}" ]; then
+        # Do not claim an unlabelled pair, even when locally self-issued.
+        printf 'manual'
+    else
+        printf 'selfsigned'
+    fi
 }
 
 # nginx reads the certificate and key as root, before dropping to www-data, so
@@ -190,13 +197,12 @@ cmd_selfsigned() {
         die "exactly one of ${FULLCHAIN} / ${PRIVKEY} exists. That looks like a half-placed certificate; refusing to overwrite it. Remove the remaining file to regenerate, or restore its partner."
     fi
 
-    if [ -e "${FULLCHAIN}" ]; then
-        if [ "$(current_mode)" != selfsigned ] && [ "${FORCE:-0}" != 1 ]; then
-            # --force is the documented escape hatch and MUST work here: this
-            # is exactly where an operator lands when an ACME name stops
-            # resolving and the front door still has to serve TLS.
-            die "TLS mode is '$(current_mode)'; refusing to overwrite a certificate this script does not manage. Run '$0 selfsigned --force' if that is really what you want."
+    if [ "${FORCE:-0}" != 1 ]; then
+        if [ "$(current_mode)" != selfsigned ] || [ -L "${FULLCHAIN}" ] || [ -L "${PRIVKEY}" ]; then
+            die "TLS mode is '$(current_mode)'; refusing to replace operator-managed files. Run '$0 selfsigned --force' to take over."
         fi
+    fi
+    if [ -e "${FULLCHAIN}" ]; then
         if [ "$(current_mode)" != selfsigned ] && [ "${FORCE:-0}" = 1 ]; then
             log "forcing self-signed mode over '$(current_mode)' as requested"
             # No pre-deletion: generation writes to .new files and mv -f
@@ -219,6 +225,16 @@ cmd_selfsigned() {
         local cur_subject cur_issuer name_changed=0
         cur_subject="$(openssl x509 -noout -subject -nameopt RFC2253 -in "${FULLCHAIN}" 2>/dev/null || true)"
         cur_issuer="$(openssl x509 -noout -issuer -nameopt RFC2253 -in "${FULLCHAIN}" 2>/dev/null || true)"
+        # init-config calls this directly, bypassing the timer's adoption
+        # check. Expiry or a changed key must never overwrite a staged pair.
+        if [ "${FORCE:-0}" != 1 ]; then
+            [ -n "${cur_subject}" ] && [ -n "${cur_issuer}" ] || die "cannot read the current TLS certificate"
+            if [ "${cur_subject#subject=}" != "${cur_issuer#issuer=}" ]; then
+                log "leaving the operator certificate alone; run 'carlos-ctl cert manual' to adopt it"
+                CERT_CHANGED=0
+                return 0
+            fi
+        fi
         if [ "${cur_subject#subject=}" = "${cur_issuer#issuer=}" ]; then
             local cn_match=0
             case ",${cur_subject#subject=}," in
@@ -359,20 +375,6 @@ cmd_renew() {
             certbot renew --quiet --cert-name "$(server_name)" --webroot -w "${ACME_WEBROOT}"
             ;;
         selfsigned)
-            # Two guards for the OPERATOR-MID-ADOPTION window: placing a CA
-            # certificate is a two-step flow (copy the pair, then `carlos-ctl
-            # cert manual`), and until the second step the mode file still
-            # says selfsigned — a renewal firing in between must not
-            # regenerate over the operator's freshly placed pair. (A
-            # half-copied pair is already caught earlier by the loud
-            # half-placed-certificate refusal.)
-            cert_subj="$(openssl x509 -in "${TLS_DIR}/fullchain.pem" -noout -subject 2>/dev/null | sed 's/^subject=//')"
-            cert_iss="$(openssl x509 -in "${TLS_DIR}/fullchain.pem" -noout -issuer 2>/dev/null | sed 's/^issuer=//')"
-            if [ -n "${cert_subj}" ] && [ "${cert_subj}" != "${cert_iss}" ]; then
-                log "a certificate that is not self-issued is in place but the mode is still selfsigned;"
-                log "leaving it alone — run 'carlos-ctl cert manual' to adopt it."
-                return 0
-            fi
             # CERT_CHANGED tells us whether a new pair was actually written;
             # reloading nginx twice a day for nothing would churn worker
             # processes and drop keepalive connections mid-consultation.
@@ -391,6 +393,7 @@ cmd_renew() {
                 exit 1
             fi
             ;;
+        *) die "unrecognized TLS mode; check ${MODE_FILE}" ;;
     esac
 }
 

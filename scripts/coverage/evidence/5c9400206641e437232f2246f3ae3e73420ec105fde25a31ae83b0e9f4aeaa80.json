@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "542d88b1cc3ba0970e1afabbe57ea33f67ec8191",
+  "comparisonSha256": "08f0324431236dd33b8ece9123c80ccb2cd25a416e3f2e73ef8a473e8f96c37d",
+  "baselineCommit": "f4bfe8cec8e59c9a7ec4713d0048e0598f04fdb4",
+  "baselineSourceTree": "542d88b1cc3ba0970e1afabbe57ea33f67ec8191",
+  "baselineReportSha256": "d2ec0a26ff77001de3ed0b5ade06a18fea014b56f1d335a5e32c5c0cc9453eec",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 mfa. 232 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecurityDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "17d0df622500067df16bd841169005ed0e3a2d52"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecurityDaoImpl.java": {
+      "lines": 81.81818181818181,
+      "instructions": 78.78787878787878,
+      "branches": 66.66666666666667,
+      "missedLines": [
+        230,
+        231,
+        233,
+        240,
+        241,
+        242,
+        243,
+        244
+      ],
+      "missedBranchLines": [
+        164,
+        166,
+        167,
+        230,
+        241
+      ],
+      "executableLines": 44,
+      "sourceBlob": "5b9f9839c7eec6ee45271ad5568ec41fb3fc7794"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Security.java": {
+      "lines": 90.0,
+      "instructions": 89.47368421052632,
+      "branches": 91.66666666666667,
+      "missedLines": [
+        55
+      ],
+      "missedBranchLines": [
+        140
+      ],
+      "executableLines": 10,
+      "sourceBlob": "a464f6c7dc2086de738215ad37eeea5b238745f6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 97.72727272727273,
+      "instructions": 98.03439803439804,
+      "branches": 93.61702127659575,
+      "missedLines": [
+        829,
+        830,
+        856,
+        857
+      ],
+      "missedBranchLines": [
+        828,
+        855,
+        984,
+        1444,
+        1448
+      ],
+      "executableLines": 176,
+      "sourceBlob": "538075ad20240ac8a4f1cbaff9043875d2c34275"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/PendingMfaChallengeCache.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 17,
+      "sourceBlob": "bb581764d1aa90f2c194e960f71f20f15b429328"
+    }
+  }
+}

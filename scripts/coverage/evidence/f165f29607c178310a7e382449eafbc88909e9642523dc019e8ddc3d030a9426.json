@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "80e78a1cd1ba05b8a3806ae614073d3925dcfc52",
+  "comparisonSha256": "b03826f5c5967285d62a1ab5379a705c26608a442fb8117006406ec6356e3bcd",
+  "baselineCommit": "ae127138d19ba711e8b2b25d3e721f02956f260e",
+  "baselineSourceTree": "80e78a1cd1ba05b8a3806ae614073d3925dcfc52",
+  "baselineReportSha256": "c6ae9a3fb2735016b28ee73984d21c6fc2a9208c86acd693243ecfe3a4d1db17",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 demographics. 415 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/Contact2Action.java": {
+      "lines": 97.63513513513513,
+      "instructions": 96.98089956869994,
+      "branches": 94.6078431372549,
+      "missedLines": [
+        182,
+        183,
+        203,
+        204,
+        221,
+        225,
+        226
+      ],
+      "missedBranchLines": [
+        183,
+        204,
+        226,
+        1250,
+        1252,
+        1254,
+        1267,
+        1292
+      ],
+      "executableLines": 296,
+      "sourceBlob": "657774d9bacb406c6032a608fdc3e0e23cbec345"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDao.java": {
+      "lines": 89.88764044943821,
+      "instructions": 84.04966571155683,
+      "branches": 66.66666666666667,
+      "missedLines": [
+        28,
+        35,
+        36,
+        41,
+        42,
+        58,
+        59,
+        60,
+        61,
+        63,
+        197,
+        215,
+        216,
+        218,
+        219,
+        295,
+        302,
+        303
+      ],
+      "missedBranchLines": [
+        47,
+        50,
+        57,
+        65,
+        66,
+        102,
+        116,
+        118,
+        132,
+        135,
+        136,
+        164,
+        169,
+        171,
+        177,
+        180,
+        183,
+        189,
+        195,
+        196,
+        214,
+        231,
+        246,
+        247,
+        255,
+        258,
+        262,
+        266,
+        268,
+        273,
+        274,
+        275,
+        284,
+        285,
+        289,
+        291,
+        293,
+        294,
+        298,
+        302,
+        303
+      ],
+      "executableLines": 178,
+      "sourceBlob": "8a2fe18fe5e2a002c0643eaff7b66132e8037e72"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ContactIds.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 4,
+      "sourceBlob": "e4133f99e9a581800231f4f00073f92010f50c0a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/DemographicContactCreator.java": {
+      "lines": 96.82539682539682,
+      "instructions": 92.66055045871559,
+      "branches": 84.61538461538461,
+      "missedLines": [
+        341,
+        348
+      ],
+      "missedBranchLines": [
+        335,
+        341,
+        347
+      ],
+      "executableLines": 63,
+      "sourceBlob": "8b3346187ae21efd845762ffe01d22cac543a425"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": {
+      "lines": 98.30508474576271,
+      "instructions": 97.495183044316,
+      "branches": 87.14285714285714,
+      "missedLines": [
+        447,
+        613
+      ],
+      "missedBranchLines": [
+        433,
+        434,
+        599,
+        600,
+        824,
+        830,
+        831
+      ],
+      "executableLines": 118,
+      "sourceBlob": "d896b232863635f4a8423760aa5a60f783510166"
+    }
+  }
+}

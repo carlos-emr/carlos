@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decision/AnnualReviewStorage.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 84.44444444444444,
+    "instructions": 80.87649402390439,
+    "branches": 64.81481481481481,
+    "missedLines": [
+      41,
+      52,
+      74,
+      84,
+      85,
+      88,
+      89
+    ],
+    "missedBranchLines": [
+      37,
+      40,
+      48,
+      56,
+      66,
+      68,
+      71,
+      76,
+      78,
+      83,
+      85
+    ],
+    "executableLines": 45,
+    "sourceBlob": "7d58d95f2c1dcafedf2ce260674c9f4f497c32c7"
+  },
+  "evidenceSha256": "c0d13d9106cd9b2e39150bbfd8f041bb6c3c81ac7021067e85f01d33b5394c15"
+}

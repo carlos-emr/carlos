@@ -397,6 +397,11 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
                              mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
                     spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                             org.springframework.transaction.PlatformTransactionManager.class)).thenReturn(manager);
+                    var documents = Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class);
+                    Mockito.when(documents.findForPageMutation(Mockito.anyInt())).thenAnswer(call ->
+                            new io.github.carlos_emr.carlos.commn.model.Document(call.<Integer>getArgument(0)));
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                            io.github.carlos_emr.carlos.commn.dao.DocumentDao.class)).thenReturn(documents);
                     return CommonLabResultData.acknowledgeReport(170, "999998", "", "DOC", false, null);
                 }
             };
@@ -465,6 +470,11 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
                      MockedStatic<CommonLabResultData> common = mockStatic(CommonLabResultData.class, CALLS_REAL_METHODS)) {
                     spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                             org.springframework.transaction.PlatformTransactionManager.class)).thenReturn(manager);
+                    var documents = Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class);
+                    Mockito.when(documents.findForPageMutation(Mockito.anyInt())).thenAnswer(call ->
+                            new io.github.carlos_emr.carlos.commn.model.Document(call.<Integer>getArgument(0)));
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                            io.github.carlos_emr.carlos.commn.dao.DocumentDao.class)).thenReturn(documents);
                     if (wholeChain) {
                         // Exercise materialization of an older routing row too, independently
                         // of the already separately tested server-side version-chain lookup.

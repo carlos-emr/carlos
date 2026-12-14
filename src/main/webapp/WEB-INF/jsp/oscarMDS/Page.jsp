@@ -179,7 +179,11 @@
                         Integer number_of_rows_per_page = pageSize;
                         Integer totalNoPages = pageCount;
                         Integer total_row_index = labdocs.size() - 1;
-                        if (total_row_index < 0 || (totalNoPages != null && totalNoPages.intValue() == (pageNum + 1))) {
+                        // A page whose every row was hidden from this user is not the end of the inbox:
+                        // without NoMoreItems, Index.jsp asks for the next page itself.
+                        boolean pageFiltered = Boolean.TRUE.equals(request.getAttribute("inboxPageFiltered"));
+                        if ((total_row_index < 0 && !pageFiltered)
+                                || (totalNoPages != null && totalNoPages.intValue() == (pageNum + 1))) {
                     %>
                     <%
                         if (isListView) { %>
