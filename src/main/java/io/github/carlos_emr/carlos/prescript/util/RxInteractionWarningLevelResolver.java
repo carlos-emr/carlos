@@ -13,23 +13,24 @@
 package io.github.carlos_emr.carlos.prescript.util;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Resolves the drug-drug interaction warning level that applies when one provider prescribes for
  * one patient.
  *
- * <p>The level is stored in three places, all under the name {@value #PROPERTY_NAME}: the
- * facility (Administration &gt; Facilities), the provider's preferences ({@code property} row)
- * and the patient's demographic record ({@code demographic_ext} row). The facility value is the
+ * <p>The level is stored in three places: the clinic setting ({@code SystemPreferences}
+ * {@code rx_interaction_warning_level} under Administration &gt; System Management &gt; Manage Clinic Info),
+ * the provider's preferences ({@code property} row {@value #PROPERTY_NAME})
+ * and the patient's demographic record ({@code demographic_ext} row {@value #PROPERTY_NAME}). The clinic value is the
  * default; a provider value above {@link #NOT_SPECIFIED} replaces it, and a patient value above
- * {@link #NOT_SPECIFIED} replaces both. This is the precedence {@code DrugrefUtil} has always
- * documented; before issue #4506 nothing read any of the three, so the setting was stored and
- * ignored.</p>
+ * {@link #NOT_SPECIFIED} replaces both.</p>
  *
  * <p>Levels follow the option values of the three settings pages: {@link #LOW} shows every
  * interaction, {@link #MEDIUM} moderate and major, {@link #HIGH} major only, and {@link #NONE}
@@ -41,7 +42,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  */
 public class RxInteractionWarningLevelResolver {
 
-    /** The facility, provider-property and demographic-extension name of the setting. */
+    /** The provider-property and demographic-extension name of the setting. */
     public static final String PROPERTY_NAME = "rxInteractionWarningLevel";
 
     /** No level chosen at this scope; the next scope down (or every interaction) applies. */
@@ -57,28 +58,53 @@ public class RxInteractionWarningLevelResolver {
 
     private final UserPropertyDAO userPropertyDao;
     private final DemographicExtDao demographicExtDao;
+    private final SystemPreferencesDao systemPreferencesDao;
 
     /**
      * @param userPropertyDao   reads the provider's {@value #PROPERTY_NAME} preference
      * @param demographicExtDao reads the patient's {@value #PROPERTY_NAME} setting
      */
     public RxInteractionWarningLevelResolver(UserPropertyDAO userPropertyDao, DemographicExtDao demographicExtDao) {
+        this(userPropertyDao, demographicExtDao, null);
+    }
+
+    /**
+     * @param userPropertyDao      reads the provider's {@value #PROPERTY_NAME} preference
+     * @param demographicExtDao    reads the patient's {@value #PROPERTY_NAME} setting
+     * @param systemPreferencesDao reads the clinic's {@code rx_interaction_warning_level} default
+     */
+    public RxInteractionWarningLevelResolver(UserPropertyDAO userPropertyDao,
+                                             DemographicExtDao demographicExtDao,
+                                             SystemPreferencesDao systemPreferencesDao) {
         this.userPropertyDao = userPropertyDao;
         this.demographicExtDao = demographicExtDao;
+        this.systemPreferencesDao = systemPreferencesDao;
     }
 
     /**
      * The level for this provider prescribing for this patient.
      *
-     * @param loggedInInfo  the prescribing provider's session; its current facility supplies the default
+     * @param loggedInInfo  the prescribing provider's session
      * @param demographicNo the patient
      * @return one of {@link #NOT_SPECIFIED}, {@link #LOW}, {@link #MEDIUM}, {@link #HIGH}, {@link #NONE}
      */
     public int resolve(LoggedInInfo loggedInInfo, int demographicNo) {
         int level = NOT_SPECIFIED;
-        Facility facility = loggedInInfo.getCurrentFacility();
-        if (facility != null && isLevel(facility.getRxInteractionWarningLevel())) {
-            level = facility.getRxInteractionWarningLevel();
+        SystemPreferencesDao prefs = this.systemPreferencesDao;
+        if (prefs == null) {
+            try {
+                prefs = SpringUtils.getBean(SystemPreferencesDao.class);
+            } catch (RuntimeException ignored) {
+                prefs = null;
+            }
+        }
+        if (prefs != null) {
+            int clinicLevel = prefs.getReadIntPreference(
+                    SystemPreferences.CLINIC_SETTINGS_KEYS.rx_interaction_warning_level,
+                    NOT_SPECIFIED, NOT_SPECIFIED, NONE);
+            if (isLevel(clinicLevel)) {
+                level = clinicLevel;
+            }
         }
 
         UserProperty providerSetting = userPropertyDao.getProp(loggedInInfo.getLoggedInProviderNo(), PROPERTY_NAME);
