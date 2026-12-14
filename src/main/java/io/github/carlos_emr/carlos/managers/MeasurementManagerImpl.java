@@ -186,7 +186,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
             LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.getMeasurementByDemographicIdAfter",
                     "demographicId=" + demographicId + " updateAfter=" + updateAfter);
         }
-        return results;
+        return restoreOverlapOffsets(results, getDatabaseTimeZone().toZoneId(), false);
     }
 
     @Override
@@ -793,7 +793,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
                 "programId=" + programId + ", providerNo=" + providerNo + ", demographicId=" + demographicId
                         + ", updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive.getTime());
 
-        return (results);
+        return restoreOverlapOffsets(results, getDatabaseTimeZone().toZoneId(), false);
     }
 
     @Override

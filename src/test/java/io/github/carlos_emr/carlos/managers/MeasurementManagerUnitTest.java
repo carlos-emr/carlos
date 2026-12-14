@@ -117,11 +117,22 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
                 .thenReturn(List.of(offset));
         Date after = new Date(1000);
         when(mockMeasurementDao.findByCreateDateAndId(after, Integer.MAX_VALUE, 3)).thenReturn(List.of(row));
-        var page = measurementManager.getCreatedAfterDateForSync(mockLoggedInInfo, after, 2, rows -> rows);
-        assertThat(page).singleElement().satisfies(reading -> {
+        when(mockMeasurementDao.find(Integer.valueOf(61))).thenReturn(row);
+        when(mockMeasurementDao.findByDemographicLastUpdateAfterDate(TEST_DEMO_NO, after)).thenReturn(List.of(row));
+        when(mockMeasurementDao.findByProviderDemographicLastUpdateDate("99", TEST_DEMO_NO, after, 2))
+                .thenReturn(List.of(row));
+        Calendar cutoff = Calendar.getInstance();
+        cutoff.setTime(after);
+        var pages = List.of(
+                List.of(measurementManager.getMeasurement(mockLoggedInInfo, 61)),
+                measurementManager.getCreatedAfterDateForSync(mockLoggedInInfo, after, 2, rows -> rows),
+                measurementManager.getMeasurementByDemographicIdAfter(mockLoggedInInfo, TEST_DEMO_NO, after),
+                measurementManager.getMeasurementsByProgramProviderDemographicDate(
+                        mockLoggedInInfo, 11, "99", TEST_DEMO_NO, cutoff, 2));
+        assertThat(pages).allSatisfy(page -> assertThat(page).singleElement().satisfies(reading -> {
             assertThat(reading.getDateObserved().toInstant()).isEqualTo(java.time.Instant.parse("2026-11-01T05:30:00Z"));
             assertThat(reading.getCreateDate()).isEqualTo(created);
-        });
+        }));
         assertThat(row.getDateObserved()).isEqualTo(later);
     }
 
