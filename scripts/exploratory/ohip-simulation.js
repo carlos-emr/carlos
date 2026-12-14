@@ -40,14 +40,14 @@ function check(section, label, expected, patch) {
   test('OHIP ' + section + ' ' + label + ' expects ' + expected, async () => {
     const {sql, patient} = demo();
     const v = {card: hin, ver: 'ZZ', payer: 'HCP', payee: 'P', master: '3866', admission: prior, ref: '123456',
-      lab: '', review: '', sli: 'OFF', dx: '250', units: '1', fee: '34.70', code: 'A007A', date: day, ...patch};
+      visit:'00', lab: '', review: '', sli: 'OFF', dx: '250', units: '1', fee: '34.70', code: 'A007A', date: day, ...patch};
     const status = v.payer === 'WCB' ? 'W' : 'O';
     sql.transaction([
       {query: 'UPDATE demographic SET hin=?,ver=? WHERE demographic_no=?',
         parameters: [v.card, v.ver, patient]},
       {query: `UPDATE billing_on_cheader1 SET hin=?,ver=?,pay_program=?,payee=?,ref_num=?,facilty_num=?,
-        admission_date=?,ref_lab_num=?,man_review=?,location=?,status=?,total=? WHERE id=? AND demographic_no=?`,
-        parameters: [v.card,v.ver,v.payer,v.payee,v.ref,v.master,v.admission,v.lab,v.review,v.sli,status,v.fee,id,patient]},
+        admission_date=?,ref_lab_num=?,man_review=?,location=?,status=?,total=?,visittype=? WHERE id=? AND demographic_no=?`,
+        parameters: [v.card,v.ver,v.payer,v.payee,v.ref,v.master,v.admission,v.lab,v.review,v.sli,status,v.fee,v.visit,id,patient]},
       {query: 'UPDATE billing_on_item SET service_code=?,fee=?,ser_num=?,service_date=?,dx=?,status=? WHERE ch1_id=?',
         parameters: [v.code,v.fee,v.units,v.date === 'future' ? tomorrow : v.date,v.dx,status,id]},
     ]);
@@ -127,3 +127,18 @@ for (const code of ['A00XA','A007D','I007A','O007A','7007A']) flag('4.7','invali
 for (const dx of ['2','25']) flag('4.7','short diagnosis '+dx,{dx});
 for (const [code,lab] of [['L700A','1234'],['L100B','1234'],['L100A','ABCD']])
   flag('4.7', 'referred laboratory '+code+' '+lab,{code,lab});
+
+// §4.7, pp. 24–27. Four numeric characters remain acceptable for
+// non-hospital diagnostic services. A hospital visit changes that rule.
+for (const code of ['J103C','J301C','J102C']) {
+  accept('4.7',code+' office diagnostic numeric location',{code,visit:'00',sli:'3821'});
+  flag('4.7',code+' hospital diagnostic numeric location',{code,visit:'02',sli:'3821'});
+  flag('4.7',code+' hospital diagnostic unknown three letters',{code,visit:'02',sli:'XYZ'});
+  accept('4.7',code+' hospital diagnostic valid location',{code,visit:'02',sli:'HIP'});
+}
+for (const code of ['C002A','H001A','W001A']) {
+  const visit=code.startsWith('W')?'04':'02';
+  const sli=visit==='04'?'RTF':'HIP';
+  flag('4.10',code+' institutional visit missing facility',{code,visit,sli,master:''});
+  accept('4.10',code+' institutional visit with facility',{code,visit,sli});
+}

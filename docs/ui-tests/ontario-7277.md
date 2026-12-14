@@ -4,6 +4,8 @@
 
 **Prioritize the lost referral, filtered clinical history and unwanted print comments for release retesting.** The billing simulation also returned Pass on incomplete claims. The team should decide which checks the simulation promises before treating it as a readiness check.
 
+**[Follow-up with 2026 OSCAR 19 and intent review](intent-7277.md)** corrects the office-location expectation in #16 and qualifies the grouped verdicts in #17. The counts and ledger below describe the original run at 52f0df80180.
+
 ## Results
 
 | New opt-in replay | Pass | Fail | What was compared |
@@ -47,13 +49,13 @@ Select a specific location in ordinary Create Invoice and press Next. The hidden
 
 ### 16. Manual service entry and review miss expected warnings
 
-Type J103C or J301C with the default Not Applicable location. Review is reachable without a specific SLI warning, while simulation flags a missing location for both. J102C, G104A, G111A and X182B also reached review. Compare the typed-code path with grid-derived flags in billingON.jsp. WCB T101A and V302A gave no specific WSIB warning. S197A ($7,934.35) and S266A ($5,289.55) offered Save above the archived $5,000 single-line limit. The missing-diagnosis prompts for A007A and G400A worked. Confirm rule currency and exceptions before adding hard stops.
+The original six Clinic Visit observations are withdrawn as evidence of a missing hospital warning. The default is a four-digit clinic number permitted for non-hospital diagnostics under §4.7. The updated replay selects Hospital Visit (02) and an admission date. J103C, J301C, J102C, G104A, G111A and X182B still reach Save without a specific SLI warning. Compare the typed-code path with grid-derived flags in billingON.jsp. WCB T101A and V302A gave no specific WSIB warning. S197A ($7,934.35) and S266A ($5,289.55) offered Save above the archived $5,000 single-line limit. The missing-diagnosis prompts for A007A and G400A worked. Confirm rule currency and exceptions before adding hard stops.
 
 ### 17. Simulation returns Pass on incomplete stored claims
 
 Open OHIP simulation for the isolated provider and service date. Submit once and reload after each fixture change. All 54 positive controls passed. Of 103 single-claim cases expected to trigger review, only seven did so. Those detected were short and nonnumeric health numbers, version ##, five-digit referral, zero services and missing SLI on J103C/J301C. The other 96 returned Pass with zero errors. Examples include missing diagnoses, a $34.70 fee split across three services, $5,000.01, admission after service, and omitted referrals. §4.14 MOD 10 is a recommended check. U021A and U236A appear in §4.9 despite the §4.7 prefix restriction. H001A is an exploratory category check, outside the explicit relationship rows.
 
-For §4.10, pages 40–63 yielded 885 unique explicit services after expanding C998B/C and C999B/C, merging identical H985A rows and leaving the H100A referral question mark unresolved. The T---A wildcard is sampled separately with T101A. Seven explicit combinations are in the single-claim suite. The remaining **1,411 service/field combinations** were placed in groups of up to eight lines sharing one missing header field. The 354 referral, 745 master-number and 312 admission-date combinations yielded 45, 94 and 39 groups respectively. All 178 reports showed all their service codes and returned Pass. This tests a grouped verdict. Individual adjudication, all clinically valid combinations, current pricing and submission acceptance remain untested. Review the scope of OhipClaimFileService and the wording of Pass.
+For §4.10, pages 40–63 yielded 885 unique explicit services after expanding C998B/C and C999B/C, merging identical H985A rows and leaving the H100A referral question mark unresolved. The T---A wildcard is sampled separately with T101A. Seven explicit combinations are in the single-claim suite. The remaining **1,411 service/field combinations** were placed in groups of up to eight lines sharing one missing header field. The 354 referral, 745 master-number and 312 admission-date combinations yielded 45, 94 and 39 groups respectively. All 178 reports used Clinic Visit (00), showed all their service codes and returned Pass. The follow-up found that facility validation depends on visit type. This tests a grouped verdict. Individual adjudication, all clinically valid combinations, current pricing and submission acceptance remain untested. Review the scope of OhipClaimFileService and the wording of Pass.
 
 ### 18. Ontario demo reference differences
 

@@ -133,15 +133,26 @@ for (const [code,pay] of [['T101A','WCB'],['V302A','WCB'],['A007A','ODP'],['G400
   });
 }
 
+// Hospital visits only. The office default is separately checked through Save.
 for (const code of ['J102C','J103C','J301C','G104A','G111A','X182B']) {
-  test('4.13 typed '+code+' needs a specific SLI, not the default', async t => {
+  test('4.13 hospital visit typed '+code+' needs a specific SLI, not the default', async t => {
     const p = await invoice(t,{sli:'3821',code});
+    await field(p,'xml_visittype').selectOption('02| Hospital Visit');
+    const date=await field(p,'service_date').inputValue();
+    assert.match(date,/^\d{4}-\d\d-\d\d$/);
+    await p.locator('#xml_vdate_cal').click();
+    await p.locator('.flatpickr-calendar.open .flatpickr-day.today').click({timeout:5000});
+    assert.equal(await field(p,'xml_vdate').inputValue(),date);
     const messages = [];
     p.on('dialog',async d=>{messages.push(d.message());await d.dismiss();});
     await p.locator('#titlesearch input[name=submit][type=submit]').click();
     if (!messages.length) await p.locator('body').waitFor();
     const text = (await p.locator('body').innerText()).replace(/\s+/g,' ');
     assert.ok(messages.length || text.includes(code),'Expected code on review or an explicit alert');
+    if (!messages.length) {
+      assert.match(text,/Hospital Visit/i);
+      assert.ok(await button(p,'Save').isVisible(),'Expected an actionable review');
+    }
     assert.ok(messages.some(d=>/SLI|location indicator/i.test(d)) || /requires? an? SLI/i.test(text),
       'Typed code reached review without the missing-SLI warning');
   });
@@ -156,5 +167,68 @@ for (const code of ['S197A','S266A']) {
     const body = await p.locator('body').innerText();
     assert.ok(total<=5000 || !(await button(p,'Save').isVisible()) || /exceed|too large|maximum fee/i.test(body),
       'Review offers Save without a fee limit warning');
+  });
+}
+
+// #7277 intent check. The checkbox supplies a default, but users can overwrite it.
+// Compare what the entry actually submits with what the review sends back.
+for (const checked of [true,false]) {
+  test('Back to Edit round trip with referral default '+checked,async t=>{
+    const p=await invoice(t,{code:'A005A',sli:'HOP'});
+    await field(p,'rfcheck').setChecked(checked);
+    await field(p,'referralCode').fill('234567');
+    await field(p,'referralDocName').fill('FAKE-EDIT');
+    await p.keyboard.press('Escape');
+    const requests=[];
+    p.on('request',r=>{
+      if (r.isNavigationRequest() && r.method()==='POST')
+        requests.push(new URLSearchParams(r.postData()));
+    });
+    await review(p);
+    const sent=requests[0];
+    assert.equal(sent.has('rfcheck'),checked);
+    assert.equal(sent.get('referralCode'),'234567');
+    assert.equal(sent.get('referralDocName'),'FAKE-EDIT');
+    await back(p);
+    const returned=Object.fromEntries(await Promise.all(['referralCode','referralDocName','xml_slicode']
+      .map(async key=>[key,await field(p,key).inputValue()])));
+    console.log('Referral round trip', {checked,echoed:requests.at(-1).has('rfcheck'),returned});
+    assert.deepEqual(returned,{referralCode:'234567',referralDocName:'FAKE-EDIT',xml_slicode:'HOP'});
+  });
+}
+
+test('Explicitly unchecking the referral default intentionally clears both fields',async t=>{
+  const p=await invoice(t,{code:'A005A'});
+  const box=field(p,'rfcheck');
+  await box.check();
+  await field(p,'referralCode').fill('234567');
+  await field(p,'referralDocName').fill('FAKE-EDIT');
+  await box.uncheck();
+  for (const key of ['referralCode','referralDocName']) assert.equal(await field(p,key).inputValue(),'');
+});
+
+// Test the stored result separately from the absence of a prompt. Use the
+// form's actual option 0 so that the clinic number is not mistaken for an SLI.
+for (const [code,flag] of [['J103C','1'],['J301C','1'],['J102C','0'],['A007A','0']]) {
+  test('Typed '+code+' without a selected location through Save (demo flag '+flag+')',async t=>{
+    const {sql}=demo();
+    const p=await invoice(t,{code});
+    const sli=field(p,'xml_slicode');
+    await sli.selectOption({index:0});
+    const defaultValue=await sli.inputValue();
+    assert.match(await sli.locator('option:checked').innerText(),/Not Applicable|N\/A/i);
+    assert.equal(sql.value(`SELECT sliFlag FROM billingservice WHERE service_code=? AND region='ON'
+      AND CURDATE() BETWEEN billingservice_date AND termination_date ORDER BY billingservice_date DESC LIMIT 1`,[code]),flag);
+    const warnings=[];
+    p.on('dialog',async d=>{warnings.push(d.message());await d.dismiss();});
+    await p.locator('#titlesearch input[name=submit][type=submit]').click();
+    assert.deepEqual(warnings,[],'Non-hospital diagnostic service accepts a four-digit location');
+    assert.match(await field(p,'xml_visittype').inputValue(),/^00/);
+    await button(p,'Back to Edit').waitFor();
+    const [,stored,, ,service]=await save(p);
+    assert.equal(service,code);
+    console.log('Location saved',{code,defaultValue,stored});
+    assert.match(defaultValue,/^\d{4}$/);
+    assert.equal(stored,defaultValue);
   });
 }
