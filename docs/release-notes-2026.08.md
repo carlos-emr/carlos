@@ -18,6 +18,46 @@ Review the `ANNUAL_REVIEW_CONFIG_DIR` setting before switching nodes.
 Older versions can read only
 one row of a custom prevention selection, so check compatibility before rollback.
 
+## Changes to know before upgrading or rolling back
+
+- **PIN sign-in and rollback.** The first time a provider signs in where their
+  PIN is required, CARLOS stores the PIN again as a BCrypt hash, and every PIN
+  set or changed from now on is stored the same way. Earlier versions cannot read these hashes. After
+  a rollback, those providers cannot sign in where a PIN is required until an
+  administrator sets a new PIN in the older version. Plan for that before you
+  roll back.
+- **MFA sign-in limit.** After five wrong authenticator codes, MFA sign-in to
+  that account is refused on every server and in every browser. It works again
+  once five minutes have passed since the last wrong code. A correct sign-in
+  resets the count. Each code is accepted only once. Each server holds at most
+  three sign-ins waiting for a code for the same account.
+- **Annual review plans.** A saved plan now reopens with only the risks that
+  were ticked when it was saved, plus the age and sex groups that apply to the
+  patient and any checklist item recorded as done or not applicable. Earlier
+  versions listed every configured risk, so reopened plans show fewer risk
+  sections. Nothing that was recorded is lost. A new plan still offers every
+  configured risk.
+- **Ocean eReferral attachments.** When the Ocean toolbar fetches the
+  attachments queued for a referral, CARLOS hands them over once and archives
+  them, as OSCAR 19 did. A later referral for the same patient never carries an
+  earlier referral's attachments. Fetching them needs consultation write access
+  for the patient, the same access needed to queue them.
+- **DHIR immunization submission.** If the ONE ID gateway cannot be reached,
+  or it refuses the sign-in, the result page says that nothing was sent. You
+  can send the same review again after signing in to ONE ID. If CARLOS cannot
+  tell whether the registry received a submission (a timeout after sending, or
+  a gateway error), the immunization stays pending. It cannot be sent again from
+  CARLOS until that pending entry is reconciled with the registry. This release
+  has no screen for that step.
+- **Signed eForms imported from OSCAR 19.** A form signed with the signature pad
+  in OSCAR 19 keeps its stored signature reference, which names OSCAR's web
+  address. CARLOS now saves such a form again without asking for a new
+  signature. CARLOS cannot yet show or print a signature stored that way. Making
+  a PDF of the form, or faxing it, stops with an error rather than sending it
+  unsigned.
+- **Translations.** French, Spanish, Polish and Portuguese messages that showed
+  codes such as "xe9" in place of accented letters now display correctly.
+
 ## Upgrading phone and fax numbers
 
 Verify a full backup before the upgrade. The package converts existing contact
