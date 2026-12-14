@@ -1092,7 +1092,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     private NoteOpenLock checkNoteLockOnOpen(boolean opensForEditing, Long noteId, Integer demographicNo,
             String providerNo, String ipAddress) {
         if (opensForEditing) {
-            CasemgmtNoteLock lock = isNoteEdited(noteId, demographicNo, providerNo, ipAddress, request.getSession().getId());
+            // NoteLockLease.acquire never returns null (it returns the held lock or the one it
+            // creates); the static analyser cannot see across that call, so say it here.
+            CasemgmtNoteLock lock = Objects.requireNonNull(
+                    isNoteEdited(noteId, demographicNo, providerNo, ipAddress, request.getSession().getId()),
+                    "note lock");
             return new NoteOpenLock(lock, lock.isLocked());
         }
         return new NoteOpenLock(null, isLockedByAnotherProvider(noteId, demographicNo, providerNo));
