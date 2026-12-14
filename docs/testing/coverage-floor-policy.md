@@ -1293,3 +1293,24 @@ coverage. The measurement manager and both DAO implementations also have
 raised every existing threshold. This focused run covers the reviewed changes
 and leaves full release qualification to the combined suite.
 [Measured evidence](../../scripts/coverage/evidence/eb2f158c945eb9a27ecaf1857eafd2ebf41daf12868776f36c50815001dd2116.json)
+
+The combined release pull request #7271 review follow-ups (unmatched lab
+review, flowsheet undo, schedule template codes, waiting-list removal, BC bill
+reprocessing, digital signatures, the document inbox, the DHIR claim release,
+the Ocean eReferral fetch and imported eForm pad signatures) were measured at
+`e063ffd3e0` on OpenJDK 25 in a focused run of 60 test classes: 1013 tests,
+with no failures or errors. The one skip is the DHIR review browser test,
+which aborts by assumption when no browser driver is configured. The importer
+binds the 14 changed sources to their new blobs. It raises
+`DhirSubmissionService` to 93.94% lines, 92.67% instructions and 80.00%
+branches, `DHIRSubmissionManager` to 98.17% instructions,
+`DigitalSignatureUtils` to 73.68% branches and `WaitingListAvailabilityService`
+to 96.55% instructions and 68.18% branches. Every other floor is kept, including
+those above this run (`BillingReProcessBill2Action`, `FlowSheetCustom2Action`,
+`DmsInboxManage2Action`, `SubmitImmunization2Action`, `CommonLabResultData`,
+`ScheduleTemplateCodeSetting2Action` and `ConsultationWebService` on all three
+metrics, `AddEForm2Action` and `DHIRSubmissionManager` on branches,
+`DigitalSignatureUtils` on lines and instructions); the release-lane union
+must still meet them. No waiver was added, and the 54 unreviewed zero floors
+are unchanged. This focused measurement does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/fe65f4f4993afd56721ad195e049088f82803eb3dd4dce03a3305c19873afd2c.json)
