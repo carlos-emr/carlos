@@ -111,6 +111,8 @@ public class MobileSettings {
             ZoneId selected = ZoneId.of(zone);
             boolean clinical = flag("clinical");
             if (clinical) requireClinicZone(selected);
+            // Refuse a malformed chart number switch here, before any patient card is read.
+            flag("chartNumber");
             return new Config(client, issuer, redirect, selected, flag("issuance"), clinical);
         } catch (IllegalArgumentException e) {
             LogManager.getLogger(MobileSettings.class).error("Check mobile issuer, redirect, zone and switches");
@@ -136,8 +138,9 @@ public class MobileSettings {
         return properties.getProperty("mobile.statuses", "");
     }
 
+    /** Parsed like the other switches: absent means off, and a malformed value suspends mobile. */
     boolean chartNumberApproved() {
-        return "true".equals(properties.getProperty("mobile.chartNumber"));
+        return flag("chartNumber");
     }
 
     private boolean flag(String name) {

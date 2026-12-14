@@ -121,6 +121,33 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldParseChartNumberLikeTheOtherSwitches_whenReadingConfiguration() {
+        var properties = new Properties();
+        properties.setProperty("mobile.enabled", "true");
+        properties.setProperty("mobile.issuer", "https://clinic.example/carlos");
+        properties.setProperty("mobile.redirect", "https://app.example/return");
+        properties.setProperty("mobile.zone", "America/Toronto");
+        var settings = new MobileSettings(properties);
+        assertThat(settings.chartNumberApproved()).isFalse();
+
+        for (String value : List.of("true", " TRUE ", "True")) {
+            properties.setProperty("mobile.chartNumber", value);
+            assertThat(settings.chartNumberApproved()).isTrue();
+            assertThat(settings.configuration().issuer()).isEqualTo("https://clinic.example/carlos");
+        }
+        for (String value : List.of("false", " FALSE")) {
+            properties.setProperty("mobile.chartNumber", value);
+            assertThat(settings.chartNumberApproved()).isFalse();
+        }
+        for (String value : List.of("", "yes", "1", "treu")) {
+            properties.setProperty("mobile.chartNumber", value);
+            assertThat(assertThrows(MobileError.class, settings::chartNumberApproved).code)
+                    .isEqualTo("configuration_unavailable");
+            assertThat(assertThrows(MobileError.class, settings::configuration).status).isEqualTo(503);
+        }
+    }
+
+    @Test
     void shouldHideEnrolmentForReadOnlyAdmins_whenDashboardEvaluatesWriteCapability() {
         var properties = new Properties();
         properties.setProperty("mobile.enabled", "true");
