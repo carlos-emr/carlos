@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingReProcessBill2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      137,
+      195,
+      196,
+      208,
+      209,
+      210,
+      211,
+      212,
+      213,
+      230,
+      356,
+      365,
+      366,
+      367,
+      589,
+      590,
+      591,
+      595
+    ],
+    "missedBranchLines": [
+      136,
+      195,
+      196,
+      208,
+      209,
+      210,
+      211,
+      367,
+      581,
+      591
+    ],
+    "executableLines": 26,
+    "sourceBlob": "47583bc5f4202c458585a9eae37c7ba4f0f87f71"
+  },
+  "evidenceSha256": "c60ecaccd6b58acb983b525b3c0a928d7e72c421a56d2673e6772025cbf7afc0"
+}

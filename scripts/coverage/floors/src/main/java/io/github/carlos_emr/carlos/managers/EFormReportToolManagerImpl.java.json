@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/EFormReportToolManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 76.92307692307692,
+    "branches": 75.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      201
+    ],
+    "executableLines": 2,
+    "sourceBlob": "831080cf6cd8d71395e4cc882a5253e02349eb5f"
+  },
+  "evidenceSha256": "c60ecaccd6b58acb983b525b3c0a928d7e72c421a56d2673e6772025cbf7afc0"
+}
