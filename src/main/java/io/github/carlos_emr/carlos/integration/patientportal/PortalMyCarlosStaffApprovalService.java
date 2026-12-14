@@ -170,7 +170,7 @@ public final class PortalMyCarlosStaffApprovalService {
      * {@link PortalMyCarlosDeviceApprovalService#IDENTITY_CHECKS}). The removal is committed in CARLOS first (delivery to
      * the device stops, and once no device is current staff can approve a new first device), then sent to the portal,
      * signed as this staff member. A portal that does not answer leaves the removal unconfirmed; asking again repeats
-     * only the portal call.
+     * only the portal call. A device the portal has already removed is shown as removed, and nothing is sent.
      */
     public State remove(LoggedInInfo info, int patient, String deviceKeyId, String identityCheck, PatientPortalService portal) {
         requireStaff(info, patient, SecurityInfoManager.WRITE);
@@ -183,6 +183,10 @@ public final class PortalMyCarlosStaffApprovalService {
             return binding;
         };
         var removed = core(noImport(), transactionalSource).removeFromStaff(info, patient, deviceKeyId, identityCheck);
+        // Removed in the portal first (the patient removed it there and the delivery sync recorded it): the core returns
+        // it unchanged and saves no removal, because the portal needs nothing from staff. It is already removed, so the
+        // page just shows the list as it stands; looking for a saved removal to send would fail on every attempt.
+        if (PortalMyCarlosAcceptedDevice.PORTAL_REMOVAL.equals(removed.removalReason())) return read(info, patient);
         try {
             publishRemoval(removed, patient, portal, staff);
         } catch (PublicationPending | PatientPortalException unconfirmed) {

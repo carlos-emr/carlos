@@ -10,8 +10,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -819,6 +822,59 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
                 .containsEntry("target_uri", "https://internal.example.invalid/internal/carlos/patients/" + PATIENT
                         + "/mycarlos/devices/" + one.candidateKid() + "/remove")
                 .containsEntry("published_at", null);
+    }
+
+    /** The staff page's service over this database, with the approval core above and a portal client that answers. */
+    private PortalMyCarlosStaffApprovalService staffService() {
+        return new PortalMyCarlosStaffApprovalService(approval, factory, security, properties, () -> current,
+                (source, transactionalSource) -> service, ignored -> null);
+    }
+
+    private PatientPortalService portalFor(String kid) {
+        var portal = mock(PatientPortalService.class);
+        when(portal.myCarlosDeviceRemovalTarget(PATIENT, kid)).thenReturn(java.net.URI.create(
+                "https://internal.example.invalid/internal/carlos/patients/" + PATIENT + "/mycarlos/devices/" + kid + "/remove"));
+        return portal;
+    }
+
+    @Test
+    void shouldRemoveInCarlosAndHaveThePortalConfirm_whenStaffRemoveACurrentDevice() throws Exception {
+        var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        acceptFirst(one);
+        var portal = portalFor(one.candidateKid());
+
+        var state = staffService().remove(session, PATIENT, one.candidateKid(), "in_person", portal);
+
+        verify(portal).removeMyCarlosDevice(eq(PATIENT), eq(one.candidateKid()), any());
+        assertThat(row("SELECT published_at FROM mycarlos_device_approval_outbox WHERE message_kind='removal'").get("published_at"))
+                .isNotNull();
+        assertThat(state.devices()).singleElement().satisfies(device -> {
+            assertThat(device.removedAt()).isNotNull();
+            assertThat(device.removalConfirmed()).isTrue();
+        });
+    }
+
+    @Test
+    void shouldShowTheDeviceRemovedAndSendNothing_whenStaffRemoveADeviceThePortalAlreadyRemoved() throws Exception {
+        var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        acceptFirst(one);
+        // The patient removed the phone in the portal and the delivery sync recorded it; then staff click Remove.
+        removeInPortal(one.candidateKid(), clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        var portal = portalFor(one.candidateKid());
+        var staff = staffService();
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var state = staff.remove(session, PATIENT, one.candidateKid(), "in_person", portal);
+            assertThat(state.devices()).as("attempt " + attempt).singleElement().satisfies(device -> {
+                assertThat(device.removedAt()).isNotNull();
+                assertThat(device.removalConfirmed()).isTrue();
+            });
+        }
+
+        verify(portal, never()).removeMyCarlosDevice(anyInt(), anyString(), any());
+        assertThat(outboxMessages("removal")).isZero();
+        assertThat(row("SELECT removal_reason,removed_by_provider_no FROM mycarlos_accepted_device"))
+                .containsEntry("removal_reason", "portal").containsEntry("removed_by_provider_no", null);
     }
 
     @Test
