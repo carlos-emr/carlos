@@ -510,7 +510,7 @@ class MobilePersistenceIntegrationTest {
                                                          String key, MobileMetrics metrics) {
         var fixture = new GrantFixture(tx, service, config, staff, key);
         var exchangeParams = fixture.approve();
-        var issued1 = tx.execute(s -> service.token(config, exchangeParams,
+        var issued1 = tx.execute(s -> service.exchange(config, exchangeParams,
                 new MobileProof(key, MobileProof.random()), staff.getIp()));
         String token1 = (String) issued1.get("access_token");
         String refresh1 = (String) issued1.get("refresh_token");
@@ -523,7 +523,7 @@ class MobilePersistenceIntegrationTest {
         assertThat(dao.list(0)).filteredOn(row -> grant.id().equals(row.grant()))
                 .singleElement().extracting(MobileDao.Listing::issued).isEqualTo(exchanged);
         // Rotate refresh token once
-        var issued2 = tx.execute(s -> service.token(config, Map.of(
+        var issued2 = tx.execute(s -> service.refresh(config, Map.of(
                 "grant_type", "refresh_token", "client_id", MobileSettings.CLIENT, "refresh_token", refresh1),
                 new MobileProof(key, MobileProof.random()), staff.getIp()));
         String token2 = (String) issued2.get("access_token");
@@ -562,21 +562,21 @@ class MobilePersistenceIntegrationTest {
 
         // Replaying refresh1 must revoke the entire family (token2 & refresh2 invalidated) and queue refresh_replay
         long replaysBefore = metrics.snapshot().refreshReplays();
-        var replay = assertThrows(MobileError.class, () -> tx.execute(s -> service.token(config, Map.of(
+        var replay = assertThrows(MobileError.class, () -> tx.execute(s -> service.refresh(config, Map.of(
                 "grant_type", "refresh_token", "client_id", MobileSettings.CLIENT, "refresh_token", refresh1),
                 new MobileProof(key, MobileProof.random()), staff.getIp())));
         assertThat(replay.status).isEqualTo(400);
         assertThat(replay.code).isEqualTo("invalid_grant");
         assertThat(metrics.snapshot().refreshReplays()).isEqualTo(replaysBefore + 1);
         fixture.refused(token2);
-        assertThat(assertThrows(MobileError.class, () -> tx.execute(s -> service.token(config, Map.of(
+        assertThat(assertThrows(MobileError.class, () -> tx.execute(s -> service.refresh(config, Map.of(
                 "grant_type", "refresh_token", "client_id", MobileSettings.CLIENT, "refresh_token", refresh2),
                 new MobileProof(key, MobileProof.random()), staff.getIp()))).code).isEqualTo("invalid_grant");
         assertThat(dao.deliveries()).anyMatch(e -> "refresh_replay".equals(e.operation()));
         sql.update("DELETE FROM mobile_revocation WHERE operation='refresh_replay'");
 
         // Verify shift ceiling enforcement (mirrors @Transactional(noRollbackFor = MobileError.class))
-        var issued3 = tx.execute(s -> service.token(config, fixture.approve(),
+        var issued3 = tx.execute(s -> service.exchange(config, fixture.approve(),
                 new MobileProof(key, MobileProof.random()), staff.getIp()));
         String refresh3 = (String) issued3.get("refresh_token");
         long expired = Instant.now().getEpochSecond() - 1;

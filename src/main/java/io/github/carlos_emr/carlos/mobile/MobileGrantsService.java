@@ -205,22 +205,6 @@ public class MobileGrantsService {
     }
 
     /**
-     * Token endpoint dispatcher supporting {@code authorization_code} exchange and DPoP-bound
-     * rotating {@code refresh_token} grants.
-     */
-    public Map<String, Object> token(MobileSettings.Config config, Map<String, String> params,
-                                     MobileProof proof, String ip) {
-        String grantType = params.get("grant_type");
-        if ("authorization_code".equals(grantType)) {
-            return exchange(config, params, proof, ip);
-        }
-        if ("refresh_token".equals(grantType)) {
-            return refresh(config, params, proof, ip);
-        }
-        throw new MobileError(400, "unsupported_grant_type");
-    }
-
-    /**
      * Consumes the single-use code and issues one opaque DPoP access token plus one DPoP-bound
      * rotating refresh token after PKCE, key and live permission checks.
      */
