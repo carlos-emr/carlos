@@ -1167,6 +1167,20 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
+        void shouldRejectPaddedInstruction_whenDatabaseIgnoresTrailingSpaces() {
+            allowWriteToExistingPatient();
+            when(mockMeasurementTypeDao.findByTypeAndMeasuringInstruction("BP", "sitting position "))
+                    .thenReturn(List.of(typeRow("BP", "sitting position", "6")));
+
+            try (Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                    + "\"measuringInstruction\":\"sitting position \"}")) {
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(responseJson(response).path("code").textValue()).isEqualTo("UNKNOWN_TYPE");
+            }
+            verifyNoInteractions(mockMeasurementManager, mockValidationsDao);
+        }
+
+        @Test
         @DisplayName("should reject a type and instruction that match configured types with different rules")
         void shouldReturn400_whenMeasurementTypeIsAmbiguous() {
             allowWriteToExistingPatient();
