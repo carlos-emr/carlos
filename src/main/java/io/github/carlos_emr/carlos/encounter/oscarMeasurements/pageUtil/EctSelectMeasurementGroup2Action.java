@@ -69,6 +69,14 @@ public class EctSelectMeasurementGroup2Action extends ActionSupport {
     private MeasurementManager measurementManager = SpringUtils.getBean(MeasurementManager.class);
 
     public String execute() throws ServletException, IOException {
+        // forward=type|style|dsHTML only open an editor; forward=delete removes the whole group,
+        // so that one must come from the form's POST, never a link or image tag (issue #3335).
+        if (DELETE.equals(forward) && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (actor == null || (!securityInfoManager.hasPrivilege(actor, "_admin", "w", null)
                 && !securityInfoManager.hasPrivilege(actor, "_admin.measurements", "w", null))) {
@@ -83,14 +91,6 @@ public class EctSelectMeasurementGroup2Action extends ActionSupport {
         }
 
         MiscUtils.getLogger().debug("The forward message is: " + forward);
-
-        // forward=type|style|dsHTML only open an editor; forward=delete removes the whole group,
-        // so that one must come from the form's POST, never a link or image tag (issue #3335).
-        if (DELETE.equals(forward) && !"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         HttpSession session = request.getSession();
         if (DELETE.equals(forward)) {
