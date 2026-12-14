@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ProviderService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 5,
+    "sourceBlob": "82d49697cf0576968d37db3aadd526f32611c886"
+  },
+  "evidenceSha256": "0ad2565c73ffbf35041e45e89849e9fdff8ee0b262a614ace0013e2addec90fa"
+}
