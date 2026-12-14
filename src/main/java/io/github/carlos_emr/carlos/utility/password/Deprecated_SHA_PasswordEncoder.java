@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.security.MessageDigest;
+import java.nio.charset.StandardCharsets;
 
 
 /**
@@ -66,21 +67,20 @@ public class Deprecated_SHA_PasswordEncoder implements PasswordEncoder {
      * @param rawPassword candidate password; must not be {@code null}.
      * @param encodedPassword existing legacy SHA-1 hash in signed-byte concatenation format.
      * @return {@code true} when the password matches the legacy hash, otherwise {@code false}.
-     * @throws NullPointerException when {@code rawPassword} is {@code null}.
      */
     @Override
     public boolean matches(CharSequence rawPassword, String encodedPassword) {
-        return this.validateShaPassword(rawPassword.toString(), encodedPassword);
+        return rawPassword != null && encodedPassword != null
+                && this.validateShaPassword(rawPassword.toString(), encodedPassword);
     }
 
     private boolean validateShaPassword(String newPassword, String existingPassword) {
 
         try {
             String p1 = this.encodeShaPassword(newPassword);
-            if (p1.equals(existingPassword)) {
-                return true;
-            }
-        } catch (Exception e) {
+            return MessageDigest.isEqual(p1.getBytes(StandardCharsets.UTF_8),
+                    existingPassword.getBytes(StandardCharsets.UTF_8));
+        } catch (java.security.NoSuchAlgorithmException e) {
             MiscUtils.getLogger().error("Error", e);
         }
 
@@ -93,12 +93,12 @@ public class Deprecated_SHA_PasswordEncoder implements PasswordEncoder {
             justification = "SHA-1 retained only to verify legacy unprefixed password rows; "
                     + "encode() rejects SHA-1 creation and new hashes use BCrypt")
     @SuppressWarnings("java:S4790") // Sonar: legacy SHA-1 verifier only; new hashes use BCrypt.
-    private String encodeShaPassword(String password) throws Exception {
+    private String encodeShaPassword(String password) throws java.security.NoSuchAlgorithmException {
 
         MessageDigest md = MessageDigest.getInstance("SHA-1"); // nosemgrep: java.lang.security.audit.crypto.use-of-sha1.use-of-sha1 -- legacy prefixless password rows require SHA-1 verification; new hashes use BCrypt
 
         StringBuilder sbTemp = new StringBuilder();
-        byte[] btNewPasswd = md.digest(password.getBytes());
+        byte[] btNewPasswd = md.digest(password.getBytes(StandardCharsets.UTF_8));
         for (int i = 0; i < btNewPasswd.length; i++) sbTemp = sbTemp.append(btNewPasswd[i]);
 
         return sbTemp.toString();

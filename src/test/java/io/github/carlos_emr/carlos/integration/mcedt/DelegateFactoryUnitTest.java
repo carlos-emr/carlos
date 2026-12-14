@@ -1,0 +1,101 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+package io.github.carlos_emr.carlos.integration.mcedt;
+
+import ca.ontario.health.edt.EDTDelegate;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
+import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderConfig;
+import io.github.carlos_emr.carlos.integration.mcedt.mailbox.User2Action;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.EncryptionUtils;
+import java.util.ArrayList;
+import javax.crypto.KeyGenerator;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@Tag("unit")
+@Isolated("MCEDT delegate cache and application encryption key")
+class DelegateFactoryUnitTest extends CarlosUnitTestBase {
+    @Test
+    void shouldUseNewEncryptedAccountAfterSavingAndKeepLegacyReadsCompatible() throws Exception {
+        var dao = createAndRegisterMock(UserPropertyDAO.class);
+        var original = DelegateFactory.getUserPropertyDAO();
+        Object previousKey = ReflectionTestUtils.getField(EncryptionUtils.class, "SECRET_KEY_SPEC");
+        var request = new MockHttpServletRequest();
+        var props = mock(CarlosProperties.class);
+        when(props.getProperty("mcedt.service.id")).thenReturn("default");
+        when(props.getProperty("mcedt.service.pass")).thenReturn("synthetic fallback");
+        var row = new UserProperty();
+        row.setName(UserProperty.MCEDT_ACCOUNT_PASSWORD);
+        row.setValue("synthetic legacy");
+        when(dao.getProp(UserProperty.MCEDT_ACCOUNT_PASSWORD)).thenReturn(row);
+        var configs = new ArrayList<EdtClientBuilderConfig>();
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var properties = mockStatic(CarlosProperties.class);
+             var clients = mockConstruction(EdtClientBuilder.class, (builder, context) -> {
+                 configs.add((EdtClientBuilderConfig) context.arguments().getFirst());
+                 when(builder.build(EDTDelegate.class)).thenReturn(mock(EDTDelegate.class));
+             })) {
+            properties.when(CarlosProperties::getInstance).thenReturn(props);
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            ReflectionTestUtils.setField(EncryptionUtils.class, "SECRET_KEY_SPEC", KeyGenerator.getInstance("AES").generateKey());
+            DelegateFactory.setUserPropertyDAO(dao);
+            assertThat(DelegateFactory.accountPassword(null, props)).isEqualTo("synthetic fallback");
+            var initial = DelegateFactory.getEDTDelegateInstance(null);
+            assertThat(DelegateFactory.getEDTDelegateInstance("default")).isSameAs(initial);
+            assertThat(configs.getFirst().getUserNameTokenPassword()).isEqualTo("synthetic legacy");
+            var action = new User2Action();
+            action.setPassword("synthetic replacement");
+            action.changePassword();
+            verify(dao).saveProp(row);
+            assertThat(request.getSession().getAttribute("isPassChange")).isEqualTo("true");
+            assertThat(row.getValue()).startsWith("{ENC}").doesNotContain("synthetic replacement");
+            assertThat(DelegateFactory.getEDTDelegateInstance()).isNotSameAs(initial);
+            assertThat(clients.constructed()).hasSize(2);
+            assertThat(configs.getLast().getUserNameTokenPassword()).isEqualTo("synthetic replacement");
+            row.setValue("{ENC}invalid");
+            assertThatThrownBy(() -> DelegateFactory.accountPassword(row, props))
+                    .isInstanceOf(IllegalStateException.class);
+        } finally {
+            DelegateFactory.setUserPropertyDAO(original);
+            ReflectionTestUtils.setField(EncryptionUtils.class, "SECRET_KEY_SPEC", previousKey);
+        }
+    }
+
+    @Test
+    void shouldLeaveStorageAndCacheAloneWhenEncryptionIsUnavailable() throws Exception {
+        var dao = createAndRegisterMock(UserPropertyDAO.class);
+        var request = new MockHttpServletRequest();
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var encryption = mockStatic(EncryptionUtils.class);
+             var factory = mockStatic(DelegateFactory.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            encryption.when(() -> EncryptionUtils.encrypt("example")).thenThrow(new IllegalStateException());
+            var action = new User2Action();
+            action.setPassword("example");
+            action.changePassword();
+            assertThat(request.getSession().getAttribute("isPassChange")).isEqualTo("false");
+            verify(dao, never()).saveProp(any(UserProperty.class));
+            factory.verifyNoInteractions();
+        }
+    }
+}

@@ -43,6 +43,9 @@ class DeprecatedShaPasswordEncoderUnitTest {
         Deprecated_SHA_PasswordEncoder encoder = new Deprecated_SHA_PasswordEncoder();
 
         assertThat(encoder.matches(LEGACY_PASSWORD, LEGACY_SHA1_HASH)).isTrue();
+        assertThat(encoder.matches("synthetic-Côté", "-33666086-10197-2-10-98884142-108079-51-2-123-21-65")).isTrue();
+        assertThat(encoder.matches(null, LEGACY_SHA1_HASH)).isFalse();
+        assertThat(encoder.matches(LEGACY_PASSWORD, null)).isFalse();
         assertThat(encoder.matches("wrong-password", LEGACY_SHA1_HASH)).isFalse();
     }
 
