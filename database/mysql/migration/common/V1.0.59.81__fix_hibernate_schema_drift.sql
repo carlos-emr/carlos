@@ -21,6 +21,15 @@ CREATE TABLE IF NOT EXISTS AppointmentSearch (
   KEY uuid (uuid)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- Reproduce legacy integer assignment, including exponents (4E2 -> 400),
+-- rounding and numeric prefixes (47A -> 47). CAST AS UNSIGNED differs.
+-- IGNORE allows the same coercions under strict mode in this temporary table.
+DROP TEMPORARY TABLE IF EXISTS carlos_6912_provider_ids;
+CREATE TEMPORARY TABLE carlos_6912_provider_ids (numeric_id BIGINT)
+IGNORE AS SELECT provider_no AS numeric_id,
+                 CONVERT(provider_no USING utf8mb4) COLLATE utf8mb4_general_ci AS provider_no
+          FROM provider;
+
 -- MariaDB commits ALTER TABLE before the data update. Mark numeric conversions in
 -- the same DDL so a retry can finish them without rewriting adopted string IDs.
 SET @bp_provider_no_ddl = (
@@ -71,16 +80,15 @@ SET @bp_pending = EXISTS (
       AND LOWER(column_name) = 'providerno'
       AND column_comment = 'carlos_6912_pending_provider_id'
 );
--- A legacy integer can also come from an alphanumeric ID such as 47A.
--- Count numeric prefixes, but only restore a unique all-digit, nonzero ID.
+-- Count every possible provider before restoring a unique, nonzero digit string.
 SET @bp_provider_no_reconcile = IF(@bp_pending,
     'UPDATE billing_preferences AS target
      JOIN (
-         SELECT CAST(REGEXP_SUBSTR(TRIM(provider_no), ''^[+]?[0-9]+'') AS UNSIGNED) AS numeric_id,
-                MIN(CONVERT(provider_no USING utf8mb4) COLLATE utf8mb4_general_ci) AS canonical_id
-         FROM provider WHERE TRIM(provider_no) REGEXP ''^[+]?[0-9]''
+         SELECT numeric_id, MIN(provider_no) AS canonical_id
+         FROM carlos_6912_provider_ids
+         WHERE numeric_id > 0
          GROUP BY numeric_id
-         HAVING COUNT(*) = 1 AND numeric_id > 0 AND canonical_id REGEXP ''^[0-9]+$''
+         HAVING COUNT(*) = 1 AND canonical_id REGEXP ''^[0-9]{1,6}$''
      ) AS matches_provider
        ON target.providerNo REGEXP ''^[0-9]+$''
       AND CAST(target.providerNo AS UNSIGNED) = matches_provider.numeric_id
@@ -149,16 +157,15 @@ SET @pfu_pending = EXISTS (
       AND LOWER(column_name) = 'provider_no'
       AND column_comment = 'carlos_6912_pending_provider_id'
 );
--- A legacy integer can also come from an alphanumeric ID such as 47A.
--- Count numeric prefixes, but only restore a unique all-digit, nonzero ID.
+-- Count every possible provider before restoring a unique, nonzero digit string.
 SET @pfu_provider_no_reconcile = IF(@pfu_pending,
     'UPDATE program_functional_user AS target
      JOIN (
-         SELECT CAST(REGEXP_SUBSTR(TRIM(provider_no), ''^[+]?[0-9]+'') AS UNSIGNED) AS numeric_id,
-                MIN(CONVERT(provider_no USING utf8mb4) COLLATE utf8mb4_general_ci) AS canonical_id
-         FROM provider WHERE TRIM(provider_no) REGEXP ''^[+]?[0-9]''
+         SELECT numeric_id, MIN(provider_no) AS canonical_id
+         FROM carlos_6912_provider_ids
+         WHERE numeric_id > 0
          GROUP BY numeric_id
-         HAVING COUNT(*) = 1 AND numeric_id > 0 AND canonical_id REGEXP ''^[0-9]+$''
+         HAVING COUNT(*) = 1 AND canonical_id REGEXP ''^[0-9]{1,6}$''
      ) AS matches_provider
        ON target.provider_no REGEXP ''^[0-9]+$''
       AND CAST(target.provider_no AS UNSIGNED) = matches_provider.numeric_id
@@ -176,3 +183,5 @@ EXECUTE pfu_finish_stmt;
 DEALLOCATE PREPARE pfu_finish_stmt;
 SET @pfu_provider_no_ddl = NULL, @pfu_provider_no_begin = NULL, @pfu_pending = NULL,
     @pfu_provider_no_reconcile = NULL, @pfu_provider_no_finish = NULL;
+
+DROP TEMPORARY TABLE carlos_6912_provider_ids;

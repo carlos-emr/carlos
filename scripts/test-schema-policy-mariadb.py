@@ -87,6 +87,21 @@ class TestProviderIds(DatabaseTest):
             self.assertEqual(self.sql(f"SELECT {column} FROM {table} WHERE id IN (1,5) ORDER BY id")
                              .stdout.splitlines(), ["47", "0"])
 
+    def test_preserves_collisions_from_legacy_integer_assignment(self):
+        # Insert real IDs into the old columns. CAST AS UNSIGNED and a digit prefix
+        # both miss the exponent and the rounding performed during assignment.
+        self.sql("INSERT INTO provider VALUES ('4E2'),('00400'),('51.8'),('00052')")
+        for table, column, _, _ in self.columns:
+            self.sql(f"SET sql_mode=''; INSERT INTO {table} VALUES (5,'4E2'),(6,'51.8')")
+            self.assertEqual(self.sql(f"SELECT {column} FROM {table} WHERE id >= 5 ORDER BY id")
+                             .stdout.splitlines(), ["400", "52"])
+
+        self.sql("SET sql_mode='STRICT_TRANS_TABLES';" + PROVIDER_IDS + WCB_PROVIDER_ID)
+        for table, column, _, _ in self.columns:
+            with self.subTest(table=table):
+                self.assertEqual(self.sql(f"SELECT {column} FROM {table} WHERE id IN (1,5,6) ORDER BY id")
+                                 .stdout.splitlines(), ["00047", "400", "52"])
+
     def test_oversized_ids_stop_before_narrowing_even_in_permissive_mode(self):
         for table, column, _, script in self.columns:
             self.sql(f"INSERT INTO {table} VALUES (5,1234567)")

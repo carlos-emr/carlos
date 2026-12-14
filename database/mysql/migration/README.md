@@ -186,8 +186,9 @@ and aligns the provider IDs in `billing_preferences` and `program_functional_use
 
 For these provider ID conversions, review any values longer than six characters before upgrading.
 The migration stops and reports an example if a value will not fit. It restores leading zeros
-only for a unique, nonzero numeric match. Review zero and ambiguous references manually,
-including IDs that share a numeric prefix with an alphanumeric provider ID.
+only for a unique, nonzero numeric match. Review zero and ambiguous references manually.
+For example, MariaDB stores both `4E2` and `00400` as the integer `400`. If both providers
+exist, the migration leaves the reference as `400` for manual reconciliation.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed
