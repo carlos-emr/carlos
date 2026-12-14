@@ -659,6 +659,8 @@ install_once() {
     fi
 }
 
+FIRST_TLS=0
+ACME_PLACEHOLDER=""
 case "$1" in
     configure)
         # The carlos-ctl command moved to its own package (from
@@ -1181,6 +1183,16 @@ if stat.S_ISDIR(target_stat.st_mode):
         db_get carlos-emr/province    || RET=""; PROVINCE="${RET:-on}"
         db_get carlos-emr/java-heap   || RET=""; HEAP="${RET:-2g}"
         db_get carlos-emr/tls-mode    || RET=""; TLS_MODE="${RET:-selfsigned}"
+        # Record first-install intent BEFORE init-config creates a placeholder.
+        # A reinstall can have no prior version and still own a live pair.
+        if [ "${FRESH_ENV}" = 1 ] && [ -z "${2:-}" ]; then
+            FIRST_TLS=1
+            for tls_file in mode fullchain.pem privkey.pem; do
+                if [ -e "${CONF_DIR}/tls/${tls_file}" ] || [ -L "${CONF_DIR}/tls/${tls_file}" ]; then
+                    FIRST_TLS=0
+                fi
+            done
+        fi
         db_get carlos-emr/acme-email  || RET=""; ACME_EMAIL="${RET:-}"
         db_get carlos-emr/reset-seed-admin || RET=""; RESET_ADMIN="${RET:-true}"
         # `|| RET=""` here too, though DEMO_DATA is only compared against the
@@ -2288,90 +2300,39 @@ OAUTH_ACCESS_DEFAULTS
             echo "carlos-emr: WARNING: TLS certificate generation FAILED — nginx cannot serve" >&2
             echo "carlos-emr: until 'carlos-ctl cert selfsigned' succeeds." >&2
         }
-        # The RECORDED mode (what carlos-ctl cert last did) can legitimately
-        # differ from the debconf answer: an operator who ran 'cert acme'
-        # after installing with selfsigned has a working Let's Encrypt pair
-        # that this block must not touch — cert selfsigned refuses exactly
-        # that, and treating its refusal as "generation FAILED" printed a
-        # false alarm (with destructive advice) on every upgrade.
-        MODE_NOW="$(cat "${CONF_DIR}/tls/mode" 2>/dev/null || echo "")"
-        case "${TLS_MODE}" in
-            selfsigned)
-                case "${MODE_NOW}" in
-                    ""|selfsigned) /usr/lib/carlos-emr/carlos-emr-cert selfsigned || cert_failed ;;
-                    *) echo "carlos-emr: TLS is operator-managed ('${MODE_NOW}'); leaving the certificate alone." ;;
-                esac
-                ;;
-            manual)
-                if [ -s "${CONF_DIR}/tls/fullchain.pem" ] && [ "${MODE_NOW}" != selfsigned ]; then
+        # carlos-ctl may have changed the mode since installation. Only
+        # selfsigned is package-managed. An unlabelled pair is operator data.
+        MODE_NOW="$(cat "${CONF_DIR}/tls/mode" 2>/dev/null || true)"
+        if [ -z "${MODE_NOW}" ]; then
+            if [ -s "${CONF_DIR}/tls/fullchain.pem" ] && [ -s "${CONF_DIR}/tls/privkey.pem" ]; then
+                if [ "${TLS_MODE}" = manual ] && [ ! -e "${CONF_DIR}/tls/mode" ]; then
                     /usr/lib/carlos-emr/carlos-emr-cert manual || cert_failed
-                else
-                    # Never leave the front door without a certificate: nginx
-                    # would refuse to start and the EMR would be unreachable.
-                    # A pair whose recorded mode is selfsigned is the
-                    # package's own placeholder (init-config generates one
-                    # earlier in this very configure) — adopting it as
-                    # "operator-supplied" would tell the operator their
-                    # certificate is in use when it is not.
-                    echo "carlos-emr: TLS mode is 'manual' but no operator certificate is present;" >&2
-                    echo "carlos-emr: serving a self-signed placeholder. Place your chain and key at" >&2
-                    echo "carlos-emr: ${CONF_DIR}/tls/{fullchain,privkey}.pem and run 'carlos-ctl cert manual'." >&2
-                    /usr/lib/carlos-emr/carlos-emr-cert selfsigned || cert_failed
                 fi
-                ;;
-            acme)
-                # Place a self-signed pair first — certbot's HTTP-01
-                # challenge is served BY nginx, and nginx will not start
-                # without a certificate — but only when no certificate
-                # exists yet: on an upgrade of a working ACME site the pair
-                # is the live Let's Encrypt one and must not be touched.
-                if [ ! -s "${CONF_DIR}/tls/fullchain.pem" ]; then
-                    /usr/lib/carlos-emr/carlos-emr-cert selfsigned || cert_failed
-                    # The issuance itself is NOT attempted here. It needs
-                    # public DNS for this name and port 80 reachable from
-                    # the internet, neither of which is knowable during
-                    # dpkg configure, and certbot failing (or worse,
-                    # blocking) inside a maintainer script would break the
-                    # install for a certificate the operator can request in
-                    # one command. So say the command, with the address
-                    # they already gave debconf — the answer was otherwise
-                    # collected and silently discarded.
-                    #
-                    # Re-tested rather than assumed: cert_failed only WARNS
-                    # (it must not abort the configure), so reaching this
-                    # point does not mean a pair exists. Announcing "a
-                    # placeholder is in place" straight after "generation
-                    # FAILED" would contradict the line above it — and the
-                    # acme advice is worse than useless without one, since
-                    # certbot's HTTP-01 challenge is served by an nginx
-                    # that will not start until the pair exists.
-                    # BOTH halves: carlos-emr-cert installs the pair with
-                    # two separate `mv -f` calls (fullchain, then privkey)
-                    # under `set -euo pipefail`, so any failure at or after
-                    # the second one -- including fix_perms' chown on a
-                    # privkey that is not there -- leaves fullchain present
-                    # and privkey missing. Testing fullchain alone then
-                    # announces "a self-signed placeholder is in place"
-                    # directly under "certificate generation FAILED", and
-                    # nginx will not start on half a pair either.
-                    if [ ! -s "${CONF_DIR}/tls/fullchain.pem" ] \
-                       || [ ! -s "${CONF_DIR}/tls/privkey.pem" ]; then
-                        echo "carlos-emr: TLS mode is 'acme' but no certificate could be placed;" >&2
-                        echo "carlos-emr: fix that first ('carlos-ctl cert selfsigned'), because" >&2
-                        echo "carlos-emr: certbot's challenge is served by nginx, which will not" >&2
-                        echo "carlos-emr: start without one. Then run 'carlos-ctl cert acme'." >&2
-                    elif [ -n "${ACME_EMAIL}" ]; then
-                        echo "carlos-emr: TLS mode is 'acme' and a self-signed placeholder is in place." >&2
-                        echo "carlos-emr: Once ${SERVER_NAME} resolves publicly and port 80 is reachable, run:" >&2
-                        echo "carlos-emr:   sudo carlos-ctl cert acme ${ACME_EMAIL}" >&2
-                    else
-                        echo "carlos-emr: TLS mode is 'acme' but no contact e-mail was given;" >&2
-                        echo "carlos-emr: a self-signed placeholder is in place. Run:" >&2
-                        echo "carlos-emr:   sudo carlos-ctl cert acme <admin-email>" >&2
-                    fi
-                fi
-                ;;
-        esac
+                MODE_NOW=manual
+            else
+                MODE_NOW=selfsigned
+            fi
+        fi
+        if [ "${MODE_NOW}" = selfsigned ]; then
+            if ! /usr/lib/carlos-emr/carlos-emr-cert selfsigned; then
+                cert_failed
+            elif [ "${FIRST_TLS}" = 1 ]; then
+                case "${TLS_MODE}" in
+                    manual)
+                        echo "carlos-emr: using a placeholder. Place the certificate and key in ${CONF_DIR}/tls and run 'carlos-ctl cert manual'." >&2
+                        ;;
+                    acme)
+                        if [ -n "${ACME_EMAIL}" ] && [ -s "${CONF_DIR}/tls/fullchain.pem" ] && [ -s "${CONF_DIR}/tls/privkey.pem" ]; then
+                            ACME_PLACEHOLDER="$(sha256sum "${CONF_DIR}/tls/fullchain.pem" "${CONF_DIR}/tls/privkey.pem" 2>/dev/null)" || ACME_PLACEHOLDER=""
+                        else
+                            echo "carlos-emr: check the placeholder certificate and run 'carlos-ctl cert acme <admin-email>'." >&2
+                        fi
+                        ;;
+                esac
+            fi
+        else
+            echo "carlos-emr: TLS is operator-managed ('${MODE_NOW}'); leaving the certificate alone."
+        fi
 
         # --- nginx ----------------------------------------------------------
         if [ -d /etc/nginx/sites-enabled ]; then
@@ -2809,13 +2770,14 @@ if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
               carlos-emr-cert-renew.timer 2>/dev/null || \
         echo "carlos-emr: WARNING: the backup/cert timers did not start — no nightly backup will run until they do (systemctl list-timers 'carlos-emr*')" >&2
 
-    db_get carlos-emr/tls-mode || true
-    if [ "${RET}" = acme ]; then
-        db_get carlos-emr/acme-email || true
-        if [ -n "${RET}" ]; then
-            /usr/lib/carlos-emr/carlos-emr-cert acme "${RET}" || \
-                echo "carlos-emr: the Let's Encrypt request failed; the self-signed certificate is still serving. Retry with 'carlos-ctl cert acme <email>'." >&2
-        fi
+    # Only issue against the unchanged placeholder from this installation.
+    # Never replay debconf on upgrade or take over a newly adopted pair.
+    if [ -n "${ACME_PLACEHOLDER:-}" ] && [ "${FIRST_TLS:-0}" = 1 ] && [ -z "${2:-}" ] &&
+       [ "$(cat "${CONF_DIR}/tls/mode" 2>/dev/null || true)" = selfsigned ] &&
+       [ ! -L "${CONF_DIR}/tls/fullchain.pem" ] && [ ! -L "${CONF_DIR}/tls/privkey.pem" ] &&
+       [ "${ACME_PLACEHOLDER}" = "$(sha256sum "${CONF_DIR}/tls/fullchain.pem" "${CONF_DIR}/tls/privkey.pem" 2>/dev/null)" ]; then
+        /usr/lib/carlos-emr/carlos-emr-cert acme "${ACME_EMAIL}" || \
+            echo "carlos-emr: the Let's Encrypt request failed. Retry with 'carlos-ctl cert acme <email>'." >&2
     fi
 
     db_get carlos-emr/reset-seed-admin || true
