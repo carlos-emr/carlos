@@ -114,6 +114,19 @@ async function workflow(s) {
   });
 
   let notes;
+  // OnLoad selects the first encounter and creates an iframe after the parent
+  // has loaded. Navigating again too early cancels scripts in that preview.
+  const waitForPreview = async () => {
+    await notes.waitForFunction(() => {
+      const frame = document.querySelector('#docdisp iframe');
+      const preview = frame?.contentDocument;
+      if (preview?.readyState !== 'complete' || preview.URL === 'about:blank') return false;
+      const url = new URL(preview.URL);
+      return url.searchParams.get('method') === 'displayNotes'
+        && url.searchParams.get('notes2print') === document.querySelector('#encounterlist').value;
+    }, null, { timeout: TIMEOUT });
+  };
+
   // The owned documents' keys in the order #doclist shows them.
   const listedOrder = async () => {
     const values = await notes.locator('#doclist option').evaluateAll(options => options.map(option => option.value));
@@ -126,6 +139,7 @@ async function workflow(s) {
     h.assert(new URL(notes.url()).pathname.endsWith(GATE) && new URL(notes.url()).searchParams.get('demographic_no') === patient,
       'Browse Notes did not open the note browser for the owned patient');
     await notes.locator('#doclist').waitFor({ state: 'attached', timeout: TIMEOUT });
+    await waitForPreview();
     h.assert(await notes.evaluate(() => ['ReLoadDoc', 'LoadView', 'reloadNoteBrowser', 'PrintEncounter'].every(name => typeof window[name] === 'function')),
       'The note browser script did not define its filter and print handlers');
     const control = await notes.locator('#imgPrintEncounter').evaluate(el => ({ tag: el.tagName, type: el.type }));
@@ -160,6 +174,7 @@ async function workflow(s) {
     h.assert(response.request().method() === 'GET', `The note browser reloaded with ${response.request().method()}`);
     h.assert(response.status() === 200, `The note browser reload answered HTTP ${response.status()}`);
     await notes.locator('#doclist').waitFor({ state: 'attached', timeout: TIMEOUT });
+    await waitForPreview();
     const url = new URL(notes.url());
     h.assert(url.searchParams.get('demographic_no') === patient, 'The reload left the owned patient\'s note browser');
     h.assert(!url.searchParams.has('CSRF-TOKEN'), 'The reload copied the CSRF token into the URL');
@@ -225,6 +240,7 @@ async function workflow(s) {
     h.assert(await notes.locator(`#encounterlist option[value="${noteId}"]`).count() === 1, 'The owned note is missing from the encounter list');
     await notes.locator('#encounterlist').selectOption(noteId);
     await notes.locator('#printnotesbutton').waitFor({ state: 'visible', timeout: TIMEOUT });
+    await waitForPreview();
     const before = notes.url();
     const order = await listedOrder();
     const pagesBefore = new Set(s.context.pages());
