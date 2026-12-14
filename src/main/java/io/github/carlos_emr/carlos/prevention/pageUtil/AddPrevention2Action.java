@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -165,7 +166,13 @@ public class AddPrevention2Action extends ActionSupport {
             return NONE;
         }
         String preventionType = request.getParameter("prevention");
-        String demographic_no = request.getParameter("demographic_no");
+        String demographic_no = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));
+        if (demographic_no == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+                demographic_no, "_prevention", "w");
         String id = request.getParameter("id");
         if ("null".equals(id) || "".equals(id)) id = null;
         String delete = request.getParameter("delete");

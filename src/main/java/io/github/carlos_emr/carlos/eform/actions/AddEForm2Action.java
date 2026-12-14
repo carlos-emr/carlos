@@ -31,6 +31,8 @@
 
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
@@ -173,6 +175,8 @@ public class AddEForm2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_eform)");
         }
 
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo,
+                request.getParameter("efmdemographic_no"), "_eform", "w");
         EFormSubmissionGuard.Attempt attempt = EFormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(EFormSubmissionGuard.PARAMETER),
                 request.getParameter("efmfid"), request.getParameter("efmdemographic_no"));

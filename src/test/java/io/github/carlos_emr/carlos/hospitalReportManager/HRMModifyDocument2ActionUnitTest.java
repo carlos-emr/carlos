@@ -656,6 +656,7 @@ class HRMModifyDocument2ActionUnitTest extends CarlosUnitTestBase {
         // new one while the reply says "Success" — an HRM report on two patients at once.
         when(hrmDocumentToDemographicDao.deleteByHrmDocumentId(7))
                 .thenThrow(new RuntimeException("database down"));
+        permitPatient(123);
         request.addParameter("method", "assignDemographic");
         request.addParameter("reportId", "7");
         request.addParameter("demographicNo", "123");
@@ -839,6 +840,7 @@ class HRMModifyDocument2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should route a matched report to the patient's MRP when provider linking rules are on")
     void shouldReportMrpRouted_whenLinkingRulesRouteToMrp() throws Exception {
         when(mrpRoutingService.routeMatchedHrmToMrp(7, 123, "999998")).thenReturn(true);
+        permitPatient(123);
         request.addParameter("method", "assignDemographic");
         request.addParameter("reportId", "7");
         request.addParameter("demographicNo", "123");
@@ -854,6 +856,7 @@ class HRMModifyDocument2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should report no MRP routing when provider linking rules are off")
     void shouldReportMrpNotRouted_whenLinkingRulesAreOff() throws Exception {
+        permitPatient(123);
         request.addParameter("method", "assignDemographic");
         request.addParameter("reportId", "7");
         request.addParameter("demographicNo", "123");
@@ -870,6 +873,7 @@ class HRMModifyDocument2ActionUnitTest extends CarlosUnitTestBase {
         // reported as a success the clinician cannot see is incomplete.
         when(mrpRoutingService.routeMatchedHrmToMrp(7, 123, "999998"))
                 .thenThrow(new RuntimeException("database down"));
+        permitPatient(123);
         request.addParameter("method", "assignDemographic");
         request.addParameter("reportId", "7");
         request.addParameter("demographicNo", "123");
@@ -909,6 +913,7 @@ class HRMModifyDocument2ActionUnitTest extends CarlosUnitTestBase {
     void shouldPreserveCurrentPatient_whenReplacementPatientDoesNotExist() throws Exception {
         when(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                 io.github.carlos_emr.carlos.commn.dao.DemographicDao.class).getDemographicById(123)).thenReturn(null);
+        permitPatient(123);
         request.addParameter("method", "assignDemographic");
         request.addParameter("reportId", "7");
         request.addParameter("demographicNo", "123");
@@ -1071,4 +1076,19 @@ class HRMModifyDocument2ActionUnitTest extends CarlosUnitTestBase {
         verify(hrmDocumentCommentDao, never()).merge(any(HRMDocumentComment.class));
     }
 
+
+    @Test
+    void shouldRejectReassignment_whenTheTargetChartIsLocked() throws Exception {
+        org.mockito.Mockito.lenient().when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", "123")).thenReturn(true);
+        org.mockito.Mockito.lenient().when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", "123")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(false);
+        request.addParameter("method", "assignDemographic");
+        request.addParameter("reportId", "42");
+        request.addParameter("demographicNo", "123");
+        new HRMModifyDocument2Action().execute();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        verify(securityInfoManager).isAllowedAccessToPatientRecord(loggedInInfo, 123);
+        verify(hrmDocumentToDemographicDao, never()).deleteByHrmDocumentId(anyInt());
+        verify(hrmDocumentToDemographicDao, never()).merge(any(HRMDocumentToDemographic.class));
+    }
 }

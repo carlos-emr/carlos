@@ -42,6 +42,9 @@ import io.github.carlos_emr.carlos.documentManager.dto.DocumentListItemDTO;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
 
 public interface DocumentDao extends AbstractDao<Document>, CdsExportPatientTableReadDao {
+    /** Fetch the stored documents for a bounded group of inbox rows. */
+    List<Document> findInboxDocuments(java.util.Collection<Integer> ids);
+
     /** Retires legacy current-review rows after their evidence has been archived by the service. */
     void retireCurrentReviewRows(Integer documentNo);
     /**

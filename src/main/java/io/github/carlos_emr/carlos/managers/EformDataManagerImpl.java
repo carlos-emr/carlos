@@ -31,6 +31,8 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -108,9 +110,16 @@ public class EformDataManagerImpl implements EformDataManager {
             throw new RuntimeException("missing required sec object (_eform)");
         }
 
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, eform.getDemographicNo(), "_eform", "w");
         int patient = Integer.parseInt(eform.getDemographicNo());
-        if (patient > 0) {
-            eFormDataDao.lockPatientForSave(patient);
+        eFormDataDao.lockPatientForSave(patient);
+        String priorId = eform.getFdid();
+        if (priorId != null && !priorId.isBlank() && !"0".equals(priorId)) {
+            var prior = eFormDataDao.find(Integer.valueOf(priorId));
+            if (prior == null || !Integer.valueOf(patient).equals(prior.getDemographicId())
+                    || !java.util.Objects.equals(eform.getFid(), String.valueOf(prior.getFormId()))) {
+                throw new SecurityException("Saved eForm does not match patient and template");
+            }
         }
         // The chart orders by the save timestamp, then fdid. Assign both under the patient lock.
         EFormData eFormData = EFormUtil.toEFormData(eform);

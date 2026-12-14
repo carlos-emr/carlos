@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -100,18 +101,22 @@ public class PrintAppointmentReceipt2Action extends ActionSupport {
         }
 
 
-        String classpath = (String) request.getSession().getServletContext().getAttribute("org.apache.catalina.jsp_classpath");
-        if (classpath == null) {
-            classpath = (String) request.getSession().getServletContext().getAttribute("com.ibm.websphere.servlet.application.classpath");
-        }
-
-        System.setProperty("jasper.reports.compile.class.path", classpath);
         String curUser_no = loggedInInfo.getLoggedInProviderNo();
         OscarAppointmentDao appointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
+        String appointmentNo = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("appointment_no"));
+        if (appointmentNo == null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        Appointment appt = appointmentDao.find(Integer.parseInt(appointmentNo));
+        if (appt == null || appt.getDemographicNo() <= 0) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(appt.getDemographicNo()),
+                "_appointment", "r");
         DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
         ProviderDataDao providerDao = SpringUtils.getBean(ProviderDataDao.class);
-
-        Appointment appt = appointmentDao.find(Integer.parseInt(request.getParameter("appointment_no")));
         SimpleDateFormat timeFormatter = new SimpleDateFormat("HH:mm");
         SimpleDateFormat dateTimeFormatter = new SimpleDateFormat("yyyy-MM-dd HH:mm");
         String printedDateTime = dateTimeFormatter.format(new Date());
@@ -151,8 +156,8 @@ public class PrintAppointmentReceipt2Action extends ActionSupport {
         if (defaultPrinterName != null && !defaultPrinterName.isEmpty()) {
             exportPdfJavascript = "var params = this.getPrintParams();"
                     + "params.pageHandling=params.constants.handling.none;"
-                    + "params.printerName='" + defaultPrinterName + "';";
-            if (silentPrint == true) {
+                    + "params.printerName='" + io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(defaultPrinterName) + "';";
+            if (silentPrint) {
                 exportPdfJavascript += "params.interactive=params.constants.interactionLevel.silent;";
             }
             exportPdfJavascript += "this.print(params);";

@@ -210,4 +210,22 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, "123");
         verifyNoInteractions(eFormBrowserPdfService);
     }
+
+    @org.junit.jupiter.api.Test
+    void shouldRefuseSavingAnEform_whenRevisionBelongsToAnotherPatient() {
+        var form = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.eform.data.EForm.class);
+        when(form.getDemographicNo()).thenReturn("42");
+        when(form.getFdid()).thenReturn("901");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.UPDATE, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", "42")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(true);
+        var prior = new io.github.carlos_emr.carlos.commn.model.EFormData();
+        org.mockito.Mockito.lenient().when(form.getFid()).thenReturn("5");
+        prior.setFormId(5);
+        prior.setDemographicId(43);
+        when(eFormDataDao.find(Integer.valueOf(901))).thenReturn(prior);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> manager.saveEformData(loggedInInfo, form))
+                .isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verify(eFormDataDao, org.mockito.Mockito.never()).persist(org.mockito.ArgumentMatchers.any());
+    }
 }
