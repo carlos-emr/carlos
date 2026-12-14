@@ -132,6 +132,9 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({"'41',41", "'',0", "invalid,0"})
     void shouldPassTheOpenedDraftAndReturnItsReplacement_whenAutosaving(String selection, int expected) {
+        var form = new CaseManagementEntryFormBean();
+        form.setCaseNote(note);
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, "101"), form);
         request.setParameter("encounterDraftId", selection);
         when(manager.replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text", expected))
                 .thenReturn(42);
@@ -140,6 +143,9 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("X-Carlos-Encounter-Draft-Id")).isEqualTo("42");
+        assertThat(form.selectedDraftId()).isEqualTo(42);
+        form.setCaseNote(new CaseManagementNote());
+        assertThat(form.selectedDraftId()).isNull();
         verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text", expected);
     }
 

@@ -6,6 +6,7 @@ import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
+import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
@@ -195,6 +196,87 @@ class RxWriteToEncounter2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(revision.getHistory()).contains("exact prescription text", "existing history");
         assertThat(note.getNote()).isEqualTo("existing text");
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("written");
+    }
+
+    private void openClinicEditor(CaseManagementNote selected, Integer draft) {
+        var form = new CaseManagementEntryFormBean();
+        form.setCaseNote(selected);
+        form.trackDraft(draft);
+        request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, "42"), form);
+    }
+
+    @Test
+    void shouldAppendToTheSelectedLegacyDraft_whenAnotherClinicWindowHasANewerDraft() throws Exception {
+        note.setProgram_no("7");
+        openClinicEditor(note, 17);
+        CaseManagementTmpSave draft = referencedDraft();
+        when(draft.getProgramId()).thenReturn(7);
+        when(tmpDao.find(17)).thenReturn(draft);
+        when(notes.getNote("7")).thenReturn(note);
+        var committed = new CaseManagementNote();
+        committed.setId(18L);
+        when(notes.saveNoteRevisionSimple(any())).thenReturn(committed);
+
+        new RxWriteToEncounter2Action().execute();
+
+        assertThat(response.getHeader("X-Carlos-Encounter-Note-Id")).isEqualTo("18");
+        assertThat(submittedRevision().getNote()).isEqualTo("draft text\nexact prescription text");
+        verify(tmpDao).removeCaptured(17);
+        verify(notes, never()).getTmpSave(any(), any(), any());
+        assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("written");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"replaced", "other-provider", "other-patient", "retargeted"})
+    void shouldPreserveAllDrafts_whenTheClinicSelectionIsNoLongerOwned(String state) throws Exception {
+        openClinicEditor(note, 17);
+        CaseManagementTmpSave draft = referencedDraft();
+        if ("other-provider".equals(state)) when(draft.getProviderNo()).thenReturn("999997");
+        if ("other-patient".equals(state)) when(draft.getDemographicNo()).thenReturn(43);
+        if ("retargeted".equals(state)) when(draft.getNoteId()).thenReturn(8);
+        if (!"replaced".equals(state)) when(tmpDao.find(17)).thenReturn(draft);
+
+        new RxWriteToEncounter2Action().execute();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
+        verify(tmpDao, never()).removeCaptured(anyInt());
+        assertNoClinicalWrite();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"empty", "new", "zero"})
+    void shouldSignOnlyTheNewClinicNoteWithoutProgramMembership_whenTheEditorHasNoDraft(String state) throws Exception {
+        CaseManagementNote blank = new CaseManagementNote();
+        if ("zero".equals(state)) blank.setId(0L);
+        openClinicEditor("empty".equals(state) ? null : blank, null);
+        request.setParameter("sign", "sign");
+        doAnswer(call -> {
+            call.<CaseManagementNote>getArgument(0).setId(88L);
+            return null;
+        }).when(notes).saveNoteSimple(any());
+
+        new RxWriteToEncounter2Action().execute();
+
+        verify(notes, never()).getTmpSave(any(), any(), any());
+        verify(notes, never()).getLastSaved(any(), any(), any());
+        assertThat(response.getHeader("X-Carlos-Encounter-Note-Id")).isNull();
+        verify(notes).saveNoteSimple(argThat(saved -> "0".equals(saved.getProgram_no())
+                && "0".equals(saved.getReporter_caisi_role()) && saved.isSigned()
+                && "42".equals(saved.getDemographic_no()) && "999998".equals(saved.getSigning_provider_no())
+                && saved.getNote().endsWith("exact prescription text")));
+    }
+
+    @Test
+    void shouldUseTheStoredRevisionOfTheSelectedClinicNote_whenThereIsNoDraft() throws Exception {
+        openClinicEditor(note, null);
+        when(notes.getNote("7")).thenReturn(note);
+
+        new RxWriteToEncounter2Action().execute();
+
+        assertThat(submittedRevision().getNote()).isEqualTo("existing text\nexact prescription text");
+        verify(notes, never()).getLastSaved(any(), any(), any());
     }
 
     @Test

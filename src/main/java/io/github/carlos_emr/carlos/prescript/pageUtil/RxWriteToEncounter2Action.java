@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.CarlosProperties;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
@@ -56,6 +57,7 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 
 import java.util.Locale;
 
@@ -128,7 +130,24 @@ public class RxWriteToEncounter2Action extends ActionSupport {
                     loggedInInfo.getLoggedInProviderNo(), demographicNo, programNo)) {
             return rejectBeforeWrite(HttpServletResponse.SC_FORBIDDEN);
         }
-        CaseManagementTmpSave tmpSave = caseManagementMgr.getTmpSave(loggedInInfo.getLoggedInProviderNo(), demographicNo, programNo);
+        // Program 0 is shared by every clinic window. Only an entry without an
+        // editor (e.g. Master Record) should rank this provider's drafts by date.
+        CaseManagementEntryFormBean editor = "0".equals(programNo) && request.getParameter(ChartProgramContext.PARAMETER) != null
+                ? (CaseManagementEntryFormBean) session.getAttribute(ChartProgramContext.formKey(request, demographicNo))
+                : null;
+        CaseManagementTmpSave tmpSave;
+        if (editor == null) {
+            tmpSave = caseManagementMgr.getTmpSave(loggedInInfo.getLoggedInProviderNo(), demographicNo, programNo);
+        } else {
+            Integer selected = editor.selectedDraftId();
+            tmpSave = selected == null ? null : caseManagementTmpSaveDao.find(selected.intValue());
+            if (selected != null && (tmpSave == null
+                    || !loggedInInfo.getLoggedInProviderNo().equals(tmpSave.getProviderNo())
+                    || !Integer.valueOf(demographicNo).equals(tmpSave.getDemographicNo())
+                    || Objects.requireNonNullElse(tmpSave.getNoteId(), 0) != selectedNoteId(editor))) {
+                return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
+            }
+        }
         Integer capturedDraftId = tmpSave == null ? null : tmpSave.getId();
         if (tmpSave != null && (capturedDraftId == null || capturedDraftId <= 0)) {
             return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
@@ -168,7 +187,9 @@ public class RxWriteToEncounter2Action extends ActionSupport {
             // Consume only the captured row; never remove an unseen replacement by patient/program.
             caseManagementTmpSaveDao.removeCaptured(capturedDraftId);
         } else {
-            CaseManagementNote note = getLastSaved(request, demographicNo, loggedInInfo.getLoggedInProviderNo(), caseManagementMgr);
+            CaseManagementNote note = editor == null
+                    ? getLastSaved(request, demographicNo, loggedInInfo.getLoggedInProviderNo(), caseManagementMgr)
+                    : selectedNote(editor, caseManagementMgr);
             if (note != null && demographicNo.equals(note.getDemographic_no())
                     && mayAppendDirectly(note, loggedInInfo.getLoggedInProviderNo())
                     && (!requiresNoteVisibility(programNo) || !caseManagementMgr.filterNotes(loggedInInfo,
@@ -195,6 +216,16 @@ public class RxWriteToEncounter2Action extends ActionSupport {
         response.setHeader("X-Carlos-Encounter-Write", "not-written");
         response.setStatus(status);
         return NONE;
+    }
+
+    private static long selectedNoteId(CaseManagementEntryFormBean editor) {
+        CaseManagementNote selected = editor.getCaseNote();
+        return selected == null ? 0 : Math.max(0L, Objects.requireNonNullElse(selected.getId(), 0L));
+    }
+
+    private static CaseManagementNote selectedNote(CaseManagementEntryFormBean editor, CaseManagementManager manager) {
+        long id = selectedNoteId(editor);
+        return id == 0 ? null : manager.getNote(Long.toString(id));
     }
 
     private static boolean requiresNoteVisibility(String programNo) {
@@ -224,7 +255,7 @@ public class RxWriteToEncounter2Action extends ActionSupport {
         if (previousHistory == null || previousHistory.isEmpty()) previousHistory = source.getNote();
         revision.setHistory(text + "\n   ----------------History Record----------------   " + previousHistory);
         try {
-            manager.saveNoteRevisionSimple(revision);
+            identifySavedNote(manager.saveNoteRevisionSimple(revision));
             return true;
         } catch (RuntimeException failure) {
             if (!StaleNoteRevisionException.isConflict(failure)) throw failure;
@@ -272,12 +303,14 @@ public class RxWriteToEncounter2Action extends ActionSupport {
         note.setProgram_no(programNo);
         note.setNote(noteBody);
         note.setIncludeissue(false);
-        ProgramManager programManager = SpringUtils.getBean(ProgramManager.class);
-        String role;
-        try {
-            role = String.valueOf((programManager.getProgramProvider(note.getProviderNo(), note.getProgram_no())).getRole().getId());
-        } catch (Exception _) {
-            role = "0";
+        String role = "0";
+        if (!"0".equals(programNo)) {
+            ProgramManager programManager = SpringUtils.getBean(ProgramManager.class);
+            try {
+                role = String.valueOf(programManager.getProgramProvider(note.getProviderNo(), programNo).getRole().getId());
+            } catch (Exception _) {
+                role = "0";
+            }
         }
         note.setReporter_caisi_role(role);
         note.setReporter_program_team("0");
@@ -285,6 +318,14 @@ public class RxWriteToEncounter2Action extends ActionSupport {
         note.setHistory(noteBody);
         note.setUpdate_date(today);
         caseManagementMgr.saveNoteSimple(note);
+        identifySavedNote(note);
+    }
+
+    /** Reopen the committed revision, even if another clinic window has a higher-ranked draft. */
+    private void identifySavedNote(CaseManagementNote saved) {
+        if (saved != null && saved.getId() != null && !saved.isSigned()) {
+            response.setHeader("X-Carlos-Encounter-Note-Id", saved.getId().toString());
+        }
     }
 
 }

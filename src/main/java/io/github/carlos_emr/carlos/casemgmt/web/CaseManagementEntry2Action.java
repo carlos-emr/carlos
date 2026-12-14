@@ -856,6 +856,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         // The form crosses a request boundary before ChartNotesAjax renders this editor.
         // Carry only the comparison, keeping the original chart text out of the page.
         if (restoredDraft != null) {
+            cform.trackDraft(tmpsavenote.getId());
             cform.setRestoredDraftPending(!restoredDraft.replace("\r\n", "\n").equals(savedText.replace("\r\n", "\n")));
         }
         // A successful chart replacement may open a different editor. Retire only
@@ -3929,6 +3930,10 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return null;
         }
 
+        // Attach the committed row to this editor only. Another window (or even a
+        // note switch while saving) must not inherit this draft for an Rx paste.
+        CaseManagementEntryFormBean editor = (CaseManagementEntryFormBean) request.getSession()
+                .getAttribute(ChartProgramContext.formKey(request, demographicNo));
         Integer reference = authorizedAutosaveNoteReference(loggedInInfo, demographicNo, programId, noteId);
         if (reference == null) return null;
 
@@ -3941,6 +3946,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                     ? caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text)
                     : caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text, openedDraftId);
             if (savedDraft != null) {
+                if (editor != null) editor.trackDraft(savedDraft);
                 response.setHeader(DRAFT_ID_HEADER, savedDraft.toString());
                 return true;
             }

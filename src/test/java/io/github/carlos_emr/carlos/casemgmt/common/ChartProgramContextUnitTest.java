@@ -79,6 +79,27 @@ class ChartProgramContextUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldIsolateClinicEditorsForTheSamePatientAndRetainTheWindowOnReload() {
+        configuration.when(io.github.carlos_emr.CarlosProperties::getInstance).thenCallRealMethod();
+        MockHttpSession session = new MockHttpSession();
+        EctProgram programs = mock(EctProgram.class);
+        var first = chart(session, "101");
+        var second = chart(session, "101");
+        second.setParameter("case_program_id", "99");
+        ChartProgramContext.initialize(first, programs, "100");
+        ChartProgramContext.initialize(second, programs, "100");
+        String firstKey = ChartProgramContext.formKey(first, "101");
+        String secondKey = ChartProgramContext.formKey(second, "101");
+        assertThat(firstKey).isNotEqualTo(secondKey);
+        assertThat(ChartProgramContext.resolve(second)).isEqualTo("0");
+        var reopened = reload(session, "101", ChartProgramContext.token(first));
+        ChartProgramContext.initialize(reopened, programs, "100");
+        assertThat(ChartProgramContext.resolve(reopened)).isEqualTo("0");
+        assertThat(ChartProgramContext.formKey(reopened, "101")).isEqualTo(firstKey);
+        verifyNoInteractions(programs);
+    }
+
+    @Test
     void shouldKeepEveryIssuedWindowContext_whenTheFirstChartsOpenConcurrently() throws Exception {
         MockHttpSession session = new MockHttpSession();
         int windows = 8;

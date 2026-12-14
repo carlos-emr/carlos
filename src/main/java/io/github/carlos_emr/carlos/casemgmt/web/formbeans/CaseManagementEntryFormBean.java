@@ -52,6 +52,7 @@ public class CaseManagementEntryFormBean implements Serializable {
 
     private CaseManagementNote caseNote;
     private boolean restoredDraftPending;
+    private volatile Integer selectedDraftId;
     private CaseManagementCPP cpp;
     private String demoNo;
     private String noteId;
@@ -206,6 +207,16 @@ public class CaseManagementEntryFormBean implements Serializable {
     public void setCaseNote(CaseManagementNote caseNote) {
         this.caseNote = caseNote;
         restoredDraftPending = false;
+        selectedDraftId = null;
+    }
+
+    /** Database identity from restore or a committed autosave, never bound from a request. */
+    public void trackDraft(Integer id) {
+        selectedDraftId = id;
+    }
+
+    public Integer selectedDraftId() {
+        return selectedDraftId;
     }
 
     /** Whether this editor opened on recovered text that differs from the stored note. */

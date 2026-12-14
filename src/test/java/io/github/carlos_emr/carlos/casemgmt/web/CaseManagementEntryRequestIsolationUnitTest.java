@@ -859,6 +859,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
 
         CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(
                 ChartProgramContext.formKey(request, "101"));
+        assertThat(rendered.selectedDraftId()).isEqualTo(draft.getId());
         // Either way the typed text is in the editor. With the note being edited elsewhere it is
         // carried into the new note opened in its place: a blank one would have its first
         // autosave replace the stored draft (#6992).
