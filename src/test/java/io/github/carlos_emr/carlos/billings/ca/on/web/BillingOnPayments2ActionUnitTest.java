@@ -737,6 +737,31 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSettleThePortalPaymentRequests_afterThePaymentCommits() throws Exception {
+        openInvoice4242();
+        io.github.carlos_emr.carlos.integration.patientportal.payment.PortalPaymentSettlementService settlement =
+                mock(io.github.carlos_emr.carlos.integration.patientportal.payment.PortalPaymentSettlementService.class);
+        int[] commitsWhenSettled = {-1};
+        when(settlement.afterPaymentSaved(4242)).thenAnswer(call -> {
+            commitsWhenSettled[0] = transactions.commits;
+            return 1;
+        });
+        registerMock(io.github.carlos_emr.carlos.integration.patientportal.payment.PortalPaymentSettlementService.class,
+                settlement);
+        try (MockedStatic<io.github.carlos_emr.carlos.integration.patientportal.PatientPortalSettings> portal =
+                     mockStatic(io.github.carlos_emr.carlos.integration.patientportal.PatientPortalSettings.class)) {
+            portal.when(io.github.carlos_emr.carlos.integration.patientportal.PatientPortalSettings::isConfigured)
+                    .thenReturn(true);
+
+            assertThat(send(windowSave("10.00", "4242")).getContentAsString()).isEqualTo("{\"ret\":0}");
+        }
+
+        // Once, after the payment's transaction committed, with only the invoice: no clerk identity.
+        verify(settlement, times(1)).afterPaymentSaved(4242);
+        assertThat(commitsWhenSettled[0]).isEqualTo(1);
+    }
+
+    @Test
     void shouldRecordThePaymentOnce_whenTheSameWindowIsSavedTwice() throws Exception {
         BillingPaymentSaveService saveService = openInvoice4242();
         MockHttpServletRequest first = windowSave("10.00", "4242");

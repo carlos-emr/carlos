@@ -77,12 +77,15 @@ class PortalPaymentRequestServiceUnitTest {
     private final BillingOnInvoiceTotalsService totals = mock(BillingOnInvoiceTotalsService.class);
     private final BillingONExtDao extensions = mock(BillingONExtDao.class);
     private final PatientPortalService portal = mock(PatientPortalService.class);
+    /** The payment settlement key CARLOS reports paid requests with; emptied to model a missing key. */
+    private final PortalJobAssertionSigner settlementKey = mock(PortalJobAssertionSigner.class);
+    private java.util.Optional<PortalJobAssertionSigner> key = java.util.Optional.of(settlementKey);
     private PortalPaymentRequestService service;
 
     @BeforeEach
     void setUp() {
         service = new PortalPaymentRequestService(dao, headers, totals, extensions,
-                new TransactionTemplate(mock(PlatformTransactionManager.class)), () -> portal, CLOCK);
+                new TransactionTemplate(mock(PlatformTransactionManager.class)), () -> portal, CLOCK, () -> key);
         BillingONCHeader1 header = mock(BillingONCHeader1.class);
         when(header.getDemographicNo()).thenReturn(123);
         when(header.getTotal()).thenReturn(new BigDecimal("45.00"));
@@ -394,13 +397,20 @@ class PortalPaymentRequestServiceUnitTest {
             when(totals.calculateLedgerBalance(55)).thenReturn(BigDecimal.ZERO);
             assertThat(service.settleLocally(55)).isEqualTo(1);
             when(dao.findPaidNotSynced(55)).thenReturn(List.of(persisted));
-            assertThat(service.reportPaid(STAFF, 55)).isZero();
+            // The create has not reached the portal yet: the report by operation is not found there.
+            when(portal.reportPaidOperation(eq(123), any(), any(), any(), same(settlementKey)))
+                    .thenThrow(PatientPortalException.ofStatus(404, "/payment-settlements",
+                            PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL));
+            assertThat(service.reportPaid(settlementKey, 55)).isZero();
             assertThat(persisted.isPortalSynced()).isFalse();
             return confirmed(9, true);
         });
         service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE);
-        assertThat(service.reportPaid(STAFF, 55)).isEqualTo(1);
-        verify(portal).markPaymentRequestPaid(123, 9L, STAFF);
+        org.mockito.Mockito.reset(portal);
+        when(portal.reportPaidOperation(eq(123), any(), any(), eq(9L), same(settlementKey)))
+                .thenReturn(new PatientPortalService.PaymentSettlementReceipt(9L, true));
+        assertThat(service.reportPaid(settlementKey, 55)).isEqualTo(1);
+        verify(portal).reportPaidOperation(eq(123), any(), any(), eq(9L), same(settlementKey));
         assertThat(persisted.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
         assertThat(persisted.isPortalSynced()).isTrue();
     }
@@ -761,33 +771,33 @@ class PortalPaymentRequestServiceUnitTest {
     }
 
     @Test
-    void shouldReportPaidToThePortalAndMarkItSynced() {
+    void shouldReportPaidToThePortalAsCarlosAndMarkItSynced() {
         PortalPaymentRequest paid = stored("paid");
         paid.setPortalRequestId(9L);
         when(dao.findPaidNotSynced(55)).thenReturn(List.of(paid));
         when(dao.findForUpdate(anyLong())).thenReturn(paid);
+        when(portal.reportPaidOperation(123, "op-ref", "inv-ref", 9L, settlementKey))
+                .thenReturn(new PatientPortalService.PaymentSettlementReceipt(9L, true));
 
-        assertThat(service.reportPaid(STAFF, 55)).isEqualTo(1);
+        assertThat(service.reportPaid(settlementKey, 55)).isEqualTo(1);
 
-        verify(portal).markPaymentRequestPaid(123, 9L, STAFF);
+        // Signed with the settlement key, never a member of staff's portal rights.
+        verify(portal, never()).markPaymentRequestPaid(anyInt(), anyLong(), any());
         assertThat(paid.isPortalSynced()).isTrue();
     }
 
     @Test
-    void shouldFindThePortalIdByReference_andReportIt_whenThePaidRequestWasNeverConfirmed() {
+    void shouldReportByOperation_andKeepThePortalId_whenThePaidRequestWasNeverConfirmed() {
         // The portal call timed out, so the row never got a portal id; the invoice was then paid.
         PortalPaymentRequest paid = stored("paid");
         paid.setPortalRequestId(null);
         when(dao.findPaidNotSynced(55)).thenReturn(List.of(paid));
         when(dao.findForUpdate(2L)).thenReturn(paid);
-        PatientPortalPaymentRequestDto listed = mock(PatientPortalPaymentRequestDto.class);
-        when(listed.invoiceRef()).thenReturn("inv-ref");
-        when(listed.id()).thenReturn(12L);
-        when(portal.lookupPaymentOperation(eq(123), any(), same(STAFF))).thenReturn(listed);
+        when(portal.reportPaidOperation(123, "op-ref", "inv-ref", null, settlementKey))
+                .thenReturn(new PatientPortalService.PaymentSettlementReceipt(12L, true));
 
-        assertThat(service.reportPaid(STAFF, 55)).isEqualTo(1);
+        assertThat(service.reportPaid(settlementKey, 55)).isEqualTo(1);
 
-        verify(portal).markPaymentRequestPaid(123, 12L, STAFF);
         assertThat(paid.getPortalRequestId()).isEqualTo(12L);
         assertThat(paid.isPortalSynced()).isTrue();
     }
@@ -798,26 +808,26 @@ class PortalPaymentRequestServiceUnitTest {
         paid.setPortalRequestId(null);
         when(dao.findPaidNotSynced(55)).thenReturn(List.of(paid));
         when(dao.findForUpdate(2L)).thenReturn(paid);
-        unconfirmedOperation();
+        when(portal.reportPaidOperation(123, "op-ref", "inv-ref", null, settlementKey))
+                .thenThrow(PatientPortalException.ofStatus(404, "/payment-settlements",
+                        PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL));
 
-        assertThat(service.reportPaid(STAFF, 55)).isEqualTo(0);
+        assertThat(service.reportPaid(settlementKey, 55)).isEqualTo(0);
 
-        verify(portal, never()).markPaymentRequestPaid(anyInt(), anyLong(), any());
         assertThat(paid.isPortalSynced()).isFalse();
     }
 
     @Test
-    void shouldStopAskingTheRequestIsPaid_whenThePortalRefusesBecauseItWasWithdrawnThere() {
-        // Withdrawn at the portal while the payment was being saved: the portal answers 409 for ever.
+    void shouldStopAskingTheRequestIsPaid_whenThePortalAnswersItWasWithdrawnThere() {
+        // Withdrawn at the portal while the payment was being saved: nothing more can be reported.
         PortalPaymentRequest paid = stored("paid");
         paid.setPortalRequestId(9L);
         when(dao.findPaidNotSynced(55)).thenReturn(List.of(paid));
         when(dao.findForUpdate(2L)).thenReturn(paid);
-        when(portal.markPaymentRequestPaid(123, 9L, STAFF)).thenThrow(PatientPortalException.ofStatus(
-                409, "/internal/carlos/payment-requests/%d/paid",
-                PatientPortalService.PAYMENT_REQUEST_STATE_CONFLICT_DETAIL));
+        when(portal.reportPaidOperation(123, "op-ref", "inv-ref", 9L, settlementKey))
+                .thenReturn(new PatientPortalService.PaymentSettlementReceipt(9L, false));
 
-        assertThat(service.reportPaid(STAFF, 55)).isZero();
+        assertThat(service.reportPaid(settlementKey, 55)).isZero();
 
         assertThat(paid.isPortalSynced()).isTrue();
         assertThat(paid.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
@@ -828,21 +838,35 @@ class PortalPaymentRequestServiceUnitTest {
         PortalPaymentRequest paid = stored("paid");
         paid.setPortalRequestId(9L);
         when(dao.findPaidNotSynced(55)).thenReturn(List.of(paid));
-        when(portal.markPaymentRequestPaid(anyInt(), anyLong(), any())).thenThrow(PatientPortalException.ofTransportFailure(
-                "/internal/carlos/payment-requests/%d/paid", new java.io.IOException("down")));
+        when(portal.reportPaidOperation(anyInt(), any(), any(), any(), any())).thenThrow(
+                PatientPortalException.ofTransportFailure("/payment-settlements", new java.io.IOException("down")));
 
-        assertThat(service.reportPaid(STAFF, 55)).isZero();
+        assertThat(service.reportPaid(settlementKey, 55)).isZero();
 
         assertThat(paid.isPortalSynced()).isFalse();
         assertThat(paid.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
     }
 
     @Test
-    void shouldSendNothing_whenTheCallerHoldsNoPortalPrivilege() {
+    void shouldSendNothing_whenThereIsNoSettlementKey() {
         assertThat(service.reportPaid(null, 55)).isZero();
 
-        verify(portal, never()).markPaymentRequestPaid(anyInt(), anyLong(), any());
+        verify(portal, never()).reportPaidOperation(anyInt(), any(), any(), any(), any());
         verify(dao, never()).findPaidNotSynced(anyInt());
+    }
+
+    @Test
+    void shouldRefuseToSend_whenThereIsNoSettlementKey() {
+        // Nothing could ever tell the portal the invoice was paid, so no request goes out at all.
+        key = java.util.Optional.empty();
+
+        assertThat(service.sendRefusal(123, 55)).contains(PortalPaymentRequestException.Reason.SETTLEMENT_UNAVAILABLE);
+        assertThatThrownBy(() -> service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE))
+                .isInstanceOfSatisfying(PortalPaymentRequestException.class, refused -> assertThat(refused.reason())
+                        .isEqualTo(PortalPaymentRequestException.Reason.SETTLEMENT_UNAVAILABLE));
+
+        verify(dao, never()).persist(any());
+        verify(portal, never()).createPaymentRequest(anyInt(), any(), any());
     }
 
     @Test

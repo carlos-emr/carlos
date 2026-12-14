@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -34,7 +35,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
+import io.github.carlos_emr.carlos.billings.ca.on.web.UpdateBillingOnCorrection2Action;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
@@ -47,6 +51,8 @@ import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalPaymen
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalService;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalStaffContext;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalJobAssertionSigner;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -61,6 +67,10 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.apache.struts2.ServletActionContext;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -128,6 +138,9 @@ class PortalPaymentRequestScenarioUnitTest {
     private final PatientPortalService portal = mock(PatientPortalService.class);
     private final BillingONCHeader1 invoice = new BillingONCHeader1();
     private final List<BillingONPayment> ledger = new ArrayList<>();
+    /** The payment settlement key: CARLOS reports paid requests with it, as itself. Emptied to model no key. */
+    private final PortalJobAssertionSigner settlementKey = mock(PortalJobAssertionSigner.class);
+    private Optional<PortalJobAssertionSigner> key = Optional.of(settlementKey);
     private PortalPaymentRequestService service;
 
     @BeforeEach
@@ -144,7 +157,7 @@ class PortalPaymentRequestScenarioUnitTest {
         when(extensions.getAccountVal(INVOICE, BillingONExtDao.KEY_GST)).thenReturn(BigDecimal.ZERO);
         BillingOnInvoiceTotalsService totals = new BillingOnInvoiceTotalsService(headers, payments);
         service = new PortalPaymentRequestService(dao, headers, totals, extensions,
-                new TransactionTemplate(mock(PlatformTransactionManager.class)), () -> portal, CLOCK);
+                new TransactionTemplate(mock(PlatformTransactionManager.class)), () -> portal, CLOCK, () -> key);
         when(portal.createPaymentRequest(eq(PATIENT), any(), same(STAFF))).thenAnswer(call -> {
             var wire = call.<io.github.carlos_emr.carlos.integration.patientportal.PatientPortalPaymentRequestRequest>getArgument(1);
             return confirmation(100L + dao.rows.size(), wire.amountCents(), wire.dueOn(), "sent", true);
@@ -333,6 +346,9 @@ class PortalPaymentRequestScenarioUnitTest {
                         PortalPaymentRequestException.Reason.INVOICE_NOT_FOUND),
                 new Case("another patient's invoice", () -> { }, PATIENT + 1,
                         PortalPaymentRequestException.Reason.INVOICE_NOT_FOUND),
+                // Without the settlement key nothing could tell the portal the invoice was paid later.
+                new Case("no settlement key", () -> key = Optional.empty(), PATIENT,
+                        PortalPaymentRequestException.Reason.SETTLEMENT_UNAVAILABLE),
                 new Case("an OHIP claim", () -> invoice.setPayProgram("HCP"), PATIENT,
                         PortalPaymentRequestException.Reason.PAYER_NOT_PATIENT),
                 new Case("a settled invoice", () -> invoice.setStatus("S"), PATIENT,
@@ -352,6 +368,10 @@ class PortalPaymentRequestScenarioUnitTest {
                     payment("100.00", "0.00", "0.00", "0.00");
                 }, PATIENT,
                         PortalPaymentRequestException.Reason.AMOUNT_OUT_OF_RANGE),
+                // A payment saved as 99.996 is 100.00 in the ledger's whole cents, as on the staff
+                // screen: the invoice is paid off, so nothing is owing (not "less than a cent").
+                new Case("paid 99.996 on 100.00", () -> payment("99.996", "0.00", "0.00", "0.00"), PATIENT,
+                        PortalPaymentRequestException.Reason.NOTHING_OWING),
                 new Case("more than the portal takes", () -> invoice.setTotal(new BigDecimal("100000.01")), PATIENT,
                         PortalPaymentRequestException.Reason.AMOUNT_OUT_OF_RANGE),
                 new Case("part paid", () -> payment("40.00", "0.00", "0.00", "0.00"), PATIENT, null));
@@ -361,6 +381,7 @@ class PortalPaymentRequestScenarioUnitTest {
             invoice.setStatus("P");
             invoice.setTotal(new BigDecimal("100.00"));
             ledger.clear();
+            key = Optional.of(settlementKey);
             c.arrange().run();
 
             assertThat(service.sendRefusal(c.patient(), c.billing())).as(c.name()).isEqualTo(Optional.ofNullable(c.expected()));
@@ -396,7 +417,7 @@ class PortalPaymentRequestScenarioUnitTest {
         // The after-save step never ran (a stop between the commit and the settle, or a disabled portal).
         assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
 
-        service.reconcileUnsettled(0, 100);
+        service.reconcileUnsettled(0, 100, true);
 
         assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
         assertThat(open.isPortalSynced()).isFalse();
@@ -409,7 +430,7 @@ class PortalPaymentRequestScenarioUnitTest {
         PortalPaymentRequest open = sendRequest();
         payment("40.00", "0.00", "0.00", "0.00");
 
-        service.reconcileUnsettled(0, 100);
+        service.reconcileUnsettled(0, 100, true);
 
         assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
     }
@@ -449,8 +470,8 @@ class PortalPaymentRequestScenarioUnitTest {
     @Test
     void shouldPageTheReconciliation_acrossInvoicesWithoutRepeating() {
         sendRequest();
-        assertThat(service.reconcileUnsettled(0, 1)).isEqualTo(INVOICE);
-        assertThat(service.reconcileUnsettled(INVOICE, 1)).isZero();
+        assertThat(service.reconcileUnsettled(0, 1, true)).isEqualTo(INVOICE);
+        assertThat(service.reconcileUnsettled(INVOICE, 1, true)).isZero();
     }
 
     // ---- patient scope after a billing correction (PortalPaymentRequestDao:64)
@@ -468,9 +489,11 @@ class PortalPaymentRequestScenarioUnitTest {
         payment("100.00", "0.00", "0.00", "0.00");
         assertThat(service.settleLocally(INVOICE)).isEqualTo(1);
         assertThat(former.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
-        // And what is reported under the current patient's staff context is the current patient's alone.
-        assertThat(service.reportPaid(STAFF, INVOICE)).isEqualTo(1);
-        verify(portal, never()).markPaymentRequestPaid(eq(PATIENT + 1), any(Long.class), any());
+        // And what is reported for the invoice's payment is the current patient's alone.
+        when(portal.reportPaidOperation(eq(PATIENT), any(), any(), any(), same(settlementKey)))
+                .thenAnswer(call -> new PatientPortalService.PaymentSettlementReceipt(mine.getPortalRequestId(), true));
+        assertThat(service.reportPaid(settlementKey, INVOICE)).isEqualTo(1);
+        verify(portal, never()).reportPaidOperation(eq(PATIENT + 1), any(), any(), any(), any());
         assertThat(formerPaid.isPortalSynced()).isFalse();
         assertThat(service.listForInvoice(STAFF, PATIENT, INVOICE)).containsExactly(mine);
         // The request still live for the previous patient is flagged on the invoice, not left silent.
@@ -530,7 +553,7 @@ class PortalPaymentRequestScenarioUnitTest {
         PortalPaymentRequest stale = storedRow(PortalPaymentRequest.OPEN, LocalDate.parse("2026-11-30"), PATIENT);
         stale.setAmountCents(10000);
 
-        service.reconcileUnsettled(0, 100);
+        service.reconcileUnsettled(0, 100, true);
 
         assertThat(stale.getStatus()).isEqualTo(PortalPaymentRequest.EXPIRED);
     }
@@ -541,7 +564,7 @@ class PortalPaymentRequestScenarioUnitTest {
         stale.setAmountCents(10000);
         payment("100.00", "0.00", "0.00", "0.00");
 
-        service.reconcileUnsettled(0, 100);
+        service.reconcileUnsettled(0, 100, true);
 
         assertThat(stale.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
     }
@@ -590,5 +613,101 @@ class PortalPaymentRequestScenarioUnitTest {
         assertThatThrownBy(() -> service.reportSettlement(inFlight, job)).isInstanceOf(PatientPortalException.class);
 
         assertThat(inFlight.isPortalSynced()).isFalse();
+    }
+
+    // ---- every payment path settles, as CARLOS itself, and a failed report is retried (review F1)
+
+    @Test
+    void shouldCloseAndReportTheRequest_whenTheCorrectionPageSettlesTheInvoice() {
+        // Staff mark the invoice settled on the billing correction page, which records the balance
+        // as a payment. Nothing here gives the clerk a portal context: the clerk may hold no portal
+        // object at all, and the request still closes and the portal is still told.
+        PortalPaymentRequest open = sendRequest();
+        BillingCorrectionService corrections = mock(BillingCorrectionService.class);
+        when(corrections.updateInvoice(any(), any())).thenAnswer(call -> {
+            payment("100.00", "0.00", "0.00", "0.00"); // the settle's payment row (createPaymentAndMergeHeader)
+            return "submitClose";
+        });
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_billing"), eq("w"), any())).thenReturn(true);
+        when(portal.reportPaidOperation(eq(PATIENT), eq(open.getOperationId()), eq(open.getInvoiceRef()), any(),
+                same(settlementKey))).thenReturn(new PatientPortalService.PaymentSettlementReceipt(open.getPortalRequestId(), true));
+        PortalPaymentSettlementService settlement = new PortalPaymentSettlementService(service, () -> true, Runnable::run);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/ON/UpdateBillingONCorrection");
+        request.setParameter("xml_billing_no", String.valueOf(INVOICE));
+        try (MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class);
+             MockedStatic<LoggedInInfo> session = mockStatic(LoggedInInfo.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class)))
+                    .thenReturn(mock(LoggedInInfo.class));
+
+            assertThat(new UpdateBillingOnCorrection2Action(security, mock(BillingOnCorrectionViewModelAssembler.class),
+                    corrections, settlement).execute()).isEqualTo("submitClose");
+        }
+
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+        assertThat(open.isPortalSynced()).isTrue();
+        verify(portal).reportPaidOperation(eq(PATIENT), eq(open.getOperationId()), eq(open.getInvoiceRef()), any(),
+                same(settlementKey));
+    }
+
+    @Test
+    void shouldReportAPaymentWhoseReportFailedAtSave_inTheAlwaysOnRetry_withTheOptInFlagOff() {
+        PortalPaymentRequest open = sendRequest();
+        payment("100.00", "0.00", "0.00", "0.00");
+        when(portal.reportPaidOperation(eq(PATIENT), any(), any(), any(), same(settlementKey)))
+                .thenThrow(PatientPortalException.ofTransportFailure("/payment-settlements", new java.io.IOException()))
+                .thenReturn(new PatientPortalService.PaymentSettlementReceipt(open.getPortalRequestId(), true));
+
+        // The save closes the request here; the portal is down, so the report fails.
+        new PortalPaymentSettlementService(service, () -> true, Runnable::run).afterPaymentSaved(INVOICE);
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+        assertThat(open.isPortalSynced()).isFalse();
+
+        // Portal configured, the opt-in hourly flag off: the retry still runs, and reports it.
+        new PortalPaymentRetryJob(service, () -> true, () -> false, () -> false).runOnce();
+
+        assertThat(open.isPortalSynced()).isTrue();
+    }
+
+    @Test
+    void shouldScheduleTheRetry_wheneverThePortalIsConfigured_evenWithTheOptInFlagOff() {
+        PortalPaymentRetryJob retry = new PortalPaymentRetryJob(service, () -> true, () -> false, () -> false);
+        try {
+            retry.start();
+            assertThat(retry.isRunning()).isTrue();
+        } finally {
+            retry.shutdown();
+        }
+        PortalPaymentRetryJob unconfigured = new PortalPaymentRetryJob(service, () -> false, () -> true, () -> false);
+        unconfigured.start();
+        assertThat(unconfigured.isRunning()).isFalse();
+    }
+
+    @Test
+    void shouldLeaveAPastDueRequestOpen_whenExpiryIsNotOptedIn() {
+        PortalPaymentRequest stale = storedRow(PortalPaymentRequest.OPEN, LocalDate.parse("2026-11-30"), PATIENT);
+        stale.setAmountCents(10000);
+
+        service.reconcileUnsettled(0, 100, false);
+
+        assertThat(stale.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+    }
+
+    @Test
+    void shouldCloseLocallyAndReportNothing_whenThereIsNoSettlementKey() {
+        // A row sent before the key was removed: it still closes here; nothing can be reported.
+        PortalPaymentRequest open = storedRow(PortalPaymentRequest.OPEN, DUE, PATIENT);
+        open.setAmountCents(10000);
+        payment("100.00", "0.00", "0.00", "0.00");
+        key = Optional.empty();
+
+        new PortalPaymentSettlementService(service, () -> true, Runnable::run).afterPaymentSaved(INVOICE);
+        new PortalPaymentRetryJob(service, () -> true, () -> false, () -> false).runOnce();
+
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+        assertThat(open.isPortalSynced()).isFalse();
+        verify(portal, never()).reportPaidOperation(any(Integer.class), any(), any(), any(), any());
     }
 }

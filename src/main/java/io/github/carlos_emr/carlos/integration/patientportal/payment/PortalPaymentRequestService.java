@@ -27,12 +27,15 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.PortalPaymentRequest;
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalConfigurationException;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalException;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalPaymentRequestDto;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalPaymentRequestRequest;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalService;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalStaffContext;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalJob;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalJobAssertionSigner;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalJobKey;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.math.BigDecimal;
@@ -58,7 +61,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * it in CARLOS's own third-party payment screen.
  *
  * <p><b>The amount is the invoice's, never the browser's.</b> The request carries the balance
- * owing now ({@link BillingOnInvoiceTotalsService#calculateBalanceOwing}) in whole cents and the
+ * owing now ({@link BillingOnInvoiceTotalsService#calculateLedgerBalance}, the figure the staff
+ * payments screen shows) in whole cents and the
  * invoice's GST as its tax portion, read here when the request is sent. A request whose amount
  * would differ from the open one for the same invoice is refused: staff withdraw the old one first,
  * so the patient is never shown two amounts for one bill.
@@ -70,8 +74,15 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p><b>Paying is separate from telling the portal.</b> {@link #settleLocally} marks the invoice's
  * open requests paid when the balance reaches zero, in its own transaction, and needs no portal
- * privilege; {@link #reportPaid} tells the portal and may be retried by any later call, so a portal
- * outage never undoes or delays recording a payment.
+ * privilege; {@link #reportPaid} then tells the portal as CARLOS itself (the payment settlement job
+ * key), never under the clerk's portal rights. Every payment path asks for both after its commit
+ * ({@link PortalPaymentSettlementService}), and an always-on retry ({@link PortalPaymentRetryJob})
+ * repeats them, so a portal outage never undoes or delays recording a payment.
+ *
+ * <p><b>No request is sent that CARLOS could not later report paid.</b> Without the settlement key
+ * nothing can tell the portal that an invoice was paid, so {@link #send} refuses with
+ * {@link PortalPaymentRequestException.Reason#SETTLEMENT_UNAVAILABLE} and the patient is never left
+ * with an unpaid request for a paid invoice.
  */
 @Service
 public class PortalPaymentRequestService {
@@ -87,6 +98,7 @@ public class PortalPaymentRequestService {
     private final TransactionTemplate transactions;
     private final Supplier<PatientPortalService> portal;
     private final Clock clock;
+    private final Supplier<Optional<PortalJobAssertionSigner>> settlementSigner;
 
     /**
      * The portal client is looked up only when a call needs it, the way the staff actions do: its
@@ -97,12 +109,14 @@ public class PortalPaymentRequestService {
             BillingOnInvoiceTotalsService totals, BillingONExtDao extensions,
             PlatformTransactionManager transactionManager) {
         this(requests, headers, totals, extensions, new TransactionTemplate(transactionManager),
-                () -> SpringUtils.getBean(PatientPortalService.class), Clock.systemDefaultZone());
+                () -> SpringUtils.getBean(PatientPortalService.class), Clock.systemDefaultZone(),
+                PortalPaymentRequestService::settlementSignerFromProperties);
     }
 
     PortalPaymentRequestService(PortalPaymentRequestDao requests, BillingONCHeader1Dao headers,
             BillingOnInvoiceTotalsService totals, BillingONExtDao extensions, TransactionTemplate transactions,
-            Supplier<PatientPortalService> portal, Clock clock) {
+            Supplier<PatientPortalService> portal, Clock clock,
+            Supplier<Optional<PortalJobAssertionSigner>> settlementSigner) {
         this.requests = requests;
         this.headers = headers;
         this.totals = totals;
@@ -110,6 +124,25 @@ public class PortalPaymentRequestService {
         this.transactions = transactions;
         this.portal = portal;
         this.clock = clock;
+        this.settlementSigner = settlementSigner;
+    }
+
+    /**
+     * The key CARLOS reports payments with, as itself rather than as a member of staff: present when
+     * the payment settlement job key is set up and valid. Read on each call.
+     */
+    public Optional<PortalJobAssertionSigner> settlementSigner() {
+        return settlementSigner.get();
+    }
+
+    private static Optional<PortalJobAssertionSigner> settlementSignerFromProperties() {
+        try {
+            return PortalJobKey.fromCarlosProperties(PortalJob.PAYMENT_SETTLEMENT).map(PortalJobAssertionSigner::from);
+        } catch (PatientPortalConfigurationException invalid) {
+            // A half-set or unreadable key reports nothing: the same as no key, never a guess.
+            LOGGER.warn("The portal payment settlement key is invalid, so payments cannot be reported to the portal");
+            return Optional.empty();
+        }
     }
 
     /** What {@link #send} did: the stored request, and whether this call created it. */
@@ -171,6 +204,11 @@ public class PortalPaymentRequestService {
         BillingONCHeader1 header = headers.findForUpdate(billingNo);
         if (header == null || header.getDemographicNo() == null || header.getDemographicNo() != demographicNo) {
             throw new PortalPaymentRequestException(PortalPaymentRequestException.Reason.INVOICE_NOT_FOUND);
+        }
+        // Without the settlement key nothing could ever tell the portal this invoice was paid, and
+        // the patient could keep seeing it unpaid after paying: send no request at all.
+        if (settlementSigner().isEmpty()) {
+            throw new PortalPaymentRequestException(PortalPaymentRequestException.Reason.SETTLEMENT_UNAVAILABLE);
         }
         // Being this patient's invoice does not make the patient the payer: an OHIP claim, a WCB
         // claim, a deleted or settled invoice must never put a request in front of the patient.
@@ -389,8 +427,8 @@ public class PortalPaymentRequestService {
 
     /**
      * Why {@link #send} would refuse this invoice for this patient now, or empty when it would not.
-     * These are send()'s own checks, in its order: the patient's invoice, the patient as the payer,
-     * something owing, and an amount the portal takes. The staff screen hides the Send control and
+     * These are send()'s own checks, in its order: the patient's invoice, a settlement key to report
+     * the payment with later, the patient as the payer, something owing, and an amount the portal takes. The staff screen hides the Send control and
      * says this reason, so it never offers a control that can only be refused; before this, a paid-off
      * invoice still showed Send and only the server's {@code nothing_owing} stopped it.
      *
@@ -408,6 +446,9 @@ public class PortalPaymentRequestService {
             BillingONCHeader1 header = headers.find(billingNo);
             if (header == null || header.getDemographicNo() == null || header.getDemographicNo() != demographicNo) {
                 return PortalPaymentRequestException.Reason.INVOICE_NOT_FOUND;
+            }
+            if (settlementSigner().isEmpty()) {
+                return PortalPaymentRequestException.Reason.SETTLEMENT_UNAVAILABLE;
             }
             if (!patientIsPayer(header)) {
                 return PortalPaymentRequestException.Reason.PAYER_NOT_PATIENT;
@@ -481,19 +522,20 @@ public class PortalPaymentRequestService {
     }
 
     /**
-     * Tells the portal about the invoice's paid requests it has not been told about. Best effort: a
-     * portal that cannot be reached leaves the rows for the next call, and never throws, because the
-     * payment is already recorded.
+     * Tells the portal about the invoice's paid requests it has not been told about, as CARLOS itself
+     * (the payment settlement job key), so it never depends on whose payment save triggered it. Best
+     * effort: a row the portal does not confirm stays unsynced for the always-on retry, and this never
+     * throws, because the payment is already recorded.
      *
-     * @param staff null when the caller holds no portal privilege: nothing is sent
+     * @param job the settlement key; null (no key) reports nothing
      * @return how many requests the portal now knows are paid
      */
-    public int reportPaid(PatientPortalStaffContext staff, int billingNo) {
-        if (staff == null) {
+    public int reportPaid(PortalJobAssertionSigner job, int billingNo) {
+        if (job == null) {
             return 0;
         }
-        // The staff context was resolved for the invoice's current patient, so only that patient's
-        // paid rows are told to the portal under it (a corrected invoice may carry an older patient's).
+        // Only the invoice's current patient's paid rows: a corrected invoice may carry an older
+        // patient's request, which is not this payment's to report.
         List<PortalPaymentRequest> waiting = transactions.execute(status -> {
             BillingONCHeader1 header = headers.find(billingNo);
             List<PortalPaymentRequest> paid = requests.findPaidNotSynced(billingNo);
@@ -505,27 +547,16 @@ public class PortalPaymentRequestService {
         int reported = 0;
         for (PortalPaymentRequest row : waiting == null ? List.<PortalPaymentRequest>of() : waiting) {
             try {
-                Long portalId = portalIdOf(staff, row, false);
-                if (portalId != null) {
-                    portal.get().markPaymentRequestPaid(row.getDemographicNo(), portalId, staff);
+                // The same report the retry sends: by operation, so a request whose create answer
+                // was lost is still found, and a request withdrawn at the portal stops retrying.
+                if (reportSettlement(row, job)) {
+                    reported++;
                 }
-                markSynced(row.getId());
-                reported++;
-            } catch (PortalPaymentRequestException unconfirmed) {
-                // A concurrent create may still arrive. The next attempt will look up the operation again.
-            } catch (PatientPortalException refused) {
-                if (refused.kind() == PatientPortalException.Kind.CONFLICT
-                        && PatientPortalService.PAYMENT_REQUEST_STATE_CONFLICT_DETAIL.equals(refused.detail())) {
-                    // The portal will never take this one as paid (it was withdrawn there while the
-                    // payment was being saved): stop asking, or every later view would warn again.
-                    markSynced(row.getId());
-                }
+            } catch (RuntimeException unconfirmed) {
+                // Nothing about the request is logged: the class names the failure, the row stays
+                // unsynced and the always-on retry reports it.
                 LOGGER.warn("A paid payment request was not reported to the portal; exceptionClass={}",
-                        refused.getClass().getSimpleName());
-            } catch (IllegalStateException unreachable) {
-                // Nothing about the request is logged: the class names the failure, the row stays.
-                LOGGER.warn("A paid payment request was not reported to the portal; exceptionClass={}",
-                        unreachable.getClass().getSimpleName());
+                        unconfirmed.getClass().getSimpleName());
             }
         }
         return reported;
@@ -552,7 +583,7 @@ public class PortalPaymentRequestService {
         } catch (PatientPortalException refused) {
             // A create that never reached the portal cannot arrive after its due date (the portal
             // refuses it as past due), so no request was ever shown to the patient and there is
-            // nothing to report: stop retrying instead of asking every hour for ever.
+            // nothing to report: stop retrying instead of asking on every pass for ever.
             if (row.getPortalRequestId() == null && pastReportingWindow(row)
                     && (absentAfterDueDate(refused) || (refused.statusCode() == 404
                     && PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL.equals(refused.detail())))) {
@@ -585,20 +616,23 @@ public class PortalPaymentRequestService {
     }
 
     /**
-     * What the hourly job does for requests that no payment screen will ever touch again: closes
-     * the open requests of invoices whose balance is already cleared (a committed payment whose
-     * after-save step was lost to a crash or a restart), and expires the ones past their due date.
-     * Bounded: at most {@code limit} invoices after {@code afterBillingNo}; portal-free.
+     * What the always-on retry ({@link PortalPaymentRetryJob}) does for requests that no payment
+     * screen will ever touch again: closes the open requests of invoices whose balance is already
+     * cleared (a committed payment whose after-save step was lost to a crash or a restart), and, when
+     * {@code expire} is set, expires the ones past their due date. Bounded: at most {@code limit}
+     * invoices after {@code afterBillingNo}; portal-free.
      *
      * @return the highest invoice number examined (0 when the pass reached the end)
      */
-    public int reconcileUnsettled(int afterBillingNo, int limit) {
+    public int reconcileUnsettled(int afterBillingNo, int limit, boolean expire) {
         List<Integer> invoices = Objects.requireNonNull(transactions.execute(
                 status -> requests.findBillingNosWithUnsettled(afterBillingNo, limit)));
         for (int billingNo : invoices) {
             try {
                 warnIfLiveForAnotherPatient(billingNo);
-                transactions.executeWithoutResult(status -> expireDue(billingNo));
+                if (expire) {
+                    transactions.executeWithoutResult(status -> expireDue(billingNo));
+                }
                 settleLocally(billingNo);
             } catch (RuntimeException failed) {
                 LOGGER.warn("A portal payment request could not be reconciled; exceptionClass={}",
@@ -653,7 +687,7 @@ public class PortalPaymentRequestService {
         }
         // Read-only: listing needs only read privileges, so it never settles a request or tells the
         // portal anything under the viewer's identity. Settling after a payment, and reporting it, are
-        // done by the payment save and the hourly job (reconcileUnsettled / reportSettlement).
+        // done by every payment save and the always-on retry (reconcileUnsettled / reportSettlement).
         // The DAO returns a list (empty when there is none), so the template never hands back null.
         List<PortalPaymentRequest> all = Objects.requireNonNull(
                 transactions.execute(status -> requests.findByBillingNo(billingNo)));

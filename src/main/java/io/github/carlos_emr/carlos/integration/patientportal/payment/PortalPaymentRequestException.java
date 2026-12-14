@@ -32,6 +32,9 @@ public class PortalPaymentRequestException extends RuntimeException {
     /** Why a request was refused. */
     public enum Reason {
         INVOICE_NOT_FOUND("invoice_not_found", "The invoice was not found for this patient."),
+        SETTLEMENT_UNAVAILABLE("settlement_unavailable",
+                "Payment requests are off until the portal payment settlement key is set up, so that the portal"
+                        + " can be told when the invoice is paid. Ask your administrator."),
         NOTHING_OWING("nothing_owing", "This invoice has nothing owing, so there is nothing to request."),
         PAYER_NOT_PATIENT("payer_not_patient",
                 "This invoice is not billed to the patient, so the patient cannot be asked to pay it."),

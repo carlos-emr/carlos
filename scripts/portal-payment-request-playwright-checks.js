@@ -118,7 +118,24 @@ async function run({ throwIfCancelled }) {
     screen = await panelWith('moved', () => [200, {ok: true, eligible: true, liveForOtherPatient: 1, requests: []}]);
     await screen.getByText('Withdraw needed at the portal', {exact: false}).waitFor();
     await screen.close();
-    console.log('2 staff payment request states (not payer, paid-off invoice, lost acknowledgement, portal server error, expired, moved invoice) passed');
+    // 5. Paid here but not yet confirmed by the portal: never just "Paid", so staff know the patient may
+    // still see it unpaid. Confirmed, it reads "Paid".
+    screen = await panelWith('unsynced', () => [200, {ok: true, eligible: false, refusal: 'nothing_owing',
+      liveForOtherPatient: 0, requests: [
+        {id: 5, status: 'paid', portalSynced: false, category: 'other', amountCents: 2000, dueOn: '2026-12-20',
+          createdAt: '2026-12-01T10:00:00Z'},
+        {id: 6, status: 'paid', portalSynced: true, category: 'missed_appointment', amountCents: 2000,
+          dueOn: '2026-12-20', createdAt: '2026-12-01T10:00:00Z'}]}]);
+    await screen.getByRole('row').filter({hasText: 'Other'}).getByText('Paid, not yet on the portal', {exact: true}).waitFor();
+    await screen.getByRole('row').filter({hasText: 'A missed appointment'}).getByText('Paid', {exact: true}).waitFor();
+    await screen.close();
+    // 6. No settlement key: no Send control, and staff are told why.
+    screen = await panelWith('nokey', () => [200, {ok: true, eligible: false, refusal: 'settlement_unavailable',
+      liveForOtherPatient: 0, requests: []}]);
+    await screen.getByText('Payment requests are off until the portal payment settlement key is set up', {exact: false}).waitFor();
+    assert.equal(await screen.locator('[data-role=create]').isHidden(), true);
+    await screen.close();
+    console.log('2 staff payment request states (not payer, paid-off invoice, lost acknowledgement, portal server error, expired, moved invoice, paid not yet on the portal, no settlement key) passed');
   } finally {
     await browser.close();
   }

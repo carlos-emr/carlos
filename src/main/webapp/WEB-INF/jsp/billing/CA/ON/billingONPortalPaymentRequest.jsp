@@ -139,6 +139,8 @@
             request_paid: 'This payment request has been paid and cannot be changed.',
             request_unconfirmed: 'The portal has not confirmed this request. Retry sending it before withdrawing it.',
             invoice_not_found: 'The invoice was not found for this patient.',
+            settlement_unavailable: 'Payment requests are off until the portal payment settlement key is set up, so that the portal ' +
+                'can be told when the invoice is paid. Ask your administrator.',
             amount_out_of_range: 'The amount owing cannot be requested through the portal.'
         };
 
@@ -180,7 +182,10 @@
             table.hidden = requests.length === 0;
             requests.forEach(function (item) {
                 var tr = document.createElement('tr');
-                cell(tr, STATES[item.status] || item.status);
+                // Paid here but not yet confirmed by the portal: the patient may still see it unpaid
+                // until the retry reports it, so staff are not told it is "Paid" everywhere.
+                cell(tr, item.status === 'paid' && item.portalSynced === false
+                    ? 'Paid, not yet on the portal' : (STATES[item.status] || item.status));
                 cell(tr, LABELS[item.category] || item.category);
                 cell(tr, money(item.amountCents));
                 cell(tr, item.dueOn);

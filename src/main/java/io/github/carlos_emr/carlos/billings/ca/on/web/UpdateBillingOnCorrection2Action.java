@@ -26,11 +26,13 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
+import io.github.carlos_emr.carlos.integration.patientportal.payment.PortalPaymentSettlementService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -58,13 +60,16 @@ public class UpdateBillingOnCorrection2Action extends ActionSupport {
     private final SecurityInfoManager securityInfoManager;
     private final BillingOnCorrectionViewModelAssembler assembler;
     private final BillingCorrectionService service;
+    private final PortalPaymentSettlementService portalSettlement;
 
     public UpdateBillingOnCorrection2Action(SecurityInfoManager securityInfoManager,
                                      BillingOnCorrectionViewModelAssembler assembler,
-                                     BillingCorrectionService service) {
+                                     BillingCorrectionService service,
+                                     PortalPaymentSettlementService portalSettlement) {
         this.securityInfoManager = securityInfoManager;
         this.assembler = assembler;
         this.service = service;
+        this.portalSettlement = portalSettlement;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -100,6 +105,23 @@ public class UpdateBillingOnCorrection2Action extends ActionSupport {
         // sees a populated correctionModel for EL bindings.
         request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
 
-        return service.updateInvoice(loggedInInfo, request);
+        String result = service.updateInvoice(loggedInInfo, request);
+        if (!"loadOnly".equals(result)) {
+            // The update has committed (the service is @Transactional and threw on any rejection).
+            // Settling the invoice here records its remaining balance as a payment, so the invoice's
+            // portal payment requests close and the portal is told, as after the payments screen.
+            // Never throws: the correction is saved whatever the portal does.
+            settlePortalPaymentRequests(request.getParameter("xml_billing_no"));
+        }
+        return result;
+    }
+
+    private void settlePortalPaymentRequests(String billingNo) {
+        try {
+            portalSettlement.afterPaymentSaved(Integer.parseInt(billingNo));
+        } catch (RuntimeException failed) {
+            MiscUtils.getLogger().warn("Portal payment requests were not settled after a correction; exceptionClass={}",
+                    failed.getClass().getSimpleName());
+        }
     }
 }

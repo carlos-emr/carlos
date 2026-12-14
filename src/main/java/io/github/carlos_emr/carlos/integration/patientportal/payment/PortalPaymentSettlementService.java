@@ -22,13 +22,9 @@
 package io.github.carlos_emr.carlos.integration.patientportal.payment;
 
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalSettings;
-import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalStaffContext;
-import io.github.carlos_emr.carlos.integration.patientportal.PortalStaffContextResolver;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalJobAssertionSigner;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.annotation.PreDestroy;
-import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -36,20 +32,22 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
- * Closes an invoice's portal payment requests after a payment was saved in CARLOS's third-party
- * payment screen. It runs <em>after</em> the payment transaction has committed and never throws:
- * the payment is already recorded, and a portal problem must not turn that into an error page.
+ * Closes an invoice's portal payment requests after any payment save: the third-party payments
+ * screen, the billing correction page (settling the invoice or adding a payment). It runs
+ * <em>after</em> the payment transaction has committed and never throws: the payment is already
+ * recorded, and a portal problem must not turn that into an error page.
  *
- * <p>The local closing is synchronous and needs no portal privilege. Telling the portal needs one
- * and runs on a background thread, so a slow portal never delays the answer: a billing clerk who
- * lacks the portal payment object still closes the request here and leaves the push for the next
- * person who views the invoice's requests.
+ * <p>The local closing is synchronous and needs no portal privilege. Telling the portal runs on a
+ * background thread, so a slow portal never delays the answer, and it is sent as CARLOS itself (the
+ * payment settlement job key), never under the clerk's portal rights: a billing clerk without the
+ * portal payment object settles the request at the portal like anyone else. Whatever is not
+ * confirmed (portal down, queue full, restart) is reported by the always-on retry
+ * ({@link PortalPaymentRetryJob}).
  */
 @Service
 public class PortalPaymentSettlementService {
@@ -59,7 +57,6 @@ public class PortalPaymentSettlementService {
     static final int REPORT_QUEUE_CAPACITY = 50;
 
     private final PortalPaymentRequestService requests;
-    private final Supplier<PortalStaffContextResolver> resolver;
     private final BooleanSupplier portalConfigured;
     private final Executor reporter;
     /** The pool this bean created (null when a test supplied its own executor); shut down with the context. */
@@ -71,31 +68,27 @@ public class PortalPaymentSettlementService {
      * created per request. A slow or hung portal (up to its request timeout per call) never delays
      * the clerk's "payment saved" answer, and a full queue drops the report instead of growing.
      * Nothing depends on the task running: a dropped or lost report (queue full, restart) leaves
-     * the row paid and unsynced, and the next load of the invoice's payment requests or the next
-     * payment save for that invoice reports it ({@link PortalPaymentRequestService#reportPaid}).
+     * the row paid and unsynced, and the always-on retry reports it
+     * ({@link PortalPaymentRetryJob}, {@link PortalPaymentRequestService#reportSettlement}).
      */
     @Autowired
     public PortalPaymentSettlementService(PortalPaymentRequestService requests) {
-        this(requests, () -> SpringUtils.getBean(PortalStaffContextResolver.class),
-                PatientPortalSettings::isConfigured, boundedReporter());
+        this(requests, PatientPortalSettings::isConfigured, boundedReporter());
     }
 
-    private PortalPaymentSettlementService(PortalPaymentRequestService requests,
-            Supplier<PortalStaffContextResolver> resolver, BooleanSupplier portalConfigured,
+    private PortalPaymentSettlementService(PortalPaymentRequestService requests, BooleanSupplier portalConfigured,
             ExecutorService pool) {
-        this(requests, resolver, portalConfigured, (Executor) pool, pool);
+        this(requests, portalConfigured, (Executor) pool, pool);
     }
 
-    PortalPaymentSettlementService(PortalPaymentRequestService requests,
-            Supplier<PortalStaffContextResolver> resolver, BooleanSupplier portalConfigured, Executor reporter) {
-        this(requests, resolver, portalConfigured, reporter, null);
+    PortalPaymentSettlementService(PortalPaymentRequestService requests, BooleanSupplier portalConfigured,
+            Executor reporter) {
+        this(requests, portalConfigured, reporter, null);
     }
 
-    private PortalPaymentSettlementService(PortalPaymentRequestService requests,
-            Supplier<PortalStaffContextResolver> resolver, BooleanSupplier portalConfigured, Executor reporter,
-            ExecutorService owned) {
+    private PortalPaymentSettlementService(PortalPaymentRequestService requests, BooleanSupplier portalConfigured,
+            Executor reporter, ExecutorService owned) {
         this.requests = requests;
-        this.resolver = resolver;
         this.portalConfigured = portalConfigured;
         this.reporter = reporter;
         this.owned = owned;
@@ -111,7 +104,7 @@ public class PortalPaymentSettlementService {
         return pool;
     }
 
-    /** Stops the pool with the application context; reports still queued are retried by the next view. */
+    /** Stops the pool with the application context; reports still queued are sent by the always-on retry. */
     @PreDestroy
     public void shutdown() {
         if (owned != null) {
@@ -120,31 +113,28 @@ public class PortalPaymentSettlementService {
     }
 
     /**
+     * Call after the transaction that saved a payment for the invoice has committed, from every path
+     * that saves one. Needs no caller identity: the local close is the invoice's own arithmetic, and
+     * the portal is told as CARLOS itself.
+     *
      * @return how many requests were closed locally; 0 when the portal is not configured or nothing
      *     was open for the invoice
      */
-    public int afterPaymentSaved(LoggedInInfo session, int billingNo, Integer patient) {
+    public int afterPaymentSaved(int billingNo) {
         if (!portalConfigured.getAsBoolean()) {
             return 0;
         }
         try {
             int closed = requests.settleLocally(billingNo);
-            if (patient == null || patient <= 0) {
-                return closed;
-            }
-            PatientPortalStaffContext staff = null;
-            try {
-                staff = resolver.get().resolveForPatient(session,
-                        Set.of(PortalStaffContextResolver.OBJECT_PAYMENT_REQUEST), patient);
-            } catch (SecurityException withoutPortalPrivilege) {
-                // Closed locally above; the portal is told by someone who may.
-            }
-            if (staff != null) {
-                PatientPortalStaffContext asked = staff;
+            // Reported even when nothing closed now: an earlier close that the portal never confirmed
+            // goes out with this one. Without the settlement key no request was ever sent (send()
+            // refuses), so there is nothing to report and nothing is queued.
+            PortalJobAssertionSigner job = requests.settlementSigner().orElse(null);
+            if (job != null) {
                 try {
                     reporter.execute(() -> {
                         try {
-                            requests.reportPaid(asked, billingNo);
+                            requests.reportPaid(job, billingNo);
                         } catch (RuntimeException failed) {
                             LOGGER.warn("Portal payment requests were not reported after a payment; exceptionClass={}",
                                     failed.getClass().getSimpleName());
@@ -152,7 +142,7 @@ public class PortalPaymentSettlementService {
                     });
                 } catch (RejectedExecutionException dropped) {
                     // Queue full or pool shut down: the report is dropped, the row stays paid and
-                    // unsynced, and the next view or payment save for the invoice reports it.
+                    // unsynced, and the always-on retry reports it.
                     LOGGER.warn("A portal payment report was dropped; exceptionClass={}",
                             dropped.getClass().getSimpleName());
                 }

@@ -196,8 +196,8 @@ public class PortalPaymentRequest2Action extends PortalJsonAction {
     private ObjectNode requestJson(PortalPaymentRequest row) {
         ObjectNode node = newPayload();
         node.put("id", row.getId());
-        // A request past its due date is expired whatever the stored status says (the hourly job
-        // closes it later), so staff never read "sent" for a request the patient can no longer pay.
+        // A request past its due date is expired whatever the stored status says (the next send, or
+        // the opt-in hourly job, closes it later), so staff never read "sent" for a request the patient can no longer pay.
         boolean unsettled = PortalPaymentRequest.OPEN.equals(row.getStatus())
                 || PortalPaymentRequest.PENDING.equals(row.getStatus());
         node.put("status", unsettled && row.getDueOn().isBefore(LocalDate.now())

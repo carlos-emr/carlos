@@ -24,13 +24,10 @@ package io.github.carlos_emr.carlos.integration.patientportal.payment;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.PortalPaymentRequest;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
-import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalConfigurationException;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalException;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalService;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalSettings;
-import io.github.carlos_emr.carlos.integration.patientportal.PortalJob;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalJobAssertionSigner;
-import io.github.carlos_emr.carlos.integration.patientportal.PortalJobKey;
 import io.github.carlos_emr.carlos.utility.DeamonThreadFactory;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.annotation.PostConstruct;
@@ -44,14 +41,30 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-/** The hourly job reports payments already settled locally. It never writes a billing payment. */
+/**
+ * Finishes what a payment save could not: closes the requests of invoices whose balance is cleared
+ * and reports paid requests the portal has not confirmed. It never writes a billing payment.
+ *
+ * <p><b>Always on while the portal is configured</b>, every {@link #RETRY_MINUTES} minutes: a
+ * portal outage, a full report queue or a restart after a payment save must never leave a patient
+ * shown an unpaid request for a paid invoice. Reports go out as CARLOS itself, with the payment
+ * settlement job key; without one, nothing can be reported (and no request is sent, see
+ * {@link PortalPaymentRequestService#send}), so only the local close runs.
+ *
+ * <p>{@code patient_portal.payment.settlement.enabled} no longer switches reporting on. It now
+ * only adds the expiry of requests past their due date to each pass (a request the patient can
+ * still see expires at the portal by itself; this only tidies the local row).
+ */
 @Service
 public class PortalPaymentRetryJob {
     private static final Logger LOGGER = MiscUtils.getLogger();
     static final int PAGE_SIZE = 100;
+    /** Minutes between passes: soon enough that a patient rarely sees a paid request as unpaid. */
+    static final int RETRY_MINUTES = 15;
     static final String ENABLED = "patient_portal.payment.settlement.enabled";
     private final PortalPaymentRequestService requests;
-    private final BooleanSupplier enabled;
+    private final BooleanSupplier configured;
+    private final BooleanSupplier expire;
     private final BooleanSupplier maintenance;
     private ScheduledExecutorService executor;
     private long afterId;
@@ -60,36 +73,53 @@ public class PortalPaymentRetryJob {
 
     @Autowired
     public PortalPaymentRetryJob(PortalPaymentRequestService requests, CdsImportMaintenanceService maintenance) {
-        this(requests, () -> Boolean.parseBoolean((String) CarlosProperties.getInstance().get(ENABLED))
-                && PatientPortalSettings.isConfigured(), maintenance::isClinicalAccessBlocked);
+        this(requests, PatientPortalSettings::isConfigured,
+                () -> Boolean.parseBoolean((String) CarlosProperties.getInstance().get(ENABLED)),
+                maintenance::isClinicalAccessBlocked);
     }
 
+    /** Tests: one switch for both "configured" and "expire". */
     PortalPaymentRetryJob(PortalPaymentRequestService requests, BooleanSupplier enabled, BooleanSupplier maintenance) {
+        this(requests, enabled, enabled, maintenance);
+    }
+
+    PortalPaymentRetryJob(PortalPaymentRequestService requests, BooleanSupplier configured, BooleanSupplier expire,
+            BooleanSupplier maintenance) {
         this.requests = requests;
-        this.enabled = enabled;
+        this.configured = configured;
+        this.expire = expire;
         this.maintenance = maintenance;
     }
 
     @PostConstruct
     public void start() {
-        if (!enabled.getAsBoolean()) {
+        if (!configured.getAsBoolean()) {
             return;
         }
-        PortalJobAssertionSigner job;
-        try {
-            job = PortalJobKey.fromCarlosProperties(PortalJob.PAYMENT_SETTLEMENT)
-                    .map(PortalJobAssertionSigner::from).orElse(null);
-        } catch (PatientPortalConfigurationException invalid) {
-            LOGGER.warn("Portal payment settlement is off because the job key is invalid");
-            return;
-        }
-        if (job == null) {
-            LOGGER.warn("Portal payment settlement is off because the job key is missing");
-            return;
+        if (requests.settlementSigner().isEmpty()) {
+            // Requests cannot be sent without the key either, so this only matters for rows sent
+            // before the key was removed; they are closed locally and reported once a key is set.
+            LOGGER.warn("Portal payment requests cannot be reported paid until the payment settlement key is set");
         }
         executor = Executors.newSingleThreadScheduledExecutor(
                 new DeamonThreadFactory(getClass().getSimpleName(), Thread.NORM_PRIORITY));
-        executor.scheduleWithFixedDelay(() -> runSafely(job), 1, 1, TimeUnit.HOURS);
+        executor.scheduleWithFixedDelay(this::runOnce, 1, RETRY_MINUTES, TimeUnit.MINUTES);
+    }
+
+    /** Whether passes are scheduled: from {@link #start()} until {@link #shutdown()}. */
+    boolean isRunning() {
+        return executor != null && !executor.isShutdown();
+    }
+
+    /** One pass with the key as it is now, so a key set (or replaced) later is used without a restart. */
+    void runOnce() {
+        PortalJobAssertionSigner job;
+        try {
+            job = requests.settlementSigner().orElse(null);
+        } catch (RuntimeException unreadable) {
+            job = null;
+        }
+        runSafely(job);
     }
 
     @PreDestroy
@@ -105,9 +135,13 @@ public class PortalPaymentRetryJob {
                 return;
             }
             // First close what a committed payment left open (the after-save step can be lost to a
-            // crash, a restart or a disabled portal) and expire what ran past its due date. It
-            // needs no portal call, so it runs even when the portal is down.
-            reconcileAfter = requests.reconcileUnsettled(reconcileAfter, PAGE_SIZE);
+            // crash, a restart or a disabled portal) and, when opted in, expire what ran past its
+            // due date. It needs no portal call, so it runs even when the portal is down.
+            reconcileAfter = requests.reconcileUnsettled(reconcileAfter, PAGE_SIZE, expire.getAsBoolean());
+            if (job == null) {
+                // No settlement key: nothing can be reported, the rows stay unsynced for when one is set.
+                return;
+            }
             if (afterId == 0) {
                 throughId = requests.lastPaidRequestId();
             }
@@ -155,6 +189,6 @@ public class PortalPaymentRetryJob {
     }
 
     private boolean paused() {
-        return Thread.currentThread().isInterrupted() || !enabled.getAsBoolean() || maintenance.getAsBoolean();
+        return Thread.currentThread().isInterrupted() || !configured.getAsBoolean() || maintenance.getAsBoolean();
     }
 }

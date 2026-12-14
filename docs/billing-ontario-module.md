@@ -1199,19 +1199,29 @@ docs that future maintainers read as the source of truth.
 - Keep JSPs rendering from view models, with all user-controlled values
   encoded at the rendering boundary.
 
-## Hourly portal settlement reports
+## Portal settlement reports
 
-Once a third-party payment has settled a portal request in CARLOS, an optional job retries delivery
-of that status every hour. A CARLOS restart resumes from the pending settlement reports in
-`portal_payment_request`. An unavailable portal or denied credential leaves the report pending.
-A report that finds a withdrawn request acknowledges the withdrawal and leaves its portal status intact.
+Every payment save that clears an invoice closes its portal payment requests in CARLOS and tells
+the portal: the third-party payments screen, the billing correction page's settle, and its
+third-party payment. The portal is told as CARLOS itself, with the payment settlement job key,
+never under the clerk's portal rights, so a clerk without the portal payment object settles a
+request like anyone else. While the portal is configured, a retry runs every 15 minutes: it closes
+requests whose invoice is already paid and reports any paid request the portal has not confirmed
+(portal down, report queue full, a restart). A CARLOS restart resumes from the pending settlement
+reports in `portal_payment_request`. An unavailable portal or denied credential leaves the report
+pending. A report that finds a withdrawn request acknowledges the withdrawal and leaves its portal
+status intact. Staff see such a row as "Paid, not yet on the portal" until it is confirmed.
 
-Enable `patient_portal.payment.settlement.enabled=true` with the portal configured and give
-`patient_portal.job.payment-settlement.private_key` and `.key_id` their own Ed25519 credentials.
-Register the matching public key on the portal under `payment-settlement` first. Its single
-permission is `portal.payment.report_paid`. The job sends only the patient number, two opaque
-references and the previously confirmed portal request ID when known. Portal audit records identify
-the job. Staff actions continue to use the existing patient-specific authorization.
+Give `patient_portal.job.payment-settlement.private_key` and `.key_id` their own Ed25519
+credentials and register the matching public key on the portal under `payment-settlement`. Its
+single permission is `portal.payment.report_paid`. **Without this key no payment request can be
+sent** (the staff screen says so): nothing could tell the portal later that the invoice was paid.
+The report sends only the patient number, two opaque references and the previously confirmed
+portal request ID when known. Portal audit records identify the job. Staff sends and withdrawals
+continue to use the existing patient-specific authorization.
+
+`patient_portal.payment.settlement.enabled=true` no longer switches reporting on; it adds the
+expiry of past-due open requests to each retry pass.
 
 The shared synthetic hourly exchange is stored in `src/test/resources/patientportal/payment-settlement-contract.json`
 and the portal's `tests/fixtures/payment-settlement-contract.json`. The Phase 0 staff create and replay cases have

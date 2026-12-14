@@ -71,7 +71,7 @@ public class PortalPaymentRequestDao {
 
     /**
      * Invoice numbers above {@code afterBillingNo} that still have an unsettled request, in
-     * ascending order, for the hourly reconciliation. Bounded by {@code limit}.
+     * ascending order, for the retry's reconciliation. Bounded by {@code limit}.
      */
     public List<Integer> findBillingNosWithUnsettled(int afterBillingNo, int limit) {
         return entityManager.createQuery("select distinct billingNo from PortalPaymentRequest "
