@@ -383,6 +383,7 @@ override_dh_auto_install:
 	# Refuses a start while an interrupted in-place rewrite of carlos.properties is
 	# pending, and says how to finish it (carlos-emr.service ExecCondition=).
 	install -m 0755 debian/assets/bin/carlos-emr-config-recovery-guard $(STAGE)/$(LIBDIR)/carlos-emr-config-recovery-guard
+	install -m 0755 debian/assets/bin/carlos-emr-properties-keeper $(STAGE)/$(LIBDIR)/
 	# Names (and, for another packaged web server, stops) what holds the
 	# front-door ports or keeps MariaDB from answering root; the postinst runs
 	# it on configure (see the file's header).

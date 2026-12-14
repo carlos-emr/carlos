@@ -24,6 +24,7 @@ import re
 import stat
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -538,7 +539,8 @@ class TestLabFilterWordsMigration(unittest.TestCase):
         starts = [line.split("=", 1)[1] for line in service.splitlines() if line.startswith("ExecStart=")]
         guard_path = "/usr/lib/carlos-emr/carlos-emr-config-recovery-guard"
         self.assertEqual(conditions, ["+" + guard_path], "the provisioner must run the same guard as the service")
-        self.assertEqual(starts, ["/usr/sbin/carlos-ctl finish-install --boot"])
+        self.assertEqual(starts, ["/usr/lib/carlos-emr/carlos-emr-properties-keeper -- /usr/sbin/carlos-ctl finish-install --boot"])
+        keeper = ROOT / "debian" / "assets" / "bin" / "carlos-emr-properties-keeper"
         # A [Unit] condition would skip silently before the guard could say why.
         self.assertNotIn("lab-filter-recovery", "".join(line for line in unit.splitlines(True)
                                                         if line.startswith("Condition")))
@@ -571,7 +573,11 @@ class TestLabFilterWordsMigration(unittest.TestCase):
                     # 1..254: "condition failed", the unit is skipped and is not failed.
                     self.assertEqual(guarded.returncode, 1)
                     return "skipped (condition)", guarded
-            subprocess.run(["sh", "-c", starts[0].replace("/usr/sbin/carlos-ctl", str(fake))], check=True)
+            command = starts[0].replace("/usr/sbin/carlos-ctl", str(fake)).replace(
+                "/usr/lib/carlos-emr/carlos-emr-properties-keeper",
+                "{} {} --properties {} --lock {}".format(sys.executable, keeper, self.properties,
+                                                         Path(self.tmp.name) / "keeper.lock"))
+            subprocess.run(["sh", "-c", command], check=True)
             return "ran", None
 
         self.write_properties("kept=as-it-was")
@@ -597,6 +603,8 @@ class TestLabFilterWordsMigration(unittest.TestCase):
         self.assertEqual(outcome, "ran")
         self.assertTrue(called.exists())
         self.assertEqual(self.properties.read_bytes(), b"rewritten\n")
+        # Through the keeper, the file the rename replaced is back at the path with the new settings.
+        self.assertEqual(self.properties.stat().st_ino, before[1])
 
     def test_removes_the_private_staging_file_from_an_interrupted_journal_write(self):
         self.write_properties(KEY + "^custom$")

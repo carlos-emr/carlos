@@ -1383,18 +1383,21 @@ See [Jasper/OpenPDF migration](jasperreports-openpdf3.md).
     (`^\\b(no)\\b$` does not, `^\\b(no)\\b` does).
   - This rewrite and the one-time Help link rewrite (`resource_base_url`) change `carlos.properties`
     in place, under its lock: a symlink to a managed file stays a symlink, and the file keeps its
-    inode, owner, mode, ACLs and extended attributes. `carlos-ctl` (1.3.5 through 1.3.9) does not: each
-    setting it writes replaces the file with a new one that keeps only its owner, group and mode, as in
-    earlier releases. That includes `carlos-ctl init-config` and `carlos-ctl db-users`, which the
-    configure runs after these rewrites (`db-users` whenever MariaDB answers) and
-    `carlos-emr-provision.service` runs at boot to finish an incomplete install, so a regular file
-    loses its named ACL entries and extended attributes there, and other hard links to it keep the old
-    settings. The package does not put a symlink back: after a configure that reaches `init-config` or
-    `db-users`, the boot-time provisioner, or another `carlos-ctl` command that changes a setting,
-    `carlos.properties` is a regular file holding the live settings, and later edits of the managed file
-    do not reach CARLOS: compare the two and restore the link by hand. A `carlos-ctl` that rewrites the
-    file in place under its lock (so the link, inode, ACLs and attributes stay, and a setting committed
-    meanwhile is read, not erased) is the planned fix; the package's `Depends` floor will be raised to it.
+    inode, owner, mode, ACLs and extended attributes. `carlos-ctl` (through 1.5.1) writes each setting
+    by replacing the file with a new one that keeps only its owner, group and mode. The package runs
+    the `carlos-ctl` commands it calls that write settings through `carlos-emr-properties-keeper`:
+    `init-config` and `db-users` in the configure, and `finish-install --boot` in
+    `carlos-emr-provision.service` (which finishes an incomplete install at boot). The keeper records
+    what `carlos.properties` was, writes the new settings into that original file in place, and puts it
+    back, so a symlink to a managed file stays a symlink and a regular file keeps its inode, other hard
+    links, ACLs and extended attributes. If the command or the keeper is stopped part-way, the next
+    configure or boot finishes the job. If the managed file (or another hard link) is changed while
+    `carlos-ctl` runs, nothing is overwritten: `carlos.properties` stays a regular file with the
+    settings `carlos-ctl` wrote, a warning names both files and the command that restores the link,
+    and for a regular file the original is kept as `carlos.properties.keeper-conflict`. A
+    `carlos-ctl init-config` or `carlos-ctl db-users` you run yourself, or another `carlos-ctl` command
+    that runs them, still replaces the file: run it as
+    `sudo /usr/lib/carlos-emr/carlos-emr-properties-keeper -- carlos-ctl <command>` to keep the link.
     A dangling link is left
     alone, not replaced by the stock file, and the configure stops until the target is back. If an upgrade is interrupted mid-rewrite, a private
     record `/etc/carlos-emr/carlos.properties.lab-filter-recovery` is left beside the file and

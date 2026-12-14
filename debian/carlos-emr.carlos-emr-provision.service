@@ -39,7 +39,10 @@ ExecCondition=+/usr/lib/carlos-emr/carlos-emr-config-recovery-guard
 # /usr/sbin/carlos-ctl: the command is the separate carlos-ctl package
 # (carlos-emr depends on it); through 2026.08.0~alpha15 the shim lived at
 # /usr/lib/carlos-emr/carlos-ctl inside this package.
-ExecStart=/usr/sbin/carlos-ctl finish-install --boot
+# Through carlos-emr-properties-keeper: finish-install runs init-config and db-users, whose settings
+# writer renames a new file over carlos.properties. The keeper puts back what the path was (a managed
+# link, or a regular file's own inode) and finishes a run a stop interrupted; the status is carlos-ctl's.
+ExecStart=/usr/lib/carlos-emr/carlos-emr-properties-keeper -- /usr/sbin/carlos-ctl finish-install --boot
 # Creating the schema on a small VM takes minutes, and it runs before the EMR;
 # the default 90s would kill it part-way through a migration.
 TimeoutStartSec=1800

@@ -669,6 +669,19 @@ install_once() {
     fi
 }
 
+# Runs a carlos-ctl command that writes carlos.properties (init-config, db-users) through the keeper.
+# carlos-ctl's settings writer (through 1.5.1) renames a new file over the path, which turns a managed
+# link (configuration management, a shared volume) into a regular file nobody manages, and gives a
+# regular file a new inode without its other hard links, ACL entries or extended attributes. The keeper
+# records what the path was, writes the new settings into that original file in place, and puts it back;
+# a stop part-way is finished by the next keeper run, and an edit of the managed file made meanwhile is
+# never overwritten (the regular file stays live and the operator is told). carlos-emr-provision.service
+# runs `carlos-ctl finish-install --boot` through it as well. The status is the command's.
+PROPERTIES_KEEPER=/usr/lib/carlos-emr/carlos-emr-properties-keeper
+with_kept_properties() {
+    "${PROPERTIES_KEEPER}" --properties "${PROPERTIES}" -- "$@"
+}
+
 case "$1" in
     configure)
         # The carlos-ctl command moved to its own package (from
@@ -2315,10 +2328,9 @@ OAUTH_ACCESS_DEFAULTS
         CHART_DEFAULTS_CONFIGURE_FAILED=0
         [ -e /etc/nginx/sites-enabled/carlos-emr ] || export CARLOS_CONFIGURE_FIRST_RUN=1
         if [ "${PROVISION_LOCK_HELD}" = 1 ]; then
-            # carlos-ctl's property writer replaces the file (a managed link, ACLs and extended attributes
-            # do not survive it) until a carlos-ctl that writes in place under the record lock is the
-            # floor; the release notes say so. Nothing here compensates for it.
-            carlos-ctl init-config || {
+            # Through the keeper: carlos-ctl's property writer renames a new file over carlos.properties,
+            # and the keeper puts back what the path was (see with_kept_properties).
+            with_kept_properties carlos-ctl init-config || {
                 echo "carlos-emr: WARNING: init-config reported a problem applying the front-door" >&2
                 echo "carlos-emr: WARNING: configuration (see above). The install continues; fix the" >&2
                 echo "carlos-emr: WARNING: cause and re-run 'carlos-ctl init-config'." >&2
@@ -2396,7 +2408,8 @@ OAUTH_ACCESS_DEFAULTS
             # which then blocks carlos-emr-drugref and any unrelated packages
             # in the same apt transaction — and gives the operator no
             # recovery instructions.
-            if ! carlos-ctl db-users; then
+            # db-users writes four account settings into carlos.properties: through the keeper too.
+            if ! with_kept_properties carlos-ctl db-users; then
                 MIGRATION_OK=0
                 echo "carlos-emr: database provisioning FAILED; the service will not be started." >&2
                 echo "carlos-emr: fix the cause (journalctl or the messages above), then run:" >&2

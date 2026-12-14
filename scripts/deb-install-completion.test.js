@@ -90,7 +90,7 @@ test('the boot-time completion watches the same marker and runs before the EMR',
   const unit = read('debian', 'carlos-emr.carlos-emr-provision.service');
   assert.ok(unit.includes(`ConditionPathExists=${MARKER}`),
     'the unit must be skipped, not merely quick, on a healthy boot');
-  assert.match(unit, /^ExecStart=\/usr\/sbin\/carlos-ctl finish-install --boot$/m);
+  assert.match(unit, /^ExecStart=\/usr\/lib\/carlos-emr\/carlos-emr-properties-keeper -- \/usr\/sbin\/carlos-ctl finish-install --boot$/m);
   assert.match(unit, /^After=mariadb\.service/m);
   assert.match(unit, /^Before=carlos-emr\.service$/m);
   assert.match(unit, /^WantedBy=multi-user\.target$/m);
@@ -192,7 +192,7 @@ print("ok")
   // not merely before the provisioning verbs. Every mutating step is inside it.
   assert.ok(postinst.indexOf('acquire_provision_lock ||') <
     postinst.indexOf('DB_NAME_SENTINEL="${STATE}/.db-name-default-migrated"'));
-  // init-config is called directly (the postinst has no wrapper around carlos-ctl's property writer);
+  // init-config runs through the properties keeper (with_kept_properties, which keeps a managed link);
   // the lock must come before its call.
   assert.ok(postinst.indexOf('acquire_provision_lock ||') <
     postinst.indexOf('carlos-ctl init-config || {'));
@@ -423,7 +423,7 @@ python3() {
     && [ "$3" = "$STATE/.legacy-chart-filters-disabled" ]
 }
 mark_incomplete() { echo incomplete; }
-free_front_door() { :; }
+free_front_door() { :; }; with_kept_properties() { "$@"; }
 ${block}
 `], { encoding: 'utf8' });
         assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -814,7 +814,7 @@ test('configure removes only the stock nginx symlink before its first configurat
       const script = 'set -e\nPROVISION_LOCK_HELD=' + (locked ? '1' : '0') + '\n'
         + 'STATE="$CARLOS_TEST_NGINX"\nSHARE="$STATE"\nPROPERTIES="$STATE/carlos.properties"\n'
         + 'python3() { if [ "$1" = - ]; then command python3 "$@"; return; fi; [ "$1" = "$SHARE/disable-legacy-chart-filters.py" ]; }\n'
-        + 'free_front_door() { :; }\n'
+        + 'free_front_door() { :; }\nwith_kept_properties() { "$@"; }\n'
         + 'mark_incomplete() { printf "incomplete\\n"; }\n'
         + block;
       const result = spawnSync('sh', ['-c', script], {
